@@ -64,6 +64,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
 
     private static final String PROVIDER = "999998";
+    private static final Runnable BEFORE_WRITING = () -> { };
     /** CASH, as Receive Payment offers it. */
     private static final String CASH = "1";
 
@@ -272,7 +273,7 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
         int invoice = privateInvoice(0);
         int line = privateLine(invoice);
         // Ten of the 25.50 owed: the line stays bill-patient, as Receive Payment leaves it.
-        assertThat(payments.receive(invoice, line, 10.00, CASH)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
+        assertThat(payments.receive(invoice, line, 10.00, CASH, BEFORE_WRITING)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
         assertThat(committedLineStatus(line)).isEqualTo("P");
 
         assertThat(service.unbillInvoice(invoice)).isEqualTo(Outcome.REFUSED_PAYMENT_RECORDED);
@@ -286,8 +287,8 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
     void shouldCommitTheDeletion_whenThePaymentWasRefundedAndOnlyAnAdjustmentRemains() {
         int invoice = privateInvoice(0);
         int line = privateLine(invoice);
-        assertThat(payments.receive(invoice, line, 10.00, CASH)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
-        assertThat(payments.receive(invoice, line, -10.00, CASH)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
+        assertThat(payments.receive(invoice, line, 10.00, CASH, BEFORE_WRITING)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
+        assertThat(payments.receive(invoice, line, -10.00, CASH, BEFORE_WRITING)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
         // An internal adjustment is not money received, nor is a status archive's zero.
         history(line, "5.0", Integer.parseInt(MSPReconcile.PAYTYPE_IA));
         history(line, "0.0", Integer.parseInt(CASH));
@@ -302,10 +303,10 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
     void shouldCommitTheDeletion_whenAPrivateBillPaidInFullWasRefundedInFull() {
         int invoice = privateInvoice(0);
         int line = privateLine(invoice);
-        assertThat(payments.receive(invoice, line, 25.50, CASH)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
+        assertThat(payments.receive(invoice, line, 25.50, CASH, BEFORE_WRITING)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
         assertThat(committedLineStatus(line)).isEqualTo("A");
         // The refund makes the line owed again, so it no longer reads paid private.
-        assertThat(payments.receive(invoice, line, -25.50, CASH)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
+        assertThat(payments.receive(invoice, line, -25.50, CASH, BEFORE_WRITING)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
         assertThat(committedLineStatus(line)).isEqualTo("P");
 
         assertThat(service.unbillInvoice(invoice)).isEqualTo(Outcome.DELETED);
@@ -319,7 +320,7 @@ class BcClaimUnbillServiceIntegrationTest extends CarlosTestBase {
         appointmentNo = appointment("B");
         int invoice = privateInvoice(appointmentNo);
         int line = privateLine(invoice);
-        assertThat(payments.receive(invoice, line, 10.00, CASH)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
+        assertThat(payments.receive(invoice, line, 10.00, CASH, BEFORE_WRITING)).isEqualTo(BcPrivatePaymentService.Outcome.RECORDED);
 
         assertThat(service.unbillAppointment(appointmentNo, "B", PROVIDER))
                 .isEqualTo(Outcome.REFUSED_PAYMENT_RECORDED);

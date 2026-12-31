@@ -322,10 +322,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingUpdateBillingController",
                         "_billing",
                         "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePaymentController",
-                        "_billing",
-                        "w"),
                 // The WCB form's save writes a wcb row (issue #4864 item 8).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController",
@@ -342,15 +338,9 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteWithoutNoController",
                         "_billing",
                         "w"),
-                // BC billing saves that only their own POST forms reach (#4439 D12): quick
-                // billing's Save and the billing preferences. Each refuses GET and HEAD itself, not
-                // only by route name.
+                // The save of quick billing, which only its own POST form reaches (#4439 D12).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveBillingPreferencesController",
                         "_billing",
                         "w"),
                 // BC billing correction (#7114): the submit applies a staged correction to its
@@ -1413,11 +1403,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteNoApptController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteWithoutNoController",
                     "io.github.carlos_emr.carlos.eform.actions.UnRemEFormController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePaymentController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdateController",
-                    // BC billing (#4439 D12): the POST-only saves registered above.
+                    // BC billing (#4439 D12): the POST-only save registered above.
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveBillingPreferencesController",
                     // Ontario INR Batch Billing generate actions (#7154 A8), unconditional mutators above.
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGenerationController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGenerationController",
@@ -1702,6 +1690,8 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Map<String, String[]> FILTER_LISTED_ROUTE_PRIVILEGES =
             Map.ofEntries(
+                    Map.entry("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanFileController",
+                            new String[] {"_billing", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController",
                             new String[] {"", ""}),
                     Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmController",
@@ -1755,7 +1745,7 @@ class MutatorActionGetRejectionContractUnitTest {
 
     /**
      * One case per route and write parameter in {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE},
-     * with the action class behind that address. The filter is only the
+     * with the handler that takes the POST at that address. The filter is only the
      * backstop: the action must refuse the GET itself, so a route listed there without its own guard
      * fails here (issue #3394).
      */
@@ -1764,20 +1754,14 @@ class MutatorActionGetRejectionContractUnitTest {
         for (Map.Entry<String, Set<String>> route :
                 new java.util.TreeMap<>(HttpMethodGuardFilter.MUTATION_INTENT_PARAMS_BY_ROUTE)
                         .entrySet()) {
-            String className = PageRoutes.of(route.getKey()).controller();
-            assertThat(className)
-                    .as(
-                            "HttpMethodGuardFilter lists route %s, but no page is mapped"
-                                    + " there",
-                            route.getKey())
-                    .isNotNull();
+            String writer = writerAt(route.getKey());
             assertThat(FILTER_LISTED_ROUTE_PRIVILEGES)
                     .as(
                             "add %s (route %s) to FILTER_LISTED_ROUTE_PRIVILEGES",
-                            className, route.getKey())
-                    .containsKey(className);
+                            controllerOf(writer), route.getKey())
+                    .containsKey(controllerOf(writer));
             for (String param : new TreeSet<>(route.getValue())) {
-                out.add(Arguments.of(route.getKey(), className, param));
+                out.add(Arguments.of(route.getKey(), writer, param));
             }
         }
         return out.stream();
@@ -1789,12 +1773,12 @@ class MutatorActionGetRejectionContractUnitTest {
             "every filter-listed write parameter should be refused by the action itself for GET and"
                     + " HEAD")
     void shouldRejectGetAndHead_forEveryFilterListedWriteParameter(
-            String route, String className, String param) throws Exception {
-        String[] privilege = FILTER_LISTED_ROUTE_PRIVILEGES.get(className);
+            String route, String writer, String param) throws Exception {
+        String[] privilege = FILTER_LISTED_ROUTE_PRIVILEGES.get(controllerOf(writer));
         for (String httpMethod : List.of("GET", "HEAD")) {
             // A non-English label proves the guard keys on the parameter's presence, not its value.
             assertRejectsUnsafeMethod(
-                    className,
+                    writer,
                     privilege[0],
                     privilege[1],
                     httpMethod,
@@ -1805,10 +1789,8 @@ class MutatorActionGetRejectionContractUnitTest {
     static Stream<Arguments> filterListedWriteMethods() throws Exception {
         List<Arguments> out = new ArrayList<>();
         for (var route : HttpMethodGuardFilter.MUTATOR_METHOD_VALUES_BY_ROUTE.entrySet()) {
-            String className = PageRoutes.of(route.getKey()).controller();
-            assertThat(className).as("page for %s", route.getKey()).isNotNull();
             for (String method : new TreeSet<>(route.getValue())) {
-                out.add(Arguments.of(className, method));
+                out.add(Arguments.of(writerAt(route.getKey()), method));
             }
         }
         return out.stream();
@@ -1820,11 +1802,18 @@ class MutatorActionGetRejectionContractUnitTest {
 
     @ParameterizedTest
     @MethodSource("filterListedWriteMethods")
-    void shouldRejectGetAndHead_forEveryFilterListedMethodValue(String className, String method) throws Exception {
-        String[] privilege = FILTER_LISTED_METHOD_PRIVILEGES.getOrDefault(className, new String[] {"_admin", "w"});
+    void shouldRejectGetAndHead_forEveryFilterListedMethodValue(String writer, String method) throws Exception {
+        String[] privilege = FILTER_LISTED_METHOD_PRIVILEGES.getOrDefault(controllerOf(writer),
+                new String[] {"_admin", "w"});
         for (String httpMethod : List.of("GET", "HEAD")) {
-            assertRejectsUnsafeMethod(className, privilege[0], privilege[1], httpMethod, Map.of("method", method));
+            assertRejectsUnsafeMethod(writer, privilege[0], privilege[1], httpMethod, Map.of("method", method));
         }
+    }
+
+    /** The handler that takes the POST at an address, as {@code package.Controller#handler}; there must be one. */
+    private static String writerAt(String address) {
+        PageRoutes.Route route = PageRoutes.of(address, "POST");
+        return route.controller() + "#" + route.handler();
     }
 
     /**

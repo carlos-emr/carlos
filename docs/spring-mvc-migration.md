@@ -275,6 +275,9 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | Dnew-bc-commn-55 | `/DemographicExtService` without a readable patient number was a 500 | 400 |
 | Dnew-bc-commn-41 | Add pages of the service codes of British Columbia after a refused code or price | The typed values stay in the fields |
 | Dnew-bc-commn-42 | `/billing/CA/BC/supServiceCodeAssocAction` (tray fees) with two values of `actionMode`, and the list of the diagnoses of the service codes under POST | `POST /billing/CA/BC/supServiceCodeAssocSave` and `…Delete`; the old address shows the list. `showServiceCodeAssocs` and `editServiceCodeAssocAction` take GET only, as their links send it, and Remove answers with a redirect to the list. `associateCodesAction` (with the names `svcAssoc.serviceCode` and `svcAssoc.dxCodes`) and `saveAssocAction` stay as they are |
+| Dnew-bc-commn-56 | Saving the billing preferences without a readable referral type was a 500; a POST to `/billing/CA/BC/viewBillingPreferencesAction` showed the page | 400; the page is only read |
+| Dnew-bc-commn-57 | "Receive Payment" could be opened with POST; the line, the bill and its status were checked once before the bill was locked and again after that | It is opened with GET, as the receipt does. The checks are made once, while the bill is locked; the messages are the same |
+| Dnew-bc-commn-58 | The bill-to editor of British Columbia took `submit=Search`, `submit=Save` with `action=edit<name>` or `action=add<name>` | `/billing/CA/BC/OnAddEdit3rdAddrSearch`, `...Save` and `...Add`, as in Ontario. The old address opens the editor and refuses these parameters |
 
 ## Where things are now
 

@@ -59,11 +59,6 @@ public final class OnThirdPartyAddressEditViewModel {
     public String getMessage() { return message; }
     public String getSearchedName() { return searchedName; }
 
-    /** What the page of British Columbia sends as {@code action}: "search", "edit&lt;name&gt;", or "add&lt;name&gt;". */
-    public String getAction() {
-        return searchedName == null ? "search" : (getId().isEmpty() ? "add" : "edit") + searchedName;
-    }
-
     public Map<String, String> getProp() { return propView; }
     public String getProp(String key, String def) { return prop.getProperty(key, def); }
     public List<Properties> getCompanyOptions() { return companyOptions; }

@@ -25,7 +25,6 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePaymentForm" %>
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <%@taglib uri="jakarta.tags.core" prefix="c" %>
 
@@ -60,13 +59,11 @@
     <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
 </head>
 <body>
-<c:if test="${receivePaymentForm.paymentReceived}">
+<c:if test="${not empty receivePaymentForm.received}">
     <fieldset>
         <legend><fmt:message key="oscar.billing.CA.BC.received"/></legend>
         <div class="msgDisplay">
-            <%
-                ReceivePaymentForm frm = (ReceivePaymentForm) request.getAttribute("receivePaymentForm");
-            %> <%=java.text.NumberFormat.getCurrencyInstance().format(new Double(frm.getAmountReceived()))%>
+            ${carlos:forHtmlContent(receivePaymentForm.received)}
             <fmt:message key="oscar.billing.CA.BC.credit"/> &nbsp; <fmt:message key="oscar.billing.CA.BC.invoice"/> 
             ${carlos:forHtmlContent(receivePaymentForm.billNo)} &nbsp; <fmt:message key="oscar.billing.CA.BC.lineNo"/> 
             ${carlos:forHtmlContent(receivePaymentForm.billingmasterNo)}</div>
@@ -77,7 +74,7 @@
         </div>
     </fieldset>
 </c:if>
-<c:if test="${not receivePaymentForm.paymentReceived}">
+<c:if test="${empty receivePaymentForm.received}">
     <form action="${pageContext.request.contextPath}/billing/CA/BC/receivePaymentAction" method="post">
         <input type="hidden" name="carlosFormSubmission"
                value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/>
