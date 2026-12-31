@@ -26,6 +26,7 @@ old address	parameter=value	new address	old address	firewall
 /messenger	method=create	/messenger/CreateGroup	-	-
 /messenger	method=delete	/messenger/DeleteGroup	-	-
 /messenger	method=remove	/messenger/RemoveMember	-	-
+/messenger	method=update	/messenger/AddMember	-	-
 /oscarMDS/FileLabs	method=fileLabAjax	/oscarMDS/FileReport	-	-
 /oscarMDS/UpdateStatus	method=addComment	/oscarMDS/AddReportComment	-	same
 /oscarResearch/oscarDxResearch/dxResearch	forwardTo=codeList	/oscarResearch/oscarDxResearch/dxResearchAddFromQuickCodeList	-	-

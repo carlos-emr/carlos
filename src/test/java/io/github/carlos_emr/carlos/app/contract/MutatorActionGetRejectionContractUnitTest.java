@@ -2027,6 +2027,15 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#prescribing",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rxPrescribing");
 
+    /** Which right one of these checks depends on the form in the request. */
+    private static final Set<String> NATIVE_FORMS =
+            Set.of(
+                    "io.github.carlos_emr.carlos.form.engine.web.NativeFormSaveController",
+                    "io.github.carlos_emr.carlos.form.engine.web.NativeFormDraftController",
+                    "io.github.carlos_emr.carlos.form.engine.web.NativeFormInvokeController",
+                    "io.github.carlos_emr.carlos.form.engine.web.NativeFormWindowController",
+                    "io.github.carlos_emr.carlos.form.engine.web.NativeFormReportController");
+
     private static void assertRejectsUnsafeMethod(
             String className, String privilegeObject, String privilegeLevel, String httpMethod)
             throws Exception {
@@ -2071,7 +2080,8 @@ class MutatorActionGetRejectionContractUnitTest {
      * The manifest names the privilege that the write needs, or one of several that will do. The handler
      * declares it, or it declares the reading and asks for the writing itself. A handler that asks for all of it
      * itself, because it depends on the patient or the request, names it in the reason of its {@code @RequiresSignIn}.
-     * The right of a native form is in the catalogue of the forms. A public page has none, see PublicPagesUnitTest.
+     * Only the {@link #NATIVE_FORMS} name none, because the catalogue of the forms has it. A public page has no right,
+     * see PublicPagesUnitTest.
      */
     private static void assertDeclaredPrivilege(
             Class<?> actionClass, Method handler, String privilegeObject, String privilegeLevel) {
@@ -2083,7 +2093,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     .isIn(privilegeLevel, SecurityInfoManager.READ);
         } else if (mark.getType() == RequiresSignIn.class) {
             assertThat(mark.getString("value")).as("privilege that %s checks", handler)
-                    .containsAnyOf((privilegeObject + ",the right of the form").split(","));
+                    .containsAnyOf(NATIVE_FORMS.contains(actionClass.getName())
+                            ? new String[] {"the right of the form"} : privilegeObject.split(","));
         }
     }
 

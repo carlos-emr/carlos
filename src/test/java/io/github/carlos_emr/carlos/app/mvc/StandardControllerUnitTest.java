@@ -38,6 +38,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
@@ -61,6 +62,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /** What a controller written in Spring's own form can take and answer. */
@@ -539,6 +541,12 @@ class StandardControllerUnitTest {
                 Arguments.of(Silent.class, "needs the response to write its answer to"),
                 Arguments.of(SilentAboutException.class, "failed: a handler that returns nothing needs the response"),
                 Arguments.of(DataAboutException.class, "failed: a handler returns the name of its answer, or nothing"),
+                Arguments.of(EveryThrowable.class, "answer a refusal as well, because it takes Throwable"),
+                Arguments.of(EveryException.class, "answer a refusal as well, because it takes Exception"),
+                Arguments.of(EveryRuntimeException.class, "answer a refusal as well, because it takes RuntimeException"),
+                Arguments.of(RefusalOfCarlos.class, "answer a refusal as well, because it takes SecurityException"),
+                Arguments.of(RefusalOfSpring.class, "answer a refusal as well, because it takes AccessDeniedException"),
+                Arguments.of(OneKindOfRefusal.class, "answer a refusal as well, because it takes FileValidationException"),
                 Arguments.of(Data.class, "or nothing if it writes the answer itself: JSON with JsonResponseWriter"),
                 Arguments.of(InTransaction.class, "nothing acts on @Transactional"),
                 Arguments.of(Mixed.class, "nothing acts on @Outcome"),
@@ -736,6 +744,67 @@ class StandardControllerUnitTest {
         @ExceptionHandler
         public ResponseEntity<String> failed(IllegalStateException failure) {
             return ResponseEntity.ok("");
+        }
+    }
+
+    @ControllerAdvice
+    public static class EveryThrowable {
+
+        @ExceptionHandler
+        public String failed(Throwable failure) {
+            return "page";
+        }
+    }
+
+    /** The annotation decides, not the argument. */
+    @ControllerAdvice
+    public static class EveryException {
+
+        @ExceptionHandler({IllegalStateException.class, Exception.class})
+        public String failed(HttpServletRequest request) {
+            return "page";
+        }
+    }
+
+    @ControllerAdvice
+    public static class EveryRuntimeException {
+
+        @ExceptionHandler
+        public String failed(RuntimeException failure) {
+            return "page";
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class RefusalOfCarlos {
+
+        @GetMapping("/mistake")
+        public String page() {
+            return "page";
+        }
+
+        @ExceptionHandler
+        public String failed(SecurityException failure) {
+            return "page";
+        }
+    }
+
+    @ControllerAdvice
+    public static class RefusalOfSpring {
+
+        @ExceptionHandler
+        public String failed(AccessDeniedException failure) {
+            return "page";
+        }
+    }
+
+    @ControllerAdvice
+    public static class OneKindOfRefusal {
+
+        @ExceptionHandler
+        public String failed(FileValidationException failure) {
+            return "page";
         }
     }
 

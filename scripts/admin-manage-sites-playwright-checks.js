@@ -5,11 +5,11 @@
  *   Schedule ▸ Administration ▸ Satellite-sites Admin (admin/ManageSites, in the shell's iframe)
  *   ▸ Add New Site (POST method=add) ▸ Save (POST method=save) ▸ the site's name in the list
  *   (method=update&siteId=, or method=edit once #4700's release fix is forward-merged)
- *   ▸ change the telephone ▸ Save.
+ *   ▸ change the telephone, the address, the city and the postal code ▸ Save ▸ the name again.
  * Asserts the owned `site` row after each save (name, short name, colour, active flag, telephone,
- * province), the list showing the new site, the edit page showing the stored values, the edit
- * updating that row rather than adding one, and that GET with a save flag is refused and stores
- * nothing.
+ * address, city, province, postal code), the list showing the new site, the edit page showing the
+ * stored values before and after the edit, the edit updating that row rather than adding one, and
+ * that GET with a save flag is refused and stores nothing.
  * The menu entry exists only with multisites=on (admin.jsp and administration/leftNav.jspf);
  * without it the check SKIPs, as on the Ontario and BC demo installs (multisites=off).
  * Finding 276 (#4700, fixed by #4875): Save used to fail because the detail form posted site.* fields
@@ -38,8 +38,13 @@ async function workflow(s) {
       DELETE FROM site WHERE ${owned}`);
     h.assert(sql.value(`SELECT COUNT(*) FROM site WHERE ${owned}`) === '0', 'The owned site was not removed');
   });
-  const stored = () => sql.rows(`SELECT short_name,bg_color,status,phone,province FROM site WHERE name=${q(marker)} ORDER BY site_id`)
-    .map(row => row.join(' ')).join('; ');
+  const stored = () => sql.rows(`SELECT short_name,bg_color,status,phone,address,city,province,postal FROM site WHERE name=${q(marker)} ORDER BY site_id`)
+    .map(row => row.join(' | ')).join('; ');
+  const details = async names => {
+    const values = {};
+    for (const name of names) values[name] = await frame.locator(`input[name="${name}"]`).inputValue();
+    return JSON.stringify(values);
+  };
 
   const {page: admin} = await ui.clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel,#admin2').first(),
     {context, recorder, label: 'administration', timeout: TIMEOUT});
@@ -97,25 +102,31 @@ async function workflow(s) {
     await frame.locator('input[name="site.status"]').check();
     await frame.locator('select[name="site.province"]').selectOption('ON');
     await frameNavigation(() => save().click(), 'the site list after Save');
-    h.assert(stored() === `${shortName} #C0FFEE 1 +16135550100 ON`, `Save did not store the new site as entered: "${stored()}"`);
+    h.assert(stored() === `${shortName} | #C0FFEE | 1 | +16135550100 | ${marker} street | Testville | ON | A1A 1A1`, `Save did not store the new site as entered: "${stored()}"`);
     h.assert(await siteLink().count() === 1, 'The site list does not show the saved site');
   });
 
   await s.step('the site\'s name opens its details with the stored values filled in', async () => {
     await frameNavigation(() => siteLink().click(), 'the site details');
-    const values = {};
-    for (const name of ['site.name', 'site.shortName', 'site.bgColor', 'site.phone']) {
-      values[name] = await frame.locator(`input[name="${name}"]`).inputValue();
-    }
-    h.assert(JSON.stringify(values) === JSON.stringify({'site.name': marker, 'site.shortName': shortName,
-      'site.bgColor': '#C0FFEE', 'site.phone': '613-555-0100'}), `The site details do not show the stored values: ${JSON.stringify(values)}`);
+    const expected = {'site.name': marker, 'site.shortName': shortName, 'site.bgColor': '#C0FFEE', 'site.phone': '613-555-0100',
+      'site.address': `${marker} street`, 'site.city': 'Testville', 'site.postal': 'A1A 1A1'};
+    const shown = await details(Object.keys(expected));
+    h.assert(shown === JSON.stringify(expected), `The site details do not show the stored values: ${shown}`);
     h.assert(await frame.locator('input[name="site.status"]').isChecked(), 'The site details do not show the site as active');
   });
 
-  await s.step('Save after changing the telephone updates the same site', async () => {
-    await frame.locator('input[name="site.phone"]').fill('613-555-0199');
+  const changed = {'site.phone': '613-555-0199', 'site.address': `${marker} avenue`, 'site.city': 'Sampletown', 'site.postal': 'B2B 2B2'};
+  await s.step('Save after changing the telephone, address, city and postal code updates the same site', async () => {
+    for (const [name, value] of Object.entries(changed)) await frame.locator(`input[name="${name}"]`).fill(value);
     await frameNavigation(() => save().click(), 'the site list after the edit');
-    h.assert(stored() === `${shortName} #C0FFEE 1 +16135550199 ON`, `The edit did not update the one owned site: "${stored()}"`);
+    h.assert(stored() === `${shortName} | #C0FFEE | 1 | +16135550199 | ${marker} avenue | Sampletown | ON | B2B 2B2`,
+      `The edit did not update the one owned site: "${stored()}"`);
+  });
+
+  await s.step('the details opened again show what was changed', async () => {
+    await frameNavigation(() => siteLink().click(), 'the site details after the edit');
+    const shown = await details(Object.keys(changed));
+    h.assert(shown === JSON.stringify(changed), `The site details do not show the changed values: ${shown}`);
   });
 }
 

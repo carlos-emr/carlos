@@ -116,6 +116,30 @@ class MovedOperationsUnitTest {
                         assertThat(mapping.params()).containsAnyOf("!" + row.parameter(), row.parameter() + "!=" + row.value())));
     }
 
+    /** Whoever still sends a refused parameter finds here what to send instead. */
+    @Test
+    void shouldListTheOperation_forEachRefusedParameter() throws IOException {
+        List<Moved> rows = table();
+        Set<String> unlisted = new TreeSet<>();
+        int refusals = 0;
+        for (String address : PageRoutes.all().stream().map(route -> route.address()).distinct().toList()) {
+            for (RequestMapping mapping : mappings(address)) {
+                for (String refused : mapping.params()) {
+                    // "!name" refuses every value, "name!=value" that one.
+                    String[] named = refused.startsWith("!") ? new String[] {refused.substring(1)} : refused.split("!=", 2);
+                    refusals++;
+                    if (rows.stream().noneMatch(row -> row.old().equals(address) && row.parameter().equals(named[0])
+                            && (named.length == 1 || row.value().equals(named[1])))) {
+                        unlisted.add(address + " " + refused);
+                    }
+                }
+            }
+        }
+
+        assertThat(refusals).isPositive();
+        assertThat(unlisted).isEmpty();
+    }
+
     @Test
     void shouldPassOnToTheOperation_whereTheOldFormIsKept() throws IOException {
         assertThat(table().stream().filter(Moved::kept)).allSatisfy(row ->

@@ -113,7 +113,7 @@ The filters of `web.xml` run before the servlet, in the order of their mappings.
 3. An address of the BC billing pages is a 404 outside British Columbia.
 4. It refuses a request that another web site sent with 403, unless the user followed a plain link.
 5. It checks the right that the handler declares: 403.
-6. It changes the language if a parameter asks for that. A parameter that [the address no longer takes](../web-pages.md#http-methods-and-operations) is a 400. The steps before this one do not look at the parameters.
+6. A parameter that [the address no longer takes](../web-pages.md#http-methods-and-operations) is a 400. The steps before this one do not look at the parameters. Then the language changes if a parameter asks for that.
 7. It prepares the arguments, form object and files included. What cannot be read is a 400.
 8. The handler runs.
 9. The JSP draws the page, or the browser is sent to another address.

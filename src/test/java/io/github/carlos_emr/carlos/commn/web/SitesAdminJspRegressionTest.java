@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -107,6 +108,16 @@ class SitesAdminJspRegressionTest extends CarlosUnitTestBase {
         }
         assertThat(page).contains("name=\"site.status\" value=\"1\" <c:if test=\"${site.status == 1}\">checked</c:if>");
         assertThat(page).contains("<c:if test=\"${site.province == code}\">selected</c:if>");
+    }
+
+    /** A longer text would not fit into its column, so the form does not let anybody type one. */
+    @Test
+    @DisplayName("should take no more characters than the column holds")
+    void shouldLimitText_toLengthOfColumn() throws IOException {
+        String page = read(DETAIL_JSP);
+
+        Map.of("shortName", 10, "address", 255, "city", 25, "postal", 10).forEach((field, length) ->
+                assertThat(page).containsPattern("name=\"site\\." + field + "\" maxlength=\"" + length + "\""));
     }
 
     /** Each visible field of the form has an id, and its caption is a {@code <label for>} that id. */

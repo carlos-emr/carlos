@@ -127,11 +127,11 @@
                         </tr>
                         <tr>
                             <td><label for="siteAddress"><fmt:message key="admin.sitesAdminDetail.label.address"/>:</label></td>
-                            <td><input type="text" id="siteAddress" name="site.address" value="${carlos:forHtmlAttribute(site.address)}" /></td>
+                            <td><input type="text" id="siteAddress" name="site.address" maxlength="255" value="${carlos:forHtmlAttribute(site.address)}" /></td>
                         </tr>
                         <tr>
                             <td><label for="siteCity"><fmt:message key="admin.sitesAdminDetail.label.city"/>:</label></td>
-                            <td><input type="text" id="siteCity" name="site.city" value="${carlos:forHtmlAttribute(site.city)}" /></td>
+                            <td><input type="text" id="siteCity" name="site.city" maxlength="25" value="${carlos:forHtmlAttribute(site.city)}" /></td>
                         </tr>
                         <tr>
                             <td><label for="siteProvince"><fmt:message key="admin.sitesAdminDetail.label.province"/>:</label></td>
@@ -143,7 +143,7 @@
                         </tr>
                         <tr>
                             <td><label for="sitePostal"><fmt:message key="admin.sitesAdminDetail.label.postalCode"/>:</label></td>
-                            <td><input type="text" id="sitePostal" name="site.postal" value="${carlos:forHtmlAttribute(site.postal)}" /></td>
+                            <td><input type="text" id="sitePostal" name="site.postal" maxlength="10" value="${carlos:forHtmlAttribute(site.postal)}" /></td>
                         </tr>
                         <% if (IsPropertiesOn.isProviderFormalizeEnable()) { %>
                         <tr>

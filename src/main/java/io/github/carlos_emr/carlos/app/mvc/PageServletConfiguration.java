@@ -58,8 +58,8 @@ class PageServletConfiguration {
                 new BcBillingProvinceInterceptor(),
                 new BrowserPolicyInterceptor(mapping),
                 new AccessInterceptor(pages),
-                new LanguageInterceptor(mapping, localeResolver),
                 new RetiredParameterInterceptor(),
+                new LanguageInterceptor(mapping, localeResolver),
                 new FormInterceptor(mapping),
                 new OneIdProviderChangeInterceptor());
         return mapping;

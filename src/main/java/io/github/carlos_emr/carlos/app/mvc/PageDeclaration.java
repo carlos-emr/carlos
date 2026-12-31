@@ -14,12 +14,14 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.core.ResolvableType;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.annotation.MergedAnnotations;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.util.ReflectionUtils;
@@ -69,6 +71,9 @@ final class PageDeclaration {
     /** Each of them says whether the handler writes; a plain {@code @RequestMapping} would leave it open. */
     private static final Set<Class<?>> ADDRESSES = Set.of(GetMapping.class, PostMapping.class, GetOrPostMapping.class);
 
+    /** What {@link PageExceptionResolver} answers with the refusal page. */
+    private static final Set<Class<?>> REFUSALS = Set.of(SecurityException.class, AccessDeniedException.class);
+
     private static final Set<Class<?>> PLAIN_ARGUMENTS = Set.of(HttpServletRequest.class, HttpServletResponse.class,
             LoggedInInfo.class, Locale.class, Model.class, BindingResult.class, PageMessages.class);
 
@@ -102,7 +107,8 @@ final class PageDeclaration {
     }
 
     /**
-     * Checks that every {@code @ExceptionHandler} of a class answers. Otherwise an exception would end as an empty page.
+     * Checks that every {@code @ExceptionHandler} of a class answers, because an exception would end as an empty page
+     * otherwise, and that none of them takes a refusal.
      *
      * @throws InvalidPageException for the first one that does not
      */
@@ -111,6 +117,7 @@ final class PageDeclaration {
                 candidate -> AnnotatedElementUtils.hasAnnotation(candidate, ExceptionHandler.class))) {
             PageDeclaration declaration = new PageDeclaration(method, owner, true);
             declaration.checkMethod();
+            declaration.checkHandledExceptions();
             declaration.report();
         }
     }
@@ -165,6 +172,25 @@ final class PageDeclaration {
         }
         if (standard && method.getReturnType() == void.class && !takes(HttpServletResponse.class::equals)) {
             mistakes.add("a handler that returns nothing needs the response to write its answer to");
+        }
+    }
+
+    /**
+     * A refusal gets the same answer everywhere, with status 403 and an entry in the log. {@link PageExceptionResolver}
+     * asks these methods first, so one for {@code Exception} would answer it as well.
+     */
+    private void checkHandledExceptions() {
+        List<Class<?>> handled = new ArrayList<>(List.of(
+                AnnotatedElementUtils.findMergedAnnotation(method, ExceptionHandler.class).value()));
+        if (handled.isEmpty()) {
+            // Spring takes them from the arguments then.
+            Stream.of(method.getParameterTypes()).filter(Throwable.class::isAssignableFrom).forEach(handled::add);
+        }
+        for (Class<?> type : handled) {
+            if (REFUSALS.stream().anyMatch(refusal -> type.isAssignableFrom(refusal) || refusal.isAssignableFrom(type))) {
+                mistakes.add("it would answer a refusal as well, because it takes " + type.getSimpleName()
+                        + ": name the exceptions of the module");
+            }
         }
     }
 

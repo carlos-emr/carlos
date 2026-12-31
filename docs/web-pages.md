@@ -503,7 +503,8 @@ can contain anything, a patient's name included. So write what you need for a di
 A module with an error page of its own has a class with `@ControllerAdvice` for its package. `OntarioBillingFailures`
 and `McedtFailures` are examples. Their methods call `IncidentLog.expected(…)`, so that these cases get a number as
 well. An `@ExceptionHandler` answers like any other handler: it returns the name of a page, or takes the response and
-writes to it.
+writes to it. It names the exceptions of its module. CARLOS does not start with one that takes `SecurityException`,
+`AccessDeniedException` or a type above or below them, such as `Exception`: it would answer a refusal as well.
 
 ## Language
 

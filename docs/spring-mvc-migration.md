@@ -71,9 +71,12 @@ addresses that CARLOS answers, so there is no copy of it here. Its columns are:
 1. the old address,
 2. the parameter with the value that selected the operation,
 3. the address of the operation now,
-4. `kept` if the old form still works. Where it says `-`, the old address refuses the parameter with 400, or is gone and
-   answers 404,
+4. `kept` if the old form still works. Where it says `-`, the old address refuses the parameter with 400. It answers 405
+   if it no longer takes the HTTP method of the request, and 404 if it is gone,
 5. the firewall rules that name the address: `-` for none, `same` if they are the same for both addresses, or a remark.
+
+One operation has no single successor: `/messenger?method=update` replaced all members of a group at once. Members are now
+added and removed one at a time, at `/messenger/AddMember` and `/messenger/RemoveGroupMember`.
 
 The [route table](../src/test/resources/mvc/page-routes.tsv) lists the methods and rights of each page.
 
