@@ -353,7 +353,7 @@ async function workflow(s) {
     await popup.close();
     const list = await open('View All Style Sheet', 'delete-style-sheet');
     await list.locator('tr.data').filter({hasText: cssName}).locator('input[name="deleteCheckbox"]').check();
-    await landOn(list, 'DeleteMeasurementStyleSheet', () => list.getByRole('button', {name: 'Delete', exact: true}).click());
+    await landOn(list, 'SetupDisplayMeasurementStyleSheet', () => list.getByRole('button', {name: 'Delete', exact: true}).click());
     h.assert(sql.value(`SELECT COUNT(*) FROM measurementCSSLocation WHERE location=${q(cssName)}`) === '0',
       'Delete did not remove the unused style sheet');
     // Upload copies without replacing, so a file left behind blocks re-adding the same name.

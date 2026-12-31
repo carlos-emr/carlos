@@ -30,7 +30,6 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
@@ -40,6 +39,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.apache.commons.collections4.ListUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -60,21 +60,21 @@ public class MeasurementTypeController {
         this.persister = persister;
     }
 
-    @GetOrPostMapping(LIST)
+    @GetMapping(LIST)
     @RequiresPrivilege(value = {"_admin", "_admin.measurements"}, level = SecurityInfoManager.WRITE)
     public String list(Model model) {
         model.addAttribute("page", new MeasurementTypesViewModel(types.all()));
         return "encounter/oscarMeasurements/DisplayMeasurementTypes";
     }
 
-    @GetOrPostMapping("/encounter/oscarMeasurements/SetupAddMeasurementType")
+    @GetMapping("/encounter/oscarMeasurements/SetupAddMeasurementType")
     @RequiresPrivilege(value = "_admin.measurements", level = SecurityInfoManager.WRITE)
     public String showAddForm(Model model) {
         model.addAttribute("page", new MeasurementTypeFormViewModel(List.of(), types.rules()));
         return "encounter/oscarMeasurements/AddMeasurementType";
     }
 
-    @GetOrPostMapping("/encounter/oscarMeasurements/SetupAddMeasuringInstruction")
+    @GetMapping("/encounter/oscarMeasurements/SetupAddMeasuringInstruction")
     @RequiresPrivilege(value = "_admin.measurements", level = SecurityInfoManager.WRITE)
     public String showInstructionForm(Model model) {
         model.addAttribute("page", new MeasurementTypeFormViewModel(types.names(), types.rules()));

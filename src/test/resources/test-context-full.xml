@@ -658,6 +658,7 @@
     <bean id="flowsheetDefinitionService" class="io.github.carlos_emr.carlos.flowsheet.FlowsheetDefinitionService" autowire="constructor" />
     <bean id="measurementGroupPersister" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupPersister" autowire="constructor" />
     <bean id="measurementTypePersister" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypePersister" autowire="constructor" />
+    <bean id="measurementStyleSheetPersister" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementStyleSheetPersister" autowire="constructor" />
     <!-- Real FaxManagerImpl so @Transactional gets a genuine tx proxy (tx:annotation-driven above);
          FaxManagerImplTransactionIntegrationTest exercises real per-recipient persist rollback.
          Its @Autowired FaxDocumentManager/FaxSchedulerJob dependencies are mocked below (a real

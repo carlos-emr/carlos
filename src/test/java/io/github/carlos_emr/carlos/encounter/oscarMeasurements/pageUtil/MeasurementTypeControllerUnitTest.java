@@ -245,14 +245,13 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
 
     // What the pages show
 
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "POST"})
-    void shouldListTheTypesWithTheNamesOfTheirRules_inTheOrderOfTheClinic(String method) throws Exception {
+    @Test
+    void shouldListTheTypesWithTheNamesOfTheirRules_inTheOrderOfTheClinic() throws Exception {
         when(types.findAllOrderByName()).thenReturn(List.of(type(8, "BP", "FAKE Blood pressure", "9"),
                 type(3, "WT", "FAKE Weight", "4"), type(5, "GONE", "FAKE rule deleted", "77"),
                 type(6, "NONE", "FAKE without a rule", null), type(7, "EMPTY", "FAKE with an empty rule", "")));
 
-        assertThat(send(method, "SetupDisplayMeasurementTypes", Map.of()).getForwardedUrl())
+        assertThat(send("GET", "SetupDisplayMeasurementTypes", Map.of()).getForwardedUrl())
                 .isEqualTo(PAGES + "DisplayMeasurementTypes.jsp");
 
         assertThat(((MeasurementTypesViewModel) request.getAttribute("page")).types())
@@ -262,21 +261,19 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
                         tuple(3, "WT", "FAKE Weight", "Numeric"));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "POST"})
-    void shouldOfferTheRules_forANewType(String method) throws Exception {
-        assertThat(send(method, "SetupAddMeasurementType", Map.of()).getForwardedUrl())
+    @Test
+    void shouldOfferTheRules_forANewType() throws Exception {
+        assertThat(send("GET", "SetupAddMeasurementType", Map.of()).getForwardedUrl())
                 .isEqualTo(PAGES + "AddMeasurementType.jsp");
         assertRulesOffered();
         assertThat(errors()).isEmpty();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "POST"})
-    void shouldOfferTheTypesAndTheRules_forANewInstruction(String method) throws Exception {
+    @Test
+    void shouldOfferTheTypesAndTheRules_forANewInstruction() throws Exception {
         when(types.findUniqueTypeDisplayNames()).thenReturn(List.of("FAKE Height", "FAKE Weight"));
 
-        assertThat(send(method, "SetupAddMeasuringInstruction", Map.of()).getForwardedUrl())
+        assertThat(send("GET", "SetupAddMeasuringInstruction", Map.of()).getForwardedUrl())
                 .isEqualTo(PAGES + "AddMeasuringInstruction.jsp");
         assertRulesOffered();
         assertThat(((MeasurementTypeFormViewModel) request.getAttribute("page")).typeNames())

@@ -458,22 +458,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.AddEFormController", "_eform", "w"),
                 // --- clinical measurements / flowsheets ---
-                // Customize Measurements writes (issue #3335). Every one is the target of a POST
-                // form
-                // and 405s any other method before its privilege check and before any DAO use; the
-                // pages that show those forms are separate GET routes (Setup*, View*).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctEditMeasurementStyleController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDeleteMeasurementStyleSheetController",
-                        "_admin.measurements",
-                        "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                         "_flowsheet",
