@@ -32,7 +32,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
@@ -79,7 +78,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 
 
 /**
@@ -661,17 +659,6 @@ class SmartRevocationAndFilterUnitTest {
         verify(collab).revokeByProviderNo("999998", "ADMIN_SMART_REVOKE");
         verify(audit).recordSuccess(admin.getLoggedInProviderNo(), null, "ADMIN_SMART_REVOKE",
                 "ADMIN", null, null, "999998");
-    }
-
-    /** Sends the parameters of the request and the scope, and leaves the request without parameters. */
-    private static void assertRevocationRefused(RevokeSmartGrantsController controller, MockHttpServletRequest request,
-                                                String scope) {
-        if (scope != null) {
-            request.setParameter("scope", scope);
-        }
-        assertThatThrownBy(() -> PageRequests.call(controller, "execute", request, new MockHttpServletResponse()))
-                .isInstanceOf(MethodArgumentNotValidException.class);
-        request.removeAllParameters();
     }
 
     @Test

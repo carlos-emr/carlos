@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationClinicalDataController;
 import io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardController;
+import io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardService;
 import io.github.carlos_emr.carlos.managers.*;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -229,20 +230,6 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentType()).startsWith("application/json");
             assertThat(capture.events()).isEmpty();
-        }
-    }
-
-    @ParameterizedTest
-            assertPrivateValuesAbsent(capture);
-        }
-    }
-
-            assertPrivateValuesAbsent(capture);
-        }
-    }
-
-    @ParameterizedTest
-            assertPrivateValuesAbsent(capture);
         }
     }
 

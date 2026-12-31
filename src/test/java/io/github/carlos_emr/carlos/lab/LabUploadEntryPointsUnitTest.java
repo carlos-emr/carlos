@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.lab;
 
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
+import io.github.carlos_emr.carlos.commn.model.Lab;
+import io.github.carlos_emr.carlos.commn.model.LabTest;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
@@ -37,6 +39,7 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Date;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -54,7 +57,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 
-/** Checks rejection and routing rollback at the manual-form entry point.
+/** Checks rejection and routing rollback where a typed report is stored.
  * @since 2026-09-25
  */
 @Tag("unit")
@@ -191,6 +194,8 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         assertThat(transactions.commits).isEqualTo(1);
     }
 
+    /** Runs the signed feed with distinct upload/staging/saved paths and the real storage helper. */
+    private Result runManualForm(boolean failRouting, boolean expectRouting) throws Exception {
         Path file = Files.writeString(root.resolve("synthetic.hl7"), "SYNTHETIC");
         LabTest test = new LabTest();
         test.setDate(new Date());

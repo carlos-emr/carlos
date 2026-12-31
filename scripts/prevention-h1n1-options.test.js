@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The H1N1 option checks (issue #5279 sections 1-5) name the form's categories and boxes. These tests hold those
- * names to AddPreventionData.jsp's h1n1 layout and to PreventionForm, so an option added, renamed or no longer
+ * names to AddPreventionData.jsp's h1n1 layout and to PreventionDetailsForm, so an option added, renamed or no longer
  * stored fails here in CI instead of only on a packaged install. They also cover the pure helpers the checks share.
  */
 const assert = require('node:assert/strict');
@@ -15,9 +15,9 @@ const { printedIncludes, requireId } = require('./lib/prevention-coverage');
 
 const root = path.join(__dirname, '..');
 const jsp = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/prevention/AddPreventionData.jsp'), 'utf8');
-const form = fs.readFileSync(path.join(root, 'src/main/java/io/github/carlos_emr/carlos/prevention/web/PreventionForm.java'), 'utf8');
+const form = fs.readFileSync(path.join(root, 'src/main/java/io/github/carlos_emr/carlos/prevention/web/PreventionDetailsForm.java'), 'utf8');
 /** The fields that are stored under their own name. */
-const stored = [.../STORED_AS_NAMED = List\.of\(([^)]*)\)/.exec(form)[1].matchAll(/"(\w+)"/g)].map(match => match[1]);
+const stored = [...form.matchAll(/putIfSent\(details, "(\w+)", \1\)/g)].map(match => match[1]);
 
 /** The h1n1 layout's markup: from its branch to the next layout's. */
 const h1n1 = jsp.slice(jsp.indexOf('layoutType.equals("h1n1")'), jsp.indexOf('layoutType.equals("PAPMAM")'));
