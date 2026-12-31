@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportItemDao;
 import io.github.carlos_emr.carlos.commn.model.ReportFilter;
 import io.github.carlos_emr.carlos.commn.model.ReportItem;
@@ -63,6 +64,7 @@ class ConfiguredReportPagesJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/report/reportFilter.jsp", "/WEB-INF/jsp/report/reportResult.jsp")
+                .bean(OscarLogDao.class, mock(OscarLogDao.class))
                 .controller(ConfiguredReportController.class, () -> new ConfiguredReportController(REPORTS, SERVICE))
                 .grantRole("doctor", "x", security)
                 .start();

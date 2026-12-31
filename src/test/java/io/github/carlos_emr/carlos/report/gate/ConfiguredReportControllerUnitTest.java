@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.ReportConfig;
 import io.github.carlos_emr.carlos.commn.model.ReportFilter;
 import io.github.carlos_emr.carlos.commn.model.ReportItem;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
@@ -50,6 +51,7 @@ import io.github.carlos_emr.carlos.report.pageUtil.RptFormQuery;
 import io.github.carlos_emr.carlos.report.service.ConfiguredReportService;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.support.ReportLoginCounter;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -91,6 +93,7 @@ class ConfiguredReportControllerUnitTest {
 
     private final List<Statement> statements = new ArrayList<>();
     private MockedStatic<ConfiguredReportQuery> database;
+    private MockedStatic<LogAction> audit;
 
     @BeforeEach
     void storeOneReport() {
@@ -106,6 +109,7 @@ class ConfiguredReportControllerUnitTest {
         form.setFormTable("formFake");
         when(encounterForms.findAll()).thenReturn(List.of(form));
 
+        audit = mockStatic(LogAction.class);
         database = mockStatic(ConfiguredReportQuery.class);
         database.when(() -> ConfiguredReportQuery.columnNames(anyString())).thenReturn(List.of("city", "note", "formCreated"));
         database.when(() -> ConfiguredReportQuery.identifiers(anyString(), any(Object[].class))).thenAnswer(noted(List.of(41, 42)));
@@ -115,6 +119,7 @@ class ConfiguredReportControllerUnitTest {
     @AfterEach
     void close() {
         database.close();
+        audit.close();
         pages.close();
     }
 
@@ -157,6 +162,30 @@ class ConfiguredReportControllerUnitTest {
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"FAKE_report.csv\"");
         assertThat(response.getContentAsString()).isEqualTo("note\tCity\r\nFAKE note\tToronto\r\n\tMontréal");
         assertThat(response.getContentLength()).isEqualTo(response.getContentAsByteArray().length);
+    }
+
+    /** Who saw or took a list of patients stays on record; the values of the list do not. */
+    @ParameterizedTest
+    @CsvSource({"GET," + PAGE + ",read", "POST," + PAGE + ",read", "POST," + CSV + ",export"})
+    void shouldRecordTheReport_withItsNumberAndTheNumberOfRows(String method, String address, String action) throws Exception {
+        answer(row("FAKE note", "Toronto"), row(null, "Montréal"));
+
+        assertThat(pages.send(request(method, address)).getStatus()).isEqualTo(200);
+
+        audit.verify(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), eq(action), eq("configured_report"), eq("7"),
+                isNull(), eq("rows=2")));
+        audit.verifyNoMoreInteractions();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {PAGE, CSV})
+    void shouldRecordNothing_whenTheReportFails(String address) throws Exception {
+        database.when(() -> ConfiguredReportQuery.identifiers(anyString(), any(Object[].class)))
+                .thenThrow(new IllegalStateException("FAKE failure"));
+
+        assertThat(pages.send(request("POST", address)).getStatus()).isEqualTo(500);
+
+        audit.verifyNoInteractions();
     }
 
     /** The label of the former button chose the file on the address of the page. */
@@ -455,7 +484,7 @@ class ConfiguredReportControllerUnitTest {
         ConfiguredReportService service = mock(ConfiguredReportService.class);
         when(service.csv(any())).thenReturn(new byte[]{1});
 
-        assertThatThrownBy(() -> new ConfiguredReportController(reports, service).exportCsv(7, new MockHttpServletRequest(), response))
+        assertThatThrownBy(() -> new ConfiguredReportController(reports, service).exportCsv(7, new MockHttpServletRequest(), null, response))
                 .isInstanceOf(IOException.class).hasMessage("FAKE broken pipe");
     }
 

@@ -38,11 +38,14 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ReportItemDao;
 import io.github.carlos_emr.carlos.commn.model.ReportItem;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.report.pageUtil.RptFormQuery;
 import io.github.carlos_emr.carlos.report.service.ConfiguredReportService;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import jakarta.servlet.http.HttpServletRequest;
@@ -76,17 +79,23 @@ public class ConfiguredReportController {
 
     @GetOrPostMapping(value = "/report/ViewReportResult", params = "submit!=Report in CSV")
     @RequiresPrivilege("_report")
-    public String showResult(@RequestParam int id, HttpServletRequest request, Model model) throws Exception {
+    public String showResult(@RequestParam int id, HttpServletRequest request, LoggedInInfo user, Model model)
+            throws Exception {
         model.addAttribute("report", report(id));
-        model.addAttribute("result", run(id, request));
+        ConfiguredReportService.Table result = run(id, request);
+        audit(user, LogConst.READ, id, result);
+        model.addAttribute("result", result);
         return "report/reportResult";
     }
 
     @PostMapping("/report/ReportResultExportCsv")
     @RequiresPrivilege("_report")
-    public void exportCsv(@RequestParam int id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public void exportCsv(@RequestParam int id, HttpServletRequest request, LoggedInInfo user, HttpServletResponse response)
+            throws Exception {
         String name = ContentDispositionHeader.sanitizeStrictFilename(report(id).getReportName(), "report");
-        byte[] file = configuredReports.csv(run(id, request));
+        ConfiguredReportService.Table result = run(id, request);
+        byte[] file = configuredReports.csv(result);
+        audit(user, LogConst.EXPORT, id, result);
         response.setContentType("text/csv; charset=UTF-8");
         response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(name + ".csv", "report.csv"));
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -120,6 +129,11 @@ public class ConfiguredReportController {
         response.sendError(refusal.limit() == ConfiguredReportQuery.Limit.CSV
                 ? HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE : HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                 refusal.limit().english(refusal.value()));
+    }
+
+    /** Who got which report, and how much of it: no value of the report itself. */
+    private static void audit(LoggedInInfo user, String action, int id, ConfiguredReportService.Table result) {
+        LogAction.addLogSynchronous(user, action, "configured_report", String.valueOf(id), null, "rows=" + result.rows().size());
     }
 
     private ReportItem report(int id) {

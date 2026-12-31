@@ -186,6 +186,7 @@ refer to the 1,284 of the old version.
 | 47 | An unknown address below `/mfa/` answered 404 without a session | The sign-in page comes, as for every other unknown address |
 | 64 | About 80 addresses answered a wrong HTTP method with a text of their own, with nothing, or without the header `Allow` | All answer alike: 405, the header `Allow` and the general error page |
 | 65 | The REST list of the images for eForms answered 500 when their directory could not be read | It is empty, and the log has a warning |
+| 92 | A configured report, with its columns of patients, left no entry in the audit log | Page and file leave one each, with the number of the report and of its rows |
 
 Every failure of a page has one line in the log, followed by the stack trace if it is a fault. The text of the exception is
 left out everywhere. The number after `incident` is also on the page that the user sees:
