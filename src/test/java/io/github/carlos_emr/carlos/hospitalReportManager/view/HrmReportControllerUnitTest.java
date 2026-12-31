@@ -422,7 +422,7 @@ class HrmReportControllerUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse response = pages.send(request);
 
             assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getContentType()).isEqualTo("application/pdf");
+            assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
             assertThat(response.getHeader("Content-Disposition")).matches("attachment; filename=\"HRMReport_\\d+\\.pdf\"");
             assertThat(response.getContentAsByteArray()).isEqualTo(PDF);
         }
@@ -487,7 +487,7 @@ class HrmReportControllerUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse response = pages.send(request);
 
             assertThat(response.getStatus()).isEqualTo(500);
-            assertThat(response.getContentType()).isNotEqualTo("application/pdf");
+            assertThat(String.valueOf(response.getContentType())).doesNotStartWith("application/pdf");
             assertThat(response.getHeader("Content-Disposition")).isNull();
             assertThat(response.getContentAsString()).doesNotContain("FAKE");
         }

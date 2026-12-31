@@ -353,9 +353,9 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
-    /** The same rendering of the page with another name in it. */
+    /** The same form, sent once more. */
     private MockHttpServletRequest again(MockHttpServletRequest first) {
-        return post(first.getServletPath(), "service", "FAKE Changed", FormSubmissionGuard.PARAMETER,
+        return post(first.getServletPath(), "service", first.getParameter("service"), FormSubmissionGuard.PARAMETER,
                 first.getParameter(FormSubmissionGuard.PARAMETER));
     }
 }

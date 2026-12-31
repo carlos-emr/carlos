@@ -320,7 +320,7 @@ class SignedLabImportServiceUnitTest extends CarlosUnitTestBase {
             case SENDER_KEY_INVALID -> when(senderRow.getBase64EncodedPublicKey()).thenReturn("AQA=");
             case NO_FILE -> sent = null;
             case INVALID_FILENAME -> when(sent.getOriginalFilename()).thenReturn("../synthetic.enc");
-            case UPLOAD_UNREADABLE -> when(sent.getInputStream()).thenThrow(new IOException("synthetic read fault"));
+            case UPLOAD_UNREADABLE -> doThrow(new IOException("synthetic read fault")).when(sent).getInputStream();
             case HHS_FILTERED -> {
                 when(senderRow.getType()).thenReturn("HHSEMR");
                 when(config.getProperty("lab.hhsemr.filter_ordering_provider", "false")).thenReturn("true");

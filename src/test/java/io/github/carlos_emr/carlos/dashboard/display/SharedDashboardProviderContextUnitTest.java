@@ -200,7 +200,8 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
                     eq("indicatorId=17; providerScope=" + SELECTED_PROVIDER + "; rows=1")));
 
             request.setParameter("sharedMetricLabel", "FAKE-group-b");
-            assertEquals(403, export(request).getStatus());
+            assertEquals(HttpStatus.FORBIDDEN,
+                    assertThrows(ResponseStatusException.class, () -> export(request)).getStatusCode());
             assertEquals("Row\n", manager.exportDrilldownQueryResultsToCSV(actor, SELECTED_PROVIDER, 17));
             assertEquals("Row\n", manager.exportDrilldownQueryResultsToCSV(actor, 17));
         }

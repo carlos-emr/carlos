@@ -79,7 +79,7 @@ class MessengerJspRouteMigrationTest {
         // srcText. It now names items; MsgPdfAttachmentResolver owns the routes.
         assertThat(jsp)
                 .doesNotContain("<<<<<<<", "=======", ">>>>>>>")
-                .contains("<form id=\"attachForm\" action=\"${pageContext.request.contextPath}/messenger/Doc2PDF\" method=\"post\">")
+                .contains("<form id=\"attachForm\" action=\"${pageContext.request.contextPath}/messenger/Doc2PDF\" method=\"post\" onsubmit=\"return false;\">")
                 .contains("name=\"item\" value=\"demographic\"")
                 .contains("name=\"item\" value=\"encounter\"")
                 // #5856: the current notes and CPP, offered only with every read the chart print needs.

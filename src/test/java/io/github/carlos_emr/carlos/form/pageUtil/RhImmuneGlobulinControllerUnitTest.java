@@ -34,7 +34,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -53,7 +52,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -71,13 +69,11 @@ class RhImmuneGlobulinControllerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final RhImmuneGlobulinPersister pregnancies = mock(RhImmuneGlobulinPersister.class);
     private PageServletFixture pages;
-    private MockedStatic<LogAction> audit;
     private MockHttpServletRequest request;
 
     @BeforeEach
     void open() {
         when(rights.hasPrivilege(any(), eq("_form"), eq("w"), isNull())).thenReturn(true);
-        audit = mockStatic(LogAction.class);
         pages = PageServletFixture.with(rights, RhImmuneGlobulinController.class,
                 () -> new RhImmuneGlobulinController(pregnancies));
     }
@@ -85,7 +81,6 @@ class RhImmuneGlobulinControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void close() {
         pages.close();
-        audit.close();
     }
 
     private MockHttpServletResponse send(String method, String address, String... fields) throws Exception {
@@ -111,8 +106,8 @@ class RhImmuneGlobulinControllerUnitTest extends CarlosUnitTestBase {
         assertThat(sent.getValue().columns()).containsOnly(entry("demographic_no", PATIENT), entry("workflowId", "17"),
                 entry("state", "2"), entry("edd", "2027-01-01"), entry("comments", "FAKE comment, with a comma"),
                 entry("obsHisMisAbortionYes", "on"));
-        audit.verify(() -> LogAction.addLog("999998", "add", "RhImmuneGlobulin", "32", "127.0.0.1"));
-        audit.verify(() -> LogAction.addLog("999998", "update", "WF_RH", "2", "127.0.0.1"));
+        logActionMock.verify(() -> LogAction.addLog("999998", "add", "RhImmuneGlobulin", "32", "127.0.0.1"));
+        logActionMock.verify(() -> LogAction.addLog("999998", "update", "WF_RH", "2", "127.0.0.1"));
     }
 
     @Test
@@ -168,7 +163,7 @@ class RhImmuneGlobulinControllerUnitTest extends CarlosUnitTestBase {
 
         assertRefusal(send("POST", FORM, "demographic_no", PATIENT), 400, text);
         assertRefusal(send("POST", WORKFLOW, "demographic_no", PATIENT), 400, text);
-        audit.verifyNoInteractions();
+        logActionMock.verifyNoInteractions();
     }
 
     @Test
@@ -184,7 +179,7 @@ class RhImmuneGlobulinControllerUnitTest extends CarlosUnitTestBase {
             assertThat(log.messages()).hasSize(2).allSatisfy(line -> assertThat(line).doesNotContain("FAKE", PATIENT));
             assertThat(log.messages().getFirst()).contains("java.sql.SQLException");
         }
-        audit.verifyNoInteractions();
+        logActionMock.verifyNoInteractions();
     }
 
     @Test

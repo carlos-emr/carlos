@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.form.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
@@ -49,8 +50,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.mock.web.MockMultipartHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -119,18 +118,19 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         pages.close();
     }
 
-    /** A request with this file, or without one if there is no name. */
-    private MockMultipartHttpServletRequest upload(String name, byte[] content) {
-        MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest(
-                pages.request("GET", "/").getServletContext());
-        request.setMethod("POST");
-        request.setContextPath(PageServletFixture.CONTEXT_PATH);
-        request.setRequestURI(PageServletFixture.CONTEXT_PATH + "/form/xmlUpload");
-        request.setServletPath("/form/xmlUpload");
-        PageServletFixture.signIn(request.getSession());
+    /** A form as a browser sends it, with this file, or without one if there is no name. */
+    private MockHttpServletRequest upload(String name, byte[] content) {
+        MockHttpServletRequest request = pages.signedIn("POST", "/form/xmlUpload");
+        request.setContentType(PostedForm.TYPE);
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
         if (name != null) {
-            request.addFile(new MockMultipartFile("file1", name, "application/zip", content));
+            body.writeBytes(("--" + PostedForm.BOUNDARY + "\r\nContent-Disposition: form-data; name=\"file1\"; filename=\"" + name
+                    + "\"\r\nContent-Type: application/zip\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            body.writeBytes(content);
+            body.writeBytes("\r\n".getBytes(StandardCharsets.UTF_8));
         }
+        body.writeBytes(PostedForm.body());
+        request.setContent(body.toByteArray());
         return request;
     }
 
@@ -325,7 +325,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
                              default -> List.of();
                          };
                      }))) {
-            MockMultipartHttpServletRequest request = upload("forms.zip", eFormArchive("eform.properties"));
+            MockHttpServletRequest request = upload("forms.zip", eFormArchive("eform.properties"));
 
             switch (outcome) {
                 case "security" -> assertThat(pages.send(request).getStatus()).isEqualTo(403);

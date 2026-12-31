@@ -221,14 +221,14 @@ class ClinicMessageManagerUnitTest extends CarlosUnitTestBase {
     class AdminDtoBindingAndMessengerTests {
 
         @Test
-        @DisplayName("should expose flat *FormDto types across the clinical-program actions")
-        void shouldExposeFlatFormDtos_acrossProgramActions() throws NoSuchMethodException {
-            assertThat(io.github.carlos_emr.carlos.programs.web.ProgramAdminController.class
-                    .getMethod("getProgramForm").getReturnType())
-                    .isEqualTo(io.github.carlos_emr.carlos.programs.dto.ClinicalProgramFormDto.class);
-            assertThat(io.github.carlos_emr.carlos.programs.web.ProgramReferralController.class
-                    .getMethod("getReferralForm").getReturnType())
-                    .isEqualTo(io.github.carlos_emr.carlos.programs.dto.ProgramReferralFormDto.class);
+        @DisplayName("should bind flat forms across the clinical-program pages")
+        void shouldBindFlatForms_acrossProgramPages() {
+            for (Class<?> form : java.util.List.of(io.github.carlos_emr.carlos.programs.web.ProgramAdminForm.class,
+                    io.github.carlos_emr.carlos.programs.web.ProgramReferralForm.class)) {
+                assertThat(form.isRecord()).as("%s has its own fields only", form).isTrue();
+                assertThat(form.getRecordComponents()).as("no stored record can be filled in from a request").noneMatch(
+                        field -> field.getType().isAnnotationPresent(jakarta.persistence.Entity.class));
+            }
         }
 
         @Test

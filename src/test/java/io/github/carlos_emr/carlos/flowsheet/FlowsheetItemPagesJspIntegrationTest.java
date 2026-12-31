@@ -62,7 +62,7 @@ class FlowsheetItemPagesJspIntegrationTest {
 
         assertThat(page.select("form [name=kind]").val()).isEqualTo("PREVENTION");
         assertThat(page.select("script").html().replaceAll("\\s+", " "))
-                .contains("measurementType=PSA").doesNotContainPattern("measurementType=PSA(?!&kind=PREVENTION)")
+                .contains("measurementType=PSA").doesNotContainPattern("(?<!kind=PREVENTION&)measurementType=PSA")
                 .doesNotContainPattern("(?<!kind: 'PREVENTION', )type: 'PSA'");
     }
 

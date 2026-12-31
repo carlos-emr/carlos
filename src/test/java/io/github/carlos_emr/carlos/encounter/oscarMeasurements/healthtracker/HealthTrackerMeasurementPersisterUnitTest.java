@@ -98,7 +98,7 @@ class HealthTrackerMeasurementPersisterUnitTest {
     void shouldWriteAnAuditEntry_forAStoredReadingOnly() {
         when(measurementDao.findMatching(any(Measurement.class))).thenReturn(List.of(), List.of(new Measurement()));
         doAnswer(call -> {
-            ReflectionTestUtils.setField(call.getArgument(0), "id", 7);
+            ReflectionTestUtils.setField((Object) call.getArgument(0), "id", 7);
             return null;
         }).when(measurementDao).persist(any(Measurement.class));
 

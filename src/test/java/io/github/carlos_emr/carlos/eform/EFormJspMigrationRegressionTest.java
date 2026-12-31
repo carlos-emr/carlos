@@ -581,7 +581,9 @@ class EFormJspMigrationRegressionTest {
                 .flatMap(route -> route.pages().stream()).distinct().toList();
         assertThat(pages).hasSizeGreaterThan(5).allSatisfy(page -> {
             assertThat(page).startsWith("/WEB-INF/jsp/").endsWith(".jsp");
-            assertThat(WEBAPP.resolve(page.substring(1))).isRegularFile();
+            Path file = WEBAPP.resolve(page.substring(1));
+            // The table writes a star where the name of the form completes the name of the page.
+            assertThat(file.getParent()).isDirectoryContaining("glob:**/" + file.getFileName());
         });
     }
 

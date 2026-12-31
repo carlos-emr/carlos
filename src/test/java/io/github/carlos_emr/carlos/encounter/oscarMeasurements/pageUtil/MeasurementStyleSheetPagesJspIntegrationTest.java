@@ -57,7 +57,9 @@ class MeasurementStyleSheetPagesJspIntegrationTest {
         MeasurementGroupLoader groups = mock(MeasurementGroupLoader.class);
         when(groups.styleSheets()).thenReturn(List.of(new EctStyleSheetBean("FAKE.css", 3), new EctStyleSheetBean(MARKUP, 8)));
         when(PERSISTER.delete(List.of(8))).thenReturn(MARKUP);
-        when(PERSISTER.add(eq("FAKE new.css"), any())).thenReturn(true);
+        // The file is gone when the request is over, so its size is read while the page stores it.
+        when(PERSISTER.add(eq("FAKE_new.css"), argThat(file -> file != null
+                && file.getSize() == CONTENT.getBytes(StandardCharsets.UTF_8).length))).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp(PAGES + "DisplayMeasurementStyleSheet.jsp", PAGES + "AddMeasurementStyleSheet.jsp")
                 .controller(MeasurementStyleSheetController.class, () -> new MeasurementStyleSheetController(groups, PERSISTER))
@@ -125,10 +127,10 @@ class MeasurementStyleSheetPagesJspIntegrationTest {
         Document page = send(server.open(AREA + "AddMeasurementStyleSheet").file("file", "FAKE new.css", "text/css", CONTENT))
                 .assertOk().document();
 
-        assertThat(page.select(".actionMessage li").eachText()).containsExactly("Style Sheet FAKE new.css added successfully!");
+        assertThat(page.select(".actionMessage li").eachText()).containsExactly("Style Sheet FAKE_new.css added successfully!");
         assertThat(page.select(".action-errors")).isEmpty();
         assertShowsTheUploadForm(page);
-        verify(PERSISTER).add(eq("FAKE new.css"), argThat(file -> file.getSize() == CONTENT.getBytes(StandardCharsets.UTF_8).length));
+        verify(PERSISTER).add(eq("FAKE_new.css"), any());
     }
 
     @Test
@@ -139,6 +141,6 @@ class MeasurementStyleSheetPagesJspIntegrationTest {
         assertThat(answer.status()).isEqualTo(400);
         assertThat(answer.document().select(".action-errors li")).hasSize(1);
         assertShowsTheUploadForm(answer.document());
-        verify(PERSISTER, never()).add(eq("FAKE empty.css"), any());
+        verify(PERSISTER, never()).add(eq("FAKE_empty.css"), any());
     }
 }
