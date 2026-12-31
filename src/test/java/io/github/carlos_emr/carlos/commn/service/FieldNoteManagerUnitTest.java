@@ -22,13 +22,12 @@ class FieldNoteManagerUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         properties = mock(PropertyDao.class);
-        registerMock(PropertyDao.class, properties);
         data = mock(EFormDataDao.class);
-        registerMock(EFormDataDao.class, data);
         values = mock(EFormValueDao.class);
-        registerMock(EFormValueDao.class, values);
-        registerMock(EFormDao.class, mock(EFormDao.class));
-        registerMock(ProviderDataDao.class, mock(ProviderDataDao.class));
+    }
+
+    private FieldNoteManager newReport() {
+        return new FieldNoteService(properties, mock(EFormDao.class), data, values, mock(ProviderDataDao.class)).report();
     }
 
     @Test
@@ -36,7 +35,7 @@ class FieldNoteManagerUnitTest extends CarlosUnitTestBase {
         Property property = new Property();
         property.setValue("1,2");
         when(properties.checkByName("fieldNoteEform")).thenReturn(property);
-        var manager = new FieldNoteManager();
+        var manager = newReport();
         assertThat(manager.getFieldNoteEforms()).containsExactly(1, 2);
         property.setValue("2");
         assertThat(manager.getFieldNoteEforms()).containsExactly(2);
@@ -54,7 +53,7 @@ class FieldNoteManagerUnitTest extends CarlosUnitTestBase {
         when(data.findFieldNoteIdsForResident(new TreeSet<>(List.of(1)), start, end, "200"))
                 .thenReturn(List.of(42));
         when(values.findByFormDataId(42)).thenReturn(List.of());
-        var manager = new FieldNoteManager();
+        var manager = newReport();
         manager.loadResidentReport("200", start, end);
         assertThat(manager.getTotalNumberOfFieldNotes("200")).isEqualTo(1);
         assertThat(manager.getResidentFieldNoteValues("200")).containsOnlyKeys(42);
@@ -73,8 +72,8 @@ class FieldNoteManagerUnitTest extends CarlosUnitTestBase {
         resident.setVarValue("200");
         when(data.findByFidsAndDates(any(), any(), any())).thenReturn(List.of(form), List.of());
         when(values.findByFormDataIdList(List.of(42))).thenReturn(List.of(resident));
-        var first = new FieldNoteManager();
-        var second = new FieldNoteManager();
+        var first = newReport();
+        var second = newReport();
         first.getResidentNameList(new TreeSet<>(List.of(1)), new Date(0), new Date(1000));
         second.getResidentNameList(new TreeSet<>(List.of(2)), new Date(1000), new Date(2000));
         assertThat(first.getTotalNumberOfFieldNotes("200")).isEqualTo(1);

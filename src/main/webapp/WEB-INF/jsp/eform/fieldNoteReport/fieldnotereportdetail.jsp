@@ -53,33 +53,14 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%
-    FieldNoteManager fieldNoteManager = new FieldNoteManager();
+    FieldNoteManager fieldNoteManager = (FieldNoteManager) request.getAttribute("fieldNotes");
     String residentId = request.getParameter("residentId");
     String residentName = request.getParameter("residentName");
-    String method = request.getParameter("method");
+    boolean download = request.getAttribute("download") != null;
     String dateStart = request.getParameter("date_start");
     String dateEnd = request.getParameter("date_end");
 
     if (StringUtils.empty(residentName)) residentName = "no name";
-
-    if ("download".equals(method)) {
-        // Strip CR, LF, NUL and other ASCII control characters, double-quotes, and backslashes
-        // to prevent HTTP response splitting and Content-Disposition header injection.
-        String safeName = residentName
-                .replaceAll("[\\r\\n\\x00-\\x1F\\x7F\"\\\\]", "")
-                .replace(", ", "")
-                .replace(" ", "");
-        if (safeName.isEmpty()) safeName = "report";
-        // Use an ASCII-only fallback in quoted filename (for legacy RFC 6266 clients)
-        // and the full sanitized UTF-8 name in filename* (RFC 5987).
-        String asciiSafeName = safeName.replaceAll("[^\\p{ASCII}]", "_");
-        if (asciiSafeName.isEmpty()) asciiSafeName = "report";
-        String rawFilename = asciiSafeName + ".doc";
-        String encodedFilename = SafeEncode.forUriComponent(safeName + ".doc");
-        response.setContentType("application/msword");
-        response.setHeader("Content-Disposition",
-                "attachment; filename=\"" + rawFilename + "\"; filename*=UTF-8''" + encodedFilename);
-    }
 
     HashMap<String, String> purposes = new HashMap<String, String>();
     HashMap<String, String> roleSkills = new HashMap<String, String>();
@@ -93,7 +74,7 @@
     roleSkills.put("fm.expert", "FM Expert");
     roleSkills.put("knowledge", "Knowledge");
     roleSkills.put("comprehensiveness", "Comprehensiveness");
-    roleSkills.put("communicator", "Ccommunicator");
+    roleSkills.put("communicator", "Communicator");
     roleSkills.put("collaborator", "Collaborator");
     roleSkills.put("professional", "Professional");
     roleSkills.put("advocate", "Advocate");
@@ -119,19 +100,6 @@
     clinicalDomains.put("vulnerable population", "Vulnerable Population");
     clinicalDomains.put("women's health", "Women's Health");
 
-    // Rebuild this request's report; another viewer must never determine its contents.
-    Date reportStart;
-    Date reportEnd;
-    try {
-        FieldNoteDateRange range = FieldNoteDateRange.parse(dateStart, dateEnd);
-        reportStart = range.startDate();
-        reportEnd = range.endExclusiveDate();
-    } catch (IllegalArgumentException ex) {
-        response.sendError(400, "Invalid report date range");
-        return;
-    }
-    fieldNoteManager.loadResidentReport(residentId, reportStart, reportEnd);
-
     HashMap<Integer, List<EFormValue>> residentFieldNoteValues = fieldNoteManager.getResidentFieldNoteValues(residentId);
 %>
 <html>
@@ -152,7 +120,7 @@
     <body>
     <div class="eformInputHeading" align="center"><fmt:message key="admin.fieldNote.report"/></div>
 
-    <% if ("download".equals(method)) { //if-start
+    <% if (download) { //if-start
     %>
     <table width="100%">
         <tr>

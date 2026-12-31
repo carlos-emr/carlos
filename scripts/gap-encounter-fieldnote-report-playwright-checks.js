@@ -242,7 +242,7 @@ async function workflow(s) {
         h.assert(sql.value(`SELECT HEX(var_value) FROM eform_values WHERE fdid=${fdids[1]} AND BINARY var_name='residentId'`)
           === Buffer.from(variant).toString('hex').toUpperCase(), 'Resident variant was not stored exactly');
         for (const method of ['view', 'download']) {
-          url.searchParams.set('method', method);
+          url.pathname = url.pathname.replace(/[^/]+$/, method === 'view' ? 'fieldnotereportdetail' : 'DownloadFieldNoteReport');
           const response = await ctx.request.get(url.toString());
           try {
             h.assert(response.status() === 200, 'Exact resident report failed');
@@ -275,7 +275,6 @@ async function workflow(s) {
       const url = new URL(report.url());
       url.pathname = url.pathname.replace(/fieldnotereport$/, 'fieldnotereportdetail');
       url.searchParams.set('residentId', resident);
-      url.searchParams.set('method', 'view');
       const response = await ctx.request.get(url.toString());
       h.assert(response.status() === 400, 'The detail report accepted invalid dates');
       await response.dispose();
@@ -314,7 +313,7 @@ async function workflow(s) {
       await page.locator('form[name="fieldNoteReportForm"]').waitFor();
       h.assert(await page.locator('input[onclick*="fieldnoteselect"]').count() === 0,
         'A read-only report user was offered the selection control');
-      const response = await authenticatedProbe({context, config}, `${base}/fieldnoteselect?selected_eform=${fid}`);
+      const response = await authenticatedProbe({context, config}, `${base}/SelectFieldNoteEForms?selected_eform=${fid}`);
       h.assert(response.status() === 405, 'GET was not refused for a field-note selection change');
       h.assert(response.headers().allow === 'POST', 'The mutation response advertises an unsafe method');
       await response.dispose();

@@ -29,7 +29,7 @@ import io.github.carlos_emr.carlos.eform.actions.DisplayImageController;
 import io.github.carlos_emr.carlos.eform.actions.OpenEFormByNameController;
 import io.github.carlos_emr.carlos.eform.actions.PrintPDFController;
 import io.github.carlos_emr.carlos.eform.actions.RtlPreventionsController;
-import io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController;
+import io.github.carlos_emr.carlos.eform.web.EFormListController;
 import io.github.carlos_emr.carlos.library.eforms.SignatureControlController;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -148,9 +148,7 @@ class EFormJspMigrationRegressionTest {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/efmshowform_data.jsp"), StandardCharsets.UTF_8);
 
         assertThat(addEForm.controllerType()).isEqualTo(AddEFormController.class);
-        for (String outcome : List.of("close", "download", "error")) {
-            assertThat(addEForm.page(outcome)).as(outcome).isEqualTo("/WEB-INF/jsp/eform/efmshowform_data.jsp");
-        }
+        assertThat(addEForm.pages()).contains("/WEB-INF/jsp/eform/efmshowform_data.jsp");
         assertThat(jsp).contains("request.getParameter(\"error\") != null ? request.getParameter(\"error\") : (String) request.getAttribute(\"error\")");
     }
 
@@ -316,7 +314,7 @@ class EFormJspMigrationRegressionTest {
     @DisplayName("the legacy Rich Text Letter template .jsp address should reach the page, no other .jsp should")
     void shouldKeepLegacyRichTextLetterTemplateCompatibilityRoute_forInstalledLetters(@TempDir Path directory)
             throws Exception {
-        assertAlias("/eform/efmformrtl_templates.jsp", "/eform/efmformrtl_templates", ViewEFormPageController.class);
+        assertAlias("/eform/efmformrtl_templates.jsp", "/eform/efmformrtl_templates", EFormListController.class);
         try (ShippedServlets servlets = ShippedServlets.start(directory)) {
             assertThat(servlets.answering("/eform/efmformrtl_templates.jsp")).isEqualTo(PageDispatcherServlet.NAME);
             assertThat(servlets.answering("/eform/efmformrtl_templates")).isEqualTo(PageDispatcherServlet.NAME);

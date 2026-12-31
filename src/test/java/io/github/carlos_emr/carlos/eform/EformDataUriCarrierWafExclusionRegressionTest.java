@@ -61,8 +61,8 @@ class EformDataUriCarrierWafExclusionRegressionTest {
             Path.of("debian", "assets", "modsecurity", "REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"));
     private static final Path TOOLBAR_JS = resolveProjectPath(
             Path.of("src", "main", "webapp", "eform", "eformFloatingToolbar", "eform_floating_toolbar.js"));
-    private static final Path CONTROLLER = resolveProjectPath(Path.of("src", "main", "java", "io", "github",
-            "carlos_emr", "carlos", "eform", "actions", "AddEFormController.java"));
+    private static final Path SUBMISSION = resolveProjectPath(Path.of("src", "main", "java", "io", "github",
+            "carlos_emr", "carlos", "eform", "EFormSubmission.java"));
 
     /** Every ctl action in a rule, whatever its kind (ruleEngine, ruleRemoveById, ...). */
     private static final Pattern CTL_ACTION = Pattern.compile("ctl:([^,\"\\\\\\s]+)");
@@ -113,11 +113,11 @@ class EformDataUriCarrierWafExclusionRegressionTest {
                 .contains("const REFERENCE_PREFIX = \"carlos-data-uri:\";")
                 .contains("const MAX_VALUES = " + EFormDataUriCarrier.MAX_VALUES + ";")
                 .contains("const MAX_PAYLOAD_CHARS = " + EFormDataUriCarrier.MAX_BASE64_CHARS + ";");
-        String controller = Files.readString(CONTROLLER, StandardCharsets.UTF_8);
-        assertThat(controller)
+        String submission = Files.readString(SUBMISSION, StandardCharsets.UTF_8);
+        assertThat(submission)
                 .contains("request.getParameterValues(EFormDataUriCarrier.PARAMETER)")
                 .contains("request.getParameter(EFormDataUriCarrier.NONCE_PARAMETER)")
-                .contains("EFormDataUriCarrier.restore(paramValues, carriedDataUris, carriedDataUriNonce)");
+                .contains("EFormDataUriCarrier.restore(submission.values, ");
     }
 
     private static String activeLines(String text) {

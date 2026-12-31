@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -72,10 +73,10 @@ class EFormSavedContinuationActionUnitTest {
     @AfterEach
     void close() { login.close(); }
 
-    private String execute(Operation operation) {
-        return operation == Operation.EDOC
-                ? new SaveEFormAsEDocController(security, documents, approvals, forms).execute(request, response)
-                : new DownloadEFormPdfController(security, documents, approvals, patients, forms).execute(request, response);
+    private String execute(Operation operation) throws Exception {
+        return PageRequests.answer(new ApprovedEFormPdfController(security, forms, approvals,
+                new EFormResultPageComposer(documents, approvals, patients)),
+                operation == Operation.EDOC ? "addToDocuments" : "download", security, request, response);
     }
 
     private void ticket(Operation operation) {
@@ -115,16 +116,16 @@ class EFormSavedContinuationActionUnitTest {
         ticket(operation);
         renderBehavior(operation, false);
         for (int attempt = 0; attempt < 2; attempt++) {
-            assertThat(execute(operation)).isEqualTo("renderBusy");
+            assertThat(execute(operation)).isEqualTo(SubmittedEForm.BUSY);
             assertThat(response.getStatus()).isEqualTo(503);
             assertThat(persisted).hasValue(0);
             assertThat(request.getAttribute("renderCapacityAction")).isEqualTo(operation == Operation.EDOC
                     ? "/eform/saveEFormAsEDoc" : "/eform/downloadEFormPdf");
             continueWaiting();
         }
-        assertThat(execute(operation)).isEqualTo(operation == Operation.EDOC ? "close" : "download");
+        assertThat(execute(operation)).isEqualTo(EFormResultPageComposer.STORED_FORM);
         assertThat(request.getAttribute("isSuccess_Autoclose")).isEqualTo("true");
-        assertThat(execute(operation)).isEqualTo("error");
+        assertThat(execute(operation)).isEqualTo(EFormResultPageComposer.STORED_FORM);
         assertThat(renders).hasValue(3);
         assertThat(persisted).hasValue(operation == Operation.EDOC ? 1 : 0);
         assertThat(temporary.resolve("rendered.pdf")).doesNotExist();
@@ -136,15 +137,15 @@ class EFormSavedContinuationActionUnitTest {
         ticket(operation);
         renderBehavior(operation, true);
         for (int attempt = 0; attempt < 2; attempt++) {
-            assertThat(execute(operation)).isEqualTo("renderBusy");
+            assertThat(execute(operation)).isEqualTo(SubmittedEForm.BUSY);
             continueWaiting();
         }
-        assertThat(execute(operation)).isEqualTo("missingContent");
+        assertThat(execute(operation)).isEqualTo(SubmittedEForm.INCOMPLETE);
         assertThat(persisted).hasValue(0);
         assertThat(request.getAttribute("failedContentResources")).isEqualTo(2);
         assertThat(request.getAttribute("approvalAutoClose")).isEqualTo("true");
         request.setParameter("renderApproval", (String) request.getAttribute("renderApproval"));
-        assertThat(execute(operation)).isEqualTo(operation == Operation.EDOC ? "close" : "download");
+        assertThat(execute(operation)).isEqualTo(EFormResultPageComposer.STORED_FORM);
         assertThat(persisted).hasValue(operation == Operation.EDOC ? 1 : 0);
     }
 
@@ -156,7 +157,7 @@ class EFormSavedContinuationActionUnitTest {
                 .thenThrow(new PDFGenerationException("persistence or render failure"));
         else when(documents.renderEFormPacketWithCompleteness(any(), any(), any()))
                 .thenThrow(new PDFGenerationException("corrupt render"));
-        assertThat(execute(operation)).isEqualTo("error");
+        assertThat(execute(operation)).isEqualTo(EFormResultPageComposer.STORED_FORM);
         assertThat(request.getAttribute("renderCapacityAction")).isNull();
         assertThat(request.getAttribute("renderCapacityFields")).isNull();
     }

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.eform.EFormOpenerLinks;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -61,7 +62,7 @@ class AddEFormControllerEformLinkValidationTest {
             "abc_1_2_a.b-c_d"
         })
         void shouldReturnValue_whenFormatIsValid(String eformLink) {
-            assertThat(AddEFormController.validateEformLink(eformLink))
+            assertThat(EFormOpenerLinks.checked(eformLink))
                 .as("eform_link '%s' should be accepted", eformLink)
                 .isEqualTo(eformLink);
         }
@@ -74,7 +75,7 @@ class AddEFormControllerEformLinkValidationTest {
             "p1_-1_1_f"
         })
         void shouldAcceptEformLink_whenDemographicIsNegativeOne(String eformLink) {
-            assertThat(AddEFormController.validateEformLink(eformLink))
+            assertThat(EFormOpenerLinks.checked(eformLink))
                 .as("eform_link '%s' with -1 demographic should be accepted", eformLink)
                 .isEqualTo(eformLink);
         }
@@ -82,7 +83,7 @@ class AddEFormControllerEformLinkValidationTest {
         @Test
         @DisplayName("should return null when input is null")
         void shouldReturnNull_whenInputIsNull() {
-            assertThat(AddEFormController.validateEformLink(null)).isNull();
+            assertThat(EFormOpenerLinks.checked(null)).isNull();
         }
     }
 
@@ -100,7 +101,7 @@ class AddEFormControllerEformLinkValidationTest {
             "casemgmtNoteLock123"
         })
         void shouldReturnNull_whenValueIsDangerousSessionKey(String eformLink) {
-            assertThat(AddEFormController.validateEformLink(eformLink))
+            assertThat(EFormOpenerLinks.checked(eformLink))
                 .as("eform_link '%s' should be REJECTED (session poisoning)", eformLink)
                 .isNull();
         }
@@ -125,7 +126,7 @@ class AddEFormControllerEformLinkValidationTest {
             "prov_123_notanumber_field"
         })
         void shouldReturnNull_whenFormatIsMalformed(String eformLink) {
-            assertThat(AddEFormController.validateEformLink(eformLink))
+            assertThat(EFormOpenerLinks.checked(eformLink))
                 .as("eform_link '%s' should be REJECTED (invalid format)", eformLink)
                 .isNull();
         }
@@ -134,21 +135,21 @@ class AddEFormControllerEformLinkValidationTest {
         @DisplayName("should return null when provider exceeds 6 characters")
         void shouldReturnNull_whenProviderExceedsMaxLength() {
             String eformLink = "ABCDEFG_123_456_field";
-            assertThat(AddEFormController.validateEformLink(eformLink)).isNull();
+            assertThat(EFormOpenerLinks.checked(eformLink)).isNull();
         }
 
         @Test
         @DisplayName("should return null when demographic exceeds 10 digits")
         void shouldReturnNull_whenDemographicExceedsMaxLength() {
             String eformLink = "prov_12345678901_456_field";
-            assertThat(AddEFormController.validateEformLink(eformLink)).isNull();
+            assertThat(EFormOpenerLinks.checked(eformLink)).isNull();
         }
 
         @Test
         @DisplayName("should return null when fid exceeds 10 digits")
         void shouldReturnNull_whenFidExceedsMaxLength() {
             String eformLink = "prov_123_12345678901_field";
-            assertThat(AddEFormController.validateEformLink(eformLink)).isNull();
+            assertThat(EFormOpenerLinks.checked(eformLink)).isNull();
         }
 
         @Test
@@ -156,7 +157,7 @@ class AddEFormControllerEformLinkValidationTest {
         void shouldReturnNull_whenFieldNameExceedsMaxLength() {
             String longField = "a".repeat(51);
             String eformLink = "prov_123_456_" + longField;
-            assertThat(AddEFormController.validateEformLink(eformLink)).isNull();
+            assertThat(EFormOpenerLinks.checked(eformLink)).isNull();
         }
     }
 }

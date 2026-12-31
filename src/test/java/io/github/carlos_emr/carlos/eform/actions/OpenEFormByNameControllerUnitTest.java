@@ -6,8 +6,7 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import java.util.function.Consumer;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.eform.EFormNotice;
@@ -32,7 +31,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * {@link OpenEFormByNameController}: the route an eForm uses to chain to another eForm by name.
@@ -56,9 +54,6 @@ class OpenEFormByNameControllerUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        // The action fetches both through SpringUtils; the base answers those lookups.
-        registerMock(SecurityInfoManager.class, security);
-        registerMock(EFormDao.class, eformDao);
         request.setContextPath("/carlos");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         when(security.hasPrivilege(login, "_eform", "w", null)).thenReturn(true);
@@ -66,8 +61,7 @@ class OpenEFormByNameControllerUnitTest extends CarlosUnitTestBase {
 
     /** Runs the action against the request and response it reads statically, then hands over its result. */
     private void execute(Consumer<String> assertions) throws Exception {
-        DeclaredRights.check(newController(OpenEFormByNameController.class), "execute", security, request);
-        assertions.accept(newController(OpenEFormByNameController.class).execute(request, response));
+        assertions.accept(PageRequests.answer(new OpenEFormByNameController(eformDao), "open", security, request, response));
     }
 
     private void installForm(String name, int fid) {
@@ -84,10 +78,7 @@ class OpenEFormByNameControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "42");
 
         execute(result -> {
-            // NONE, not null: the redirect is the whole response.
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getRedirectedUrl())
-                    .isEqualTo("/carlos/eform/efmformadd_data?fid=7&demographic_no=42");
+            assertThat(result).isEqualTo("redirect:/eform/efmformadd_data?fid=7&demographic_no=42");
             assertThat(request.getAttribute(EFormNotice.MESSAGE_KEY)).isNull();
         });
     }

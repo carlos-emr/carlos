@@ -49,8 +49,6 @@ no transaction: demographic.cdsimport.assembler.CdsImportViewModelAssembler.asse
 no transaction: demographic.cdsimport.service.CdsImportLedgerService.addDiagnostic CdsImportDiagnosticDao.persist
 no transaction: demographic.cdsimport.service.CdsImportService.controlActor ClinicFacilityFallback.getDefaultFacilityId
 no transaction: demographic.cdsimport.service.CdsUploadSubmissionService.auditSubmission OscarLogDao.persist
-no transaction: documentManager.DocumentAttachmentManagerImpl.attachToEForm DocumentAttach.attachToEForm
-no transaction: documentManager.DocumentAttachmentManagerImpl.retainedMarkers EFormDocsDao.copyImportedLabMarker
 no transaction: documentManager.actions.AddEditDocumentController.addDocument EDocUtil.addCaseMgmtNoteLink
 no transaction: documentManager.actions.AddEditDocumentController.addDocument EDocUtil.addDocTypeSQL
 no transaction: documentManager.actions.AddEditDocumentController.addDocument EDocUtil.addDocumentSQL
@@ -77,9 +75,6 @@ no transaction: documentManager.actions.ManageDocumentController.updateStoredMet
 no transaction: documentManager.actions.ManageDocumentController.updateStoredMetadata ProviderInboxRoutingDao.addToProviderInboxStrict
 no transaction: documentManager.actions.ManageDocumentController.updateStoredMetadata ProviderInboxRoutingDao.removeLinkFromDocument
 no transaction: documentManager.actions.SaveAnnotatedDocumentController.execute AnnotatedDocumentService.save
-no transaction: eform.actions.AddEFormController.executeSubmission EFormMeasurement.persist
-no transaction: eform.actions.AddEFormController.executeSubmission EFormUtil.addEFormValues
-no transaction: eform.actions.AddEFormController.executeSubmission EFormUtil.writeEformTemplate
 no transaction: encounter.oscarConsultationRequest.config.pageUtil.ConsultationInstitutionController.save PhoneColumnForm.save
 no transaction: encounter.oscarConsultationRequest.config.pageUtil.ConsultationSpecialistController.save PhoneColumnForm.save
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.parseFlowsheet ImportMeasurementTypes.importMeasurements
@@ -87,7 +82,6 @@ no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.s
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.setEnabled FlowsheetDao.merge
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.setEnabled FlowsheetDao.persist
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.validateFlowsheet ImportMeasurementTypes.importMeasurements
-no transaction: encounter.oscarMeasurements.healthtracker.HealthTrackerMeasurementPersister.persist MeasurementDao.persist
 no transaction: encounter.oscarMeasurements.pageUtil.MeasurementEntryController.store MeasurementDao.persist
 no transaction: encounter.oscarMeasurements.pageUtil.MeasurementMapController.map MeasurementMapConfig.mapMeasurement
 no transaction: encounter.oscarMeasurements.pageUtil.MeasurementMapController.remove MeasurementMapConfig.removeMapping
@@ -118,8 +112,6 @@ no transaction: managers.DocumentManagerImpl.updateDocument DocumentDao.merge
 no transaction: managers.MessagingManagerImpl.setMessageStatus MessageListDao.merge
 no transaction: managers.MessagingManagerImpl.setStatusOfMessage MessageListDao.merge
 no transaction: managers.MessengerDemographicManagerImpl.attachDemographicToMessage MsgDemoMapDao.persist
-no transaction: managers.PreventionManagerImpl.addPreventionWithExts PreventionDao.persist
-no transaction: managers.PreventionManagerImpl.addPreventionWithExts PreventionExtDao.persist
 no transaction: managers.ProviderManager2.updateHl7AllowOthersFileForYou PropertyDao.merge
 no transaction: managers.ProviderManager2.updateHl7AllowOthersFileForYou PropertyDao.persist
 no transaction: managers.ProviderManager2.updateHl7OfferFileForOthers PropertyDao.merge
@@ -172,12 +164,8 @@ several transactions: lab.service.PathNetLabImportService.receive
 several transactions: lab.service.SignedLabImportService.receive
 several transactions: managers.DocumentManagerImpl.saveDocument
 several transactions: managers.MessagingManagerImpl.deleteMessage
-several transactions: managers.MessagingManagerImpl.sendSystemMessage
-several transactions: managers.MessagingManagerImpl.sendSystemMessageToEveryRecipient
 several transactions: managers.MessagingManagerImpl.setMessageRead
 several transactions: managers.MessagingManagerImpl.setStatusOfMessages
-several transactions: managers.MessengerDemographicManagerImpl.attachDemographicToMessage
-several transactions: managers.PreventionManagerImpl.addPreventionWithExts
 several transactions: managers.ProviderManager2.updateHl7AllowOthersFileForYou
 several transactions: managers.ProviderManager2.updateHl7OfferFileForOthers
 several transactions: tickler.service.TicklerStatusService.setStatus

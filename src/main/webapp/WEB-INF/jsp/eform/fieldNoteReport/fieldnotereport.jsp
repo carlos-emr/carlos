@@ -50,7 +50,7 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%
-    FieldNoteManager fieldNoteManager = new FieldNoteManager();
+    FieldNoteManager fieldNoteManager = (FieldNoteManager) request.getAttribute("fieldNotes");
     Calendar c = Calendar.getInstance();
     int year = c.get(Calendar.YEAR);
     if (c.get(Calendar.MONTH) < 7) year--;
@@ -128,8 +128,7 @@
             function send(residentId, residentName, method) {
                 document.fieldNoteReportForm.residentId.value = residentId;
                 document.fieldNoteReportForm.residentName.value = residentName;
-                document.fieldNoteReportForm.method.value = method;
-                document.fieldNoteReportForm.action = "fieldnotereportdetail";
+                document.fieldNoteReportForm.action = method == "view" ? "fieldnotereportdetail" : "DownloadFieldNoteReport";
 
                 if (method == "view") document.fieldNoteReportForm.target = "_blank";
                 document.fieldNoteReportForm.submit();
@@ -172,7 +171,6 @@
     <form name="fieldNoteReportForm" action="fieldnotereport">
         <input type="hidden" name="residentId"/>
         <input type="hidden" name="residentName"/>
-        <input type="hidden" name="method"/>
 
         <table>
             <tr>

@@ -19,35 +19,32 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.eform.actions;
+package io.github.carlos_emr.carlos.eform;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerEntry;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerMeasurementPersister;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /** Measurement exports explicitly named by the rendered eForm. An oscarDB lookup alone is read-only. */
-record EFormMeasurement(String type, String value, String comments, String dateObserved) {
+public record EFormMeasurement(String type, String value, String comments, String dateObserved) {
     private static final String VALUE = "#value";
 
     /** Carries only the field identifier, never the rejected reading. */
-    static final class InvalidReading extends RuntimeException {
-        InvalidReading(String type) {
+    public static final class InvalidReading extends RuntimeException {
+        public InvalidReading(String type) {
             super(type);
+        }
+
+        public String type() {
+            return getMessage();
         }
     }
 
     /** Uses the same restored values as the saved form. Only an edit to a value creates a new observation. */
-    static List<EFormMeasurement> changes(Map<String, String> shown, List<String> names, List<String> values,
+    public static List<EFormMeasurement> changes(Map<String, String> shown, List<String> names, List<String> values,
                                             Map<String, List<String>> repeated) {
         if (shown.isEmpty()) return List.of();
         Map<String, String> posted = new LinkedHashMap<>();
@@ -74,24 +71,5 @@ record EFormMeasurement(String type, String value, String comments, String dateO
             readings.add(new EFormMeasurement(type, value, posted.getOrDefault(comments, ""), observed));
         }
         return readings;
-    }
-
-    /** Runs inside the form transaction. Never guess units or accept a reading without its catalogue rule. */
-    void persist(int patient, String provider) {
-        if (type.isBlank() || !dateObserved.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
-            throw new InvalidReading(type);
-        }
-        var rows = SpringUtils.getBean(MeasurementTypeDao.class).findByType(type);
-        if (rows.size() != 1) {
-            throw new InvalidReading(type);
-        }
-        var row = rows.getFirst();
-        var validation = new EctValidation();
-        var rules = validation.rulesOf(rows);
-        if (rules.isEmpty()) throw new InvalidReading(type);
-        var entry = new HealthTrackerEntry(row.getType(), type, type, Objects.toString(row.getMeasuringInstruction(), ""),
-                value, comments, dateObserved, false);
-        var writer = new HealthTrackerMeasurementPersister(SpringUtils.getBean(MeasurementDao.class), validation);
-        if (!writer.persist(entry, patient, provider, 0, rules).valid()) throw new InvalidReading(type);
     }
 }

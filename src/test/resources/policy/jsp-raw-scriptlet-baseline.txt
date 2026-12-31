@@ -239,7 +239,6 @@
 4	0	src/main/webapp/WEB-INF/jsp/eform/eformGenerator.jsp
 8	0	src/main/webapp/WEB-INF/jsp/eform/fieldNoteReport/fieldnotereport.jsp
 20	0	src/main/webapp/WEB-INF/jsp/eform/fieldNoteReport/fieldnotereportdetail.jsp
-4	0	src/main/webapp/WEB-INF/jsp/eform/fieldNoteReport/fieldnoteselect.jsp
 1	0	src/main/webapp/WEB-INF/jsp/eform/visualEformEditor.jsp
 4	0	src/main/webapp/WEB-INF/jsp/email/emailCompose.jsp
 8	0	src/main/webapp/WEB-INF/jsp/encounter/Index2.jsp

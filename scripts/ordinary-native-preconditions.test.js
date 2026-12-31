@@ -163,9 +163,10 @@ test('Field Note detail uses the native required bounded dates in the same share
   const detail = new URL(routes[1], 'https://127.0.0.1/carlos/');
   assert.equal(detail.searchParams.get('residentId'), '0'); assert.equal(detail.searchParams.get('residentName'), 'x');
   assert.equal(detail.searchParams.get('date_start'), '2026-01-01'); assert.equal(detail.searchParams.get('date_end'), '2026-12-31');
-  const native = jsp('eform/fieldNoteReport/fieldnotereportdetail.jsp');
-  assert.match(native, /request\.getParameter\("date_start"\)/); assert.match(native, /request\.getParameter\("date_end"\)/);
-  assert.match(native, /FieldNoteDateRange\.parse\(dateStart, dateEnd\)/);
+  const native = fs.readFileSync(path.join(__dirname,
+    '../src/main/java/io/github/carlos_emr/carlos/eform/web/FieldNoteController.java'), 'utf8');
+  assert.match(native, /@RequestParam\(name = "date_start"\) String start/); assert.match(native, /@RequestParam\(name = "date_end"\) String end/);
+  assert.match(native, /FieldNoteDateRange\.parse\(start, end\)/);
   assert.match(source, /\[\.\.\.FIELD_NOTE,/); assert.match(source, /for \(const route of FIELD_NOTE\)/);
   assert.match(source, /classify\(await get\('full', route\)\) !== 'served'/);
   assert.match(source, /classify\(await get\('doctor', route\)\) === 'served'/);

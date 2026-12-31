@@ -537,7 +537,7 @@ function hiddenInputValue(html, id) {
 /**
  * Part 2b: Approve and download on the approval page serves the incomplete render as a PDF once, saves no
  * second instance, and the same approval cannot be used again: a replay is answered with the expired-approval
- * message and no PDF (DownloadEFormPdfController consumes the one-time ticket).
+ * message and no PDF (ApprovedEFormPdfController consumes the one-time ticket).
  */
 async function checkApprovedDownload(page, sql, fdid, runId, artifactPaths) {
   const savedRows = () => sql.value(`SELECT COUNT(*) FROM eform_data WHERE demographic_no=${Number(config.demographicNo)}`);

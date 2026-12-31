@@ -176,7 +176,7 @@ class EFormRenderMessageUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"eform/actions/AddEFormController.java", "fax/action/FaxController.java",
+    @ValueSource(strings = {"eform/actions/EFormResultPageComposer.java", "fax/action/FaxController.java",
             "eform/util/EFormSavedRenderResponse.java", "documentManager/actions/EFormPreviewController.java"})
     @DisplayName("should keep no English render-failure text in the classes that show it")
     void shouldTakeTheTextFromTheBundle_inEveryCallSite(String source) throws IOException {
@@ -197,11 +197,9 @@ class EFormRenderMessageUnitTest {
     /** Each class's own render-failure messages, as it takes them from {@link EFormRenderMessage}. */
     static Stream<Arguments> callSiteMessages() {
         return Stream.of(
-                Arguments.of("eform/actions/AddEFormController.java", List.of(
-                        "EFormRenderMessage.NOT_ADDED_TO_DOCUMENTS.text(request)",
-                        "EFormRenderMessage.NOT_DOWNLOADED.text(request)",
-                        "EFormRenderMessage.EDOC_FAILURE.text(request)",
-                        "EFormRenderMessage.DOWNLOAD_FAILURE.text(request)",
+                Arguments.of("eform/actions/EFormResultPageComposer.java", List.of(
+                        "operation == Operation.EDOC ? EFormRenderMessage.EDOC_FAILURE",
+                        ": EFormRenderMessage.DOWNLOAD_FAILURE",
                         "EFormRenderMessage.PREVIEW_NOT_GENERATED.text(request)")),
                 Arguments.of("fax/action/FaxController.java", List.of(
                         "EFormRenderMessage.NOT_FAXED.text(request)",

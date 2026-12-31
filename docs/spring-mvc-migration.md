@@ -448,6 +448,8 @@ normal clinic.
 | Dnew-eform-1 | An eForm that was uploaded with a subject lost it. When its name was already in the library, the page came back empty without a reason | The subject is stored, and the page says what was wrong and keeps what was typed |
 | Dnew-eform-2 | Saving an eForm in the editor after somebody else had removed it from the database led to an error page, and the typed HTML was lost | The editor says that the form no longer exists and keeps the HTML |
 | Dnew-eform-3 | The import of eForms led to an error page when no file was chosen or when the description of a form in the archive could not be read | The page says so |
+| Dnew-eform-4 | When one entry of an eForm template could not be written into the chart, the entries before it stayed there | All entries of the template are written, or none. The page says that the form is saved and that the chart entries are missing |
+| Dnew-eform-5 | Some refusals of a new eForm showed "No Such Form in Database" | The answer is the reason; the form can be sent again from the page before |
 
 ## Where things are now
 
