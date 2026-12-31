@@ -398,12 +398,19 @@ class ConsultationFormRequestJspIntegrationTest {
     void shouldAskForTheConsultantsOfItsOwnService_forASavedRequest() throws Exception {
         savedRequest().setServiceId(53);
 
-        assertThat(page().html()).contains("method=getAllSpecialists&savedServiceId=53'");
+        assertThat(page().html()).contains("/ConsultationLookupAllSpecialists?savedServiceId=53'");
     }
 
     @Test
     void shouldAskForTheConsultantsOfServicesInUse_forANewRequest() throws Exception {
-        assertThat(page().html()).contains("method=getAllSpecialists'").doesNotContain("savedServiceId");
+        assertThat(page().html()).contains("/ConsultationLookupAllSpecialists'").doesNotContain("savedServiceId");
+    }
+
+    @Test
+    void shouldAskForTheConsultantsOfServicesInUse_forASavedRequestWithoutAService() throws Exception {
+        savedRequest().setServiceId(null);
+
+        assertThat(page().html()).contains("/ConsultationLookupAllSpecialists'").doesNotContain("savedServiceId");
     }
 
     @Test

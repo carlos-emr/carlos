@@ -20,3 +20,5 @@ encounter/GraphMeasurements	*	*	. && ^status \d+->400$	Dnew-chart-4	a request wi
 encounter/MeasurementData	*	*	. && ^new 404 	Dnew-chart-5	the operations of the window have addresses of their own
 # Dnew-chart-6, editor for the flowsheets of a clinic
 admin/Flowsheet	*	*	. && ^new 404 	Dnew-chart-6	the operations of the editor have addresses of their own
+# Dnew-chart-7, lists of the consultation form
+encounter/ConsultationLookup2Action	*	*	. && ^new 404 	Dnew-chart-7	each list has an address of its own

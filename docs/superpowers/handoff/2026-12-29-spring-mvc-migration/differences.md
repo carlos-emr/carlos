@@ -269,6 +269,8 @@ Dnew-chart-6. The editor for a clinic's own flowsheets asked one address, `/admi
 - A flowsheet for one provider or one patient is refused with 400 when the form does not name them. It used to be stored and offered to nobody.
 - `FlowsheetControllerUnitTest`, `FlowsheetItemControllerUnitTest`, `FlowsheetRuleControllerUnitTest`.
 
+Dnew-chart-7. The lists of the consultation form have addresses of their own, `/encounter/ConsultationLookupServices`, `ConsultationLookupSpecialists` and `ConsultationLookupAllSpecialists`, GET only. `/encounter/ConsultationLookup2Action` is gone; without a known `method` it answered an empty 200. A request for the specialists of no service or of a number that cannot be read answers 400 instead of an empty list. `ConsultationLookupControllerUnitTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

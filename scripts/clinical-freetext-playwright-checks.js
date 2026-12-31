@@ -401,7 +401,7 @@ async function replay(page, workflow, entries, phrase, chosen = {}) {
 
 /**
  * The consultant a clinician would pick on this render: the first entry of the active directory the
- * page loads for its picker (allSpecialistsData, from ConsultationLookupController getAllSpecialists).
+ * page loads for its picker (allSpecialistsData, from /encounter/ConsultationLookupAllSpecialists).
  * The save refuses a request without an active consultant (#5073), so without one every replay came
  * back as the form with its error alert and the check measured that refusal instead of the WAF.
  *

@@ -32,7 +32,7 @@ function sliceFunction(name, nextMarker) {
 const resolveLaunchReferral = vm.runInNewContext(
   `${sliceFunction('resolveLaunchReferral', '/** Applies resolveLaunchReferral')}; resolveLaunchReferral`);
 
-// The shapes ConsultationLookupController returns for getServices and getAllSpecialists.
+// The shapes that ConsultationLookupServices and ConsultationLookupAllSpecialists answer.
 const services = [
   { serviceId: 53, serviceDesc: 'Cardiology' },
   { serviceId: 54, serviceDesc: 'Speech & Language' },

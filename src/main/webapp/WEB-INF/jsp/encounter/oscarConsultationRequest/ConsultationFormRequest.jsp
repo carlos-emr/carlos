@@ -783,7 +783,7 @@
         // Load services via AJAX - accepts callback for proper sequencing
         function loadServicesFromServer(callback) {
             var xhr = new XMLHttpRequest();
-            xhr.open('GET', '<%= request.getContextPath() %>/encounter/ConsultationLookup2Action?method=getServices', true);
+            xhr.open('GET', '<%= request.getContextPath() %>/encounter/ConsultationLookupServices', true);
             xhr.onreadystatechange = function() {
                 if (xhr.readyState === 4) {
                     if (xhr.status === 200) {
@@ -835,7 +835,7 @@
             }
 
             var xhr = new XMLHttpRequest();
-            xhr.open('GET', '<%= request.getContextPath() %>/encounter/ConsultationLookup2Action?method=getSpecialists&serviceId=' + serviceId, true);
+            xhr.open('GET', '<%= request.getContextPath() %>/encounter/ConsultationLookupSpecialists?serviceId=' + serviceId, true);
             xhr.onreadystatechange = function() {
                 if (xhr.readyState === 4) {
                     if (xhr.status === 200) {
@@ -1006,7 +1006,7 @@
         function loadAllSpecialistsData(callback) {
             jQuery.ajax({
                 <%-- A saved request can be for a service that is no longer in use. Its consultants stay in the list. --%>
-                url: ctx + '/encounter/ConsultationLookup2Action?method=getAllSpecialists<% if (requestId != null && consultUtil.getService() != null && !consultUtil.getService().isBlank()) { %>&savedServiceId=<carlos:encode value='<%= consultUtil.getService() %>' context="uriComponent"/><% } %>',
+                url: ctx + '/encounter/ConsultationLookupAllSpecialists<% if (requestId != null && consultUtil.getService() != null && !consultUtil.getService().isBlank()) { %>?savedServiceId=<carlos:encode value='<%= consultUtil.getService() %>' context="uriComponent"/><% } %>',
                 method: 'GET',
                 dataType: 'json',
                 success: function(data) {

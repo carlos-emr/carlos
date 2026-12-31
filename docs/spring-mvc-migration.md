@@ -60,6 +60,7 @@ These cases in the address list are worth noting.
 |---|---|---|
 | `/administration/` | 404 | The administration page, as at `/administration` |
 | `/encounter/Measurements2`, `/encounter/oscarMeasurements/DeleteData2` | Second names of the addresses that save and delete measurements | 404. Use `/encounter/Measurements` and `/encounter/oscarMeasurements/DeleteData` |
+| `/encounter/ConsultationLookup2Action` | The lists of the consultation form, chosen by `method` | 404. The lists are `/encounter/ConsultationLookupServices`, `…Specialists` and `…AllSpecialists` |
 | `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/OscarDownload` and `/servlet/BackupDownload` work as before |
 
 ### Operations with an address of their own
@@ -274,7 +275,6 @@ Some old names stay, because something outside the code knows them:
 |---|---|
 | `Login2Action` and its test | The tests of `carlos-ctl` open the file by its name |
 | Names in stored records, such as `TicklerList2Action` in the audit log and `InsideLabUpload2Action` in imported laboratory results | Older records have the same text, so a search finds both |
-| The address `/encounter/ConsultationLookup2Action` | It is an address, not a class |
 | Names in the comments of Flyway migrations | A published migration is never edited |
 
 Seven classes that no address reached were removed: `EctDisplayDxAction`, `LookupCodeEdit2Action`, `LookupCodeList2Action`,
