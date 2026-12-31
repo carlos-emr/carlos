@@ -157,7 +157,8 @@ final class CourseCalculator {
     }
 
     private void checkCourseMaxima(List<MaximumDoseValidator.StepSpan> spans, ExactAmount days, DayOfWeek firstDay) {
-        List<SigPhrase.Maximum> maxima = reading.maxima().stream().distinct().toList();
+        // Phase limits were checked on each explicitly separated step. Other windows cross boundaries.
+        List<SigPhrase.Maximum> maxima = reading.maxima().stream().filter(limit -> !limit.perPhase()).distinct().toList();
         if (maxima.isEmpty() || reading.steps().size() <= 1 && reading.cycles() <= 1 && !reading.again()) {
             return;
         }
@@ -502,9 +503,10 @@ final class CourseCalculator {
 
     /** Only a single, bounded course can use its duration as the period of an explicit course limit. */
     private SigPhrase.Maximum limitForStep(SigPhrase.Maximum written, SigReading.Step step) {
-        if (written.perCourse() && reading.asNeeded() && reading.steps().size() == 1 && reading.cycles() <= 1
+        if ((written.perPhase() || written.perCourse() && reading.steps().size() == 1)
+                && reading.asNeeded() && reading.cycles() <= 1
                 && !reading.again() && step.course() != null && step.course().days().wholeValue() > 0) {
-            return new SigPhrase.Maximum(written.amount(), written.unit(), step.course().days().wholeValue());
+            return written.forPeriod(step.course().days().wholeValue());
         }
         return written;
     }

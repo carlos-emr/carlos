@@ -196,6 +196,19 @@ final class DoseRules {
                 return ofDose.next();
             }
         }
+        // A numbered final day can omit the count unit only when the preceding course supplies it.
+        if (scan.isAfterThen() && scan.hasOneDose() && scan.lastBeforeJoint() instanceof Course previous
+                && scan.tokens.isNumber(i) && scan.tokens.is(i + 1, "on") && scan.tokens.is(i + 2, "day")
+                && scan.tokens.isNumber(i + 3) && previous.days().wholeValue() > 0
+                && scan.tokens.at(i + 3).value().wholeValue() == previous.days().wholeValue() + 1) {
+            Dose prior = scan.last(Dose.class);
+            ExactAmount amount = scan.tokens.at(i).value();
+            if (prior.strength() == null && (prior.unit() == DoseUnit.TABLET || prior.unit() == DoseUnit.CAPSULE)
+                    && amount.wholeValue() > 0) {
+                scan.endThen();
+                return scan.dosing(Dose.of(amount, amount, prior.unit(), false), i + 1);
+            }
+        }
         Dose counted = scan.isAfterThen() ? null : scan.last(Dose.class);
         PhraseMatch<Dose> dose = counted != null && counted.unit().isCounted() && counted.strength() == null
                 ? scan.doses.strengths(i) : null;                                  // "2 puffs BID, 160 mcg / 4.5 mcg"

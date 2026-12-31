@@ -213,7 +213,7 @@ final class CourseStepFinalizer {
         }
         List<SigReading.Step> read = IntStream.range(0, steps.size())
                 .mapToObj(i -> readStep(steps, i)).toList();
-        if (read.stream().anyMatch(SigReading.Step::alongside) && state.hasPeriodMaximum()) {
+        if (read.stream().anyMatch(SigReading.Step::alongside) && state.hasOverallPeriodMaximum()) {
             state.doubt(SigDoubt.MAXIMUM_NOT_COMPARABLE);                          // it limits the sum of both
         }
         return state.toReading(read);

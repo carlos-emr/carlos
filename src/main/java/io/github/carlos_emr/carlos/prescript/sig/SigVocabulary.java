@@ -145,7 +145,7 @@ final class SigVocabulary {
 
     /** Words that change how much is taken; left unread in a dosing clause, they withhold the quantity. */
     static final Set<String> SCHEDULING_WORDS = words("except other another alternate alternating alternately"
-            + " alternatively double extra additional every twice thrice times cycle cycles divided instead otherwise"
+            + " alternatively double extra additional every twice thrice times cycle cycles phase divided instead otherwise"
             + " fortnightly q hrly hourly odd alternative alternated cyclic cyclical variable split splits halve halved"
             + " loading intakes intermittent intermittently sometimes occasionally sporadically irregularly qad");
 

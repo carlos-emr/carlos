@@ -272,7 +272,7 @@ jobs:
             --only application-health --only drug-search --only rx-search-keyboard --only popup-opener-rx-drug-search \
             --only schedule-links --only schedule-month-week-links --only schedule-views \
             --only rx-preview-drug-info --only rx-original-version \
-            --only rx-medication-preservation --only bpmh-form \
+            --only rx-medication-preservation --only rx-strength-quantity --only bpmh-form \
             --only eform-visual-widgets --only admin-audit-log --only audit-log-chart-read --only echart-notes-pagination-retry \
             --only eform-saved-render --only eform-toolbar-fax-recipient \
             --only gap-encounter-eform-save-as-edoc --only document-upload \

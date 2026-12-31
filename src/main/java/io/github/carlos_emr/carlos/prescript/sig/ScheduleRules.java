@@ -442,7 +442,8 @@ final class ScheduleRules {
         boolean asNeeded = scan.has(SigPhrase.AsNeeded.class) && scan.hasOneDose();
         if (asNeeded && mostADay == null && (often == null ? !limit.days() : often.isOnceADay())) {
             scan.add(limit.most());                                                // "hs prn, max 3 nights a week"
-        } else if (asNeeded && often == null && mostADay != null && mostADay.days() == 1 && limit.days()) {
+        } else if (asNeeded && often == null && mostADay != null && mostADay.days() == 1
+                && mostADay.scope() == null && limit.days()) {
             scan.replace(mostADay, new SigPhrase.Maximum(mostADay.amount().times(limit.most().amount()),
                     mostADay.unit(), limit.most().days()));                       // "max 2/day and max 3 days per week"
         } else {
