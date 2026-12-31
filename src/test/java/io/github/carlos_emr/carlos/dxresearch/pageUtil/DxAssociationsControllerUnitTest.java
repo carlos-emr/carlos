@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DxDao;
 import io.github.carlos_emr.carlos.commn.model.DxAssociation;
@@ -19,6 +21,7 @@ import io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildServic
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.support.ControllerFactory;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -31,13 +34,12 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.mock.web.MockMultipartHttpServletRequest;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -105,27 +107,22 @@ class DxAssociationsControllerUnitTest extends CarlosUnitTestBase {
     }
 
     /** A file takes the place of the stored list only when that is chosen, and only for an administrator. */
-    @ParameterizedTest
-    @CsvSource({"true, 403", ", 200"})
-    void shouldStoreNothing_whenTheListMayNotBeReplaced(String replace, int status) throws Exception {
+    @Test
+    void shouldStoreNothing_whenTheListMayNotBeReplaced() throws Exception {
         grant("w");
-        MockHttpServletRequest signedIn = pages.signedIn("POST", BASE + "dxResearchUploadAssociations");
-        MockMultipartHttpServletRequest upload = new MockMultipartHttpServletRequest(signedIn.getServletContext());
-        upload.setRequestURI(signedIn.getRequestURI());
-        upload.setContextPath(signedIn.getContextPath());
-        upload.setServletPath(signedIn.getServletPath());
-        upload.setSession(signedIn.getSession());
-        upload.addFile(new MockMultipartFile("file", "FAKE.csv", "text/csv",
-                "Issue Type,Issue,Registry Type,Registry\r\nicd9,2500,icd9,250\r\n".getBytes(StandardCharsets.UTF_8)));
-        if (replace != null) {
-            upload.setParameter("replace", replace);
-        }
+        MockMultipartFile file = new MockMultipartFile("file", "FAKE.csv", "text/csv",
+                "Issue Type,Issue,Registry Type,Registry\r\nicd9,2500,icd9,250\r\n".getBytes(StandardCharsets.UTF_8));
+        DxAssociationsController controller = ControllerFactory.newController(DxAssociationsController.class);
+        LoggedInInfo user = new LoggedInInfo();
+        PageMessages messages = PageRequests.messages();
+        ExtendedModelMap model = new ExtendedModelMap();
 
-        assertThat(pages.send(upload).getStatus()).isEqualTo(status);
+        assertThatThrownBy(() -> controller.upload(file, true, user, messages, model))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_admin)");
+        assertThat(messages.hasErrors()).isFalse();
+        controller.upload(file, null, user, messages, model);
 
-        if (status == 200) {
-            assertThat(upload.getAttribute("actionErrors")).asInstanceOf(LIST).hasSize(1);
-        }
+        assertThat(messages.hasErrors()).isTrue();
         verifyNoInteractions(associations, rebuildService);
         logActionMock.verifyNoInteractions();
     }

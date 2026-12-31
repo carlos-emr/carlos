@@ -67,7 +67,7 @@ class DxQuickListServiceIntegrationTest extends CarlosTestBase {
     @Autowired
     private Icd9Dao codes;
     @Autowired
-    private DataSource database;
+    private DataSource dataSource;
 
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final List<Icd9> storedCodes = List.of(new Icd9(), new Icd9());
@@ -76,7 +76,7 @@ class DxQuickListServiceIntegrationTest extends CarlosTestBase {
     @BeforeEach
     void storeTwoCodes() {
         when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
-        JdbcTemplate synonyms = new JdbcTemplate(database);
+        JdbcTemplate synonyms = new JdbcTemplate(dataSource);
         synonyms.update("INSERT INTO Icd9Synonym (id, dxCode, patientFriendly) VALUES (990001, ?, 'FAKE')", FIRST.code());
         synonyms.update("INSERT INTO Icd9Synonym (id, dxCode, patientFriendly) VALUES (990002, ?, 'FAKE')", SECOND.code());
         storedCodes.getFirst().setIcd9(FIRST.code());
@@ -93,7 +93,7 @@ class DxQuickListServiceIntegrationTest extends CarlosTestBase {
             uses.findByNameAndProviderNo(USED_NAME, provider).forEach(use -> uses.remove(use.getId()));
         }
         storedCodes.forEach(code -> codes.remove(code.getId()));
-        new JdbcTemplate(database).update("DELETE FROM Icd9Synonym WHERE id IN (990001, 990002)");
+        new JdbcTemplate(dataSource).update("DELETE FROM Icd9Synonym WHERE id IN (990001, 990002)");
     }
 
     @Test
