@@ -152,13 +152,13 @@ class LoginCheckLoginLockExpiryUnitTest {
     }
 
     private static LoginInfoBean accountEntry(String userName, String address) {
-        return (LoginInfoBean) LoginList.getLoginListInstance()
+        return LoginList.getLoginListInstance()
                 .get(new LoginCheckLogin.AccountAddressKey(userName, address));
     }
 
     /** The IP-mode entry, keyed by the client address alone. */
     private static LoginInfoBean addressEntry(String address) {
-        return (LoginInfoBean) LoginList.getLoginListInstance().get(address);
+        return LoginList.getLoginListInstance().get(address);
     }
 
     /** The names the Unlock Account screen would list. */
@@ -587,14 +587,14 @@ class LoginCheckLoginLockExpiryUnitTest {
     @Test
     void shouldCapDistinctNamesAtOneAddressWithoutBlockingAnotherAddress() {
         LoginList list = LoginList.getLoginListInstance();
-        Map<?, ?> previous = new HashMap<>(list);
+        var previous = list.snapshot();
         try {
             list.clear();
             for (int i = 0; i < LoginList.MAX_NAMES_PER_ADDRESS; i++) {
                 new LoginCheckLogin().updateLoginList(WAN_IP, "user" + i);
             }
             new LoginCheckLogin().updateLoginList(WAN_IP, USER_NAME);
-            assertThat(list.size()).isEqualTo(LoginList.MAX_NAMES_PER_ADDRESS);
+            assertThat(list.keys()).hasSize(LoginList.MAX_NAMES_PER_ADDRESS);
             var attempt = new LoginCheckLogin();
             assertThat(attempt.isBlockAndReserve(WAN_IP, USER_NAME)).isTrue();
             assertThat(attempt.wasRefusedAsBusy()).isTrue();
@@ -602,7 +602,7 @@ class LoginCheckLoginLockExpiryUnitTest {
             attempt.releaseReservedAttempt();
         } finally {
             list.clear();
-            list.putAll(previous);
+            previous.forEach(list::put);
         }
     }
 
@@ -613,7 +613,7 @@ class LoginCheckLoginLockExpiryUnitTest {
         CarlosProperties.getInstance().setProperty("login_lock", "false");
         LoginList lockList = LoginList.getLoginListInstance();
         // Other tests in the same JVM may have left unrelated addresses in the singleton.
-        Map<?, ?> previousEntries = new HashMap<>(lockList);
+        var previousEntries = lockList.snapshot();
         try {
             lockList.clear();
             LoginCheckLogin.maxLockListEntries = 2;
@@ -626,24 +626,24 @@ class LoginCheckLoginLockExpiryUnitTest {
             lockList.put("198.51.100.2", b2);
 
             new LoginCheckLogin().updateLoginList("198.51.100.3", USER_NAME);
-            assertThat(lockList.size()).isEqualTo(2);
-            assertThat(lockList.containsKey("198.51.100.3")).isTrue();
+            assertThat(lockList.keys()).hasSize(2);
+            assertThat(lockList.get("198.51.100.3")).isNotNull();
 
             lockList.clear();
             lockList.put("198.51.100.1", new LoginInfoBean(sameTime, 1, 10));
             lockList.put("198.51.100.2", b2);
             new LoginCheckLogin().updateLoginList("198.51.100.3", USER_NAME);
-            assertThat(lockList.containsKey("198.51.100.1")).isTrue();
-            assertThat(lockList.containsKey("198.51.100.2")).isFalse();
+            assertThat(lockList.get("198.51.100.1")).isNotNull();
+            assertThat(lockList.get("198.51.100.2")).isNull();
 
             // If every entry is locked, make room by replacing the oldest completed lock.
             lockList.clear();
             lockList.put("198.51.100.1", new LoginInfoBean(sameTime, 1, 10));
             lockList.put("198.51.100.2", new LoginInfoBean(sameTime, 1, 10));
             new LoginCheckLogin().updateLoginList("198.51.100.3", USER_NAME);
-            assertThat(lockList.containsKey("198.51.100.1")).isFalse();
-            assertThat(lockList.containsKey("198.51.100.2")).isTrue();
-            assertThat(lockList.size()).isEqualTo(2);
+            assertThat(lockList.get("198.51.100.1")).isNull();
+            assertThat(lockList.get("198.51.100.2")).isNotNull();
+            assertThat(lockList.keys()).hasSize(2);
 
             // Clear and verify in-flight pending entries are never evicted.
             lockList.clear();
@@ -654,9 +654,9 @@ class LoginCheckLoginLockExpiryUnitTest {
             try {
                 // Both entries have pending > 0, so adding a third must not evict either active reservation.
                 new LoginCheckLogin().updateLoginList("198.51.100.12", USER_NAME);
-                assertThat(lockList.containsKey("198.51.100.10")).isTrue();
-                assertThat(lockList.containsKey("198.51.100.11")).isTrue();
-                assertThat(lockList.containsKey("198.51.100.12")).isFalse();
+                assertThat(lockList.get("198.51.100.10")).isNotNull();
+                assertThat(lockList.get("198.51.100.11")).isNotNull();
+                assertThat(lockList.get("198.51.100.12")).isNull();
             } finally {
                 reserved1.releaseReservedAttempt();
                 reserved2.releaseReservedAttempt();
@@ -664,7 +664,7 @@ class LoginCheckLoginLockExpiryUnitTest {
         } finally {
             LoginCheckLogin.maxLockListEntries = previousMax;
             lockList.clear();
-            lockList.putAll(previousEntries);
+            previousEntries.forEach(lockList::put);
         }
     }
 }

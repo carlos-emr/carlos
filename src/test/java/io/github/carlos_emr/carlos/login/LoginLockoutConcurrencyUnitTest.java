@@ -100,6 +100,21 @@ class LoginLockoutConcurrencyUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should record and clear a failure while another thread holds the public singleton")
+    void shouldUsePrivateMonitor_whenCallerHoldsLoginList() throws Exception {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            synchronized (LoginList.getLoginListInstance()) {
+                Future<Boolean> unlocked = executor.submit(() -> {
+                    LoginCheckLogin login = new LoginCheckLogin();
+                    login.updateLoginList(WAN_IP, USER);
+                    return login.unlock(USER);
+                });
+                assertThat(unlocked.get(5, TimeUnit.SECONDS)).isTrue();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("should allow at most login_max_failed_times parallel password checks under concurrent burst")
     void shouldCapParallelAttempts_whenBurstExceedsMaxFailedTimes() throws Exception {
         int maxFailed = 3;

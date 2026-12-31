@@ -28,6 +28,7 @@
 package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.CarlosProperties;
 
@@ -71,10 +72,11 @@ public interface MfaManager {
         if (value == null) {
             return fallback;
         }
-        return switch (value.trim().toLowerCase(java.util.Locale.ROOT)) {
-            case "false", "off", "no", "0" -> false;
-            default -> true;
-        };
+        String setting = value.trim();
+        return !AsciiStrings.equalsIgnoreCase(setting, "false")
+                && !AsciiStrings.equalsIgnoreCase(setting, "off")
+                && !AsciiStrings.equalsIgnoreCase(setting, "no")
+                && !"0".equals(setting);
     }
 
     /**

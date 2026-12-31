@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestCsrfRequestFilter.java",
   "kind": "floor",
   "floor": {
-    "lines": 88.81987577639751,
-    "instructions": 92.87974683544304,
+    "executableLines": 163,
+    "lines": 88.95705521472392,
+    "instructions": 92.9245283018868,
     "branches": 74.22680412371135,
-    "executableLines": 161,
-    "sourceBlob": "016287e15b911dcb1bea53040e06191bed006137"
+    "sourceBlob": "b01d1dc0e836d8c19f3a0cc55986b22f792bf125"
   },
-  "evidenceSha256": "02bb2079ba93b74c67313043054f454f993102237553ac9664849ed041857d54"
+  "evidenceSha256": "5edbaa19f52e0a20fc11a639dbdc21a3a4da529cbb03f11f21039a3119b021bb"
 }
