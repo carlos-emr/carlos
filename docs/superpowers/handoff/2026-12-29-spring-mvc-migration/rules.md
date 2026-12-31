@@ -173,6 +173,12 @@ lines and keep the order. Never edit `database/mysql/migration/**`.
 - A number in a form record is an `Integer`; if it is missing or unreadable it is `null`. A number that is required is a `@RequestParam int`: then
   the answer is 400.
 - A flag is true only for the text `true`: a box to tick needs `value="true"`.
+- A handler names its fields. `Map`, `MultiValueMap` and `HttpSession` are no arguments; `PageDeclaration` refuses them at the start. Fixed names go into a
+  form record (`ReportProvidersForm`). Numbered names that a page really needs are read by one small static method of a record, which names its pattern and
+  is tested (`BillingFormServiceCodeInput.read`). See `docs/web-pages.md`, "A handler names its fields".
+- A form of a CARLOS page changes its field names together with its page. Old names are kept only for a proven caller outside, with its contract test.
+- A page that replaces a stored list also sends one empty value of that name. A save without that field is refused with 400, and what is stored stays. A
+  single box that is missing still means "off", and for a caller outside CARLOS a missing field keeps the meaning that it has today.
 - `@RequestParam List<…>` is `null` when nothing is sent: `required = false` and a check for `null`. A `List<String>` or `String[]` divides a single value
   at its commas; where a value may have one, use `request.getParameterValues`.
 - Take the language from the argument `Locale`, not from `LocaleContextHolder`.

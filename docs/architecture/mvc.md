@@ -6,7 +6,7 @@ Use this pattern for new pages and when modernizing a page in place. CARLOS uses
 
 | Responsibility | Owner | Boundary |
 | --- | --- | --- |
-| URL, HTTP verb, permission and JSP | `*Controller`, see [Web pages](../web-pages.md) | Retain existing URLs, parameter names and callers. Declare the verb and the permission on the handler method. Check the session, scope and resource before any protected read or mutation. |
+| URL, HTTP verb, permission and JSP | `*Controller`, see [Web pages](../web-pages.md) | Retain existing URLs and callers. Retain a parameter name only where a caller outside CARLOS uses it. Declare the verb and the permission on the handler method. Check the session, scope and resource before any protected read or mutation. |
 | Request-specific state | Arguments and local variables of the handler | One controller object serves all requests. Inject dependencies through the constructor and keep them in `final` fields. |
 | Input | Controller or focused validator | Parse external values once into a form object, IDs or a small command. Give each operation its own URL. Resolve the acting provider from the session. Validate the combination as well as the individual fields. |
 | Business rules and writes | Spring service or persister | A controller stores nothing itself, also not through a helper. Keep related changes in one public transactional operation reached through the Spring proxy, as [Writes](../web-pages.md#writes) shows. Perform resource-specific checks where data is used. Propagate write failures so the transaction can roll back. |

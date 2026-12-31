@@ -32,7 +32,9 @@ public record BillingFormServiceCodeInput(int groupIndex, int rowIndex, String g
     private static final String GROUP_PARAMETER_PREFIX = "group";
 
     /**
-     * Reads nonblank codes in group/slot order, keeping order values unparsed.
+     * Reads nonblank codes in group/slot order, keeping order values unparsed. The fields are {@code group<g>} for the
+     * name of a group, {@code group<g>_service<r>} for a code and {@code group<g>_service<r>_order} for its order, with g
+     * from 1 to 3 and r from 0 to 19.
      *
      * @param request the submitted billing configuration form
      * @return trimmed service codes and their original order/group fields

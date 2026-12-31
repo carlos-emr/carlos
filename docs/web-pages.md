@@ -232,6 +232,34 @@ A form that creates something can arrive twice, after a double click or a reload
 arrive late, after somebody else has changed the record. [Form submission guard](form-submission-guard.md) has the
 answer to both.
 
+### A handler names its fields
+
+A handler says which fields it takes. A `@RequestParam` of the type `Map` or `MultiValueMap` hides that and takes whatever a
+sender adds, and an `HttpSession` hides what is read from the session. CARLOS does not start with such an argument.
+
+- **Fields with fixed names** go into a form record.
+  [ReportProvidersForm](../src/main/java/io/github/carlos_emr/carlos/report/pageUtil/ReportProvidersForm.java) has the name of a
+  report and the providers that are ticked for it:
+
+  ```java
+  public record ReportProvidersForm(String action, List<String> provider) {
+  }
+  ```
+
+- **Boxes of one kind** have one name and arrive as a list, as the providers of this form do.
+- **Numbered names** are for rows in which several fields belong together. One small static method of a record takes the
+  `HttpServletRequest` and returns the rows. Its comment names the pattern of the names, and it is tested. The handler calls it
+  and reads no such field itself.
+  [BillingFormServiceCodeInput](../src/main/java/io/github/carlos_emr/carlos/billing/web/BillingFormServiceCodeInput.java) reads
+  `group1_service0` with `group1_service0_order` this way.
+- **A form of a CARLOS page changes its field names together with its page.** An old name is kept only for a proven caller
+  outside CARLOS, such as an installed eForm, and then with a contract test that sends what this caller sends.
+- **A page that replaces a stored list also sends one empty value of that name**, because a browser sends nothing for a box
+  without a tick. A save without that field is refused with 400, and what is stored stays.
+  [The test](../src/test/java/io/github/carlos_emr/carlos/report/pageUtil/DbManageProviderControllerUnitTest.java) shows these
+  requests. A single box that is missing still means "off", and for a caller outside CARLOS a missing field keeps the meaning
+  that it has today.
+
 ## What a handler answers
 
 A handler returns a `String`, or nothing if it writes the answer itself.
