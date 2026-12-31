@@ -294,7 +294,7 @@ class HrmReportMutationServiceUnitTest extends CarlosUnitTestBase {
         second.setParentReport(REPORT);
         HRMDocument third = stored(82);
         third.setParentReport(REPORT);
-        when(documents.findChildrenOfParent(REPORT)).thenReturn(List.of(second, third));
+        when(documents.findChildIdsOfParent(REPORT)).thenReturn(List.of(81, 82));
 
         assertThat(service.makeIndependent(user, "77").success()).isTrue();
 

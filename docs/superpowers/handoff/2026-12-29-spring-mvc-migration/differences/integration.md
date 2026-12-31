@@ -71,6 +71,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 ## Changes of a hospital report
 
 - integration-14 `/hospitalReportManager/Modify` with `method=`, now one address for each change (`/hospitalReportManager/ModifySignOff` and eleven more). Before: an operation that nobody knows got a JSON refusal with 400, and upper or lower case did not matter. Now: an unknown address is 404 in every case. The answers carry the headers of every other JSON answer; `X-Content-Type-Options` comes from the web server alone. Tests: `HrmReportModifyControllerUnitTest`, `HrmReportMutationServiceUnitTest`.
+- integration-18 "Mark as Independent Report" (`/hospitalReportManager/ModifyMakeIndependent`; before `method=makeIndependent`). Before: the later versions of the report were read before their rows were locked, and written back whole. What a
+  colleague had stored in one of them in the meantime, for example a description or a category, was lost without a word. Now: each version is read after its row is locked. Test: `HrmIndependentReportIntegrationTest`.
 
 ## List of hospital reports and the category of a report (`/hospitalReportManager/hrm`)
 
