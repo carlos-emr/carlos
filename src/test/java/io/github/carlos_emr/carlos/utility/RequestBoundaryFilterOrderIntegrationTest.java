@@ -79,6 +79,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
@@ -580,6 +581,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
 
     /** Leaks every legacy resource kind and shows a page that leaks one more. */
     @PageController
+    @PublicPage
     static class LeakingController extends PageSupport {
 
         @RequestMapping(path = "/boundary/forwardToJsp", method = RequestMethod.GET)
@@ -599,6 +601,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
 
     /** Leaks every legacy resource kind, then fails. */
     @PageController
+    @PublicPage
     static class FailingController extends PageSupport {
 
         @RequestMapping(path = "/boundary/actionFails", method = RequestMethod.GET)
@@ -615,6 +618,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
      * it leaks one connection of each kind, which the request-end cleanup must release.
      */
     @PageController
+    @PublicPage
     static class TransactionalController extends PageSupport {
 
         @RequestMapping(path = "/boundary/transaction", method = RequestMethod.GET)
@@ -652,6 +656,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
 
     /** Stand-in for an ordinary page, the heartbeat and the logout page: counts runs and answers 200. */
     @PageController
+    @PublicPage
     static class ActivityController extends PageSupport {
 
         @RequestMapping(path = {"/boundary/activity", "/provider/ViewTabAlertsRefresh", "/status/SessionHeartbeat",
@@ -666,6 +671,7 @@ public class RequestBoundaryFilterOrderIntegrationTest {
 
     /** Stand-in for /logout: invalidates the session, as the real one does. */
     @PageController
+    @PublicPage
     static class LogoutController extends PageSupport {
 
         @RequestMapping(path = "/logout", method = RequestMethod.POST)

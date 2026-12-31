@@ -69,6 +69,7 @@ class FailedAnswersIntegrationTest {
 
     /** Controllers that write their answer themselves. */
     @PageController
+    @PublicPage
     public static class Downloads {
 
         @GetMapping("/announced")

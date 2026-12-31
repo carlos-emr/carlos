@@ -30,6 +30,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
@@ -68,6 +69,7 @@ class PageExceptionResolverUnitTest {
 
     /** Fails with what the test wants. */
     @PageController
+    @PublicPage
     public static class Failing {
 
         @RequestMapping("/failing")

@@ -82,6 +82,7 @@ class PageDispatcherServletUnitTest {
 
     /** One handler per kind of answer. */
     @PageController
+    @PublicPage
     public static class Answers {
 
         private static int created;
@@ -150,6 +151,7 @@ class PageDispatcherServletUnitTest {
 
     /** Handlers that accept only some methods. */
     @PageController
+    @PublicPage
     public static class Methods {
 
         @GetMapping("/method/read")
@@ -169,6 +171,7 @@ class PageDispatcherServletUnitTest {
 
     /** Handlers that fail. */
     @PageController
+    @PublicPage
     public static class Failures {
 
         @PageAttribute
@@ -232,6 +235,7 @@ class PageDispatcherServletUnitTest {
 
     /** Fails before any handler can run. */
     @PageController
+    @PublicPage
     public static class BrokenConstructor {
 
         public BrokenConstructor() {
@@ -246,6 +250,7 @@ class PageDispatcherServletUnitTest {
 
     /** A form with one number. */
     @PageController
+    @PublicPage
     public static class Form extends PageSupport {
 
         @FormField
@@ -281,6 +286,7 @@ class PageDispatcherServletUnitTest {
 
     /** Not for everybody. */
     @PageController
+    @PublicPage
     public static class CheckedForm extends PageSupport {
 
         @RequestMapping("/checkedForm/save")
@@ -293,6 +299,7 @@ class PageDispatcherServletUnitTest {
 
     /** Takes files. */
     @PageController
+    @PublicPage
     public static class Upload extends PageSupport implements UploadReceiver {
 
         @FormField
@@ -323,6 +330,7 @@ class PageDispatcherServletUnitTest {
 
     /** Answers another server, not a browser. */
     @PageController
+    @PublicPage
     public static class Bare {
 
         @BarePage

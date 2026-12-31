@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.PageTomcat;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.login.gate.ViewPublicPageController;
 import io.github.carlos_emr.carlos.status.action.SessionHeartbeatController;
 import jakarta.servlet.http.HttpServlet;
@@ -151,6 +152,7 @@ class AnonymousLocaleNoSessionIntegrationTest {
 
     /** Shows that the counter and the cookie check of this test would notice a session. */
     @PageController
+    @PublicPage
     public static class PageWithSession {
 
         @RequestMapping("/session")

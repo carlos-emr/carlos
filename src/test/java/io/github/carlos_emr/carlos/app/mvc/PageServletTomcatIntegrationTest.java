@@ -67,6 +67,7 @@ class PageServletTomcatIntegrationTest {
 
     /** The controllers behind the test's addresses. */
     @PageController
+    @PublicPage
     public static class Pages {
 
         private String text = "outer value";
@@ -146,6 +147,7 @@ class PageServletTomcatIntegrationTest {
 
     /** Takes one file. */
     @PageController
+    @PublicPage
     public static class Upload extends PageSupport implements UploadReceiver {
 
         @FormField

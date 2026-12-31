@@ -250,8 +250,7 @@ final class PageDeclaration {
 
     private void checkAccess() {
         try {
-            // A controller of the older form may ask by itself.
-            if (AccessInterceptor.checkedMark(method, controller).isEmpty() && standard) {
+            if (AccessInterceptor.checkedMark(method, controller).isEmpty()) {
                 mistakes.add("nothing says who may use it: @RequiresPrivilege, @RequiresSignIn or @PublicPage");
             }
         } catch (IllegalArgumentException mistake) {

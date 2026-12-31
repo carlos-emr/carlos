@@ -25,6 +25,7 @@ import org.springframework.web.servlet.RequestToViewNameTranslator;
 import org.springframework.web.servlet.ViewResolver;
 
 import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillingProvinceInterceptor;
 import io.github.carlos_emr.carlos.admin.web.OneIdProviderChangeInterceptor;
 
@@ -44,6 +45,7 @@ class PageServletConfigurationUnitTest {
 
     /** Does nothing. */
     @PageController
+    @PublicPage
     public static class Page {
 
         @RequestMapping(path = "/page", method = RequestMethod.GET)

@@ -21,6 +21,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Who can choose another language, and for how long. */
@@ -34,6 +36,7 @@ class LanguageInterceptorUnitTest {
 
     /** Records the language it is called with. */
     @PageController
+    @PublicPage
     public static class Page {
         @RequestMapping("/page")
         public String show(Locale language) {

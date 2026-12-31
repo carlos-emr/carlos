@@ -31,11 +31,13 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.method.HandlerMethod;
 
 import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
 import io.github.carlos_emr.carlos.app.mvc.InvalidPageException;
@@ -175,6 +177,17 @@ class AccessInterceptorUnitTest {
 
         assertThat(pages.send(pages.signedIn("GET", "/of-class")).getStatus()).isGreaterThanOrEqualTo(403);
         assertThat(RUNS).doesNotContain("of-class");
+    }
+
+    @Test
+    @DisplayName("should refuse everybody where nothing says who may use the address")
+    void shouldRefuse_withoutMark() throws Exception {
+        var undeclared = new HandlerMethod(new Object(), Object.class.getMethod("hashCode"));
+        MockHttpServletRequest request = pages.signedIn("GET", "/undeclared");
+        AccessInterceptor gate = new AccessInterceptor(PageServletFixture.root(rights));
+
+        assertThatThrownBy(() -> gate.preHandle(request, new MockHttpServletResponse(), undeclared))
+                .isInstanceOf(SecurityException.class);
     }
 
     @ParameterizedTest

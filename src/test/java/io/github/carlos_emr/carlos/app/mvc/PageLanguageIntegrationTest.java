@@ -87,6 +87,7 @@ class PageLanguageIntegrationTest {
 
     /** The older form. An interceptor fills in its field. */
     @PageController
+    @PublicPage
     public static class OlderPage extends PageSupport {
 
         @FormField

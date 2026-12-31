@@ -77,8 +77,8 @@ final class FormInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * A handler for everybody who is signed in, or without any mark, may check a right itself. At this point nobody
-     * has asked yet whether the user may see its page.
+     * A handler for everybody who is signed in may check a right itself. At this point nobody has asked yet whether
+     * the user may see its page.
      */
     private static boolean mayShowPage(HandlerMethod method) {
         return AccessInterceptor.mark(method.getMethod(), method.getBeanType())

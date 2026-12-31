@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.app.CsrfGuardFixture;
 import io.github.carlos_emr.carlos.app.CsrfGuardScriptInjectionFilter;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServlet;
@@ -64,6 +65,7 @@ class NestedForwardIntegrationTest {
 
     /** The number says how many pages follow. */
     @PageController
+    @PublicPage
     public static class Pages {
 
         @RequestMapping("/chain0")

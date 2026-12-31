@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -45,6 +46,7 @@ class PageHandlerMappingUnitTest {
 
     /** A wildcard, an address below it, and one address with two handlers. */
     @PageController
+    @PublicPage
     public static class Addresses {
 
         @RequestMapping("/form/*")
@@ -75,6 +77,7 @@ class PageHandlerMappingUnitTest {
 
     /** Inherits a handler and adds one. */
     @PageController
+    @PublicPage
     public static class More extends Addresses {
         @GetMapping("/more")
         public void more(HttpServletRequest request) {
@@ -140,6 +143,7 @@ class PageHandlerMappingUnitTest {
                 Arguments.of(SameAddress.class, "GET /same, which already belongs to"),
                 Arguments.of(RelativeAddress.class, "must start with one slash"),
                 Arguments.of(NoAddress.class, "no address"),
+                Arguments.of(OpenToWhom.class, "nothing says who may use it"),
                 Arguments.of(ByParameter.class, "params can only refuse a parameter"),
                 Arguments.of(ByHeader.class, "chosen by address and HTTP method only"),
                 Arguments.of(OnClass.class, "write the whole address on the method"),
@@ -175,6 +179,7 @@ class PageHandlerMappingUnitTest {
     // One mistake each.
 
     @PageController
+    @PublicPage
     public static class SameAddress {
         @GetMapping("/same")
         public void first() {
@@ -186,6 +191,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class RelativeAddress {
         @GetMapping("page")
         public void page() {
@@ -193,6 +199,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class NoAddress {
         @GetMapping
         public void page() {
@@ -200,6 +207,15 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    public static class OpenToWhom {
+        @GetMapping("/page")
+        public String page() {
+            return null;
+        }
+    }
+
+    @PageController
+    @PublicPage
     public static class ByParameter {
         @GetMapping(path = "/page", params = "method=save")
         public void page() {
@@ -207,6 +223,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class ByHeader {
         @GetMapping(path = "/page", headers = "X-Requested-With")
         public void page() {
@@ -214,6 +231,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     @RequestMapping("/section")
     public static class OnClass {
         @GetMapping("/page")
@@ -222,6 +240,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class TwoMappings {
         @GetMapping("/page")
         @PostMapping("/save")
@@ -239,6 +258,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class Options {
         @RequestMapping(path = "/page", method = RequestMethod.OPTIONS)
         public void page() {
@@ -246,6 +266,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class Trace {
         @RequestMapping(path = "/page", method = {RequestMethod.GET, RequestMethod.TRACE})
         public void page() {
@@ -253,6 +274,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class Hidden {
         @GetMapping("/page")
         void page() {
@@ -260,6 +282,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class OtherArgument {
         @GetMapping("/page")
         public void page(String name) {
@@ -267,6 +290,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class OtherResult {
         @GetMapping("/page")
         public Object page() {
@@ -275,6 +299,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class Protected {
         @PreAuthorize("denyAll")
         @GetMapping("/page")
@@ -283,6 +308,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     @Transactional
     public static class InTransaction {
         @GetMapping("/page")
@@ -291,6 +317,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class TwoTargets {
         @GetMapping("/page")
         @Outcome(view = "/WEB-INF/jsp/a.jsp", status = 200)
@@ -300,6 +327,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class NoTarget {
         @GetMapping("/page")
         @Outcome
@@ -309,6 +337,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class TwiceNamed {
         @GetMapping("/page")
         @Outcome(view = "/WEB-INF/jsp/a.jsp")
@@ -319,6 +348,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class NamedBlank {
         @GetMapping("/page")
         @Outcome(name = " ", view = "/WEB-INF/jsp/a.jsp")
@@ -328,6 +358,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class NamedRedirect {
         @GetMapping("/page")
         @Outcome(name = "redirect:/page", view = "/WEB-INF/jsp/a.jsp")
@@ -337,6 +368,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class NamedNone {
         @GetMapping("/page")
         @Outcome(name = "none", view = "/WEB-INF/jsp/a.jsp")
@@ -346,6 +378,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class ForeignRedirect {
         @GetMapping("/page")
         @Outcome(redirect = "//evil.example/")
@@ -355,6 +388,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class ConfigurationAsPage {
         @GetMapping("/page")
         @Outcome(forward = "/WEB-INF/web.xml")
@@ -364,6 +398,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class StrangeStatus {
         @GetMapping("/page")
         @Outcome(status = 99)
@@ -373,6 +408,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class BadField {
         @FormField
         private Object anything;
@@ -387,6 +423,7 @@ class PageHandlerMappingUnitTest {
     }
 
     @PageController
+    @PublicPage
     public static class BadValue {
         @PageAttribute
         public String value(String name) {

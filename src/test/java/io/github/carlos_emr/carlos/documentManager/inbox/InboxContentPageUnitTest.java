@@ -13,6 +13,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.documentManager.inbox.InboxPageRowViewModel.ItemKind;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
@@ -123,6 +124,7 @@ class InboxContentPageUnitTest {
 
     /** A viewer that fails where every real one runs, behind the page servlet. */
     @PageController
+    @PublicPage
     public static class FailingViewer {
         @RequestMapping(path = FAILING_VIEWER, method = RequestMethod.GET)
         public String show() {

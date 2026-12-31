@@ -75,12 +75,6 @@ class RefusedInputPageUnitTest {
             RUNS.add("files");
         }
 
-        @PostMapping("/unmarked")
-        @Outcome(name = "input", view = OWN_PAGE)
-        public String unmarked() {
-            return run();
-        }
-
         @PostMapping("/signIn")
         @RequiresSignIn("FAKE: the handler asks for the right")
         @Outcome(name = "input", view = OWN_PAGE)
@@ -116,7 +110,7 @@ class RefusedInputPageUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/unmarked, false", "/signIn, false", "/right, true", "/public, true"})
+    @CsvSource({"/signIn, false", "/right, true", "/public, true"})
     @DisplayName("should show the handler's own page only where its right was asked before")
     void shouldShowOwnPage_whereRightWasAsked(String address, boolean own) throws Exception {
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);

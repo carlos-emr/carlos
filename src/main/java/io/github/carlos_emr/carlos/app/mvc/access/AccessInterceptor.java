@@ -58,8 +58,8 @@ public final class AccessInterceptor implements HandlerInterceptor {
         HandlerMethod method = (HandlerMethod) handler;
         AuthorizationResult answer = rules.authorize(() -> SignedInUser.of(request),
                 new SimpleMethodInvocation(method.getBean(), method.getMethod()));
-        // Without an answer nothing is declared: a controller of the older form, which asks by itself.
-        if (answer != null && !answer.isGranted()) {
+        // Without an answer nothing says who may use the address, so nobody may.
+        if (answer == null || !answer.isGranted()) {
             throw new SecurityException(refusal(method));
         }
         return true;

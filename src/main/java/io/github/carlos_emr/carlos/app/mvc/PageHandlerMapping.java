@@ -36,6 +36,7 @@ import org.springframework.web.util.ServletRequestPathUtils;
 
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
 
 /**
@@ -216,6 +217,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
         private static final Method HANDLER = ReflectionUtils.findMethod(AddressAnswer.class, "answer",
                 HttpServletRequest.class, HttpServletResponse.class);
 
+        @PublicPage
         public void answer(HttpServletRequest request, HttpServletResponse response) throws IOException {
             Set<String> allowed = allowedMethods(request);
             if (HttpMethod.OPTIONS.matches(request.getMethod())) {

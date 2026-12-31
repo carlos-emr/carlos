@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.PageTomcat;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -113,6 +114,7 @@ class EncodedPathGuardIntegrationTest {
 
     /** Stands in for the mutator: records that it ran and answers 200 directly. */
     @PageController
+    @PublicPage
     public static class RecordingPage {
 
         @RequestMapping("/tickler/addTickler")

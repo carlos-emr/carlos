@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.provider;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -45,6 +46,7 @@ class ProviderControlIncludedAnswerJspIntegrationTest {
 
     /** Stands in for four of the addresses that the page includes. */
     @PageController
+    @PublicPage
     public static class Included extends PageSupport {
         @RequestMapping(path = "/provider/SaveDemographicAccessory", method = {RequestMethod.GET, RequestMethod.POST})
         public String fail() {
