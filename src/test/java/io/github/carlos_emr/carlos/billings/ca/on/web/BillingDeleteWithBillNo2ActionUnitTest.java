@@ -40,6 +40,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -404,6 +405,40 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         verify(earlier, never()).setStatus(anyString());
         verify(mockBillingDao, never()).merge(any());
         verifyNoInteractions(mockCorrectionPrep);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldLeaveBillsAlone_whenLegacyFormHasNeitherClaimNorAppointment(String appointment) {
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_billing", "w", null)).thenReturn(true);
+        if (appointment != null) {
+            mockRequest.setParameter("appointment_no", appointment);
+        }
+
+        assertThat(executeWithNewOnBilling(false)).isEqualTo(ActionSupport.SUCCESS);
+        verifyNoInteractions(mockBillingDao, mockCorrectionPrep);
+    }
+
+    @Test
+    void shouldRejectLegacyReplacement_whenAppointmentIsMalformed() {
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_billing", "w", null)).thenReturn(true);
+        mockRequest.setParameter("appointment_no", "invalid");
+
+        assertThat(executeWithNewOnBilling(false)).isEqualTo(ActionSupport.ERROR);
+        verifyNoInteractions(mockBillingDao, mockCorrectionPrep);
+    }
+
+    @Test
+    void shouldLeaveLegacyBillUntouched_whenPatientIsMissing() {
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_billing", "w", null)).thenReturn(true);
+        Billing earlier = legacyBill(42, "O");
+        when(mockBillingDao.findForUpdateByAppointmentNo(880)).thenReturn(java.util.List.of(earlier));
+        mockRequest.setParameter("appointment_no", "880");
+        mockRequest.removeParameter("demographic_no");
+
+        assertThat(executeWithNewOnBilling(false)).isEqualTo(ActionSupport.ERROR);
+        verify(earlier, never()).setStatus(anyString());
+        verify(mockBillingDao, never()).merge(any());
     }
 
     private String executeWithNewOnBilling(boolean newOnBilling) {

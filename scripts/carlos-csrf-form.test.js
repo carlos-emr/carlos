@@ -392,7 +392,7 @@ test('carlosPostForm submits the fields and the page token in one task', async (
   // No await: a click handler that builds and submits a form must already
   // have sent it with the token before any observer could run.
   helper.window.carlosPostForm('/carlos/billing/CA/ON/BillingDeleteNoAppt',
-    { billing_no: '42', billCode: 'O', dboperation: 'delete_bill', hotclick: 0 },
+    { billing_no: '42', demographic_no: '700052', dboperation: 'delete_bill', hotclick: 0 },
     { target: 'unbill_popup' });
 
   const [submission] = helper.dom.submissions();
@@ -402,6 +402,7 @@ test('carlosPostForm submits the fields and the page token in one task', async (
   assert.equal(submission.target, 'unbill_popup');
   assert.deepEqual(submission.fields['CSRF-TOKEN'], ['PAGE-TOKEN']);
   assert.deepEqual(submission.fields.billing_no, ['42']);
+  assert.deepEqual(submission.fields.demographic_no, ['700052']);
   assert.deepEqual(submission.fields.hotclick, ['0']);
   assert.equal(helper.fetches.length, 0, 'a token already on the page costs no request');
 });
