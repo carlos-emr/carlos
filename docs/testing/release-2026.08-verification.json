@@ -353,7 +353,7 @@
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/QueueDaoUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/QueueDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManageControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerDocQueueUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsJspIntegrationTest.java"
       ],
       "implementation": "Keep existing installed trigger-based rollback proof; add genuine concurrent ID allocation and independent-connection checks for queue, security object and default property writes.",
       "cases": "Two insertions interleave, duplicate names, generated-ID absence, queue insert failure, security-object failure, default preference failure, retry after rollback and preserved prior default.",
@@ -21581,10 +21581,11 @@
         "T34"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsController.java": {
       "reason": "Pins the default document queue save creating the queue, its grantable _queue.<id> security object and the provider default under one lock with the persisted ID, refusing blank names and leaving the previous default on failure (#6243).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerDocQueueUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/service/ProviderDocumentQueueTransactionIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/service/ProviderDocumentQueueServiceUnitTest.java"
       ],
@@ -23649,7 +23650,7 @@
       "reason": "Packaged manual check renders the real default-document-queue picker and asserts a queue named with &amp; and <b> markup appears literally, then creates and refuses queues through the page (#6243, #6008).",
       "tests": [
         "scripts/provider-document-queue-security-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerDocQueueUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsJspIntegrationTest.java"
       ],
       "checks": [
         "manual-provider-document-queue-security",

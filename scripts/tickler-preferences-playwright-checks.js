@@ -5,13 +5,13 @@
  * settings" part; the forward/filter part lives in tickler-forward-filters-playwright-checks.js).
  *
  * User path: Schedule ▸ preferences icon ▸ "Set Tickler Preferences" (the form posts to
- * setTicklerPreferences) ▸ Set a provider / Default ▸ Submit; Schedule ▸ Search ▸ Master Record ▸
+ * saveTicklerTaskAssignee) ▸ Set a provider / Default ▸ Submit; Schedule ▸ Search ▸ Master Record ▸
  * Tickler ▸ New Tickler (the preference's only consumer, ticklerAdd.jsp: the defaulted assignee).
  *
  * Asserted: saving "default assignee = <second active provider>" writes exactly one `property`
  * row `tickler_task_assignee` with that provider; a new tickler form preselects that provider and
  * its save carries it; reopening the form shows the stored provider; choosing "Default" deletes
- * the row; and a GET against setTicklerPreferences is refused (405) and changes nothing — kept
+ * the row; and a GET against saveTicklerTaskAssignee is refused (405) and changes nothing — kept
  * last. Every preference page is held to the strict JavaScript signals.
  *
  * Fixtures: the tickler the add step saves for the owned synthetic patient (message carries the
@@ -71,11 +71,11 @@ async function workflow(s) {
 
   const prefs = await s.popup(s.schedule, s.schedule.getByTitle(/Edit your personal setting/i).first(), 'preferences');
   async function openPreferenceForm(label) {
-    const link = prefs.locator('a[href*="method=viewTicklerTaskAssignee"]').first();
+    const link = prefs.locator('a[href$="/viewTicklerTaskAssignee"]').first();
     await revealAuditLink(prefs, link, 20000);
     const settings = await s.popup(prefs, link, label);
-    h.assert(h.pathOnly(settings.url()).endsWith('/setTicklerPreferences'),
-      'The "Set Tickler Preferences" link did not open its own action route');
+    h.assert(h.pathOnly(settings.url()).endsWith('/viewTicklerTaskAssignee'),
+      'The "Set Tickler Preferences" link did not open its own page');
     h.assert(await settings.locator('#taskAssigneeProvider').count() === 1,
       'The "Set Tickler Preferences" link did not open the tickler-assignee form');
     return settings;
@@ -91,7 +91,7 @@ async function workflow(s) {
     await select.selectOption(otherNo);
     h.assert(await settings.locator('#taskAssignee').inputValue() === otherNo, 'Choosing a provider did not stage it for submission');
     await ui.clickAndAwaitReload(settings, settings.locator('form input[type="submit"]'), { label: 'tickler preference Submit' });
-    h.assert(h.pathOnly(settings.url()).endsWith('/setTicklerPreferences'), 'The preference form did not post to setTicklerPreferences');
+    h.assert(h.pathOnly(settings.url()).endsWith('/saveTicklerTaskAssignee'), 'The preference form did not post to saveTicklerTaskAssignee');
     await settings.locator('#AlertBanner').waitFor({ state: 'visible', timeout: 20000 });
     h.assert(preferenceRows() === '1' && storedPreference() === otherNo, 'The default assignee preference was not stored');
     await settings.close();
@@ -192,10 +192,10 @@ async function workflow(s) {
     await reopened.close();
   });
 
-  await s.step('a GET against setTicklerPreferences is refused and does not change the stored preference', async () => {
+  await s.step('a GET against saveTicklerTaskAssignee is refused and does not change the stored preference', async () => {
     const before = `${preferenceRows()}:${storedPreference()}`;
     const rejected = await authenticatedProbe(s, h.appUrl(s.config.baseUrl,
-      `/setTicklerPreferences?method=saveTicklerTaskAssignee&taskAssigneeMRP.value=provider&taskAssigneeSelection.value=${encodeURIComponent(otherNo)}`),
+      `/saveTicklerTaskAssignee?taskAssigneeMRP.value=provider&taskAssigneeSelection.value=${encodeURIComponent(otherNo)}`),
     { maxRedirects: 0 });
     h.assert(rejected.status() === 405, `A GET preference save answered HTTP ${rejected.status()} instead of 405`);
     h.assert(`${preferenceRows()}:${storedPreference()}` === before, 'A GET request changed the stored tickler preference');

@@ -457,7 +457,7 @@ PASSWORD_FORMS = (
     ("app-sign-in", "/carlos/ws/oauth/authorize", ("localPassword",), "comment"),
     ("mcedt", "/carlos/mcedt/kaichpass", ("password", "conPassword"), "comment"),
     ("teleplan", "/carlos/billing/CA/BC/ManageTeleplan", ("pass", "newpass", "confpass"), "user"),
-    ("ontariomd", "/carlos/setProviderStaleDate", ("dateProperty2.value",), "dateProperty.value"),
+    ("ontariomd", "/carlos/saveOntarioMDId", ("dateProperty2.value",), "dateProperty.value"),
     ("email", "/carlos/email/emailSendAction", ("emailPDFPassword",), "senderAccountId"),
 )
 # No text of a password may refuse it or reach the audit log, so these fields are exempt from every family.
@@ -815,7 +815,6 @@ def body_smuggling_targets(repo):
         "demographic/Contact": ("contact_1.note", ()),
         "waitinglist/SetupDisplayWaitingList": ("waitingListBean[0].note", ()),
         "documentManager/SaveAnnotatedDocument": ("json.annotations.array_0.text", ()),
-        "setProviderStaleDate": ("labMacroJSON.value", (("method", "saveLabMacroPrefs"),)),
         "form/nativeSave": ("json.set.note", ()),
         "form/nativeDraft": ("json.set.note", ()),
         "form/nativeReport": ("json.set.note", ()),
@@ -1229,7 +1228,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/billing/CA/BC/CreateBilling", ("notes", "messageNotes"), ()),
         ("/carlos/Episode", ("episode.description",), ()),
         ("/carlos/eform/addEForm", ("subject", "carlos-eform-prose"), ()),
-        ("/carlos/setProviderStaleDate", ("labRecallMsgSubject.value",), ()),
+        ("/carlos/saveLabRecallPreferences", ("labRecallMsgSubject.value",), ()),
+        ("/carlos/deleteLabRecallPreferences", ("labRecallMsgSubject.value",), ()),
         ("/carlos/EnterSignature", ("signature",), ()),
         ("/carlos/appointment/appointmentTypeAction", ("reason", "notes"), ()),
         ("/carlos/admin/BillingSettings", ("invoice_custom_clinic_info",), ()),
@@ -1378,24 +1378,19 @@ def build_cases(phrases, corpus, repo=ROOT):
                               "https://10.0.0.5/pacs/study?a=1&cmd=2",
                               extra=(("docDesc", "PACS"), ("docType", "others"))))
 
-    # Issue #6910 (W3B-D04-05): Lab Macro Preferences JSON (1087, chained on unique method=saveLabMacroPrefs).
-    lab_macro_route = "/carlos/setProviderStaleDate"
+    # Issue #6910 (W3B-D04-05): Lab Macro Preferences JSON (1087).
+    lab_macro_route = "/carlos/saveLabMacroPreferences"
     lab_macro_payload = json.dumps([{
         "name": "Normal; review",
         "acknowledge": {"comment": corpus + "\n" + shape_text + "\n" + SMUGGLING_SHAPES[1][1]},
     }])
-    cases.append(request_case("lab-macro-json-prose", 6910, lab_macro_route, "labMacroJSON.value", lab_macro_payload,
-                              extra=(("method", "saveLabMacroPrefs"),)))
+    cases.append(request_case("lab-macro-json-prose", 6910, lab_macro_route, "labMacroJSON.value", lab_macro_payload))
     cases.append(request_case("lab-macro-json-xss-still-inspected", 6910, lab_macro_route, "labMacroJSON.value", XSS,
-                              extra=(("method", "saveLabMacroPrefs"),), expect="inbound", signatures=("941100", "941110")))
-    for label, extras in (
-        ("other-method", (("method", "saveLabRecallPrefs"),)),
-        ("no-method", ()),
-        ("dup-method", (("method", "saveLabMacroPrefs"), ("method", "saveLabRecallPrefs"))),
-        ("cross-case-dup", (("method", "saveLabRecallPrefs"), ("METHOD", "saveLabMacroPrefs"))),
-    ):
-        cases.append(request_case(f"lab-macro-json-{label}", 6910, lab_macro_route, "labMacroJSON.value", RFI,
-                                  extra=extras, **inbound))
+                              expect="inbound", signatures=("941100", "941110")))
+    cases.append(request_case("lab-macro-json-other-route", 6910, "/carlos/saveLabRecallPreferences",
+                              "labMacroJSON.value", RFI, **inbound))
+    cases.append(request_case("lab-macro-json-wrong-GET", 6910, lab_macro_route, "labMacroJSON.value", RFI, "GET",
+                              **inbound))
 
     # Issue #7058: eForm author-named field prose carried in carlos-eform-prose (1168).
     # Clinical prose passes in the carrier while XSS/data-HTML/javascript stay blocked on it,

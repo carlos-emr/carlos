@@ -52,12 +52,12 @@ async function workflow(s) {
   await s.step('HL7 preferences are reachable and offer filing can be enabled', async () => {
     const personal = await s.popup(s.schedule, s.schedule.getByTitle(/Edit your personal setting/i).first(), 'personal-preferences');
     await personal.locator('[data-bs-target="#secLab"]').click();
-    prefs = await s.popup(personal, personal.locator('a[href*="method=viewHl7LabResultPrefs"]'), 'hl7-preferences');
+    prefs = await s.popup(personal, personal.locator('a[href$="/viewHl7LabResultPreferences"]'), 'hl7-preferences');
     await prefs.waitForFunction(() => document.querySelector('input[name="CSRF-TOKEN"]')?.value);
     const toggle = prefs.locator('#offerFileForOthers');
     if (!await toggle.isChecked()) {
       const response = prefs.waitForResponse(r => r.request().method() === 'POST'
-        && r.url().includes('method=setOfferFileForOthersPref'));
+        && r.url().endsWith('/saveOfferFileForOthers'));
       response.catch(() => {});
       await toggle.check(); h.assert((await response).ok(), 'Offer preference was refused');
     }

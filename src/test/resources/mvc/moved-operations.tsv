@@ -55,3 +55,20 @@ old address	parameter=value	new address	old address	firewall
 /rx/updateDrugrefDB	method=status	/rx/drugrefUpdateStatus	-	-
 /rx/updateDrugrefDB	method=updateDB	/rx/startDrugrefUpdate	-	-
 /rx/updateDrugrefDB	method=verify	/rx/drugrefVersion	-	-
+/setProviderStaleDate	method=saveDefaultDocQueue	/saveDefaultDocumentQueue	-	sends the name of a queue only, no rule names its field
+/setProviderStaleDate	method=saveDefaultDocQueue&chooseMode=new	/createDefaultDocumentQueue	-	sends the name of a queue only, no rule names its field
+/setProviderStaleDate	method=saveLabMacroPrefs	/saveLabMacroPreferences	-	same
+/setProviderStaleDate	method=saveLabRecallPrefs	/saveLabRecallPreferences	-	same
+/setProviderStaleDate	method=saveLabRecallPrefs&labRecallDelegate.value=	/deleteLabRecallPreferences	-	same
+/setProviderStaleDate	method=saveOntarioMDId	/saveOntarioMDId	-	same
+/setProviderStaleDate	method=saveRxProfileView	/saveRxProfileView	-	sends no text
+/setProviderStaleDate	method=setAllowOthersFileForYouPref	/saveAllowOthersFileForYou	-	sends no text
+/setProviderStaleDate	method=setOfferFileForOthersPref	/saveOfferFileForOthers	-	sends no text
+/setProviderStaleDate	method=viewDefaultDocQueue	/viewDefaultDocumentQueue	-	sends no text
+/setProviderStaleDate	method=viewHl7LabResultPrefs	/viewHl7LabResultPreferences	-	sends no text
+/setProviderStaleDate	method=viewLabMacroPrefs	/viewLabMacroPreferences	-	sends no text
+/setProviderStaleDate	method=viewLabRecall	/viewLabRecallPreferences	-	sends no text
+/setProviderStaleDate	method=viewOntarioMDId	/viewOntarioMDId	-	sends no text
+/setProviderStaleDate	method=viewRxProfileView	/viewRxProfileView	-	sends no text
+/setTicklerPreferences	method=saveTicklerTaskAssignee	/saveTicklerTaskAssignee	-	-
+/setTicklerPreferences	method=viewTicklerTaskAssignee	/viewTicklerTaskAssignee	-	-

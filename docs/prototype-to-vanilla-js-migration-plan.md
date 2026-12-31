@@ -518,7 +518,6 @@ These files load Prototype/Scriptaculous AND call Prototype APIs — they need b
 | `provider/appointmentprovideradminmonth.jsp` | 1 `Ajax.Updater` GET (line ~452) for loading appointment detail → `CarlosAjax.updater()` |
 | `provider/appointmentprovideradminday.jsp` | Includes `schedulePage.js.jsp` which has 1 `Ajax.Request` POST in `storeApptNo()` (line ~55) → `fetch()` |
 | `provider/schedulePage.js.jsp` | 1 `Ajax.Request` POST in `storeApptNo()` — shared JS include loaded by both appointment admin pages. Must be migrated when either appointment admin page is migrated. |
-| `provider/setDocDefaultQueue.jsp` | `Effect.BlindDown()` + `Effect.BlindUp()` (lines ~112-117) → CSS transitions or Bootstrap collapse |
 | `demographic/demographiceditdemographic.jsp` | 1 `Ajax.Request` GET (line ~5021) in `callEligibilityWebService()` for health insurance eligibility check → `fetch()` |
 
 ### 4f. Provider settings pages (script-tag-only — no Prototype API usage)
@@ -526,8 +525,6 @@ These files load Prototype/Scriptaculous but **don't call any Prototype APIs** �
 | File |
 |------|
 | `provider/cpp_preferences.jsp` |
-| `provider/setGenRxProfileViewProperty.jsp` |
-| `provider/setGenProperty.jsp` |
 
 ### Verification
 - **Critical**: This is the most-used screen in the entire EMR

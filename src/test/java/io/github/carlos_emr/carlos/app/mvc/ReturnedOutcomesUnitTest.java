@@ -54,9 +54,6 @@ class ReturnedOutcomesUnitTest {
             prescript.pageUtil.RxWriteScriptController#carlosrxWriteScript newRx
             prescript.pageUtil.RxWriteScriptController#rxWriteScriptPage newRx
             prescript.pageUtil.RxWriteScriptController#updateScript addAnother, newRx, refresh, viewScript
-            provider.web.ProviderPropertyController#setProviderStaleDate complete, error, success
-            provider.web.ProviderPropertyController#setTicklerPreferences gen, genDefaultDocQueue, genHl7LabResultPrefs, \
-            genLabMacroPrefs, genLabRecallPrefs, genRxProfileView
             report.oscarMeasurements.pageUtil.RptSelectCDMReportController#execute medicationsPrescribed
 
             # Never returned: the code before it has already left with another answer.

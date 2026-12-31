@@ -253,7 +253,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1166", "/carlos/billing/CA/BC/CreateBilling", "POST", List.of("notes", "messageNotes")),
                 Arguments.of("1167", "/carlos/Episode", "POST", List.of("episode.description")),
                 Arguments.of("1168", "/carlos/eform/addEForm", "POST", List.of("subject", "carlos-eform-prose")),
-                Arguments.of("1169", "/carlos/setProviderStaleDate", "POST", List.of("labRecallMsgSubject.value")),
+                Arguments.of("1169", "/carlos/(?:saveLabRecallPreferences|deleteLabRecallPreferences)", "POST",
+                        List.of("labRecallMsgSubject.value")),
                 Arguments.of("1170", "/carlos/EnterSignature", "POST", List.of("signature")),
                 Arguments.of("1171", "/carlos/appointment/appointmentTypeAction", "POST", List.of("reason", "notes")),
                 Arguments.of("1172", "/carlos/admin/BillingSettings", "POST", List.of("invoice_custom_clinic_info")),
@@ -275,13 +276,19 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1183", "/carlos/admin/ProviderTemplate", "POST", List.of("name")));
     }
 
+    /** Rules of the same form that stand outside the survey block. */
+    static Stream<Arguments> exemptedProseRoutesOutsideSurvey() {
+        return Stream.of(
+                Arguments.of("1087", "/carlos/saveLabMacroPreferences", "POST", List.of("labMacroJSON.value")));
+    }
+
     /** Routes whose prose rides a GET query string; everything else must chain to POST. */
     private static final List<String> GET_ROUTES = List.of(
             "/carlos/encounter/IncomingEncounter", "/carlos/tickler/ListTicklers",
             "/carlos/(?:casemgmt/ViewForward|encounter/chartspace)", "/carlos/CaseManagementEntry");
 
     @ParameterizedTest(name = "rule {0}: {2} {1}")
-    @MethodSource("exemptedProseRoutes")
+    @MethodSource({"exemptedProseRoutes", "exemptedProseRoutesOutsideSurvey"})
     @DisplayName("each prose route should exempt exactly its free-text arguments from the content-attack tags")
     void shouldExemptProseArguments_forRoute(String ruleId, String route, String method, List<String> arguments)
             throws IOException {
@@ -413,20 +420,6 @@ class ClinicalProseWafExclusionRegressionTest {
                 .contains("SecRule ARGS:/\\A(?-i:appointmentNo)\\z/ \"@streq 2147483647\"");
         assertThat(appointmentRule.indexOf("SecRule &ARGS:appointmentNo"))
                 .isLessThan(appointmentRule.indexOf("SecRule ARGS:/\\A(?-i:appointmentNo)\\z/"));
-
-        String labMacroRule = readExclusionRule("1087");
-        assertThat(labMacroRule)
-                .contains("SecRule REQUEST_URI \"@rx ^/carlos/setProviderStaleDate(?:[;?]|$)\"")
-                .contains("\"id:1087,phase:2,pass,nolog,t:none,chain\"")
-                .contains("SecRule REQUEST_METHOD \"@streq POST\" \"t:none,chain\"")
-                .contains("SecRule &ARGS:method \"@eq 1\" \"t:none,chain\"")
-                .contains("SecRule ARGS:/\\A(?-i:method)\\z/ \"@streq saveLabMacroPrefs\"")
-                .doesNotContain("attack-xss;ARGS:labMacroJSON.value");
-        assertThat(labMacroRule.indexOf("SecRule &ARGS:method"))
-                .isLessThan(labMacroRule.indexOf("SecRule ARGS:/\\A(?-i:method)\\z/"));
-        for (String tag : CONTENT_ATTACK_TAGS) {
-            assertThat(labMacroRule).contains("ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:labMacroJSON.value");
-        }
     }
 
     @Test
@@ -501,7 +494,7 @@ class ClinicalProseWafExclusionRegressionTest {
         // end of a line refuses a note whose argument is excluded. Rule 1099 removes it from
         // REQUEST_BODY only (never from ARGS), on POST only, on the routes that carry prose: the
         // chart note (1010), the eForm save (1030) and the growth-graph print that posts the same
-        // form, the pregnancy form (1098), every POST survey
+        // form, the pregnancy form (1098), the lab macros (1087), every POST survey
         // row, every generated encounter-form route and the per-row prose routes. A new prose
         // route that is not added here keeps the refusal, so the two lists must move together.
         String rule = readExclusionRule("1099");
@@ -535,7 +528,7 @@ class ClinicalProseWafExclusionRegressionTest {
         expected.add("eform/efmPrintPDF");
         expected.add("eform/efmPrintPDF.do");
         expected.add("Pregnancy");
-        exemptedProseRoutes()
+        Stream.concat(exemptedProseRoutes(), exemptedProseRoutesOutsideSurvey())
                 .map(Arguments::get)
                 .filter(row -> "POST".equals(row[2]))
                 .forEach(row -> expected.addAll(expandRoute((String) row[1])));

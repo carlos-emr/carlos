@@ -45,7 +45,7 @@
 
     String uname = "";
     if (username == null || password == null) {
-        response.sendRedirect(request.getContextPath() + "/setProviderStaleDate?method=viewOntarioMDId");
+        response.sendRedirect(request.getContextPath() + "/viewOntarioMDId");
         return;
     }
 
@@ -75,7 +75,7 @@ OntarioMD sign-in is unavailable. Please check your settings or try again later.
     String retCode = loginCreds.get("returnCode");
     if ("-1".equals(retCode)) {  //Invalid Username/Password
 %>
-Username or Password incorrect. <a href="<%= request.getContextPath() %>/setProviderStaleDate?method=viewOntarioMDId">Click here to enter you
+Username or Password incorrect. <a href="<%= request.getContextPath() %>/viewOntarioMDId">Click here to enter you
     username and password</a>
 <%
     return;

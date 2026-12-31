@@ -26,22 +26,13 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="provider.setHl7LabResultPrefs.error" var="preferenceSaveError"/>
 <fmt:message key="provider.setHl7LabResultPrefs.wait" var="preferenceWait"/>
 
-<c:set var="roleName" value="${sessionScope.userrole},${sessionScope.user}" />
-
-<security:oscarSec roleName="${roleName}" objectName="_lab" rights="w" reverse="true">
-    <c:redirect url="../securityError">
-        <c:param name="type" value="_lab" />
-    </c:redirect>
-</security:oscarSec>
-
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="provider.setHl7LabResultPrefs.title"/></title>
@@ -89,7 +80,7 @@
 </div>
 
 <script>
-    async function updatePreference(methodName, key, value) {
+    async function updatePreference(address, key, value) {
         const token = document.querySelector('input[name="CSRF-TOKEN"]');
         if (!token || !token.value) {
             jQuery('#' + key).prop('checked', !value);
@@ -100,7 +91,7 @@
         ShowSpin(true);
         try {
             // fetch is not hijacked by CSRFGuard's XHR hook: send the token exactly once.
-            const response = await fetch('${pageContext.request.contextPath}/setProviderStaleDate?method=' + methodName, {
+            const response = await fetch(address, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/x-www-form-urlencoded',
                     'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': token.value},
@@ -124,11 +115,11 @@
 
     jQuery(function () {
         jQuery('#offerFileForOthers').on('change', function () {
-            updatePreference('setOfferFileForOthersPref', 'offerFileForOthers', this.checked);
+            updatePreference('${pageContext.request.contextPath}/saveOfferFileForOthers', 'offerFileForOthers', this.checked);
         });
 
         jQuery('#allowOthersFileForYou').on('change', function () {
-            updatePreference('setAllowOthersFileForYouPref', 'allowOthersFileForYou', this.checked);
+            updatePreference('${pageContext.request.contextPath}/saveAllowOthersFileForYou', 'allowOthersFileForYou', this.checked);
         });
     });
 </script>

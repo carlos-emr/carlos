@@ -21,12 +21,7 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -50,27 +45,21 @@ import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
-import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.web.GroupPreferenceController;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
-import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.ProviderNumberValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
-import io.github.carlos_emr.carlos.provider.web.ProviderPropertyController;
 import io.github.carlos_emr.carlos.security.MfaController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -641,159 +630,8 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("ProviderPropertyController lab privileges, site filtering, and JSP encoding (#6811)")
+    @DisplayName("Preferences of a provider and of a group (#6811)")
     class ProviderPreferencesHardening {
-
-        private UserPropertyDAO userPropertyDAO;
-        private ProviderDao providerDao;
-        private ProviderSiteDao providerSiteDao;
-        private ProviderManager2 providerManager2;
-
-        @BeforeEach
-        void setUpPrefs() {
-            userPropertyDAO = createAndRegisterMock(UserPropertyDAO.class);
-            providerDao = createAndRegisterMock(ProviderDao.class);
-            providerSiteDao = createAndRegisterMock(ProviderSiteDao.class);
-            providerManager2 = createAndRegisterMock(ProviderManager2.class);
-        }
-
-        @Test
-        void shouldThrowSecurityException_whenLabPrivilegesMissingForLabPreferenceMethods() {
-            when(securityInfoManager.hasPrivilege(actor, "_pref", "r", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilege(actor, "_pref", "w", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilege(actor, "_lab", "r", null)).thenReturn(false);
-            when(securityInfoManager.hasPrivilege(actor, "_lab", "w", null)).thenReturn(false);
-
-            ProviderPropertyController action = newController(ProviderPropertyController.class);
-            action.init();
-
-            assertThatThrownBy(() -> action.viewLabRecall(request))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_lab)");
-            assertThatThrownBy(() -> action.viewLabMacroPrefs(request))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_lab)");
-            assertThatThrownBy(() -> action.saveLabMacroPrefs(request, response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_lab)");
-            assertThatThrownBy(() -> action.viewHl7LabResultPrefs(request))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_lab)");
-        }
-
-        @Test
-        @SuppressWarnings("unchecked")
-        void shouldFilterProviderDropdownsBySharedSite_whenSiteAccessPrivacyIsActive() {
-            when(securityInfoManager.hasPrivilege(actor, "_lab", "r", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(true);
-            Provider shared = new Provider();
-            shared.setProviderNo("101");
-            shared.setLastName("FAKE-Shared");
-            shared.setFirstName("Doc");
-            shared.setStatus("1");
-            when(providerSiteDao.findActiveProvidersBySharedSites("100")).thenReturn(List.of(shared));
-
-            ProviderPropertyController action = newController(ProviderPropertyController.class);
-            action.init();
-
-            assertThat(action.viewLabRecall(request)).isEqualTo("genLabRecallPrefs");
-            List<LabelValueBean> recallProviders = (List<LabelValueBean>) request.getAttribute("providerSelect");
-            assertThat(recallProviders).extracting(LabelValueBean::getValue).containsExactly("", "101");
-
-            assertThat(action.viewTicklerTaskAssignee(request)).isEqualTo(PageSupport.SUCCESS);
-            List<LabelValueBean> ticklerProviders = (List<LabelValueBean>) request.getAttribute("providerSelect");
-            assertThat(ticklerProviders).extracting(LabelValueBean::getValue).containsExactly("", "101");
-            verify(providerDao, never()).getProviders(true);
-        }
-
-        @Test
-        void shouldFailClosed_whenSiteAccessPrivacyLookupFails() {
-            when(securityInfoManager.hasPrivilege(actor, "_pref", "r", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null))
-                    .thenThrow(new IllegalStateException("privilege lookup failed"));
-
-            ProviderPropertyController action = newController(ProviderPropertyController.class);
-            action.init();
-
-            // A failed lookup must not read as "not site-restricted" and offer every provider.
-            assertThatThrownBy(() -> action.viewTicklerTaskAssignee(request)).isInstanceOf(IllegalStateException.class);
-            verify(providerDao, never()).getProviders(true);
-        }
-
-        @Test
-        void shouldEncodeDropdownOptionsWithCarlosHelpers_inSetGenPropertyJsp() throws Exception {
-            String jsp = Files.readString(
-                    Path.of("src/main/webapp/WEB-INF/jsp/provider/setGenProperty.jsp"), StandardCharsets.UTF_8);
-            assertThat(jsp)
-                    .contains("${carlos:forHtmlAttribute(dropOpt.value)}")
-                    .contains("${carlos:forHtml(dropOpt.label)}")
-                    .doesNotContain("value=\"${dropOpt.value}\"");
-        }
-
-        @Test
-        void shouldEnforceSiteScopedTicklerAssigneeAndNullDropdownFallback_inProviderPropertyController() {
-            when(securityInfoManager.hasPrivilege(actor, "_pref", "r", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilege(actor, "_pref", "w", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(true);
-
-            Provider shared = new Provider();
-            shared.setProviderNo("101");
-            shared.setLastName("FAKE-Shared");
-            shared.setFirstName("Doc");
-            shared.setStatus("1");
-            when(providerSiteDao.findActiveProvidersBySharedSites("100")).thenReturn(List.of(shared));
-
-            ProviderPropertyController action = newController(ProviderPropertyController.class);
-            action.init();
-
-            // execute() with unknown method (non-mutating fallback to view) and null method
-            request.setMethod("GET");
-            request.setParameter("method", "unknownMethod");
-            assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
-            request.removeParameter("method");
-            assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
-
-            // Site-scoped saveTicklerTaskAssignee: blank, -1, out-of-site -> error; shared -> success
-            request.setMethod("POST");
-            request.setParameter("taskAssigneeSelection.value", " ");
-            request.setParameter("taskAssigneeMRP.value", "provider");
-            assertThat(action.saveTicklerTaskAssignee(request, response)).isEqualTo(PageSupport.ERROR);
-
-            request.setParameter("taskAssigneeSelection.value", "-1");
-            assertThat(action.saveTicklerTaskAssignee(request, response)).isEqualTo(PageSupport.ERROR);
-
-            request.setParameter("taskAssigneeSelection.value", "300");
-            assertThat(action.saveTicklerTaskAssignee(request, response)).isEqualTo(PageSupport.ERROR);
-
-            request.setParameter("taskAssigneeSelection.value", "101");
-            assertThat(action.saveTicklerTaskAssignee(request, response)).isEqualTo("complete");
-
-            // Null return from findActiveProvidersBySharedSites and getProviders(true)
-            when(providerSiteDao.findActiveProvidersBySharedSites("100")).thenReturn(null);
-            assertThat(action.viewTicklerTaskAssignee(request)).isEqualTo(PageSupport.SUCCESS);
-
-            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(false);
-            when(providerDao.getProviders(true)).thenReturn(null);
-            assertThat(action.viewTicklerTaskAssignee(request)).isEqualTo(PageSupport.SUCCESS);
-
-            // Non-site-scoped saveTicklerTaskAssignee rejecting "-1" active provider
-            Provider systemProvider = new Provider();
-            systemProvider.setProviderNo("-1");
-            systemProvider.setStatus("1");
-            when(providerDao.getProvider("-1")).thenReturn(systemProvider);
-            request.setParameter("taskAssigneeSelection.value", "-1");
-            assertThat(action.saveTicklerTaskAssignee(request, response)).isEqualTo(PageSupport.ERROR);
-
-            // saveLabRecallPrefs rejecting system provider "-1" even if present in getProviders(true)
-            when(securityInfoManager.hasPrivilege(actor, "_lab", "w", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilege(actor, "_lab", "r", null)).thenReturn(true);
-            when(providerDao.getProviders(true)).thenReturn(List.of(systemProvider));
-            request.setMethod("POST");
-            request.setParameter("labRecallDelegate.value", "-1");
-            assertThat(action.saveLabRecallPrefs(request, response)).isEqualTo("genLabRecallPrefs");
-            assertThat(request.getAttribute("status")).isEqualTo("error");
-            assertThat(request.getAttribute("providermsgSuccess")).isEqualTo("provider.setLabRecall.msgInvalidDelegate");
-        }
 
         @Test
         void shouldEnforceSiteScopeAcrossSelectedGroups_inGroupPreferenceController() {

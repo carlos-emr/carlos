@@ -1373,7 +1373,7 @@
         <div class="accordion-body">
 
             <div class="pref-row">
-                <a href="${pageContext.request.contextPath}/setProviderStaleDate?method=viewHl7LabResultPrefs"
+                <a href="${pageContext.request.contextPath}/viewHl7LabResultPreferences"
                    target="_blank" rel="noopener"><fmt:message key="provider.setHl7LabResultPrefs.title"/></a>
             </div>
             <%-- Lab acknowledgement --%>
@@ -1437,11 +1437,11 @@
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.labRecallMacros"/></div>
                 <div class="pref-value pref-links">
-                    <a href="<%=request.getContextPath()%>/setProviderStaleDate?method=viewLabRecall"
+                    <a href="<%=request.getContextPath()%>/viewLabRecallPreferences"
                        class="pref-link" target="_blank" rel="noopener noreferrer">
                         <i class="fas fa-redo"></i> <fmt:message key="provider.providerpreference.link.labRecallSettings"/>
                     </a>
-                    <a href="<%=request.getContextPath()%>/setProviderStaleDate?method=viewLabMacroPrefs"
+                    <a href="<%=request.getContextPath()%>/viewLabMacroPreferences"
                        class="pref-link" target="_blank" rel="noopener noreferrer">
                         <i class="fas fa-code"></i> <fmt:message key="provider.providerpreference.link.labMacros"/>
                     </a>
@@ -1657,7 +1657,7 @@
                    class="pref-link" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-file-alt"></i> <fmt:message key="provider.providerpreference.link.docDescTemplate"/>
                 </a>
-                <a href="<%=request.getContextPath()%>/setTicklerPreferences?method=viewTicklerTaskAssignee"
+                <a href="<%=request.getContextPath()%>/viewTicklerTaskAssignee"
                    class="pref-link" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-tasks"></i> <fmt:message key="provider.providerpreference.link.ticklerPrefs"/>
                 </a>

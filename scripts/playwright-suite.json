@@ -20606,7 +20606,7 @@
       "env": [
         "DELEGATED_ADMIN_SCREENSHOT_DIR"
       ],
-      "notes": "Standalone #6860 (#6602, #6603, #6612, #6649, #6726, #6546, #6811, #6570): source-contract checks of the shipped JSP and Java boundaries (encoded setGenProperty options, ProviderPrivilegeService delegation, validator scoping, flat DTO binding, ClinicManage POST guard, UnLock write privilege) plus a loopback fixture that models the expected responses. It cannot detect a server regression; delegated-admin-installed proves the refusals on a real deployment."
+      "notes": "Standalone #6860 (#6602, #6603, #6612, #6649, #6726, #6546, #6811, #6570): source-contract checks of the shipped JSP and Java boundaries (ProviderPrivilegeService delegation, validator scoping, flat DTO binding, ClinicManage POST guard, UnLock write privilege) plus a loopback fixture that models the expected responses. It cannot detect a server regression; delegated-admin-installed proves the refusals on a real deployment."
     },
     {
       "name": "delegated-admin-installed",
