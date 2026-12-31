@@ -28,7 +28,6 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.net.URLEncoder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -528,8 +527,7 @@ public class BillingDocumentErrorReportUploadController {
                     String filler = nextline.substring(32, 39);
                     String error = nextline.substring(39, 76);
                     String explain = nextline.substring(3, 23);
-                    String msg = "M01 | " + explain + "   " + recordLength + "   " + msgType + "   " + filler + "   "
-                            + URLEncoder.encode(error, "UTF-8");
+                    String msg = "M01 | " + explain + "   " + recordLength + "   " + msgType + "   " + filler + "   " + error;
                     messages.add(msg);
 
                 }

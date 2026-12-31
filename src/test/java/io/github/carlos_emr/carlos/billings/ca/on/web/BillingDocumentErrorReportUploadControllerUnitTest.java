@@ -137,8 +137,8 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(false);
 
         for (String handler : List.of("upload", "open")) {
-            assertThatThrownBy(() -> DeclaredRights.check(controller, handler, mockSecurityInfoManager,
-                    new MockHttpServletRequest())).as(handler)
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            assertThatThrownBy(() -> DeclaredRights.check(controller, handler, mockSecurityInfoManager, request)).as(handler)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_billing)");
         }
@@ -174,7 +174,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         Path archive = Files.createDirectory(tempDir.resolve("archive"));
         Files.writeString(archive.resolve("Loutside.txt"), "outside report");
 
-        try (MockedStatic<CarlosProperties> ignored = storedReports(inbox(), archive, "")) {
+        try (MockedStatic<CarlosProperties> _ = storedReports(inbox(), archive, "")) {
             assertThat(open("Loutside.txt")).isEqualTo(OUTSIDE_USE_REPORT);
         }
 
@@ -183,7 +183,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
 
     @Test
     void shouldShowConfigurationError_whenMohReportDirectoryMissing() throws Exception {
-        try (MockedStatic<CarlosProperties> ignored = storedReports(null, null, "")) {
+        try (MockedStatic<CarlosProperties> _ = storedReports(null, null, "")) {
             assertThat(open("B12345.txt")).isEqualTo(FORM);
             assertThat(messages.errors())
                     .anySatisfy(error -> assertThat(error).contains("directory is not configured"));
@@ -194,7 +194,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
     void shouldShowFileAccessError_whenMohReportMissingFromInboxAndArchive() throws Exception {
         Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
         Path archive = Files.createDirectory(tempDir.resolve("archive"));
-        try (MockedStatic<CarlosProperties> ignored = storedReports(inbox, archive, "")) {
+        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive, "")) {
             assertThat(open("Bmissing.txt")).isEqualTo(FORM);
             assertThat(messages.errors())
                     .anySatisfy(error -> assertThat(error).contains("could not be read"));
@@ -210,7 +210,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         when(mockImportService.importStream(any(), eq("Eclaims.err")))
                 .thenThrow(new BillingFileImportException("malformed Eclaims.err", new RuntimeException("bad row")));
 
-        try (MockedStatic<CarlosProperties> ignored = storedReports(inbox, archive, "true")) {
+        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive, "true")) {
             assertThat(open("Eclaims.err")).isEqualTo(FORM);
             assertThat(messages.errors())
                     .anySatisfy(error -> assertThat(error).contains("import failed"));
@@ -231,7 +231,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
                 fixedWidthLine("1234567890", "AB", "05", "20261231", "Second") + "\n"
                         + "9999999999AB05too-short\n");
 
-        try (MockedStatic<CarlosProperties> ignored = storedReports(inbox, archive, "")) {
+        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive, "")) {
             assertThat(open("Rpartial.txt")).isEqualTo(FORM);
             assertThat(messages.errors()).containsExactly("Invalid record length at record 2. No records applied (2 read).");
             verify(mockApplyService, never()).applyOutputSpec(any(LoggedInInfo.class), anyList());
@@ -251,7 +251,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         doThrow(new RuntimeException("db failed"))
                 .when(mockApplyService).applyOutputSpec(any(LoggedInInfo.class), anyList());
 
-        try (MockedStatic<CarlosProperties> ignored = storedReports(inbox, archive, "")) {
+        try (MockedStatic<CarlosProperties> _ = storedReports(inbox, archive, "")) {
             assertThat(open("Rvalid.txt")).isEqualTo(FORM);
             assertThat(messages.errors()).containsExactly(
                     "Output specification apply rolled back. No records applied (1 read).");
@@ -281,7 +281,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
     void shouldStoreUnderNumberedName_whenDocumentDirHoldsADifferentFileWithTheUploadedName() throws Exception {
         Files.writeString(documents().resolve("X1234.001"), "old bytes");
 
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox())) {
             assertThat(upload("X1234.001", xRecord("NEWFILE00001"))).isEqualTo(REPORT);
         }
 
@@ -290,9 +290,26 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         assertThat(inbox().resolve("X1234.001-2")).hasContent(xRecord("NEWFILE00001"));
         assertThat(inbox().resolve("X1234.001")).doesNotExist();
         @SuppressWarnings("unchecked")
-        List<String> messages = (List<String>) model.getAttribute("messages");
-        assertThat(messages).anySatisfy(message -> assertThat(message).contains("NEWFILE00001"));
+        List<String> rejections = (List<String>) model.getAttribute("messages");
+        assertThat(rejections).anySatisfy(message -> assertThat(message).contains("NEWFILE00001"));
         assertThat(model.getAttribute("reportInboxNameTaken")).isNull();
+    }
+
+    @Test
+    void shouldShowTheRejectedRecordAsItIs_whenAClaimFileIsRejected() throws Exception {
+        StringBuilder rejected = new StringBuilder(" ".repeat(76));
+        replace(rejected, 0, "HX1");
+        replace(rejected, 3, "INVALID RECORD");
+        replace(rejected, 23, "00079");
+        replace(rejected, 28, "VEH");
+        replace(rejected, 39, "HEB V03D2026 1/2 + 50% & <FAKE>");
+
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox())) {
+            assertThat(upload("X1234.001", rejected.toString())).isEqualTo(REPORT);
+        }
+
+        assertThat((List<?>) model.getAttribute("messages"))
+                .anySatisfy(line -> assertThat((String) line).startsWith("M01 | INVALID RECORD").contains("HEB V03D2026 1/2 + 50% & <FAKE>"));
     }
 
     @Test
@@ -300,7 +317,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         Files.writeString(documents().resolve("X1234.001"), xRecord("NEWFILE00001"));
         Files.writeString(inbox().resolve("X1234.001"), xRecord("NEWFILE00001"));
 
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox())) {
             assertThat(upload("X1234.001", xRecord("NEWFILE00001"))).isEqualTo(REPORT);
         }
 
@@ -313,7 +330,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
     void shouldWarnAndStillShowReport_whenTheInboxHoldsADifferentFileUnderTheStoredName() throws Exception {
         Files.writeString(inbox().resolve("X1234.001"), "other");
 
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox())) {
             assertThat(upload("X1234.001", xRecord("NEWFILE00001"))).isEqualTo(REPORT);
             assertThat(messages.errors()).isEmpty();
         }
@@ -328,7 +345,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
     void shouldRefuseOutsideUseReport_whenTheInboxHoldsADifferentFileUnderTheStoredName() throws Exception {
         Files.writeString(inbox().resolve("L1234.001"), "another outside use report");
 
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox())) {
             assertThat(upload("L1234.001", "outside use report")).isEqualTo(FORM);
             assertThat(messages.errors()).containsExactly(
                     "This outside use report was not opened: the MOH inbox already holds a different file named "
@@ -343,7 +360,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
     void shouldOpenTheStoredOutsideUseReport_whenTheUploadIsStoredUnderANumberedName() throws Exception {
         Files.writeString(documents().resolve("L1234.001"), "an older outside use report");
 
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox())) {
             assertThat(upload("L1234.001", "outside use report")).isEqualTo(OUTSIDE_USE_REPORT);
         }
 
@@ -355,7 +372,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
 
     @Test
     void shouldWriteNothing_whenTheUploadedNameHasAnUnsupportedPrefix() throws Exception {
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox())) {
             assertThat(upload("Q1234.001", xRecord("NEWFILE00001"))).isEqualTo(FORM);
             assertThat(messages.errors())
                     .containsExactly("The File format is incorrect! Report cannot be generated.");
@@ -367,7 +384,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
 
     @Test
     void shouldWriteNothing_whenTheUploadedNamePrefixIsLowerCase() throws Exception {
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox())) {
             assertThat(upload("x1234.001", xRecord("NEWFILE00001"))).isEqualTo(FORM);
             assertThat(messages.errors())
                     .containsExactly("The File format is incorrect! Report cannot be generated.");
@@ -379,7 +396,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
 
     @Test
     void shouldWriteNothing_whenTheInboxIsNotConfigured() throws Exception {
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), null)) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), null)) {
             assertThat(upload("X1234.001", xRecord("NEWFILE00001"))).isEqualTo(FORM);
             assertThat(messages.errors()).containsExactly("MOH report directory is not configured.");
         }
@@ -389,7 +406,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
 
     @Test
     void shouldWriteNothing_whenTheInboxFolderDoesNotExist() throws Exception {
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), tempDir.resolve("no-such-inbox"))) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), tempDir.resolve("no-such-inbox"))) {
             assertThat(upload("X1234.001", xRecord("NEWFILE00001"))).isEqualTo(FORM);
             assertThat(messages.errors()).containsExactly("MOH report directory is not configured.");
         }
@@ -402,7 +419,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
     void shouldWriteNothing_whenTheInboxIsNotADirectory() throws Exception {
         Path notADirectory = Files.writeString(tempDir.resolve("inbox-file"), "a regular file");
 
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), notADirectory)) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), notADirectory)) {
             assertThat(upload("X1234.001", xRecord("NEWFILE00001"))).isEqualTo(FORM);
             assertThat(messages.errors()).containsExactly("MOH report directory is not configured.");
         }
@@ -413,7 +430,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
 
     @Test
     void shouldWriteNothing_whenTheDocumentDirIsNotConfigured() throws Exception {
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(null, inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(null, inbox())) {
             assertThat(upload("X1234.001", xRecord("NEWFILE00001"))).isEqualTo(FORM);
             assertThat(messages.errors()).containsExactly("MOH report directory is not configured.");
         }
@@ -425,7 +442,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
     void shouldWriteNothing_whenTheDocumentDirIsNotADirectory() throws Exception {
         Path notADirectory = Files.writeString(tempDir.resolve("documents-file"), "a regular file");
 
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(notADirectory, inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(notADirectory, inbox())) {
             assertThat(upload("X1234.001", xRecord("NEWFILE00001"))).isEqualTo(FORM);
             assertThat(messages.errors()).containsExactly("MOH report directory is not configured.");
         }
@@ -436,7 +453,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
 
     @Test
     void shouldWriteNothing_whenPathValidationRefusesTheUploadedName() throws Exception {
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox())) {
             assertThat(upload("X1234.jsp", "report")).isEqualTo(FORM);
             assertThat(messages.errors()).containsExactly("MOH report file could not be read.");
         }
@@ -447,7 +464,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
 
     @Test
     void shouldShowFileAccessError_whenTheInboxCopyFails() throws Exception {
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox());
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox());
              MockedStatic<MohFileStore> store = mockStatic(MohFileStore.class, Mockito.CALLS_REAL_METHODS)) {
             store.when(() -> MohFileStore.copyToInbox(any(Path.class), any(String.class), any(File.class)))
                     .thenReturn(MohFileStore.InboxCopy.FAILED);
@@ -460,7 +477,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
 
     @Test
     void shouldWriteNothing_whenTheUploadedNameHasNoFileNamePart() throws Exception {
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox())) {
             assertThat(upload("reports/", "report")).isEqualTo(FORM);
             assertThat(messages.errors())
                     .containsExactly("The File format is incorrect! Report cannot be generated.");
@@ -472,7 +489,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
 
     @Test
     void shouldShowFormatError_whenTheStoredReportCannotBeRead() throws Exception {
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox())) {
             // A record too short for its type-2 fields: the X report cannot be generated.
             assertThat(upload("X1234.001", "HX2 short")).isEqualTo(FORM);
             assertThat(messages.errors())
@@ -488,7 +505,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
         MultipartFile report = spy(new MockMultipartFile("file1", "X1234.001", "text/plain", new byte[0]));
         doThrow(new NoSuchFileException("FAKE.tmp")).when(report).transferTo(any(Path.class));
 
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox())) {
             assertThat(controller.upload(report, mockLoggedInInfo, model, messages)).isEqualTo(FORM);
         }
 
@@ -499,7 +516,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
 
     @Test
     void shouldStoreAndCopyTheReport_forABatchAcknowledgement() throws Exception {
-        try (MockedStatic<CarlosProperties> ignored = mohProperties(documents(), inbox())) {
+        try (MockedStatic<CarlosProperties> _ = mohProperties(documents(), inbox())) {
             upload("B1234.001", "report");
         }
 
