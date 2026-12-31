@@ -19,7 +19,7 @@ test('blocked and closed chart windows leave no timer, and only a mapped window 
   const calls = [];
   let tick;
   const chart = {
-    openWindows: {}, reloadWindows: { blocked: '/stale', blockeddiv: 'old' }, updateDivTimer: null, self: {},
+    ctx: '/carlos', openWindows: {}, reloadWindows: { blocked: '/stale', blockeddiv: 'old' }, updateDivTimer: null, self: {},
     window: { open: () => null },
     setInterval(callback) { assert.equal(tick, undefined); tick = callback; return 42; },
     clearInterval(id) { assert.equal(id, 42); tick = undefined; },
