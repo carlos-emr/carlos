@@ -39,8 +39,9 @@ public interface RecordDirectory {
     }
 
     /**
-     * Whether the engine alone may add rows to this record relation: its source is frozen, or the engine has written a row. Rows of the
-     * structured forms of earlier CARLOS releases do not count. The original writers ask before every save. It needs no installed package, and a failure is an exception, never a permission.
+     * Whether original writers must stay away from this table because its source is frozen, the engine has written
+     * a row there, or a form bound to that source has saved shared revisions. Rows of the structured forms of earlier
+     * CARLOS releases do not count. The check needs no installed package. A failure is an exception, never a permission.
      *
      * @param table name of the relation, in any case
      */
