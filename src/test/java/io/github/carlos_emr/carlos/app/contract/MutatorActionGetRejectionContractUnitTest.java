@@ -23,7 +23,6 @@
  */
 package io.github.carlos_emr.carlos.app.contract;
 
-import io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRulesController;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageControllers;
@@ -526,9 +525,9 @@ class MutatorActionGetRejectionContractUnitTest {
                         "w"),
                 // Provider Linking Rules (issue #3971): the save flips a clinic-wide switch that
                 // widens
-                // who receives lab and HRM results, so it is POST-only; the view gate never writes.
+                // who receives lab and HRM results, so it is POST-only; the page never writes.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRulesController",
+                        "io.github.carlos_emr.carlos.admin.web.ProviderLinkingRulesController#save",
                         "_admin",
                         "w"),
                 Arguments.of(
@@ -1418,7 +1417,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
                     "io.github.carlos_emr.carlos.admin.web.ApiClientController",
                     "io.github.carlos_emr.carlos.admin.web.ClinicNumberController",
-                    "io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRulesController",
+                    "io.github.carlos_emr.carlos.admin.web.ProviderLinkingRulesController",
                     "io.github.carlos_emr.carlos.mds.pageUtil.PatientMatchController",
                     "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.UnlinkDemographicController",
                     // BC billing administration is not in IN_SCOPE_PACKAGE_PREFIXES; the WCB

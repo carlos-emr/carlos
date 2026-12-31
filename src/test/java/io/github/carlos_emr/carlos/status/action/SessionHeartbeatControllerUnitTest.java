@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.status.action;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -58,9 +57,8 @@ class SessionHeartbeatControllerUnitTest {
     void shouldReportValidOnly_whenSignedInSession() throws Exception {
         signedInSession();
 
-        String result = new SessionHeartbeatController().execute(request, response);
+        new SessionHeartbeatController().answer(request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).isEqualTo("{\"valid\":true}");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store, no-cache, must-revalidate");
         assertThat(response.getContentType()).startsWith("application/json");
@@ -72,7 +70,7 @@ class SessionHeartbeatControllerUnitTest {
         MockHttpSession session = new MockHttpSession();
         request.setSession(session);
 
-        new SessionHeartbeatController().execute(request, response);
+        new SessionHeartbeatController().answer(request, response);
 
         assertThat(response.getContentAsString()).isEqualTo("{\"valid\":false}");
     }
@@ -80,7 +78,7 @@ class SessionHeartbeatControllerUnitTest {
     @Test
     @DisplayName("should report invalid without creating a session when the request has none")
     void shouldReportInvalidWithoutCreatingSession_whenRequestHasNoSession() throws Exception {
-        new SessionHeartbeatController().execute(request, response);
+        new SessionHeartbeatController().answer(request, response);
 
         assertThat(response.getContentAsString()).isEqualTo("{\"valid\":false}");
         assertThat(request.getSession(false)).isNull();
@@ -91,7 +89,7 @@ class SessionHeartbeatControllerUnitTest {
     void shouldRefuseWith405_forPost() throws Exception {
         request.setMethod("POST");
 
-        DeclaredMethods.refuse(new SessionHeartbeatController(), "execute", request, response);
+        DeclaredMethods.refuse(new SessionHeartbeatController(), "answer", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");

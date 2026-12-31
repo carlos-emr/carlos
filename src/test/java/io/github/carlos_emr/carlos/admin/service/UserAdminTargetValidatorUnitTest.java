@@ -415,6 +415,22 @@ class UserAdminTargetValidatorUnitTest {
                     .containsExactly("200");
         }
 
+        /** Only an administrator who is bound to sites is limited to them, and only where the installation has sites. */
+        @Test
+        void shouldAllowEverySite_forAnAdministratorWhoIsNotBoundToSites() {
+            assertThat(validator.mayAssignSites(actor, List.of(1, 2))).isFalse();
+            assertThat(validator.mayAssignSites(actor, List.of())).isTrue();
+            assertThat(validator.mayAssignSites(actor, null)).isTrue();
+            assertThat(validator.mayAssignSites(null, List.of())).isFalse();
+
+            CarlosProperties.getInstance().setProperty("multisites", "off");
+            assertThat(validator.mayAssignSites(actor, List.of(1, 2))).isTrue();
+
+            CarlosProperties.getInstance().setProperty("multisites", "on");
+            when(securityInfoManager.hasPrivilegeOrThrow(actor, "_site_access_privacy", "r", null)).thenReturn(false);
+            assertThat(validator.mayAssignSites(actor, List.of(1, 2))).isTrue();
+        }
+
         @Test
         void shouldProtectCaseInsensitiveCommaAndScopedObjects_forNonSuperAdmin() {
             assertThat(validator.isProtectedSecurityObject("_admin")).isTrue();

@@ -30,7 +30,7 @@
     seeded doctor role's `_admin.reporting` `o` row (migration V1.0.6) could hide the link its
     `_admin.flowsheet` `r` earns, depending only on row order (issues #4238 and #4623).
     The objects are the thirteen the menus named before (order only affects how many lookups run);
-    ViewAdministrationIndexController admits a subset of them.
+    AdministrationController admits a subset of them.
     Requires: the including page's roleName$ ("userrole,user") and its c and security taglibs.
     Sets: page-scope boolean canOpenAdministration.
     @since 2026-10-22

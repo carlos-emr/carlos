@@ -1,111 +1,69 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.admin.web;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.managers.ProviderNumberValidator;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
+import io.github.carlos_emr.carlos.admin.service.ProviderRecordService;
+import io.github.carlos_emr.carlos.admin.service.ProviderRecordValidator;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 import static org.mockito.Mockito.mock;
 
 @Tag("unit")
+@Tag("admin")
+@Tag("security")
+@DisplayName("Who may write the record of a provider")
 class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
 
-    private UserAdminTargetValidator targetValidator;
-
-    @BeforeEach
-    void registerValidator() {
-        targetValidator = createAndRegisterMock(UserAdminTargetValidator.class);
-        when(targetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
-        when(targetValidator.mayAssignSites(any(), any())).thenReturn(true);
-    }
-
-    @Test
-    void shouldRefuseProviderWrites_whenOnlyReadAccessIsGranted() {
-        authorizeEndpoint("r", "_admin", "_admin.userAdmin");
-
-        MockHttpServletRequest request = request("POST");
-
-        assertThatThrownBy(() -> DeclaredRights.check(newController(ProviderAddARecordController.class), "execute", mock(SecurityInfoManager.class), request)).isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> DeclaredRights.check(newController(ProviderUpdateController.class), "execute", mock(SecurityInfoManager.class), request)).isInstanceOf(SecurityException.class);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"_admin", "_admin.userAdmin"})
-    void shouldAllowProviderWrites_whenEitherWritePrivilegeIsGranted(String privilege) throws Exception {
-        authorizeEndpoint("w", privilege);
-        var numbers = createAndRegisterMock(ProviderNumberValidator.class);
-        when(numbers.isValid("200")).thenReturn(true);
-        when(numbers.isValidExisting("200")).thenReturn(true);
-        when(createAndRegisterMock(ProviderDao.class).getProvider("200")).thenReturn(new Provider("200"));
-
-        MockHttpServletRequest request = request("POST");
-        request.setParameter("provider_no", "200");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        assertThat(newController(ProviderAddARecordController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(newController(ProviderUpdateController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRefuseProviderWrites_whenRequestIsNotPost(String verb) throws Exception {
-        authorizeEndpoint("w", "_admin");
-        MockHttpServletRequest request = request(verb);
-        for (PageSupport action : List.of(newController(ProviderAddARecordController.class), newController(ProviderUpdateController.class))) {
-            MockHttpServletResponse response = new MockHttpServletResponse();
-
-            DeclaredMethods.refuse(action, "execute", request, response);
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"provideraddarecord.jsp", "providerupdate.jsp"})
-    void shouldRequireWriteAccess_inTheProviderWriteJsp(String filename) throws Exception {
-        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin", filename));
-        assertThat(jsp).contains("objectName=\"_admin,_admin.userAdmin\" rights=\"w\"");
-    }
-
-    @Test
-    void shouldFileBillCentreUnderSavedProviderNumber_whenAddingProvider() throws Exception {
-        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/provideraddarecord.jsp"));
-        // With AUTO_GENERATE_PROVIDER_NO the form posts the placeholder "-new-" and the server assigns
-        // the number, so the posted value is not the saved one: a row keyed to it was an orphan, and
-        // the next auto-numbered add failed on its primary key after the provider had been saved.
-        assertThat(jsp).contains("billCenter.updateBillCenter(p.getProviderNo(), request.getParameter(\"billcenter\"));");
-        assertThat(jsp).doesNotContainPattern("BillCenter\\([^;]*request\\.getParameter\\(\"provider_no\"\\)");
-    }
+    private final ProviderRecordController controller = new ProviderRecordController(mock(UserAdminTargetValidator.class),
+            mock(ProviderRecordValidator.class), mock(ProviderRecordService.class));
 
     private static MockHttpServletRequest request(String method) {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setMethod(method);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
+        MockHttpServletRequest request = new MockHttpServletRequest(method, "");
+        PageServletFixture.signIn(request.getSession());
         return request;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"add", "update"})
+    void shouldRefuseProviderWrites_whenOnlyReadAccessIsGranted(String handler) {
+        var rights = authorizeEndpoint("r", "_admin", "_admin.userAdmin");
+        MockHttpServletRequest request = request("POST");
+
+        assertThatThrownBy(() -> DeclaredRights.check(controller, handler, rights, request))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"add, _admin", "add, _admin.userAdmin", "update, _admin", "update, _admin.userAdmin"})
+    void shouldAllowProviderWrites_whenEitherWritePrivilegeIsGranted(String handler, String privilege) {
+        var rights = authorizeEndpoint("w", privilege);
+        MockHttpServletRequest request = request("POST");
+
+        assertThatCode(() -> DeclaredRights.check(controller, handler, rights, request)).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"add, GET", "add, HEAD", "update, GET", "update, HEAD"})
+    void shouldRefuseProviderWrites_whenRequestIsNotPost(String handler, String method) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        DeclaredMethods.refuse(controller, handler, request(method), response);
+
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
     }
 }

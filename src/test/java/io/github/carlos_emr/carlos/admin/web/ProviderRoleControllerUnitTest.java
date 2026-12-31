@@ -12,11 +12,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.PrimaryRoleProgramResolver;
+import io.github.carlos_emr.carlos.admin.service.PrivilegeChangeNotificationService;
 import io.github.carlos_emr.carlos.admin.service.ProviderRoleListLoader;
 import io.github.carlos_emr.carlos.admin.service.ProviderRoleListLoader.ProviderRoleList;
 import io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService;
@@ -33,9 +33,9 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -56,6 +56,7 @@ class ProviderRoleControllerUnitTest extends CarlosUnitTestBase {
     private final ProviderRoleListLoader loader = mock(ProviderRoleListLoader.class);
     private final ProviderRoleUpdateService changes = mock(ProviderRoleUpdateService.class);
     private final PrimaryRoleProgramResolver programs = mock(PrimaryRoleProgramResolver.class);
+    private final PrivilegeChangeNotificationService notices = mock(PrivilegeChangeNotificationService.class);
     private final ProviderRoleList list = new ProviderRoleList("", List.of(), List.of(), true, List.of());
     private PageServletFixture servlet;
 
@@ -65,7 +66,7 @@ class ProviderRoleControllerUnitTest extends CarlosUnitTestBase {
         when(programs.resolve(any())).thenReturn(10016L);
         when(loader.load(any(), any(), any())).thenReturn(list);
         servlet = PageServletFixture.with(rights, ProviderRoleController.class,
-                () -> new ProviderRoleController(loader, changes, programs));
+                () -> new ProviderRoleController(loader, changes, programs, notices));
     }
 
     @AfterEach
@@ -270,21 +271,18 @@ class ProviderRoleControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldTellOneId_onlyAboutAChangeThatWasMade() throws Exception {
-        try (MockedStatic<OneIdProviderChangeInterceptor> oneId = mockStatic(OneIdProviderChangeInterceptor.class)) {
-            for (String address : new String[]{UPDATE, DELETE, SET_PRIMARY}) {
-                servlet.send(request("POST", address));
-            }
-            oneId.verifyNoInteractions();
+        for (String address : new String[]{UPDATE, DELETE, SET_PRIMARY}) {
+            servlet.send(request("POST", address));
+        }
+        verifyNoInteractions(notices);
 
-            when(changes.replace(any(), any(), anyInt(), any(), any(), any(), any())).thenReturn(true);
-            when(changes.delete(any(), any(), anyInt(), any(), any(), any())).thenReturn(true);
-            when(changes.setPrimary(any(), any(), any(), anyLong(), any())).thenReturn(true);
-            for (String address : new String[]{ADD, UPDATE, DELETE, SET_PRIMARY}) {
-                MockHttpServletRequest request = request("POST", address);
-                servlet.send(request);
-                oneId.verify(() -> OneIdProviderChangeInterceptor.schedule(any(), administrator(), eq("200")));
-                oneId.clearInvocations();
-            }
+        when(changes.replace(any(), any(), anyInt(), any(), any(), any(), any())).thenReturn(true);
+        when(changes.delete(any(), any(), anyInt(), any(), any(), any())).thenReturn(true);
+        when(changes.setPrimary(any(), any(), any(), anyLong(), any())).thenReturn(true);
+        for (String address : new String[]{ADD, UPDATE, DELETE, SET_PRIMARY}) {
+            servlet.send(request("POST", address));
+            verify(notices).providerChanged(eq("200"), administrator(), eq(IP));
+            clearInvocations(notices);
         }
     }
 }

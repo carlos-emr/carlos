@@ -227,7 +227,7 @@ async function workflow(s) {
         // A popup is relabelled to `label` in the same 'page' dispatch that wires it, before its
         // response arrives; an in-place navigation keeps the schedule's label until it commits.
         const forbidden = deferFailure(['role-throwaway-before', label], /\/administration(\?|$)/, 403, 'Schedule ▸ Administration is offered to a plain doctor '
-          + '(day-sheet gate includes _admin.flowsheet) but /administration answers 403 (ViewAdministrationIndexController omits it)');
+          + '(day-sheet gate includes _admin.flowsheet) but /administration answers 403 (AdministrationController omits it)');
         if (!forbidden) {
           await own.locator('#adminNav').waitFor({ state: 'attached', timeout: TIMEOUT });
           h.assert(await own.locator('#adminNav a[rel$="/admin/ProviderAddRole"]').count() === 0, 'A plain doctor was offered Add A Role');

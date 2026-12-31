@@ -83,6 +83,13 @@ class LabKeyPairServiceUnitTest {
         carlosPrivateKey = Base64.getMimeEncoder().encodeToString(pair.getPrivate().getEncoded());
     }
 
+    @Test
+    void shouldStoreNothing_whenTheProgramToMatchIsUnknown() {
+        assertThat(keys.matchSpecialist(SERVICE, 7)).isFalse();
+
+        verify(mockPublicKeyDao, never()).merge(any());
+    }
+
     private static KeyPair newKeyPair() throws NoSuchAlgorithmException {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);

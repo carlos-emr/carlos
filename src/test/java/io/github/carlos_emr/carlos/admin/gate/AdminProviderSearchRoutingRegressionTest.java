@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.admin.gate;
 
 import io.github.carlos_emr.carlos.admin.service.ProviderSearchNavigation;
+import io.github.carlos_emr.carlos.admin.web.ProviderRecordController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
@@ -99,7 +100,7 @@ class AdminProviderSearchRoutingRegressionTest {
     void shouldMapProviderSearchResults_toProtectedAction() {
         PageRoutes.Route route = PageRoutes.of("/admin/ViewProviderSearchResults");
 
-        assertThat(route.controllerType()).isEqualTo(ViewProviderSearchResultsController.class);
-        assertThat(route.page("success")).isEqualTo("/WEB-INF/jsp/admin/providersearchresults.jsp");
+        assertThat(route.controllerType()).isEqualTo(ProviderRecordController.class);
+        assertThat(route.page()).isEqualTo("/WEB-INF/jsp/admin/providersearchresults.jsp");
     }
 }

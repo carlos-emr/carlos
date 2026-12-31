@@ -39,10 +39,9 @@
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 
     boolean isSiteAccessPrivacy = false;
-    // Deny by default: read on either object admits on its own, as ViewProviderSearchRecordsHtmController
-    // does before forwarding here. The former single check asked for the legacy "*" right,
-    // which only full access holds, so the delegated user administrators that the gate and
-    // the Administration menu admit were sent to the security error page.
+    // Deny by default: read on either object admits on its own, as it does at the address of this page.
+    // Only full access holds the legacy "*" right. A check for that one would send the delegated user
+    // administrators, whom the Administration menu admits, to the security error page.
     boolean authed = false;
 %>
 <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r">

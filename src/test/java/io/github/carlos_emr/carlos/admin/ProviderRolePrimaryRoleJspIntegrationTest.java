@@ -20,6 +20,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.admin.service.PrimaryRoleProgramResolver;
+import io.github.carlos_emr.carlos.admin.service.PrivilegeChangeNotificationService;
 import io.github.carlos_emr.carlos.admin.service.ProviderRoleListLoader;
 import io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
@@ -154,7 +155,7 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
                 .grantRole("doctor", "x", rights)
                 .controller(ProviderRoleController.class, () -> new ProviderRoleController(
                         new ProviderRoleListLoader(targets, providers, held, configured, programProviders), changes,
-                        new PrimaryRoleProgramResolver(programs)))
+                        new PrimaryRoleProgramResolver(programs), mock(PrivilegeChangeNotificationService.class)))
                 .start();
     }
 

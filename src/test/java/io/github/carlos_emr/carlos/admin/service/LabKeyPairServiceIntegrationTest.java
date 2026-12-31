@@ -279,4 +279,19 @@ class LabKeyPairServiceIntegrationTest {
             em.close();
         }
     }
+
+    @Test
+    void shouldKeepTheKeysOfTheProgram_whenItsSpecialistChanges() {
+        assertThat(keys.createCarlosKeys()).isTrue();
+        ClientKeys created = keys.createClientKeys(SERVICE, "CML");
+
+        assertThat(keys.matchSpecialist(SERVICE, 7)).isTrue();
+        assertThat(keys.findClientKeys(SERVICE).getMatchingProfessionalSpecialistId()).isEqualTo(7);
+        assertThat(keys.matchSpecialist(SERVICE, null)).isTrue();
+
+        PublicKey stored = keys.findClientKeys(SERVICE);
+        assertThat(stored.getMatchingProfessionalSpecialistId()).isNull();
+        assertThat(stored.getType()).isEqualTo("CML");
+        assertThat(stored.getBase64EncodedPrivateKey()).isEqualTo(created.clientPrivateKey());
+    }
 }

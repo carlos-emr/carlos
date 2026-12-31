@@ -30,6 +30,7 @@
 --%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + ","
@@ -45,9 +46,6 @@
         return;
     }
 %>
-<%@page import="io.github.carlos_emr.carlos.web.admin.KeyManagerUIBean" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.PublicKey" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist" %>
 
 <%@include file="/WEB-INF/jsp/layouts/html_top.jspf" %>
 
@@ -78,8 +76,7 @@
 <hr/>
 <br/>
 <div class="oscarBlueForeground">CARLOS Public Key (Base64 encoded)</div>
-<div style="border:solid grey 1px;word-wrap:break-word;font-size:12px; width:95%"><%=KeyManagerUIBean.getPublicOscarKeyEscaped()%>
-</div>
+<div style="border:solid grey 1px;word-wrap:break-word;font-size:12px; width:95%">${carlos:forHtmlContent(page.carlosPublicKey)}</div>
 <br/>
 <hr/>
 <br/>
@@ -90,7 +87,7 @@
 
         if (selectKeyList.options.length <= 0) return;
 
-        jQuery.getJSON("<%=request.getContextPath()%>/admin/keygen/getPublicKey", {id: getSelectListValue(selectKeyList)},
+        jQuery.getJSON("${carlos:forJavaScriptBlock(pageContext.request.contextPath)}/admin/keygen/getPublicKey", {id: getSelectListValue(selectKeyList)},
             function (xml) {
                 if (xml.success === false) {
                     alert(xml.error);
@@ -121,10 +118,12 @@
                 serviceName: getSelectListValue(selectKeyList),
                 professionalSpecialistId: getSelectListValue(selectProfessionalSpecialistList)
             },
-            function (xml) {
+            function () {
                 alert('Changes saved.');
             }
-        );
+        ).fail(function () {
+            alert('The change was not saved.');
+        });
     }
 </script>
 <div class="oscarBlueForeground">Current Public Keys</div>
@@ -133,14 +132,9 @@
         <td class="oscarBlueHeader" style="width:13em">Service Name</td>
         <td>
             <select id="selectKeyList" onchange="onSelectService()">
-                <%
-                    for (PublicKey publicKey : KeyManagerUIBean.getPublicKeys()) {
-                %>
-                <option value="<%=KeyManagerUIBean.getSericeNameEscaped(publicKey)%>"><%=KeyManagerUIBean.getSericeDisplayString(publicKey)%>
-                </option>
-                <%
-                    }
-                %>
+                <c:forEach items="${page.programs}" var="program">
+                <option value="${carlos:forHtmlAttribute(program.name)}">${carlos:forHtmlContent(program.name)} (${carlos:forHtmlContent(program.type)})</option>
+                </c:forEach>
             </select>
             <script language="javascript">
                 onSelectService();
@@ -156,14 +150,9 @@
         <td>
             <select id="selectProfessionalSpecialistList">
                 <option value="">-- none --</option>
-                <%
-                    for (ProfessionalSpecialist professionalSpecialist : KeyManagerUIBean.getProfessionalSpecialists()) {
-                %>
-                <option value="<carlos:encode value='<%= String.valueOf(professionalSpecialist.getId()) %>' context="htmlAttribute"/>"><%=KeyManagerUIBean.getProfessionalSpecialistDisplayString(professionalSpecialist)%>
-                </option>
-                <%
-                    }
-                %>
+                <c:forEach items="${page.specialists}" var="specialist">
+                <option value="${carlos:forHtmlAttribute(specialist.number)}">${carlos:forHtmlContent(specialist.name)} (${carlos:forHtmlContent(specialist.number)})</option>
+                </c:forEach>
             </select>
             <input type="button" value="Update Matching Professional Specialist"
                    onclick="updateMatchingProcessionalSpecialist()"/>

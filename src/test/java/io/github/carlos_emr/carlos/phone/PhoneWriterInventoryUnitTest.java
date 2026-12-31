@@ -37,7 +37,7 @@ class PhoneWriterInventoryUnitTest {
 
     static Stream<Writer> writers() {
         var columns = java("phone/PhoneColumnForm", "PhoneFormValidator.check(");
-        var providerRecord = java("admin/web/ProviderRecordPhoneForm", "PhoneFormValidator.check(");
+        var providerRecord = java("admin/service/ProviderRecordValidator", "PhoneFormValidator.check(");
         var properties = java("provider/web/ProviderPhoneProperties", "PhoneFormValidator.check(");
         var thirdParty = java("billings/ca/on/service/BillingThirdPartyService", "phones.check()");
         var searchedAddress = java("billings/ca/on/service/BillingThirdPartyService", "return saveAddressForm(request, response, id,");
@@ -50,8 +50,8 @@ class PhoneWriterInventoryUnitTest {
                     java("demographic/pageUtil/DemographicAddRecordController", "PhoneFormValidator.checkNewPatient(")),
             writer("demographic/pageUtil/DemographicUpdateControllerStaleFormUnitTest",
                     java("demographic/pageUtil/DemographicUpdateController", "PhoneFormValidator.check(")),
-            writer("admin/web/ProviderAddARecordControllerUnitTest", jsp("admin/provideraddarecord", "ProviderRecordPhoneForm.check("), providerRecord),
-            writer("admin/web/ProviderUpdateControllerUnitTest", jsp("admin/providerupdate", "ProviderRecordPhoneForm.check("), providerRecord),
+            writer("admin/web/ProviderRecordAddUnitTest", java("admin/web/ProviderRecordController", "validator.checkNew("), providerRecord),
+            writer("admin/web/ProviderRecordUpdateUnitTest", java("admin/web/ProviderRecordController", "validator.checkChange("), providerRecord),
             writer("provider/web/ProviderPropertyActionFullFormUnitTest", jsp("provider/providerupdatepreference", "phoneProperties.check()"), properties),
             writer("provider/web/ProviderPropertyActionFullFormUnitTest", java("provider/web/ProviderPropertyAction", "phones.check()"), properties),
             writer("commn/web/ContactControllerUnitTest", java("commn/web/ContactController", "phones.check()"), columns),

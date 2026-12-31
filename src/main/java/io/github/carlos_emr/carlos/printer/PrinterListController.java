@@ -1,4 +1,4 @@
-/**
+/*
  * Copyright (c) 2012- Centre de Medecine Integree
  * <p>
  * This software is published under the GPL GNU General Public License.
@@ -29,110 +29,58 @@ package io.github.carlos_emr.carlos.printer;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.openpdf.text.pdf.PdfAction;
 import org.openpdf.text.Document;
-import org.openpdf.text.DocumentException;
-import org.openpdf.text.Paragraph;
+import org.openpdf.text.pdf.PdfAction;
 import org.openpdf.text.pdf.PdfWriter;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
- * Struts2 action that generates a minimal PDF with embedded JavaScript to retrieve the list
- * of available printers from the PDF viewer's host environment.
- *
- * <p>Creates a nearly empty PDF document with an open-action JavaScript that calls
- * {@code app.printerNames} and posts the result back to the host container via
- * {@code hostContainer.postMessage()}. This enables the web application to discover
- * printers available to the client's PDF viewer (e.g., Adobe Acrobat).</p>
- *
- * <p>Uses OpenPDF ({@code org.openpdf.*}) for PDF generation with {@link PdfAction}
- * for JavaScript injection.</p>
+ * Asks the PDF viewer of the user which printers it knows. Only the viewer can tell, so the answer is an empty PDF with a
+ * script that sends their names to the page that shows it.
  *
  * @since 2015-08-12
  */
-@PageController
-public class PrinterListController extends PageSupport {
+@Controller
+public class PrinterListController {
 
-    /**
-     * Generates a PDF with embedded JavaScript to query available printers and streams it
-     * to the HTTP response.
-     *
-     * <p>The JavaScript uses the PDF viewer's {@code app.printerNames} API and posts
-     * the result to the host container. The PDF is served with no-cache headers
-     * and {@code application/pdf} content type.</p>
-     *
-     * @return String {@code null} (response is written directly as PDF)
-     * @throws IOException if response output stream writing fails
-     */
-    @GetOrPostMapping("/PrinterList")
+    private static final String SEND_PRINTER_NAMES = """
+            this.disclosed = true;
+            if (this.external && this.hostContainer) {
+                try {
+                    this.hostContainer.postMessage(app.printerNames);
+                } catch (e) {
+                    app.alert(e.message);
+                }
+            }
+            """;
+
+    @GetMapping("/PrinterList")
     @RequiresPrivilege("_admin")
-    public String show(HttpServletResponse response) throws IOException {
-        ByteArrayOutputStream baos = null;
-        Document document = null;
-        PdfWriter writer = null;
-        OutputStream os = null;
-
-        try {
-            document = new Document();
-            baos = new ByteArrayOutputStream();
-            writer = PdfWriter.getInstance(document, baos);
-            document.open();
-
-            document.add(new Paragraph(" "));
-
-            String javascript
-                    = "this.disclosed = true;"
-                    + "if (this.external && this.hostContainer) {"
-                    + "   try{"
-                    + "      this.hostContainer.postMessage(app.printerNames);"
-                    + "   }"
-                    + "   catch(e){"
-                    + "      app.alert(e.message);"
-                    + "   }"
-                    + "}";
-
-            PdfAction action
-                    = PdfAction.javaScript(javascript, writer);
-
-            writer.setOpenAction(action);
-
-            document.close();
-
-            response.setHeader("Expires", "0");
-            response.setHeader("Cache-Control",
-                    "must-revalidate, post-check=0, pre-check=0");
-            response.setHeader("Pragma", "public");
-            response.setContentType("application/pdf");
-
-            response.setContentLength(baos.size());
-            os = response.getOutputStream();
-            baos.writeTo(os);
-            os.flush();
-        } catch (DocumentException e) {
-            throw new IOException(e.getMessage());
-        } finally {
-            if (os != null) {
-                os.close();
-            }
-            if (document != null) {
-                document.close();
-            }
-            if (writer != null) {
-                writer.close();
-            }
-            if (baos != null) {
-                baos.close();
-            }
-        }
-        return null;
+    public void show(HttpServletResponse response) throws IOException {
+        byte[] pdf = emptyPdfWithScript();
+        response.setHeader("Expires", "0");
+        response.setHeader("Cache-Control", "must-revalidate, post-check=0, pre-check=0");
+        response.setHeader("Pragma", "public");
+        response.setContentType("application/pdf");
+        response.setContentLength(pdf.length);
+        response.getOutputStream().write(pdf);
     }
 
+    private static byte[] emptyPdfWithScript() {
+        ByteArrayOutputStream pdf = new ByteArrayOutputStream();
+        try (Document document = new Document()) {
+            PdfWriter writer = PdfWriter.getInstance(document, pdf);
+            document.open();
+            // A PDF needs a page, and OpenPDF leaves out one on which nothing was written.
+            writer.setPageEmpty(false);
+            writer.setOpenAction(PdfAction.javaScript(SEND_PRINTER_NAMES, writer));
+        }
+        return pdf.toByteArray();
+    }
 }
