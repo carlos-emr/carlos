@@ -9,7 +9,7 @@ in the repository are `admin/web/LoginRecordController` with `LoginRecordForm`, 
 Two patches on the final base; the second one needs the first. Apply them with `git apply`. If only the generated tables do
 not fit because another patch changed them: `--exclude='src/test/resources/mvc/page-*.tsv'`, then next step 1.
 
-- **`group-1-simulation.patch`, finished.** Its tests ran only together with the second patch. The address `/billing/CA/ON/ViewGenSimulation` goes with its controller, its page
+- **`group-1-simulation.patch`, in the branch.** The address `/billing/CA/ON/ViewGenSimulation` goes with its controller, its page
   and the code that only it used.
 - **`group-2-ontario-billing.patch`, complete, but not proven to the end.** The other 57 one-page classes of Ontario billing
   are 14 controllers. Main code and tests compile.

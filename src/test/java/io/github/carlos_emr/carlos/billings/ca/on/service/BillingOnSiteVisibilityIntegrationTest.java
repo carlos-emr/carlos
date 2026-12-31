@@ -172,7 +172,6 @@ class BillingOnSiteVisibilityIntegrationTest extends CarlosTestBase {
         extract.setOhipCenter("4");
         extract.setGroupNo("0000");
         extract.setSpecialty("00");
-        extract.seteFlag("1");
         var original = billingDao.findByProviderStatusAndDates(LOCAL, LOCAL, List.of("O"), null);
         assertThat(original).singleElement().satisfies(claim -> assertThat(claim.getAppointmentNo()).isZero());
         extract.dbQueryForProvider(LOCAL);

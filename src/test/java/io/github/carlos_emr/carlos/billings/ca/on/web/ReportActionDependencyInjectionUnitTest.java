@@ -202,21 +202,6 @@ class ReportActionDependencyInjectionUnitTest {
     }
 
     @Test
-    void shouldGenerateSimulation_throughInjectedService() throws Exception {
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull()))
-                .thenReturn(true);
-        OhipReportGenerationService service = mock(OhipReportGenerationService.class);
-        when(service.generateSimulation(request))
-                .thenReturn(new OhipReportGenerationService.SimulationResult("preview", "", "2026-04-01", "2026-04-28"));
-
-        assertThat(new ViewGenSimulationController(service).execute(request))
-                .isEqualTo(PageSupport.SUCCESS);
-
-        verify(service).generateSimulation(request);
-        assertThat(request.getAttribute("html")).isEqualTo("preview");
-    }
-
-    @Test
     void shouldGenerateGroupReport_throughInjectedService() throws Exception {
         request.setParameter("monthCode", "APR2026");
         request.setParameter("providers", "all");

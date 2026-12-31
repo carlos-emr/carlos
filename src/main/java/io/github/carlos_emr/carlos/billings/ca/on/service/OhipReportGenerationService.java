@@ -46,29 +46,17 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
-import io.github.carlos_emr.carlos.utility.DateRange;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
- * Shared mutation service for the three OHIP-extract pages:
- * {@code ViewGenReportController} (SOLO_REPORT), {@code ViewGenGroupReportController}
- * (GROUP_REPORT), and {@code ViewGenSimulationController} (SIMULATION).
+ * Writes the OHIP claim files of a month, one for each provider, and records each in {@link BillActivity}.
  *
- * <p>Iterates billable providers, runs {@link OhipClaimExtractService} per
- * provider to generate the OHIP claim file / HTML preview, and (in report
- * modes) persists a {@link BillActivity} row. Per-provider work runs inside
- * a {@code REQUIRES_NEW} transaction (see {@code perProviderTx}) so a single
- * provider's failure rolls back only that provider's writes — earlier
- * providers' commits stay durable.</p>
+ * <p>The work for one provider runs in its own {@code REQUIRES_NEW} transaction (see {@code perProviderTx}), so a failure
+ * takes back only what was written for that provider.</p>
  *
- * <p>Three modes:
  * <ul>
- *   <li>{@link Mode#GROUP_REPORT}: for hybrid-billing group submissions —
- *       writes a group-keyed file with {@code H{monthCode}{groupNo}} naming.</li>
- *   <li>{@link Mode#SOLO_REPORT}: for solo-provider submissions —
- *       writes provider-keyed files; skips group-billing providers.</li>
- *   <li>{@link Mode#SIMULATION}: dry run with {@code eFlag="0"} — no
- *       BillActivity persist, no file write; just builds an HTML preview
- *       returned via {@link SimulationResult}.</li>
+ *   <li>{@link Mode#GROUP_REPORT}: the providers who bill as a group; a file is named after the group
+ *       ({@code H{monthCode}{groupNo}}).</li>
+ *   <li>{@link Mode#SOLO_REPORT}: the others; a file is named after the provider.</li>
  * </ul>
  *
  * @since 2026-04-26
@@ -76,10 +64,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @org.springframework.stereotype.Service
 public class OhipReportGenerationService {
 
-    public enum Mode { GROUP_REPORT, SOLO_REPORT, SIMULATION }
+    public enum Mode { GROUP_REPORT, SOLO_REPORT }
 
     private static final int PROVIDER_BILLINGNO_LENGTH = 6;
-    private static final int PROVIDER_SPECIALTYCODE_LENGTH = 2;
 
     private final BillActivityDao billActivityDao;
     private final SecurityInfoManager securityInfoManager;
@@ -129,12 +116,6 @@ public class OhipReportGenerationService {
     }
 
     /**
-     * Result returned to the simulation mode — captures the HTML preview
-     * the legacy JSP stashed on the request via {@code request.setAttribute}.
-     */
-    public record SimulationResult(String htmlPreview, String errorMsg, String dateBeginStr, String dateEndStr) {}
-
-    /**
      * Identifies a provider whose report could not be generated. The page names these
      * providers to the operator ({@code skippedProviders}). The protected log records the
      * exception category and its source location for diagnosis.
@@ -169,10 +150,6 @@ public class OhipReportGenerationService {
      */
     public java.util.List<FailedProvider> generateReport(LoggedInInfo loggedInInfo,
                                                          HttpServletRequest request, Mode mode) {
-        if (mode == Mode.SIMULATION) {
-            throw new IllegalArgumentException("Use generateSimulation for SIMULATION mode");
-        }
-
         String monthCode = request.getParameter("monthCode");
         if (monthCode == null || monthCode.isEmpty()) {
             // Empty skipped list otherwise reads as "everything ran clean"
@@ -227,7 +204,6 @@ public class OhipReportGenerationService {
                         mode == Mode.GROUP_REPORT);
 
                 OhipClaimExtractService extract = ohipClaimExtractFactory.getObject();
-                extract.seteFlag("1");
                 extract.setOhipVer(request.getParameter("verCode"));
                 extract.setProviderNo(proOHIP);
                 extract.setOhipCenter(request.getParameter("billcenter"));
@@ -282,67 +258,6 @@ public class OhipReportGenerationService {
             batchOrdinal++;
         }
         return skipped;
-    }
-
-    /**
-     * Run the OHIP simulation (eFlag="0") — produces an HTML preview
-     * for {@code genSimulation.jsp}. No persistence.
-     */
-    public SimulationResult generateSimulation(HttpServletRequest request) {
-        StringBuilder errorMsg = new StringBuilder();
-        String provider = request.getParameter("providers");
-        if (provider == null || provider.length() != PROVIDER_BILLINGNO_LENGTH) {
-            errorMsg.append("The provider's billing code is not correct!<br>");
-        }
-
-        Date dateBegin = ConversionUtils.fromDateString(request.getParameter("xml_vdate"));
-        Date dateEnd = ConversionUtils.fromDateString(request.getParameter("xml_appointment_date"));
-        if (dateEnd == null) {
-            dateEnd = ConversionUtils.fromDateString(request.getParameter("curDate"));
-        }
-        DateRange dateRange = new DateRange(dateBegin, dateEnd);
-
-        StringBuilder htmlValue = new StringBuilder();
-        // The legacy unrestricted simulation previews the clinic. A restricted request uses
-        // the same eligible set and explicit provider selection as the Ontario billing form.
-        Optional<Set<String>> eligible = eligibleProviders(request);
-        List<Provider> simulationProviders = eligible.isPresent()
-                ? resolveProviders(provider, eligible) : providerDao.getActiveProviders();
-        for (Provider p : simulationProviders) {
-            if (p.getOhipNo() == null || p.getOhipNo().isEmpty()) continue;
-
-            String proOHIP = p.getOhipNo();
-            String groupNo = sanitizeGroupNo(SxmlMisc.getXmlContent(p.getComments(),
-                    "<xml_p_billinggroup_no>", "</xml_p_billinggroup_no>"));
-            String specialty = SxmlMisc.getXmlContent(p.getComments(),
-                    "<xml_p_specialty_code>", "</xml_p_specialty_code>");
-
-            if (specialty == null || specialty.isEmpty() || "null".equals(specialty)
-                    || specialty.length() != PROVIDER_SPECIALTYCODE_LENGTH) {
-                errorMsg.append("The provider's specialty code is not correct!<br>");
-                specialty = "00";
-            }
-            if (!BillingGroupNumber.isWellFormed(groupNo)) {
-                errorMsg.append("The provider's group no is not correct!<br>");
-                groupNo = "0000";
-            }
-
-            OhipClaimExtractService extract = ohipClaimExtractFactory.getObject();
-            extract.seteFlag("0");
-            extract.setDateRange(dateRange);
-            extract.setOhipVer(request.getParameter("verCode"));
-            extract.setProviderNo(proOHIP);
-            extract.setOhipCenter(request.getParameter("billcenter"));
-            extract.setGroupNo(groupNo);
-            extract.setSpecialty(specialty);
-            extract.setBatchCount("1");
-            extractClaims(extract, eligible, p);
-
-            htmlValue.append(extract.getHtmlValue());
-        }
-        return new SimulationResult(htmlValue.toString(), errorMsg.toString(),
-                dateBegin == null ? "" : dateBegin.toString(),
-                dateEnd == null ? "" : dateEnd.toString());
     }
 
     private static void extractClaims(OhipClaimExtractService extract, Optional<Set<String>> eligible, Provider provider) {
