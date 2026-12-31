@@ -159,6 +159,7 @@ refer to the 1,284 of the old version.
 | Dnew-on-billing-6 | In batch billing a service date that could not be read led to a failure page, and the ticks were lost. The date `2026-02-30` was billed as 2 March | The page comes back with the reason and with the ticks. A date that does not exist is refused |
 | Dnew-on-billing-7 | A user who may bill but has no right to the disease registry got an empty page instead of the review of an Ontario bill, and could not save it. The shipped receptionist is such a user | The review comes without the boxes of the registry, and the bill can be saved |
 | Dnew-on-billing-8 | A double click on "Save" of the Ontario hospital bill stored its claims twice | They are stored once |
+| Dnew-on-billing-9 | A new billing location without a number or a name was dropped without a word, and one that was too long led to a failure page. The same list said "Unable to load" when it was empty | The page says what is wrong and keeps what was typed. An empty list says so |
 
 ### Administrators and packagers
 

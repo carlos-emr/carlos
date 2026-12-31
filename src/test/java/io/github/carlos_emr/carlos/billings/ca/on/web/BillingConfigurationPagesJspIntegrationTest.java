@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -44,6 +45,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -57,6 +59,7 @@ class BillingConfigurationPagesJspIntegrationTest {
 
     private static final BillingFormConfigurationService configuration = mock(BillingFormConfigurationService.class);
     private static final BillingCodeStyleService styles = mock(BillingCodeStyleService.class);
+    private static final ClinicLocationDao locations = mock(ClinicLocationDao.class);
 
     @TempDir
     static Path directory;
@@ -81,12 +84,6 @@ class BillingConfigurationPagesJspIntegrationTest {
         CtlBillingServicePremium premium = new CtlBillingServicePremium();
         premium.setServiceCode("K130A");
         when(premiums.findByStatus("A")).thenReturn(List.of(premium));
-        ClinicLocationDao locations = mock(ClinicLocationDao.class);
-        ClinicLocation location = new ClinicLocation();
-        location.setClinicLocationNo("1234");
-        location.setClinicLocationName("Downtown");
-        when(locations.findByClinicNo(1)).thenReturn(List.of(location));
-
         var forms = new ServiceCodeFormController(configuration, new ManageBillingFormViewModelAssembler(codes, diagnoses, premiums),
                 new ManageBillingFormBillTypeViewModelAssembler(mock(CtlBillingTypeDao.class)));
         var places = new BillingLocationController(configuration, locations);
@@ -115,6 +112,10 @@ class BillingConfigurationPagesJspIntegrationTest {
         style.setName("Owned style");
         style.setStyle("color:red;");
         when(styles.all()).thenReturn(List.of(style));
+        ClinicLocation location = new ClinicLocation();
+        location.setClinicLocationNo("1234");
+        location.setClinicLocationName("Downtown");
+        when(locations.findByClinicNo(1)).thenReturn(List.of(location));
     }
 
     @Test
@@ -123,16 +124,38 @@ class BillingConfigurationPagesJspIntegrationTest {
         page.selectFirst("[name=typeid]").val("Z01");
         when(configuration.add(any(), any(), any(), any())).thenReturn(true);
 
-        assertThat(press(server, page.selectFirst("[name=addForm]"), request -> { }).header("Location"))
+        assertThat(press(server, page.selectFirst("[name=addForm]"), BillingConfigurationPagesJspIntegrationTest::asDoctor).header("Location"))
                 .hasValueSatisfying(address -> assertThat(address).endsWith(FORMS));
 
         verify(configuration).add(eq("Z01"), any(), any(), eq("no"));
     }
 
     @Test
+    @DisplayName("should show the page again with what was typed, however long, if a new form is refused")
+    void shouldKeepWhatWasTyped_whenANewFormIsRefused() throws Exception {
+        String tooLong = "FAKE <\"name\"> ".repeat(2000);
+        Document page = page(FORMS, "billingform", "000");
+        page.selectFirst("[name=typeid]").val("Z01");
+        page.selectFirst("[name=type]").val(tooLong);
+        page.selectFirst("[name=group2]").val("Second");
+        page.select("[name=billtype] [selected]").removeAttr("selected");
+        page.selectFirst("[name=billtype] [value=PAT]").attr("selected", "selected");
+
+        Document answer = press(server, page.selectFirst("[name=addForm]"), BillingConfigurationPagesJspIntegrationTest::asDoctor).assertOk().document();
+
+        verifyNoInteractions(configuration);
+        assertThat(answer.select(".errorMessage li").eachText()).singleElement().asString().contains("at most 150 characters");
+        assertThat(answer.selectFirst("[name=typeid]").val()).isEqualTo("Z01");
+        assertThat(answer.selectFirst("[name=type]").val()).isEqualTo(tooLong);
+        assertThat(answer.selectFirst("[name=group1]").val()).isEqualTo(page.selectFirst("[name=group1]").val()).isNotEmpty();
+        assertThat(answer.selectFirst("[name=group2]").val()).isEqualTo("Second");
+        assertThat(answer.select("[name=billtype] [selected]").eachAttr("value")).containsExactly("PAT");
+    }
+
+    @Test
     void shouldReplaceTheServiceCodes_ofTheChosenForm() throws Exception {
         press(server, submitOf(page(FORMS, "billingform", "MFP", "reportAction", "servicecode"), "DbManageBillingformService"),
-                request -> { });
+                BillingConfigurationPagesJspIntegrationTest::asDoctor);
 
         ArgumentCaptor<List<CtlBillingService>> saved = ArgumentCaptor.captor();
         verify(configuration).replaceServiceCodes(eq("MFP"), saved.capture());
@@ -145,7 +168,7 @@ class BillingConfigurationPagesJspIntegrationTest {
     @Test
     void shouldReplaceTheDiagnoses_ofTheChosenForm() throws Exception {
         press(server, submitOf(page(FORMS, "billingform", "MFP", "reportAction", "dxcode"), "DbManageBillingformDx"),
-                request -> { });
+                BillingConfigurationPagesJspIntegrationTest::asDoctor);
 
         ArgumentCaptor<List<CtlDiagCode>> saved = ArgumentCaptor.captor();
         verify(configuration).replaceDiagCodes(eq("MFP"), saved.capture());
@@ -157,7 +180,7 @@ class BillingConfigurationPagesJspIntegrationTest {
         Document page = page(FORMS, "billingform", "***");
         page.selectFirst("[name=serviceK130A]").attr("checked", "checked");
 
-        press(server, submitOf(page, "DbManageBillingformPremiumDelete"), request -> { });
+        press(server, submitOf(page, "DbManageBillingformPremiumDelete"), BillingConfigurationPagesJspIntegrationTest::asDoctor);
 
         verify(configuration).removePremiumServiceCodes(List.of("K130A"));
     }
@@ -167,7 +190,7 @@ class BillingConfigurationPagesJspIntegrationTest {
         Document page = page(FORMS, "billingform", "***");
         page.selectFirst("[name=service10]").val("Q012A");
 
-        press(server, submitOf(page, "DbManageBillingformPremium"), request -> { });
+        press(server, submitOf(page, "DbManageBillingformPremium"), BillingConfigurationPagesJspIntegrationTest::asDoctor);
 
         ArgumentCaptor<List<CtlBillingServicePremium>> added = ArgumentCaptor.captor();
         verify(configuration).addPremiumServiceCodes(added.capture());
@@ -180,7 +203,7 @@ class BillingConfigurationPagesJspIntegrationTest {
         page.selectFirst("[name=location1]").val("1235");
         page.selectFirst("[name=location1desc]").val("Harbour");
 
-        press(server, submitOf(page, "DbManageBillingLocation"), request -> { });
+        press(server, submitOf(page, "DbManageBillingLocation"), BillingConfigurationPagesJspIntegrationTest::asDoctor);
 
         ArgumentCaptor<List<ClinicLocation>> added = ArgumentCaptor.captor();
         verify(configuration).saveLocations(added.capture());
@@ -189,8 +212,34 @@ class BillingConfigurationPagesJspIntegrationTest {
     }
 
     @Test
+    void shouldKeepWhatWasTyped_whenAPlaceHasNoDescription() throws Exception {
+        Document page = page("/billing/CA/ON/ManageBillingLocation");
+        page.selectFirst("[name=location1]").val("1235");
+        page.selectFirst("[name=location1desc]").val("FAKE \"Harbour\" <b>");
+        page.selectFirst("[name=location2]").val("1236");
+
+        Document answer = press(server, submitOf(page, "DbManageBillingLocation"), BillingConfigurationPagesJspIntegrationTest::asDoctor).assertOk().document();
+
+        verifyNoInteractions(configuration);
+        assertThat(answer.select(".alert-danger li").eachText()).singleElement().asString().contains("Nothing has been saved");
+        assertThat(answer.selectFirst("[name=location1desc]").val()).isEqualTo("FAKE \"Harbour\" <b>");
+        assertThat(answer.selectFirst("[name=location2]").val()).isEqualTo("1236");
+        assertThat(answer.select("[name^=location]:not([type=hidden])")).hasSize(10);
+    }
+
+    @Test
+    void shouldSayThatThereAreNone_whenTheClinicHasNoPlacesAndNoForms() throws Exception {
+        when(locations.findByClinicNo(1)).thenReturn(List.of());
+
+        assertThat(page("/billing/CA/ON/ManageBillingLocation").body().text())
+                .contains("No billing locations yet.").doesNotContain("Unable to load");
+        assertThat(page(FORMS, "billingform", "000").body().text())
+                .contains("No billing service types yet.").doesNotContain("Unable to load");
+    }
+
+    @Test
     void shouldDeleteAPlace_whenItsButtonIsPressed() throws Exception {
-        press(server, submitOf(page("/billing/CA/ON/ManageBillingLocation"), "ManageBillingLocationDelete"), request -> { });
+        press(server, submitOf(page("/billing/CA/ON/ManageBillingLocation"), "ManageBillingLocationDelete"), BillingConfigurationPagesJspIntegrationTest::asDoctor);
 
         verify(configuration).deleteLocation("1234");
         verifyNoMoreInteractions(configuration);
@@ -207,12 +256,12 @@ class BillingConfigurationPagesJspIntegrationTest {
         when(styles.change(28, "Changed", "color:blue;")).thenReturn(true);
 
         Element delete = page.selectFirst("[type=submit][formaction]");
-        assertThat(press(server, delete, request -> { }).assertOk().document().select(".alert-success")).hasSize(1);
+        assertThat(press(server, delete, BillingConfigurationPagesJspIntegrationTest::asDoctor).assertOk().document().select(".alert-success")).hasSize(1);
         verify(styles).delete(28);
         verify(styles, never()).change(any(), any(), any());
 
         Element save = page.selectFirst("[type=submit]:not([formaction])");
-        assertThat(press(server, save, request -> { }).assertOk().document().select(".alert-success")).hasSize(1);
+        assertThat(press(server, save, BillingConfigurationPagesJspIntegrationTest::asDoctor).assertOk().document().select(".alert-success")).hasSize(1);
         verify(styles).change(28, "Changed", "color:blue;");
         verify(styles).delete(28);
     }
@@ -223,7 +272,7 @@ class BillingConfigurationPagesJspIntegrationTest {
         page.selectFirst("[name=styleName]").val("FAKE <style>");
         page.selectFirst("[name=styleText]").text("position:fixed;");
 
-        Document answer = press(server, page.selectFirst("[type=submit]:not([formaction])"), request -> { }).assertOk().document();
+        Document answer = press(server, page.selectFirst("[type=submit]:not([formaction])"), BillingConfigurationPagesJspIntegrationTest::asDoctor).assertOk().document();
 
         assertThat(answer.selectFirst("[name=styleName]").val()).isEqualTo("FAKE <style>");
         assertThat(answer.selectFirst("[name=styleText]").text()).isEqualTo("position:fixed;");
@@ -241,6 +290,10 @@ class BillingConfigurationPagesJspIntegrationTest {
         for (int i = 0; i < parameters.length; i += 2) {
             request.parameter(parameters[i], parameters[i + 1]);
         }
-        return request.render(attributes -> { }).assertOk().document();
+        return request.render(BillingConfigurationPagesJspIntegrationTest::asDoctor).assertOk().document();
+    }
+
+    private static void asDoctor(HttpServletRequest request) {
+        request.getSession().setAttribute("userrole", "doctor");
     }
 }

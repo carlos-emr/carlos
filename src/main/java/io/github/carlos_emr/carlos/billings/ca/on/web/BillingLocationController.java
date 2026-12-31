@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -21,18 +22,16 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import java.util.ArrayList;
-import java.util.List;
 
-import jakarta.servlet.http.HttpServletRequest;
 
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.ManageBillingLocationViewModel;
@@ -52,22 +51,18 @@ public class BillingLocationController {
 
     private static final String LOCATIONS = "/billing/CA/ON/ManageBillingLocation";
     private static final int CLINIC = 1;
-    private static final int NEW_LOCATIONS = 5;
 
     private final BillingFormConfigurationService configuration;
-    private final ClinicLocationDao locations;
+    private final ClinicLocationDao places;
 
-    public BillingLocationController(BillingFormConfigurationService configuration, ClinicLocationDao locations) {
+    public BillingLocationController(BillingFormConfigurationService configuration, ClinicLocationDao places) {
         this.configuration = configuration;
-        this.locations = locations;
+        this.places = places;
     }
 
     @GetMapping(path = LOCATIONS, params = "!submit")
     public String show(Model model) {
-        model.addAttribute("manageLocationModel", new ManageBillingLocationViewModel(locations.findByClinicNo(CLINIC).stream()
-                .map(location -> new ClinicLocationRow(location.getClinicLocationNo(), location.getClinicLocationName()))
-                .toList()));
-        return "billing/CA/ON/manageBillingLocation";
+        return page(NewBillingLocationsForm.EMPTY, model);
     }
 
     @PostMapping("/billing/CA/ON/ManageBillingLocationDelete")
@@ -78,22 +73,30 @@ public class BillingLocationController {
         return "redirect:" + LOCATIONS;
     }
 
-    /** Adds the places in the fields {@code location1} to {@code location5} that have a description. */
+    /** Adds all places that were typed, or none of them. */
     @PostMapping("/billing/CA/ON/DbManageBillingLocation")
-    public String add(HttpServletRequest request) {
-        List<ClinicLocation> added = new ArrayList<>();
-        for (int i = 1; i <= NEW_LOCATIONS; i++) {
-            String number = request.getParameter("location" + i);
-            String description = request.getParameter("location" + i + "desc");
-            if (StringUtils.isNoneEmpty(number, description)) {
-                ClinicLocation location = new ClinicLocation();
-                location.setClinicLocationNo(number);
-                location.setClinicNo(CLINIC);
-                location.setClinicLocationName(description);
-                added.add(location);
-            }
+    public String add(@ModelAttribute NewBillingLocationsForm form, PageMessages messages, Model model) {
+        form.problems().forEach(messages::addError);
+        if (messages.hasErrors()) {
+            return page(form, model);
         }
-        configuration.saveLocations(added);
+        configuration.saveLocations(form.places().stream().map(BillingLocationController::location).toList());
         return "redirect:" + LOCATIONS;
+    }
+
+    private static ClinicLocation location(NewBillingLocationsForm.Line line) {
+        ClinicLocation location = new ClinicLocation();
+        location.setClinicLocationNo(line.number());
+        location.setClinicNo(CLINIC);
+        location.setClinicLocationName(line.description());
+        return location;
+    }
+
+    private String page(NewBillingLocationsForm form, Model model) {
+        model.addAttribute("newLocations", form.lines());
+        model.addAttribute("manageLocationModel", new ManageBillingLocationViewModel(places.findByClinicNo(CLINIC).stream()
+                .map(location -> new ClinicLocationRow(location.getClinicLocationNo(), location.getClinicLocationName()))
+                .toList()));
+        return "billing/CA/ON/manageBillingLocation";
     }
 }

@@ -41,7 +41,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.ManageBillingFormBillTypeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.ManageBillingFormViewModelAssembler;
@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingServicePremium;
 import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * The forms on which the billing page offers its service codes, each with its diagnoses, its type of bill and the
@@ -66,37 +65,44 @@ public class ServiceCodeFormController {
     private static final int NEW_PREMIUMS = 10;
 
     private static final String FORMS = "/billing/CA/ON/ManageBillingform";
+    private static final String TO_FORMS = "redirect:" + FORMS;
+    private static final String PAGE = "billing/CA/ON/manageBillingform";
+    /** What the list of the page sends for "Add/Delete Form". */
+    private static final String NEW_FORM = "000";
 
-    private final BillingFormConfigurationService forms;
+    private final BillingFormConfigurationService configuration;
     private final ManageBillingFormViewModelAssembler pages;
     private final ManageBillingFormBillTypeViewModelAssembler billTypes;
 
-    public ServiceCodeFormController(BillingFormConfigurationService forms, ManageBillingFormViewModelAssembler pages,
+    public ServiceCodeFormController(BillingFormConfigurationService configuration, ManageBillingFormViewModelAssembler pages,
                                      ManageBillingFormBillTypeViewModelAssembler billTypes) {
-        this.forms = forms;
+        this.configuration = configuration;
         this.pages = pages;
         this.billTypes = billTypes;
     }
 
     /** The button Manage of the page sends its choice with POST. */
     @GetOrPostMapping(FORMS)
-    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
-        model.addAttribute("manageBillingformModel", pages.assemble(request, user));
-        return "billing/CA/ON/manageBillingform";
+    public String show(@RequestParam(required = false) String billingform,
+                       @RequestParam(required = false) String reportAction, Model model) {
+        model.addAttribute("manageBillingformModel", pages.assemble(billingform, reportAction));
+        return PAGE;
     }
 
+    /** Shows the page again with what was typed if the form is refused. */
     @PostMapping("/billing/CA/ON/DbManageBillingformAdd")
-    public String add(@ModelAttribute NewServiceCodeForm form) {
+    public String add(@ModelAttribute NewServiceCodeForm form, PageMessages messages, Model model) {
         String problem = form.problem();
-        if (problem == null && !forms.add(form.typeid(), form.type(), form.groups(), form.billtype())) {
+        if (problem == null && !configuration.add(form.typeid(), form.type(), form.groups(), form.billtype())) {
             problem = "Error: Service Type ID '" + form.typeid() + "' already exists.";
         }
         if (problem == null) {
-            return "redirect:" + FORMS;
+            return TO_FORMS;
         }
-        return "redirect:" + LocalAddress.of(FORMS).with("errorMessage", problem).with("type", form.type())
-                .with("typeid", form.typeid()).with("group1", form.group1()).with("group2", form.group2())
-                .with("group3", form.group3()).with("billingform", "000");
+        messages.addErrorText(problem);
+        model.addAttribute("newForm", form);
+        model.addAttribute("manageBillingformModel", pages.assemble(NEW_FORM, null));
+        return PAGE;
     }
 
     /**
@@ -116,7 +122,7 @@ public class ServiceCodeFormController {
             try {
                 services.add(input.toRow(form, name,
                         StringUtils.isEmpty(input.order()) ? 0 : Integer.parseInt(input.order())));
-            } catch (NumberFormatException noNumber) {
+            } catch (NumberFormatException _) {
                 wrongOrders.add(input.parameterName() + "=" + input.order());
             }
         }
@@ -124,8 +130,8 @@ public class ServiceCodeFormController {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid service order: " + String.join(", ", wrongOrders));
             return null;
         }
-        forms.replaceServiceCodes(form, services);
-        return "redirect:" + FORMS;
+        configuration.replaceServiceCodes(form, services);
+        return TO_FORMS;
     }
 
     @GetMapping("/billing/CA/ON/ManageBillingformBilltype")
@@ -142,7 +148,7 @@ public class ServiceCodeFormController {
         if (isMissing(form, "servicetype", response)) {
             return null;
         }
-        if (!forms.updateBillingTypeAssociation(form, billType, oldBillType)) {
+        if (!configuration.updateBillingTypeAssociation(form, billType, oldBillType)) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND,
                     "Billing type entry not found for the specified service type");
             return null;
@@ -165,8 +171,8 @@ public class ServiceCodeFormController {
             diagnosis.setStatus("A");
             diagnoses.add(diagnosis);
         }
-        forms.replaceDiagCodes(form, diagnoses);
-        return "redirect:" + FORMS;
+        configuration.replaceDiagCodes(form, diagnoses);
+        return TO_FORMS;
     }
 
     /** Adds a premium for the service codes in the fields {@code service1} to {@code service10}. */
@@ -181,16 +187,16 @@ public class ServiceCodeFormController {
             premium.setUpdateDate(new Date());
             premiums.add(premium);
         }
-        forms.addPremiumServiceCodes(premiums);
-        return "redirect:" + FORMS;
+        configuration.addPremiumServiceCodes(premiums);
+        return TO_FORMS;
     }
 
     /** Each code has a check box of its own, with {@code service} in its name. */
     @PostMapping("/billing/CA/ON/DbManageBillingformPremiumDelete")
     public String deletePremium(HttpServletRequest request) {
-        forms.removePremiumServiceCodes(Collections.list(request.getParameterNames()).stream()
+        configuration.removePremiumServiceCodes(Collections.list(request.getParameterNames()).stream()
                 .filter(name -> name.contains("service")).map(request::getParameter).toList());
-        return "redirect:" + FORMS;
+        return TO_FORMS;
     }
 
     @PostMapping("/billing/CA/ON/DbManageBillingformDelete")
@@ -199,7 +205,7 @@ public class ServiceCodeFormController {
         if (isMissing(form, "servicetype", response)) {
             return null;
         }
-        forms.deleteServiceTypeAndCascade(form);
+        configuration.deleteServiceTypeAndCascade(form);
         return "billing/CA/ON/dbManageBillingform_delete";
     }
 

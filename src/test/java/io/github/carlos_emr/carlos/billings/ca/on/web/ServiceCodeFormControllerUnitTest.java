@@ -41,6 +41,8 @@ import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.ManageBillingFormBillTypeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.ManageBillingFormViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
@@ -49,7 +51,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.ManageBillingFormVie
 import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingServicePremium;
 import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -65,6 +66,7 @@ import static org.mockito.Mockito.when;
 class ServiceCodeFormControllerUnitTest {
 
     private static final String FORMS = "redirect:/billing/CA/ON/ManageBillingform";
+    private static final String PAGE = "billing/CA/ON/manageBillingform";
 
     private final BillingFormConfigurationService forms = mock(BillingFormConfigurationService.class);
     private final ManageBillingFormViewModelAssembler pages = mock(ManageBillingFormViewModelAssembler.class);
@@ -73,6 +75,8 @@ class ServiceCodeFormControllerUnitTest {
     private final ServiceCodeFormController controller = new ServiceCodeFormController(forms, pages, billTypes);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private final Model model = new ExtendedModelMap();
+    private final PageMessages messages = PageRequests.messages();
 
     @ParameterizedTest
     @ValueSource(strings = {"show", "add", "saveServices", "showBillType", "saveBillType", "saveDiagnoses", "savePremium",
@@ -84,11 +88,9 @@ class ServiceCodeFormControllerUnitTest {
     @Test
     void shouldShowThePage_withItsModel() {
         ManageBillingFormViewModel shown = mock(ManageBillingFormViewModel.class);
-        LoggedInInfo user = mock(LoggedInInfo.class);
-        when(pages.assemble(request, user)).thenReturn(shown);
-        Model model = new ExtendedModelMap();
+        when(pages.assemble("MFP", "dxcode")).thenReturn(shown);
 
-        assertThat(controller.show(request, user, model)).isEqualTo("billing/CA/ON/manageBillingform");
+        assertThat(controller.show("MFP", "dxcode", model)).isEqualTo(PAGE);
 
         assertThat(model.getAttribute("manageBillingformModel")).isSameAs(shown);
     }
@@ -97,7 +99,6 @@ class ServiceCodeFormControllerUnitTest {
     void shouldShowTheTypeOfBill_withItsModel() {
         ManageBillingFormBillTypeViewModel shown = mock(ManageBillingFormBillTypeViewModel.class);
         when(billTypes.assemble(request)).thenReturn(shown);
-        Model model = new ExtendedModelMap();
 
         assertThat(controller.showBillType(request, model)).isEqualTo("billing/CA/ON/manageBillingform_billtype");
 
@@ -127,16 +128,15 @@ class ServiceCodeFormControllerUnitTest {
         void shouldBeStored_withItsGroupsAndTypeOfBill() {
             when(forms.add("Z01", "x".repeat(150), List.of("y".repeat(30), "Two", "Three"), "PAT")).thenReturn(true);
 
-            assertThat(controller.add(new NewServiceCodeForm("Z01", "x".repeat(150), "y".repeat(30), "Two", "Three", "PAT")))
-                    .isEqualTo(FORMS);
+            assertThat(controller.add(new NewServiceCodeForm("Z01", "x".repeat(150), "y".repeat(30), "Two", "Three", "PAT"),
+                    messages, model)).isEqualTo(FORMS);
         }
 
         @Test
         @DisplayName("should be refused with what was typed if there is a form with this id")
         void shouldBeRefused_whenTheIdIsTaken() {
-            assertThat(controller.add(new NewServiceCodeForm("Z01", "A&B #1", "One", "Two", "Three", "no")))
-                    .isEqualTo(FORMS + "?errorMessage=Error%3A%20Service%20Type%20ID%20%27Z01%27%20already%20exists."
-                            + "&type=A%26B%20%231&typeid=Z01&group1=One&group2=Two&group3=Three&billingform=000");
+            assertRefused(new NewServiceCodeForm("Z01", "A&B #1", "One", "Two", "Three", "no"),
+                    "Error: Service Type ID 'Z01' already exists.");
         }
 
         @ParameterizedTest
@@ -154,11 +154,20 @@ class ServiceCodeFormControllerUnitTest {
         void shouldBeRefused_whenAFieldIsWrong(String id, String name, String group, String billType, String problem) {
             String tooLongIfANumber = name.equals("151") ? "x".repeat(151) : name;
 
-            assertThat(new NewServiceCodeForm(id, tooLongIfANumber, "One", group.equals("31") ? "y".repeat(31) : group, "Three",
-                    billType).problem()).contains(problem);
-            assertThat(controller.add(new NewServiceCodeForm(id, tooLongIfANumber, "One",
-                    group.equals("31") ? "y".repeat(31) : group, "Three", billType))).startsWith(FORMS + "?errorMessage=");
+            assertRefused(new NewServiceCodeForm(id, tooLongIfANumber, "One", group.equals("31") ? "y".repeat(31) : group,
+                    "Three", billType), problem);
             verifyNoInteractions(forms);
+        }
+
+        private void assertRefused(NewServiceCodeForm form, String problem) {
+            ManageBillingFormViewModel shown = mock(ManageBillingFormViewModel.class);
+            when(pages.assemble("000", null)).thenReturn(shown);
+
+            assertThat(controller.add(form, messages, model)).isEqualTo(PAGE);
+
+            assertThat(messages.errors()).singleElement().asString().contains(problem);
+            assertThat(model.getAttribute("newForm")).isEqualTo(form);
+            assertThat(model.getAttribute("manageBillingformModel")).isSameAs(shown);
         }
 
         @ParameterizedTest

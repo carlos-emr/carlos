@@ -61,27 +61,21 @@
     <body>
     <h3><fmt:message key="admin.admin.btnAddBillingLocation"/></h3>
     <div class="container-fluid card card-body bg-body-tertiary">
+        <c:if test="${not empty actionErrors}">
+            <div class="alert alert-danger" role="alert"><carlos:messages value="${actionErrors}" cssClass="errorMessage"/></div>
+        </c:if>
         <table>
             <tr>
                 <td width="3%"></td>
                 <td width="30%" align="left" valign="top">
                     <form name="serviceform" method="post"
                           action="${pageContext.request.contextPath}/billing/CA/ON/DbManageBillingLocation"><B><fmt:message key="billing.manageBillingLocation.msgCodeDescription"/></B> <br>
-                        <input style="width:40px" type="text" name="location1" size="4"> <input type="text"
-                                                                                                name="location1desc"
-                                                                                                size="30"> <br>
-                        <input style="width:40px" type="text" name="location2" size="4"> <input type="text"
-                                                                                                name="location2desc"
-                                                                                                size="30"> <br>
-                        <input style="width:40px" type="text" name="location3" size="4"> <input type="text"
-                                                                                                name="location3desc"
-                                                                                                size="30"> <br>
-                        <input style="width:40px" type="text" name="location4" size="4"> <input type="text"
-                                                                                                name="location4desc"
-                                                                                                size="30"> <br>
-                        <input style="width:40px" type="text" name="location5" size="4"> <input type="text"
-                                                                                                name="location5desc"
-                                                                                                size="30"> <br>
+                        <c:forEach var="line" items="${newLocations}" varStatus="row">
+                        <input style="width:40px" type="text" name="location${row.count}" size="4"
+                               value="${carlos:forHtmlAttribute(line.number)}"> <input type="text"
+                               name="location${row.count}desc" size="30"
+                               value="${carlos:forHtmlAttribute(line.description)}"> <br>
+                        </c:forEach>
                         <br>
                         <input class="btn btn-primary" type="submit" name="action"
                                value="<fmt:message key="billing.manageBillingLocation.btnAdd"/>">
@@ -101,7 +95,7 @@
 
                         <c:choose>
                             <c:when test="${empty manageLocationModel.locations}">
-                                <tr><td colspan="3">Unable to load billing locations.</td></tr>
+                                <tr><td colspan="3"><fmt:message key="billing.manageBillingLocation.msgNone"/></td></tr>
                             </c:when>
                             <c:otherwise>
                                 <c:forEach var="clinicLocation" items="${manageLocationModel.locations}">

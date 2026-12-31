@@ -30,11 +30,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.ManageBillingLocationViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.ManageBillingLocationViewModel.ClinicLocationRow;
@@ -43,6 +44,7 @@ import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -58,6 +60,8 @@ class BillingLocationControllerUnitTest {
     private final BillingFormConfigurationService configuration = mock(BillingFormConfigurationService.class);
     private final ClinicLocationDao locations = mock(ClinicLocationDao.class);
     private final BillingLocationController controller = new BillingLocationController(configuration, locations);
+    private final Model model = new ExtendedModelMap();
+    private final PageMessages messages = PageRequests.messageKeys();
 
     @ParameterizedTest
     @CsvSource({"show", "add", "delete"})
@@ -71,7 +75,6 @@ class BillingLocationControllerUnitTest {
         location.setClinicLocationNo("42");
         location.setClinicLocationName("Downtown");
         when(locations.findByClinicNo(1)).thenReturn(List.of(location));
-        Model model = new ExtendedModelMap();
 
         assertThat(controller.show(model)).isEqualTo("billing/CA/ON/manageBillingLocation");
 
@@ -94,25 +97,45 @@ class BillingLocationControllerUnitTest {
     }
 
     @Test
-    @DisplayName("should add the places that have a number and a description")
     void shouldAddThePlaces_withNumberAndDescription() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("location1", "1234");
-        request.setParameter("location1desc", "Downtown");
-        request.setParameter("location2", "1235");
-        request.setParameter("location2desc", "");
-        request.setParameter("location3desc", "Uptown");
-        request.setParameter("location5", "1236");
-        request.setParameter("location5desc", "Harbour");
-        request.setParameter("location6", "1237");
-        request.setParameter("location6desc", "Airport");
-
-        assertThat(controller.add(request)).isEqualTo(LIST);
+        assertThat(controller.add(typed("1234", "Downtown", "", "", "", "", "", "", "1236", "Harbour"), messages, model)).isEqualTo(LIST);
 
         ArgumentCaptor<List<ClinicLocation>> added = ArgumentCaptor.captor();
         verify(configuration).saveLocations(added.capture());
         assertThat(added.getValue())
                 .extracting(ClinicLocation::getClinicNo, ClinicLocation::getClinicLocationNo, ClinicLocation::getClinicLocationName)
                 .containsExactly(tuple(1, "1234", "Downtown"), tuple(1, "1236", "Harbour"));
+    }
+
+    @ParameterizedTest
+    @DisplayName("should add none of the places and keep what was typed if one of them cannot be stored")
+    @CsvSource(textBlock = """
+            1235,             '',                                        billing.manageBillingLocation.msgIncomplete
+            '',               Uptown,                                    billing.manageBillingLocation.msgIncomplete
+            1234567890123456, Uptown,                                    billing.manageBillingLocation.msgTooLong
+            1235,             12345678901234567890123456789012345678901, billing.manageBillingLocation.msgTooLong
+            """)
+    void shouldAddNothing_whenOneOfThePlacesCannotBeStored(String number, String description, String problem) {
+        NewBillingLocationsForm typed = typed("1234", "Downtown", number, description, "", "", "", "", "", "");
+
+        assertThat(controller.add(typed, messages, model)).isEqualTo("billing/CA/ON/manageBillingLocation");
+
+        assertThat(messages.errors()).containsExactly(problem);
+        assertThat(model.getAttribute("newLocations")).isEqualTo(typed.lines());
+        verifyNoInteractions(configuration);
+    }
+
+    @Test
+    void shouldStoreAPlace_whoseTextsFillTheColumns() {
+        NewBillingLocationsForm typed = typed("1".repeat(15), "x".repeat(40), "", "", "", "", "", "", "", "");
+
+        assertThat(controller.add(typed, messages, model)).isEqualTo(LIST);
+
+        verify(configuration).saveLocations(any());
+    }
+
+    private static NewBillingLocationsForm typed(String... fields) {
+        return new NewBillingLocationsForm(fields[0], fields[1], fields[2], fields[3], fields[4], fields[5], fields[6],
+                fields[7], fields[8], fields[9]);
     }
 }
