@@ -324,7 +324,7 @@
                                         %>
                                         <td width="60%"></td>
                                         <td align="left"><a
-                                                href="${pageContext.request.contextPath}/messenger/DisplayMessages?moreMessages=true">
+                                                href="<carlos:encode value='<%= listAddress %>' context="htmlAttribute"/>&amp;orderby=<carlos:encode value='<%= orderby %>' context="uriComponent"/>&amp;moreMessages=true">
                                             <fmt:message key="messenger.DisplayMessages.msgAllMessage"/>
                                         </a></td>
                                         <%}%>

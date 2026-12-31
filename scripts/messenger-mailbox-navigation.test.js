@@ -67,3 +67,14 @@ test('bulk operations submit CSRF-protected POSTs while navigation stays free of
         assert.doesNotMatch(source, new RegExp('href="[^"\\n]*/messenger/' + address));
     }
 });
+
+test('"all messages" below the messages of a patient stays with this patient and keeps the order', () => {
+    const page = fs.readFileSync(path.join(__dirname,
+        '../src/main/webapp/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp'), 'utf8');
+    const link = page.match(/<a\s+href="((?:(?!<a\s)[\s\S])*?)">\s*<fmt:message key="messenger\.DisplayMessages\.msgAllMessage"\/>/);
+    assert.ok(link, 'the link exists');
+    const values = {listAddress: '/carlos/messenger/DisplayDemographicMessages?demographic_no=42', orderby: '!date'};
+    const address = link[1].replace(/<carlos:encode value='<%= (\w+) %>' context="\w+"\/>/g, (_, name) => values[name])
+        .replaceAll('&amp;', '&');
+    assert.equal(address, '/carlos/messenger/DisplayDemographicMessages?demographic_no=42&orderby=!date&moreMessages=true');
+});
