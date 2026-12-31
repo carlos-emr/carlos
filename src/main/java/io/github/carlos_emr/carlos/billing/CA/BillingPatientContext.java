@@ -35,13 +35,13 @@ public final class BillingPatientContext {
     private static Names lookup(HttpServletRequest request, String id, boolean required) {
         final int demographicNo;
         try { demographicNo = Integer.parseInt(id); }
-        catch (NumberFormatException invalid) { throw new IllegalArgumentException("A valid patient identifier is required"); }
-        if (demographicNo <= 0) throw new IllegalArgumentException("A valid patient identifier is required");
+        catch (NumberFormatException invalid) { throw new BillingPatientException("A valid patient identifier is required"); }
+        if (demographicNo <= 0) throw new BillingPatientException("A valid patient identifier is required");
         if (request.getAttribute(CACHE) instanceof Names cached && cached.demographicNo() == demographicNo) return cached;
         var patient = SpringUtils.getBean(DemographicManager.class).getDemographic(
                 LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo);
         if (patient == null) {
-            if (required) throw new IllegalArgumentException("The selected patient is unavailable");
+            if (required) throw new BillingPatientException("The selected patient is unavailable");
             return null;
         }
         var result = new Names(demographicNo, java.util.Objects.toString(patient.getLastName(), ""),

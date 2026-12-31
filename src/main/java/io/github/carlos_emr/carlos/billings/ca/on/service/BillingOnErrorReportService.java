@@ -56,6 +56,8 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 @org.springframework.transaction.annotation.Transactional
 public class BillingOnErrorReportService {
 
+    private static final String MINISTRY_DATE_FORMAT = "yyyyMMdd";
+
     private final BillingONEAReportDao billingONEARReportDao;
 
     /** Test-friendly constructor — package-private, takes DAO mocks directly. */
@@ -145,7 +147,7 @@ public class BillingOnErrorReportService {
         // Imports carry yyyyMMdd; DTOs returned to report screens carry yyyy-MM-dd.
         String processDate = val.getProcess_date();
         Date parsedProcessDate = processDate != null && processDate.length() == 8
-                ? ConversionUtils.fromDateString(processDate, "yyyyMMdd")
+                ? ConversionUtils.fromDateString(processDate, MINISTRY_DATE_FORMAT)
                 : ConversionUtils.fromDateString(processDate);
         List<BillingONEAReport> bs = billingONEARReportDao.findByProviderOhipNoAndGroupNoAndSpecialtyAndProcessDateAndBillingNo(val.getProviderohip_no(), val.getGroup_no(), val.getSpecialty(), parsedProcessDate, Integer.parseInt(val.getBilling_no()));
         for (BillingONEAReport b : bs) {
@@ -160,19 +162,19 @@ public class BillingOnErrorReportService {
         b.setProviderOHIPNo(val.getProviderohip_no());
         b.setGroupNo(val.getGroup_no());
         b.setSpecialty(val.getSpecialty());
-        b.setProcessDate(ConversionUtils.fromDateString(val.getProcess_date(), "yyyyMMdd"));
+        b.setProcessDate(ConversionUtils.fromDateString(val.getProcess_date(), MINISTRY_DATE_FORMAT));
         b.setHin(val.getHin());
         b.setVersion(val.getVer());
-        b.setDob(ConversionUtils.fromDateString(val.getDob(), "yyyyMMdd"));
+        b.setDob(ConversionUtils.fromDateString(val.getDob(), MINISTRY_DATE_FORMAT));
         b.setBillingNo(Integer.parseInt(val.getBilling_no()));
         b.setRefNo(val.getRef_no());
         b.setFacility(val.getFacility());
-        b.setAdmittedDate(ConversionUtils.fromDateString(val.getAdmitted_date(), "yyyyMMdd"));
+        b.setAdmittedDate(ConversionUtils.fromDateString(val.getAdmitted_date(), MINISTRY_DATE_FORMAT));
         b.setClaimError(val.getClaim_error());
         b.setCode(val.getCode());
         b.setFee(val.getFeeMoney() == null ? null : val.getFeeMoney().format());
         b.setUnit(val.getUnit());
-        b.setCodeDate(ConversionUtils.fromDateString(val.getCode_date(), "yyyyMMdd"));
+        b.setCodeDate(ConversionUtils.fromDateString(val.getCode_date(), MINISTRY_DATE_FORMAT));
         b.setDx(val.getDx());
         b.setExp(val.getExp());
         b.setCodeError(val.getCode_error());
@@ -195,8 +197,8 @@ public class BillingOnErrorReportService {
      *         {@code id} (caller must surface a 404-class error so the AJAX UI
      *         doesn't lie to the provider about acknowledgement)
      */
-    public boolean updateErrorReportStatus(String id, String val) {
-        BillingONEAReport b = billingONEARReportDao.find(Integer.valueOf(id));
+    public boolean updateErrorReportStatus(int id, String val) {
+        BillingONEAReport b = billingONEARReportDao.find(id);
         if (b == null) {
             return false;
         }

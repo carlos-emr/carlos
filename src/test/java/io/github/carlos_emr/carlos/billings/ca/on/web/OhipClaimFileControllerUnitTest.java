@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -34,6 +35,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
@@ -41,6 +44,7 @@ import org.springframework.ui.Model;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
@@ -63,6 +67,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -211,10 +216,9 @@ class OhipClaimFileControllerUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldAuditIt_whenTheFileIsWritten() {
-            request.setParameter("diskId", "20");
             request.setParameter("billcenter", "4");
 
-            assertThat(controller.createAgain(request, user, model)).isEqualTo(LIST);
+            assertThat(controller.createAgain(20, request, user, model)).isEqualTo(LIST);
 
             verify(disks).regenerateDisk(request);
             verifyAudit("regenerate diskId=20; billCenter=4");
@@ -225,10 +229,25 @@ class OhipClaimFileControllerUnitTest extends CarlosUnitTestBase {
             doThrow(new BillingValidationException("No billable provider remains on disk 20"))
                     .when(disks).regenerateDisk(request);
 
-            assertThat(controller.createAgain(request, user, model)).isEqualTo(LIST);
+            assertThat(controller.createAgain(20, request, user, model)).isEqualTo(LIST);
 
             assertThat(model.getAttribute("ohipGenerationError")).isEqualTo("No billable provider remains on disk 20");
             logActionMock.verifyNoInteractions();
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"abc", "99999999999"})
+        void shouldAnswerBadRequest_whenNoFileCanHaveTheNumber(String diskId) throws Exception {
+            SecurityInfoManager rights = mock(SecurityInfoManager.class);
+            when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+            try (PageServletFixture pages = PageServletFixture.with(rights, OhipClaimFileController.class, () -> controller)) {
+                MockHttpServletRequest sent = pages.signedIn("POST", "/billing/CA/ON/ViewOnregenreport");
+                Optional.ofNullable(diskId).ifPresent(number -> sent.setParameter("diskId", number));
+
+                assertThat(pages.send(sent).getStatus()).isEqualTo(400);
+            }
+            verifyNoInteractions(disks);
         }
     }
 

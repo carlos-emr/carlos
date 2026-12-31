@@ -127,10 +127,10 @@ public class OhipClaimFileController {
 
     @PostMapping("/billing/CA/ON/ViewOnregenreport")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public String createAgain(HttpServletRequest request, LoggedInInfo user, Model model) {
+    public String createAgain(@RequestParam int diskId, HttpServletRequest request, LoggedInInfo user, Model model) {
         try {
             disks.regenerateDisk(request);
-            audit(user, "regenerate diskId=" + LogSafe.sanitize(request.getParameter("diskId"))
+            audit(user, "regenerate diskId=" + diskId
                     + "; billCenter=" + LogSafe.sanitize(request.getParameter("billcenter")));
         } catch (BillingValidationException rejected) {
             model.addAttribute("ohipGenerationError", rejected.getMessage());

@@ -220,4 +220,16 @@ class BillingHistoryControllerUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(retiredBill);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "0", "-5", "99999999999"})
+    void shouldAnswerBadRequest_whenNoPatientCanHaveTheNumber(String patient) throws Exception {
+        when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        try (PageServletFixture pages = PageServletFixture.with(rights, BillingHistoryController.class, () -> controller)) {
+            MockHttpServletRequest request = pages.signedIn("GET", "/billing/CA/ON/ViewBillingONHistorySpec");
+            request.setParameter("demographic_no", patient);
+
+            assertThat(pages.send(request).getStatus()).isEqualTo(400);
+        }
+    }
 }

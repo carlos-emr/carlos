@@ -8,8 +8,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.ErrorResponse;
 import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.Mockito.*;
 
 /** Patient labels must follow authorized identity, including within one request. @since 2026-11-09 */
@@ -64,7 +67,8 @@ class BillingPatientContextUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseInvalidIdentifiers_beforeReadingPatientData() {
         for (String id : new String[] {null, "", "-1", "0", "bad", "2147483648"}) {
-            assertThatThrownBy(() -> BillingPatientContext.names(request, id)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> BillingPatientContext.names(request, id)).isInstanceOf(IllegalArgumentException.class)
+                    .asInstanceOf(type(ErrorResponse.class)).returns(HttpStatus.BAD_REQUEST, ErrorResponse::getStatusCode);
         }
         verifyNoInteractions(manager);
     }

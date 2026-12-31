@@ -68,6 +68,7 @@ import io.github.carlos_emr.SxmlMisc;
 @org.springframework.transaction.annotation.Transactional(readOnly = true)
 public class BillingOnLookupService {
 
+    private static final String SPECIALTY_CODE_TAG = "xml_p_specialty_code";
     private static final Logger _logger = MiscUtils.getLogger();
 
     private final OscarAppointmentDao appointmentDao;
@@ -115,7 +116,7 @@ public class BillingOnLookupService {
                     p.getFirstName(),
                     p.getOhipNo(),
                     billingGroupNo(p),
-                    getXMLStringWithDefault(p.getComments(), "xml_p_specialty_code", "00")));
+                    getXMLStringWithDefault(p.getComments(), SPECIALTY_CODE_TAG, "00")));
         }
         return retval;
     }
@@ -149,7 +150,7 @@ public class BillingOnLookupService {
                         p.getFirstName(),
                         p.getOhipNo(),
                         billingGroupNo(p),
-                        getXMLStringWithDefault(p.getComments(), "xml_p_specialty_code", "00")));
+                        getXMLStringWithDefault(p.getComments(), SPECIALTY_CODE_TAG, "00")));
             }
         } catch (RuntimeException e) {
             // Rethrow: a blank dropdown blocks the selection, and from a
@@ -181,7 +182,7 @@ public class BillingOnLookupService {
                     p.getFirstName(),
                     p.getOhipNo(),
                     billingGroupNo(p),
-                    getXMLStringWithDefault(p.getComments(), "xml_p_specialty_code", "00")));
+                    getXMLStringWithDefault(p.getComments(), SPECIALTY_CODE_TAG, "00")));
         }
         return retval;
     }
@@ -266,11 +267,11 @@ public class BillingOnLookupService {
         BillingProviderDto pObj = null;
 
         List<Provider> ps = new ArrayList<Provider>();
-        if (providerNo.equals("all")) {
+        if ("all".equals(providerNo)) {
             ps = providerDao.getActiveProviders();
-        } else {
+        } else if (providerNo != null) {
             Provider p = providerDao.getProvider(providerNo);
-            if (p.getStatus().equals("1"))
+            if (p != null && "1".equals(p.getStatus()))
                 ps.add(p);
         }
         String specialty_code;
@@ -279,7 +280,7 @@ public class BillingOnLookupService {
         for (Provider p : ps) {
             pObj = new BillingProviderDto();
             billinggroup_no = billingGroupNo(p);
-            specialty_code = getXMLStringWithDefault(p.getComments(), "xml_p_specialty_code", "00");
+            specialty_code = getXMLStringWithDefault(p.getComments(), SPECIALTY_CODE_TAG, "00");
             pObj.setProviderNo(p.getProviderNo());
             pObj.setLastName(p.getLastName());
             pObj.setFirstName(p.getFirstName());
@@ -321,7 +322,7 @@ public class BillingOnLookupService {
         for (Provider p : ps) {
             pObj = new BillingProviderDto();
             billinggroup_no = billingGroupNo(p);
-            specialty_code = getXMLStringWithDefault(p.getComments(), "xml_p_specialty_code", "00");
+            specialty_code = getXMLStringWithDefault(p.getComments(), SPECIALTY_CODE_TAG, "00");
             pObj.setProviderNo(p.getProviderNo());
             pObj.setLastName(p.getLastName());
             pObj.setFirstName(p.getFirstName());
@@ -373,7 +374,7 @@ public class BillingOnLookupService {
                 String specialty_code;
                 String billinggroup_no;
                 billinggroup_no = billingGroupNo(p);
-                specialty_code = getXMLStringWithDefault(p.getComments(), "xml_p_specialty_code", "00");
+                specialty_code = getXMLStringWithDefault(p.getComments(), SPECIALTY_CODE_TAG, "00");
 
                 BillingProviderDto pObj = new BillingProviderDto();
                 pObj.setProviderNo(p.getProviderNo());
@@ -404,7 +405,7 @@ public class BillingOnLookupService {
         List<Provider> ps = providerDao.getBillableProviders();
         for (Provider p : ps) {
             billinggroup_no = billingGroupNo(p);
-            specialty_code = getXMLStringWithDefault(p.getComments(), "xml_p_specialty_code", "00");
+            specialty_code = getXMLStringWithDefault(p.getComments(), SPECIALTY_CODE_TAG, "00");
             if (!BillingGroupNumber.SOLO.equals(billinggroup_no))
                 continue;
             BillingProviderDto pObj = new BillingProviderDto();
@@ -436,7 +437,7 @@ public class BillingOnLookupService {
         List<Provider> ps = providerDao.getBillableProviders();
         for (Provider p : ps) {
             billinggroup_no = billingGroupNo(p);
-            specialty_code = getXMLStringWithDefault(p.getComments(), "xml_p_specialty_code", "00");
+            specialty_code = getXMLStringWithDefault(p.getComments(), SPECIALTY_CODE_TAG, "00");
             if (BillingGroupNumber.SOLO.equals(billinggroup_no))
                 continue;
             BillingProviderDto pObj = new BillingProviderDto();

@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -93,9 +94,9 @@ class InvoiceStatusControllerUnitTest {
     @ParameterizedTest
     @CsvSource({"Y,checked", "N,uncheck"})
     void shouldAnswerWhichTheClaimIsNow_afterTheChange(String val, String answer) throws Exception {
-        when(rejectedClaims.updateErrorReportStatus("42", val)).thenReturn(true);
+        when(rejectedClaims.updateErrorReportStatus(42, val)).thenReturn(true);
 
-        controller.updateRejectedClaim("42", val, response);
+        controller.updateRejectedClaim(42, val, response);
 
         assertThat(response.getContentAsString()).isEqualTo(answer);
         assertThat(response.getContentType()).startsWith("text/plain");
@@ -103,17 +104,23 @@ class InvoiceStatusControllerUnitTest {
 
     @Test
     void shouldAnswerNotFound_whenThereIsNoSuchClaim() throws Exception {
-        controller.updateRejectedClaim("42", "Y", response);
+        controller.updateRejectedClaim(42, "Y", response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
 
     @ParameterizedTest
-    @CsvSource({",Y", "'',Y", "42,", "42,''"})
+    @CsvSource({",Y", "'',Y", "abc,Y", "99999999999,Y", "42,", "42,''"})
     void shouldAnswerBadRequest_whenTheNumberOrTheValueIsMissing(String id, String val) throws Exception {
-        controller.updateRejectedClaim(id, val, response);
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        try (PageServletFixture pages = PageServletFixture.with(rights, InvoiceStatusController.class, () -> controller)) {
+            MockHttpServletRequest request = pages.signedIn("POST", "/billing/CA/ON/BillingONStatusERUpdateStatus");
+            Optional.ofNullable(id).ifPresent(sent -> request.setParameter("id", sent));
+            Optional.ofNullable(val).ifPresent(sent -> request.setParameter("val", sent));
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(pages.send(request).getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        }
         verifyNoInteractions(rejectedClaims);
     }
 }

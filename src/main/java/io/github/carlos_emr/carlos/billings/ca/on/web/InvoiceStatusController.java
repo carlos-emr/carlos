@@ -67,10 +67,10 @@ public class InvoiceStatusController {
     /** Ticks a rejected claim off, or takes the tick away again, and tells the script of the page which of the two. */
     @PostMapping("/billing/CA/ON/BillingONStatusERUpdateStatus")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public void updateRejectedClaim(@RequestParam(required = false) String id,
+    public void updateRejectedClaim(@RequestParam(required = false) Integer id,
                                     @RequestParam(required = false) String val, HttpServletResponse response)
             throws IOException {
-        if (StringUtils.isAnyEmpty(id, val)) {
+        if (id == null || StringUtils.isEmpty(val)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "id and val parameters are required");
         } else if (!rejectedClaims.updateErrorReportStatus(id, val)) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "error-report record not found");
