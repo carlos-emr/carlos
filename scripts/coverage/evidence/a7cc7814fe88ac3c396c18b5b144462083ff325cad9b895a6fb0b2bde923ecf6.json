@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e1d49b3b35ba355a6e96a54bfd2bb97d51b1244b",
+  "comparisonSha256": "8b98502354f20edd5b56fb5e32098b858beb6f1954a2acce4c5d41ee8bb05b6c",
+  "baselineCommit": "4bf7bbadf36265ab72fe1c9f9fce21ded59051b9",
+  "baselineSourceTree": "e1d49b3b35ba355a6e96a54bfd2bb97d51b1244b",
+  "baselineReportSha256": "c339a1e59005734379eb381c618933f4d58c9d4bcd293017b5ba04620f3a1cbd",
+  "baselineTestReportsSha256": "b41f2a7df8d79d552e9b23222b7295856850f4aa99a36ad4b6fa26b6165f2dae",
+  "baselineLane": "Focused reporting regressions with release/2026.08 at 61c13d645f6 merged, 12 test classes, 569 tests, 569 passed, 0 skipped, 0 failed, JDK 25, JaCoCo 0.8.16. Changed lines against currentMain. Higher prior floors retained. This run covers source freshness only.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "executableLines": 219,
+      "lines": 97.71689497716895,
+      "instructions": 98.45313921747042,
+      "branches": 82.63157894736842,
+      "sourceBlob": "4b3edca1a1155cd52d976c51272020a0dc11cce3"
+    }
+  }
+}
