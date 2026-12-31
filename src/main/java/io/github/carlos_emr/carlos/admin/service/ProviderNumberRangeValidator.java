@@ -35,6 +35,7 @@ import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -63,6 +64,9 @@ public class ProviderNumberRangeValidator {
      * @param working every site where the provider will work
      * @return why this provider may not have this number, or nothing
      */
+    // The type of a provider is compared with the constant "doctor"; it chooses a range of numbers, no right.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "comparison of the type of a provider with an ASCII constant")
     public Optional<ProviderNumberRefusal> check(String number, String type, Collection<Integer> working) {
         if (!IsPropertiesOn.isProviderFormalizeEnable()) {
             return Optional.empty();

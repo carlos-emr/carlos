@@ -38,6 +38,7 @@ import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.FileSortByDate;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -78,6 +79,9 @@ public class BackupFileLoader {
         }
     }
 
+    // The directory is the setting backup_path of the clinic; nothing of a request reaches it.
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN",
+            justification = "the directory comes from carlos.properties, not from a request")
     public Backups list() {
         String configured = configuredDirectory();
         if (StringUtils.isBlank(configured)) {
@@ -106,6 +110,9 @@ public class BackupFileLoader {
      * @param requested the name as it is: it was given to the backup outside CARLOS, with blanks for example
      * @throws FileValidationException if it is no plain name of a file, or that of a program such as a JSP
      */
+    // The directory is a setting of the clinic; the requested name goes through PathValidationUtils twice.
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN",
+            justification = "the directory comes from carlos.properties, and the name is checked by PathValidationUtils")
     public Path locate(String requested) {
         String name = PathValidationUtils.validatePathComponent(requested, "backup");
         return PathValidationUtils.validatePath(name, new File(configuredDirectory())).toPath();

@@ -37,6 +37,7 @@ import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -68,6 +69,10 @@ public class ServerLogLoader {
      * @param type {@code general} or {@code mysql}
      * @param day  a day as {@code YYYY-MM-DD}; the caller has checked the form
      */
+    // The directory is a setting of the clinic, the name one of two constants with a day; validateExistingPath holds the
+    // result inside the directory.
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN",
+            justification = "the directory comes from carlos.properties, and PathValidationUtils holds the file inside it")
     public ServerLog load(String type, String day) {
         String directory = CarlosProperties.getInstance().getProperty("LOGGING_PATH");
         if (StringUtils.isBlank(directory)) {

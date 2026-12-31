@@ -55,6 +55,7 @@ import jakarta.servlet.ServletContext;
 
 import org.springframework.stereotype.Service;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
@@ -74,6 +75,9 @@ public class PrimaryRoleProgramResolver {
      * @return the number of the program, or {@code null} where providers have no primary role: nobody uses the case
      *     management screens, or there is no program "OSCAR"
      */
+    // A setting of the clinic is compared with the constant "all"; no right depends on a letter outside ASCII.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "comparison of a setting of the clinic with an ASCII constant")
     public Long resolve(ServletContext application) {
         boolean inUse = application.getAttribute("CaseMgmtUsers") instanceof List<?> users && !users.isEmpty()
                 || "all".equalsIgnoreCase(CarlosProperties.getInstance().getProperty("CASEMANAGEMENT", ""));
