@@ -1027,8 +1027,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
             ClinicalProgramManagerImpl realProgramManager = new ClinicalProgramManagerImpl(
                     programDao, staffDao, referralDao, siteDao, accessService);
 
-            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class);
-                 MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
                 props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
                 realProgramManager.setActive(loggedInInfo, 10, false);
             }

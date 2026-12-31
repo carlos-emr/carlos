@@ -160,7 +160,7 @@ class ConfiguredReportControllerUnitTest {
         assertThat(response.getContentType()).isEqualTo("text/csv; charset=UTF-8");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"FAKE_report.csv\"");
-        assertThat(response.getContentAsString()).isEqualTo("note\tCity\r\nFAKE note\tToronto\r\n\tMontréal");
+        assertThat(response.getContentAsString()).isEqualTo("note\tCity\r\nFAKE note\tToronto\r\n\"\"\tMontréal");
         assertThat(response.getContentLength()).isEqualTo(response.getContentAsByteArray().length);
     }
 
@@ -482,6 +482,7 @@ class ConfiguredReportControllerUnitTest {
         HttpServletResponse response = mock(HttpServletResponse.class);
         when(response.getOutputStream()).thenReturn(gone);
         ConfiguredReportService service = mock(ConfiguredReportService.class);
+        when(service.run(anyInt(), any(), any())).thenReturn(new ConfiguredReportService.Table(List.of(), List.of()));
         when(service.csv(any())).thenReturn(new byte[]{1});
 
         assertThatThrownBy(() -> new ConfiguredReportController(reports, service).exportCsv(7, new MockHttpServletRequest(), null, response))

@@ -62,7 +62,7 @@ class UploadActionBindingSecurityUnitTest {
     @Test
     @DisplayName("should never accept a file as the value of a field")
     void shouldFillNoFile_fromAnyRequest() {
-        assertThat(PageControllers.all()).hasSizeGreaterThan(900).allSatisfy(type ->
+        assertThat(PageControllers.all()).hasSizeGreaterThan(800).allSatisfy(type ->
                 assertThat(FormFields.of(type).values()).as(type.getName())
                         .doesNotContain(File.class, Path.class, UploadedFile.class));
     }

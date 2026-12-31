@@ -12,6 +12,8 @@ import io.github.carlos_emr.carlos.dxresearch.service.DxRegistryService.Result;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -42,6 +44,8 @@ class DxRegistryStartDateIntegrationTest extends CarlosTestBase {
     private DxresearchDAO registry;
     @Autowired
     private PartialDateDao partialDates;
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
 
     @ParameterizedTest(name = "{0} is stored as {1}")
     @CsvSource(value = {
@@ -90,6 +94,7 @@ class DxRegistryStartDateIntegrationTest extends CarlosTestBase {
         Dxresearch entry = entry("2011-01-01", "2011");
         entry.setStatus('C');
         registry.merge(entry);
+        entityManager.flush();
 
         change(entry, "", "2018-05");
 

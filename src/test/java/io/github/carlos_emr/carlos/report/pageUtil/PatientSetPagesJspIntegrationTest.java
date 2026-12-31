@@ -116,7 +116,7 @@ class PatientSetPagesJspIntegrationTest {
     void shouldShowTheRecordOfTheMember_withoutTouchingItsText() throws Exception {
         Document page = membersPage("en");
 
-        assertThat(page.select("#demoTable tbody tr td").eachText().subList(1, 8))
+        assertThat(page.select("#demoTable tbody tr td").stream().map(Element::text).toList().subList(1, 8))
                 .containsExactly("41", "FAKE-<Smith>, Pat", "1980-01-09", page.select("#demoTable tbody td").get(4).text(), "RO",
                         "FAKE, Doctor", "Eligible");
         assertThat(page.select("select[name=patientSet] option").eachAttr("value")).containsExactly("-1", SET);

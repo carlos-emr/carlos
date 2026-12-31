@@ -430,7 +430,7 @@ class DemographicReportLoaderUnitTest extends CarlosUnitTestBase {
         criteria.setOrderBy("0");
         criteria.setResultNum("0");
         when(formsDao.runParameterizedNativeQuery(anyString(), anyMap()))
-                .thenReturn(List.of(new Object[] {"4165550123"}, new Object[] {null}));
+                .thenReturn(List.of(new Object[] {"+14165550123"}, new Object[] {null}));
 
         assertThat(load(criteria, null)).containsExactly(List.of("416-555-0123"), Collections.<String>singletonList(null));
 

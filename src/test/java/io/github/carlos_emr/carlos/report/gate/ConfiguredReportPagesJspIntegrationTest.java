@@ -51,6 +51,8 @@ class ConfiguredReportPagesJspIntegrationTest {
 
     private static final String NAME = "FAKE <report> & \"more\"";
     private static final String SCRIPT = "if (1 < 2 && document.baseurl) { window.fakeFilter = \"ready\"; }";
+    /** The rows of the result: the page has other tables around it. */
+    private static final String ROWS = "table[data-carlos-table] tbody tr";
     private static final ReportItemDao REPORTS = mock(ReportItemDao.class);
     private static final ConfiguredReportService SERVICE = mock(ConfiguredReportService.class);
 
@@ -111,7 +113,7 @@ class ConfiguredReportPagesJspIntegrationTest {
         assertThat(buttons).hasSize(2);
 
         assertThat(press(buttons.first(), language).render(ConfiguredReportPagesJspIntegrationTest::signIn).assertOk()
-                .document().select("tbody tr")).hasSize(2);
+                .document().select(ROWS)).hasSize(2);
         JspRenderServer.RenderedPage file = press(buttons.last(), language).render(ConfiguredReportPagesJspIntegrationTest::signIn).assertOk();
 
         assertThat(file.body()).isEqualTo("FAKE file");
@@ -127,11 +129,11 @@ class ConfiguredReportPagesJspIntegrationTest {
         Document page = draw(server.open("/report/ViewReportResult").parameter("id", "7"), "en");
 
         assertThat(page.select("th [data-table-sort]").eachText()).containsExactly("Name <b>&\"", "Amount", "Date");
-        assertThat(page.select("tbody td").eachText()).startsWith("<b>FAKE</b>", "10", "31/12/2025");
-        assertThat(page.select("tbody b")).isEmpty();
-        assertThat(page.select("tbody tr:first-child td").eachAttr("data-sort-type")).containsExactly("text", "number", "date");
-        assertThat(page.select("tbody tr:first-child td").eachAttr("data-sort-value")).containsExactly("<b>FAKE</b>", "10", "1767139200000");
-        assertThat(page.select("tbody tr:last-child td").first().text().replace("\u00a0", "")).isEmpty();
+        assertThat(page.select(ROWS + " td").eachText()).startsWith("<b>FAKE</b>", "10", "31/12/2025");
+        assertThat(page.select(ROWS + " b")).isEmpty();
+        assertThat(page.select(ROWS + ":first-child td").eachAttr("data-sort-type")).containsExactly("text", "number", "date");
+        assertThat(page.select(ROWS + ":first-child td").eachAttr("data-sort-value")).containsExactly("<b>FAKE</b>", "10", "1767139200000");
+        assertThat(page.select(ROWS + ":last-child td").first().text().replace("\u00a0", "")).isEmpty();
         assertThat(page.select("a[href$=/report/ViewReportFilter?id=7]")).hasSize(1);
     }
 

@@ -48,7 +48,7 @@ class PatientSetServiceIntegrationTest extends CarlosTestBase {
     @Autowired
     private DemographicSetsDao sets;
 
-    @PersistenceContext(unitName = "testPersistenceUnit")
+    @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
     private PatientSetService service;

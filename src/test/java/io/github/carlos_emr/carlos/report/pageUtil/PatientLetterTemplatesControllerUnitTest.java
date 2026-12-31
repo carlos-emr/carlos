@@ -320,7 +320,7 @@ class PatientLetterTemplatesControllerUnitTest {
 
         assertThat(send("GET", "PreviewLetter", "reportID", "7").getStatus()).isEqualTo(200);
 
-        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("inline; filename=\"letter-preview.pdf\"");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
@@ -396,7 +396,7 @@ class PatientLetterTemplatesControllerUnitTest {
     }
 
     private void assertAttachment(String name) {
-        assertThat(response.getContentType()).isEqualTo("application/octet-stream");
+        assertThat(response.getContentType()).isEqualTo("application/octet-stream;charset=UTF-8");
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"" + name + "\"");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Content-Security-Policy")).isEqualTo("sandbox; default-src 'none'");

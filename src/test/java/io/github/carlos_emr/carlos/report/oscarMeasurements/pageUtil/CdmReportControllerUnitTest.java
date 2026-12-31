@@ -269,7 +269,7 @@ class CdmReportControllerUnitTest {
         private List<?> lines(String title) throws Exception {
             MockHttpServletResponse response = pages.send(request);
 
-            assertThat(request.getAttribute("actionErrors")).isNull();
+            assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of());
             assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp" + ADDRESS + "CDMReport.jsp");
             assertThat(request.getAttribute("title")).isEqualTo(title);
             return (List<?>) request.getAttribute("messages");

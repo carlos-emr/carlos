@@ -50,6 +50,7 @@ import static org.mockito.Mockito.when;
 class DemographicRelationshipDeletionUnitTest {
 
     private static final String PAGE = "/WEB-INF/jsp/demographic/AddAlternateContact.jsp";
+    private static final String NO_RIGHT_PAGE = "/WEB-INF/jsp/error/securityError.jsp";
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final RelationshipsDao relationships = mock(RelationshipsDao.class);
@@ -84,7 +85,7 @@ class DemographicRelationshipDeletionUnitTest {
 
     @Test
     void shouldRefuseTheRemoval_withoutTheRightToWrite() throws Exception {
-        assertThat(send()).isNull();
+        assertThat(send()).isEqualTo(NO_RIGHT_PAGE);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(relationships);
     }
@@ -292,7 +293,7 @@ class DemographicRelationshipDeletionUnitTest {
             when(rights.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(false);
         }
 
-        assertThat(send()).isNull();
+        assertThat(send()).isEqualTo(NO_RIGHT_PAGE);
         assertThat(response.getStatus()).isEqualTo(403);
         verify(relationships, never()).findByDemographicNumber(2);
         verify(relationships, never()).merge(any());

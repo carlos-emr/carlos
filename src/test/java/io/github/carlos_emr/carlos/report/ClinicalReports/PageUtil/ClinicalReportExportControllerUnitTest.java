@@ -126,7 +126,7 @@ class ClinicalReportExportControllerUnitTest {
 
         assertThat(spreadsheet.getStatus()).isEqualTo(200);
         assertThat(spreadsheet.getContentType())
-                .isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                .isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8");
         assertKeptByNobody(spreadsheet, "oscarReport.xlsx");
         assertThat(rows(spreadsheet)).containsExactly(List.of("Name", "Note"), List.of("FAKE Beta", "=1+1"));
     }

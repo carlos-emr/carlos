@@ -30,7 +30,6 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -53,7 +52,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -107,18 +105,14 @@ class PatientAppointmentListControllerUnitTest extends CarlosUnitTestBase {
             () -> new PatientAppointmentListController(
                     new PatientAppointmentExportService(securityInfoManager, appointmentDao)));
 
-    private MockedStatic<LogAction> auditLog;
-
     @BeforeEach
     void grantReports() {
-        auditLog = mockStatic(LogAction.class);
         when(securityInfoManager.hasPrivilege(any(), eq("_report,_admin.reporting"), eq("r"), isNull()))
                 .thenReturn(true);
     }
 
     @AfterEach
     void closeAll() {
-        auditLog.close();
         pages.close();
     }
 
@@ -392,7 +386,7 @@ class PatientAppointmentListControllerUnitTest extends CarlosUnitTestBase {
             rowConsumer.accept(firstRow);
             return null;
         }).when(appointmentDao).streamPatientAppointments(any(), any(), any(), any());
-        auditLog.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), any(), any(), any(), any(), any()))
+        logActionMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("audit persistence detail must not mask the response failure"));
 
         MockHttpServletResponse response = new MockHttpServletResponse() {
@@ -468,7 +462,7 @@ class PatientAppointmentListControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(401);
         verifyNoInteractions(appointmentDao);
-        auditLog.verifyNoInteractions();
+        logActionMock.verifyNoInteractions();
     }
 
     @Test
@@ -564,7 +558,7 @@ class PatientAppointmentListControllerUnitTest extends CarlosUnitTestBase {
     private Audited audited() {
         ArgumentCaptor<String> contentId = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> data = ArgumentCaptor.forClass(String.class);
-        auditLog.verify(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), eq(LogConst.EXPORT),
+        logActionMock.verify(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), eq(LogConst.EXPORT),
                 eq("patient_list_by_appointment"), contentId.capture(), isNull(), data.capture()), atLeastOnce());
         return new Audited(contentId.getValue(), data.getValue());
     }

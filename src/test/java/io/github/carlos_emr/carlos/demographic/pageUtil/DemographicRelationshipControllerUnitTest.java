@@ -72,6 +72,7 @@ class DemographicRelationshipControllerUnitTest {
     private static final String SHOW = "/demographic/AddRelation";
     private static final String SAVE = "/demographic/AddRelationSave";
     private static final String PAGE = "/WEB-INF/jsp/demographic/AddAlternateContact.jsp";
+    private static final String NO_RIGHT_PAGE = "/WEB-INF/jsp/error/securityError.jsp";
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final RelationshipsDao relationshipsDao = mock(RelationshipsDao.class);
@@ -183,7 +184,7 @@ class DemographicRelationshipControllerUnitTest {
         request.setParameter(parameter, "1373");
         when(rights.isAllowedAccessToPatientRecord(any(), eq(1373))).thenReturn(false);
 
-        assertThat(send()).isNull();
+        assertThat(send()).isEqualTo(NO_RIGHT_PAGE);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getAttribute("demo")).isNull();
         verifyNoInteractions(relationshipsDao, ctlRelationshipsDao, demographicDao);
@@ -230,6 +231,7 @@ class DemographicRelationshipControllerUnitTest {
         return Stream.of(
                 Arguments.of("", ""),
                 Arguments.of("", "Spouse"),
+                Arguments.of("   ", "Spouse"),
                 Arguments.of("1374", ""),
                 Arguments.of("1374", "   "));
     }
@@ -247,7 +249,7 @@ class DemographicRelationshipControllerUnitTest {
 
     /** Digits alone are not enough: a number that is too large is no patient either. */
     @ParameterizedTest
-    @CsvSource({"1373,abc", "1373,2147483648", "1373,0", "1373,-1", "1373,'   '", "0,1374", "abc,1374"})
+    @CsvSource({"1373,abc", "1373,2147483648", "1373,0", "1373,-1", "0,1374", "abc,1374"})
     void shouldRefuseTheSave_forANumberThatIsNoPatient(String patient, String other) throws Exception {
         request = pages.signedIn("POST", SAVE);
         request.setParameter("origDemo", patient);
@@ -385,7 +387,7 @@ class DemographicRelationshipControllerUnitTest {
         request.setParameter("sdm", "yes");
         request.setParameter("emergContact", "yes");
         when(rights.isAllowedAccessToPatientRecord(any(), eq(restricted))).thenReturn(false);
-        assertThat(send()).isNull();
+        assertThat(send()).isEqualTo(NO_RIGHT_PAGE);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(relationshipsDao, ctlRelationshipsDao);
     }

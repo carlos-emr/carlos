@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -162,6 +163,7 @@ class RecordedProviderNamesJspIntegrationTest {
                 .bean(LookupListManager.class, mock(LookupListManager.class))
                 .bean(MyGroupDao.class, mock(MyGroupDao.class))
                 .bean(ProgramManager.class, mock(ProgramManager.class))
+                .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
                 .bean(ProviderManager.class, mock(ProviderManager.class))
                 .bean(SiteDao.class, mock(SiteDao.class))
                 .start();

@@ -9,6 +9,8 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,6 +66,8 @@ class DxQuickListServiceIntegrationTest extends CarlosTestBase {
     private QuickListUserDao uses;
     @Autowired
     private Icd9Dao codes;
+    @Autowired
+    private DataSource database;
 
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final List<Icd9> storedCodes = List.of(new Icd9(), new Icd9());
@@ -71,6 +76,9 @@ class DxQuickListServiceIntegrationTest extends CarlosTestBase {
     @BeforeEach
     void storeTwoCodes() {
         when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        JdbcTemplate synonyms = new JdbcTemplate(database);
+        synonyms.update("INSERT INTO Icd9Synonym (id, dxCode, patientFriendly) VALUES (990001, ?, 'FAKE')", FIRST.code());
+        synonyms.update("INSERT INTO Icd9Synonym (id, dxCode, patientFriendly) VALUES (990002, ?, 'FAKE')", SECOND.code());
         storedCodes.getFirst().setIcd9(FIRST.code());
         storedCodes.getLast().setIcd9(SECOND.code());
         storedCodes.forEach(codes::persist);
@@ -85,6 +93,7 @@ class DxQuickListServiceIntegrationTest extends CarlosTestBase {
             uses.findByNameAndProviderNo(USED_NAME, provider).forEach(use -> uses.remove(use.getId()));
         }
         storedCodes.forEach(code -> codes.remove(code.getId()));
+        new JdbcTemplate(database).update("DELETE FROM Icd9Synonym WHERE id IN (990001, 990002)");
     }
 
     @Test

@@ -28,7 +28,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -41,14 +40,12 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.appointment.dto.PatientAppointmentExportRow;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.gate.PatientAppointmentListController;
 import io.github.carlos_emr.carlos.report.service.PatientAppointmentExportService;
@@ -186,10 +183,9 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletResponse exportPatientList(OscarAppointmentDao appointments, String from, String to)
             throws Exception {
-        try (MockedStatic<LogAction> ignored = mockStatic(LogAction.class);
-                PageServletFixture pages = PageServletFixture.with(PatientAppointmentListController.class,
-                        () -> new PatientAppointmentListController(
-                                new PatientAppointmentExportService(securityInfoManager, appointments)))) {
+        try (PageServletFixture pages = PageServletFixture.with(PatientAppointmentListController.class,
+                () -> new PatientAppointmentListController(
+                        new PatientAppointmentExportService(securityInfoManager, appointments)))) {
             MockHttpServletRequest export = pages.signedIn("POST", "/patientlistbyappt");
             export.setParameter("provider_no", "999998");
             export.setParameter("date_from", from);

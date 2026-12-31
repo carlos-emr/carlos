@@ -184,6 +184,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         var providerDao = mock(ProviderDao.class);
         when(providerDao.providerExists(provider)).thenReturn(exists);
         registerMock(ProviderDao.class, providerDao);
+        when(providers.getProvider(actor, provider)).thenReturn(exists ? heading : null);
         PageRequests.open(request, new MockHttpServletResponse());
         return manager;
     }

@@ -100,6 +100,8 @@ class PatientEnvelopePdfServiceUnitTest {
     void shouldFindPatients_inTheOrderOfTheirNumbers() {
         Demographic ann = patient("FAKE-Ann", "FAKE-Smith");
         Demographic bob = patient("FAKE-Bob", "FAKE-Jones");
+        ann.setDemographicNo(2);
+        bob.setDemographicNo(1);
         when(patients.getDemographic(user, "2")).thenReturn(ann);
         when(patients.getDemographic(user, "1")).thenReturn(bob);
 

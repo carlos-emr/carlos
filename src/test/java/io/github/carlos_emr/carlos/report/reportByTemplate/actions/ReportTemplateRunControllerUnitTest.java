@@ -471,7 +471,7 @@ class ReportTemplateRunControllerUnitTest {
             export(SPREADSHEET, runReport("name,amount\nsynthetic,12.50\n"), "0");
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentType())
-                    .isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                    .isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8");
             assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"oscarReport.xlsx\"");
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");

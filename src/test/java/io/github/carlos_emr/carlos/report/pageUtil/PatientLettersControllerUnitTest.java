@@ -132,7 +132,7 @@ class PatientLettersControllerUnitTest {
         send("POST", "GenerateLetters", "demos", "1", "demos", "2", "reportLetter", "7", "addFollowUp", "ON",
                 "followupType", "FLUF", "followupValue", "L1", "message", "FAKE, comment");
 
-        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
         assertThat(response.getContentAsByteArray()).isEqualTo(PDF);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
@@ -205,7 +205,7 @@ class PatientLettersControllerUnitTest {
 
         send("GET", "GenerateEnvelopes", "demos", "1", "demos", "2");
 
-        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
         assertThat(response.getContentAsByteArray()).isEqualTo(PDF);
         assertThat(response.getContentLength()).isEqualTo(PDF.length);
         assertThat(response.getHeader("Content-Disposition"))

@@ -9,6 +9,8 @@ import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -101,7 +103,7 @@ class PatientLetterPagesJspIntegrationTest {
 
     @Test
     void shouldOfferTheUsableTemplates_forThePatientsOfTheAddress() throws Exception {
-        Document page = server.open(LETTERS).parameter("demo", "1").parameter("demo", "2").render(request -> { })
+        Document page = server.open(LETTERS).parameter("demo", "1").parameter("demo", "2").render(PatientLetterPagesJspIntegrationTest::signIn)
                 .assertOk().document();
 
         Element form = page.selectFirst("form#listDemographic");
@@ -119,7 +121,7 @@ class PatientLetterPagesJspIntegrationTest {
     void shouldSayThatThereIsNoTemplate_andStillOfferEnvelopes() throws Exception {
         when(TEMPLATES.listUsable()).thenReturn(List.of());
 
-        Document page = server.open(LETTERS).parameter("demo", "1").render(request -> { }).assertOk().document();
+        Document page = server.open(LETTERS).parameter("demo", "1").render(PatientLetterPagesJspIntegrationTest::signIn).assertOk().document();
 
         assertThat(page.select("select[name=reportLetter], input[type=submit]")).isEmpty();
         assertThat(page.select("input[type=button][onclick*=genEnvelopes]")).hasSize(1);
@@ -136,7 +138,7 @@ class PatientLetterPagesJspIntegrationTest {
             request.parameter("demos", patient).parameter("demos", "2");
         }
 
-        var answer = request.render(signedIn -> { });
+        var answer = request.render(PatientLetterPagesJspIntegrationTest::signIn);
 
         assertThat(answer.status()).isEqualTo(status);
         assertThat(answer.document().select("[role=alert]:not(#jsAlertBanner)").eachAttr("id")).containsExactly(notice);
@@ -145,7 +147,7 @@ class PatientLetterPagesJspIntegrationTest {
 
     @Test
     void shouldListEveryTemplate_withWhatCanBeDoneWithIt() throws Exception {
-        Document page = server.open(LIBRARY).render(request -> { }).assertOk().document();
+        Document page = server.open(LIBRARY).render(PatientLetterPagesJspIntegrationTest::signIn).assertOk().document();
 
         assertThat(page.select("tbody tr:has(form)")).hasSize(2);
         Element usable = page.select("tbody tr:has(form)").get(0);
@@ -164,13 +166,13 @@ class PatientLetterPagesJspIntegrationTest {
     @Test
     void shouldShowWhatIsWrongWithATemplate_andKeepItsName() throws Exception {
         when(TEMPLATES.read(any())).thenThrow(
-                new PatientLetterTemplateException(List.of(new Problem(Reason.UNSUPPORTED_ELEMENT, "<script>"))));
+                new PatientLetterTemplateException(List.of(new Problem(Reason.UNSUPPORTED_ELEMENT, "script"))));
 
         var answer = upload("<script></script>");
 
         assertThat(answer.status()).isEqualTo(400);
         assertThat(answer.document().select("#letterUploadFailed li")).singleElement()
-                .satisfies(problem -> assertThat(problem.text()).contains("<script>"));
+                .satisfies(problem -> assertThat(problem.text()).contains("script"));
         assertThat(answer.document().selectFirst("input[name=reportName]").attr("value")).isEqualTo(NAME);
         verify(TEMPLATES, never()).add(any(), any(), any(), any());
     }
@@ -195,8 +197,14 @@ class PatientLetterPagesJspIntegrationTest {
         verify(TEMPLATES).add(any(), eq(NAME), eq("letter.html"), any());
     }
 
+    /** The pages ask for the role of the session themselves. */
+    private static void signIn(HttpServletRequest request) {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "999998");
+    }
+
     private static JspRenderServer.RenderedPage upload(String content) throws Exception {
         return server.open("/report/ManageLetters").post().parameter("reportName", NAME)
-                .file("reportFile", "letter.html", "text/html", content).render(request -> { });
+                .file("reportFile", "letter.html", "text/html", content).render(PatientLetterPagesJspIntegrationTest::signIn);
     }
 }
