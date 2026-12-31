@@ -102,8 +102,8 @@ public class RxStashController {
 
     private boolean stageDrug(String randomId, String drugId, String text, LoggedInInfo user,
             HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String quantity = cards.defaultQuantity(user);
-        return stage(request, response, user, bean -> cards.composeDrug(bean, randomId, drugId, text, quantity));
+        return stage(request, response, user,
+                bean -> cards.composeDrug(bean, randomId, drugId, text, cards.defaultQuantity(user)));
     }
 
     /** A drug that the prescriber names becomes a card. */
@@ -126,9 +126,8 @@ public class RxStashController {
 
     private boolean stageCustomDrug(String randomId, String name, LoggedInInfo user, HttpServletRequest request,
             HttpServletResponse response) throws IOException {
-        String quantity = cards.defaultQuantity(user);
         return stage(request, response, user,
-                bean -> Optional.of(cards.composeCustomDrug(bean, randomId, name, quantity)));
+                bean -> Optional.of(cards.composeCustomDrug(bean, randomId, name, cards.defaultQuantity(user))));
     }
 
     /** A note in free text becomes a card. */

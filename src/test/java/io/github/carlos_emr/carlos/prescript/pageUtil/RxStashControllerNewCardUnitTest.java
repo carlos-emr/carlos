@@ -615,9 +615,11 @@ class RxStashControllerNewCardUnitTest extends CarlosUnitTestBase {
         assertThat(bundle.getString(key)).isEqualTo(expected);
     }
 
-    /** Signs the request's session in as {@code provider}, whose stored preference is {@code quantity}. */
+    /** Lets {@code provider} send the request, whose stored preference is {@code quantity}. */
     private void storeDefaultQuantity(MockHttpServletRequest signedIn, String provider, String quantity) {
-        signedIn.getSession().setAttribute("user", provider);
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn(provider);
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(signedIn)).thenReturn(user);
         if (quantity != null) {
             UserProperty property = new UserProperty();
             property.setValue(quantity);
