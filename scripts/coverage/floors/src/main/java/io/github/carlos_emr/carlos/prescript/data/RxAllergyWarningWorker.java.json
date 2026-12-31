@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxAllergyWarningWorker.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 28,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 70.0,
-    "sourceBlob": "f9da1f443fd89d77596cda8e4198b3821943c4ed"
+    "executableLines": 11,
+    "sourceBlob": "5b559e2eb125ad2fc9185c532089cd516fb908c0"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0d11e1a77d592af1998444f14b9828ada2184fcf2ebc89ef693ac6fa5a6be89a"
 }

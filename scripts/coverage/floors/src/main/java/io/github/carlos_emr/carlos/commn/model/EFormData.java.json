@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/EFormData.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 54,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "6a6a0eaf2a1b19e4bab91b63a44cf14324539a68"
+    "executableLines": 15,
+    "sourceBlob": "106a351dc96230429fde14aa702ae50ef0300009"
   },
-  "evidenceSha256": "409508e4f81c62ce06ffe7e3b1b8842d4ccc87915fa5bd2e85490da3a38f9658"
+  "evidenceSha256": "08f4bbe0a2cddbba47e95100646ca95172c7f049b1d6177d1516172017b5afd8"
 }

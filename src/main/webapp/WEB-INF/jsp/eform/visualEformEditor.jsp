@@ -1946,7 +1946,7 @@ var EFORM_I18N = {
             template.querySelectorAll('input[name="CSRF-TOKEN" i]').forEach(function (input) {
                 input.remove();
             });
-            return pdfPages ? window.pdfEditor.serialize(template, pdfPages) : template.innerHTML;
+            return pdfPages ? window.pdfEditor.serialize(template, pdfPages, container) : template.innerHTML;
         }
 
         function generate_eform_source_html(escapeHtml, include_fax, pdfPages) {
