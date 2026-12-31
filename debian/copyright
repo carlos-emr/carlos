@@ -572,7 +572,6 @@ Files: src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/C
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChooseDrugControllerUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteWriteUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPatientWriteAuthorizationUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxViewScriptControllerUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInstructionControllerUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashControllerNewCardUnitTest.java
@@ -582,6 +581,7 @@ Files: src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/C
        src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilPrivacyUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilQuantityTextUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/util/RxUtilRegexUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/web/PrintedPrescriptionControllerUnitTest.java
 Copyright: 2026 CARLOS Contributors
            2026 CARLOS EMR Contributors
 License: GPL-3+
@@ -600,11 +600,11 @@ Files: src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStagedCards.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCards.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java
-       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxViewScriptController.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java
        src/main/java/io/github/carlos_emr/carlos/prescript/service/RxSavedDrugService.java
        src/main/java/io/github/carlos_emr/carlos/prescript/util/RxInstructionPolicy.java
        src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java
+       src/main/java/io/github/carlos_emr/carlos/prescript/web/PrintedPrescriptionController.java
        src/main/resources/oscar/eform/apconfig.xml
        src/main/resources/oscarResources_en.properties
        src/main/resources/oscarResources_es.properties

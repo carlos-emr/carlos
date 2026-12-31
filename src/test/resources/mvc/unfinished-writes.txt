@@ -167,7 +167,6 @@ no transaction: managers.MessagingManagerImpl.sendSystemMessage MsgMessageData.s
 no transaction: managers.MessagingManagerImpl.setMessageStatus MessageListDao.merge
 no transaction: managers.MessagingManagerImpl.setStatusOfMessage MessageListDao.merge
 no transaction: managers.MessengerDemographicManagerImpl.attachDemographicToMessage MsgDemoMapDao.persist
-no transaction: managers.PrescriptionManagerImpl.setPrescriptionSignature PrescriptionDao.merge
 no transaction: managers.PreventionManagerImpl.addPreventionWithExts PreventionDao.persist
 no transaction: managers.PreventionManagerImpl.addPreventionWithExts PreventionExtDao.persist
 no transaction: managers.ProviderManager2.updateHl7AllowOthersFileForYou PropertyDao.merge
@@ -183,7 +182,6 @@ no transaction: prescript.pageUtil.RxAddFavoriteController.copyReviewedCard RxPr
 no transaction: prescript.pageUtil.RxAddFavoriteController.favouriteSavedDrug RxPrescriptionData.addToFavorites
 no transaction: prescript.pageUtil.RxDeleteFavoriteController.execute RxPrescriptionData.deleteFavorite
 no transaction: prescript.pageUtil.RxPharmacyController.store PhoneColumnForm.save
-no transaction: prescript.pageUtil.RxRePrescribeController.recordPrintOrView RxPrescriptionData$Prescription.Print
 no transaction: prescript.pageUtil.RxUpdateFavoriteController.saveConsistentFavorite RxPrescriptionData$Favorite.Save
 no transaction: prescript.pageUtil.RxWriteToEncounterController.execute CaseManagementTmpSaveDao.removeCaptured
 no transaction: prescript.web.CopyFavoritesController.update FavoritesPrivilegeDao.setFavoritesPrivilege
@@ -247,7 +245,6 @@ several transactions: managers.MessagingManagerImpl.sendSystemMessageToEveryReci
 several transactions: managers.MessagingManagerImpl.setMessageRead
 several transactions: managers.MessagingManagerImpl.setStatusOfMessages
 several transactions: managers.MessengerDemographicManagerImpl.attachDemographicToMessage
-several transactions: managers.PrescriptionSignatureStampService.applyStampToScript
 several transactions: managers.PreventionManagerImpl.addPreventionWithExts
 several transactions: managers.ProviderManager2.updateHl7AllowOthersFileForYou
 several transactions: managers.ProviderManager2.updateHl7OfferFileForOthers

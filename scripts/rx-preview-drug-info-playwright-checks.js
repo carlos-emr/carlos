@@ -80,7 +80,7 @@ async function workflow(s) {
         modal.addEventListener('shown.bs.modal', () => { modal.dataset.rxDrugInfoShown = 'true'; }, { once: true });
       });
       const [previewResponse] = await Promise.all([
-        rx.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/rx/viewScript'),
+        rx.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/rx/viewScriptWithStamp'),
           { timeout: 30000 }),
         rx.locator('#saveButton').click(),
       ]);

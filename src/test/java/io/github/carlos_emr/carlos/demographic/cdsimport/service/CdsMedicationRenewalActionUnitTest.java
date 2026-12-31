@@ -52,7 +52,6 @@ class CdsMedicationRenewalActionUnitTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "represcribe",
                 "represcribeMultiple",
                 "repcbAllLongTerm",
                 "saveReRxDrugIdToStash",
@@ -122,7 +121,6 @@ class CdsMedicationRenewalActionUnitTest {
             var action = newController(RxRePrescribeController.class);
             String outcome =
                     switch (operation) {
-                        case "represcribe" -> action.represcribe(request, response, "6,7");
                         case "represcribeMultiple" -> action.represcribeMultiple(request, response);
                         case "repcbAllLongTerm" -> action.repcbAllLongTerm(request, response);
                         case "represcribe2" -> action.represcribe2(request, response);
@@ -137,8 +135,7 @@ class CdsMedicationRenewalActionUnitTest {
             assertEquals(List.of(draft), bean.getStashList());
             assertEquals(List.of("99"), bean.getReRxDrugIdList());
             assertNull(request.getAttribute("listRxDrugs"));
-            if (operation.equals("represcribe")
-                    || operation.equals("represcribeMultiple")
+            if (operation.equals("represcribeMultiple")
                     || operation.equals("repcbAllLongTerm")) {
                 verify(data.constructed().get(0), never())
                         .newPrescription(

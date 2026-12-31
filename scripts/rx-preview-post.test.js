@@ -74,12 +74,10 @@ test('save/print preview fails closed without the current session CSRF token', (
 test('only the successful save handoff requests signing its explicit saved script', () => {
   const { errors, submissions } = launch({ value: 'session-owned-token' }, true);
   assert.deepEqual(errors, []);
-  const params = new URL(submissions[0].action, 'https://example.invalid').searchParams;
-  assert.equal(params.get('scriptId'), '789');
-  assert.equal(params.get('demographicNo'), '1001');
-  assert.equal(params.get('saveAndPrint'), 'true');
-  assert.equal(new URL(launch({ value: 'token' }).submissions[0].action,
-    'https://example.invalid').searchParams.has('saveAndPrint'), false);
+  assert.equal(submissions[0].action,
+    '/carlos/rx/viewScriptWithStamp?scriptId=789&pharmacyId=5%26other%3Dvalue&demographicNo=1001');
+  assert.equal(new URL(launch({ value: 'token' }).submissions[0].action, 'https://example.invalid').pathname,
+    '/carlos/rx/viewScript');
 });
 
 const savedPreviewSource = jsp.slice(jsp.indexOf('function openSavedPrescriptionPreview('), start);

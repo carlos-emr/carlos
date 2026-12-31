@@ -497,7 +497,7 @@ async function writeCustomRxThroughUi(page) {
   // Real control: "Save And Print" — writes the script and opens ViewScript2 in the modal.
   checkPhase = 'save-and-print';
   const [previewRequest] = await Promise.all([
-    page.waitForRequest(request => new URL(request.url()).pathname.endsWith('/rx/viewScript'), { timeout: 30000 }),
+    page.waitForRequest(request => new URL(request.url()).pathname.endsWith('/rx/viewScriptWithStamp'), { timeout: 30000 }),
     page.locator('#saveButton').click(),
   ]);
   if (previewRequest.method() !== 'POST') {
@@ -512,9 +512,9 @@ async function writeCustomRxThroughUi(page) {
 
   // Identify exactly the prescription(s) this run created by our fixture drug name — not by
   // MAX(script_no), which a concurrent prescription for the same provider/patient could perturb.
-  // "Save And Print" now writes exactly ONE prescription (writeScriptSaveAllDrugs persists it and
-  // RxViewScriptController reuses that row instead of re-saving), so this list should have one entry;
-  // a stray duplicate from re-saving would show as a second entry and is caught by runChecks.
+  // "Save And Print" writes exactly ONE prescription (writeScriptSaveAllDrugs saves it, and the window
+  // with the stamp opens that same row), so this list should have one entry; a stray duplicate
+  // would show as a second entry and is caught by runChecks.
   checkPhase = 'verify-created-prescription';
   const createdScriptNos = sql(`SELECT DISTINCT script_no FROM drugs WHERE customName='${customDrugName}' AND demographic_no=${demographicNo} AND script_no>${rangeStart};`)
     .split('\n').map((r) => r.trim()).filter((r) => /^\d+$/.test(r));
@@ -541,8 +541,8 @@ async function runChecks(context, cancellation) {
     const { modalFrame, scriptId, createdCount } = await writeCustomRxThroughUi(page);
     createdScriptId = scriptId;
 
-    // One "Save And Print" must create exactly ONE prescription — the duplicate this PR fixes was a
-    // SECOND row (writeScriptSaveAllDrugs, then RxViewScriptController re-saving). createdCount is the number
+    // One "Save And Print" must create exactly ONE prescription: a second row could only come from the
+    // window that opens after writeScriptSaveAllDrugs. createdCount is the number
     // of distinct scripts carrying THIS run's fixture drug name, so an unrelated concurrent
     // prescription is never miscounted as our duplicate and a real duplicate is never missed.
     visited.push({ label: 'prescriptions-created', count: createdCount });

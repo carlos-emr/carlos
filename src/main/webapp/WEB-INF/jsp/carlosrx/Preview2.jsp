@@ -48,7 +48,7 @@
     Parameters:
     - scriptId: optional; the saved prescription to preview.
 
-    Reached through carlosrx/ViewPreview2 (ViewPreview2Controller).
+    Reached through carlosrx/ViewPreview2 (PrintedPrescriptionController).
 
     @since 2004-02-05
 --%>

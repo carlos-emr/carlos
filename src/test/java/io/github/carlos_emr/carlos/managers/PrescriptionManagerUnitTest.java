@@ -786,7 +786,7 @@ public class PrescriptionManagerUnitTest extends PrescriptionUnitTestBase {
         void shouldSetDigitalSignature_whenValidScriptNo() {
             // Given
             Prescription prescription = createTestPrescriptionWithId(TEST_SCRIPT_NO);
-            when(mockPrescriptionDao.find((int) TEST_SCRIPT_NO)).thenReturn(prescription);
+            when(mockPrescriptionDao.findForUpdate(TEST_SCRIPT_NO)).thenReturn(prescription);
 
             // When
             boolean result = prescriptionManager.setPrescriptionSignature(
@@ -795,22 +795,21 @@ public class PrescriptionManagerUnitTest extends PrescriptionUnitTestBase {
             // Then
             assertThat(result).isTrue();
             assertThat(prescription.getDigitalSignatureId()).isEqualTo(TEST_DIGITAL_SIG_ID);
-            verify(mockPrescriptionDao).merge(prescription);
         }
 
         @Test
-        @DisplayName("should persist updated prescription after setting signature")
-        void shouldPersistUpdatedPrescription_afterSettingSignature() {
+        @DisplayName("should change only the locked row, never write back a copy read earlier")
+        void shouldNotWriteBackACopy_afterSettingSignature() {
             // Given
             Prescription prescription = createTestPrescriptionWithId(TEST_SCRIPT_NO);
-            when(mockPrescriptionDao.find((int) TEST_SCRIPT_NO)).thenReturn(prescription);
+            when(mockPrescriptionDao.findForUpdate(TEST_SCRIPT_NO)).thenReturn(prescription);
 
             // When
             prescriptionManager.setPrescriptionSignature(mockLoggedInInfo, TEST_SCRIPT_NO, TEST_DIGITAL_SIG_ID);
 
             // Then
-            verify(mockPrescriptionDao).find((int) TEST_SCRIPT_NO);
-            verify(mockPrescriptionDao).merge(prescription);
+            verify(mockPrescriptionDao).findForUpdate(TEST_SCRIPT_NO);
+            verifyNoMoreInteractions(mockPrescriptionDao);
         }
 
         @Test
@@ -819,7 +818,7 @@ public class PrescriptionManagerUnitTest extends PrescriptionUnitTestBase {
             // Given
             Prescription prescription = createTestPrescriptionWithId(TEST_SCRIPT_NO);
             prescription.setDigitalSignatureId(TEST_DIGITAL_SIG_ID);
-            when(mockPrescriptionDao.find((int) TEST_SCRIPT_NO)).thenReturn(prescription);
+            when(mockPrescriptionDao.findForUpdate(TEST_SCRIPT_NO)).thenReturn(prescription);
 
             // When
             boolean result = prescriptionManager.setPrescriptionSignature(
@@ -834,7 +833,7 @@ public class PrescriptionManagerUnitTest extends PrescriptionUnitTestBase {
         @DisplayName("should return false when the script does not exist instead of throwing")
         void shouldReturnFalse_whenScriptNotFound() {
             // Given
-            when(mockPrescriptionDao.find((int) TEST_SCRIPT_NO)).thenReturn(null);
+            when(mockPrescriptionDao.findForUpdate(TEST_SCRIPT_NO)).thenReturn(null);
 
             // When
             boolean result = prescriptionManager.setPrescriptionSignature(

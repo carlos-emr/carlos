@@ -180,11 +180,13 @@ for (const name of ['SideLinksEditFavorites2.jsp', 'SideLinksNoEditFavorites.jsp
   });
 }
 
-// The server has already authorised and selected this exact persisted script. Reusing that
-// request-local snapshot keeps its display coherent and avoids loading it twice in one request.
-test('reprint display uses the action snapshot before considering a persisted reload', () => {
-  const view = fs.readFileSync(path.join(jspRoot, 'ViewScript2.jsp'), 'utf8');
-  assert.match(view, /previewSnapshot = \(RxPreviewSnapshot\) request\.getAttribute\(RxPreviewSnapshot\.REQUEST_ATTRIBUTE\);\s*if \(previewSnapshot == null\) \{\s*previewSnapshot = RxPreviewSnapshot\.load\(viewScriptDemographicNo, scriptIdForFax\);/);
+// The controller has checked the right to the patient and loaded this one saved prescription.
+test('the printed window shows only the prescription that the controller has loaded', () => {
+  for (const edition of ['rx', 'carlosrx']) {
+    const view = fs.readFileSync(path.join(jspRoot, '..', edition, 'ViewScript2.jsp'), 'utf8');
+    assert.match(view, /previewSnapshot = \(RxPreviewSnapshot\) request\.getAttribute\(RxPreviewSnapshot\.REQUEST_ATTRIBUTE\);\s*String scriptIdForFax = previewSnapshot == null \? "" : previewSnapshot\.scriptId\(\);/, edition);
+    assert.doesNotMatch(view, /getAttribute\("scriptId"\)|getParameter\("scriptId"\)/, edition);
+  }
 });
 
 test('the favourite prompt uses the current card name after it has been edited', () => {

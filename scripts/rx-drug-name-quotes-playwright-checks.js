@@ -39,7 +39,7 @@ const squash = text => String(text).replace(/\s+/g, ' ').trim();
 async function viewScriptFrame(page, timeout = 60000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    const frame = page.frames().find(f => /\/rx\/viewScript\?/.test(f.url()));
+    const frame = page.frames().find(f => /\/rx\/viewScript(?:WithStamp)?\?/.test(f.url()));
     if (frame) return frame;
     await page.waitForTimeout(250);
   }

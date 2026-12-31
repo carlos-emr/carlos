@@ -681,14 +681,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Waitinglist: reject GET on Save/Delete submit values.
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController",
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLSetupDisplayWaitingListController",
-                    // Prescription: reprint/reprint2 (audit writes), staging (represcribe,
-                    // represcribe2, saveReRxDrugIdToStash,
-                    // repcbAllLongTerm, represcribeMultiple) and saveDigitalSignature are
-                    // POST-only;
-                    // viewPrescribing only renders the workspace and permits GET (#3908). Covered
-                    // by
-                    // RxPatientWriteAuthorizationUnitTest.shouldRejectStagingOrDrugWrite_whenMethodIsNotPost
-                    // and shouldRejectUnsafeMethod_forPrescriptionReprintDispatch below.
+                    // Prescription: staging (represcribe2, saveReRxDrugIdToStash, repcbAllLongTerm
+                    // and represcribeMultiple) is POST-only; viewPrescribing only renders the
+                    // workspace and permits GET (#3908). Covered by
+                    // RxPatientWriteAuthorizationUnitTest.shouldRejectStagingOrDrugWrite_whenMethodIsNotPost.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
                     // Favourite sharing/copying writes require POST; the selection page permits
                     // GET.
@@ -934,28 +930,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "w",
                     httpMethod,
                     Map.of("dispatch", dispatch));
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"reprint", "reprint2"})
-    @DisplayName("Prescription reprint audit writes should reject GET and HEAD")
-    void shouldRejectUnsafeMethod_forPrescriptionReprintDispatch(String method) throws Exception {
-        for (String httpMethod : List.of("GET", "HEAD")) {
-            assertRejectsUnsafeMethod(
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
-                    "_rx",
-                    "w",
-                    httpMethod,
-                    Map.of(
-                            "method",
-                            method,
-                            "scriptNo",
-                            "12",
-                            "drugList",
-                            "12",
-                            "demographicNo",
-                            "1"));
         }
     }
 

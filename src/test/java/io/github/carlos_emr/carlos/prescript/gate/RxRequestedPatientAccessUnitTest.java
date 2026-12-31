@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.prescript.web.DrugInformationController;
 import io.github.carlos_emr.carlos.prescript.web.DrugProfileController;
 import io.github.carlos_emr.carlos.prescript.web.PatientSelectionController;
+import io.github.carlos_emr.carlos.prescript.web.PrintedPrescriptionController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -87,7 +88,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
                 Arguments.of(DrugProfileController.class, "ViewStaticScript2", "StaticScript2"),
                 Arguments.of(DrugInformationController.class, "ViewRenalDosing", "RenalDosing"),
                 Arguments.of(DrugInformationController.class, "ViewInteractionDisplay", "InteractionDisplay"),
-                Arguments.of(ViewPreview2Controller.class, "ViewPreview2", "Preview2"),
+                Arguments.of(PrintedPrescriptionController.class, "ViewPreview2", "Preview2"),
                 Arguments.of(ViewSideLinksEditFavorites2Controller.class, "ViewSideLinksEditFavorites2", "SideLinksEditFavorites2"),
                 Arguments.of(ViewSideLinksNoEditFavorites2Controller.class, "ViewSideLinksNoEditFavorites2", "SideLinksNoEditFavorites2"),
                 Arguments.of(ViewSideLinksNoEditFavoritesController.class, "ViewSideLinksNoEditFavorites", "SideLinksNoEditFavorites"))

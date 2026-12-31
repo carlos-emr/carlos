@@ -195,7 +195,7 @@ async function postReprintSession(page) {
       body.append('CSRF-TOKEN', csrfToken);
     }
     const contextPath = window.location.pathname.split('/rx/')[0] || '';
-    const response = await fetch(`${contextPath}/rx/rePrescribe2?method=reprint2`, {
+    const response = await fetch(`${contextPath}/rx/reprintPrescription`, {
       method: 'POST',
       credentials: 'same-origin',
       headers: {
@@ -223,7 +223,7 @@ async function postReprintSession(page) {
       + `WHERE p.demographic_no=${prescriptionDemographicNo} AND d.demographic_no=${prescriptionDemographicNo} `
       + 'AND p.digital_signature_id IS NULL.');
   }
-  if (result.status !== 200) {
+  if (result.status !== 204) {
     throw new Error(`Prescription reprint session setup returned HTTP ${result.status}`);
   }
 }
@@ -371,7 +371,6 @@ async function savePrescriptionSignatureAssociation(page, digitalSignatureId) {
   // Names the prescribing window's patient, as ViewScript2's setDigitalSignatureToRx does: the
   // server refuses (409) a signature write that does not name the script's patient (#3908).
   const form = {
-    method: 'saveDigitalSignature',
     scriptId: prescriptionScriptId,
     demographicNo: prescriptionDemographicNo,
   };
@@ -391,7 +390,7 @@ async function savePrescriptionSignatureAssociation(page, digitalSignatureId) {
     form,
     headers,
   });
-  if (response.status() !== 200 || response.headers()['x-carlos-signature-write'] !== 'written') {
+  if (response.status() !== 204 || response.headers()['x-carlos-signature-write'] !== 'written') {
     throw new Error(`Saving prescription signature association returned HTTP ${response.status()}`);
   }
 }

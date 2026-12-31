@@ -66,7 +66,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Per-patient write isolation of the prescribing page (#3875): a save, a change of a card or a long-term toggle that
@@ -335,7 +334,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"saveOnly", "saveAndPrint", "revisionOnly", "legacy"})
+    @ValueSource(strings = {"saveOnly", "saveAndPrint", "revisionOnly"})
     void shouldRejectEntireSave_whenAnotherWindowRemovedARenderedCard(String mode) throws Exception {
         bean.clearStash();
         var retained = draft(1, "first");
@@ -353,12 +352,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         // A close in a second window does not change the surviving card's revision.
         bean.removeStashItem(1);
         doReturn("9001").when(page.saves).persistStash(request, mockLoggedInInfo, bean);
-        if ("legacy".equals(mode)) {
-            assertThat(
-                    newController(RxStashSaveService.class).validateRenderedStash(request, response, bean)).isFalse();
-        } else {
-            assertThat(page.saveCards(request, response)).isNull();
-        }
+        assertThat(page.saveCards(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");

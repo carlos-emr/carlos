@@ -1222,13 +1222,7 @@ function renderRxStage() {
                                                                 <a href="javascript:void(0);" class="discontinued"><fmt:message key="SearchDrug.legend.discontinued"/></a> |
                                                                 <a href="javascript:void(0);" class="external"><fmt:message key="SearchDrug.legend.external"/></a>
                                                             </div>
-
-                                                            <%-- Re-prescribing stages drugs, so rx/rePrescribe is POST-only (#3908); the input needs a
-                                                                     name to be submitted at all. --%>
-                                                            <form action="${pageContext.request.contextPath}/rx/rePrescribe" method="post">
-                                                                <input type="hidden" name="drugList" />
-                                                                <input type="hidden" name="method">
-                                                        </form> <br></td>
+                                                            <br></td>
 
                                                     </tr>
                                                 </table>
@@ -1659,7 +1653,7 @@ function renderRxStage() {
 
     function reprint2(scriptNo){
         var data="scriptNo="+scriptNo + "&rand=" + Math.floor(Math.random()*10001);
-        var url= ctx + "/rx/rePrescribe2?method=reprint2";
+        var url= ctx + "/rx/reprintPrescription";
        CarlosAjax.request(url,
         {method: 'post',postBody:data,
             onSuccess:function(transport){
@@ -1965,19 +1959,19 @@ function openSavedPrescriptionPreview(transport) {
 
 function popForm2(scriptId, saveAndPrint){
         try{
-            var url = RxPatientContext.withPatient(ctx + "/rx/viewScript?scriptId="+scriptId);
+            var preview = ctx + (saveAndPrint === true ? "/rx/viewScriptWithStamp" : "/rx/viewScript") + "?scriptId=" + scriptId;
+            var url = RxPatientContext.withPatient(preview);
             var calcs = jQuery("#Calcs").val();
             if( calcs != null && calcs != "" ) {
                 try {
                     var pharmacy = JSON.parse(calcs);
                     if( pharmacy != null && pharmacy.id != null ) {
-                        url= RxPatientContext.withPatient(ctx + "/rx/viewScript?scriptId="+scriptId+"&pharmacyId="+encodeURIComponent(pharmacy.id));
+                        url= RxPatientContext.withPatient(preview+"&pharmacyId="+encodeURIComponent(pharmacy.id));
                     }
                 } catch (e) {
                     oscarLog(e);
                 }
             }
-            if (saveAndPrint === true) url += '&saveAndPrint=true';
             var modalBody = document.getElementById('carlosModalBody');
             var csrfToken = document.querySelector('input[name="CSRF-TOKEN"]');
             if (!csrfToken || !csrfToken.value) {

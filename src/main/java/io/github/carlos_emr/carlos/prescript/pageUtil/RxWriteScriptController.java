@@ -341,7 +341,7 @@ public class RxWriteScriptController {
                     }
                     clinicalFieldUpdated = Float.compare(dose, current.getTakeMax()) != 0;
                     if (clinicalFieldUpdated && dose < rx.getTakeMin()) {
-                        RxSaveRefusals.reportInvalidDoseRange(request, response, false);
+                        RxSaveRefusals.reportInvalidDoseRange(response);
                         return;
                     }
                     if (clinicalFieldUpdated) rx.setTakeMax(dose);

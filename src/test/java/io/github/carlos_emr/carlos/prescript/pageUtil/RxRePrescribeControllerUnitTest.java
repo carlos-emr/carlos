@@ -22,17 +22,11 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
-import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
-import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
-import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
@@ -54,7 +48,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -63,32 +56,23 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
-@DisplayName("RxRePrescribeController prescription signature tests")
+@DisplayName("Prescribing saved drugs again")
 @Tag("integration")
 @Tag("prescript")
 class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
-    /** The patient the fixture prescription belongs to; the patient-scoped _rx check targets this. */
-    private static final int SIGNATURE_DEMOGRAPHIC_NO = 4242;
-    private static final int SCRIPT_ID = 1234;
-    private static final int SIGNATURE_ID = 5678;
+    /** A patient in another window of the same prescriber. */
+    private static final int OTHER_WINDOW = 4242;
 
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
 
     @Mock
     private SecurityInfoManager mockSecurityInfoManager;
-
-    @Mock
-    private PrescriptionManager mockPrescriptionManager;
-
-    @Mock
-    private DigitalSignatureManager mockDigitalSignatureManager;
 
     @Mock
     private LoggedInInfo mockLoggedInInfo;
@@ -108,12 +92,11 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setMethod("POST");
         request.setRemoteAddr("127.0.0.1");
 
-        // The signature window's patient has its own open Rx bean; patient 1 is opened last, so it
-        // is the active (fallback) patient.
-        RxSessionBean signatureWindowBean = new RxSessionBean();
-        signatureWindowBean.setDemographicNo(SIGNATURE_DEMOGRAPHIC_NO);
-        signatureWindowBean.setProviderNo("999998");
-        RxSessionBeanResolver.register(request.getSession(), signatureWindowBean);
+        // Patient 1 is opened last, so it is the active (fallback) patient.
+        RxSessionBean otherWindow = new RxSessionBean();
+        otherWindow.setDemographicNo(OTHER_WINDOW);
+        otherWindow.setProviderNo("999998");
+        RxSessionBeanResolver.register(request.getSession(), otherWindow);
 
         RxSessionBean rxSessionBean = new RxSessionBean();
         rxSessionBean.setDemographicNo(1);
@@ -121,30 +104,12 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         RxSessionBeanResolver.register(request.getSession(), rxSessionBean);
 
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
-        replaceSpringUtilsBean(PrescriptionManager.class, mockPrescriptionManager);
-        replaceSpringUtilsBean(DigitalSignatureManager.class, mockDigitalSignatureManager);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), isNull()))
                 .thenReturn(true);
         // Patient-level Rx access (the shared Rx write check, #3908) is granted unless a test denies it.
         when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        // By default the prescription row exists and the link persists.
-        when(mockPrescriptionManager.setPrescriptionSignature(any(), any(Integer.class), any())).thenReturn(true);
-        // The signature update resolves the target prescription and re-checks _rx write against the
-        // patient that prescription actually belongs to, so both must be stubbed for the happy path.
-        io.github.carlos_emr.carlos.commn.model.Prescription targetPrescription =
-                new io.github.carlos_emr.carlos.commn.model.Prescription();
-        targetPrescription.setDemographicId(SIGNATURE_DEMOGRAPHIC_NO);
-        targetPrescription.setProviderNo("999998");
-        when(mockPrescriptionManager.getPrescription(any(), eq(SCRIPT_ID))).thenReturn(targetPrescription);
-        DigitalSignature signature = new DigitalSignature();
-        signature.setProviderNo("999998");
-        signature.setDemographicId(SIGNATURE_DEMOGRAPHIC_NO);
-        signature.setModuleType(ModuleType.PRESCRIPTION);
-        when(mockDigitalSignatureManager.getDigitalSignatureMetadata(SIGNATURE_ID)).thenReturn(signature);
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"),
-                eq(String.valueOf(SIGNATURE_DEMOGRAPHIC_NO)))).thenReturn(true);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -160,51 +125,6 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         }
         if (mocks != null) {
             mocks.close();
-        }
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({
-            "rePrescribe,represcribe2", "rxRePrescribe,represcribe2",
-            "rePrescribe,represcribeMultiple", "rxRePrescribe,represcribeMultiple",
-            "rePrescribe,repcbAllLongTerm", "rxRePrescribe,repcbAllLongTerm",
-            "rePrescribe2,reprint", "rxRePrescribe2,reprint"})
-    void shouldRefuseAnOperationForAnotherView_beforeLoadingOrChangingPrescriptions(String handler, String operation)
-            throws Exception {
-        request.setParameter("demographicNo", "1");
-        request.setParameter("demoNo", "1");
-        request.setParameter("method", operation);
-        if ("represcribeMultiple".equals(operation)) request.addParameter("method", "nope");
-        request.setParameter("drugList", "12");
-        request.setParameter("drugIds", "5");
-        request.setParameter("drugId", "5");
-        RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
-
-        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
-            assertThat(PageRequests.answer(action, handler, mockSecurityInfoManager, request, response))
-                    .isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
-            assertThat(data.constructed()).isEmpty();
-        }
-        verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "w", 1);
-        verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 1);
-        assertThat(bean.getStashSize()).isZero();
-        assertThat(bean.getReRxDrugIdList()).isEmpty();
-        assertThat(request.getAttribute("listRxDrugs")).isNull();
-        assertThat(RxReprintWorkspace.isReprinting(request.getSession(), 1)).isFalse();
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"rePrescribe", "rxRePrescribe"})
-    void shouldStillRefuseAClosedWindow_beforeReportingAMismatchedView(String handler) throws Exception {
-        request.setParameter("method", "represcribeMultiple");
-        request.setParameter("demographicNo", "9999");
-
-        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
-            assertThat(PageRequests.answer(action, handler, mockSecurityInfoManager, request, response))
-                    .isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-            assertThat(data.constructed()).isEmpty();
         }
     }
 
@@ -276,7 +196,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"saveReRxDrugIdToStash", "represcribe2", "represcribe", "represcribeMultiple"})
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"saveReRxDrugIdToStash", "represcribe2", "represcribeMultiple"})
     @DisplayName("concurrent saves observe a replacement and its ReRx source together")
     void shouldPublishReplacementAndSourceTogether_whenReprescribing(String method) throws Exception {
         try (ConcurrentSaveBean concurrentBean = new ConcurrentSaveBean()) {
@@ -292,10 +212,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
                 switch (method) {
                     case "saveReRxDrugIdToStash" -> action.saveReRxDrugIdToStash(request, response);
                     case "represcribe2" -> action.represcribe2(request, response);
-                    case "represcribeMultiple" -> action.represcribeMultiple(request, response);
-                    default -> {
-                        action.represcribe(request, response, "5");
-                    }
+                    default -> action.represcribeMultiple(request, response);
                 }
             }
             concurrentBean.awaitSave();
@@ -361,7 +278,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("method", "saveReRxDrugIdToStash");
         request.setParameter("drugId", "5");
 
-        String result = PageRequests.answer(action, "rePrescribe", mockSecurityInfoManager, request, response);
+        String result = PageRequests.answer(action, "rePrescribe2", mockSecurityInfoManager, request, response);
 
         // AJAX callers get 409, not a redirect they would follow to a 200 page (#3908).
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -424,8 +341,8 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
     @org.junit.jupiter.params.provider.CsvSource({
-            "saveReRxDrugIdToStash,1/2,bottle", "represcribe2,1/2,bottle", "represcribe,1/2,bottle",
-            "saveReRxDrugIdToStash,'1,000',mL", "represcribe2,'1,000',mL", "represcribe,'1,000',mL"})
+            "saveReRxDrugIdToStash,1/2,bottle", "represcribe2,1/2,bottle",
+            "saveReRxDrugIdToStash,'1,000',mL", "represcribe2,'1,000',mL"})
     @DisplayName("should record the ReRx source in the same request that stages its copy")
     void shouldRecordReRxSource_whenStagingSingleReprescription(String method, String quantity, String unit) throws Exception {
         // StaticScript2 used to send addToReRxDrugIdList as a separate, un-awaited request; losing
@@ -444,16 +361,12 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         try (var _ = stagingData(ownSource)) {
             if ("represcribe2".equals(method)) {
                 action.represcribe2(request, response);
-            } else if ("represcribe".equals(method)) {
-                // The legacy rx/rePrescribe form path stages the ids posted in drugList.
-                action.represcribe(request, response, "5");
             } else {
                 action.saveReRxDrugIdToStash(request, response);
             }
         }
 
         assertThat(bean.getStashSize()).isEqualTo(1);
-        // The legacy form also renders the staged card. Saving it rebuilds the heading and footer.
         var staged = bean.getStashItem(0);
         assertThat(staged.getRecordedQuantity()).isEqualTo(quantity);
         assertThat(staged.getRecordedUnitName()).isEqualTo(unit);
@@ -662,593 +575,12 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
                 new RxPrescriptionData.Prescription(5, "999998", 1), null)).isFalse();
     }
 
-    @Test
-    @DisplayName("should reject non-POST methods before mutating prescription signatures")
-    void shouldRejectNonPost_beforeMutatingPrescriptionSignatures() throws Exception {
-        request.setMethod("PUT");
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-
-        DeclaredMethods.refuse(action, "saveDigitalSignature", request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        verify(mockSecurityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), isNull());
-        verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
-    }
-
-    @Test
-    @DisplayName("should associate a saved digital signature with a prescription")
-    void shouldAssociateSavedDigitalSignature_withPrescription() throws Exception {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-
-        String result = PageRequests.answer(action, "saveDigitalSignature", mockSecurityInfoManager, request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getHeader("X-Carlos-Signature-Write")).isEqualTo("written");
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "w", null);
-        // Patient-level _rx write and record access for the window's (and the script's) patient.
-        verify(mockSecurityInfoManager, org.mockito.Mockito.atLeastOnce())
-                .hasPrivilege(mockLoggedInInfo, "_rx", "w", SIGNATURE_DEMOGRAPHIC_NO);
-        verify(mockSecurityInfoManager, org.mockito.Mockito.atLeastOnce())
-                .isAllowedAccessToPatientRecord(mockLoggedInInfo, SIGNATURE_DEMOGRAPHIC_NO);
-        verify(mockPrescriptionManager).setPrescriptionSignature(mockLoggedInInfo, SCRIPT_ID, SIGNATURE_ID);
-    }
-
-    @Test
-    @DisplayName("should refuse a script of another patient than the signing window's")
-    void shouldRefuseSignature_whenScriptBelongsToAnotherPatientThanWindow() throws Exception {
-        // The window names patient 1 (its own open Rx bean); the script resolves to
-        // SIGNATURE_DEMOGRAPHIC_NO. Linking it would sign another chart's prescription from this
-        // window, so it is refused before any write or audit (#3908).
-        request.setParameter("demographicNo", "1");
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-
-        try (MockedStatic<LogAction> logActionMock = mockStatic(LogAction.class)) {
-            assertThat(action.saveDigitalSignature(request, response)).isEqualTo(PageSupport.NONE);
-
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-            verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
-            logActionMock.verifyNoInteractions();
-        }
-    }
-
-    @Test
-    @DisplayName("should audit the signed prescription's patient")
-    void shouldAuditPersistedPatient_whenSignatureLinked() throws Exception {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-
-        try (MockedStatic<LogAction> logActionMock = mockStatic(LogAction.class)) {
-            action.saveDigitalSignature(request, response);
-
-            logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.REPRINT),
-                    eq(LogConst.CON_PRESCRIPTION), eq(String.valueOf(SCRIPT_ID)), anyString(),
-                    eq(String.valueOf(SIGNATURE_DEMOGRAPHIC_NO))));
-        }
-    }
-
-    @Test
-    @DisplayName("should accept a 10-digit script id the page is able to emit")
-    void shouldAcceptScriptId_withTenDigits() throws Exception {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        // ViewScript2's firstValidScriptId emits any 1-10 digit id that parses to a positive int, so
-        // a 9-digit cap here would reject a legitimate high script number and silently leave the
-        // drawn signature unlinked while the page reported success.
-        int tenDigitScript = 1234567890;
-        io.github.carlos_emr.carlos.commn.model.Prescription target =
-                new io.github.carlos_emr.carlos.commn.model.Prescription();
-        target.setDemographicId(SIGNATURE_DEMOGRAPHIC_NO);
-        target.setProviderNo("999998");
-        when(mockPrescriptionManager.getPrescription(any(), eq(tenDigitScript))).thenReturn(target);
-        when(mockPrescriptionManager.setPrescriptionSignature(any(), eq(tenDigitScript), any())).thenReturn(true);
-        request.setParameter("scriptId", String.valueOf(tenDigitScript));
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-
-        String result = action.saveDigitalSignature(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getHeader("X-Carlos-Signature-Write")).isEqualTo("written");
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        verify(mockPrescriptionManager).setPrescriptionSignature(mockLoggedInInfo, tenDigitScript, SIGNATURE_ID);
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"missing", "wrong-module", "wrong-patient", "null-module", "null-patient"})
-    @DisplayName("should independently reject missing or incorrectly bound signature metadata")
-    void shouldRejectInvalidSignatureMetadata_withoutWriting(String scenario) throws Exception {
-        DigitalSignature signature = new DigitalSignature();
-        signature.setProviderNo("999998");
-        signature.setDemographicId("null-patient".equals(scenario) ? null
-                : "wrong-patient".equals(scenario) ? SIGNATURE_DEMOGRAPHIC_NO + 1 : SIGNATURE_DEMOGRAPHIC_NO);
-        signature.setModuleType("null-module".equals(scenario) ? null
-                : "wrong-module".equals(scenario) ? ModuleType.CONSULTATION
-                        : ModuleType.PRESCRIPTION);
-        when(mockDigitalSignatureManager.getDigitalSignatureMetadata(SIGNATURE_ID))
-                .thenReturn("missing".equals(scenario) ? null : signature);
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-        assertThat(action.saveDigitalSignature(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        assertThat(response.getHeader("X-Carlos-Signature-Write")).isNull();
-        verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
-    }
-
-    @Test
-    @DisplayName("should reject a 10-digit script id that overflows an int")
-    void shouldRejectScriptId_whenTenDigitsOverflowInt() throws Exception {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        // 9999999999 matches the widened digit pattern but does not fit an int; it must be a 400
-        // like any other malformed id, never a NumberFormatException escaping as a 500.
-        request.setParameter("scriptId", "9999999999");
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-
-        String result = action.saveDigitalSignature(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
-    }
-
-    @Test
-    @DisplayName("should accept the maximum signed-int digital signature id")
-    void shouldAcceptDigitalSignatureId_atSignedIntMaximum() throws Exception {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        int tenDigitSignatureId = Integer.MAX_VALUE;
-        DigitalSignature signature = new DigitalSignature();
-        signature.setProviderNo("999998");
-        signature.setDemographicId(SIGNATURE_DEMOGRAPHIC_NO);
-        signature.setModuleType(ModuleType.PRESCRIPTION);
-        when(mockDigitalSignatureManager.getDigitalSignatureMetadata(tenDigitSignatureId)).thenReturn(signature);
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", String.valueOf(tenDigitSignatureId));
-
-        String result = action.saveDigitalSignature(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getHeader("X-Carlos-Signature-Write")).isEqualTo("written");
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        verify(mockPrescriptionManager)
-                .setPrescriptionSignature(mockLoggedInInfo, SCRIPT_ID, tenDigitSignatureId);
-    }
-
-    @Test
-    @DisplayName("should reject the first digital signature id above the signed-int range")
-    void shouldRejectDigitalSignatureId_aboveSignedIntMaximum() throws Exception {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", "2147483648");
-
-        String result = action.saveDigitalSignature(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        verify(mockDigitalSignatureManager, never()).getDigitalSignatureMetadata(any(Integer.class));
-        verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
-    }
-
-    @Test
-    @DisplayName("should report not found when the prescription row does not exist")
-    void shouldReturnNotFound_whenPrescriptionMissing() throws Exception {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-        when(mockPrescriptionManager.setPrescriptionSignature(mockLoggedInInfo, SCRIPT_ID, SIGNATURE_ID)).thenReturn(false);
-
-        String result = action.saveDigitalSignature(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
-    }
-
-    @Test
-    @DisplayName("should clear the prescription signature when signature id is absent")
-    void shouldClearPrescriptionSignature_whenSignatureIdIsAbsent() throws Exception {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-
-        String result = action.saveDigitalSignature(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getHeader("X-Carlos-Signature-Write")).isEqualTo("written");
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        verify(mockPrescriptionManager).setPrescriptionSignature(mockLoggedInInfo, SCRIPT_ID, null);
-    }
-
-    @Test
-    @DisplayName("should refuse to touch a prescription belonging to a patient the caller cannot write")
-    void shouldRefuseSignatureUpdate_whenPrescriptionBelongsToAnotherPatient() {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-        // Global _rx write is held (stubbed in setUp) but the right for THIS prescription's patient
-        // is not: script ids are small sequential integers, so without the patient-scoped re-check a
-        // caller could walk them and sign any patient's prescription.
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"),
-                eq(SIGNATURE_DEMOGRAPHIC_NO))).thenReturn(false);
-
-        assertThatThrownBy(() -> action.saveDigitalSignature(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_rx");
-
-        verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
-    }
-
-    @Test
-    @DisplayName("should reject a signature captured by another provider")
-    void shouldRejectSignature_whenItBelongsToAnotherProvider() throws Exception {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-        DigitalSignature foreignSignature = new DigitalSignature();
-        foreignSignature.setProviderNo("888888");
-        foreignSignature.setDemographicId(SIGNATURE_DEMOGRAPHIC_NO);
-        foreignSignature.setModuleType(ModuleType.PRESCRIPTION);
-        when(mockDigitalSignatureManager.getDigitalSignatureMetadata(SIGNATURE_ID))
-                .thenReturn(foreignSignature);
-
-        assertThat(action.saveDigitalSignature(request, response)).isEqualTo(PageSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
-    }
-
-    @Test
-    @DisplayName("should reject signature replay by a covering provider")
-    void shouldRejectSignatureReplay_whenCallerIsNotPrescriber() {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-        io.github.carlos_emr.carlos.commn.model.Prescription target =
-                new io.github.carlos_emr.carlos.commn.model.Prescription();
-        target.setDemographicId(SIGNATURE_DEMOGRAPHIC_NO);
-        target.setProviderNo("111111");
-        when(mockPrescriptionManager.getPrescription(any(), eq(SCRIPT_ID))).thenReturn(target);
-
-        assertThatThrownBy(() -> action.saveDigitalSignature(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing required sec object (_rx)");
-
-        verify(mockDigitalSignatureManager, never()).getDigitalSignatureMetadata(any(Integer.class));
-        verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
-    }
-
-    @Test
-    @DisplayName("should reject clearing another prescriber's signature")
-    void shouldRejectSignatureClear_whenCallerIsNotPrescriber() {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        io.github.carlos_emr.carlos.commn.model.Prescription target =
-                new io.github.carlos_emr.carlos.commn.model.Prescription();
-        target.setDemographicId(SIGNATURE_DEMOGRAPHIC_NO);
-        target.setProviderNo("111111");
-        when(mockPrescriptionManager.getPrescription(any(), eq(SCRIPT_ID))).thenReturn(target);
-
-        assertThatThrownBy(() -> action.saveDigitalSignature(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing required sec object (_rx)");
-
-        verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
-    }
-
-    @Test
-    @DisplayName("should report not found when the script id resolves to no prescription")
-    void shouldReturnNotFound_whenScriptIdResolvesToNothing() throws Exception {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-        when(mockPrescriptionManager.getPrescription(any(), eq(SCRIPT_ID))).thenReturn(null);
-
-        String result = action.saveDigitalSignature(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
-        verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
-    }
-
-    @Test
-    @DisplayName("should reject malformed digital signature ids")
-    void shouldRejectMalformedDigitalSignature_whenIdIsMalformed() throws Exception {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", "7<script>");
-
-        String result = action.saveDigitalSignature(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
-    }
-
-    @Test
-    @DisplayName("should reject malformed prescription script ids")
-    void shouldRejectMalformedScriptId_whenIdIsMalformed() throws Exception {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptId", "../123");
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-
-        String result = action.saveDigitalSignature(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
-    }
-
-    @Test
-    @DisplayName("should refuse the signature when the window's patient has no open Rx session")
-    void shouldReturnConflict_whenPrescriptionSessionIsMissing() throws Exception {
-        request.setParameter("demographicNo", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.getSession().removeAttribute(RxSessionBeanResolver.BEANS_ATTRIBUTE);
-        request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
-        request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
-
-        String result = action.saveDigitalSignature(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
-    }
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("should refuse a non-POST legacy reprint before any lookup")
-    void shouldRejectNonPost_beforeLegacyReprint(String httpMethod) throws Exception {
-        // reprint() records a print on the script and puts the patient into reprint mode (#3908).
-        request.setMethod(httpMethod);
-        request.setParameter("demographicNo", "1");
-        RxRePrescribeController legacyReprint = newController(RxRePrescribeController.class);
-
-        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
-             MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThat(PageRequests.answer(legacyReprint, "rePrescribe", mockSecurityInfoManager, request, response, "12")).isEqualTo(PageSupport.NONE);
-            assertThat(data.constructed()).isEmpty();
-            verifyNoInteractions(mockPrescriptionManager, mockDigitalSignatureManager);
-            audit.verifyNoInteractions();
-        }
-
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        assertThat(RxReprintWorkspace.isReprinting(request.getSession(), 1)).isFalse();
-        verify(mockSecurityInfoManager, never()).hasPrivilege(any(), anyString(), anyString(), isNull());
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0}: {1}")
-    @org.junit.jupiter.params.provider.CsvSource({
-            "reprint, missing", "reprint2, missing", "reprint, empty", "reprint2, empty",
-            "reprint, malformed", "reprint2, malformed", "reprint, unopened", "reprint2, unopened",
-            "reprint, conflicting", "reprint2, conflicting"
-    })
-    @DisplayName("should refuse an unbound reprint before loading or changing print history")
-    void shouldRejectReprint_whenPatientBindingIsUnresolved(String method, String binding) throws Exception {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull()))
-                .thenReturn(true);
-        request.setParameter("method", method);
-        request.setParameter("scriptNo", "12");
-        switch (binding) {
-            case "empty" -> request.setParameter("demographicNo", "");
-            case "malformed" -> request.setParameter("demographicNo", "invalid");
-            case "unopened" -> request.setParameter("demographicNo", "9999");
-            case "conflicting" -> {
-                request.setParameter("demographicNo", "1");
-                request.setParameter("demographic_no", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-            }
-            default -> request.removeParameter("demographicNo");
-        }
-        RxSessionBean originalReprint = new RxSessionBean();
-        originalReprint.setDemographicNo(1);
-        RxReprintWorkspace.Entry original = RxReprintWorkspace.store(request.getSession(), originalReprint, "previous");
-
-        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
-             MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThat(action.execute(request, response, "12")).isEqualTo(PageSupport.NONE);
-
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-            assertThat(response.getRedirectedUrl()).isNull();
-            assertThat(data.constructed()).isEmpty();
-            assertThat(RxReprintWorkspace.find(request.getSession(), 1)).isSameAs(original);
-            assertThat(RxReprintWorkspace.find(request.getSession(), SIGNATURE_DEMOGRAPHIC_NO)).isNull();
-            audit.verifyNoInteractions();
-        }
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0}: {1}")
-    @org.junit.jupiter.params.provider.CsvSource({
-            "reprint, global write", "reprint2, global write",
-            "reprint, patient write", "reprint2, patient write",
-            "reprint, record access", "reprint2, record access"
-    })
-    @DisplayName("should refuse reprint audit writes before any lookup when write access is missing")
-    void shouldRejectReprint_whenWriteAccessIsDenied(String method, String denied) throws Exception {
-        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
-        if ("global write".equals(denied)) {
-            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), isNull())).thenReturn(false);
-        } else if ("patient write".equals(denied)) {
-            when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), eq(SIGNATURE_DEMOGRAPHIC_NO)))
-                    .thenReturn(false);
-        } else {
-            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(SIGNATURE_DEMOGRAPHIC_NO)))
-                    .thenReturn(false);
-        }
-        request.setParameter("method", method);
-        request.setParameter("demographic_no", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("drugList", "12");
-        request.setParameter("scriptNo", "12");
-        RxSessionBean originalBean = new RxSessionBean();
-        originalBean.setDemographicNo(SIGNATURE_DEMOGRAPHIC_NO);
-        RxReprintWorkspace.Entry original = RxReprintWorkspace.store(request.getSession(), originalBean, "previous");
-
-        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
-             MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThatThrownBy(() -> PageRequests.answer(action, "rePrescribe", mockSecurityInfoManager, request, response)).isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_rx)");
-
-            assertThat(data.constructed()).isEmpty();
-            assertThat(RxReprintWorkspace.find(request.getSession(), SIGNATURE_DEMOGRAPHIC_NO)).isSameAs(original);
-            assertThat(RxReprintWorkspace.isReprinting(request.getSession(), 1)).isFalse();
-            verifyNoInteractions(mockPrescriptionManager, mockDigitalSignatureManager);
-            audit.verifyNoInteractions();
-        }
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"reprint", "reprint2"})
-    @DisplayName("should require write on the named patient even when another patient is active")
-    void shouldLoadNamedPatient_whenWritePrivilegeIsGranted(String method) throws Exception {
-        request.setParameter("method", method);
-        request.setParameter("demographic_no", String.valueOf(SIGNATURE_DEMOGRAPHIC_NO));
-        request.setParameter("scriptNo", "12");
-        // Read permission on the active patient cannot authorize a write to the named patient.
-        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), eq(1))).thenReturn(false);
-
-        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
-            assertThat(action.execute(request, response, "12")).isEqualTo(PageSupport.NONE);
-
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
-            assertThat(data.constructed()).hasSize(1);
-            verify(data.constructed().getFirst()).getPrescriptionsByScriptNo(12, SIGNATURE_DEMOGRAPHIC_NO);
-            verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "w", SIGNATURE_DEMOGRAPHIC_NO);
-            verify(mockSecurityInfoManager, never()).hasPrivilege(any(), eq("_rx"), anyString(), eq(1));
-        }
-    }
-
-    @org.junit.jupiter.api.Test
-    @DisplayName("should answer 404 and open no reprint when reprint2 names a script that is not the patient's")
-    void shouldRejectReprint2_whenScriptIsNotThePatients() throws Exception {
-        // getPrescriptionsByScriptNo is scoped to the patient: an empty answer means the script
-        // is another patient's or does not exist. The comment must not be read and no (empty)
-        // reprint entry stored under this patient (#3908).
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
-        request.setParameter("method", "reprint2");
-        request.setParameter("demographicNo", "1");
-        request.setParameter("scriptNo", "12");
-        try (var _ = org.mockito.Mockito.mockConstruction(
-                RxPrescriptionData.class, (mock, context) ->
-                        when(mock.getPrescriptionsByScriptNo(12, 1)).thenReturn(new java.util.ArrayList<>()))) {
-            assertThat(newController(RxRePrescribeController.class).execute(request, response, null)).isEqualTo(PageSupport.NONE);
-        }
-
-        assertThat(response.getStatus()).isEqualTo(404);
-        assertThat(RxReprintWorkspace.isReprinting(request.getSession(), 1)).isFalse();
-    }
-
-    @org.junit.jupiter.api.Test
-    @DisplayName("should answer 404 and open no reprint when the legacy reprint names a script that is not the patient's")
-    void shouldRejectLegacyReprint_whenScriptIsNotThePatients() throws Exception {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
-        request.setParameter("demographicNo", "1");
-        RxRePrescribeController legacyReprint = newController(RxRePrescribeController.class);
-        try (var _ = org.mockito.Mockito.mockConstruction(
-                RxPrescriptionData.class, (mock, context) ->
-                        when(mock.getPrescriptionsByScriptNo(12, 1)).thenReturn(new java.util.ArrayList<>()))) {
-            assertThat(legacyReprint.execute(request, response, "12")).isEqualTo(PageSupport.NONE);
-        }
-
-        assertThat(response.getStatus()).isEqualTo(404);
-        assertThat(RxReprintWorkspace.isReprinting(request.getSession(), 1)).isFalse();
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("should refuse a non-POST reprint2 before any lookup")
-    void shouldRejectNonPost_beforeReprint2(String httpMethod) throws Exception {
-        // reprint2() records a print on the script and puts the patient into reprint mode (#3908).
-        request.setMethod(httpMethod);
-        request.setParameter("method", "reprint2");
-        request.setParameter("demographicNo", "1");
-        request.setParameter("scriptNo", "12");
-
-        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
-             MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThat(PageRequests.answer(newController(RxRePrescribeController.class), "rePrescribe", mockSecurityInfoManager, request, response, null)).isEqualTo(PageSupport.NONE);
-            assertThat(data.constructed()).isEmpty();
-            verifyNoInteractions(mockPrescriptionManager, mockDigitalSignatureManager);
-            audit.verifyNoInteractions();
-        }
-
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        assertThat(RxReprintWorkspace.isReprinting(request.getSession(), 1)).isFalse();
-        verify(mockSecurityInfoManager, never()).hasPrivilege(any(), anyString(), anyString(), isNull());
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest(name = "drugList={0}")
-    @org.junit.jupiter.params.provider.NullSource
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "abc", "-1", "12;drop", "1234567890"})
-    @DisplayName("should answer 400 for a malformed legacy reprint script number")
-    void shouldRejectMalformedScriptNo_beforeLegacyReprint(String drugList) throws Exception {
-        request.setParameter("demographicNo", "1");
-        RxRePrescribeController legacyReprint = newController(RxRePrescribeController.class);
-
-        assertThat(legacyReprint.execute(request, response, drugList)).isEqualTo(PageSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(RxReprintWorkspace.isReprinting(request.getSession(), 1)).isFalse();
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"reprint, true", "reprint2, true", "reprint2, false"})
-    void shouldOnlyAuditARead_whenViewingVoidedCarlosRxHistory(String method, boolean voided) throws Exception {
-        request.setAttribute(io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter.class.getName(), Boolean.TRUE);
-        request.setParameter("demographicNo", "1");
-        request.setParameter("scriptNo", "12");
-        request.setParameter("method", method);
-        var first = org.mockito.Mockito.spy(new RxPrescriptionData.Prescription(5, "999998", 1));
-        var second = org.mockito.Mockito.spy(new RxPrescriptionData.Prescription(6, "999998", 1));
-        org.mockito.Mockito.doReturn(voided).when(first).isVoidedOrSuperseded();
-        org.mockito.Mockito.doReturn(true).when(second).Print(mockLoggedInInfo);
-        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
-                (mock, context) -> when(mock.getPrescriptionsByScriptNo(12, 1)).thenReturn(java.util.List.of(first, second)));
-             var audit = mockStatic(LogAction.class)) {
-            action.execute(request, response, "12");
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(RxReprintWorkspace.find(request.getSession(), 1).bean().getStash()).containsExactly(first, second);
-            verify(first, never()).Print(any());
-            verify(second, org.mockito.Mockito.times(voided ? 0 : 1)).Print(mockLoggedInInfo);
-            audit.verify(() -> LogAction.addLog("999998", voided ? LogConst.READ : LogConst.REPRINT,
-                    LogConst.CON_PRESCRIPTION, "12", "127.0.0.1", "1", "drugIds=5,6"));
-        }
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"reprint", "reprint2"})
-    @DisplayName("should preserve both saved lines when the same drug has different instructions")
-    void shouldPreserveDuplicateSavedDrugs_whenReprinting(String method) throws Exception {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
-        request.setParameter("demographicNo", "1");
-        request.setParameter("scriptNo", "12");
-        request.setParameter("method", method);
-        var first = org.mockito.Mockito.spy(new RxPrescriptionData.Prescription(5, "999998", 1));
-        var second = org.mockito.Mockito.spy(new RxPrescriptionData.Prescription(6, "999998", 1));
-        for (var drug : java.util.List.of(first, second)) {
-            drug.setBrandName("Same product");
-            drug.setGCN_SEQNO("123");
-            drug.setScript_no("12");
-            org.mockito.Mockito.doReturn(true).when(drug).Print(mockLoggedInInfo);
-        }
-        first.setSpecial("Take twice daily");
-        second.setSpecial("Then take once daily");
-        try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
-                (mock, context) -> when(mock.getPrescriptionsByScriptNo(12, 1)).thenReturn(java.util.List.of(first, second)));
-             var audit = mockStatic(LogAction.class)) {
-            action.execute(request, response, "12");
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(RxReprintWorkspace.find(request.getSession(), 1).bean().getStash()).containsExactly(first, second);
-            verify(first, never()).Print(any());
-            verify(second).Print(mockLoggedInInfo);
-            verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "w", 1);
-        }
-    }
-
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "saveReRxDrugIdToStash, enteredInError",
             "represcribe2, deleted",
             "represcribeMultiple, prescribingError",
-            "represcribe, cds:Nullified",
+            "represcribe2, cds:Nullified",
             "represcribeMultiple, Nullified",
             "represcribeMultiple, " + Drug.ARCHIVED_REASON_LT_ENABLED
     })
@@ -1271,7 +603,6 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         String result = switch (method) {
             case "saveReRxDrugIdToStash" -> action.saveReRxDrugIdToStash(request, response);
             case "represcribe2" -> action.represcribe2(request, response);
-            case "represcribe" -> action.represcribe(request, response, "5,6");
             default -> action.represcribeMultiple(request, response);
         };
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -1409,8 +740,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
             "represcribe2, 100 mL, mL, 100, mL",
             "saveReRxDrugIdToStash, 1/2, bottle, 1/2, bottle",
             "represcribeMultiple, 1/2, bottle, 1/2, bottle",
-            "repcbAllLongTerm, 1/2, bottle, 1/2, bottle",
-            "legacy, 30.0, NULL, 30, NULL"
+            "repcbAllLongTerm, 1/2, bottle, 1/2, bottle"
     })
     @DisplayName("should normalize carried quantity without corrupting fractions or clobbering stored unitName on ReRx")
     void shouldNormalizeCarriedQuantityWithoutCorruption_whenStagingReRx(String mode, String quantity, String unitName,
@@ -1424,7 +754,8 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("drugIds", "42");
         RxPrescriptionData.Prescription source = new RxPrescriptionData.Prescription(42, "999998", 1);
         source.setBrandName("Synthetic Drug");
-        source.setSpecial("Synthetic Drug\nTake 1 daily\nQty:" + quantity + (unitName == null ? "" : " " + unitName) + " Repeats:0");
+        String supply = unitName == null || quantity.endsWith(unitName) ? quantity : quantity + " " + unitName;
+        source.setSpecial("Synthetic Drug\nTake 1 daily\nQty:" + supply + " Repeats:0");
         source.setQuantity(quantity);
         source.setUnitName(unitName);
         source.setRepeat(0);
@@ -1471,16 +802,13 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
                 case "saveReRxDrugIdToStash" -> assertThat(action.saveReRxDrugIdToStash(request, response)).isNull();
                 case "represcribeMultiple" -> assertThat(action.represcribeMultiple(request, response)).isEqualTo("represcribe");
                 case "repcbAllLongTerm" -> assertThat(action.repcbAllLongTerm(request, response)).isEqualTo("repcbLongTerm");
-                case "legacy" -> {
-                    assertThat(action.represcribe(request, response, "42")).isEqualTo("success");
-                }
                 default -> throw new AssertionError(mode);
             }
         }
 
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
         RxPrescriptionData.Prescription staged = bean.getStashItem(bean.getStashSize() - 1);
-        if ("legacy".equals(mode)) assertThat(staged.getSpecial()).isEqualTo("Take 1 daily");
+        assertThat(staged.getSpecial()).isEqualTo("Take 1 daily");
         assertThat(staged.getQuantity()).isEqualTo(expectedQuantity);
         assertThat(staged.getUnitName()).isEqualTo(expectedUnit);
     }

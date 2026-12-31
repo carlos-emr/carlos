@@ -462,7 +462,7 @@ pharmacyinfo	PharmacyInfo	7		sql:update:commn/dao/PharmacyInfoDaoImpl#deletePhar
 phone_number_original		5	phone/review/PhoneReviewDao#markSeen	sql:delete:phone/conversion/PhoneNumberConversion#removeReplacedOriginals sql:insert:phone/archive/PhoneOriginalWriter#insert sql:insert:phone/archive/PhoneOriginalWriter#insertRun sql:update:phone/archive/PhoneOriginalWriter#finishRun
 pmm_log		0		-
 prescribe	Prescribe	0		-
-prescription	Prescription	7	managers/RxSourceVersionValidator#updateCommentLocked	sql:update:managers/RxSourceVersionValidator#updateCommentLocked
+prescription	Prescription	7	managers/RxSourceVersionValidator#updateComment	sql:update:managers/RxSourceVersionValidator#updateComment
 preventionreport	PreventionReport	1		-
 preventions	Prevention	20		sql:update:form/engine/operation/StoredPreventionDao#retire
 preventionsext	PreventionExt	5		-

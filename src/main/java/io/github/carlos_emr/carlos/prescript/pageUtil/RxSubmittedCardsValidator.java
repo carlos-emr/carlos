@@ -384,7 +384,7 @@ class RxSubmittedCardsValidator {
                 RxSaveRefusals.reportDispensingConflict(response, conflict);
                 return null;
             } catch (Drug.InvalidDoseRangeException invalid) {
-                RxSaveRefusals.reportInvalidDoseRange(request, response, false);
+                RxSaveRefusals.reportInvalidDoseRange(response);
                 return null;
             } catch (Exception e) {
                 logger.error("Prescription draft validation failed ({})", LogSafe.exceptionTrace(e));
@@ -454,7 +454,7 @@ class RxSubmittedCardsValidator {
             String pharmacy = request.getParameter("rxPharmacyId");
             if (pharmacy != null && !pharmacy.isBlank()) Integer.parseInt(pharmacy.trim());
         } catch (Drug.InvalidDoseRangeException invalid) {
-            RxSaveRefusals.reportInvalidDoseRange(request, response, false);
+            RxSaveRefusals.reportInvalidDoseRange(response);
             return false;
         } catch (NumberFormatException e) {
             return refuse(response, "INVALID_RX_DRAFT");

@@ -82,13 +82,7 @@ final class RxSaveRefusals {
     /** Shows the text of a message key as the page of a refused full-page form, with a way back to the patient. */
     static void reportLegacyRecovery(HttpServletRequest request, HttpServletResponse response,
             String messageKey) throws IOException {
-        var messages = ResourceBundle.getBundle("oscarResources", LocaleUtils.resolveBundleLocale(request));
-        reportLegacyHtmlError(request, response, HttpServletResponse.SC_CONFLICT, messages.getString(messageKey));
-    }
-
-    static void reportLegacyHtmlError(HttpServletRequest request, HttpServletResponse response, int status,
-            String message) throws IOException {
-        response.setStatus(status);
+        response.setStatus(HttpServletResponse.SC_CONFLICT);
         response.setContentType("text/html;charset=UTF-8");
         var messages = ResourceBundle.getBundle("oscarResources", LocaleUtils.resolveBundleLocale(request));
         int patient = RxSessionBeanResolver.requestedDemographicNo(request);
@@ -101,19 +95,12 @@ final class RxSaveRefusals {
                     + "</a>";
         }
         response.getWriter().write("<!doctype html><html><meta charset=\"UTF-8\"><body><p role=\"alert\">" // nosemgrep: java.servlets.security.servletresponse-writer-xss.servletresponse-writer-xss -- SafeEncode applies null-safe OWASP encoding to every dynamic value in its HTML context.
-                + SafeEncode.forHtmlContent(message)
+                + SafeEncode.forHtmlContent(messages.getString(messageKey))
                 + "</p>" + back + "</body></html>");
     }
 
     /** Refuses a dose range whose minimum is above its maximum. */
-    static void reportInvalidDoseRange(HttpServletRequest request, HttpServletResponse response, boolean htmlResponse)
-            throws IOException {
-        if (htmlResponse) {
-            var messages = ResourceBundle.getBundle("oscarResources", LocaleUtils.resolveBundleLocale(request));
-            reportLegacyHtmlError(request, response, HttpServletResponse.SC_BAD_REQUEST,
-                    messages.getString("SearchDrug.js.doseRangeInvalid"));
-            return;
-        }
+    static void reportInvalidDoseRange(HttpServletResponse response) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
         response.getWriter().write("{\"error\":\"INVALID_RX_DOSE_RANGE\"}");

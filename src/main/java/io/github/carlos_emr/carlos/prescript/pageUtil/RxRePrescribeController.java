@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -43,7 +42,6 @@ import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -52,19 +50,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
 import io.github.carlos_emr.carlos.commn.model.Drug;
-import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
-import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
-import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
@@ -74,299 +65,43 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public final class RxRePrescribeController extends PageSupport {
-    private static final String PRIVILEGE_WRITE = "w";
-
     private static final Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
-    private final PrescriptionManager prescriptionManager;
-    private final DigitalSignatureManager digitalSignatureManager;
     private final CaseManagementManager caseManagementManager;
 
-    public RxRePrescribeController(SecurityInfoManager securityInfoManager, PrescriptionManager prescriptionManager,
-            DigitalSignatureManager digitalSignatureManager, CaseManagementManager caseManagementManager) {
+    public RxRePrescribeController(SecurityInfoManager securityInfoManager,
+            CaseManagementManager caseManagementManager) {
         this.securityInfoManager = securityInfoManager;
-        this.prescriptionManager = prescriptionManager;
-        this.digitalSignatureManager = digitalSignatureManager;
         this.caseManagementManager = caseManagementManager;
-    }
-
-    @PostMapping("/carlosrx/rePrescribe")
-    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
-    @Outcome(name = "reprint", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
-    public String rePrescribe(HttpServletRequest request, HttpServletResponse response,
-            @RequestParam(required = false) String drugList) throws IOException {
-        return execute(request, response, drugList);
     }
 
     @PostMapping("/carlosrx/rePrescribe2")
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "repcbLongTerm", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
     @Outcome(name = "represcribe", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
-    public String rePrescribe2(HttpServletRequest request, HttpServletResponse response,
-            @RequestParam(required = false) String drugList) throws IOException {
-        return renderCards(request, response, drugList);
-    }
-
-    @PostMapping("/rx/rePrescribe")
-    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
-    @Outcome(name = "reprint", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
-    public String rxRePrescribe(HttpServletRequest request, HttpServletResponse response,
-            @RequestParam(required = false) String drugList) throws IOException {
-        return execute(request, response, drugList);
+    public String rePrescribe2(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return renderCards(request, response);
     }
 
     @PostMapping("/rx/rePrescribe2")
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "repcbLongTerm", view = "/WEB-INF/jsp/rx/prescribe.jsp")
     @Outcome(name = "represcribe", view = "/WEB-INF/jsp/rx/prescribe.jsp")
-    public String rxRePrescribe2(HttpServletRequest request, HttpServletResponse response,
-            @RequestParam(required = false) String drugList) throws IOException {
-        return renderCards(request, response, drugList);
+    public String rxRePrescribe2(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return renderCards(request, response);
     }
 
-    /** The full page can show a script or the search page, never a set of staged cards. */
-    public String execute(HttpServletRequest request, HttpServletResponse response,
-            String drugList) throws IOException {
-        return switch (request.getParameter("method")) {
-            case "represcribe2", "represcribeMultiple", "repcbAllLongTerm" -> unavailableOperation(request, response);
-            case "represcribe" -> represcribe(request, response, drugList);
-            case "saveReRxDrugIdToStash" -> saveReRxDrugIdToStash(request, response);
-            case "reprint2" -> reprint2(request, response);
-            case null, default -> reprint(request, response, drugList);
-        };
-    }
-
-    /** The card endpoint has no view for a full-page reprint. Never print before detecting that error. */
-    private String renderCards(HttpServletRequest request, HttpServletResponse response,
-            String drugList) throws IOException {
+    private String renderCards(HttpServletRequest request, HttpServletResponse response) throws IOException {
         return switch (request.getParameter("method")) {
             case "represcribe2" -> represcribe2(request, response);
             case "represcribeMultiple" -> represcribeMultiple(request, response);
             case "repcbAllLongTerm" -> repcbAllLongTerm(request, response);
-            case "represcribe" -> represcribe(request, response, drugList);
             case "saveReRxDrugIdToStash" -> saveReRxDrugIdToStash(request, response);
-            case "reprint2" -> reprint2(request, response);
-            case null, default -> validScriptNumber(drugList, response) ? unavailableOperation(request, response) : NONE;
+            case null, default -> {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                yield NONE;
+            }
         };
-    }
-
-    /** Preserve the closed-window and patient refusals before reporting an operation on the wrong page. */
-    private String unavailableOperation(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", PRIVILEGE_WRITE);
-        response.sendError(bean == null ? HttpServletResponse.SC_CONFLICT : HttpServletResponse.SC_NOT_FOUND);
-        return NONE;
-    }
-
-    private static boolean validScriptNumber(String drugList, HttpServletResponse response) throws IOException {
-        if (drugList != null && drugList.matches("\\d{1,9}")) return true;
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-        return false;
-    }
-
-    /**
-     * Loads a saved script for reprinting and records the print for the explicitly named patient
-     * ({@code _rx} write).
-     *
-     * @return the reprint result, or {@code NONE} after an error response
-     */
-    public String reprint(HttpServletRequest request, HttpServletResponse response,
-            String drugList) throws IOException {
-        if (!validScriptNumber(drugList, response)) return NONE;
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Print() persists audit history: require write on the explicitly named patient (#3585).
-        RxSessionBean sessionBeanRX =
-                RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", PRIVILEGE_WRITE);
-        if (sessionBeanRX == null) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return NONE;
-        }
-
-        RxSessionBean beanRX = new RxSessionBean();
-        beanRX.setDemographicNo(sessionBeanRX.getDemographicNo());
-        beanRX.setProviderNo(sessionBeanRX.getProviderNo());
-
-        String script_no = drugList;
-
-        String ip = request.getRemoteAddr();
-
-        RxPrescriptionData rxData = new RxPrescriptionData();
-        List<Prescription> list = rxData.getPrescriptionsByScriptNo(Integer.parseInt(script_no), sessionBeanRX.getDemographicNo());
-        if (list.isEmpty()) {
-            // Not this patient's script (or none): nothing to reprint, and neither the script's
-            // comment nor an empty reprint entry may be exposed under this patient (#3908).
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
-        // The reprint is audited by the script and its medication row ids; the drug names and
-        // instructions it prints are clinical text and are not copied into the audit log.
-        StringBuilder auditStr = new StringBuilder("drugIds=");
-        for (int idx = 0; idx < list.size(); ++idx) {
-            Prescription p = list.get(idx);
-            // Preserve every persisted line, including the same drug with different instructions.
-            beanRX.getStashList().add(p);
-            beanRX.setStashIndex(beanRX.getStashSize() - 1);
-            auditStr.append(idx == 0 ? "" : ",").append(p.getDrugId());
-        }
-
-        String auditAction = recordPrintOrView(request, list, loggedInInfo);
-
-        String comment = rxData.getScriptComment(script_no);
-
-        // The reprint is kept per patient, never session-wide, so another patient's window cannot
-        // render it (#3908). beanRX holds database prescriptions of the resolved patient only.
-        RxReprintWorkspace.Entry stored = RxReprintWorkspace.store(request.getSession(), beanRX, comment);
-        RxReprintWorkspace.pinForRequest(request, stored);
-        request.setAttribute("rePrint", "true");
-        request.setAttribute("comment", comment);
-
-        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), auditAction, LogConst.CON_PRESCRIPTION, script_no, ip, "" + beanRX.getDemographicNo(), auditStr.toString());
-
-        return "reprint";
-    }
-
-    /** A voided CARLOS Rx script can only be viewed. Its original print history must stay intact. */
-    private String recordPrintOrView(HttpServletRequest request, List<Prescription> lines, LoggedInInfo caller) {
-        if (CarlosRxFilter.isWorkspace(request) && lines.stream().anyMatch(Prescription::isVoidedOrSuperseded)) {
-            return LogConst.READ;
-        }
-        if (!lines.getLast().Print(caller)) {
-            throw new IllegalStateException("Could not record prescription reprint");
-        }
-        return LogConst.REPRINT;
-    }
-
-    /**
-     * Loads a saved script of the explicitly named patient into that patient's {@link RxReprintWorkspace}
-     * entry and records the print; the script is looked up for that patient only ({@code _rx} write).
-     *
-     * @return {@code null} when ViewScript2 can render the reprint, or {@code NONE} after an error response
-     */
-    public String reprint2(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Print() persists audit history: require write on the explicitly named patient (#3585).
-        RxSessionBean sessionBeanRX =
-                RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", PRIVILEGE_WRITE);
-        if (sessionBeanRX == null) {
-            // An AJAX caller follows a redirect to a 200 error page and would treat it as staged:
-            // answer 409 instead (#3908).
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return NONE;
-        }
-
-        RxSessionBean beanRX = new RxSessionBean();
-        beanRX.setDemographicNo(sessionBeanRX.getDemographicNo());
-        beanRX.setProviderNo(sessionBeanRX.getProviderNo());
-
-        String script_no = request.getParameter("scriptNo");
-        if (script_no == null || !script_no.matches("\\d{1,9}")) {
-            logger.warn("Invalid scriptNo in reprint2");
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        long parsedScriptNo = Long.parseLong(script_no);
-        if (parsedScriptNo > Integer.MAX_VALUE) {
-            throw new IllegalArgumentException("Invalid scriptNo");
-        }
-        int scriptNo = (int) parsedScriptNo;
-        String ip = request.getRemoteAddr();
-        RxPrescriptionData rxData = new RxPrescriptionData();
-        List<Prescription> list = rxData.getPrescriptionsByScriptNo(scriptNo, sessionBeanRX.getDemographicNo());
-        if (list.isEmpty()) {
-            // Not this patient's script (or none): nothing to reprint, and neither the script's
-            // comment nor an empty reprint entry may be exposed under this patient (#3908).
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
-        // The reprint is audited by the script and its medication row ids; the drug names and
-        // instructions it prints are clinical text and are not copied into the audit log.
-        StringBuilder auditStr = new StringBuilder("drugIds=");
-        for (int idx = 0; idx < list.size(); ++idx) {
-            Prescription p = list.get(idx);
-            // Preserve every persisted line, including the same drug with different instructions.
-            beanRX.getStashList().add(p);
-            beanRX.setStashIndex(beanRX.getStashSize() - 1);
-            auditStr.append(idx == 0 ? "" : ",").append(p.getDrugId());
-        }
-        String auditAction = recordPrintOrView(request, list, loggedInInfo);
-
-        String comment = rxData.getScriptComment(script_no);
-        // The reprinted script, its comment and the "reprinting" state are kept per patient: the
-        // old session-wide tmpBeanRX / rePrint / comment put every other open Rx window into
-        // reprint mode showing this patient's script (#3908). beanRX and comment come from the
-        // database for the resolved patient only.
-        RxReprintWorkspace.Entry stored = RxReprintWorkspace.store(request.getSession(), beanRX, comment);
-        RxReprintWorkspace.pinForRequest(request, stored);
-        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), auditAction, LogConst.CON_PRESCRIPTION, script_no, ip, "" + beanRX.getDemographicNo(), auditStr.toString());
-
-        return null;
-    }
-
-    /**
-     * Changes the staged Rx state of the patient the request names ({@code demographicNo}); never the
-     * most recently opened patient. Needs {@code _rx} write, and the same privilege for that patient plus record access
-     * ({@link io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess#resolveForWrite}).
-     *
-     * Legacy form path: stages copies of the drugs in {@code drugList}.
-     *
-     * Each source drug must belong to the patient (a drug of another patient is skipped or refused), and each
-     * staged source id is recorded once on the ReRx list so the save archives it when its
-     * replacement is saved.
-     *
-     * @return {@code represcribe}, or {@code null} after a redirect
-     */
-    public String represcribe(HttpServletRequest request, HttpServletResponse response,
-            String drugList) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Staging must name its window's patient; never stage on the no-patient fallback (#3875).
-        RxSessionBean beanRX = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
-        if (beanRX == null) {
-            response.sendRedirect("error.html");
-            return null;
-        }
-        StringBuilder auditStr = new StringBuilder();
-        try {
-            RxPrescriptionData rxData = new RxPrescriptionData();
-
-            List<Integer> requestedIds = new ArrayList<>();
-            for (String rawDrugId : drugList.split(",")) {
-                int drugId = parseLegacyDrugId(rawDrugId);
-                if (drugId < 0) {
-                    break;
-                }
-                requestedIds.add(drugId);
-            }
-            var selection = rxData.getRenewalSelection(beanRX.getDemographicNo(), requestedIds);
-            List<Prescription> reviewedSources = new ArrayList<>();
-            for (int drugId : requestedIds) {
-                Prescription oldRx = selection.get(drugId);
-                if (isOwnedByBeanPatient(oldRx, beanRX)) {
-                    if (oldRx.isVoidedOrSuperseded()) return refuseVoidedOrder(response);
-                    oldRx.requireSafeImportedRenewal();
-                    reviewedSources.add(oldRx);
-                } else {
-                    logger.warn("Skipped re-prescribe of a drug that does not belong to the Rx window's patient");
-                }
-            }
-            for (Prescription source : reviewedSources) {
-                auditStr.append(stageLegacyCopy(request, loggedInInfo, beanRX, rxData, source.getDrugId(), source));
-            }
-        } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
-            return refuseRenewalForReview(response, review);
-        } catch (Exception e) {
-            logger.error("Unexpected error occurred. ({})", e.getClass().getSimpleName());
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            return NONE;
-        }
-
-        return SUCCESS;
     }
 
     /** The ids of the patient's long-term drugs: every prescription with {@code showall}, else the current ones. */
@@ -385,163 +120,6 @@ public final class RxRePrescribeController extends PageSupport {
         }
         return listLongTermMed;
     }
-
-    /** The legacy drug list's next id, or -1 for a malformed one, which ends the list as it always did. */
-    private static int parseLegacyDrugId(String rawDrugId) {
-        try {
-            return Integer.parseInt(rawDrugId);
-        } catch (NumberFormatException e) {
-            logger.error("Unexpected error. ({})", e.getClass().getSimpleName());
-            return -1;
-        }
-    }
-
-    /** Stages a copy of {@code oldRx} for the legacy re-prescribe and returns its audit line. */
-    private String stageLegacyCopy(HttpServletRequest request,
-            LoggedInInfo loggedInInfo, RxSessionBean beanRX, RxPrescriptionData rxData,
-                                   int drugId, RxPrescriptionData.Prescription oldRx) {
-        // create copy of Prescription
-        RxPrescriptionData.Prescription rx = rxData.newPrescription(beanRX.getProviderNo(), beanRX.getDemographicNo(), oldRx);
-        RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
-        rx.setSpecial(RxUtil.trimSpecial(rx));
-        stageReRxCopy(loggedInInfo, beanRX, rx, drugId, null);
-        request.setAttribute("BoxNoFillFirstLoad", "true");
-        return rx.getAuditString() + "\n";
-    }
-
-/**
- * Saves or updates a digital signature association with a prescription.
- * 
- * This method associates a digital signature with an existing prescription script,
- * allowing prescriptions to be digitally signed by providers. The signature ID
- * can be null to remove an existing signature association.
- * 
- * @return NONE after a handled response; null only when the missing RxSessionBean
- *         branch redirects to error.html
- * @throws IOException if there's an error redirecting to the error page
- * @throws RuntimeException if the user lacks write privileges for prescriptions
- * 
- * Expected request parameters:
- * - digitalSignatureId: Integer ID of the digital signature (optional, can be null)
- * - scriptId: String ID of the prescription script (required)
- */
-@PostMapping({"/carlosrx/saveDigitalSignature", "/rx/saveDigitalSignature"})
-@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
-public String saveDigitalSignature(HttpServletRequest request, HttpServletResponse response) throws IOException {
-    // Validate user session and privileges
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-    // The window's patient, named explicitly (ViewScript2 posts demographicNo) and authorised at
-    // patient level; never the active-patient fallback, which with two charts open is the other
-    // patient (#3908). The script below must belong to this patient.
-    RxSessionBean sessionBeanRX =
-        RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", PRIVILEGE_WRITE);
-    if (sessionBeanRX == null) {
-        response.sendError(HttpServletResponse.SC_CONFLICT);
-        return NONE;
-    }
-
-    // Extract and validate digital signature ID from request (can be null to remove signature)
-    String digitalSignatureIdParam = request.getParameter("digitalSignatureId");
-    // A null parameter is legitimate: it CLEARS the link. A present one must name a real signature,
-    // which means positive — "0" matches the digit pattern but is not an id. Storing 0 would leave
-    // the row and the fax path permanently disagreeing: digital_signature_id is then non-null, so
-    // ViewScript2's faxTargetSigned lights the Fax button, while resolveSignatureImage looks up
-    // signature 0, finds no metadata, and refuses the fax as unsigned — after having overwritten
-    // whatever stamp the row carried.
-    int parsedDigitalSignatureId = digitalSignatureIdParam == null
-            ? 0 : parsePositiveInt(digitalSignatureIdParam);
-    if (digitalSignatureIdParam != null && parsedDigitalSignatureId <= 0) {
-        logger.warn("Invalid digitalSignatureId rejected");
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-        return NONE;
-    }
-    Integer digitalSignatureId = digitalSignatureIdParam == null ? null : parsedDigitalSignatureId;
-
-    // Extract and validate required script ID parameter.
-    //
-    // Accept the same range the callers emit. ViewScript2's firstValidScriptId admits 1-10 digits
-    // that parse to a POSITIVE int, so a 9-digit cap here would reject a legitimate high script
-    // number and leave the drawn signature unlinked while the page believed it was saved. Parse
-    // defensively even so: 10 digits can still overflow an int (9999999999), and that must be a
-    // 400 like any other malformed id, never a 500.
-    String scriptId = request.getParameter("scriptId");
-    int scriptNo = parsePositiveInt(scriptId);
-    if (scriptNo <= 0) {
-        logger.warn("Invalid scriptId rejected");
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-        return NONE;
-    }
-    
-    // Capture client IP for audit logging
-    String ip = request.getRemoteAddr();
-    
-    // scriptId is request-supplied, and the check above is a GLOBAL _rx write check (null target).
-    // Without this, any user holding _rx write could attach or clear a signature on any patient's
-    // prescription by walking script ids. Resolve the row first and re-check the right against the
-    // patient it actually belongs to. The signature itself is bound to that patient and prescriber
-    // below before its id may be attached.
-    // Fully qualified: this file's unqualified `Prescription` is RxPrescriptionData.Prescription,
-    // while the manager returns the persisted model type.
-    io.github.carlos_emr.carlos.commn.model.Prescription targetPrescription =
-        prescriptionManager.getPrescription(loggedInInfo, Integer.valueOf(scriptNo));
-    if (targetPrescription == null || targetPrescription.getDemographicId() == null) {
-        logger.warn("Digital signature not linked: prescription not found");
-        response.sendError(HttpServletResponse.SC_NOT_FOUND);
-        return NONE;
-    }
-    if (targetPrescription.getDemographicId() != sessionBeanRX.getDemographicNo()) {
-        // A script of another patient than the window's: refuse before any change.
-        logger.warn("Digital signature not linked: prescription does not belong to the window's patient");
-        response.sendError(HttpServletResponse.SC_CONFLICT);
-        return NONE;
-    }
-    RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo,
-            targetPrescription.getDemographicId(), "_rx", PRIVILEGE_WRITE);
-    // Signing and clearing are prescriber acts, not merely patient-chart mutations. A covering
-    // provider with patient Rx write must not replay this prescriber's existing signature onto a
-    // different script, or clear the prescriber's signed link, even when the patient is the same.
-    if (!Objects.equals(loggedInInfo.getLoggedInProviderNo(), targetPrescription.getProviderNo())) {
-        // Paren form, as every failed security-object check reports (the reason is in the comment above).
-        throw new SecurityException("missing required sec object (_rx)");
-    }
-    if (digitalSignatureId != null) {
-        DigitalSignature signature = digitalSignatureManager.getDigitalSignatureMetadata(digitalSignatureId);
-        if (signature == null || signature.getModuleType() != ModuleType.PRESCRIPTION
-                || !Objects.equals(signature.getDemographicId(), targetPrescription.getDemographicId())
-                || !Objects.equals(signature.getProviderNo(), targetPrescription.getProviderNo())) {
-            logger.warn("Digital signature not linked: it does not belong to the prescription's patient and prescriber");
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-    }
-    // The link is what makes the script "signed" for the fax gate. If the row does not exist the
-    // manager returns false; report that as a failure rather than a 200, otherwise the page would
-    // treat the script as stored-signed (and enable Fax) for a signature that was never linked.
-    if (!prescriptionManager.setPrescriptionSignature(loggedInInfo, scriptNo, digitalSignatureId)) {
-        logger.warn("Digital signature not linked: prescription not found");
-        response.sendError(HttpServletResponse.SC_NOT_FOUND);
-        return NONE;
-    }
-    
-    // Log the action for audit trail
-    // Note: Using REPRINT constant as this is related to prescription printing/signing workflow
-    // The patient logged is the PERSISTED prescription's, never the session bean's. scriptId is
-    // request-supplied and is authorized above against the row it actually resolves to, so the two
-    // can differ; recording the bean's patient would file this signature event under whichever
-    // chart happens to be open rather than the one that was signed.
-    LogAction.addLog(loggedInInfo.getLoggedInProviderNo(),
-                      LogConst.REPRINT,
-                      LogConst.CON_PRESCRIPTION, 
-                      scriptId, 
-                      ip, 
-                      String.valueOf(targetPrescription.getDemographicId()));
-    
-    // A successful HTTP response alone could be a followed login/error redirect. Let the
-    // browser recognize this exact completed write before enabling outbound fax controls.
-    response.setHeader("X-Carlos-Signature-Write", "written");
-    return NONE;
-}
 
     @GetOrPostMapping("/carlosrx/prescribing")
     @RequiresPrivilege("_rx")
@@ -998,18 +576,5 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
     static boolean isOwnedByBeanPatient(RxPrescriptionData.Prescription source, RxSessionBean bean) {
         return source != null && bean != null && bean.getDemographicNo() > 0
                 && source.getDemographicNo() == bean.getDemographicNo();
-    }
-
-    /** Parses a positive signed database identifier, returning -1 for malformed or overflow input. */
-    private static int parsePositiveInt(String value) {
-        if (value == null || !value.matches("\\d{1,10}")) {
-            return -1;
-        }
-        try {
-            int parsed = Integer.parseInt(value);
-            return parsed > 0 ? parsed : -1;
-        } catch (NumberFormatException _) {
-            return -1;
-        }
     }
 }

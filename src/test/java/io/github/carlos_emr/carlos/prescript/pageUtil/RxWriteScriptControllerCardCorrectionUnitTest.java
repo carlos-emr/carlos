@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -2701,10 +2700,11 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
 
-        // Window B posts the updated calculationAck=2 returned by updateProperty and passes stash validation.
+        // Window B posts the updated calculationAck=2 returned by updateProperty, and its cards are saved.
         response = new MockHttpServletResponse();
         request.setParameter("calculationAck_1", "2");
-        assertThat(newController(RxStashSaveService.class).validateRenderedStash(request, response, bean)).isTrue();
+        doReturn("9001").when(page.saves).persistStash(request, mockLoggedInInfo, bean);
+        assertThat(page.saveCards(request, response)).isEqualTo("rx/SearchDrug3");
     }
 
     @Test
@@ -4572,61 +4572,12 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldEnforceDispensingConflictBeforeSaveBlocker_whenValidatingDirectPersistStash() throws Exception {
-        // Dispensing footer conflict must return 409 even when ParsedSig.saveBlocker() is DISPENSING (D1).
+    void shouldRefuseDirections_whenTheWrittenDoseRangeEndsBelowItsStart() throws Exception {
         card.setDrugForm("TABLET");
-        card.setSpecial("SYNTHETIC DRUG\nTake 1 tab daily x 30 days. Dispense 15 tablets.\nQty:30 Repeats:0");
-        card.setQuantity("30");
-        card.setTakeMin(1f);
-        card.setTakeMax(1f);
-        request.setMethod("POST");
-        request.setParameter("draftRevision_1", card.getDraftRevision());
-        request.setParameter("calculationAck_1", "0");
-
-        assertThat(
-                newController(RxStashSaveService.class).validateStashForDirectPersist(request, response, bean)).isFalse();
-        assertThat(response.getStatus()).isEqualTo(409);
-
-        // Structured reversed dose range must return 400 InvalidDoseRange before saveBlockerMessage.
-        card.setSpecial("SYNTHETIC DRUG\nTake 2-1 tabs BID x 7 days\nQty:14 Repeats:0");
-        card.setQuantity("14");
-        card.setTakeMin(2f);
-        card.setTakeMax(1f);
-        request.setParameter("draftRevision_1", card.getDraftRevision());
-        response = new MockHttpServletResponse();
-
-        assertThat(
-                newController(RxStashSaveService.class).validateStashForDirectPersist(request, response, bean)).isFalse();
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(response.getContentAsString()).contains("The maximum dose must be at least the minimum dose.");
-
-        // Unconflicted directions with contradictory written dispense count triggers D1 DISPENSING saveBlocker (400).
-        card.setSpecial("SYNTHETIC DRUG\nTake 1 tab daily x 30 days. Dispense 15 tablets.");
-        card.setQuantity("15");
-        card.setTakeMin(1f);
-        card.setTakeMax(1f);
-        request.setParameter("draftRevision_1", card.getDraftRevision());
-        response = new MockHttpServletResponse();
-
-        assertThat(
-                newController(RxStashSaveService.class).validateStashForDirectPersist(request, response, bean)).isFalse();
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(response.getContentAsString()).contains("role=\"alert\"").contains(SafeEncode.forHtmlContent(StagedSigNoticeFormatter.saveBlockerMessage(
-                RxUtil.trimSpecial(card), card, request)));
-
-        // Valid structured min/max with reversed free-text bounds triggers D1 REVERSED_BOUNDS saveBlocker (400).
-        card.setSpecial("SYNTHETIC DRUG\nTake 2-1 tabs BID x 7 days");
-        card.setQuantity("14");
         card.setTakeMin(1f);
         card.setTakeMax(2f);
-        request.setParameter("draftRevision_1", card.getDraftRevision());
-        response = new MockHttpServletResponse();
 
-        assertThat(
-                newController(RxStashSaveService.class).validateStashForDirectPersist(request, response, bean)).isFalse();
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(response.getContentAsString()).contains("role=\"alert\"").contains(SafeEncode.forHtmlContent(StagedSigNoticeFormatter.saveBlockerMessage(
-                RxUtil.trimSpecial(card), card, request)));
+        assertDirectionsSaveRefused("Take 2-1 tabs BID x 7 days", "14");
     }
 
     @Test
@@ -4909,28 +4860,6 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(page.addDrug(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentType()).isNull();
-    }
-
-    @Test
-    void shouldRenderLocalizedHtmlAlert_whenDirectPersistPageViewHitsReversedDoseRange() throws Exception {
-        card.setDrugForm("TABLET");
-        card.setSpecial("SYNTHETIC DRUG\nTake 1-2 tabs BID x 7 days\nQty:14 Repeats:0");
-        card.setQuantity("14");
-        card.setTakeMin(2f);
-        card.setTakeMax(1f);
-        request.setMethod("POST");
-        request.addPreferredLocale(java.util.Locale.FRENCH);
-        request.setParameter("draftRevision_1", card.getDraftRevision());
-        request.setParameter("calculationAck_1", "0");
-
-        assertThat(
-                newController(RxStashSaveService.class).validateStashForDirectPersist(request, response, bean)).isFalse();
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(response.getContentType()).isEqualTo("text/html;charset=UTF-8");
-        assertThat(response.getContentAsString())
-                .contains("<p role=\"alert\">")
-                .contains("La dose maximale doit \u00eatre sup\u00e9rieure ou \u00e9gale \u00e0 la dose minimale.")
-                .doesNotContain("INVALID_RX_DOSE_RANGE");
     }
 
     @Test

@@ -14,7 +14,7 @@
 package io.github.carlos_emr.carlos.prescript;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController;
+import io.github.carlos_emr.carlos.prescript.web.SavedPrescriptionController;
 import io.github.carlos_emr.carlos.signature.action.SaveSignatureUploadController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -43,15 +43,15 @@ class RxPrescriptionSignatureFlowIntegrationTest {
         assertThat(PageRoutes.of("/signature_pad/SaveSignatureUpload").controllerType())
                 .isEqualTo(SaveSignatureUploadController.class);
         PageRoutes.Route association = PageRoutes.of("/rx/saveDigitalSignature");
-        assertThat(association.controllerType()).isEqualTo(RxRePrescribeController.class);
-        assertThat(association.handler()).isEqualTo("saveDigitalSignature");
+        assertThat(association.controllerType()).isEqualTo(SavedPrescriptionController.class);
+        assertThat(association.handler()).isEqualTo("sign");
 
         assertThat(viewScript)
                 .contains("id=\"signatureFrame\"")
                 .contains("saveToDB=true")
                 .contains("ModuleType.PRESCRIPTION")
                 .contains("/rx/saveDigitalSignature")
-                .contains("method=saveDigitalSignature")
+                .contains("digitalSignatureId=")
                 .contains("setDigitalSignatureToRx(signId, scriptId)")
                 .contains("refreshImage();");
     }

@@ -86,7 +86,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - Defects that are older than the migration, prescriptions and messages:
   - The notes of a printed prescription and the form of a stored drug are saved only when the request says what the user has read (`originalVersion`, `originalComment` or `originalCommentHash`), 400 without it; before, such a request wrote over
     a change that somebody else had just made. The pages of CARLOS always send it. Two pages below `WEB-INF` that no address showed (`rx/AddRxComment.jsp`, `carlosrx/AddRxComment.jsp`) and the write without the comparison are gone.
-    Tests: `ViewAddRxCommentControllerUnitTest`, `DrugRecordControllerUnitTest`.
+    Tests: `SavedPrescriptionNotesUnitTest`, `DrugRecordControllerUnitTest`.
   - A drug that is discontinued without a comment gets an empty comment in the note of the chart, before "Discontinued comment: null". The page always sends the field. Test: `RxSavedDrugControllerUnitTest`.
   - A recipient of a message who is named with place and group (`999998-1-145-7`) keeps the place; before, only the group was read and the place was 0. Test: `ContactIdentifierUnitTest`.
   - "All messages" below the messages of a patient leads to all messages of this patient, before to the mailbox of the user. Test: `scripts/messenger-mailbox-navigation.test.js`.
@@ -135,6 +135,17 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - A reason that is archived already keeps its first explanation, and no second entry goes to the audit log.
   - A missing or unreadable number of a drug or a reason is 400, before 403.
   Tests: `DrugReasonControllerUnitTest`, `DrugReasonServiceIntegrationTest`, `RxPatientWriteAuthorizationUnitTest`, `RxAuditRowContentUnitTest`.
+- rx-15 The printed prescription (`PrintedPrescriptionController`, `SavedPrescriptionController`, `PrintedPrescriptionLoader`, `PrescriptionReprintService`), both directories.
+  - `viewScript` and `ViewPreview2` only show a saved prescription, with GET and POST the first, with GET the second. What changes one has its own address and takes POST only:
+    `viewScriptWithStamp` (after "Save And Print", signs with the stamp of the prescriber), `reprintPrescription`, `saveDigitalSignature` and `ViewAddRxComment`. The last three answer 204, before an empty 200.
+  - `viewScript` with POST and without the number of a prescription saved the cards that were open and signed them. No page sends that: the prescribing page saves first and names the number. Now it only shows, and cards that are not saved get 409, as with GET before.
+    The checks before a save (directions, dose range, written dispensing quantity) are those of the one save that is left, `writeScriptSaveAllDrugs`.
+  - An unreadable number is 400; a number that the patient does not have, 0 and -1 included, is 404. The text `scriptId=null` is 400, before the same as no number.
+  - Two reprints at the same moment are both recorded, and a signature or a reprint no longer writes back notes that were changed meanwhile: each of the three locks the row and changes its own column.
+    A prescription that is gone when its reprint is to be recorded gives the failure page; before, the same.
+  - The page after a reprint takes the number of prints from the first drug; before, only the last one of the reprint kept in the session was counted up, so the footer of a prescription with several drugs showed one print too few until it was loaded again.
+  - `ViewAddRxComment` took the original notes or the version of the row instead of the digest, and answered the version in a header (`originalComment`, `originalVersion`, `X-Carlos-Rx-Comment-Version`). The page sends the digest and reads neither.
+  Tests: `PrintedPrescriptionControllerUnitTest`, `SavedPrescriptionControllerUnitTest`, `SavedPrescriptionNotesUnitTest`, `PrintedPrescriptionLoaderUnitTest`, `SavedPrescriptionDaoTransactionIntegrationTest`, `RxPatientWriteAuthorizationUnitTest`, `RxAuditRowContentUnitTest`.
 
 ## Nothing reaches it
 
@@ -168,3 +179,5 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 | `/rx/stash`, `/carlosrx/stash`, `/rx/rxStashDelete`, `/carlosrx/rxStashDelete` | took a card away, or chose the card of the retired editor | the prescribing pages (`rxStashDelete`), the retired editor (`stash`) | `deleteStashCard`, `/rx/editStashCard` | a page left open during the update keeps its card and says that it could not be removed |
 | `/carlosrx/clearPending`, `action` of `/rx/clearPending` | the page `/rx/ViewScript2` closes its window; without `action=close`, the prescribing page | the form always sent `close` | `/rx/clearPending` | none known |
 | `parameterValue=checkNoStashItem`, `setStashIndex` and `action=clearReRxDrugIdList` | counted the cards, chose a card, emptied the list of renewals | no page | nothing | none known |
+| `saveAndPrint=true` of `/rx/viewScript`, `/carlosrx/viewScript` | signed with the stamp and showed the prescription | the prescribing pages | `viewScriptWithStamp` | "Save And Print" of a page left open during the update has saved the prescription, but the window says that the request was refused (400); it can be printed from the list of the patient |
+| `/rx/rePrescribe`, `/carlosrx/rePrescribe` | reprinted a prescription (`drugList`), or staged the ticked drugs, with a form | no page | `reprintPrescription`, `rePrescribeSelected` | none known |

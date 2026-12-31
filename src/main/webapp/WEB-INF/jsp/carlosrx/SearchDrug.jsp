@@ -983,14 +983,6 @@ function renderRxStage() {
                     <span class="discontinued"><fmt:message key="SearchDrug.legend.discontinued"/></span>
                     <span class="external"><fmt:message key="SearchDrug.legend.external"/></span>
                 </div>
-                <% if (hasRxWriteAccess) { %>
-                    <%-- Re-prescribing stages drugs, so carlosrx/rePrescribe is POST-only (#3908); the input needs a
-                             name to be submitted at all. --%>
-                    <form action="${pageContext.request.contextPath}/carlosrx/rePrescribe" method="post">
-                        <input type="hidden" name="drugList" />
-                        <input type="hidden" name="method">
-                </form>
-                <% } %>
             </section>
             <section class="rx-other">
                 <h2><fmt:message key="SearchDrug.otherMedications"/> <span><fmt:message key="carlosrx.otherHint"/></span></h2>
@@ -1513,7 +1505,7 @@ function renderRxStage() {
         const list = document.getElementById('reprint');
         if (list.inert) return false;
         list.inert = true;
-        const url = ctx + "/carlosrx/rePrescribe2?method=reprint2";
+        const url = ctx + "/carlosrx/reprintPrescription";
         try {
             changeDraft(tracked => CarlosAjax.request(url, tracked), {
                 method: 'post', postBody: 'scriptNo=' + encodeURIComponent(scriptNo),
@@ -1852,19 +1844,19 @@ function popForm2(scriptId, saveAndPrint){
         const historyList = document.getElementById('reprint');
         if (historyList.inert) return;
         try{
-            var url = RxPatientContext.withPatient(ctx + "/carlosrx/viewScript?scriptId="+scriptId);
+            var preview = ctx + (saveAndPrint === true ? "/carlosrx/viewScriptWithStamp" : "/carlosrx/viewScript") + "?scriptId=" + scriptId;
+            var url = RxPatientContext.withPatient(preview);
             var calcs = jQuery("#Calcs").val();
             if( calcs != null && calcs != "" ) {
                 try {
                     var pharmacy = JSON.parse(calcs);
                     if( pharmacy != null && pharmacy.id != null ) {
-                        url= RxPatientContext.withPatient(ctx + "/carlosrx/viewScript?scriptId="+scriptId+"&pharmacyId="+encodeURIComponent(pharmacy.id));
+                        url= RxPatientContext.withPatient(preview+"&pharmacyId="+encodeURIComponent(pharmacy.id));
                     }
                 } catch (e) {
                     oscarLog(e);
                 }
             }
-            if (saveAndPrint === true) url += '&saveAndPrint=true';
             var modalBody = document.getElementById('carlosModalBody');
             var csrfToken = document.querySelector('input[name="CSRF-TOKEN"]');
             if (!csrfToken || !csrfToken.value) {

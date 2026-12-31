@@ -52,6 +52,16 @@ class RxReprintWorkspaceUnitTest {
         assertThat(RxReprintWorkspace.reprintedBy(new LoggedInInfo())).isEmpty();
     }
 
+    @Test
+    void shouldReprintNothing_withoutASessionOrAPatient() {
+        openPatient(1);
+        RxReprintWorkspace.store(session, reprintFor(1), "stored");
+
+        assertThat(RxReprintWorkspace.isReprinting(null, 1)).isFalse();
+        assertThat(RxReprintWorkspace.isReprinting(session, null)).isFalse();
+        assertThat(RxReprintWorkspace.isReprinting(session, 1)).isTrue();
+    }
+
     private RxSessionBean openPatient(int demographicNo) {
         RxSessionBean bean = new RxSessionBean();
         bean.setDemographicNo(demographicNo);

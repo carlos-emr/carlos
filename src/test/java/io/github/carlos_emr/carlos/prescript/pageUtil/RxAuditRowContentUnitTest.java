@@ -38,8 +38,10 @@ import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.service.DrugReasonService;
+import io.github.carlos_emr.carlos.prescript.service.PrintedPrescriptionLoader;
 import io.github.carlos_emr.carlos.prescript.service.RxSavedDrugService;
 import io.github.carlos_emr.carlos.prescript.web.DrugReasonController;
+import io.github.carlos_emr.carlos.prescript.web.SavedPrescriptionController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -48,7 +50,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -57,6 +58,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -67,7 +69,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
@@ -230,60 +231,23 @@ class RxAuditRowContentUnitTest {
     }
 
     @Test
-    void shouldAuditAReprintByScriptAndDrugIds_whenAScriptIsReprinted() throws Exception {
-        RxPrescriptionData.Prescription first = mock(RxPrescriptionData.Prescription.class);
-        RxPrescriptionData.Prescription second = mock(RxPrescriptionData.Prescription.class);
-        when(first.getDrugId()).thenReturn(501);
-        when(second.getDrugId()).thenReturn(502);
-        when(first.getAuditString()).thenReturn(DRUG_TEXT);
-        when(second.getAuditString()).thenReturn(DRUG_TEXT);
-        when(second.Print(any(LoggedInInfo.class))).thenReturn(true);
-        RxRePrescribeController action = newController(RxRePrescribeController.class);
-
-        String result;
-        try (MockedConstruction<RxPrescriptionData> ignored = mockConstruction(RxPrescriptionData.class,
-                (mock, context) -> when(mock.getPrescriptionsByScriptNo(9, DEMOGRAPHIC_NO))
-                        .thenReturn(List.of(first, second)))) {
-            result = action.reprint(request, response, "9");
+    void shouldAuditAReprintByScriptAndDrugIds_whenAPrescriptionIsReprinted() throws Exception {
+        RxSessionBean printed = new RxSessionBean();
+        for (int id : new int[] {501, 502}) {
+            RxPrescriptionData.Prescription drug = new RxPrescriptionData.Prescription(id, PROVIDER_NO, DEMOGRAPHIC_NO);
+            drug.setBrandName(DRUG_TEXT);
+            drug.setSpecial(DRUG_TEXT);
+            printed.getStashList().add(drug);
         }
+        when(dependency(PrintedPrescriptionLoader.class).load(DEMOGRAPHIC_NO, 9))
+                .thenReturn(Optional.of(new RxPreviewSnapshot(printed, "9", "FAKE-COMMENT for the pharmacy")));
+        request.setParameter("scriptNo", "9");
 
-        assertThat(result).isEqualTo("reprint");
+        PageRequests.call(newController(SavedPrescriptionController.class), "reprint", request, response);
+
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.REPRINT, LogConst.CON_PRESCRIPTION, "9",
                 "192.0.2.7", PATIENT, "drugIds=501,502"));
-        Mockito.verify(first, never()).getAuditString();
         assertNoClinicalTextIsAudited();
-    }
-
-    @Test
-    void shouldAuditAReprintByScriptAndDrugIds_whenAScriptIsReprintedFromTheProfile() throws Exception {
-        RxPrescriptionData.Prescription only = mock(RxPrescriptionData.Prescription.class);
-        when(only.getDrugId()).thenReturn(501);
-        when(only.getAuditString()).thenReturn(DRUG_TEXT);
-        when(only.Print(any(LoggedInInfo.class))).thenReturn(true);
-        request.setParameter("scriptNo", "9");
-
-        try (MockedConstruction<RxPrescriptionData> ignored = mockConstruction(RxPrescriptionData.class,
-                (mock, context) -> when(mock.getPrescriptionsByScriptNo(9, DEMOGRAPHIC_NO)).thenReturn(List.of(only)))) {
-            newController(RxRePrescribeController.class).reprint2(request, response);
-        }
-
-        logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.REPRINT, LogConst.CON_PRESCRIPTION, "9",
-                "192.0.2.7", PATIENT, "drugIds=501"));
-        assertNoClinicalTextIsAudited();
-    }
-
-    @Test
-    void shouldNotAuditAReprint_whenThePrescriptionDisappearsBeforeRecordingIt() {
-        var line = mock(RxPrescriptionData.Prescription.class);
-        when(line.Print(any(LoggedInInfo.class))).thenReturn(false);
-        request.setParameter("scriptNo", "9");
-        try (MockedConstruction<RxPrescriptionData> ignored = mockConstruction(RxPrescriptionData.class,
-                (mock, context) -> when(mock.getPrescriptionsByScriptNo(9, DEMOGRAPHIC_NO)).thenReturn(List.of(line)))) {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(RxRePrescribeController.class).reprint2(request, response))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("Could not record prescription reprint");
-        }
-        logActionMock.verifyNoInteractions();
     }
 
     @Test

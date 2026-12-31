@@ -31,6 +31,8 @@ import io.github.carlos_emr.carlos.prescript.service.DrugReasonService;
 import io.github.carlos_emr.carlos.prescript.service.RxSavedDrugService;
 import io.github.carlos_emr.carlos.prescript.web.DrugReasonController;
 import io.github.carlos_emr.carlos.prescript.web.PatientSelectionController;
+import io.github.carlos_emr.carlos.prescript.web.PrintedPrescriptionController;
+import io.github.carlos_emr.carlos.prescript.web.SavedPrescriptionController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -159,10 +161,9 @@ class RxPatientWriteAuthorizationUnitTest {
                 "addFavorite.savedDrug", "addFavorite.savedDrugAjax",
                 "useFavorite.execute", "useFavorite.useFav2",
                 "chooseDrug",
-                "rePrescribe.represcribe", "rePrescribe.represcribe2", "rePrescribe.represcribeMultiple",
+                "rePrescribe.represcribe2", "rePrescribe.represcribeMultiple",
                 "rePrescribe.saveReRxDrugIdToStash", "rePrescribe.repcbAllLongTerm",
-                "rePrescribe.saveDigitalSignature", "rePrescribe.reprint", "rePrescribe.reprint2",
-                "viewScript.save",
+                "saved.sign", "saved.reprint", "printed.showWithStamp", "printed.showWithStampInCarlosRx",
                 "addAllergy", "inactivateAllergy", "reactivateAllergy",
                 "reason.addDrugReason", "reason.archiveReason");
         return paths.stream().flatMap(path -> Stream.of(
@@ -279,7 +280,7 @@ class RxPatientWriteAuthorizationUnitTest {
 
     static Stream<Arguments> postOnlyWrites() {
         List<String> writes = List.of(
-                "rePrescribe.represcribe", "rePrescribe.represcribe2", "rePrescribe.saveReRxDrugIdToStash",
+                "rePrescribe.represcribe2", "rePrescribe.saveReRxDrugIdToStash",
                 "rePrescribe.repcbAllLongTerm", "rePrescribe.represcribeMultiple",
                 "page.deleteDrug", "page.discontinueDrug", "page.clearShownCards");
         return writes.stream().flatMap(write -> Stream.of(Arguments.of("GET", write), Arguments.of("HEAD", write)));
@@ -300,7 +301,7 @@ class RxPatientWriteAuthorizationUnitTest {
         request.setParameter("method", operation);
         boolean rePrescribe = write.startsWith("rePrescribe.");
         String result = rePrescribe
-                ? PageRequests.answer(newController(RxRePrescribeController.class), "rePrescribe", securityInfoManager, request, response)
+                ? PageRequests.answer(newController(RxRePrescribeController.class), "rePrescribe2", securityInfoManager, request, response)
                 : new PrescribingPage().send(operation, request, response);
 
         assertThat(result).isEqualTo(rePrescribe ? PageSupport.NONE : null);
@@ -401,7 +402,7 @@ class RxPatientWriteAuthorizationUnitTest {
     }
 
     static Stream<Arguments> readPaths() {
-        List<String> reads = List.of("viewScript.preview",
+        List<String> reads = List.of("printed.show", "printed.showInCarlosRx", "printed.showPreview", "printed.showPreviewInCarlosRx",
                 "page.listPreviousInstructions", "page.suggestInstructions",
                 "page.showCards", "page.showPrescribingPage", "page.editCard");
         return reads.stream().flatMap(read -> Stream.of(
@@ -416,24 +417,19 @@ class RxPatientWriteAuthorizationUnitTest {
         // global _rx check; the patient is now authorised first (#3908).
         denyPatient(denied, DEMOGRAPHIC_NO, "_rx");
         request.setParameter("randomId", String.valueOf(bean.getStashItem(0).getRandomId()));
-        request.setParameter("scriptNo", "1234");
+        request.setParameter("scriptId", "1234");
         request.setParameter("term", "take");
         io.github.carlos_emr.carlos.commn.model.Drug drug = new io.github.carlos_emr.carlos.commn.model.Drug();
         drug.setDemographicId(DEMOGRAPHIC_NO);
         when(dependency(io.github.carlos_emr.carlos.commn.dao.DrugDao.class).find(5)).thenReturn(drug);
 
-        ThrowingCallable read = switch (path) {
-            case "viewScript.preview" -> () -> {
-                request.setMethod("GET");
-                newController(RxViewScriptController.class, mock(io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService.class)).execute(request, response);
-            };
-            default -> () -> {
-                if ("page.showPrescribingPage".equals(path)) {
-                    request.setMethod("GET");
-                }
-                new PrescribingPage().send(path.substring("page.".length()), request, response);
-            };
-        };
+        String handler = path.substring(path.indexOf('.') + 1);
+        if (path.startsWith("printed.") || "page.showPrescribingPage".equals(path)) {
+            request.setMethod("GET");
+        }
+        ThrowingCallable read = path.startsWith("printed.")
+                ? () -> PageRequests.call(newController(PrintedPrescriptionController.class), handler, request, response)
+                : () -> new PrescribingPage().send(handler, request, response);
 
         assertThatThrownBy(read)
                 .isInstanceOf(SecurityException.class)
@@ -500,11 +496,6 @@ class RxPatientWriteAuthorizationUnitTest {
                 return () -> newController(RxUseFavoriteController.class).useFav2(request, response);
             case "chooseDrug":
                 return () -> newController(RxChooseDrugController.class).execute(request, response);
-            case "rePrescribe.represcribe":
-                return () -> {
-                    RxRePrescribeController action = newController(RxRePrescribeController.class);
-                    action.represcribe(request, response, "5");
-                };
             case "rePrescribe.represcribe2", "rePrescribe.saveReRxDrugIdToStash":
                 request.setParameter("drugId", "5");
                 return path.endsWith("2")
@@ -515,21 +506,16 @@ class RxPatientWriteAuthorizationUnitTest {
                 return () -> newController(RxRePrescribeController.class).represcribeMultiple(request, response);
             case "rePrescribe.repcbAllLongTerm":
                 return () -> newController(RxRePrescribeController.class).repcbAllLongTerm(request, response);
-            case "rePrescribe.saveDigitalSignature":
+            case "saved.sign", "saved.reprint":
                 request.setParameter("scriptId", "1234");
+                request.setParameter("scriptNo", "1234");
                 request.setParameter("digitalSignatureId", "77");
-                return () -> newController(RxRePrescribeController.class).saveDigitalSignature(request, response);
-            case "rePrescribe.reprint":
-                return () -> {
-                    RxRePrescribeController action = newController(RxRePrescribeController.class);
-                    action.reprint(request, response, "5");
-                };
-            case "rePrescribe.reprint2":
-                request.setParameter("scriptNo", "5");
-                return () -> newController(RxRePrescribeController.class).reprint2(request, response);
-            case "viewScript.save":
-                return () -> newController(RxViewScriptController.class, mock(io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService.class))
-                        .execute(request, response);
+                return () -> PageRequests.call(newController(SavedPrescriptionController.class), path.substring("saved.".length()),
+                        request, response);
+            case "printed.showWithStamp", "printed.showWithStampInCarlosRx":
+                request.setParameter("scriptId", "1234");
+                return () -> PageRequests.call(newController(PrintedPrescriptionController.class), path.substring("printed.".length()),
+                        request, response);
             case "addAllergy":
                 return () -> newController(RxAllergyController.class).addAllergy("1", 8,
                         Forms.of(RxAllergyForm.class, Map.of("formDemographicNo", DEMOGRAPHIC_NO, "name", "Penicillin")),

@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.Date;
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.Prescription;
@@ -103,6 +104,11 @@ public class PrescriptionDaoImpl extends AbstractDaoImpl<Prescription> implement
 
     public PrescriptionDaoImpl() {
         super(Prescription.class);
+    }
+
+    @Override
+    public Prescription findForUpdate(int scriptNo) {
+        return entityManager.find(Prescription.class, scriptNo, LockModeType.PESSIMISTIC_WRITE);
     }
 
     @Override

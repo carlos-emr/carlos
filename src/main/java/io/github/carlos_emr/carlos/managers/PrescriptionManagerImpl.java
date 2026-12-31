@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -379,9 +380,11 @@ public class PrescriptionManagerImpl implements PrescriptionManager {
      *         prescription carries that script number, in which case nothing was written
      */
     @Override
+    @Transactional
     public boolean setPrescriptionSignature(LoggedInInfo loggedInInfo, int scriptNo, Integer digitalSignatureId) {
 
-        Prescription prescription = prescriptionDao.find(scriptNo);
+        // Reads the row again and keeps it locked, so notes or a reprint from another window are not written over.
+        Prescription prescription = prescriptionDao.findForUpdate(scriptNo);
         if (prescription == null) {
             // No such script to link the signature to: report failure instead of dereferencing null.
             // Callers that gate on this (the stamp-on-write path) then leave the signature pad
@@ -389,9 +392,6 @@ public class PrescriptionManagerImpl implements PrescriptionManager {
             return false;
         }
         prescription.setDigitalSignatureId(digitalSignatureId);
-
-        prescriptionDao.merge(prescription);
-
         return true;
     }
 

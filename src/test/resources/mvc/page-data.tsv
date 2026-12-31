@@ -285,7 +285,6 @@ io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController	ageOfOnset:St
 io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController	favoriteId:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxInstructionController	query:String randomId:String term:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController	pharmacyAddress:String pharmacyCity:String pharmacyEmail:String pharmacyId:int pharmacyName:String pharmacyNotes:String pharmacyPostalCode:String pharmacyProvince:String pharmacyServiceLocationId:String preferredOrder:int	-
-io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController	drugList:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxRenewalListController	reRxDrugId:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController	comment:String deleteRxId:String demographicNo:String drugId:String isLongTerm:String ltDrugId:String originalVersion:String prescriptId:String reason:String swapDrugId:String value:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugController	ahfsSearch:String genericSearch:String otcExcluded:String searchRoute:String searchString:String	-
@@ -299,6 +298,8 @@ io.github.carlos_emr.carlos.prescript.web.DrugRecordController	drugForm:String i
 io.github.carlos_emr.carlos.prescript.web.DrugRefUpdateController	fresh:boolean	-
 io.github.carlos_emr.carlos.prescript.web.PatientSelectionController	surname:String	-
 io.github.carlos_emr.carlos.prescript.web.PrescriberSettingController	addr:String hiddenResources:String	-
+io.github.carlos_emr.carlos.prescript.web.PrintedPrescriptionController	scriptId:Integer	-
+io.github.carlos_emr.carlos.prescript.web.SavedPrescriptionController	comment:String digitalSignatureId:Integer originalCommentHash:String scriptId:int scriptNo:int	-
 io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportController	asofDate:String patientSet:String prevention:String	-
 io.github.carlos_emr.carlos.prevention.web.PreventionRecordController	carlosPreventionSubmission:String chronic:String comments:String cvcName:String demographic_no:String din:String dosage:String dose1:String dose2:String dose:String doseUnit:String expiryDate:String firstnations:String firstresponderfire:String firstresponderpolice:String formId:String given:String healthcareworker:String householdcontact:String id:String location2:String location:String lot:String lotItem:String manufacture:String name:String neverReason:String neverWarn:String nextDate:String poultryworker:String pregnant:String prevDate:String prevention:String product:String provider:String providerName:String reason:String remote:String result:String route:String snomedId:String swineworker:String workflowId:String	-
 io.github.carlos_emr.carlos.prevention.web.PreventionSettingsController	hidden:String master:String revision:String	-

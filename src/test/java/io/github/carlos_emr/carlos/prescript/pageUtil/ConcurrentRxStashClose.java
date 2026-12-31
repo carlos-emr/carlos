@@ -33,7 +33,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 final class ConcurrentRxStashClose extends RxSessionBean implements AutoCloseable {
     private final int keyToClose;
     private Thread closer;
-    private boolean closeAfterSizeCheck;
 
     ConcurrentRxStashClose(int keyToClose) {
         this.keyToClose = keyToClose;
@@ -51,20 +50,6 @@ final class ConcurrentRxStashClose extends RxSessionBean implements AutoCloseabl
         RxPrescriptionData.Prescription item = super.getCurrentStashItem();
         startClose();
         return item;
-    }
-
-    void armSizeCheck() {
-        closeAfterSizeCheck = true;
-    }
-
-    @Override
-    public int getStashSize() {
-        int size = super.getStashSize();
-        if (closeAfterSizeCheck) {
-            closeAfterSizeCheck = false;
-            startClose();
-        }
-        return size;
     }
 
     private void startClose() {

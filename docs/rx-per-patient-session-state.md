@@ -16,7 +16,7 @@ All lookups go through `io.github.carlos_emr.carlos.prescript.pageUtil.RxSession
 | Render Rx fragments for a named patient outside the Rx window (eChart, messenger PDF preview) | `ensure(request, demographicNo, providerNo)` | Creates the bean if missing; never prunes drafts. Sets the active patient only when the session has none yet; an existing active patient is left alone. |
 | Any Rx read | `resolve(request)` | The bean of the patient named by `demographicNo` / `demographic_no`; if the request names no patient, the active patient's bean captured once for that request. A later active-patient change cannot switch the request's fragments to another patient. A named patient without a bean resolves to `null`, never to another patient. |
 | Patient record for the page header, allergies, pharmacies | `resolvePatient(request)` / `resolvePatient(request, demographicNo)` | Loaded per request for the resolved bean's patient (cached on the request). The `"Patient"` session attribute is gone. |
-| Stage, re-prescribe, edit, favourite, remove or clear staged items; delete, discontinue or long-term-toggle a saved drug; delete or re-activate an allergy | `resolveForWrite(request)` | Only the explicitly named patient's bean; `null` (no fallback) when the request names no patient. Staging and re-prescribe calls also check that a source drug id belongs to that patient. Actions with a read-only branch (the `rx/stash` `action=edit` cursor move, `rx/writeScript` without an `update*` action, `rx/viewScript` GET preview) keep `resolve` for that branch only. |
+| Stage, re-prescribe, edit, favourite, remove or clear staged items; delete, discontinue or long-term-toggle a saved drug; delete or re-activate an allergy | `resolveForWrite(request)` | Only the explicitly named patient's bean; `null` (no fallback) when the request names no patient. Staging and re-prescribe calls also check that a source drug id belongs to that patient. Addresses that only show something (`rx/writeScript`, `rx/editStashCard`, `rx/viewScript`, `rx/ViewPreview2`) use `resolve`. |
 | Persist or archive medications | `isRequestForBeanPatient(request, bean)` | Required before a save. A save that does not name the window's patient is refused with 409 rather than written to the fallback patient; the staging page alerts the prescriber that nothing was saved. |
 
 Beans live in the `RxSessionBeans` session attribute, keyed by demographic number, with a target of
@@ -44,13 +44,14 @@ the Rx module. Every Rx write also authorises the specific patient it changes th
 - `requirePatient(...)` throws `SecurityException("missing required sec object (<object>)")`
   unless the caller holds the privilege for that patient (`hasPrivilege(..., demographicNo)`)
   **and** may open the patient's record (`isAllowedAccessToPatientRecord`);
-- `mayAccessPatient(...)` is the same test as a boolean, for branches that skip rather than
-  refuse (the `rx/viewScript` signature stamp).
+- `mayAccessPatient(...)` is the same test as a boolean, for pages that leave something out rather
+  than refuse.
 
 It runs before any side effect on: stash staging, editing, removal and clearing; saves
-(`rx/writeScriptSaveAllDrugs`, the `rx/viewScript` save/stamp POST); re-prescribing;
-delete, discontinue and long-term toggles; favourites from a staged card; the signature link
-(`saveDigitalSignature`, which also requires the script to belong to the window's patient);
+(`rx/writeScriptSaveAllDrugs`); re-prescribing; delete, discontinue and long-term toggles;
+favourites from a staged card; the changes of a saved prescription (the signature by pad,
+`rx/saveDigitalSignature`, or by stamp, `rx/viewScriptWithStamp`, and the record of a reprint,
+`rx/reprintPrescription`), which also require the prescription to belong to the window's patient;
 allergy add, delete, re-activate and reorder; drug reasons; and the encounter append. The Rx view
 gates use `require(...)` for the patient a request names. Stash staging (`rx/chooseDrug`, `rx/useFavorite`) and drug
 reasons (`rx/addDrugReason`, `rx/archiveDrugReason`; the window `rx/RxReason` only reads) need
