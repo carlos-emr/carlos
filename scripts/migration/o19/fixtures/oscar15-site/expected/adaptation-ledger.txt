@@ -1,8 +1,8 @@
 OSCAR -> CARLOS import: adaptation ledger (experimental)
-manifest o19map-13+11e82b0d, province on
+manifest o19map-14+37148f37, province on
 source: OSCAR dated scripts through update-2016-03-30.sql; 11 script(s) only later lines (stable, Open-O) carry
 tables: 89 archive, 344 copy, 27 drop, 40 merge, 17 reference, 7 unknown
-columns: 11 adaptive, 7 needs-ruling, 0 archived, 15 dropped, 14 absent
+columns: 11 adaptive, 7 needs-ruling, 0 archived, 20 dropped, 14 absent
 
 Decisions only: names, declared types and dated OSCAR scripts; no row is read.
 adaptive      copied into CARLOS's column of the same name
@@ -203,6 +203,8 @@ favorites                                copy       copied id for id
 favoritesprivilege                       copy       copied id for id
 fax_config                               reference  CARLOS's own rows stand in the live table; the clinic's are kept at o19_archive.fax_config
 FaxClientLog                             copy       copied id for id
+  FaxClientLog.faxId                     dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_faxId
+  FaxClientLog.requestId                 dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_requestId
 faxes                                    copy       copied id for id
 fileUploadCheck                          copy       copied id for id
 Flowsheet                                copy       copied id for id
@@ -316,7 +318,10 @@ HRMDocumentComment                       copy       copied id for id
 HRMDocumentSubClass                      copy       copied id for id
   HRMDocumentSubClass.sendingFacilityId  adaptive     not in the OSCAR 19 map; the dump's varchar(50) fills CARLOS's own varchar(50) (CARLOS has it from update-2020-06-26.sql)
 HRMDocumentToDemographic                 copy       copied id for id
+  HRMDocumentToDemographic.demographicNo dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_demographicNo
+  HRMDocumentToDemographic.hrmDocumentId dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_hrmDocumentId
 HRMDocumentToProvider                    copy       copied id for id
+  HRMDocumentToProvider.hrmDocumentId    dropped      the manifest gives it no CARLOS column; preserved as the live column import_archived_hrmDocumentId
 HRMProviderConfidentialityStatement      copy       copied id for id
 HRMSubClass                              copy       copied id for id
 hsfo2_patient                            copy       copied id for id

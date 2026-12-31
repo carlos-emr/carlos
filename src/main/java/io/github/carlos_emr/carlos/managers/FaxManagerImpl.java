@@ -869,7 +869,7 @@ public class FaxManagerImpl implements FaxManager {
         persistFaxLog(loggedInInfo, faxJob, transactionType.name(), transactionId);
     }
 
-    private void persistFaxLog(LoggedInInfo loggedInInfo, FaxJob faxJob, String transactionType, int transactionId) {
+    private void persistFaxLog(LoggedInInfo loggedInInfo, FaxJob faxJob, String transactionType, Integer transactionId) {
         FaxClientLog faxClientLog = new FaxClientLog();
         faxClientLog.setFaxId(faxJob.getId());
         faxClientLog.setProviderNo(loggedInInfo.getLoggedInProviderNo());

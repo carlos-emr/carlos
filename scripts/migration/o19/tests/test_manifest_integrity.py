@@ -875,6 +875,9 @@ class TestPreflightDriftLock(unittest.TestCase):
                 # The preceding maps had no authenticated eForm stamp signer.
                 prior_versions.append({"on": "o19map-14+dec31481", "bc": "o19map-14+9d0df547"}[
                     profile["O19_PROFILE"]])
+                # Older copies treated HRM and fax identifiers as text.
+                prior_versions.append({"on": "o19map-14+aee1f7f3", "bc": "o19map-14+84a82f11"}[
+                    profile["O19_PROFILE"]])
                 for previous in prior_versions:
                     state = {"inputs": {"schema_map_version": previous},
                              "phases": {"etl": {"status": "done"}}}

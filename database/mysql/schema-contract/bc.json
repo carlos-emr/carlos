@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "340b6a85e2e946d38928c0430033ac4ee93fd3cf0fcbf2b81e28442cdb73760b",
+ "migration_sha256": "0beb09f6ad22f21678c1f1ef4ebf8839c7ccb96fba099917f3dc052d54d0bc53",
  "province": "bc",
  "schema": {
   "checks": [
@@ -3169,12 +3169,12 @@
    [
     "FaxClientLog",
     "faxId",
-    "varchar(10)",
+    "int(11)",
     "YES",
     "NULL",
     "",
-    "utf8mb4",
-    "utf8mb4_general_ci",
+    null,
+    null,
     null,
     7
    ],
@@ -3205,12 +3205,12 @@
    [
     "FaxClientLog",
     "requestId",
-    "varchar(10)",
+    "int(11)",
     "YES",
     "NULL",
     "",
-    "utf8mb4",
-    "utf8mb4_general_ci",
+    null,
+    null,
     null,
     6
    ],
@@ -4201,24 +4201,24 @@
    [
     "HRMDocumentToDemographic",
     "demographicNo",
-    "varchar(20)",
+    "int(11)",
     "YES",
     "NULL",
     "",
-    "utf8mb4",
-    "utf8mb4_general_ci",
+    null,
+    null,
     null,
     2
    ],
    [
     "HRMDocumentToDemographic",
     "hrmDocumentId",
-    "varchar(20)",
+    "int(11)",
     "YES",
     "NULL",
     "",
-    "utf8mb4",
-    "utf8mb4_general_ci",
+    null,
+    null,
     null,
     3
    ],
@@ -4261,12 +4261,12 @@
    [
     "HRMDocumentToProvider",
     "hrmDocumentId",
-    "varchar(20)",
+    "int(11)",
     "YES",
     "NULL",
     "",
-    "utf8mb4",
-    "utf8mb4_general_ci",
+    null,
+    null,
     null,
     3
    ],
@@ -4845,6 +4845,54 @@
     null,
     null,
     2
+   ],
+   [
+    "LegacyIdentifierReview",
+    "originalValue",
+    "varchar(20)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    4
+   ],
+   [
+    "LegacyIdentifierReview",
+    "sourceColumn",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    3
+   ],
+   [
+    "LegacyIdentifierReview",
+    "sourceId",
+    "int(11)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    2
+   ],
+   [
+    "LegacyIdentifierReview",
+    "sourceTable",
+    "varchar(64)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    1
    ],
    [
     "LookupCodeValue",
@@ -189679,6 +189727,39 @@
     "NO"
    ],
    [
+    "FaxClientLog",
+    "idx_fax_log_fax",
+    1,
+    1,
+    "faxId",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "FaxClientLog",
+    "idx_fax_log_request_time",
+    1,
+    1,
+    "requestId",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "FaxClientLog",
+    "idx_fax_log_request_time",
+    1,
+    2,
+    "startTime",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "FlowSheetUserCreated",
     "FlowSheetUserCreated_archived",
     1,
@@ -190130,6 +190211,39 @@
     "NO"
    ],
    [
+    "LegacyIdentifierReview",
+    "PRIMARY",
+    0,
+    1,
+    "sourceTable",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "LegacyIdentifierReview",
+    "PRIMARY",
+    0,
+    2,
+    "sourceId",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "LegacyIdentifierReview",
+    "PRIMARY",
+    0,
+    3,
+    "sourceColumn",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "LookupCodeValue",
     "PRIMARY",
     0,
@@ -190287,6 +190401,39 @@
     "ProviderPreference",
     "PRIMARY",
     0,
+    1,
+    "providerNo",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "ProviderPreferenceAppointmentScreenEForm",
+    "idx_screen_eform_provider",
+    1,
+    1,
+    "providerNo",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "ProviderPreferenceAppointmentScreenForm",
+    "idx_screen_form_provider",
+    1,
+    1,
+    "providerNo",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "ProviderPreferenceAppointmentScreenQuickLink",
+    "idx_screen_link_provider",
+    1,
     1,
     "providerNo",
     "A",
@@ -203286,6 +203433,28 @@
     "NO"
    ],
    [
+    "secObjPrivilege",
+    "idx_privilege_object_role",
+    1,
+    1,
+    "objectName",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "secObjPrivilege",
+    "idx_privilege_object_role",
+    1,
+    2,
+    "roleUserGroup",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "secObjectName",
     "PRIMARY",
     0,
@@ -203423,6 +203592,28 @@
     0,
     1,
     "user_name",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "serviceSpecialists",
+    "idx_service_specialist",
+    1,
+    1,
+    "serviceId",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "serviceSpecialists",
+    "idx_service_specialist",
+    1,
+    2,
+    "specId",
     "A",
     null,
     "BTREE",
@@ -204990,6 +205181,33 @@
     "issueGroupId",
     2,
     "issue_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "LegacyIdentifierReview",
+    "PRIMARY",
+    1,
+    "sourceTable",
+    null,
+    null,
+    null
+   ],
+   [
+    "LegacyIdentifierReview",
+    "PRIMARY",
+    2,
+    "sourceId",
+    null,
+    null,
+    null
+   ],
+   [
+    "LegacyIdentifierReview",
+    "PRIMARY",
+    3,
+    "sourceColumn",
     null,
     null,
     null
@@ -211463,6 +211681,12 @@
    ],
    [
     "IssueGroupIssues",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_general_ci"
+   ],
+   [
+    "LegacyIdentifierReview",
     "InnoDB",
     "Dynamic",
     "utf8mb4_general_ci"

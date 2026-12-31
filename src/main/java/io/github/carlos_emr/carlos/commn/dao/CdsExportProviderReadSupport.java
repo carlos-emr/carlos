@@ -202,12 +202,11 @@ public final class CdsExportProviderReadSupport {
             // every author of a comment on one (Plan.HRM_REPORT_ROUTES, HRM_REPORT_COMMENTS).
             String hospitalReports =
                     " in (select h.id from HRMDocument h join HRMDocumentToDemographic l on"
-                            + " h.id=CAST(l.hrmDocumentId AS DECIMAL(65,0)) where"
+                            + " h.id=l.hrmDocumentId where"
                             + " l.cds_patient_key=:patient)";
             selected.add(
                     "exists (select 1 from HRMDocumentToProvider r where"
-                            + " r.providerNo=d.provider_no and CAST(r.hrmDocumentId AS"
-                            + " DECIMAL(65,0))"
+                            + " r.providerNo=d.provider_no and r.hrmDocumentId"
                             + hospitalReports
                             + ")");
             selected.add(

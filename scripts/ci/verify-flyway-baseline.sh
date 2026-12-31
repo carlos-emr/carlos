@@ -320,8 +320,15 @@ $MYSQL "${ADOPT_DB}" -e "CREATE TABLE dxphcpgroup (dxcode int NOT NULL, level1 v
 # V1.0.1 fixture does not. Verify that V1.0.6's IF NOT EXISTS leaves its columns and data alone,
 # and that V1.0.59.112 widens its short text as in every other installation.
 if [ "${PROV}" = "bc" ]; then
-  $MYSQL "${ADOPT_DB}" -e "CREATE TABLE formBCNewBorn2008 (ID int NOT NULL AUTO_INCREMENT, demographic_no int NOT NULL DEFAULT 0, Section16Text varchar(255) DEFAULT NULL, PRIMARY KEY (ID)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4; INSERT INTO formBCNewBorn2008 (demographic_no, Section16Text) VALUES (-2008, 'legacy-sentinel');"
+  $MYSQL "${ADOPT_DB}" -e "CREATE TABLE formBCNewBorn2008 (ID int NOT NULL AUTO_INCREMENT, demographic_no int NOT NULL DEFAULT 0, Section16Text varchar(255) DEFAULT NULL, PRIMARY KEY (ID)) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4; INSERT INTO formBCNewBorn2008 (demographic_no, Section16Text) VALUES (-2008, 'legacy-sentinel');"
 fi
+
+# Include rows that permissive casts would attach to a different patient or fax.
+$MYSQL "$ADOPT_DB" -e "
+  INSERT INTO HRMDocumentToDemographic (demographicNo, hrmDocumentId)
+    VALUES (' +00027', '2147483647'), ('27suffix', '99999999999999999999');
+  INSERT INTO HRMDocumentToProvider (providerNo, hrmDocumentId) VALUES ('001A', '-2147483648');
+  INSERT INTO FaxClientLog (requestId, faxId) VALUES ('', '2147483648'), (NULL, '0');"
 
 run_flyway "$ADOPT_DB" baseline
 BASELINE_OK=$($MYSQL -N "${ADOPT_DB}" -e "SELECT COUNT(*) FROM flyway_schema_history WHERE version='1.0.2' AND type='BASELINE' AND success=1")
@@ -331,6 +338,21 @@ if [ "${BASELINE_OK}" != "1" ]; then
 fi
 run_flyway "$ADOPT_DB" migrate
 run_flyway "$ADOPT_DB" validate
+
+CONVERTED=$($MYSQL -N "$ADOPT_DB" -e "
+  SELECT (SELECT COUNT(*) FROM HRMDocumentToDemographic WHERE demographicNo=27 AND hrmDocumentId=2147483647)=1
+     AND (SELECT COUNT(*) FROM HRMDocumentToDemographic WHERE demographicNo IS NULL AND hrmDocumentId IS NULL)=1
+     AND (SELECT COUNT(*) FROM HRMDocumentToProvider WHERE providerNo='001A' AND hrmDocumentId=-2147483648)=1
+     AND (SELECT COUNT(*) FROM FaxClientLog WHERE requestId IS NULL AND faxId IS NULL)=1
+     AND (SELECT COUNT(*) FROM FaxClientLog WHERE requestId IS NULL AND faxId=0)=1
+     AND (SELECT COUNT(*) FROM LegacyIdentifierReview)=5
+     AND (SELECT COUNT(*) FROM LegacyIdentifierReview WHERE sourceTable='HRMDocumentToDemographic'
+          AND sourceColumn='demographicNo' AND originalValue='27suffix')=1;")
+if [ "$CONVERTED" != 1 ]; then
+  echo "::error::Legacy HRM or fax identifiers were lost or coerced for $PROV"
+  exit 1
+fi
+
 
 for v in ${EXPECTED}; do
   case "${v}" in
@@ -378,6 +400,11 @@ if [ "${PROV}" = "bc" ]; then
   ADOPT_BC_PHCP_COLLISION=$($MYSQL -N "${ADOPT_DB}" -e "SELECT COUNT(*) FROM dxphcpgroup WHERE dxcode IN ('0320','320') AND level1='Clinic collision sentinel' AND level2='Custom collision grouping'")
   if [ "${ADOPT_BC_PHCP_COLLISION}" != "2" ]; then
     echo "::error::adopted BC PHCP lookup did not preserve the legacy 0320/320 collision mapping"
+    exit 1
+  fi
+  ADOPT_BC_ENGINE=$($MYSQL -N -e "SELECT engine FROM information_schema.tables WHERE table_schema='${ADOPT_DB}' AND table_name='formBCNewBorn2008'")
+  if [ "$ADOPT_BC_ENGINE" != InnoDB ]; then
+    echo "::error::Adopted BC newborn form still uses $ADOPT_BC_ENGINE"
     exit 1
   fi
   ADOPT_BC_TYPE=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='${ADOPT_DB}' AND table_name='formBCNewBorn2008' AND column_name='Section16Text' AND data_type='mediumtext' AND is_nullable='YES'")

@@ -210,14 +210,13 @@ class CdsExportHospitalReportReadMariaDbIntegrationTest {
                 marker);
     }
 
-    /** HRMReportParser.routeReportToDemographic: the patient and report numbers as text. */
     private void link(int id, int owner, int report) {
         sql.update(
                 "insert into HRMDocumentToDemographic(id,demographicNo,hrmDocumentId,timeAssigned)"
                         + " values(?,?,?,'2026-03-05 10:15:00')",
                 id,
-                Integer.toString(owner),
-                Integer.toString(report));
+                owner,
+                report);
     }
 
     private void comment(int id, int report, int deleted) {
@@ -361,17 +360,15 @@ class CdsExportHospitalReportReadMariaDbIntegrationTest {
     }
 
     @Test
-    void shouldCaptureLegacyPatientSpellings_forTheMapperToHold() {
+    void shouldCaptureCanonicalPatientIds_afterIntegerConversion() {
         report(patient, "LabUpload.legacy.xml");
-        // Positional inserts still work beside the invisible derived key, and every numeric
-        // alias the key derives is captured, so the report mapper sees it and holds the chart
-        // instead of the alias being missed.
+        // The patient key remains invisible to positional inserts.
         sql.update(
                 "INSERT INTO HRMDocumentToDemographic VALUES(?,?,?,CURRENT_TIMESTAMP)",
                 patient,
                 "0" + patient,
-                Integer.toString(patient));
-        for (String alias : List.of("0" + patient, "+" + patient, " " + patient, patient + "x")) {
+                patient);
+        for (String alias : List.of("0" + patient, "+" + patient, " " + patient)) {
             sql.update(
                     "update HRMDocumentToDemographic set demographicNo=? where id=?",
                     alias,
@@ -382,7 +379,7 @@ class CdsExportHospitalReportReadMariaDbIntegrationTest {
                             .getFirst()
                             .cells()
                             .get("demographicNo");
-            assertThat(new String(cell.inlineBytes(), StandardCharsets.UTF_8)).isEqualTo(alias);
+            assertThat(new String(cell.inlineBytes(), StandardCharsets.UTF_8)).isEqualTo(Integer.toString(patient));
         }
     }
 

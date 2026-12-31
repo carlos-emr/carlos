@@ -40,16 +40,26 @@ public final class CdsReleaseUpgradeProof {
     /**
      * V1.0.59.44 adds an invisible generated patient key and an index over existing free-text
      * HRMDocumentToDemographic.demographicNo values (review CI-10). The seeded links cover a
-     * plain number, a padded signed number, text and SQL NULL; the visible columns must be
-     * unchanged and the key derived exactly.
+     * plain number, a padded signed number, text and SQL NULL; original spellings must remain
+     * recoverable after integer conversion and the key must be derived exactly.
      */
     private static final String HRM_LINKS =
             "SELECT id,demographicNo,hrmDocumentId,timeAssigned FROM HRMDocumentToDemographic"
                     + " WHERE hrmDocumentId LIKE 'SYNTHETIC-7300%' ORDER BY hrmDocumentId";
 
+    // All four synthetic document IDs are text. Verify them by source row, including
+    // the exact original patient spelling when conversion normalized or rejected it.
+    private static final String HRM_REVIEW =
+            " FROM HRMDocumentToDemographic h JOIN LegacyIdentifierReview r"
+                    + " ON r.sourceTable='HRMDocumentToDemographic' AND r.sourceId=h.id"
+                    + " AND r.sourceColumn='hrmDocumentId' LEFT JOIN LegacyIdentifierReview p"
+                    + " ON p.sourceTable=r.sourceTable AND p.sourceId=h.id AND p.sourceColumn='demographicNo'"
+                    + " WHERE r.originalValue LIKE 'SYNTHETIC-7300%' AND h.hrmDocumentId IS NULL";
+    private static final String HRM_RESTORED =
+            "SELECT h.id,COALESCE(p.originalValue,CAST(h.demographicNo AS CHAR)) AS demographicNo,"
+                    + "r.originalValue AS hrmDocumentId,h.timeAssigned" + HRM_REVIEW + " ORDER BY r.originalValue";
     private static final String HRM_KEYS =
-            "SELECT hrmDocumentId,cds_patient_key FROM HRMDocumentToDemographic"
-                    + " WHERE hrmDocumentId LIKE 'SYNTHETIC-7300%' ORDER BY hrmDocumentId";
+            "SELECT h.cds_patient_key" + HRM_REVIEW + " ORDER BY r.originalValue";
 
     private record Snapshot(
             List<Map<String, String>> history,
@@ -225,7 +235,7 @@ public final class CdsReleaseUpgradeProof {
             require(
                     rows(connection, PROPERTY).equals(before.property()),
                     "PROPERTY_VALUES_CHANGED");
-            require(rows(connection, HRM_LINKS).equals(before.hrmLinks()), "HRM_LINKS_CHANGED");
+            require(rows(connection, HRM_RESTORED).equals(before.hrmLinks()), "HRM_LINKS_CHANGED");
             var keys = new ArrayList<String>();
             for (var row : rows(connection, HRM_KEYS)) {
                 String key = row.get("cds_patient_key");
@@ -277,10 +287,7 @@ public final class CdsReleaseUpgradeProof {
                             == 1,
                     "PROPERTY_TEARDOWN");
             require(
-                    sql.executeUpdate(
-                                    "DELETE FROM HRMDocumentToDemographic WHERE hrmDocumentId"
-                                            + " LIKE 'SYNTHETIC-7300%'")
-                            == 4,
+                    sql.executeUpdate("DELETE h,r,p" + HRM_REVIEW) == 10,
                     "HRM_TEARDOWN");
         }
     }
@@ -345,7 +352,7 @@ public final class CdsReleaseUpgradeProof {
                                         ? null
                                         : scalar.getBytes(java.nio.charset.StandardCharsets.UTF_8);
                     }
-                    String name = rows.getMetaData().getColumnName(index);
+                    String name = rows.getMetaData().getColumnLabel(index);
                     require(!row.containsKey(name), "AMBIGUOUS_COLUMN");
                     row.put(name, value == null ? null : HexFormat.of().formatHex(value));
                 }

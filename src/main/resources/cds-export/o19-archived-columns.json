@@ -47,6 +47,8 @@
     "lastUpdateUser"
   ],
   "FaxClientLog": [
+    "faxId",
+    "requestId",
     "transactionType"
   ],
   "FlowSheetUserCreated": [
@@ -80,10 +82,13 @@
     "sendingFacilityId"
   ],
   "HRMDocumentToDemographic": [
-    "cds_patient_key"
+    "cds_patient_key",
+    "demographicNo",
+    "hrmDocumentId"
   ],
   "HRMDocumentToProvider": [
     "filed",
+    "hrmDocumentId",
     "mrpDemographicNo"
   ],
   "ProviderPreference": [

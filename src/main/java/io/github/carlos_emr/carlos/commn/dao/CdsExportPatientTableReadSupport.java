@@ -1178,28 +1178,21 @@ public final class CdsExportPatientTableReadSupport {
                         + " l.`keyval`='lab_no' and CAST(l.`keyval` AS BINARY)='lab_no')=0";
 
         /**
-         * The patient's HRM reports, as the inbox scope links them: the report id equals the
-         * numeric value of a link's VARCHAR {@code hrmDocumentId} (the same CAST the scope
-         * uses) and the link's indexed numeric patient key is the patient. The report must
-         * exist, so a child of a missing report is never read.
+         * Only read children of an existing report linked to this patient.
          */
         private static final String HRM_PATIENT_REPORTS =
                 "select h.`id` from `HRMDocument` h join `HRMDocumentToDemographic` l on"
-                        + " h.`id`=CAST(l.`hrmDocumentId` AS DECIMAL(65,0)) where"
+                        + " h.`id`=l.`hrmDocumentId` where"
                         + " l.`cds_patient_key`=:patient";
 
         String patientPredicate() {
             if (this == HRM_REPORT_LINKS) return "d.`cds_patient_key`=:patient";
             // The patient key index drives the semi-join; a report linked twice is read once.
             if (this == HRM_REPORTS || this == HRM_REPORT_FILES)
-                return "d.`id` in (select CAST(l.`hrmDocumentId` AS DECIMAL(65,0)) from"
+                return "d.`id` in (select l.`hrmDocumentId` from"
                         + " `HRMDocumentToDemographic` l where l.`cds_patient_key`=:patient)";
-            if (this == HRM_REPORT_COMMENTS || this == HRM_REPORT_SUBCLASSES)
+            if (this == HRM_REPORT_COMMENTS || this == HRM_REPORT_SUBCLASSES || this == HRM_REPORT_ROUTES)
                 return "d.`hrmDocumentId` in (" + HRM_PATIENT_REPORTS + ")";
-            // HRMDocumentToProvider.hrmDocumentId is VARCHAR, compared numerically as the
-            // inbox scope compares it.
-            if (this == HRM_REPORT_ROUTES)
-                return "CAST(d.`hrmDocumentId` AS DECIMAL(65,0)) in (" + HRM_PATIENT_REPORTS + ")";
             if (this == DOCUMENT_LINKS)
                 return "d.`module`='demographic' and d.`module_id`=:patient";
             if (this == DOCUMENTS)
