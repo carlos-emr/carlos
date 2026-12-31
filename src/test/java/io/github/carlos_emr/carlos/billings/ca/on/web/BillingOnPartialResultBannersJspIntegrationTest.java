@@ -4,9 +4,10 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimsErrorReportRecordDto;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimsErrorReportRecordDto;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnHistorySpecialistViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnHistoryViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnStatusViewModel;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -58,7 +60,7 @@ class BillingOnPartialResultBannersJspIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .jsp(PAGES + "billingON3rdInv.jsp", PAGES + "billingONHistory.jsp", PAGES + "billingONHistorySpec.jsp",
                         PAGES + "billingONStatus.jsp", PAGES + "onGenRA.jsp", PAGES + "onGenRAError.jsp",
-                        PAGES + "billingEAreport.jsp")
+                        PAGES + "billingEAreport.jsp", PAGES + "billingONCorrection.jsp")
                 .start();
     }
 
@@ -356,5 +358,21 @@ class BillingOnPartialResultBannersJspIntegrationTest {
 
         assertThat(html.body().text()).containsSubsequence("00011111", "E01",
                 "00022222", "A001A", "00022222", "A007A");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"NL", "NF", "AB", "ON", "OT"})
+    void shouldSelectStoredProvinceAndDisplayFullDiagnosis_whenCorrectingInvoice(String province) throws Exception {
+        var model = BillingOnCorrectionViewModel.builder().billingNo("42").billLoaded(true)
+                .multiSiteProvider(true).canEditBilling(true).hcType(province)
+                .billItems(List.of(new BillingOnCorrectionViewModel.BillItemEntry("A007A", "Visit", "30.00", "250", "1", ""),
+                        new BillingOnCorrectionViewModel.BillItemEntry("K005A", "Other", "50.00", "7159", "1", "")))
+                .build();
+        Document html = server.render(PAGES + "billingONCorrection.jsp",
+                request -> request.setAttribute("correctionModel", model)).assertOk().document();
+
+        assertThat(html.select("select[name=hc_type] option[selected]").eachAttr("value")).containsExactly(province);
+        assertThat(html.select("input[name=xml_diagnostic_detail]").val()).isEqualTo("7159");
+        assertThat(html.text()).contains("Changing this code updates all service lines.");
     }
 }

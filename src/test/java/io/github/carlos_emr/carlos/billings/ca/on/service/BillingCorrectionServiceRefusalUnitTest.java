@@ -503,4 +503,14 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         assertThat(bill.correctionItems().getFirst().getDx()).isEqualTo("2501");
         verify(audit).createBillingONItemEntry(any(), any());
     }
+
+    @Test
+    void shouldRejectOversizedDiagnosis_withoutTruncatingOrEditingBill() {
+        request.setParameter("xml_diagnostic_detail", "25019");
+        assertThatThrownBy(() -> service.updateInvoice(operator, request))
+                .isInstanceOf(BillingValidationException.class);
+        assertThat(bill.correctionItems().getFirst().getDx()).isEqualTo("250");
+        verifyNoInteractions(audit);
+        verify(headers, never()).merge(any());
+    }
 }

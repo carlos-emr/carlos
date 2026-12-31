@@ -291,6 +291,8 @@ public class BillingClaimsErrorReportImportService {
                                    List<BillingClaimsErrorReportRecordDto> records,
                                    BillingClaimsErrorReportRecordDto header) {
         row.setClaim_error(claimError);
+        // Both correction readers split/trim the service errors even on a claim-only rejection.
+        row.setCode_error("");
         persistCompletedItem(row, filename);
         records.add(header);
     }

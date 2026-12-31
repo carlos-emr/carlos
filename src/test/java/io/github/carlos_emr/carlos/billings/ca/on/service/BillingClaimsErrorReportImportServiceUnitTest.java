@@ -418,6 +418,7 @@ class BillingClaimsErrorReportImportServiceUnitTest extends CarlosUnitTestBase {
         verify(erRepObj).addErrorReportRecord(saved.capture());
         assertThat(saved.getValue().getBilling_no()).isEqualTo("00012345");
         assertThat(saved.getValue().getClaim_error()).isEqualTo("E01 E02 E03 E04 E05");
+        assertThat(saved.getValue().getCode_error()).isEmpty();
         assertThat(parsed.getClaimsErrorReportRecords()).hasSize(2);
         assertThat(parsed.getClaimsErrorReportRecords().getLast().getHeCode1()).isEqualTo("E01");
     }
