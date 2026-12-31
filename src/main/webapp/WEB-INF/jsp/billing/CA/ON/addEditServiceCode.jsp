@@ -193,8 +193,8 @@
                 <br/>
                 <%-- Shown for a single row too, so the edit always posts the chosen row's id. --%>
                 <c:if test="${fn:length(addEditModel.codes) > 0}">
-                Edit Entry<br>
-                <select name="billingservice_no" onchange="document.getElementById('showEntry').click();">
+                <label for="billingservice_no">Edit Entry</label><br>
+                <select name="billingservice_no" id="billingservice_no" onchange="document.getElementById('showEntry').click();">
                     <c:forEach var="__c" items="${addEditModel.codes}">
                     <option value="<carlos:encode value='${__c.key}' context='htmlAttribute'/>" <c:if test="${addEditModel.prop['billingservice_no'] == __c.key}">selected</c:if>><carlos:encode value="${__c.value}" context="html"/> (#<carlos:encode value="${__c.key}" context="html"/>)</option>
                     </c:forEach>
@@ -261,7 +261,7 @@
             </div>
 
             <div class="col-md-10">
-                <input type="checkbox" name="sliFlag" id="sliFlag" value="true" <c:if test="${addEditModel.prop['sliFlag'] == 'true'}">checked</c:if>> Requires SLI Code
+                <input type="checkbox" name="sliFlag" id="sliFlag" value="true" <c:if test="${addEditModel.prop['sliFlag'] == 'true'}">checked</c:if>> <label for="sliFlag">Requires SLI Code</label>
             </div>
 
             <div class="col-md-10">

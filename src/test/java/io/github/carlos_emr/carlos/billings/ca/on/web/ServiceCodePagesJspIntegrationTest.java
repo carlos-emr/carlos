@@ -12,6 +12,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.AddEditServiceCodeVi
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnEditPrivateCodeViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnEditPrivateCodeViewModel.PrivateCodeOption;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
 import java.nio.file.Path;
@@ -93,6 +94,8 @@ class ServiceCodePagesJspIntegrationTest {
         assertThat(form.select("select[name=servicecode_style] option[selected]").val()).isEqualTo("3,color:red;");
         assertThat(form.select("input[name=sliFlag]").hasAttr("checked")).isTrue();
         assertThat(form.select("input[name=min]").val()).isEqualTo("5");
+        assertThat(FieldNames.of(page, "[name=billingservice_no], [name=sliFlag]"))
+                .containsExactly("Edit Entry", "Requires SLI Code");
     }
 
     @Test
