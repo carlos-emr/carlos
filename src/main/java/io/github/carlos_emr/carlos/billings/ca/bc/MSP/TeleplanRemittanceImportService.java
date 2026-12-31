@@ -25,6 +25,7 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from GenTa2Action.java and MSPReconcile.java.
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
@@ -143,7 +144,9 @@ public class TeleplanRemittanceImportService {
         private boolean read(BufferedReader records) throws IOException {
             String line;
             while ((line = records.readLine()) != null) {
-                read(line);
+                if (!line.isBlank()) {
+                    read(line);
+                }
             }
             return refused;
         }

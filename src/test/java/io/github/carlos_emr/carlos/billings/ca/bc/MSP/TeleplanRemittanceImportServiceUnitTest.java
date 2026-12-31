@@ -286,7 +286,8 @@ class TeleplanRemittanceImportServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldPassTheReadFailureOn_whenTheStagedFileIsMissing() {
-        assertThatThrownBy(() -> service().importFile(FILE_NAME)).isInstanceOf(IOException.class);
+        var importer = service();
+        assertThatThrownBy(() -> importer.importFile(FILE_NAME)).isInstanceOf(IOException.class);
         verifyNoInteractions(s21Dao, s00Dao, c12Dao);
     }
 
@@ -297,7 +298,8 @@ class TeleplanRemittanceImportServiceUnitTest extends CarlosUnitTestBase {
         when(s21Dao.findByFilenamePaymentPayeeNo(FILE_NAME, PAYMENT, PAYEE)).thenReturn(List.of(original));
         String next = s21Line().replace("000012345", "000000001");
 
-        assertThatThrownBy(() -> upload(s21Line(), next, REFUSAL)).isInstanceOf(TeleplanRemittanceFields.IncompleteSplitException.class);
+        String first = s21Line();
+        assertThatThrownBy(() -> upload(first, next, REFUSAL)).isInstanceOf(TeleplanRemittanceFields.IncompleteSplitException.class);
         verify(s21Dao).findByFilenamePaymentPayeeNo(FILE_NAME, PAYMENT, PAYEE);
         verify(s21Dao, never()).persist(any(TeleplanS21.class));
         verifyNoInteractions(c12Dao);
@@ -317,7 +319,8 @@ class TeleplanRemittanceImportServiceUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doThrow(new TeleplanS00Dao.DuplicateDetailException()).when(s00Dao).importDetail(any());
         String detail = "S02T99990000004" + PAYMENT + "P" + PRACTICE + "20260424"
                 + " ".repeat(69) + "0000050" + "0000125" + " ".repeat(96) + "IPL1005213" + " ".repeat(31);
-        assertThatThrownBy(() -> upload(s21Line(), detail, REFUSAL)).isInstanceOf(TeleplanS00Dao.DuplicateDetailException.class);
+        String first = s21Line();
+        assertThatThrownBy(() -> upload(first, detail, REFUSAL)).isInstanceOf(TeleplanS00Dao.DuplicateDetailException.class);
         verifyNoInteractions(c12Dao, claims);
     }
 
@@ -329,7 +332,8 @@ class TeleplanRemittanceImportServiceUnitTest extends CarlosUnitTestBase {
         String adjustment = "S23" + PREFIX + "A" + PAYEE_CONTROL + "05123456789012"
                 + "MSP DEDUCTION" + " ".repeat(7) + "G0100000500"
                 + "00001000000000100000000050000000010000000150}000000200" + " ".repeat(32);
-        assertThatThrownBy(() -> upload(s21Line(), adjustment, REFUSAL)).isInstanceOf(TeleplanS23Dao.DuplicateAdjustmentException.class);
+        String first = s21Line();
+        assertThatThrownBy(() -> upload(first, adjustment, REFUSAL)).isInstanceOf(TeleplanS23Dao.DuplicateAdjustmentException.class);
         verifyNoInteractions(c12Dao);
     }
 
@@ -396,6 +400,25 @@ class TeleplanRemittanceImportServiceUnitTest extends CarlosUnitTestBase {
         assertThat(rejection.getValue().getS21Id()).isEqualTo(41);
         assertThat(states()).isEqualTo(Map.of(123, MSPReconcile.SETTLED, 124, MSPReconcile.HELD, 125, MSPReconcile.PAIDWITHEXP));
         assertThat(archived).containsExactly("123 0000002", "124 0000003", "125 0000004");
+    }
+
+    @Test
+    void shouldReadOverEmptyLines_betweenTheRecordsAndAtTheEnd() throws Exception {
+        trackSummaries();
+
+        upload(s21Line(), "", REFUSAL, "   ", "");
+
+        verify(s21Dao).persist(any());
+        verify(c12Dao).applyRefusal(any());
+    }
+
+    /** Such a file is damaged, and none of its records may count. */
+    @Test
+    void shouldRefuseTheFile_whenALineIsTooShortForARecord() {
+        trackSummaries();
+
+        String first = s21Line();
+        assertThatThrownBy(() -> upload(first, "S0")).isInstanceOf(IndexOutOfBoundsException.class);
     }
 
     /** Also a claim that the clinic does not have keeps only its record. */
