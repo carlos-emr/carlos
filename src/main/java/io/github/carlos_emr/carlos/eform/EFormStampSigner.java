@@ -12,13 +12,16 @@ public final class EFormStampSigner {
 
     private EFormStampSigner() { }
 
-    /** A clear is intentional. A new signature must be the acting user's own. */
+    /**
+     * The signer to record with a saved form, or none. A clear is intentional. A new signature must be the acting
+     * user's own. A copy from before signers were recorded can be saved again as it stands, without a signer: its
+     * stamp stays off the PDF ({@link #trusted}) until the signer saves it.
+     */
     public static String verify(String requested, String actor, EFormData prior, String priorValue) {
         if (requested == null || requested.isBlank()) return null;
         if (requested.equals(actor)) return actor;
-        if (prior != null && requested.equals(priorValue)
-                && trusted(requested, prior.getStampSigner(), prior.getProviderNo())) {
-            return requested;
+        if (prior != null && requested.equals(priorValue)) {
+            return trusted(requested, prior.getStampSigner(), prior.getProviderNo()) ? requested : null;
         }
         throw new SecurityException("Unverified eForm signature stamp");
     }
