@@ -10,6 +10,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - Deleting a pharmacy takes it off the lists of its patients one by one, as before, and then deletes it together with the links of those who have chosen it meanwhile.
     After a failure the pharmacy is still active and in the list, for fewer patients, and the same button goes on. This deletion leaves no link to the pharmacy; before, one that was added meanwhile stayed.
     No patient keeps the pharmacy, also not one who had it twice in the list, and the places of the others have no gap; before, a gap could stay if a list already had one.
+    A patient who had taken the pharmacy off earlier is left out, and taking off a pharmacy that is not in the list only numbers the others from 1; before, both wrote the error "UNKNOWN PHARMACY TO UNLINK" to the log (finding 139, issue 4542).
     A patient who had taken the pharmacy off earlier is left out, and taking off a pharmacy that is not in the list takes nothing off (the places of the others are counted anew); before, both wrote the error "UNKNOWN PHARMACY TO UNLINK" to the log (finding 139, issue 4542).
   - Every change of the pharmacies of a patient (add, move, take off, delete for all, and the two writes of `PharmacyManager`) locks the row of the patient first and reads the list only then (READ COMMITTED).
     Two users no longer undo each other's change, and a pharmacy that two add at the same moment is stored once; before, whole rows from before the other change were written back, or one of the two got an error.
@@ -18,6 +19,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - `setPreferredPharmacy` for a pharmacy that does not exist: before 500, and the patient had a link to nothing; now 404, and nothing is stored. The page shows "request refused" instead of "incomplete".
   - `setPreferredPharmacy` for a pharmacy that another user has deleted since the page was opened: before 200, and the patient had the deleted pharmacy; now the same 404.
     A patient who uses such a pharmacy already can still move it and take it off.
+    `PharmacyManager.addPharmacy`, which no page and no client program calls, refuses the same.
   - `setPreferredPharmacy` for a patient who does not exist: before 200, and a link of nobody; now 404, and nothing is stored.
   - The firewall lets the notes of a pharmacy through in both directories (rule 1115); before only below `/rx/`.
   Tests: `RxPharmacyControllerUnitTest`, `RxPharmacyServiceUnitTest`, `RxPharmacyDaoTransactionIntegrationTest` (H2, and MariaDB in the job "mariadb-dao-tests"), `RxPharmacyListJspIntegrationTest`, `PharmacyInfoDaoIntegrationTest`. Recordings: the stories `rx`, `carlosrx` and `more` send the old forms, which are refused.

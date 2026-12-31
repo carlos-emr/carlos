@@ -42,6 +42,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
 
 /**
  * Will provide access to pharmacy data.
@@ -69,6 +70,8 @@ public class PharmacyManager {
     private PharmacyInfoDao pharmacyInfoDao;
     @Autowired
     private DemographicDao demographicDao;
+    @Autowired
+    private RxPharmacyService rxPharmacyService;
 
     public List<DemographicPharmacy> getPharmacies(LoggedInInfo loggedInInfo, Integer demographicId) {
         List<DemographicPharmacy> result = demographicPharmacyDao.findAllByDemographicId(demographicId);
@@ -91,20 +94,25 @@ public class PharmacyManager {
         return demographicPharmacy;
     }
 
-    /** Locks the patient before the list is read, as {@code RxPharmacyService} does. */
+    /**
+     * Adds a pharmacy to those of the patient, or moves it.
+     *
+     * @throws IllegalArgumentException if there is no such patient or no such pharmacy, or if the pharmacy is deleted
+     *                                  and the patient does not use it; nothing is stored then
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public DemographicPharmacy addPharmacy(LoggedInInfo loggedInInfo, Integer demographicId, Integer pharmacyId, Integer preferredOrder) {
-        if (!demographicDao.lockForMerge(demographicId)) {
-            throw new IllegalArgumentException("Unable to locate the patient");
-        }
-        DemographicPharmacy result = demographicPharmacyDao.addPharmacyToDemographic(pharmacyId, demographicId, preferredOrder);
-
-        if (result != null) {
-            //--- log action ---
-            LogAction.addLogSynchronous(loggedInInfo, "PharmacyManager.addPharmacy", "demographicNo=" + demographicId + ",pharmacyId=" + pharmacyId);
+        if (rxPharmacyService.setPreferredPharmacy(pharmacyId, demographicId, preferredOrder) == null) {
+            throw new IllegalArgumentException("Unable to locate the patient or the pharmacy");
         }
 
-        return result;
+        //--- log action ---
+        LogAction.addLogSynchronous(loggedInInfo, "PharmacyManager.addPharmacy", "demographicNo=" + demographicId + ",pharmacyId=" + pharmacyId);
+
+        return demographicPharmacyDao.findByDemographicId(demographicId).stream()
+                .filter(link -> link.getPharmacyId() == pharmacyId)
+                .findFirst()
+                .orElseThrow();
     }
 
     /** Locks the patient before the list is read, as {@code RxPharmacyService} does. */
