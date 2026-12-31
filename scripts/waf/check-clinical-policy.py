@@ -424,6 +424,36 @@ def ereferral_message_cases(variants, inbound):
     return cases
 
 
+PLANNER_LISTS = (
+    # address that stores the list, list of the package with which its editor opens
+    ("/carlos/decision/antenatal/SaveAntenatalChecklistConfig", "antenatal/desantenatalplannerchecklist_99_12.xml"),
+    ("/carlos/decision/antenatal/SaveAntenatalRiskConfig", "antenatal/desantenatalplannerrisks_99_12.xml"),
+    ("/carlos/decision/annualreview/SaveAnnualReviewChecklist", "annualreview/desannualreviewplannerriskchecklist.xml"),
+    ("/carlos/decision/annualreview/SaveAnnualReviewRisk", "annualreview/desannualreviewplannerrisk.xml"),
+)
+
+
+def planner_list_cases(repo, inbound):
+    """The XML of the lists of the pregnancy and the annual review planner, exempted by 1191."""
+    cases = []
+    markup = {"expect": "inbound", "signatures": ("941100",)}
+    for route, name in PLANNER_LISTS:
+        # A browser sends the line breaks of a text box as CR LF.
+        text = (repo / "src/main/webapp/decision" / name).read_text(encoding="utf-8")
+        document = "\r\n".join(text.splitlines())
+        case = f"planner-list-{route.rsplit('/', 1)[-1]}"
+        cases.append(request_case(f"{case}-packaged", 7678, route, "checklist", document))
+        cases.append(request_case(f"{case}-route", 7678, route + "Evil", "checklist", document, **markup))
+        cases.append(request_case(f"{case}-other-field", 7678, route, "comment", document, **markup))
+        cases.append(request_case(f"{case}-script-still-inspected", 7678, route, "checklist", document + XSS,
+                                  expect="inbound", signatures=("941110",)))
+        cases.append(request_case(f"{case}-address-still-inspected", 7678, route, "checklist", RFI, **inbound))
+    route, name = PLANNER_LISTS[-1]
+    risks = (repo / "src/main/webapp/decision" / name).read_text(encoding="utf-8")
+    cases.append(request_case("planner-list-wrong-GET", 7678, route, "checklist", risks, "GET", **markup))
+    return cases
+
+
 CREDENTIAL_FORMS = (
     # name, route, the exempt fields of rules 1320 and 1321, a field of the same form that stays inspected
     ("olis", "/carlos/admin/olis/settings/save", ("truststorePem", "mtlsKeystoreBase64", "wssKeystoreBase64"),
@@ -1109,6 +1139,7 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.extend(olis_reply_cases())
     cases.extend(olis_reason_cases(variants, inbound))
     cases.extend(ereferral_message_cases(variants, inbound))
+    cases.extend(planner_list_cases(repo, inbound))
     cases.extend(credential_cases())
     cases.extend(password_cases())
     cases.extend(unlogged_cases())
