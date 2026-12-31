@@ -32,6 +32,9 @@ import java.io.File;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.file.Files;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -47,6 +50,8 @@ import io.github.carlos_emr.carlos.integration.mcedt.McedtNoticeException;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import org.apache.commons.io.FileUtils;
+import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.multipart.MultipartFile;
@@ -125,20 +130,38 @@ final class OutboxFile {
     }
 
     /**
-     * Moves the file, which the Ministry has, to the folder of the sent files. If that fails, a message tells the user
-     * not to send the file again.
+     * Moves the file, which the Ministry has, to the folder of the sent files. Files get the same names every year: an
+     * earlier one stays there under a name with its date. If the move fails, a message tells the user not to send the file
+     * again.
      *
      * @return whether the file has left the outbox
      */
-    boolean archive(boolean replace, PageMessages messages) {
+    boolean archive(PageMessages messages) {
         try {
-            ActionUtils.moveFileToDirectory(file, sentFolder(), false, replace);
+            File sent = sentFolder();
+            setEarlierFileAside(PathValidationUtils.validateGeneratedChildPath(name(), sent));
+            FileUtils.moveFileToDirectory(file, sent, false);
             return true;
         } catch (IOException e) {
             LOGGER.error("A submitted MCEDT file could not be moved to ONEDT_SENT{}", LogSafe.exceptionTrace(e));
             messages.addError("uploadAction.archive.failure", name());
             return false;
         }
+    }
+
+    private static void setEarlierFileAside(File earlier) throws IOException {
+        if (!earlier.exists()) {
+            return;
+        }
+        String extension = FilenameUtils.getExtension(earlier.getName());
+        String name = FilenameUtils.getBaseName(earlier.getName()) + "-"
+                + LocalDate.ofInstant(Instant.ofEpochMilli(earlier.lastModified()), ZoneId.systemDefault());
+        String ending = extension.isEmpty() ? "" : "." + extension;
+        File aside = PathValidationUtils.validateGeneratedChildPath(name + ending, earlier.getParentFile());
+        for (int copy = 2; aside.exists(); copy++) {
+            aside = PathValidationUtils.validateGeneratedChildPath(name + "-" + copy + ending, earlier.getParentFile());
+        }
+        FileUtils.moveFile(earlier, aside);
     }
 
     /** Whether the file is gone. */

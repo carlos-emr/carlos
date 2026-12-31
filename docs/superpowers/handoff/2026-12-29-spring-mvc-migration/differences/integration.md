@@ -37,6 +37,10 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - What was wrong: the older interface had a form of its own for the same work. It asked for a type and a description that nothing used, because the file goes to the outbox of the mailbox.
   - What is right now (answer 2): "Add File" opens the upload form of the mailbox. The file lies in the outbox and stands on the Upload tab, which "Cancel" shows as well. Nothing new talks to the Ministry.
   - Tests: `McedtOlderUploadJspIntegrationTest`, `UploadControllerUnitTest`.
+- integration-47 Sent files of an earlier year (`/mcedt/uploadAndSubmitToMcedt`, `/mcedt/autoUploadSubmitToMcedt`; DEF-237).
+  - What was wrong: claim files get the same names every year. A file sent by hand stayed in the outbox when ONEDT_SENT had one with its name, and the page said not to send it again. The automatic upload deleted the older file.
+  - What is right now: both keep the older file under a name with its date (`HA123456.001` becomes `HA123456-2025-06-15.001`), and the new one takes its place.
+  - Tests: `UploadControllerUnitTest`, `AutomaticUploadControllerUnitTest`.
 
 ## Pages of one province
 
@@ -69,7 +73,6 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 Read in the source, not run, unless an entry says so.
 
 - MCEDT, older interface (Administration > Billing > MCEDT): nothing can fill its own upload list (session attribute `mcedtUploads`), so its operations "remove selected" and "send" have nothing to work on. Retire the older interface?
-- MCEDT: claim files get the same names every year. A manual upload does not replace the file of last year in ONEDT_SENT: the file is sent, stays in the outbox, and the user is told not to send it again. The automatic upload replaces it.
 - MCEDT: the texts of the mailbox pages are only English, as before.
 
 ## Nothing reaches it

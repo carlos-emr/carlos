@@ -105,7 +105,7 @@ public class AutomaticUploadController {
         try {
             OutboxFile file = new OutboxFile(current.getName());
             current.submitted(file.submit(current.uploadId()));
-            if (current.getState() == State.SUBMITTED && !file.archive(true, messages)) {
+            if (current.getState() == State.SUBMITTED && !file.archive(messages)) {
                 upload.stop();
             }
         } catch (Exception e) {

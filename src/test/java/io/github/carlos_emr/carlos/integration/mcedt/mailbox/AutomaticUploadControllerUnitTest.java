@@ -21,6 +21,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Date;
@@ -123,13 +125,15 @@ class AutomaticUploadControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReplaceTheSentFileOfLastYear_whenAClaimFileHasItsName() throws Exception {
+    void shouldKeepTheSentFileOfLastYear_whenAClaimFileHasItsName() throws Exception {
         Files.writeString(sent.resolve("HA123456.001"), "FAKE claim of last year");
+        Files.setLastModifiedTime(sent.resolve("HA123456.001"), FileTime.from(Instant.parse("2025-06-15T16:00:00Z")));
         start();
         upload();
         submit();
 
         assertThat(sent.resolve("HA123456.001")).hasContent("FAKE HA123456.001");
+        assertThat(sent.resolve("HA123456-2025-06-15.001")).hasContent("FAKE claim of last year");
     }
 
     @Test

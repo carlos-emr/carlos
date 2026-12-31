@@ -20,6 +20,8 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +57,7 @@ class UploadControllerUnitTest extends CarlosUnitTestBase {
     private static final String ACCEPTED = "IEDTS0001";
     private static final String REFUSED = "EEDTS0056";
     private static final BigInteger ID = BigInteger.valueOf(73);
+    private static final FileTime LAST_YEAR = FileTime.from(Instant.parse("2025-06-15T16:00:00Z"));
 
     @TempDir
     Path outbox;
@@ -180,17 +183,37 @@ class UploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldStopAndSayThatTheFileWasSent_whenItCannotBeMovedToTheSentFiles() throws Exception {
         Files.writeString(outbox.resolve(CLAIM), "FAKE claim");
         Files.writeString(outbox.resolve("FAKE-LATER.txt"), "FAKE later");
-        Files.createDirectories(sent);
-        Files.writeString(sent.resolve(CLAIM), "FAKE claim of last year");
         when(service.upload(anyList())).thenReturn(receipt(73, ACCEPTED));
-        when(service.submit(List.of(ID))).thenReturn(receipt(73, ACCEPTED));
+        when(service.submit(List.of(ID))).thenAnswer(_ -> {
+            Files.delete(outbox.resolve(CLAIM));
+            return receipt(73, ACCEPTED);
+        });
 
         send(CLAIM + ",FAKE-LATER.txt", "CL,CL");
 
         assertThat(messages.errors()).singleElement().asString().startsWith(CLAIM + " was sent,")
                 .endsWith("Do not send it again.");
-        assertThat(sent.resolve(CLAIM)).hasContent("FAKE claim of last year");
         verify(service).upload(anyList());
+    }
+
+    @Test
+    void shouldKeepTheSentFilesOfEarlierYears_whenAFileHasTheirName() throws Exception {
+        Files.createDirectories(sent);
+        when(service.upload(anyList())).thenReturn(receipt(73, ACCEPTED));
+        when(service.submit(List.of(ID))).thenReturn(receipt(73, ACCEPTED));
+        for (String earlier : List.of("FAKE first claim of last year", "FAKE second claim of last year")) {
+            Files.writeString(sent.resolve(CLAIM), earlier);
+            Files.setLastModifiedTime(sent.resolve(CLAIM), LAST_YEAR);
+            Files.writeString(outbox.resolve(CLAIM), "FAKE claim of this year");
+
+            send(CLAIM, "CL");
+
+            assertThat(messages.errors()).isEmpty();
+            assertThat(outbox.resolve(CLAIM)).doesNotExist();
+            assertThat(sent.resolve(CLAIM)).hasContent("FAKE claim of this year");
+        }
+        assertThat(sent.resolve("FAKE-2025-06-15.CLAIM")).hasContent("FAKE first claim of last year");
+        assertThat(sent.resolve("FAKE-2025-06-15-2.CLAIM")).hasContent("FAKE second claim of last year");
     }
 
     @ParameterizedTest

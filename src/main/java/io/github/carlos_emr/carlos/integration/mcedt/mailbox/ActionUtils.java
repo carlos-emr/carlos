@@ -299,14 +299,6 @@ public class ActionUtils {
         return PathValidationUtils.validateGeneratedChildPath(".timestamp", dateDir);
     }
 
-    public static void moveFileToDirectory(File srcFile, File destDir, boolean createDestDir, boolean override) throws IOException {
-        if (override) {
-            File checkFile = PathValidationUtils.validateGeneratedChildPath(srcFile.getName(), destDir);
-            if (checkFile.exists()) FileUtils.forceDelete(checkFile);
-        }
-        FileUtils.moveFileToDirectory(srcFile, destDir, createDestDir);
-    }
-
     public static void copyFileToDirectory(File srcFile, File destDir, boolean createDestDir, boolean override) throws IOException {
         if (override) {
             File checkFile = PathValidationUtils.validateGeneratedChildPath(srcFile.getName(), destDir);

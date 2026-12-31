@@ -144,7 +144,7 @@ public class UploadController {
             return true;
         }
         messages.addNote("uploadAction.submit.success", McedtMessageCreator.responseResultToString(receipt));
-        return file.archive(false, messages);
+        return file.archive(messages);
     }
 
     private static String refusal(ResponseResult receipt) {
