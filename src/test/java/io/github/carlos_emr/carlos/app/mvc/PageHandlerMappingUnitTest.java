@@ -49,7 +49,7 @@ class PageHandlerMappingUnitTest {
     @PublicPage
     public static class Addresses {
 
-        @RequestMapping("/form/*")
+        @GetOrPostMapping("/form/*")
         public void any(HttpServletRequest request) {
             request.setAttribute("ran", "any");
         }
@@ -143,6 +143,7 @@ class PageHandlerMappingUnitTest {
                 Arguments.of(SameAddress.class, "GET /same, which already belongs to"),
                 Arguments.of(RelativeAddress.class, "must start with one slash"),
                 Arguments.of(NoAddress.class, "no address"),
+                Arguments.of(AnyMethod.class, "say which HTTP methods it answers"),
                 Arguments.of(OpenToWhom.class, "nothing says who may use it"),
                 Arguments.of(ByParameter.class, "params can only refuse a parameter"),
                 Arguments.of(ByHeader.class, "chosen by address and HTTP method only"),
@@ -185,7 +186,7 @@ class PageHandlerMappingUnitTest {
         public void first() {
         }
 
-        @RequestMapping("/same")
+        @GetOrPostMapping("/same")
         public void second() {
         }
     }
@@ -202,6 +203,14 @@ class PageHandlerMappingUnitTest {
     @PublicPage
     public static class NoAddress {
         @GetMapping
+        public void page() {
+        }
+    }
+
+    @PageController
+    @PublicPage
+    public static class AnyMethod {
+        @RequestMapping("/page")
         public void page() {
         }
     }

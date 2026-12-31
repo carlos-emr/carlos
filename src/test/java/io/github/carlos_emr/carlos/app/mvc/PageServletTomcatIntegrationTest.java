@@ -29,7 +29,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
@@ -77,13 +76,13 @@ class PageServletTomcatIntegrationTest {
             return text;
         }
 
-        @RequestMapping("/around")
+        @GetOrPostMapping("/around")
         @Outcome(view = "/WEB-INF/jsp/outer.jsp")
         public String around() {
             return "success";
         }
 
-        @RequestMapping("/panel")
+        @GetOrPostMapping("/panel")
         @Outcome(view = "/WEB-INF/jsp/inner.jsp")
         public String panel(HttpServletRequest request) {
             text = "inner value";
@@ -91,20 +90,20 @@ class PageServletTomcatIntegrationTest {
             return "success";
         }
 
-        @RequestMapping("/brokenPanel")
+        @GetOrPostMapping("/brokenPanel")
         public String brokenPanel(HttpServletResponse response) throws IOException {
             response.getWriter().write("[half a panel]");
             throw new IllegalStateException("FAKE detail");
         }
 
-        @RequestMapping("/moved")
+        @GetOrPostMapping("/moved")
         @Outcome(redirect = "/panel")
         public String moved(HttpServletRequest request) {
             request.getSession();
             return "success";
         }
 
-        @RequestMapping("/half")
+        @GetOrPostMapping("/half")
         public String half(HttpServletRequest request, HttpServletResponse response) throws IOException {
             response.setContentType(request.getParameter("type"));
             response.getOutputStream().write("half".getBytes(StandardCharsets.UTF_8));
@@ -164,7 +163,7 @@ class PageServletTomcatIntegrationTest {
             file = uploadedFiles.get(0);
         }
 
-        @RequestMapping("/upload")
+        @GetOrPostMapping("/upload")
         @PublicPage
         @Outcome(name = "input", view = "/WEB-INF/jsp/form.jsp")
         public String save(HttpServletRequest request, HttpServletResponse response) throws IOException {

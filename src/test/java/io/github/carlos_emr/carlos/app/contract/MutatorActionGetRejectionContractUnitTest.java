@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValidController;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController;
@@ -2068,16 +2069,22 @@ class MutatorActionGetRejectionContractUnitTest {
 
     /**
      * The manifest names the privilege that the write needs, or one of several that will do. The handler
-     * declares it, or it declares the reading and asks for the writing itself.
+     * declares it, or it declares the reading and asks for the writing itself. A handler that asks for all of it
+     * itself, because it depends on the patient or the request, names it in the reason of its {@code @RequiresSignIn}.
+     * The right of a native form is in the catalogue of the forms. A public page has none, see PublicPagesUnitTest.
      */
     private static void assertDeclaredPrivilege(
             Class<?> actionClass, Method handler, String privilegeObject, String privilegeLevel) {
-        declaredPrivilege(actionClass, handler).ifPresent(mark -> {
+        MergedAnnotation<?> mark = AccessInterceptor.mark(handler, actionClass).orElseThrow();
+        if (mark.getType() == RequiresPrivilege.class) {
             assertThat(mark.getStringArray("value")).as("privilege of %s", handler)
                     .containsAnyOf(privilegeObject.split(","));
             assertThat(mark.getString("level")).as("privilege level of %s", handler)
                     .isIn(privilegeLevel, SecurityInfoManager.READ);
-        });
+        } else if (mark.getType() == RequiresSignIn.class) {
+            assertThat(mark.getString("value")).as("privilege that %s checks", handler)
+                    .containsAnyOf((privilegeObject + ",the right of the form").split(","));
+        }
     }
 
     private static Optional<MergedAnnotation<?>> declaredPrivilege(Class<?> actionClass, Method handler) {

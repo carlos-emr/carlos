@@ -179,7 +179,7 @@ class RefusedInputPageUnitTest {
     }
 
     private static String method(PageRoutes.Route route) {
-        return route.methods().isEmpty() || route.methods().contains("POST") ? "POST" : route.methods().iterator().next();
+        return route.methods().contains("POST") ? "POST" : route.methods().iterator().next();
     }
 
     /** The handler would do nothing; the right is asked by the servlet. */

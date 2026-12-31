@@ -39,7 +39,7 @@ public @interface GetOrPostMapping {
 
     /**
      * What the addresses no longer take: a parameter altogether, as {@code "!name"}, or one of its
-     * values, as {@code "name!=value"}. A request that brings it finds no handler. For an address
+     * values, as {@code "name!=value"}. A request that brings it is refused with 400. For an address
      * whose operations, once chosen by that parameter, have addresses of their own now.
      */
     @AliasFor(annotation = RequestMapping.class)

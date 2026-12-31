@@ -36,7 +36,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * A page can hand its request over to another page, as {@code /form/select} does to {@code /form/setupSelect}, and
@@ -68,37 +67,37 @@ class NestedForwardIntegrationTest {
     @PublicPage
     public static class Pages {
 
-        @RequestMapping("/chain0")
+        @GetOrPostMapping("/chain0")
         @Outcome(view = JSP)
         public String chain0() {
             return PageSupport.SUCCESS;
         }
 
-        @RequestMapping("/chain1")
+        @GetOrPostMapping("/chain1")
         @Outcome(forward = "/chain0")
         public String chain1() {
             return PageSupport.SUCCESS;
         }
 
-        @RequestMapping("/chain2")
+        @GetOrPostMapping("/chain2")
         @Outcome(forward = "/chain1")
         public String chain2() {
             return PageSupport.SUCCESS;
         }
 
-        @RequestMapping("/chain3")
+        @GetOrPostMapping("/chain3")
         @Outcome(forward = "/chain2")
         public String chain3() {
             return PageSupport.SUCCESS;
         }
 
-        @RequestMapping("/chainWithValue")
+        @GetOrPostMapping("/chainWithValue")
         @Outcome(forward = "/chain1?lines=2")
         public String chainWithValue() {
             return PageSupport.SUCCESS;
         }
 
-        @RequestMapping("/chainWithMessages")
+        @GetOrPostMapping("/chainWithMessages")
         @Outcome(forward = "/messages")
         public String chainWithMessages(PageMessages messages) {
             messages.addErrorText("FAKE error");
@@ -107,7 +106,7 @@ class NestedForwardIntegrationTest {
             return PageSupport.SUCCESS;
         }
 
-        @RequestMapping("/messages")
+        @GetOrPostMapping("/messages")
         @Outcome(view = MESSAGES_JSP)
         public String messages(PageMessages messages) {
             messages.addNoteText("FAKE second note");

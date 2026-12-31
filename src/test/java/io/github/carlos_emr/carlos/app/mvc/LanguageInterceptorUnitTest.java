@@ -19,7 +19,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 
@@ -38,7 +37,7 @@ class LanguageInterceptorUnitTest {
     @PageController
     @PublicPage
     public static class Page {
-        @RequestMapping("/page")
+        @GetOrPostMapping("/page")
         public String show(Locale language) {
             seen = language;
             return null;

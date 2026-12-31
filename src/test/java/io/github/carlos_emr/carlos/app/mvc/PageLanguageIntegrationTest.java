@@ -37,7 +37,6 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -98,7 +97,7 @@ class PageLanguageIntegrationTest {
             this.field = field;
         }
 
-        @RequestMapping("/older")
+        @GetOrPostMapping("/older")
         @Outcome(view = "/WEB-INF/jsp/page.jsp")
         public String show(@RequestParam BigDecimal single, Locale language, Model model, HttpServletRequest request) {
             THREAD.put("handler", LocaleContextHolder.getLocale());

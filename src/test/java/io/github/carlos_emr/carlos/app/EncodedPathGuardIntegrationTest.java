@@ -9,6 +9,7 @@ import java.net.http.HttpRequest;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.PageTomcat;
@@ -21,7 +22,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.web.bind.annotation.RequestMapping;
 
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -117,7 +117,7 @@ class EncodedPathGuardIntegrationTest {
     @PublicPage
     public static class RecordingPage {
 
-        @RequestMapping("/tickler/addTickler")
+        @GetOrPostMapping("/tickler/addTickler")
         public String add(HttpServletResponse response) throws IOException {
             RUNS.incrementAndGet();
             response.setContentType("text/plain");

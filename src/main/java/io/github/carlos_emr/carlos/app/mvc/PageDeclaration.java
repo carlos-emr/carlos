@@ -146,6 +146,9 @@ final class PageDeclaration {
             }
         }
         Set<RequestMethod> methods = Set.of(declared.method());
+        if (methods.isEmpty()) {
+            mistakes.add("say which HTTP methods it answers");
+        }
         if (methods.contains(RequestMethod.OPTIONS) || methods.contains(RequestMethod.TRACE)) {
             mistakes.add("OPTIONS is answered for every address by the page servlet, and TRACE for none");
         }

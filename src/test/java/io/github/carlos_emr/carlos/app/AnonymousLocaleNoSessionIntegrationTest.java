@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -43,7 +44,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.io.IOException;
 import java.net.http.HttpResponse;
@@ -155,7 +155,7 @@ class AnonymousLocaleNoSessionIntegrationTest {
     @PublicPage
     public static class PageWithSession {
 
-        @RequestMapping("/session")
+        @GetOrPostMapping("/session")
         public String create(HttpServletRequest request) {
             request.getSession();
             return PageSupport.NONE;

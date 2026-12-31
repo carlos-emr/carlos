@@ -35,7 +35,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.ServletRequestPathUtils;
@@ -88,7 +87,7 @@ class PageDispatcherServletUnitTest {
         private static int created;
         private final int number = ++created;
 
-        @RequestMapping("/answer/page")
+        @GetOrPostMapping("/answer/page")
         @Outcome(view = "/WEB-INF/jsp/answer.jsp")
         public String page(HttpServletRequest request) {
             RUNS.add("page " + (PageRequestContext.current().request() == request));
@@ -96,53 +95,53 @@ class PageDispatcherServletUnitTest {
             return "success";
         }
 
-        @RequestMapping("/answer/other")
+        @GetOrPostMapping("/answer/other")
         @Outcome(forward = "/answer/page?again=1")
         public String other() {
             return "success";
         }
 
-        @RequestMapping("/answer/redirect")
+        @GetOrPostMapping("/answer/redirect")
         @Outcome(redirect = "/answer/page?a=1")
         public String redirect() {
             return "success";
         }
 
-        @RequestMapping("/answer/computed")
+        @GetOrPostMapping("/answer/computed")
         public String computed(HttpServletRequest request) {
             return "redirect:" + request.getParameter("to");
         }
 
-        @RequestMapping("/answer/status")
+        @GetOrPostMapping("/answer/status")
         @Outcome(status = 204)
         public String status() {
             return "success";
         }
 
-        @RequestMapping("/answer/error")
+        @GetOrPostMapping("/answer/error")
         @Outcome(name = "gone", error = 410)
         public String error() {
             return "gone";
         }
 
-        @RequestMapping("/answer/written")
+        @GetOrPostMapping("/answer/written")
         public String written(HttpServletResponse response) throws IOException {
             response.setContentType("text/plain");
             response.getWriter().write("r\u00e9sum\u00e9");
             return "none";
         }
 
-        @RequestMapping("/answer/empty")
+        @GetOrPostMapping("/answer/empty")
         public String empty() {
             return null;
         }
 
-        @RequestMapping("/answer/nothing")
+        @GetOrPostMapping("/answer/nothing")
         public void nothing(HttpServletRequest request, HttpServletResponse response) {
             RUNS.add("nothing");
         }
 
-        @RequestMapping("/answer/undeclared")
+        @GetOrPostMapping("/answer/undeclared")
         @Outcome(view = "/WEB-INF/jsp/answer.jsp")
         public String undeclared(HttpServletRequest request) {
             return request.getParameter("outcome");
@@ -179,17 +178,17 @@ class PageDispatcherServletUnitTest {
             return "FAKE title";
         }
 
-        @RequestMapping("/fail/refused")
+        @GetOrPostMapping("/fail/refused")
         public String refused() {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
-        @RequestMapping("/fail/refusedWithText")
+        @GetOrPostMapping("/fail/refusedWithText")
         public String refusedWithText() {
             throw new SecurityException(SECRET);
         }
 
-        @RequestMapping("/fail/fault")
+        @GetOrPostMapping("/fail/fault")
         public String fault(HttpServletResponse response) throws IOException {
             response.setContentType("application/pdf");
             response.setHeader("Content-Disposition", "attachment; filename=FAKE.pdf");
@@ -197,23 +196,23 @@ class PageDispatcherServletUnitTest {
             throw new IllegalStateException(SECRET);
         }
 
-        @RequestMapping("/fail/error")
+        @GetOrPostMapping("/fail/error")
         public String error() {
             throw new StackOverflowError(SECRET);
         }
 
-        @RequestMapping("/fail/ownPage")
+        @GetOrPostMapping("/fail/ownPage")
         @Outcome(name = "failed", view = "/WEB-INF/jsp/own.jsp", onFailure = true)
         public String ownPage() {
             throw new IllegalStateException(SECRET);
         }
 
-        @RequestMapping("/fail/browserGone")
+        @GetOrPostMapping("/fail/browserGone")
         public String browserGone() {
             throw new UncheckedIOException(new ClientAbortException());
         }
 
-        @RequestMapping("/fail/halfSent")
+        @GetOrPostMapping("/fail/halfSent")
         public String halfSent(HttpServletRequest request, HttpServletResponse response) throws IOException {
             response.setContentType(request.getParameter("type"));
             response.getWriter().write("half");
@@ -221,12 +220,12 @@ class PageDispatcherServletUnitTest {
             throw new IllegalStateException(SECRET);
         }
 
-        @RequestMapping("/fail/unknown")
+        @GetOrPostMapping("/fail/unknown")
         public String unknown() {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
 
-        @RequestMapping("/fail/halfSentThenUnknown")
+        @GetOrPostMapping("/fail/halfSentThenUnknown")
         public String halfSentThenUnknown(HttpServletResponse response) throws IOException {
             response.flushBuffer();
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -242,7 +241,7 @@ class PageDispatcherServletUnitTest {
             throw new IllegalStateException(SECRET);
         }
 
-        @RequestMapping("/fail/constructor")
+        @GetOrPostMapping("/fail/constructor")
         public void never() {
             RUNS.add("never");
         }
@@ -266,7 +265,7 @@ class PageDispatcherServletUnitTest {
             return note;
         }
 
-        @RequestMapping("/form/save")
+        @GetOrPostMapping("/form/save")
         @PublicPage
         @Outcome(view = "/WEB-INF/jsp/saved.jsp")
         @Outcome(name = "input", view = "/WEB-INF/jsp/form.jsp")
@@ -277,7 +276,7 @@ class PageDispatcherServletUnitTest {
             return "success";
         }
 
-        @RequestMapping("/form/withoutInput")
+        @GetOrPostMapping("/form/withoutInput")
         public String withoutInput() {
             RUNS.add("withoutInput " + amount);
             return null;
@@ -289,7 +288,7 @@ class PageDispatcherServletUnitTest {
     @PublicPage
     public static class CheckedForm extends PageSupport {
 
-        @RequestMapping("/checkedForm/save")
+        @GetOrPostMapping("/checkedForm/save")
         @RequiresSignIn("FAKE reason")
         public String save() {
             RUNS.add("checkedForm");
@@ -319,7 +318,7 @@ class PageDispatcherServletUnitTest {
             RUNS.add("files");
         }
 
-        @RequestMapping("/upload")
+        @GetOrPostMapping("/upload")
         @PublicPage
         @Outcome(name = "input", view = "/WEB-INF/jsp/form.jsp")
         public String save() {
@@ -334,7 +333,7 @@ class PageDispatcherServletUnitTest {
     public static class Bare {
 
         @BarePage
-        @RequestMapping("/bare/keys")
+        @GetOrPostMapping("/bare/keys")
         public String keys() {
             RUNS.add("keys");
             return null;
@@ -517,7 +516,7 @@ class PageDispatcherServletUnitTest {
 
         @ParameterizedTest
         @CsvSource(delimiter = '|', value = {"/method/read|GET, HEAD, OPTIONS", "/method/write|POST, OPTIONS",
-                "/answer/page|GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS"})
+                "/answer/page|GET, HEAD, POST, OPTIONS"})
         @DisplayName("should answer OPTIONS without creating the controller")
         void shouldDescribeAddress_forOptions(String address, String allowed) throws Exception {
             MockHttpServletRequest preFlight = pages.request("OPTIONS", address);

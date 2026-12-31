@@ -50,10 +50,6 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
  */
 final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
 
-    /** Every method an address without a declared method accepts. TRACE never reaches a page. */
-    private static final Set<RequestMethod> ANY_METHOD =
-            Collections.unmodifiableSet(EnumSet.complementOf(EnumSet.of(RequestMethod.TRACE, RequestMethod.OPTIONS)));
-
     private final RequestMappingInfo.BuilderConfiguration options = new RequestMappingInfo.BuilderConfiguration();
     private final Map<Method, PageRoute> routes =
             new ConcurrentHashMap<>(Map.of(AddressAnswer.HANDLER, PageRoute.of(AddressAnswer.HANDLER)));
@@ -120,13 +116,9 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
         RequestMapping declared = annotation.synthesize();
         PageDeclaration.check(method, handlerType, declared);
         routes.put(method, PageRoute.of(method));
-        Set<RequestMethod> supported = methods(method, declared);
-        // Without a method Spring's condition would let everything through, TRACE as well.
-        RequestMethod[] methods = declared.method().length == 0
-                ? supported.toArray(RequestMethod[]::new) : declared.method();
-        RequestMappingInfo address = RequestMappingInfo.paths(declared.path()).methods(methods)
+        RequestMappingInfo address = RequestMappingInfo.paths(declared.path()).methods(declared.method())
                 .options(options).build();
-        accepted.put(address, supported);
+        accepted.put(address, methods(method, declared));
         OnlyInProvince only = handlerType.getAnnotation(OnlyInProvince.class);
         if (only != null) {
             provinces.put(address, only.value());
@@ -251,9 +243,6 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
 
     /** The same HTTP methods govern dispatch, duplicate declarations and the Allow header. */
     static Set<RequestMethod> methods(Method handler, RequestMapping declared) {
-        if (declared.method().length == 0) {
-            return ANY_METHOD;
-        }
         Set<RequestMethod> methods = EnumSet.copyOf(List.of(declared.method()));
         if (methods.contains(RequestMethod.GET) && !handler.isAnnotationPresent(NoHead.class)) {
             methods.add(RequestMethod.HEAD);

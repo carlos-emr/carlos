@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.PageTomcat;
@@ -24,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.web.bind.annotation.RequestMapping;
 
 
 /**
@@ -118,7 +118,7 @@ class CsrfGuardContainerPathTomcatIntegrationTest {
     @PublicPage
     public static class RecordingPage {
 
-        @RequestMapping("/tickler/addTickler")
+        @GetOrPostMapping("/tickler/addTickler")
         public String add(HttpServletResponse response) throws IOException {
             RUNS.incrementAndGet();
             response.setContentType("text/plain");

@@ -28,7 +28,6 @@ import org.mockito.stubbing.Answer;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.web.bind.annotation.RequestMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
@@ -72,7 +71,7 @@ class PageExceptionResolverUnitTest {
     @PublicPage
     public static class Failing {
 
-        @RequestMapping("/failing")
+        @GetOrPostMapping("/failing")
         public String fail() throws Exception {
             throw failure;
         }
