@@ -166,7 +166,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 59	1	1	5	0	0	2	1	WEB-INF/jsp/billing/CA/BC/onSearch3rdBillAddr.jsp
 0	3	0	0	0	0	3	1	WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp
 0	3	0	0	0	0	3	1	WEB-INF/jsp/billing/CA/BC/privateBilling/viewStatement.jsp
-7	1	1	3	0	0	9	1	WEB-INF/jsp/billing/CA/BC/quickBillingBC.jsp
 8	1	1	1	0	0	2	1	WEB-INF/jsp/billing/CA/BC/receivePayment.jsp
 8	1	0	0	0	0	1	1	WEB-INF/jsp/billing/CA/BC/settleBG.jsp
 19	0	1	1	0	0	2	1	WEB-INF/jsp/billing/CA/BC/support/billingcodes.jsp

@@ -30,7 +30,6 @@ io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO
 io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote
 io.github.carlos_emr.carlos.billings.ca.bc.data.DxReference
 io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager
-io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCHandler
 io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator
 io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite
 io.github.carlos_emr.carlos.carlosrx.RxPageResolver

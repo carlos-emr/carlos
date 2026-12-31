@@ -98,7 +98,6 @@
 5	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/manageSVCDXAssoc.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/onAddEdit3rdAddr.jsp
 14	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/onSearch3rdBillAddr.jsp
-2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/quickBillingBC.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/receivePayment.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/settleBG.jsp
 1	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/support/billingcodes.jsp

@@ -79,7 +79,7 @@ const EXPECTED_STATUS = 405;
  * interceptor's own. A BC install must still answer 405, and with the installed province unknown
  * (CARLOS_SUITE_PROVINCE unset) nothing is relaxed.
  */
-const BC_ONLY_ROUTE = /^(?:billing\/CA\/BC\/.+|quickBillingBC|saveQuickBillingBC)$/;
+const BC_ONLY_ROUTE = /^(?:billing\/CA\/BC\/.+|quickBillingBC(?:AddBill|RemoveBill)?|saveQuickBillingBC)$/;
 const INSTALLED_PROVINCE = String(process.env.CARLOS_SUITE_PROVINCE || '').toUpperCase();
 function refusedByProvince(route, status, province = INSTALLED_PROVINCE) {
   return status === 404 && province !== '' && province !== 'BC' && BC_ONLY_ROUTE.test(route);

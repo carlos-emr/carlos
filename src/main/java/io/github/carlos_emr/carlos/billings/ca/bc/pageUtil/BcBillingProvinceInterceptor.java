@@ -12,7 +12,7 @@ import io.github.carlos_emr.carlos.app.mvc.PagePath;
 
 /**
  * Refuses the addresses of BC billing in another province before a controller or a page reads the
- * provincial tables.
+ * provincial tables. An address that does not begin with the name of the province has a controller with {@code @OnlyInProvince}.
  *
  * @since 2026-11-09
  */
@@ -22,8 +22,6 @@ public final class BcBillingProvinceInterceptor implements HandlerInterceptor {
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws IOException {
         String address = PagePath.of(request);
-        boolean bcOnly = address.startsWith("/billing/CA/BC/") || "/quickBillingBC".equals(address)
-                || "/saveQuickBillingBC".equals(address);
-        return !bcOnly || BcBillingRequestGuards.requireBcProvince(response);
+        return !address.startsWith("/billing/CA/BC/") || BcBillingRequestGuards.requireBcProvince(response);
     }
 }

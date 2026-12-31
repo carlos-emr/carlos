@@ -261,11 +261,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController",
                         "_billing",
                         "w"),
-                // The save of quick billing, which only its own POST form reaches (#4439 D12).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
-                        "_billing",
-                        "w"),
                 // eForm restore: marks a deleted eForm current again; both deleted-list pages post
                 // it.
                 Arguments.of(
@@ -686,11 +681,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
-                    // BC MSP Quick Billing (#4772): opening the page permits GET; add (data) and
-                    // remove accept
-                    // only POST, as the page sends them. Covered by
-                    // QuickBillingBCSessionFormUnitTest.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
                     // Document manager: read methods permit GET; addIncomingDocument is POST-only.
                     "io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController",
                     // Prescription: reprint/reprint2 (audit writes), staging (represcribe,
@@ -851,9 +841,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
                     "io.github.carlos_emr.carlos.eform.actions.UnRemEFormController",
-                    // BC billing (#4439 D12): the POST-only save registered above.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
                     // eform slice: only these are registered; broader slice audit tracked in issue
