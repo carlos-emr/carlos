@@ -6255,7 +6255,7 @@
       ],
       "timeoutSec": 600,
       "env": [],
-      "notes": "Fails at its last step on 2026.08: the schedule date popup preselects the wrong template and Template Code Setting edit truncates apostrophes. #6920/#7346: Template Code Setting adds the upper case of a letter beside its lower case (the save overwrote the lower case before), and its Edit, Save and Delete reach only the case named.",
+      "notes": "#6920/#7346: Template Code Setting adds the upper case of a letter beside its lower case (the save overwrote the lower case before), and its Edit, Save and Delete reach only the case named.",
       "fixtures": "Snapshots and restores one clinic-wide appointment_status label/colour/active flag, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Throwaway login with an owned role granting _admin.schedule and a seeded day template; owned template code, far-future holiday and appointment type; all deleted."
     },
     {

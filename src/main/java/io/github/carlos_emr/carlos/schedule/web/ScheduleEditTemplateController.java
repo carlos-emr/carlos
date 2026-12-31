@@ -30,11 +30,13 @@ import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleDayTemplateService.NameProblem;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleDayTemplateService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -99,9 +101,10 @@ public class ScheduleEditTemplateController {
                        Model model) {
         requireSite(form, user);
         String timecode = timecode(request);
-        if (form.name() != null && !dayTemplates.save(form.providerid(), form.name(), form.summary(), timecode)) {
+        Optional<NameProblem> refused = dayTemplates.save(form.providerid(), form.name(), form.summary(), timecode);
+        if (refused.isPresent()) {
             // The form keeps what was typed, so that only the name has to be changed.
-            model.addAttribute("nameRefused", true);
+            model.addAttribute("nameProblem", refused.get().name());
             return page(form, form.name(), form.summary(), timecode, model);
         }
         return emptyPage(form, defaultStep(), model);

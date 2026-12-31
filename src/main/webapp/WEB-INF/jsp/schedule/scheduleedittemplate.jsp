@@ -104,9 +104,9 @@
                 <td colspan=3><font FACE="VERDANA,ARIAL,HELVETICA" SIZE="2"
                                     color="red"><fmt:message key="schedule.scheduleedittemplate.msgMainLabel"/></font></td>
             </tr>
-            <c:if test="${nameRefused}">
+            <c:if test="${not empty nameProblem}">
             <tr bgcolor='ivory'>
-                <td colspan="3"><span role="alert" style="color: red"><fmt:message key="schedule.scheduleedittemplate.msgPublicNameTooLong"/></span></td>
+                <td colspan="3"><span role="alert" style="color: red"><c:choose><c:when test="${nameProblem eq 'MISSING'}"><fmt:message key="schedule.scheduleedittemplate.msgNameMissing"/></c:when><c:otherwise><fmt:message key="schedule.scheduleedittemplate.msgPublicNameTooLong"/></c:otherwise></c:choose></span></td>
             </tr>
             </c:if>
             <tr bgcolor='ivory'>

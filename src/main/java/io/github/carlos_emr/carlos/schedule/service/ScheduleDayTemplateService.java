@@ -52,6 +52,8 @@ package io.github.carlos_emr.carlos.schedule.service;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
+import java.util.Optional;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -68,6 +70,9 @@ public class ScheduleDayTemplateService {
     private static final String PUBLIC_PREFIX = "P:";
     private static final int NAME_LENGTH = 20;
 
+    /** Why a template cannot have the name that was typed. */
+    public enum NameProblem { MISSING, TOO_LONG }
+
     private final ScheduleTemplateDao templates;
 
     public ScheduleDayTemplateService(ScheduleTemplateDao templates) {
@@ -77,13 +82,19 @@ public class ScheduleDayTemplateService {
     /**
      * Stores the template in the place of the one with this name.
      *
-     * @return false if a public template has a name that is too long to be stored; nothing has changed then
+     * @return nothing if it is stored; otherwise what is wrong with the name, and then nothing has changed
      */
     @Transactional
-    public boolean save(String owner, String name, String summary, String timecode) {
+    public Optional<NameProblem> save(String owner, String name, String summary, String timecode) {
+        if (StringUtils.isBlank(name)) {
+            return Optional.of(NameProblem.MISSING);
+        }
         String storedName = storedName(owner, name);
+        if (PUBLIC.equals(owner) && StringUtils.isBlank(storedName.substring(PUBLIC_PREFIX.length()))) {
+            return Optional.of(NameProblem.MISSING);
+        }
         if (PUBLIC.equals(owner) && storedName.length() > NAME_LENGTH) {
-            return false;
+            return Optional.of(NameProblem.TOO_LONG);
         }
         templates.remove(new ScheduleTemplatePrimaryKey(owner, name));
         if (!storedName.equals(name)) {
@@ -96,7 +107,7 @@ public class ScheduleDayTemplateService {
         template.setSummary(summary);
         template.setTimecode(timecode);
         templates.persist(template);
-        return true;
+        return Optional.empty();
     }
 
     /** Removes the template. A public one from elsewhere may be stored without the prefix: it goes by the name it has. */

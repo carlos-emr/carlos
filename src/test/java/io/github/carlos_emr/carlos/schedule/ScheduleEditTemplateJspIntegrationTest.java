@@ -188,17 +188,30 @@ class ScheduleEditTemplateJspIntegrationTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"Public,''", "Public,'  '", "Public,P:", "Public,'p: '", "990001,''", "990001,'  '"})
+    @DisplayName("a template without a name is refused with a message, and what was typed stays in the form")
+    void shouldRefuseATemplate_withoutAName(String owner, String typed) throws Exception {
+        Document page = post(owner, typed, "Save", "FAKE summary");
+
+        assertThat(names()).isEmpty();
+        assertThat(page.select("[role=alert]").text()).contains("not saved").contains("name");
+        assertThat(page.select("form[name=addtemplatecode] input[name=summary]").val()).isEqualTo("FAKE summary");
+        assertThat(page.select("form[name=addtemplatecode] input[name=timecode36]").val()).isEqualTo("1");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"Save", "Delete"})
-    @DisplayName("a Public Save or Delete without a name parameter renders cleanly without throwing NPE")
-    void shouldRenderWithoutError_whenPublicSaveOrDeleteOmitsNameParameter(String operation) throws Exception {
+    @DisplayName("a Public Save or Delete that sends no name changes nothing")
+    void shouldChangeNothing_whenPublicSaveOrDeleteOmitsNameParameter(String operation) throws Exception {
         store(PUBLIC, "P:FAKE Existing");
 
-        server.open("/schedule/EditTemplate" + operation)
+        Document page = server.open("/schedule/EditTemplate" + operation)
                 .parameter("providerid", PUBLIC)
                 .parameter("providername", "Public")
-                .post().render(_ -> { }).assertOk();
+                .post().render(_ -> { }).assertOk().document();
 
         assertThat(names()).containsExactly("P:FAKE Existing");
+        assertThat(page.select("[role=alert]")).hasSize("Save".equals(operation) ? 1 : 0);
     }
 
     /** The button Edit is there before a provider has a template, and the list beside it is empty then. */
