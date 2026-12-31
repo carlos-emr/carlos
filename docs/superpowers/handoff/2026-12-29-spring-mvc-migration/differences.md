@@ -262,7 +262,7 @@ Dnew-page-2. The request with which the Inbox loads this choice (`/oscarMDS/View
 
 Dnew-page-3. The SF-36 questionnaire opened without a `formId` showed a server error. It now shows a new form, as `formId=0` does. A `formId` that is no number is still an error. `FormPageViewModelAssemblerUnitTest` covers both.
 
-Dnew-page-4. The SF-36 questionnaire has a doctype now, so the browser draws it with the usual rules. Its style sheet keeps the look; in question 10 the boxes are one pixel lower. "Next page" and "Previous page" look the same and are buttons, and a screen reader says the question and the answer for each box. `StudyQuestionnairePageTest` covers the names. The names and the order of the posted fields are the same.
+Dnew-page-4. The SF-36 questionnaire has a doctype now, so the browser draws it with the usual rules. Its style sheet keeps the look; on the last of the six steps question 11 is one pixel lower. "Next page" and "Previous page" look the same and are buttons, and a screen reader says the question and the answer for each box. `StudyQuestionnairePageTest` covers the names. The names and the order of the posted fields are the same.
 
 ## Test fixtures
 
