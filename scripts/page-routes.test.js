@@ -75,24 +75,26 @@ const SHOW = {
   'web/WEB-INF/show.jsp': '',
 };
 for (const [mistake, row, expected] of [
-  ['nothing wrong', '/show\tGET\ta.Show#show\t-\tx=view:/WEB-INF/show.jsp y=redirect:/show z=status:204', null],
+  ['nothing wrong', '/show\tGET\ta.Show#show\tsign-in\tx=view:/WEB-INF/show.jsp y=redirect:/show z=status:204', null],
   ['nothing wrong with two handlers', '/show\tGET\ta.Show#show\tright:_a,_b.c:w\tview:/WEB-INF/show.jsp redirect:/show?a=*\n'
     + '/show\tPOST\ta.Show#show\tbare public\t-', null],
   ['a right nobody can read', '/show\tGET\ta.Show#show\tright:_a\t-', /\/show: cannot read who may use it: right:_a/],
+  ['no answer to who may use an address', '/show\tGET\ta.Show#show\t-\t-', /\/show: cannot read who may use it: -/],
+  ['an upload that says not who may send it', '/show\tPOST\ta.Show#show\tuploads\t-', /cannot read who may use it: uploads/],
   ['two answers to who may use an address', '/show\tGET\ta.Show#show\tsign-in public\t-', /cannot read who may use it/],
-  ['a controller that is gone', '/show\tGET\ta.Gone#show\t-\t-', /\/show: no source file for a\.Gone/],
-  ['an address the controller does not declare', '/other\tGET\ta.Show#show\t-\t-', /\/other: does not stand in Show\.java/],
-  ['a handler that is gone', '/show\tGET\ta.Show#gone\t-\t-', /Show\.java has no public method gone/],
-  ['a page that does not exist', '/show\tGET\ta.Show#show\t-\tx=view:/WEB-INF/gone.jsp', /no such page \/WEB-INF\/gone\.jsp/],
-  ['an answer nobody can read', '/show\tGET\ta.Show#show\t-\tx=jump:/show', /cannot read the outcome x=jump:\/show/],
-  ['an address listed twice', '/show\tGET,POST\ta.Show#show\t-\t-\n/show\tHEAD\ta.Show#show\t-\t-', /\/show: listed twice for GET/],
-  ['separate GET and HEAD handlers', '/show\tGET\ta.Show#show\tsign-in no-head\t-\n/show\tHEAD\ta.Show#show\t-\t-', null],
-  ['a duplicate GET despite no-head', '/show\tGET\ta.Show#show\tno-head\t-\n/show\tGET\ta.Show#show\t-\t-',
+  ['a controller that is gone', '/show\tGET\ta.Gone#show\tsign-in\t-', /\/show: no source file for a\.Gone/],
+  ['an address the controller does not declare', '/other\tGET\ta.Show#show\tsign-in\t-', /\/other: does not stand in Show\.java/],
+  ['a handler that is gone', '/show\tGET\ta.Show#gone\tsign-in\t-', /Show\.java has no public method gone/],
+  ['a page that does not exist', '/show\tGET\ta.Show#show\tsign-in\tx=view:/WEB-INF/gone.jsp', /no such page \/WEB-INF\/gone\.jsp/],
+  ['an answer nobody can read', '/show\tGET\ta.Show#show\tsign-in\tx=jump:/show', /cannot read the outcome x=jump:\/show/],
+  ['an address listed twice', '/show\tGET,POST\ta.Show#show\tsign-in\t-\n/show\tHEAD\ta.Show#show\tsign-in\t-', /\/show: listed twice for GET/],
+  ['separate GET and HEAD handlers', '/show\tGET\ta.Show#show\tsign-in no-head\t-\n/show\tHEAD\ta.Show#show\tsign-in\t-', null],
+  ['a duplicate GET despite no-head', '/show\tGET\ta.Show#show\tsign-in no-head\t-\n/show\tGET\ta.Show#show\tsign-in\t-',
     /\/show: listed twice for GET/],
-  ['a duplicate explicit HEAD', '/show\tHEAD\ta.Show#show\t-\t-\n/show\tHEAD\ta.Show#show\t-\t-',
+  ['a duplicate explicit HEAD', '/show\tHEAD\ta.Show#show\tsign-in\t-\n/show\tHEAD\ta.Show#show\tsign-in\t-',
     /\/show: listed twice for HEAD/],
-  ['no-head on a write', '/show\tPOST\ta.Show#show\tno-head\t-', /\/show: no-head belongs only on GET/],
-  ['no-head on a shared handler', '/show\tGET,POST\ta.Show#show\tno-head\t-', /\/show: no-head belongs only on GET/],
+  ['no-head on a write', '/show\tPOST\ta.Show#show\tsign-in no-head\t-', /\/show: no-head belongs only on GET/],
+  ['no-head on a shared handler', '/show\tGET,POST\ta.Show#show\tsign-in no-head\t-', /\/show: no-head belongs only on GET/],
   ['a broken row', '/show GET', /routes\.tsv:1: not a row/],
 ]) {
   test(`the check of the table reports ${mistake}`, (t) => {
@@ -106,7 +108,7 @@ for (const [mistake, row, expected] of [
 }
 
 test('the check of the table refuses a table with too few addresses and one it cannot find', (t) => {
-  const root = tree(t, { ...SHOW, 'routes.tsv': '/show\tGET\ta.Show#show\t-\t-\n' });
+  const root = tree(t, { ...SHOW, 'routes.tsv': '/show\tGET\ta.Show#show\tsign-in\t-\n' });
   const few = run(CHECKED_BY_CI.routes, '--table', path.join(root, 'routes.tsv'),
     '--java-source', path.join(root, 'java'), '--web-source', path.join(root, 'web'));
   assert.equal(few.status, 1);

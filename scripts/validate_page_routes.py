@@ -47,7 +47,7 @@ def problems(table, java_root, web_root, fewest=FEWEST_ROUTES):
             found.append(f"{address}: listed twice for {', '.join(sorted(duplicates))}")
         previous.update(answered)
         who = [flag for flag in flags.split(" ") if flag.startswith(("right:", "sign-in", "public"))]
-        if len(who) > 1 or not all(map(ACCESS.fullmatch, who)):
+        if len(who) != 1 or not ACCESS.fullmatch(who[0]):
             found.append(f"{address}: cannot read who may use it: {flags}")
 
         controller, handler = target.split("#")
