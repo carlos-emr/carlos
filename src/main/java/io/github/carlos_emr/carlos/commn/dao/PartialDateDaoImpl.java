@@ -178,14 +178,7 @@ public class PartialDateDaoImpl extends AbstractDaoImpl<PartialDate> implements 
 
     @Override
     public String getDatePartial(String dateString, String format) {
-        if (dateString == null || dateString.length() < 10) return dateString;
-
-        if (PartialDate.YEARONLY.equals(format)) {
-            dateString = dateString.substring(0, 4);
-        } else if (PartialDate.YEARMONTH.equals(format)) {
-            dateString = dateString.substring(0, 7);
-        }
-        return dateString;
+        return PartialDate.formatDate(dateString, format);
     }
 
     @Override
