@@ -34,6 +34,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -44,6 +45,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 @Tag("security")
 class UploadActionBindingSecurityUnitTest {
+
+    /** The class that checks the file name of an upload, where the controller leaves that to another one. */
+    private static final Map<String, String> NAME_CHECKED_IN = Map.of(
+            "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUploadController.java",
+            "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java");
 
     @Test
     @DisplayName("should not fill what an upload brings from an ordinary field of the request")
@@ -87,15 +93,15 @@ class UploadActionBindingSecurityUnitTest {
 
         for (String sourcePath : multipartUploadActionSources().toList()) {
             String source = Files.readString(Path.of(sourcePath));
-            String filenameValidationSource = sourcePath.endsWith("DocumentIntakeUploadController.java")
-                    ? source + "\n" + Files.readString(Path.of(
-                            "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java"))
-                    : source;
+            String nameCheck = NAME_CHECKED_IN.getOrDefault(sourcePath, sourcePath);
 
-            assertThat(source)
-                    .as("%s must validate uploaded temp files through PathValidationUtils", sourcePath)
-                    .containsPattern("PathValidationUtils\\.(validateUpload|validateUploadContent)");
-            assertThat(filenameValidationSource)
+            // Only the page servlet makes a MultipartFile. A File can lie anywhere, so its place is checked.
+            if (!source.contains("MultipartFile")) {
+                assertThat(source)
+                        .as("%s must validate uploaded temp files through PathValidationUtils", sourcePath)
+                        .containsPattern("PathValidationUtils\\.(validateUpload|validateUploadContent)");
+            }
+            assertThat(Files.readString(Path.of(nameCheck)))
                     .as("%s must validate client filenames through approved filename validators", sourcePath)
                     .containsPattern("PathValidationUtils\\.(validateStrictFileName|validateFileName|validateGeneratedFileName)");
         }
@@ -125,7 +131,7 @@ class UploadActionBindingSecurityUnitTest {
                 "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/CdsUploadController.java",
                 // Raw Base64/request-stream signature upload; validates its generated temp path.
                 "src/main/java/io/github/carlos_emr/carlos/signature/action/SaveSignatureUploadController.java",
-                // MCEDT session submitter; actual mailbox file upload is the sibling mailbox action.
+                // Sends files that were uploaded before; the upload itself is in the mailbox package.
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/UploadController.java",
                 // View gates that render upload forms but do not receive multipart files.
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBenefitScheduleUploadController.java",
@@ -168,8 +174,6 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImageFileContentType", String.class),
                 binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImageFileName", String.class),
                 binding("io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplatesController", "setTemplateFile", File.class),
-                // MCEDT Update Upload (#2212): set through withUploadedFiles only.
-                binding("io.github.carlos_emr.carlos.integration.mcedt.UpdateController", "setContent", File.class),
                 // File fields no request ever fills (#2212).
                 binding("io.github.carlos_emr.carlos.eform.actions.HtmlEditController", "setUploadFile", File.class),
                 binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController", "setDocFile", File.class),

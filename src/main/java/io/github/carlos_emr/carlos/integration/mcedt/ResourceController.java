@@ -28,197 +28,146 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt;
 
-import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResourceIds;
-
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigInteger;
-import java.util.ArrayList;
-
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import ca.ontario.health.edt.Detail;
+import ca.ontario.health.edt.DownloadData;
+import ca.ontario.health.edt.DownloadResult;
+import ca.ontario.health.edt.EDTDelegate;
+import ca.ontario.health.edt.Faultexception;
+import ca.ontario.health.edt.ResourceResult;
+import ca.ontario.health.edt.ResourceStatus;
+import ca.ontario.health.edt.ResponseResult;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
-import ca.ontario.health.edt.*;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.server.ResponseStatusException;
 
+import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getDetails;
+import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResourceIds;
+import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getTypeList;
+import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.removeDetails;
+import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.setDetails;
 
-@PageController
-public class ResourceController extends PageSupport {
-    private static Logger logger = MiscUtils.getLogger();
+/** The older MCEDT interface: the list of the files that the Ministry has, and what can be done with the ticked ones. */
+@Controller
+@RequiresPrivilege("_admin.billing")
+public class ResourceController {
 
-    @GetOrPostMapping("/mcedt/mcedt")
-    @RequiresPrivilege("_admin.billing")
-    @Outcome(view = "/WEB-INF/jsp/mcedt/index.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ResourceFilterForm form,
-            Model model,
-            PageMessages messages) throws Exception {
-        model.addAttribute("resourceStatusValues", getResourceStatusValues());
-        String method = request.getParameter("method");
-        if ("delete".equals(method) || "submit".equals(method) || "download".equals(method)) {
-            McedtSecurity.requireWrite(request);
-            McedtSecurity.requirePost(request);
-        }
-        if ("changeDisplay".equals(method)) {
-            return changeDisplay(request, form, model, messages);
-        } else if ("reset".equals(method)) {
-            return reset(request, form, model, messages);
-        } else if ("delete".equals(method)) {
-            return delete(request, form, model, messages);
-        } else if ("submit".equals(method)) {
-            return submit(request, form, model, messages);
-        } else if ("download".equals(method)) {
-            return download(request, response, messages);
-        }
-        return showList(request, form, model, messages);
-    }
-
-    private String showList(HttpServletRequest request, ResourceFilterForm form,
-            Model model, PageMessages messages) throws Exception {
-        EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
-        getTypeList(request, messages, delegate);
-        model.addAttribute("detail", getResourceList(request, form, messages, delegate));
-
-        return SUCCESS;
-    }
-
-    public String changeDisplay(HttpServletRequest request, ResourceFilterForm form,
-            Model model, PageMessages messages) throws Exception {
-        return reset(request, form, model, messages);
-    }
-
-    private String reset(HttpServletRequest request, ResourceFilterForm form,
-            Model model, PageMessages messages) throws Exception {
-        ActionUtils.removeDetails(request);
-        return showList(request, form, model, messages);
-    }
-
-    private Detail getResourceList(HttpServletRequest request, ResourceFilterForm form,
-            PageMessages messages, EDTDelegate delegate) {
-        Detail result = ActionUtils.getDetails(request);
-        if (result == null) {
-            try {
-                String resourceType = form.getResourceType();
-                if (resourceType != null && resourceType.trim().isEmpty()) {
-                    resourceType = null;
-                }
-                result = delegate.list(resourceType, form.getStatusAsResourceStatus(), form.getPageNoAsBigInt());
-                ActionUtils.setDetails(request, result);
-            } catch (Exception e) {
-                logger.error("Unable to load resource list ", e);
-                messages.addError("resourceAction.getResourceList.fault", McedtMessageCreator.exceptionToString(e));
-            }
-        }
-        return result;
-    }
-
-    private TypeListResult getTypeList(HttpServletRequest request, PageMessages messages, EDTDelegate delegate) {
-        TypeListResult result = ActionUtils.getTypeList(request);
-        if (result == null) {
-            try {
-                result = delegate.getTypeList();
-                ActionUtils.setTypeList(request, result);
-            } catch (Exception e) {
-                logger.error("Unable to load type list", e);
-                messages.addError("resourceAction.getTypeList.fault", McedtMessageCreator.exceptionToString(e));
-            }
-        }
-        return result;
-    }
-
-    public String delete(HttpServletRequest request, ResourceFilterForm form,
-            Model model, PageMessages messages) throws Exception {
-        List<BigInteger> ids = getResourceIds(request);
-
-        ResourceResult result = null;
+    /** Shows the list of this session. The Ministry is asked only if there is none. */
+    @GetOrPostMapping(value = "/mcedt/mcedt", params = "!method")
+    public String show(HttpServletRequest request, @ModelAttribute ResourceFilterForm filter, Model model,
+            PageMessages messages) {
+        Detail list = getDetails(request);
         try {
-            EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
-            result = delegate.delete(ids);
+            EDTDelegate service = DelegateFactory.getEDTDelegateInstance();
+            getTypeList(request, service, messages);
+            if (list == null) {
+                list = service.list(filter.resourceType(), filter.status(), BigInteger.valueOf(filter.pageNo()));
+                setDetails(request, list);
+            }
         } catch (Exception e) {
-            logger.error("Unable to delete", e);
-            messages.addError("resourceAction.delete.fault", McedtMessageCreator.exceptionToString(e));
-
+            McedtMessageCreator.addFailure(messages, "resourceAction.getResourceList.fault", e);
         }
-        reset(request, form, model, messages);
-
-        if (result != null) {
-            for (ResponseResult r : result.getResponse()) {
-                messages.addNote("resourceAction.delete.success", McedtMessageCreator.responseResultToString(r));
-            }
-        }
-        return SUCCESS;
+        model.addAttribute("detail", list);
+        model.addAttribute("resourceStatusValues", ResourceStatus.values());
+        return "mcedt/index";
     }
 
-    public String submit(HttpServletRequest request, ResourceFilterForm form, Model model, PageMessages messages) {
+    @PostMapping("/mcedt/mcedtChangeDisplay")
+    public String reload(HttpServletRequest request, @ModelAttribute ResourceFilterForm filter, Model model,
+            PageMessages messages) {
+        removeDetails(request);
+        return show(request, filter, model, messages);
+    }
+
+    @PostMapping("/mcedt/mcedtDelete")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String delete(HttpServletRequest request, @ModelAttribute ResourceFilterForm filter, Model model,
+            PageMessages messages) {
         List<BigInteger> ids = getResourceIds(request);
-
         try {
-            EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
-            ResourceResult result = delegate.submit(ids);
+            for (ResponseResult answer : DelegateFactory.getEDTDelegateInstance().delete(ids).getResponse()) {
+                messages.addNote("resourceAction.delete.success", McedtMessageCreator.responseResultToString(answer));
+            }
+        } catch (Exception e) {
+            McedtMessageCreator.addFailure(messages, "resourceAction.delete.fault", e);
+        }
+        return reload(request, filter, model, messages);
+    }
 
-            reset(request, form, model, messages);
+    @PostMapping("/mcedt/mcedtSubmit")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String submit(HttpServletRequest request, @ModelAttribute ResourceFilterForm filter, Model model,
+            PageMessages messages) {
+        List<BigInteger> ids = getResourceIds(request);
+        try {
+            ResourceResult result = DelegateFactory.getEDTDelegateInstance().submit(ids);
             messages.addNote("resourceAction.submit.success", McedtMessageCreator.resourceResultToString(result));
         } catch (Exception e) {
-            logger.error("Unable to submit", e);
-            messages.addError("resourceAction.submit.failure", McedtMessageCreator.exceptionToString(e));
+            McedtMessageCreator.addFailure(messages, "resourceAction.submit.failure", e);
         }
-
-        return SUCCESS;
+        return reload(request, filter, model, messages);
     }
 
-    public String download(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
+    /** Sends the ticked files as one archive, or shows the list with the reason when the Ministry does not give one of them. */
+    @PostMapping("/mcedt/mcedtDownload")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String download(HttpServletRequest request, HttpServletResponse response,
+            @ModelAttribute ResourceFilterForm filter, Model model, PageMessages messages) throws IOException {
         List<BigInteger> ids = getResourceIds(request);
-        DownloadResult downloadResult = null;
+        byte[] archive;
         try {
-            EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
-            downloadResult = delegate.download(ids);
+            archive = archive(DelegateFactory.getEDTDelegateInstance().download(ids));
         } catch (Exception e) {
-            messages.addError("resourceAction.download.fault", McedtMessageCreator.exceptionToString(e));
-            return SUCCESS;
+            McedtMessageCreator.addFailure(messages, "resourceAction.download.fault", e);
+            return show(request, filter, model, messages);
         }
-
         response.setContentType("application/zip");
         response.setHeader("Content-Transfer-Encoding", "binary");
-        response.setHeader("Content-Disposition", "attachment; filename=\"mcedt_download_" + System.currentTimeMillis() + ".zip\"");
-
-        ZipOutputStream zos = new ZipOutputStream(response.getOutputStream());
-        for (DownloadData d : downloadResult.getData()) {
-            byte[] inputBytes = d.getContent();
-
-            String name = d.getResourceID().toString();
-            ZipEntry ze = new ZipEntry(name);
-            ze.setComment(d.getDescription());
-            ze.setSize(inputBytes.length);
-
-            zos.putNextEntry(ze); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/zip binary stream, ZipEntry header only
-            zos.write(inputBytes); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/zip binary stream
-            zos.closeEntry();
-            zos.flush();
-        }
-        zos.close();
-
-        // This branch streams a ZIP directly; returning NONE prevents Struts result dispatch
-        // from appending page content after the archive bytes.
-        return NONE;
+        response.setHeader("Content-Disposition",
+                "attachment; filename=\"mcedt_download_" + System.currentTimeMillis() + ".zip\"");
+        response.getOutputStream().write(archive); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/zip binary stream
+        return null;
     }
 
-    public List<String> getResourceStatusValues() {
-        List<String> result = new ArrayList<String>();
-        for (ResourceStatus r : ResourceStatus.values()) {
-            char[] name = r.name().toCharArray();
-            name[0] = Character.toUpperCase(name[0]);
-            result.add(new String(name));
+    private static byte[] archive(DownloadResult result) throws IOException {
+        if (result.getData().stream().anyMatch(file -> file.getContent() == null)) {
+            throw new McedtNoticeException(McedtMessageCreator.downloadResultToString(result));
         }
-        return result;
+        var archive = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(archive)) {
+            for (DownloadData file : result.getData()) {
+                var entry = new ZipEntry(file.getResourceID().toString());
+                entry.setComment(file.getDescription());
+                zip.putNextEntry(entry);
+                zip.write(file.getContent());
+            }
+        }
+        return archive.toByteArray();
+    }
+
+    @GetMapping("/mcedt/info")
+    public String showDetails(HttpServletRequest request, Model model) throws Faultexception {
+        List<BigInteger> ids = getResourceIds(request);
+        if (ids.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        model.addAttribute("detail", DelegateFactory.getEDTDelegateInstance().info(ids));
+        return "mcedt/info";
     }
 }

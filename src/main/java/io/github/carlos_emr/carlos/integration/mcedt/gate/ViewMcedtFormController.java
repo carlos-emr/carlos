@@ -29,7 +29,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
 /**
  * Read-only view gate for MCEDT form JSPs that previously rendered by direct
- * JSP URL (e.g. {@code updateUpload.jsp}, {@code mailbox/addUpload.jsp}) but
+ * JSP URL ({@code mailbox/addUpload.jsp}) but
  * now live under {@code /WEB-INF/jsp/}. Enforces the shared MCEDT privilege
  * check before the container forwards to the JSP result.
  *
@@ -38,12 +38,6 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 @PageController
 @RequiresPrivilege("_admin.billing")
 public final class ViewMcedtFormController extends PageSupport {
-
-    @GetOrPostMapping("/mcedt/openUpdateUpload")
-    @Outcome(view = "/WEB-INF/jsp/mcedt/updateUpload.jsp")
-    public String openUpdateUpload() throws Exception {
-        return execute();
-    }
 
     @GetOrPostMapping("/mcedt/openAddUploadMailbox")
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp")

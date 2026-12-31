@@ -21237,8 +21237,7 @@
     "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/UpdateController.java": {
       "reason": "Pins the MCEDT update queue: refusing a missing file, an unlisted resource or a lost resource list, replacing a repeated add, and after a send keeping refused/unmentioned updates queued while confirmed ones leave, with pending adds and retries surviving a concurrent or failed send.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/UpdateControllerUploadUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/app/security/UploadActionBindingSecurityUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/UpdateControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -22208,8 +22207,7 @@
     "src/main/resources/MessageResources_mcedt.properties": {
       "reason": "MCEDT update refusal and partial-send messages exist in the bundle with the three-argument partial placeholders UpdateController supplies",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/MessageResourcesMcedtBundleUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/UpdateControllerUploadUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/UpdateControllerUnitTest.java"
       ],
       "checks": [
         "java-all"

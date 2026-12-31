@@ -28,9 +28,13 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt;
 
-import java.util.List;
-
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.util.Appender;
+import io.github.carlos_emr.carlos.utility.FileValidationException;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.apache.logging.log4j.Logger;
+import java.util.List;
 import ca.ontario.health.ebs.EbsFault;
 import ca.ontario.health.edt.CommonResult;
 import ca.ontario.health.edt.DownloadData;
@@ -40,6 +44,21 @@ import ca.ontario.health.edt.ResourceResult;
 import ca.ontario.health.edt.ResponseResult;
 
 public class McedtMessageCreator {
+
+    private static final Logger LOGGER = MiscUtils.getLogger();
+
+    /** @param key the message, whose {@code {0}} is the {@linkplain #reason reason} */
+    public static void addFailure(PageMessages messages, String key, Exception failure) {
+        messages.addError(key, reason(failure));
+    }
+
+    /** What the user is told about a failure. The log has it as well, unless its message says it all. */
+    public static String reason(Exception failure) {
+        if (!(failure instanceof McedtNoticeException) && !(failure instanceof FileValidationException)) {
+            LOGGER.error("An MCEDT operation failed{}", LogSafe.exceptionTrace(failure));
+        }
+        return exceptionToString(failure);
+    }
 
     public static String responseResultToString(ResponseResult result) {
         boolean isResourcePresent = result.getResourceID() != null;
@@ -133,5 +152,4 @@ public class McedtMessageCreator {
         }
         return app.toString();
     }
-
 }

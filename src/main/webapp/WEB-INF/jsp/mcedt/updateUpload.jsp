@@ -34,37 +34,14 @@
 
 <!DOCTYPE html>
 
-
-
-
-
-
-
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
 
 <html>
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
         <jsp:include page="head-includes.jsp"/>
-        <script language="javascript">
-            function cancel(control) {
-                if (control) {
-                    control.disabled = true;
-                }
-                window.location.href = "<%= request.getContextPath() %>/mcedt/update";
-                return false;
-            }
-
-            function update(control) {
-                if (control) {
-                    control.disabled = true;
-                }
-                var form = document.getElementById("form");
-                form.submit();
-                return true;
-            }
-        </script>
-
-
         <title>MCEDT: Update Upload</title>
 
         <base href="<%= SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
@@ -75,31 +52,30 @@
         <div class="row">
             <h2>Update Upload</h2>
 
-            <form action="${pageContext.request.contextPath}/mcedt/update" method="post" id="form"
-                       enctype="multipart/form-data">
+            <form action="${ctx}/mcedt/updateAddRequest" method="post"
+                  enctype="multipart/form-data">
 
             <jsp:include page="messages.jsp"/>
 
-            <input id="method" name="method" type="hidden"
-                   value="addUpdateRequest"/>
-
             <div class="mb-3">
-                <label>Upload ID</label>
-                <input type="text" name="resourceId" readonly="true"
-                       value="<%= SafeEncode.forHtmlAttribute(request.getParameter("resourceId")) %>"/>
+                <label for="resourceId">Upload ID</label>
+                <input type="text" name="resourceId" id="resourceId" readonly
+                       value="${carlos:forHtmlAttribute(param.resourceId)}"/>
             </div>
 
             <div class="mb-3">
-                <label>File Upload</label>
+                <label for="content">File Upload</label>
                 <input type="file" name="content" id="content"/>
             </div>
 
             <div class="mb-3" style="margin-top: 1em;">
                 <div>
-                    <button class="btn btn-primary" onclick="return update(this);">Update</button>
-                    <button class="btn btn-secondary" onclick="return cancel(this);">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Update</button>
+                    <a class="btn btn-secondary" href="${ctx}/mcedt/update">Cancel</a>
                 </div>
             </div>
             </form>
+        </div>
+    </div>
     </body>
 </html>

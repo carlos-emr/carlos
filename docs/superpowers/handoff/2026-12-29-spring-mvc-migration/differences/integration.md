@@ -45,7 +45,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - What is right now: a page of another province answers 404 for every HTTP method before the right is asked.
   - Tests: `PageHandlerMappingUnitTest`.
 
-## Older MCEDT interface (written, no test has run yet)
+## Older MCEDT interface
 
 - integration-9 List after a failure (`/mcedt/mcedtSubmit`, `/mcedt/mcedtDownload`). Before: a submission or a download that failed showed an empty list, and a file without content broke the archive. Now: the list with the reason; the archive is
   complete before the first byte goes out. Tests: `ResourceControllerUnitTest`.

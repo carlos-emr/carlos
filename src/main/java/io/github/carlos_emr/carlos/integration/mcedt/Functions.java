@@ -28,16 +28,8 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt;
 
-import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getUpdateList;
-
-import java.math.BigInteger;
 import java.util.Date;
-import java.util.List;
-
-import jakarta.servlet.http.HttpServletRequest;
 import javax.xml.datatype.XMLGregorianCalendar;
-
-import ca.ontario.health.edt.UpdateRequest;
 
 /**
  * JSTL functions for display of certain JAXB-generated fields
@@ -49,22 +41,5 @@ public class Functions {
             return null;
         }
         return calendar.toGregorianCalendar().getTime();
-    }
-
-    public static int toInt(BigInteger i) {
-        if (i == null) {
-            return 0;
-        }
-        return i.intValue();
-    }
-
-    public static boolean isUpdateSelected(HttpServletRequest request, BigInteger id) {
-        List<UpdateRequest> updates = getUpdateList(request);
-        for (UpdateRequest r : updates) {
-            if (r.getResourceID().equals(id)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

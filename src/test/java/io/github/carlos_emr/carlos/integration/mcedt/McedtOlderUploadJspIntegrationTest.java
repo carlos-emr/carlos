@@ -15,11 +15,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ca.ontario.health.edt.EDTDelegate;
-import ca.ontario.health.edt.ResourceAccess;
-import ca.ontario.health.edt.TypeListData;
-import ca.ontario.health.edt.TypeListResult;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.integration.mcedt.gate.ViewMcedtFormController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.ServletException;
@@ -38,12 +36,14 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The older form stages a local file in the mailbox. Neither action may contact the Ministry. */
+/** The older list adds a local file with the form of the mailbox. No step may contact the Ministry. */
 @Tag("integration")
 @Tag("mcedt")
 class McedtOlderUploadJspIntegrationTest {
     private static final String LIST = "/mcedt/uploads";
+    private static final String FORM = "/mcedt/openAddUploadMailbox";
     private static final String ADD = "/mcedt/addUpload";
+    private static final String MENU = "/mcedt/kaimcedt";
     private static final String OFFLINE = "/fake-mailbox";
     private static final String DELEGATE = McedtOlderUploadJspIntegrationTest.class.getName() + ".delegate";
     private static final String SETTINGS = McedtOlderUploadJspIntegrationTest.class.getName() + ".settings";
@@ -57,14 +57,17 @@ class McedtOlderUploadJspIntegrationTest {
     @BeforeAll
     static void start(@TempDir Path base) throws Exception {
         var rights = mock(SecurityInfoManager.class);
-        when(rights.hasPrivilege(any(), eq(McedtSecurity.PRIVILEGE), eq("r"), isNull(String.class))).thenReturn(true);
-        when(rights.hasPrivilege(any(), eq(McedtSecurity.PRIVILEGE), eq("w"), isNull(String.class))).thenReturn(true);
+        when(rights.hasPrivilege(any(), eq("_admin.billing"), eq("r"), isNull(String.class))).thenReturn(true);
+        when(rights.hasPrivilege(any(), eq("_admin.billing"), eq("w"), isNull(String.class))).thenReturn(true);
         server = JspRenderServer.builder(base)
                 .bean(SecurityInfoManager.class, rights)
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
                 .controller(UploadController.class, UploadController::new)
+                .controller(ViewMcedtFormController.class, ViewMcedtFormController::new)
                 .controller(io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController.class,
                         io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController::new)
+                .controller(io.github.carlos_emr.carlos.integration.mcedt.mailbox.ResourceController.class,
+                        io.github.carlos_emr.carlos.integration.mcedt.mailbox.ResourceController::new)
                 .servlet(OFFLINE + "/*", new OfflineMailbox())
                 .start();
     }
@@ -86,7 +89,9 @@ class McedtOlderUploadJspIntegrationTest {
                 factory.when(() -> DelegateFactory.getEDTDelegateInstance(any())).thenReturn(delegate);
                 switch (request.getPathInfo()) {
                     case LIST -> request.getRequestDispatcher(LIST).forward(request, response);
+                    case FORM -> request.getRequestDispatcher(FORM).forward(request, response);
                     case ADD -> request.getRequestDispatcher(ADD).forward(request, response);
+                    case MENU -> request.getRequestDispatcher(MENU).forward(request, response);
                     default -> throw new ServletException("Unexpected mailbox address");
                 }
                 factory.verifyNoInteractions();
@@ -100,72 +105,65 @@ class McedtOlderUploadJspIntegrationTest {
         var delegate = mock(EDTDelegate.class);
         var properties = mock(CarlosProperties.class);
         when(properties.getProperty("ONEDT_OUTBOX", "")).thenReturn(outbox.toString());
-        var type = new TypeListData();
-        type.setResourceType("CL");
-        type.setDescriptionEn("FAKE claim");
-        type.setAccess(ResourceAccess.UPLOAD);
-        var types = new TypeListResult();
-        types.getData().add(type);
         return page.render(request -> {
             request.setAttribute(SETTINGS, properties);
             request.setAttribute(DELEGATE, delegate);
-            request.getSession().setAttribute(McedtConstants.SESSION_KEY_TYPE_LIST, types);
         }).assertOk().document();
     }
 
-    private FormElement olderForm() throws Exception {
-        Document page = render(server.open(OFFLINE + LIST).post().parameter("method", "addNew"));
-        FormElement form = (FormElement) page.expectFirst("form#form");
+    /** The form that "Add File" of the older list opens. */
+    private FormElement addForm() throws Exception {
+        Document list = render(server.open(OFFLINE + LIST));
+        assertThat(list.select("a[href*=mcedt]").eachText()).containsExactly("Add File");
+        String link = list.expectFirst("a[href*=mcedt]").attr("href");
+        assertThat(link).isEqualTo(CONTEXT_PATH + FORM);
+
+        FormElement form = (FormElement) render(server.open(OFFLINE + FORM)).expectFirst("form");
         assertThat(form.attr("action")).isEqualTo(CONTEXT_PATH + ADD);
         assertThat(form.attr("method")).isEqualToIgnoringCase("post");
         assertThat(form.attr("enctype")).isEqualTo("multipart/form-data");
-        assertThat(form.select("select[name=resourceType] option").eachAttr("value")).containsExactly("CL");
-        form.expectFirst("input[name=description]").val("FAKE description");
         return form;
     }
 
-    /** Send the successful controls as rendered, including the operation and the original file field name. */
+    /** Sends the file under the name of the form's own field, with the operation that the script of the page fills in. */
     private Document create(String name) throws Exception {
-        FormElement form = olderForm();
-        String field = form.expectFirst("input[type=file]").attr("name");
-        assertThat(field).isEqualTo("content");
-        var post = server.open(OFFLINE + form.attr("action").substring(CONTEXT_PATH.length()));
-        for (var control : form.formData()) {
-            if (!control.key().equals(field)) post.parameter(control.key(), control.value());
-        }
-        return render(post.file(field, name, "application/octet-stream", CONTENT));
+        FormElement form = addForm();
+        assertThat(form.formData()).extracting(control -> control.key()).containsExactly("method", "addUploadFile");
+        return render(server.open(OFFLINE + ADD).parameter("method", "addUpload")
+                .file("addUploadFile", name, "application/octet-stream", CONTENT));
     }
 
     @Test
-    void shouldStageTheSelectedFileAndListIt_whenCreatingFromTheOlderForm() throws Exception {
+    void shouldStageTheSelectedFileAndListIt_whenAddingFromTheOlderList() throws Exception {
         Document result = create(CLAIM);
         try (var files = Files.list(outbox)) {
             assertThat(files).containsExactly(outbox.resolve(CLAIM));
         }
         assertThat(Files.readAllBytes(outbox.resolve(CLAIM))).isEqualTo(CONTENT.getBytes(StandardCharsets.UTF_8));
-        assertThat(result.select("a.selected[href='#upload']")).hasSize(1);
-        assertThat(result.select("#upload input[name=choice]").eachAttr("value")).containsExactly(CLAIM);
+        assertThat(result.select("ul.tabNavigation a.selected").eachText()).containsExactly("Upload");
+        assertThat(result.select("#upload input.fileNames").eachAttr("value")).containsExactly(CLAIM);
         assertThat(result.select("#upload .alert-info").text()).contains(CLAIM);
         assertThat(result.select(".alert-danger")).isEmpty();
     }
 
     @Test
-    void shouldReturnToTheOlderListWithoutPosting_whenCancelled() throws Exception {
-        var cancel = olderForm().expectFirst("a[href]");
+    void shouldShowTheOutboxWithoutPosting_whenCancelled() throws Exception {
+        var cancel = addForm().select("button").last();
         assertThat(cancel.text()).isEqualTo("Cancel");
-        assertThat(cancel.hasAttr("onclick")).isFalse();
-        assertThat(cancel.attr("href")).isEqualTo(CONTEXT_PATH + LIST);
-        Document result = render(server.open(OFFLINE + cancel.attr("href").substring(CONTEXT_PATH.length())));
-        assertThat(result.expectFirst("form#form").attr("action")).isEqualTo(CONTEXT_PATH + LIST);
-        assertThat(result.select("button[onclick*=addNew]").eachText()).containsExactly("Add File");
+        assertThat(cancel.attr("onclick")).isEqualTo("return cancel();");
         assertThat(outbox).isEmptyDirectory();
+
+        Document result = render(server.open(OFFLINE + MENU).parameter("tab", "upload"));
+
+        assertThat(result.select("ul.tabNavigation a.selected").eachText()).containsExactly("Upload");
+        assertThat(result.select("#upload input.fileNames")).isEmpty();
     }
 
     @Test
     void shouldExplainTheRefusalAndOfferRetry_whenTheFileIsUnsupported() throws Exception {
         Document result = create("FAKE.txt");
         assertThat(result.select(".alert-danger").text()).contains("FAKE.txt", "not a supported file");
-        assertThat(result.expectFirst("form#formAddUpload").attr("action")).isEqualTo(CONTEXT_PATH + ADD);
+        assertThat(result.expectFirst("form").attr("action")).isEqualTo(CONTEXT_PATH + ADD);
         assertThat(result.select("input[type=file][name=addUploadFile]")).hasSize(1);
         assertThat(outbox).isEmptyDirectory();
     }

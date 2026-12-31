@@ -133,8 +133,8 @@ io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageContro
 io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralAuditLogController	after:String demographicNo:String	-
 io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController	serviceRequestId:String	-
 io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController	after:String demographicNo:String includeClosed:boolean	-
-io.github.carlos_emr.carlos.integration.mcedt.ResourceController	pageNo:Integer resourceType:String serviceIdSent:String status:String	-
-io.github.carlos_emr.carlos.integration.mcedt.UpdateController	resourceId:String	-
+io.github.carlos_emr.carlos.integration.mcedt.ResourceController	pageNo:Integer resourceType:String serviceId:String status:ResourceStatus	-
+io.github.carlos_emr.carlos.integration.mcedt.UpdateController	content:MultipartFile	-
 io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadController	pageNo:Integer resourceType:String serviceId:String status:String	-
 io.github.carlos_emr.carlos.integration.mcedt.mailbox.InfoController	pageNo:Integer resourceType:String serviceIdSent:String status:String	-
 io.github.carlos_emr.carlos.integration.mcedt.mailbox.ReSubmitController	pageNo:Integer resourceType:String serviceIdSent:String status:String	-
