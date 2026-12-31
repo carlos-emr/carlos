@@ -103,6 +103,19 @@ class JspRenderServerUnitTest {
     }
 
     @Test
+    void shouldCopyTheLinkedFiles_andTheWholeFolderForAChosenName() throws Exception {
+        Path source = directory.resolve("source");
+        write(source, "page.jsp", "<carlos:script src=\"/js/a.js\" defer=\"defer\"/><carlos:stylesheet href=\"/css/a.css\"/>"
+                + "<carlos:script src=\"/js/lang/calendar-${language}.js\"/>");
+        for (String file : List.of("js/a.js", "js/b.js", "css/a.css", "js/lang/calendar-en.js", "js/lang/calendar-fr.js")) {
+            write(source, file, "");
+        }
+
+        assertThat(JspRenderServer.assemble(source, Files.createDirectory(directory.resolve("webapp")), Map.of(), new HashSet<>(),
+                "page.jsp")).containsExactlyInAnyOrder("page.jsp", "js/a.js", "css/a.css", "js/lang/calendar-en.js", "js/lang/calendar-fr.js");
+    }
+
+    @Test
     void shouldStageThePageAgain_afterAnIncludedFileFailsToCopy() throws Exception {
         Path source = directory.resolve("source");
         String page = "page.jsp";

@@ -20,6 +20,7 @@ import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.support.ControllerFactory;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.ServletContextEvent;
@@ -97,8 +98,9 @@ import org.springframework.web.context.support.GenericWebApplicationContext;
  *   <li>A temporary web application under the caller's directory. It holds the pages named with
  *       {@link Builder#jsp(String...)} and, transitively, every file they include by a literal path
  *       ({@code <%@ include file="..." %>}, {@code <jsp:include page="..."/>},
- *       {@code <c:import url="..."/>}; relative paths resolve against the including file). It also
- *       holds every {@code WEB-INF/*.tld}, the {@code WEB-INF/tags} tag files, the root
+ *       {@code <c:import url="..."/>}; relative paths resolve against the including file) and the
+ *       scripts and style sheets that they link with {@code <carlos:script>} and
+ *       {@code <carlos:stylesheet>}. It also holds every {@code WEB-INF/*.tld}, the {@code WEB-INF/tags} tag files, the root
  *       {@code taglibs.jsp}, the CARLOS JSTL jar in {@code WEB-INF/lib}, and any
  *       test-only file given with {@link Builder#file(String, String)}. Files come from
  *       {@code src/main/webapp}; a page not named when building is copied the first time it is
@@ -242,6 +244,15 @@ public final class JspRenderServer implements AutoCloseable {
     /** {@code <c:import url="..."/>} of a page of this application. */
     private static final Pattern IMPORT_ACTION =
             Pattern.compile("<c:import\\b[^>]*?\\burl\\s*=\\s*([\"'])(.*?)\\1");
+    /** {@code <carlos:script src="..."/>} and {@code <carlos:stylesheet href="..."/>}, which need the file for its integrity value. */
+    private static final Pattern LINKED_FILE =
+            Pattern.compile("<carlos:(?:script|stylesheet)\\b[^>]*?\\b(?:src|href)\\s*=\\s*([\"'])(.*?)\\1");
+    /** The same with a name that the page chooses, such as the texts of a language: any file of that folder can be linked. */
+    private static final Pattern LINKED_FOLDER =
+            Pattern.compile("<carlos:(?:script|stylesheet)\\b[^>]*?\\b(?:src|href)\\s*=\\s*[\"']/([\\w./-]+/)[\\w.-]*\\$\\{");
+    /** The same file named for a script that loads it later: {@code ${carlos:fileIntegrity(pageContext, '...')}}. */
+    private static final Pattern NAMED_FILE =
+            Pattern.compile("carlos:fileIntegrity\\(\\s*pageContext\\s*,\\s*([\"'])(.*?)\\1");
 
     private final Path source;
     private final Path webapp;
@@ -562,23 +573,35 @@ public final class JspRenderServer implements AutoCloseable {
             }
             written.add(path);
             queue.addAll(literalIncludes(path, text));
+            Matcher folders = LINKED_FOLDER.matcher(text);
+            while (folders.find()) {
+                queue.addAll(filesOf(source, folders.group(1)));
+            }
         }
         present.addAll(written);
         return written;
     }
 
+    private static List<String> filesOf(Path source, String folder) throws IOException {
+        List<String> files = new ArrayList<>();
+        try (var found = Files.newDirectoryStream(source.resolve(folder), Files::isRegularFile)) {
+            found.forEach(file -> files.add(folder + file.getFileName()));
+        }
+        return files;
+    }
+
     /**
-     * Finds the files a page includes by a literal path. Values built at run time
+     * Finds the files a page includes by a literal path, and those that it links with their integrity value. Values built at run time
      * ({@code <%= %>}, {@code ${}}) and URLs with a scheme are left out; a query string or
      * fragment is dropped.
      *
      * @param page the including file's web application path
      * @param text the including file's text
-     * @return List the included files' web application paths
+     * @return List the web application paths of these files
      */
     static List<String> literalIncludes(String page, String text) {
         List<String> includes = new ArrayList<>();
-        for (Pattern pattern : List.of(INCLUDE_DIRECTIVE, INCLUDE_ACTION, IMPORT_ACTION)) {
+        for (Pattern pattern : List.of(INCLUDE_DIRECTIVE, INCLUDE_ACTION, IMPORT_ACTION, LINKED_FILE, NAMED_FILE)) {
             Matcher matcher = pattern.matcher(text);
             while (matcher.find()) {
                 String include = resolveReference(page, matcher.group(2));
@@ -690,8 +713,11 @@ public final class JspRenderServer implements AutoCloseable {
                 throw new IllegalStateException("The request setup for " + page + " failed on the server thread",
                         render.setupFailure);
             }
-            return new RenderedPage(uri, response.statusCode(), response.headers(),
+            RenderedPage rendered = new RenderedPage(uri, response.statusCode(), response.headers(),
                     new String(response.body(), StandardCharsets.UTF_8), render.failure);
+            PageRecording.keep((request.post || !request.files.isEmpty() ? "POST " : "GET ") + page
+                    + (form.isEmpty() ? "" : "?" + form), rendered);
+            return rendered;
         } finally {
             pending.remove(token);
         }
@@ -848,6 +874,19 @@ public final class JspRenderServer implements AutoCloseable {
             PageRoutes.all().stream().filter(route -> route.controller().equals(type.getName()))
                     .forEach(route -> jsp(route.pages().toArray(String[]::new)));
             return jsp(REFUSAL_PAGE);
+        }
+
+        /**
+         * The same with a controller that gets the beans of this builder, and a real one for each of its services that
+         * is no bean here; see {@link ControllerFactory}. A test that names only controllers, data and addresses keeps
+         * its meaning when the work behind a page is divided in another way.
+         */
+        public Builder controller(Class<?> type) {
+            return controllerOf(type);
+        }
+
+        private <T> Builder controllerOf(Class<T> type) {
+            return controller(type, () -> ControllerFactory.newController(type));
         }
 
         /** A mock made while a controller is built outlives this server too: see the same step for the set-up. */
