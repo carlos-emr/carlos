@@ -30,7 +30,7 @@
   "unmigrated": {
     "add-login-account-playwright-checks.js": 1,
     "application-health-playwright-checks.js": 1,
-    "appointment-lifecycle-playwright-checks.js": 5,
+    "appointment-lifecycle-playwright-checks.js": 4,
     "browser-surface-playwright-checks.js": 2,
     "demographic-add-playwright-checks.js": 3,
     "demographic-master-crud-smoke.js": 7,
