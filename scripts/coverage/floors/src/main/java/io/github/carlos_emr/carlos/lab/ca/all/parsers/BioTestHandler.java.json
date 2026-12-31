@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/BioTestHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 10,
     "lines": 90.0,
     "instructions": 91.54929577464789,
     "branches": 100.0,
-    "sourceBlob": "0d4529d8ace2240140a1c88c1beea56c8bd02ba6"
+    "executableLines": 21,
+    "sourceBlob": "4bb68f1854fa5062b8435bc739f20305523246d0"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "08f4bbe0a2cddbba47e95100646ca95172c7f049b1d6177d1516172017b5afd8"
 }

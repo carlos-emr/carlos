@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/PatientRecordAccess.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 31,
     "lines": 100.0,
     "instructions": 99.24,
     "branches": 96.88,
-    "sourceBlob": "cd32d579b6d298c0a596faf5575bb3c17f826aa2"
+    "executableLines": 42,
+    "sourceBlob": "71646fece50ed01ad49f248bb7b4668e81fe2070"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "08f4bbe0a2cddbba47e95100646ca95172c7f049b1d6177d1516172017b5afd8"
 }
