@@ -317,7 +317,7 @@
 
     // The prices of the type and the day that the form shows: the bill gets the same ones. When the page loads only
     // this table again, it sends the type that it shows, and a WCB form's "Save and Bill" makes a WCB bill.
-    String shownBillType = "none".equals(targetProvider) || bean.getBillType() == null ? frmType : bean.getBillType();
+    String shownBillType = ("none".equals(targetProvider) && frmType != null) || bean.getBillType() == null ? frmType : bean.getBillType();
     boolean privateBill = "Pri".equals(shownBillType) && request.getAttribute(BillingCreateBilling2Form.WCB_BILL_SEED) == null;
     LocalDate feeDay = BcFeeResolver.dayOf(StringUtils.isEmpty(bean.getServiceDate()) ? bean.getApptDate() : bean.getServiceDate());
     billform.setFeesOfBill(billlist1, privateBill, feeDay);
