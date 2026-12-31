@@ -273,9 +273,9 @@ A forward or include keeps the original HTTP method. The target checks its own r
 its callers need. Test each one. Pass values to the target in the model where possible. After an include the page
 finds the values of its own model again.
 
-The container ignores the status of an included address. A JSP that shows nothing but such an address calls
-`IncludedResponse.repeatRefusal(request, response)` after the include, as `providercontrol.jsp` does. Otherwise a
-failure looks like a success.
+The container ignores the status and the redirects of an included address. A JSP that shows nothing but such an address
+calls `IncludedResponse.repeatRefusal(request, response)` after the include, as `providercontrol.jsp` does. Otherwise a
+failure looks like a success, and a user whose session has ended sees an empty page instead of the login page.
 
 ### Downloads and JSON
 

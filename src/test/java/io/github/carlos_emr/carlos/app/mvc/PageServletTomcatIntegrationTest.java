@@ -16,6 +16,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -137,6 +138,13 @@ class PageServletTomcatIntegrationTest {
             model.addAttribute("address", PagePath.of(request));
             request.setAttribute("sharedByPanel", "for the page around it");
             return "inner";
+        }
+
+        @GetMapping("/standard/signedOut")
+        public void signedOut(HttpServletRequest request, HttpServletResponse response) {
+            HttpSession session = request.getSession();
+            session.invalidate();
+            session.getAttribute("user");
         }
 
         @GetMapping("/standard/refused")
@@ -296,6 +304,17 @@ class PageServletTomcatIntegrationTest {
                 .startsWith("HTTP/1.1 " + status).doesNotContain("outer value");
     }
 
+    @ParameterizedTest
+    @CsvSource({"/moved, /panel", "/standard/signedOut, /index"})
+    @DisplayName("should send the user where an included address does, when there is nothing else")
+    void shouldRedirect_whenIncludeIsWholeAnswer(String included, String target) throws Exception {
+        assertThat(get("/around?include=" + included, "JSESSIONID=FAKE"))
+                .startsWith("HTTP/1.1 200").endsWith("before outer value  after outer value");
+        assertThat(get("/around?whole=1&include=" + included, "JSESSIONID=FAKE"))
+                .startsWith("HTTP/1.1 302").containsPattern("(?m)^Location: \\S*/carlos" + target + "\\r?$")
+                .doesNotContain("outer value");
+    }
+
     @Test
     @DisplayName("should keep the error page of an included address and its status")
     void shouldKeepErrorPage_whenIncludeIsWholeAnswer() throws Exception {
@@ -385,8 +404,12 @@ class PageServletTomcatIntegrationTest {
     }
 
     private static String get(String address) throws IOException {
+        return get(address, "FAKE=none");
+    }
+
+    private static String get(String address, String cookie) throws IOException {
         return server.sendRaw("GET /carlos" + address + " HTTP/1.1\r\nHost: localhost\r\nAccept-Language: en\r\n"
-                + "Connection: close\r\n\r\n");
+                + "Cookie: " + cookie + "\r\nConnection: close\r\n\r\n");
     }
 
     private static String post(String address, String type, String body) throws IOException {
