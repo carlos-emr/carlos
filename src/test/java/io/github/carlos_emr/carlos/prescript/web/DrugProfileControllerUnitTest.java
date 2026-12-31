@@ -77,7 +77,7 @@ class DrugProfileControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = send("GET", "/" + directory + "/ViewTopLinks", "42");
 
         assertThat(response.getStatus()).isEqualTo(status);
-        assertThat(response.getForwardedUrl()).isEqualTo(status == 200 ? "/WEB-INF/jsp/" + directory + "/TopLinks.jsp" : null);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/" + (status == 200 ? directory + "/TopLinks.jsp" : "error/securityError.jsp"));
         verify(rights, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 

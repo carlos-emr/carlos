@@ -156,7 +156,7 @@ class MessageAttachmentControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepNoKey_whenItIsNotOneOfAMessageView() {
-        MessageTbl own = message();
+        MessageTbl own = message(pdf("FAKEPATIENTAFIRST"));
         own.setAttachment("<FAKE/>");
         when(messageTblDao.find(500)).thenReturn(own);
         ExtendedModelMap items = new ExtendedModelMap();

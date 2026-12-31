@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import java.util.Map;
 
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -152,12 +153,14 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
     @DisplayName("should show the cards of the patient that the address and the form name")
     void shouldShowCards_whenDemographicNoIsRepeated(String patients) throws Exception {
         MockHttpServletRequest request = post("/rx/writeScriptShowStash", Map.of("demographicNo", patients.split(" ")));
-        RxSessionBeanResolver.activate(request, 1001, "999998");
+        var card = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        RxSessionBeanResolver.activate(request, 1001, "999998").getStashList().add(card);
 
         MockHttpServletResponse response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/rx/prescribe.jsp");
+        assertThat(request.getAttribute("listRxDrugs")).asInstanceOf(InstanceOfAssertFactories.LIST).containsExactly(card);
     }
 
     /** Without an open chart the save answers 409 itself. A number that cannot be bound would be a 400. */

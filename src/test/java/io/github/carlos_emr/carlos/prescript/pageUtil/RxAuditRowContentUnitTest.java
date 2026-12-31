@@ -22,16 +22,23 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
 import io.github.carlos_emr.carlos.commn.model.Icd9;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.RxManager;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.service.DrugReasonService;
+import io.github.carlos_emr.carlos.prescript.service.RxSavedDrugService;
 import io.github.carlos_emr.carlos.prescript.web.DrugReasonController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -110,6 +117,12 @@ class RxAuditRowContentUnitTest {
                     : dependencies.computeIfAbsent(type, Mockito::mock);
         });
         logActionMock = mockStatic(LogAction.class);
+        // The real services over the mocked rows: what they answer decides what is audited.
+        dependencies.put(RxSavedDrugService.class, new RxSavedDrugService(dependency(RxManager.class),
+                dependency(RxSourceVersionValidator.class), dependency(DrugDao.class), dependency(CaseManagementManager.class),
+                dependency(CaseManagementNoteLinkDAO.class), dependency(SecRoleDao.class)));
+        dependencies.put(DrugReasonService.class, new DrugReasonService(dependency(DrugDao.class),
+                dependency(DrugReasonDao.class), dependency(Icd9Dao.class)));
 
         request = new MockHttpServletRequest();
         request.setMethod("POST");

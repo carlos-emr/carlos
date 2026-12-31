@@ -1,10 +1,10 @@
-/**
+/*
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * This software is published under the GNU Affero General Public License.
+ * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Affero General Public License
+ * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
@@ -68,7 +68,7 @@ class DrugReasonServiceIntegrationTest extends CarlosTestBase {
     private DrugReasonDao reasons;
     @Autowired
     private PlatformTransactionManager transactions;
-    @PersistenceContext(unitName = "testPersistenceUnit")
+    @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
     private int drugId;

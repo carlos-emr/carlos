@@ -1,7 +1,12 @@
 /*
- * Copyright (c) 2026 CARLOS Contributors
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -46,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -63,7 +69,7 @@ class RxSavedDrugServiceIntegrationTest extends CarlosTestBase {
     private DrugDao drugs;
     @Autowired
     private PlatformTransactionManager transactions;
-    @PersistenceContext(unitName = "testPersistenceUnit")
+    @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
     private final RxManager rxManager = mock(RxManager.class);
@@ -163,12 +169,12 @@ class RxSavedDrugServiceIntegrationTest extends CarlosTestBase {
     void shouldMoveNeitherDrug_whenTheSecondHasLeftItsPlace() {
         int second = prescribe(2);
         DrugDao racing = mock(DrugDao.class, AdditionalAnswers.delegatesTo(drugs));
-        when(racing.findSelectedForPatient(anyInt(), any())).thenAnswer(read -> {
+        doAnswer(read -> {
             List<Drug> pair = drugs.findSelectedForPatient(read.getArgument(0), read.getArgument(1));
             pair.forEach(entityManager::detach);
             pair.stream().filter(drug -> drug.getId() == second).forEach(drug -> drug.setPosition(5));
             return pair;
-        });
+        }).when(racing).findSelectedForPatient(anyInt(), any());
         RxSavedDrugService service = service(racing);
 
         assertThatThrownBy(() -> service.swapPositions(PATIENT, drugId, second))

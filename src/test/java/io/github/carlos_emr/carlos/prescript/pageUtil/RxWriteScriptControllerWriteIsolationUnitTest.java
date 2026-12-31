@@ -43,12 +43,15 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -526,6 +529,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("elementId", "method_1");
         request.setParameter("propertyValue", "Changed");
         request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("calculationAck", "0");
 
         assertThat(page.answerForm(request, response)).isNull();
@@ -584,9 +588,9 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseTheRetiredForm_whenItNamesNoAction() throws Exception {
-        assertThat(page.answerForm(request, response)).isNull();
-        assertThat(response.getStatus()).isEqualTo(400);
+    void shouldRefuseTheRetiredForm_whenItNamesNoAction() {
+        assertThatThrownBy(() -> page.answerForm(request, response)).isInstanceOfSatisfying(ResponseStatusException.class,
+                refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         verifyNoInteractions(stagedCard, mockRxManager);
     }
 

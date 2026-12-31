@@ -1,6 +1,15 @@
 /*
- * Copyright (c) 2026 CARLOS Contributors.
- * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
  */
 package io.github.carlos_emr.carlos.tickler.service;
 
@@ -39,6 +48,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManagerImpl;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.support.IntegrationTestSeedService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,7 +70,9 @@ import static org.mockito.Mockito.when;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class TicklerEditServiceIntegrationTest extends CarlosTestBase {
 
+    /** Both are stored for this test alone: a tickler refers to its patient and to the provider that it is assigned to. */
     private static final int PATIENT = 990_142;
+    private static final String PROVIDER = "990142";
 
     @Autowired
     private TicklerDao ticklers;
@@ -81,22 +93,26 @@ class TicklerEditServiceIntegrationTest extends CarlosTestBase {
     @BeforeEach
     void storeATickler() {
         audit = mockStatic(LogAction.class);
-        when(user.getLoggedInProviderNo()).thenReturn("999998");
+        when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
         // What the attachments write belongs to the same change; a row of the history stands for it.
         doAnswer(call -> {
             TicklerUpdate written = new TicklerUpdate();
             written.setTicklerNo(id);
-            written.setProviderNo("999998");
+            written.setProviderNo(PROVIDER);
             written.setUpdateDate(new Date());
             history.persist(written);
             return null;
         }).when(attachments).syncAttachments(any(), any(), any(), any());
         Tickler tickler = new Tickler();
         tickler.setDemographicNo(PATIENT);
-        tickler.setCreator("999998");
-        tickler.setTaskAssignedTo("999998");
+        tickler.setCreator(PROVIDER);
+        tickler.setTaskAssignedTo(PROVIDER);
         tickler.setMessage("FAKE tickler");
-        new TransactionTemplate(transactions).executeWithoutResult(status -> ticklers.persist(tickler));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            IntegrationTestSeedService.ensureProviderExists(entities, PROVIDER);
+            IntegrationTestSeedService.ensureDemographicExists(entities, PATIENT);
+            ticklers.persist(tickler);
+        });
         id = tickler.getId();
     }
 
@@ -107,6 +123,10 @@ class TicklerEditServiceIntegrationTest extends CarlosTestBase {
             entities.createQuery("delete from TicklerComment c where c.ticklerNo = :id").setParameter("id", id).executeUpdate();
             entities.createQuery("delete from TicklerUpdate u where u.ticklerNo = :id").setParameter("id", id).executeUpdate();
             entities.createQuery("delete from Tickler t where t.id = :id").setParameter("id", id).executeUpdate();
+            entities.createQuery("delete from Demographic d where d.demographicNo = :number").setParameter("number", PATIENT)
+                    .executeUpdate();
+            entities.createQuery("delete from Provider p where p.providerNo = :number").setParameter("number", PROVIDER)
+                    .executeUpdate();
         });
     }
 
@@ -136,7 +156,7 @@ class TicklerEditServiceIntegrationTest extends CarlosTestBase {
         doAnswer(call -> {
             TicklerUpdate written = new TicklerUpdate();
             written.setTicklerNo(id);
-            written.setProviderNo("999998");
+            written.setProviderNo(PROVIDER);
             written.setUpdateDate(new Date());
             history.persist(written);
             throw new SecurityException("doc attachment does not belong to the patient");
@@ -156,7 +176,7 @@ class TicklerEditServiceIntegrationTest extends CarlosTestBase {
     }
 
     private TicklerEditCommand completeWithComment() {
-        return new TicklerEditCommand(id, Tickler.STATUS.C, Tickler.PRIORITY.Normal, "999998", new Date(), "FAKE comment", null,
+        return new TicklerEditCommand(id, Tickler.STATUS.C, Tickler.PRIORITY.Normal, PROVIDER, new Date(), "FAKE comment", null,
                 Map.of(), null);
     }
 

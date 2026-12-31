@@ -221,6 +221,6 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
 
     private static void assertRefused(MockHttpServletResponse response) {
         assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
     }
 }

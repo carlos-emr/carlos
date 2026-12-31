@@ -36,7 +36,6 @@ import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import jakarta.servlet.ServletException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +51,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
@@ -64,7 +64,6 @@ import io.github.carlos_emr.carlos.tickler.service.TicklerEditService;
 import io.github.carlos_emr.carlos.tickler.service.TicklerEditVersion;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -174,14 +173,18 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuse_whenTheUserMayNotOpenTheRecordOfThePatient() {
+    void shouldRefuse_whenTheUserMayNotOpenTheRecordOfThePatient() throws Exception {
         when(rights.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
         request.setParameter("status", "C");
         request.setParameter("newMessage", "must not be stored");
 
-        assertThatThrownBy(this::send).isInstanceOfAny(SecurityException.class, ServletException.class)
-                .hasStackTraceContaining("Patient record access denied");
-        assertUnchanged();
+        try (LogCapture log = LogCapture.forLogger(IncidentLog.class)) {
+            assertRefused(403, "/WEB-INF/jsp/error/securityError.jsp");
+
+            // Only a refusal that names a right is written out: other texts can name a patient.
+            assertThat(log.messages()).singleElement().asString().startsWith("Authorization refused")
+                    .endsWith(": refusal message withheld");
+        }
         verifyNoInteractions(attachments);
     }
 
@@ -433,13 +436,16 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldLetTheFailureGo_whenTheAttachmentsCannotBeStored() {
+    void shouldShowTheErrorPage_whenTheAttachmentsCannotBeStored() throws Exception {
         doThrow(new IllegalStateException("storage unavailable")).when(attachments).syncAttachments(any(), any(), any(), any());
         request.setParameter("status", "C");
         request.setParameter("attachmentsSubmitted", "1");
 
-        assertThatThrownBy(this::send).hasStackTraceContaining("storage unavailable");
-        assertUnchanged();
+        try (LogCapture log = LogCapture.forLogger(IncidentLog.class)) {
+            assertRefused(500, "/WEB-INF/jsp/error/errorpage.jsp");
+
+            assertThat(log.messages()).singleElement().asString().startsWith("Unhandled java.lang.IllegalStateException");
+        }
     }
 
     @Test

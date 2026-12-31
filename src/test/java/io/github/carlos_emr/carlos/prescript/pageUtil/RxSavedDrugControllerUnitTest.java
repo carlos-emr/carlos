@@ -29,7 +29,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -55,7 +54,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -100,7 +98,6 @@ class RxSavedDrugControllerUnitTest extends CarlosUnitTestBase {
     private CaseManagementManager notes;
     private CaseManagementNoteLinkDAO noteLinks;
     private SecRoleDao roles;
-    private MockedStatic<LogAction> audit;
     private Drug drug;
     private Drug other;
     private RxSessionBean workspace;
@@ -112,7 +109,6 @@ class RxSavedDrugControllerUnitTest extends CarlosUnitTestBase {
         notes = createAndRegisterMock(CaseManagementManager.class);
         noteLinks = createAndRegisterMock(CaseManagementNoteLinkDAO.class);
         roles = createAndRegisterMock(SecRoleDao.class);
-        audit = mockStatic(LogAction.class);
         when(rights.hasPrivilege(any(), eq("_rx"), eq("u"), (String) any())).thenReturn(true);
         when(rights.hasPrivilege(any(), eq("_rx"), eq("u"), anyInt())).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
@@ -122,11 +118,6 @@ class RxSavedDrugControllerUnitTest extends CarlosUnitTestBase {
                 .filter(row -> row.getDemographicId() == PATIENT && call.<List<Integer>>getArgument(1).contains(row.getId()))
                 .toList());
         workspace = open(PATIENT);
-    }
-
-    @AfterEach
-    void tearDown() {
-        audit.close();
     }
 
     private Drug saved(int id, int position) {
@@ -181,7 +172,7 @@ class RxSavedDrugControllerUnitTest extends CarlosUnitTestBase {
         verify(drugs, never()).movePosition(anyInt(), anyInt(), anyInt(), anyInt());
         verify(drugs, never()).merge(any());
         verifyNoInteractions(notes, noteLinks);
-        audit.verifyNoInteractions();
+        logActionMock.verifyNoInteractions();
     }
 
     static Stream<Arguments> writes() {
@@ -271,7 +262,7 @@ class RxSavedDrugControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(204);
             assertThat(response.getContentAsString()).isEmpty();
-            audit.verify(() -> LogAction.addLog(PROVIDER, LogConst.DELETE, LogConst.CON_PRESCRIPTION, "77", "192.0.2.7",
+            logActionMock.verify(() -> LogAction.addLog(PROVIDER, LogConst.DELETE, LogConst.CON_PRESCRIPTION, "77", "192.0.2.7",
                     "1001", null));
             verify(drugs, never()).merge(any());
         }
@@ -284,7 +275,7 @@ class RxSavedDrugControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(drug.getArchivedReason()).isEqualTo("doseChange");
             verify(drugs, never()).merge(any());
-            audit.verifyNoInteractions();
+            logActionMock.verifyNoInteractions();
         }
 
         @ParameterizedTest
@@ -306,7 +297,7 @@ class RxSavedDrugControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getContentAsString()).doesNotContain("FAKE cause");
-            audit.verifyNoInteractions();
+            logActionMock.verifyNoInteractions();
         }
     }
 
@@ -359,7 +350,7 @@ class RxSavedDrugControllerUnitTest extends CarlosUnitTestBase {
             assertThat(link.getValue().getTableName()).isEqualTo(CaseManagementNoteLink.DRUGS);
             assertThat(link.getValue().getTableId()).isEqualTo(77L);
             assertThat(link.getValue().getNoteId()).isEqualTo(123L);
-            audit.verify(() -> LogAction.addLog(PROVIDER, LogConst.DISCONTINUE, LogConst.CON_PRESCRIPTION, "77",
+            logActionMock.verify(() -> LogAction.addLog(PROVIDER, LogConst.DISCONTINUE, LogConst.CON_PRESCRIPTION, "77",
                     "192.0.2.7", "1001", "Prescription discontinued"));
         }
 
@@ -381,7 +372,7 @@ class RxSavedDrugControllerUnitTest extends CarlosUnitTestBase {
             assertThat(response.getContentAsString()).isEqualTo("{\"error\":\"STALE_RX_DISCONTINUE\"}");
             assertThat(drug.getArchivedReason()).isEqualTo("doseChange");
             verifyNoInteractions(notes, noteLinks);
-            audit.verifyNoInteractions();
+            logActionMock.verifyNoInteractions();
         }
 
         @ParameterizedTest
@@ -398,7 +389,7 @@ class RxSavedDrugControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getContentAsString()).isEqualTo("{\"error\":\"RX_DISCONTINUE_FAILED\"}");
-            audit.verifyNoInteractions();
+            logActionMock.verifyNoInteractions();
         }
 
         @ParameterizedTest

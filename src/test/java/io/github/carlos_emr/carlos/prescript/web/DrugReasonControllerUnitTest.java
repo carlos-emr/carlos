@@ -18,7 +18,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -38,7 +37,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -68,7 +66,6 @@ class DrugReasonControllerUnitTest extends CarlosUnitTestBase {
     private RxSavedDrugService savedDrugs;
     private DrugReasonService reasons;
     private PageServletFixture pages;
-    private MockedStatic<LogAction> log;
 
     @BeforeEach
     void setUp() {
@@ -85,12 +82,10 @@ class DrugReasonControllerUnitTest extends CarlosUnitTestBase {
         when(reasons.knowsCode("250")).thenReturn(true);
         when(reasons.add(any())).thenReturn(Optional.of(3));
         pages = PageServletFixture.withRegisteredMocks(DrugReasonController.class);
-        log = mockStatic(LogAction.class);
     }
 
     @AfterEach
     void close() {
-        log.close();
         pages.close();
     }
 
@@ -119,7 +114,7 @@ class DrugReasonControllerUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse response = pages.send(request);
 
             assertThat(response.getStatus()).isEqualTo(status);
-            assertThat(response.getForwardedUrl()).isNull();
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
         }
         verifyNoInteractions(reasons);
     }
@@ -186,7 +181,7 @@ class DrugReasonControllerUnitTest extends CarlosUnitTestBase {
         assertThat(reason.getPrimaryReasonFlag()).isTrue();
         assertThat(reason.getArchivedFlag()).isFalse();
         assertThat(reason.getDateCoded()).isToday();
-        log.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.ADD), eq(LogConst.CON_DRUGREASON), eq("3"), any(),
+        logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.ADD), eq(LogConst.CON_DRUGREASON), eq("3"), any(),
                 eq("1001"), eq("drugId=5")));
     }
 
@@ -246,7 +241,7 @@ class DrugReasonControllerUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("message")).isEqualTo(text(request, "SelectReason.msg.archived"));
         assertThat(request.getAttribute("drugId")).isEqualTo(5);
         assertThat(request.getAttribute("demoNo")).isEqualTo(PATIENT);
-        log.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.ARCHIVE), eq(LogConst.CON_DRUGREASON), eq("3"), any(),
+        logActionMock.verify(() -> LogAction.addLog(eq("999998"), eq(LogConst.ARCHIVE), eq(LogConst.CON_DRUGREASON), eq("3"), any(),
                 eq("1001"), eq("drugId=5")));
     }
 
@@ -257,7 +252,7 @@ class DrugReasonControllerUnitTest extends CarlosUnitTestBase {
         assertThat(pages.send(archive("rx")).getForwardedUrl()).isEqualTo(window("rx"));
 
         verify(reasons).archive(3, "entered in error");
-        log.verifyNoInteractions();
+        logActionMock.verifyNoInteractions();
     }
 
     @Test
@@ -269,7 +264,7 @@ class DrugReasonControllerUnitTest extends CarlosUnitTestBase {
         assertThat(pages.send(archive("rx")).getStatus()).isEqualTo(403);
 
         verify(reasons, never()).archive(anyInt(), any());
-        log.verifyNoInteractions();
+        logActionMock.verifyNoInteractions();
     }
 
     private void assertShownAgain(MockHttpServletRequest request, String directory, String key) throws Exception {
@@ -277,7 +272,7 @@ class DrugReasonControllerUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("message")).isEqualTo(text(request, key));
         assertThat(request.getAttribute("drugId")).isEqualTo(5);
         assertThat(request.getAttribute("demoNo")).isEqualTo(PATIENT);
-        log.verifyNoInteractions();
+        logActionMock.verifyNoInteractions();
     }
 
     private static String text(MockHttpServletRequest request, String key) {

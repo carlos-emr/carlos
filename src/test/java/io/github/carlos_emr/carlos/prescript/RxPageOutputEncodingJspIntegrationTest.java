@@ -122,6 +122,7 @@ class RxPageOutputEncodingJspIntegrationTest {
         when(demographics.getDemographic(anyString())).thenReturn(patient);
         DemographicManager demographicManager = mock(DemographicManager.class);
         when(demographicManager.getDemographic(any(), org.mockito.ArgumentMatchers.eq(PATIENT))).thenReturn(patient);
+        when(demographicManager.getDemographic(any(), org.mockito.ArgumentMatchers.eq(LOCKED_PATIENT))).thenReturn(patient);
         when(demographicManager.getDemographic(any(), anyString())).thenReturn(patient);
         PharmacyInfo pharmacy = new PharmacyInfo();
         pharmacy.setName("FAKE Pharmacy " + SCRIPT);

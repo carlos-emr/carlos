@@ -27,6 +27,8 @@ import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.service.DrugReasonService;
+import io.github.carlos_emr.carlos.prescript.service.RxSavedDrugService;
 import io.github.carlos_emr.carlos.prescript.web.DrugReasonController;
 import io.github.carlos_emr.carlos.prescript.web.PatientSelectionController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -49,6 +51,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -229,10 +232,8 @@ class RxPatientWriteAuthorizationUnitTest {
             if (savedDrugFavourite && dependency.getKey().equals(io.github.carlos_emr.carlos.commn.dao.DrugDao.class)) {
                 continue;
             }
-            if ("reason.archiveReason".equals(path)
-                    && dependency.getKey().equals(io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class)) {
-                io.github.carlos_emr.carlos.commn.dao.DrugReasonDao reasons =
-                        (io.github.carlos_emr.carlos.commn.dao.DrugReasonDao) dependency.getValue();
+            if ("reason.archiveReason".equals(path) && dependency.getKey().equals(DrugReasonService.class)) {
+                DrugReasonService reasons = (DrugReasonService) dependency.getValue();
                 verify(reasons).find(3);
                 verifyNoMoreInteractions(reasons);
                 continue;
@@ -538,9 +539,7 @@ class RxPatientWriteAuthorizationUnitTest {
             case "reactivateAllergy":
                 return () -> newController(RxAllergyController.class).reactivateAllergy(9, loggedInInfo, request);
             case "reason.addDrugReason":
-                io.github.carlos_emr.carlos.commn.model.Drug drug = new io.github.carlos_emr.carlos.commn.model.Drug();
-                drug.setDemographicId(DEMOGRAPHIC_NO);
-                when(dependency(io.github.carlos_emr.carlos.commn.dao.DrugDao.class).find(5)).thenReturn(drug);
+                when(dependency(RxSavedDrugService.class).patientOf(5)).thenReturn(Optional.of(DEMOGRAPHIC_NO));
                 request.setParameter("drugId", "5");
                 request.setParameter("codingSystem", "icd9");
                 request.setParameter("jsonDxSearch", "250");
@@ -549,7 +548,7 @@ class RxPatientWriteAuthorizationUnitTest {
                 // Archiving must read the reason to learn its patient; only that read may happen.
                 io.github.carlos_emr.carlos.commn.model.DrugReason reason = new io.github.carlos_emr.carlos.commn.model.DrugReason();
                 reason.setDemographicNo(DEMOGRAPHIC_NO);
-                when(dependency(io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class).find(3)).thenReturn(reason);
+                when(dependency(DrugReasonService.class).find(3)).thenReturn(Optional.of(reason));
                 request.setParameter("reasonId", "3");
                 request.setParameter("archiveReason", "entered in error");
                 return () -> PageRequests.call(newController(DrugReasonController.class), "archive", request, response);

@@ -446,7 +446,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
                 .isEqualTo("Quantity not calculated: doses exceed the written maximum.");
         assertThat(parsed.path("policyViolations")).isEmpty();
         // The page then posts the field it has just emptied.
-        var acknowledged = calculate("updateQty", "quantity", "");
+        var acknowledged = calculate("updateQuantity", "quantity", "");
         assertThat(acknowledged.path("calQuantity").asText("absent")).isEmpty();
         assertThat(acknowledged.path("quantityNotice").asText()).isEqualTo(parsed.path("quantityNotice").asText());
         assertThat(card.getDuration()).isEqualTo("7");
@@ -465,7 +465,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         card.suggestDefaultQuantity("30");
         request.setParameter("quantityTyped", typed);
 
-        assertThat(calculate("updateQty", "quantity", quantity).path("quantityNotice").asText()).isEmpty();
+        assertThat(calculate("updateQuantity", "quantity", quantity).path("quantityNotice").asText()).isEmpty();
         var parsed = calculate("parseInstructions", "instruction", "Use as discussed");
 
         assertThat(parsed.path("calQuantity").asText()).isEqualTo("0");
@@ -484,13 +484,13 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
 
         var parsed = calculate("parseInstructions", "instruction", directions);
         assertThat(parsed.path("quantityNotice").asText()).contains("14");
-        var echoed = calculate("updateQty", "quantity", "90");
+        var echoed = calculate("updateQuantity", "quantity", "90");
         assertThat(echoed.path("quantityNotice").asText()).isEqualTo(parsed.path("quantityNotice").asText());
         assertThat(card.isQuantityTyped()).isEqualTo(typed);
         assertThat(card.getQuantity()).isEqualTo("90");
 
         request.setParameter("quantityTyped", "true");
-        assertThat(calculate("updateQty", "quantity", "14").path("quantityNotice").asText()).isEmpty();
+        assertThat(calculate("updateQuantity", "quantity", "14").path("quantityNotice").asText()).isEmpty();
         assertThat(card.isQuantityTyped()).isTrue();
     }
 
@@ -498,11 +498,11 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"30.0", "30 ", ".5"})
     void shouldKeepTheWarning_whenTheBrowserEchoesTheOriginalNumericSpelling(String entered) throws Exception {
         request.setParameter("quantityTyped", "true");
-        calculate("updateQty", "quantity", entered);
+        calculate("updateQuantity", "quantity", entered);
         var parsed = calculate("parseInstructions", "instruction", "Take 1 tablet daily for 60 days");
         assertThat(parsed.path("quantityNotice").asText()).contains("60");
 
-        var echoed = calculate("updateQty", "quantity", entered);
+        var echoed = calculate("updateQuantity", "quantity", entered);
         assertThat(echoed.path("quantityNotice").asText()).isEqualTo(parsed.path("quantityNotice").asText());
         assertThat(card.isQuantityTyped()).isTrue();
     }
@@ -513,10 +513,10 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(parsed.path("calQuantity").asText()).isEqualTo("60");
         request.setParameter("quantityTyped", "true");
 
-        assertThat(calculate("updateQty", "quantity", "30").path("quantityNotice").asText()).contains("60");
+        assertThat(calculate("updateQuantity", "quantity", "30").path("quantityNotice").asText()).contains("60");
         assertThat(card.getQuantity()).isEqualTo("30");
-        assertThat(calculate("updateQty", "quantity", "60.0").path("quantityNotice").asText()).isEmpty();
-        assertThat(calculate("updateQty", "quantity", "2 boxes").path("quantityNotice").asText()).isEmpty();
+        assertThat(calculate("updateQuantity", "quantity", "60.0").path("quantityNotice").asText()).isEmpty();
+        assertThat(calculate("updateQuantity", "quantity", "2 boxes").path("quantityNotice").asText()).isEmpty();
     }
 
     @ParameterizedTest
@@ -526,34 +526,34 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         var parsed = calculate("parseInstructions", "instruction", "Take 1 tablet twice daily for 7 days");
         assertThat(parsed.path("calQuantity").asText()).isEqualTo("14");
         request.setParameter("quantityTyped", "true");
-        assertThat(calculate("updateQty", "quantity", interim).path("quantityNotice").asText()).isEmpty();
+        assertThat(calculate("updateQuantity", "quantity", interim).path("quantityNotice").asText()).isEmpty();
 
-        var edited = calculate("updateQty", "quantity", "7");
+        var edited = calculate("updateQuantity", "quantity", "7");
         assertThat(edited.path("quantityNotice").asText()).isEqualTo("Check the quantity: the directions come to 14.");
         assertThat(card.getQuantity()).isEqualTo("7");
-        assertThat(calculate("updateQty", "quantity", "14").path("quantityNotice").asText()).isEmpty();
+        assertThat(calculate("updateQuantity", "quantity", "14").path("quantityNotice").asText()).isEmpty();
     }
 
     @Test
     void shouldCompareLaterEdits_whenTheTypedAmountInitiallyMatchedTheDirections() throws Exception {
         request.setParameter("quantityTyped", "true");
-        calculate("updateQty", "quantity", "14");
+        calculate("updateQuantity", "quantity", "14");
         var parsed = calculate("parseInstructions", "instruction", "Take 1 tablet twice daily for 7 days");
         assertThat(parsed.path("quantityNotice").asText()).isEmpty();
         assertThat(card.isQuantityTyped()).isTrue();
-        assertThat(calculate("updateQty", "quantity", "7").path("quantityNotice").asText()).contains("14");
+        assertThat(calculate("updateQuantity", "quantity", "7").path("quantityNotice").asText()).contains("14");
 
         calculate("parseInstructions", "instruction", "Take 1 tablet daily");
-        assertThat(calculate("updateQty", "quantity", "5").path("quantityNotice").asText()).isEmpty();
+        assertThat(calculate("updateQuantity", "quantity", "5").path("quantityNotice").asText()).isEmpty();
     }
 
     @Test
     void shouldRetainTheDiscrepancy_whenASecondBlurEchoesAnExplicitBlank() throws Exception {
         request.setParameter("quantityTyped", "true");
-        calculate("updateQty", "quantity", "");
+        calculate("updateQuantity", "quantity", "");
         var parsed = calculate("parseInstructions", "instruction", "Take 1 tablet BID x 7 days");
         assertThat(parsed.path("quantityNotice").asText()).contains("14");
-        var echoed = calculate("updateQty", "quantity", "");
+        var echoed = calculate("updateQuantity", "quantity", "");
         assertThat(echoed.path("quantityNotice").asText()).isEqualTo(parsed.path("quantityNotice").asText());
         assertThat(card.isQuantityTyped()).isTrue();
         assertThat(card.getRecordedQuantity()).isNull();
@@ -587,9 +587,9 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
     void shouldReturnToBlankWithItsReason_whenTheTypedQuantityIsRemoved() throws Exception {
         card.suggestDefaultQuantity("30");
         calculate("parseInstructions", "instruction", "Use as discussed");
-        calculate("updateQty", "quantity", "45");
+        calculate("updateQuantity", "quantity", "45");
 
-        var emptied = calculate("updateQty", "quantity", "");
+        var emptied = calculate("updateQuantity", "quantity", "");
 
         assertThat(emptied.path("quantityNotice").asText()).isEqualTo("Quantity not calculated: no clear dose.");
         assertThat(card.getRecordedQuantity()).isNull();
@@ -1495,7 +1495,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getSpecial()).contains("Qty:28");
 
         request.setParameter("quantityTyped", "true");
-        calculate("updateQty", "quantity", "21");
+        calculate("updateQuantity", "quantity", "21");
         renameCustom("Metformin 1000 mg");
 
         assertThat(card.getSpecial()).isEqualTo(MASS_DIRECTIONS);
@@ -1557,7 +1557,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
     void shouldKeepManualQuantity_whenOnlyProductNameChanges(String quantity) throws Exception {
         calculateCustomStrength();
         request.setParameter("quantityTyped", "true");
-        calculate("updateQty", "quantity", quantity);
+        calculate("updateQuantity", "quantity", quantity);
 
         var renamed = renameCustom("Metformin 1000 mg");
 
@@ -1637,7 +1637,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         card.suggestDefaultQuantity("30");
         var parsed = calculate("parseInstructions", "instruction", "Take 1 tab BID xyzzy x 7 days");
         assertThat(parsed.path("quantityNotice").asText()).contains("xyzzy");
-        var acknowledged = calculate("updateQty", "quantity", "");
+        var acknowledged = calculate("updateQuantity", "quantity", "");
         assertThat(acknowledged.path("quantityNotice").asText()).contains("xyzzy");
         assertThat(StagedSigNoticeFormatter.notice(card.copyForCalculation(), request)).contains("xyzzy");
         calculate("parseInstructions", "instruction", "Take 1 tab BID x 7 days");
@@ -2518,7 +2518,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("elementId", "maximum_1");
         request.setParameter("propertyValue", "2");
         var failingResponse = spy(response);
-        doThrow(new java.io.IOException("Synthetic response failure")).when(failingResponse).getOutputStream();
+        doThrow(new java.io.IOException("Synthetic response failure")).when(failingResponse).getWriter();
         assertThatThrownBy(() -> page.updateProperty(request, failingResponse)).isInstanceOf(java.io.IOException.class);
         assertThat(card.getTakeMax()).isEqualTo(1f);
         assertThat(card.getCalculationSequence()).isZero();
@@ -3803,7 +3803,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
 
             var openTail = calculate("parseInstructions", "instruction", "Take 1 tablet daily x 7 days then 1 tablet BID");
             assertThat(openTail.path("calQuantity").asText()).isEmpty();
-            var derived = calculate("updateQty", "quantity", "21");
+            var derived = calculate("updateQuantity", "quantity", "21");
             assertThat(derived.path("duration").asText()).isEqualTo("14");
             assertThat(derived.path("durationUnit").asText()).isEqualTo("D");
         }
@@ -4932,7 +4932,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getStagedSig().quantityOrigin())
                 .isEqualTo(io.github.carlos_emr.carlos.prescript.data.StagedSig.QuantityOrigin.DEFAULT);
 
-        var initialQty = calculate("updateQty", "quantity", "30");
+        var initialQty = calculate("updateQuantity", "quantity", "30");
         assertThat(initialQty.path("calQuantity").asText()).isEqualTo("30");
         assertThat(initialQty.path("priceQuantity").asText()).isEqualTo("30");
         assertThat(card.getStagedSig().quantityOrigin())
