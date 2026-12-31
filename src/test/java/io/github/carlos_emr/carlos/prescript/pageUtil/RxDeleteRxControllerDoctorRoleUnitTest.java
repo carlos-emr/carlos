@@ -38,7 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -96,10 +96,11 @@ class RxDeleteRxControllerDoctorRoleUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /** A comment that the request does not have is an empty one: the note in the chart never says "null". */
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
+    @CsvSource({"false, FAKE discontinued comment", "true,"})
     @DisplayName("should fall back to role zero when doctor role or its ID is missing")
-    void shouldFallBackToRoleZero_whenDoctorRoleHasNoId(boolean roleExists) throws Exception {
+    void shouldFallBackToRoleZero_whenDoctorRoleHasNoId(boolean roleExists, String comment) throws Exception {
         int patient = 7001;
         int drugId = 8001;
         Drug drug = new Drug();
@@ -133,7 +134,9 @@ class RxDeleteRxControllerDoctorRoleUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", String.valueOf(patient));
         request.setParameter("drugId", String.valueOf(drugId));
         request.setParameter("reason", "adverse reaction");
-        request.setParameter("comment", "FAKE discontinued comment");
+        if (comment != null) {
+            request.setParameter("comment", comment);
+        }
         request.getSession().setAttribute("user", "999998");
         RxSessionBean bean = new RxSessionBean();
         bean.setDemographicNo(patient);
@@ -157,6 +160,8 @@ class RxDeleteRxControllerDoctorRoleUnitTest extends CarlosUnitTestBase {
             verify(caseManagementManager).saveNoteSimpleReturnID(savedNote.capture());
             assertThat(savedNote.getValue().getProviderNo()).isEqualTo("999998");
             assertThat(savedNote.getValue().getReporter_caisi_role()).isEqualTo("0");
+            assertThat(savedNote.getValue().getNote()).isEqualTo("1 tab daily\nDiscontinued reason: adverse reaction"
+                    + "\nDiscontinued comment: " + (comment == null ? "" : comment));
             documents.verify(() -> EDocUtil.addCaseMgmtNoteLink(any()));
         }
     }

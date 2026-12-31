@@ -419,7 +419,6 @@ public final class RxDeleteRxController extends PageSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        //String comment = request.getParameter("comment"); //TODO: PUT this in a note
 
         String ip = request.getRemoteAddr();
 
@@ -514,7 +513,7 @@ public final class RxDeleteRxController extends PageSupport {
         //get parameter values
         Date now = EDocUtil.getDmsDateTimeAsDate();
         String demoNo = String.valueOf(sessionDemographicNo);
-        String strNote = java.util.Objects.toString(drug.getSpecial(), "") + "\nDiscontinued reason: " + request.getParameter("reason") + "\nDiscontinued comment: " + request.getParameter("comment");
+        String strNote = java.util.Objects.toString(drug.getSpecial(), "") + "\nDiscontinued reason: " + request.getParameter("reason") + "\nDiscontinued comment: " + java.util.Objects.toString(request.getParameter("comment"), "");
         HttpSession se = request.getSession();
         String programNo = chartProgram != null ? chartProgram : new EctProgram(se).getProgram(user);
 

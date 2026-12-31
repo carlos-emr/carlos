@@ -85,6 +85,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - The notes of a printed prescription and the form of a stored drug are saved only when the request says what the user has read (`originalVersion`, `originalComment` or `originalCommentHash`), 400 without it; before, such a request wrote over
     a change that somebody else had just made. The pages of CARLOS always send it. Two pages below `WEB-INF` that no address showed (`rx/AddRxComment.jsp`, `carlosrx/AddRxComment.jsp`) and the write without the comparison are gone.
     Tests: `ViewAddRxCommentControllerUnitTest`, `ViewUpdateFormControllerUnitTest`.
+  - A drug that is discontinued without a comment gets an empty comment in the note of the chart, before "Discontinued comment: null". The page always sends the field. Test: `RxDeleteRxControllerDoctorRoleUnitTest`.
 
 ## Nothing reaches it
 
