@@ -54,7 +54,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import org.jsoup.nodes.Document;
 import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterAll;
@@ -377,17 +376,15 @@ class RxPageOutputEncodingJspIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"true", "false"})
-    void shouldShowDrugRefNamesAsText_inTheAllergySearch(String flat) throws Exception {
+    @ValueSource(booleans = {true, false})
+    void shouldShowDrugRefNamesAsText_inTheAllergySearch(boolean flat) throws Exception {
         Allergy found = new Allergy();
         found.setDrugrefId("9");
         found.setTypeCode(13);
         found.setDescription("FAKE allergy " + SCRIPT);
-        Properties settings = new Properties();
-        settings.setProperty("allergies.flat_results", flat);
 
         Document page = render("ChooseAllergy2.jsp", request -> {
-            request.setAttribute("oscarProperties", settings);
+            request.setAttribute("flatResults", flat);
             request.setAttribute("allergens", new AllergenSearchService.Allergens(Map.of("13", List.of(found)),
                     Map.of("FAKE", found), new AllergenSearchService.DrugClasses(
                             Map.of("9", List.of(new AllergenSearchService.DrugClass("77", "FAKE class " + SCRIPT))), false)));
@@ -396,6 +393,8 @@ class RxPageOutputEncodingJspIntegrationTest {
         assertShownAsText(page, "FAKE allergy " + SCRIPT, "FAKE class " + SCRIPT);
         assertThat(page.select("#searchResultsContainer [role=alert]").text()).contains("Drug classes");
         assertThat(page.select("#searchResultsContainer a[data-id=9]").text()).contains("FAKE allergy");
+        // Only the grouped list has a heading for each kind.
+        assertThat(page.select("#searchResultsContainer").text().contains("Brand Name")).isNotEqualTo(flat);
     }
 
     @Test

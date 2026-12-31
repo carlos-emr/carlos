@@ -42,6 +42,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
@@ -170,6 +171,7 @@ public class RxAllergyController {
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         }
         model.addAttribute("allergens", found);
+        model.addAttribute("flatResults", CarlosProperties.getInstance().isPropertyActive("allergies.flat_results"));
     }
 
     @PostMapping("/rx/addReaction")

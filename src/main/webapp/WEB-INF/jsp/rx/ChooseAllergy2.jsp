@@ -291,8 +291,6 @@
                                                     <c:if test="${not allergens.classes.complete}">
                                                         <div role="alert"><fmt:message key="ChooseAllergy.classesUnavailable"/></div>
                                                     </c:if>
-                                                    <c:set var="flatResults" value="${oscarProperties.getProperty('allergies.flat_results', 'false') == 'true'}" />
-
                                                     <!-- 判断是否为平铺结果显示 -->
                                                     <c:if test="${flatResults}">
                                                         <c:forEach var="allergy" items="${allergens.byName}">

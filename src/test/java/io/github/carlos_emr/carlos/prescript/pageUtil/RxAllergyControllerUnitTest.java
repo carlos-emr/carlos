@@ -32,8 +32,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
+import org.springframework.ui.Model;
 import org.springframework.web.server.ResponseStatusException;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
@@ -360,6 +362,23 @@ class RxAllergyControllerUnitTest extends CarlosUnitTestBase {
                     .isEqualTo("/WEB-INF/jsp/rx/ChooseAllergy2.jsp");
             assertThat(send("POST", "/carlosrx/searchAllergy", Map.of("searchString", "FAKE")).getForwardedUrl())
                     .isEqualTo("/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp");
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldTellThePageWhetherTheClinicWantsOneList(boolean flat) {
+            CarlosProperties settings = CarlosProperties.getInstance();
+            settings.setProperty("allergies.flat_results", String.valueOf(flat));
+            try {
+                Model model = new ExtendedModelMap();
+
+                controller.searchAllergens(new RxAllergySearchForm("FAKE", false, false, false, false), model,
+                        new MockHttpServletResponse());
+
+                assertThat(model.getAttribute("flatResults")).isEqualTo(flat);
+            } finally {
+                settings.remove("allergies.flat_results");
+            }
         }
 
         /** "Nothing found" would be a wrong answer: nothing was looked for. */

@@ -54,10 +54,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Tests: `MsgAttachPDFControllerUnitTest`, `MsgAttachmentRefusalIntegrationTest`, `MessageAttachmentControllerUnitTest`, `MessengerJspRouteMigrationTest`.
 - rx-6 Defects that are older than the pages in their present form:
   - The page below `/rx/` says "could not be reactivated" when an allergy could not be reactivated, before "could not be inactivated". Test: `scripts/rx-allergy-dialog.test.js`.
+  - `allergies.flat_results=true` shows the allergens found as one list in the order of their names. The page asked a variable that nothing sets, so the setting did nothing. As in OSCAR 19, the
+    list has one entry for each name; the groups by kind stay the default. Tests: `RxAllergyControllerUnitTest`, `RxPageOutputEncodingJspIntegrationTest`.
 
 ## Found, not changed
 
-- `flatResults` in both `ChooseAllergy2.jsp` reads a variable that no page declares, so the flat list of results never comes.
 
 ## Nothing reaches it
 
