@@ -941,7 +941,7 @@
         }, 5000);
 
         function display3rdPartyPayments() {
-        popupPage('800', '860', 'billingON3rdPayments?method=listPayments&billingNo=${carlos:forJavaScript(carlos:forUriComponent(correctionModel.billingNo))}');
+        popupPage('800', '860', '${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPayments?billingNo=${carlos:forJavaScript(carlos:forUriComponent(correctionModel.billingNo))}');
         }
 
         document.addEventListener('DOMContentLoaded', function () {

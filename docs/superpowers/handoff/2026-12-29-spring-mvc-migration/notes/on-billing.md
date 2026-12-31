@@ -9,18 +9,13 @@ Three patches, one on top of the other, on the final base:
 | Patch | What it does | State |
 |---|---|---|
 | `on-billing-1-codes-favourites-addresses.patch` | Service codes (`ServiceCodeController`), private codes (`PrivateServiceCodeController`), favourites (`BillingFavouriteController`, `BillingFavouriteService`): one address for each operation. The search window of the third-party addresses joins `ThirdPartyAddressController`. The invoice list has the headers of every other page. Firewall rules 1099 and 1181 | in the branch |
-| `on-billing-2-payments-window.patch` | Payments window of third-party invoices (`BillingOnPaymentsController`): list, view, save, delete. The alias `ViewBillingON3rdPayments` is gone | code finished, two generated tables missing |
+| `on-billing-2-payments-window.patch` | Payments window of third-party invoices (`BillingOnPaymentsController`): list, view, save, delete. The alias `ViewBillingON3rdPayments` is gone | in the branch |
 | `on-billing-3-batch-billing-draft.patch` | Batch billing (`BatchBillingController`): list, generate, remove, add | draft: main code compiles, **tests do not** |
 
 Patch 1 is applied. Its own tests and the list tests of `app/mvc` pass (46 classes, 1292 tests; the 8 of `BillingOnSiteVisibilityIntegrationTest` need MariaDB and were skipped).
-Patch 2 compiles on the final base (main code and tests). **No test of patches 2 and 3 has run there.** What ran before the merge, on an older base:
-- Patch 1: 35 classes, then the three that had failed once more after a repair: all own tests of the service codes, private codes, favourites and the address search passed.
-  Failed then: 2 tests of the right in `ViewBillingOnStatusControllerUnitTest` and 2 in `MissingBillingActionPrivilegeUnitTest` (`ViewBenefitScheduleUploadController`). The final base has both classes in a new form that asks
-  the declared right, so they should pass; not verified. `MovedOperationsUnitTest` failed with 3 tests in the same process that was just writing the route table; it has not run again.
-  Not run since a line in their base class changed: `ThirdPartyAddressControllerPhoneUnitTest`, `BcThirdPartyAddressEditControllerPhoneUnitTest`.
-- Patch 2: 618 passed, 11 failed. One was a wrong stub in `BillingOnThirdPartyPaymentDetailsViewModelAssemblerUnitTest` (`shouldLeaveOutAShare_whoseServiceIsGone`): repaired, **not run again**. Ten were rows of
-  `SiblingViewBillingOnActionPrivilegeUnitTest` and `MissingBillingActionPrivilegeUnitTest` for classes that the patch does not touch; the final base has them in the new form as well.
-- Script tests (`node --test`) passed: `authenticated-probe`, `billing-on-payment-date`, `waf-exclusion-routes`, `jsp-inline-scripts`, `billing-on-private-code-gst-toggle`.
+Patch 2 is applied. Its own tests, the list tests and the script tests that it names pass. A stored fee is rounded to cents half up before the balance is worked out, as before the patch
+(`shouldRoundTheFeeBeforeTheBalance_forAFeeWithATenthOfACent`).
+A test of the old class is gone on purpose: `shouldStillListPayments_whenAuditThrowsAfterDeletion`. The user is an argument of the handler now, so the case (no user at the audit) cannot happen.
 
 **Never run on any of it:** the changed browser checks, `scripts/waf/check-clinical-policy.py` against the real firewall engine, checkstyle, the static analysers, a comparison of recorded answers.
 
@@ -37,10 +32,7 @@ Then write the generated tables again. The other order gives the same three, wit
 
 ## Not finished
 
-1. **Payments window** (patch 2). The code, pages, tests, script tests and browser checks are written. Missing: `page-routes.tsv` and `page-data.tsv` still have the old rows (`BillingOnPaymentsController#execute`,
-   `ViewBillingON3rdPayments`), so `PageRouteTableUnitTest` and `PageDataUnitTest` fail until they are written again:
-   `mvn test -Dtest='PageRouteTableUnitTest,PageDataUnitTest' -Dcarlos.updateRouteSnapshot=true`. They report a failure in the run that writes the tables; run them once more without the switch.
-   A test of the old class is gone on purpose: `shouldStillListPayments_whenAuditThrowsAfterDeletion`. The user is an argument of the handler now, so the case (no user at the audit) cannot happen.
+1. **Payments window** (patch 2): nothing but the browser checks and a comparison with recorded answers.
 2. **Batch billing** (patch 3). Main code compiles with it; its test classes still have the old names and signatures, so `test-compile` fails. In it: `BatchBillController` becomes `BatchBillingController` with four handlers (`BatchBill`, `BatchBillGenerate`,
    `BatchBillRemove`, `BatchBillAdd`), `BatchBillingForm`, `BatchBillingRow` (one row type for both services), `BatchBillingEntryPersister` for `add`, both services (one `BatchRefusedException` with `Reason`, row numbers from 1),
    assembler, view model, `batchBilling.jsp`, `batcherror.jsp`. Still missing:
@@ -53,8 +45,7 @@ Then write the generated tables again. The other order gives the same three, wit
      `billing-on-7154-claims` (:479, 498, 499, and `BatchBill?method=add` at :1333 becomes `BatchBillAdd`). `scripts/billing-on-batch-select-all.test.js` cuts the script of the page between
      `        var selected = false;` and `        function jumpMenu(`: that function is called `showProvider` in the draft.
 3. **Comparison rules** for the recorded answers: the rules for the service codes, the private codes, the favourites and the search of the bill-to addresses name the changed lines. They are taken from the diff of the pages and have not
-   met a recording yet: what they leave unexplained is either a line to add or a mistake. `OnAddEdit3rdAddr` still has the rule "anything in the body may differ". Missing: rules for the payments window (field names, `$` in the
-   amounts, 405 for a POST of the list, 404 for the alias).
+   met a recording yet: what they leave unexplained is either a line to add or a mistake. The same is true of the rules for the payments window. `OnAddEdit3rdAddr` still has the rule "anything in the body may differ".
 
 ## Next steps
 

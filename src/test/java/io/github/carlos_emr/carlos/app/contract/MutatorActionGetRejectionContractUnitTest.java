@@ -1106,11 +1106,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBillController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFilesController",
-                    // Ontario third-party payments window (#7154 C1): listing and viewing payments
-                    // permit GET; method=savePayment and method=deletePayment write and need POST,
-                    // refused before any DAO call. Covered by conditionalMethodMutators() and
-                    // BillingOnPaymentsControllerUnitTest.
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController",
                     // BC Teleplan: default page view permits GET; method dispatches are POST-only.
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanController",
                     // Generate Teleplan File (#4439 D3): opening the page (menu, year archive)
@@ -1492,8 +1487,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBillController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFilesController",
-                    // Ontario payments window (#7154 C1), conditional mutator above.
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUploadController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdateController",
                     // Ontario Manage Billing Form add (#7154 D4), unconditional mutator above.
@@ -1751,11 +1744,6 @@ class MutatorActionGetRejectionContractUnitTest {
 
     static Stream<Arguments> conditionalMethodMutators() {
         return Stream.of(
-                // Ontario payments window (#7154 C1): the two write dispatches.
-                Arguments.of("io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController",
-                        "_billing", "w", "savePayment"),
-                Arguments.of("io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController",
-                        "_billing", "w", "deletePayment"),
                 Arguments.of("io.github.carlos_emr.carlos.www.IssueAdminController", "_admin", "w", "save"),
                 Arguments.of("io.github.carlos_emr.carlos.www.IssueAdminController", "_admin", "w", "delete"),
                 Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessageController", "_admin", "w", "save"),

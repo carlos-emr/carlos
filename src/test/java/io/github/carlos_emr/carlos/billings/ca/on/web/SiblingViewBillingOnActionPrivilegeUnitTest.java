@@ -136,9 +136,6 @@ class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
                         "ViewBillingOnNewReportController",
                         (Callable<String>) () -> PageRequests.answer(new ViewBillingOnNewReportController(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler.class)), "execute", mockSecurityInfoManager, mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ViewBillingOnThirdPartyPaymentsController",
-                        (Callable<String>) () -> PageRequests.answer(new ViewBillingOnThirdPartyPaymentsController(), "execute", mockSecurityInfoManager, mockRequest, mockResponse)),
-                org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOhipSimulationController",
                         (Callable<String>) () -> PageRequests.answer(new ViewBillingOhipSimulationController(mockSecurityInfoManager,
                                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler.class)), "execute", mockSecurityInfoManager, mockRequest, mockResponse)),

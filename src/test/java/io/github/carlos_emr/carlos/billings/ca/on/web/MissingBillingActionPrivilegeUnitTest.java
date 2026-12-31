@@ -190,9 +190,6 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                                     mock(BillingOnThirdPartyInvoiceViewModelAssembler.class);
                             return harness(() -> PageRequests.answer(new ViewBillingOnThirdPartyInvoiceController(assembler), "execute", security, mockRequest, mockResponse), assembler);
                         }),
-                Arguments.of("ViewBillingOnThirdPartyPaymentsController", "_billing",
-                        (ActionHarnessFactory) security -> harness(
-                                () -> PageRequests.answer(new ViewBillingOnThirdPartyPaymentsController(), "execute", security, mockRequest, mockResponse))),
                 Arguments.of("ViewBillingReportCenterController", "_report",
                         (ActionHarnessFactory) security -> {
                             ReportProviderDao dao = mock(ReportProviderDao.class);

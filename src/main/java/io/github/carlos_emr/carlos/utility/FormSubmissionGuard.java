@@ -97,8 +97,8 @@ public final class FormSubmissionGuard {
         /** {@code billing/CA/ON/BillingONSave} from the Ontario bill review page. */
         BILLING_ON_SAVE,
         /**
-         * {@code billing/CA/ON/billingON3rdPayments?method=savePayment} from the Ontario invoice's
-         * payments window (Save, and Save &amp; settle), bound to the invoice number.
+         * {@code billing/CA/ON/billingON3rdPaymentsSave} from the Ontario invoice's payments window (Save, and
+         * Save &amp; settle), bound to the invoice number.
          */
         BILLING_ON_PAYMENT,
         /**

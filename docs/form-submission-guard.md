@@ -146,8 +146,8 @@ above (`ProviderAddSubmission`):
 The Ontario invoice's payments window (`billing/CA/ON/billingON3rdPayments`) uses
 `BILLING_ON_PAYMENT`, bound to the invoice number. Before it, a second click of Save, a resend
 after a lost response, or Save followed by Save & settle on the same page recorded the payment
-again and added it to the invoice's paid total again. `listPayments` issues the token and
-`savePayment` claims it once the invoice number parses. The window posts by AJAX and reads a
+again and added it to the invoice's paid total again. The window is drawn with the token, and
+`billingON3rdPaymentsSave` claims it. The window posts by AJAX and reads a
 JSON answer, so the verdicts are answered in that shape: `ALREADY_SAVED` writes nothing and
 answers `{"ret":0}` like the first save, and `IN_PROGRESS`, `UNCONFIRMED` and `STALE` answer
 `{"ret":1}` with the `global.formSubmission.*` text (`FormSubmissionGuard.messageKey`) instead of

@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -19,27 +20,22 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.billings.ca.on.web;
+package io.github.carlos_emr.carlos.billings.ca.on.viewmodel;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import java.util.List;
 
 /**
- * View gate for the legacy {@code ViewBillingON3rdPayments} route. Enforces
- * {@code _billing r} privilege before the Struts mapping chains to the
- * initialized {@code billingON3rdPayments} action.
+ * What the window with one payment of a third-party invoice ({@code billingON3rdViewPayment.jsp}) shows.
  *
- * @since 2026-04-13
+ * @param items how the payment is divided among the services of the invoice
+ * @since 2026-12-29
  */
-@PageController
-public class ViewBillingOnThirdPartyPaymentsController extends PageSupport {
-    @GetOrPostMapping("/billing/CA/ON/ViewBillingON3rdPayments")
-    @RequiresPrivilege("_billing")
-    @Outcome(forward = "/billing/CA/ON/billingON3rdPayments")
-    public String execute() throws Exception {
-        return SUCCESS;
+public record BillingOnThirdPartyPaymentDetailsViewModel(String paymentDate, String paymentType, Amounts total,
+                                                         List<ItemPayment> items) {
+
+    public record Amounts(String paid, String discount, String credit, String refund) {
+    }
+
+    public record ItemPayment(String patientName, Integer invoiceNo, String serviceCode, Amounts amounts) {
     }
 }
