@@ -26,7 +26,7 @@ const ACTION = fs.readFileSync(
   path.join(ROOT, 'src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'demographic', 'pageUtil',
     'DemographicEditController.java'), 'utf8');
 
-/** The field each list posts, and the request attribute its options come from. */
+/** The field each list posts, and the page value its options come from. */
 const LISTS = [
   ['provider_no', 'mrpOptions'],
   ['nurse', 'nurseOptions'],
@@ -60,7 +60,7 @@ for (const [field, options] of LISTS) {
   });
 
   test(`shouldPublishTheOptionList_forTheField ${field}`, () => {
-    assert.match(ACTION, new RegExp(`request\\.setAttribute\\("${options}",\\s*CareTeamProviderOptions\\.of\\(`));
+    assert.match(ACTION, new RegExp(`model\\.addAttribute\\("${options}",\\s*CareTeamProviderOptions\\.of\\(`));
     assert.match(FORM, new RegExp(`${options} = \\(List<CareTeamProviderOptions\\.Option>\\) request\\.getAttribute\\("${options}"\\)`));
   });
 }

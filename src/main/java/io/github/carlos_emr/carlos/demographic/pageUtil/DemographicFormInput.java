@@ -63,7 +63,18 @@ final class DemographicFormInput {
         if (StringUtils.isAnyBlank(year, month, day)) {
             return null;
         }
-        String written = year.trim() + '-' + month.trim() + '-' + day.trim();
+        return date(year.trim() + '-' + month.trim() + '-' + day.trim(), label, errors);
+    }
+
+    /**
+     * Reads a date that is written as {@code yyyy-mm-dd}.
+     *
+     * @param label  the name of the date on the form
+     * @param errors takes a message if there is no such day
+     * @return the date, or {@code null} if there is no such day
+     */
+    static Date date(String entered, String label, List<String> errors) {
+        String written = entered.trim();
         if (THREE_BOXES.matcher(written).matches()) {
             try {
                 return new Date(java.sql.Date.valueOf(LocalDate.parse(written, CALENDAR_DATE)).getTime());

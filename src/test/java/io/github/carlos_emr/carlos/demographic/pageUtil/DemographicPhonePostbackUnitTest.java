@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.io.StringWriter;
 import java.util.List;
 import java.util.Map;
@@ -140,19 +139,6 @@ class DemographicPhonePostbackUnitTest {
         assertThat(result.select("input[type=hidden][value=1]")).hasSize(1);
     }
 
-    @Test
-    void shouldRenderTheOriginalEditors_whenTheBrowserCannotKeepAutocompleteOffFields() {
-        // Forwards, not redirects: the editor finds the refused entries in the same request.
-        assertThat(PageRoutes.of("/demographic/DemographicUpdate").outcomes())
-                .containsEntry("phoneError", "forward:/demographic/DemographicEdit");
-        assertThat(PageRoutes.of("/demographic/DemographicAddRecord").outcomes())
-                .containsEntry("phoneError", "forward:/demographic/DemographicAdd")
-                .containsEntry("duplicate", "forward:/demographic/DemographicAdd")
-                .containsEntry("validationError", "forward:/demographic/DemographicAdd");
-        for (String editor : List.of("/demographic/DemographicEdit", "/demographic/DemographicAdd")) {
-            assertThat(PageRoutes.of(editor).page("phonePostback")).isEqualTo("/WEB-INF/jsp/demographic/phonePostback.jsp");
-        }
-    }
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRenderOnlyTheServerSelectedEditorAndEscapeItsRestoredControls(boolean edit) throws Exception {

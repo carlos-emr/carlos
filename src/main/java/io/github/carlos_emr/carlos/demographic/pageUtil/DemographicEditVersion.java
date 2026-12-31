@@ -44,12 +44,10 @@ import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 /**
  * The version of a patient record that a Master Record edit form was rendered from (issue #4225).
  *
- * <p>The edit form posts every field, and {@link DemographicUpdateController} used to write all of
- * them back, so a form opened before another user's save silently put that user's changes back
- * (a cleared phone number), or, for a patient whose extension rows did not exist yet, inserted
- * them a second time and failed. The form now carries {@link #of this fingerprint} of the
+ * <p>The edit form posts every field, so a form opened before another user's save would silently put that user's
+ * changes back (a cleared phone number). It carries {@link #of this fingerprint} of the
  * patient row, its {@code demographicExt} rows and its {@code demographiccust} row as they were
- * rendered; the update compares it with the record under a row lock and refuses a stale form
+ * rendered; {@link MasterRecordService} compares it with the record under a row lock and refuses a stale form
  * instead of overwriting the newer record.</p>
  *
  * <p>The fingerprint is a SHA-256 over values, not a timestamp: {@code lastUpdateDate} is stored
@@ -129,7 +127,7 @@ public final class DemographicEditVersion {
             Demographic::getDemographicNo, Demographic::getLastUpdateUser, Demographic::getLastUpdateDate,
             Demographic::getPrefName);
 
-    /** The extension keys every edit form writes, in the order {@link DemographicUpdateController} saves them. */
+    /** The extension keys every edit form writes, in the order in which they are saved. */
     private static final List<String> BASE_EXTENSION_KEYS = List.of(
             "demo_cell", "phone_preference", "aboriginal", "hPhoneExt", "wPhoneExt", "cytolNum", "ethnicity", "area");
 
@@ -247,14 +245,14 @@ public final class DemographicEditVersion {
     }
 
     /**
-     * Whether a posted version names a version at all. A form without one (an older page, or a
-     * request built without the edit form) is saved without the stale-form check.
+     * The version that a form was opened from. A form without one (an older page, or a request built without the edit form)
+     * is saved without the check. Any other text counts, also one that is no version: it equals none, so the form is too old.
      *
-     * @param postedVersion the submitted {@link #PARAMETER}
-     * @return whether it is a well-formed version
+     * @param entered the submitted {@link #PARAMETER}, or {@code null}
+     * @return the version, or {@code null} if the form carries none
      */
-    public static boolean isPresent(String postedVersion) {
-        return postedVersion != null && postedVersion.matches("[0-9a-f]{64}");
+    static String submitted(String entered) {
+        return entered == null || entered.isBlank() ? null : entered.trim();
     }
 
     /**

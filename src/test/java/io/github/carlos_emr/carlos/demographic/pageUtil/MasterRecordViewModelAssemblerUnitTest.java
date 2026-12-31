@@ -93,7 +93,7 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldResolveNewActionPerRequest_whenSpringBuildsTheAction() {
+    void shouldBuildOnePageForAllRequests_fromItsCollaborators() {
         try (var beans = new AnnotationConfigApplicationContext()) {
             beans.registerBean(SecurityInfoManager.class, () -> security);
             beans.registerBean(AppointmentManager.class, () -> appointments);
@@ -111,7 +111,7 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
             }
             beans.refresh();
             assertThat(beans.getBean(DemographicEditController.class))
-                    .isInstanceOf(DemographicEditController.class).isNotSameAs(beans.getBean(DemographicEditController.class));
+                    .isInstanceOf(DemographicEditController.class).isSameAs(beans.getBean(DemographicEditController.class));
         }
     }
 

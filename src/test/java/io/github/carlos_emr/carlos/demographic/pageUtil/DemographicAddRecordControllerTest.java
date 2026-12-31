@@ -120,7 +120,7 @@ class DemographicAddRecordControllerTest extends CarlosWebTestBase {
         String invalid = character.repeat(26);
         addRequestParameter(field, invalid);
 
-        assertThat(executeAction(action)).isEqualTo("validationError");
+        assertThat(executeAction(action)).isEqualTo("forward:/demographic/DemographicAdd");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
                 .isEqualTo(List.of(label + " exceeds maximum length of 25 characters."));
@@ -136,7 +136,7 @@ class DemographicAddRecordControllerTest extends CarlosWebTestBase {
         postValidNewPatient();
         addRequestParameter(field, character.repeat(limit + 1));
 
-        assertThat(executeAction(action)).isEqualTo("validationError");
+        assertThat(executeAction(action)).isEqualTo("forward:/demographic/DemographicAdd");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
                 .isEqualTo(List.of(label + " exceeds maximum length of " + limit + " characters."));
@@ -152,7 +152,7 @@ class DemographicAddRecordControllerTest extends CarlosWebTestBase {
         addRequestParameter("waiting_list_note", "😀".repeat(256));
         when(mockWaitingListAvailability.isSelectable(any(), eq(12))).thenReturn(true);
 
-        assertThat(executeAction(action)).isEqualTo("validationError");
+        assertThat(executeAction(action)).isEqualTo("forward:/demographic/DemographicAdd");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
                 .isEqualTo(List.of("Waiting list note exceeds maximum length of 255 characters."));
@@ -172,7 +172,7 @@ class DemographicAddRecordControllerTest extends CarlosWebTestBase {
         // An over-long year of birth stops the save at validation, before any write.
         addRequestParameter("year_of_birth", "20255");
 
-        assertThat(executeAction(action)).isEqualTo("validationError");
+        assertThat(executeAction(action)).isEqualTo("forward:/demographic/DemographicAdd");
         assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
                 .isEqualTo(List.of("Year of birth exceeds maximum length of 4 characters."));
         verify(mockDemographicDao, never()).save(any(Demographic.class));
@@ -185,7 +185,7 @@ class DemographicAddRecordControllerTest extends CarlosWebTestBase {
         addRequestParameter("list_id", "12");
         when(mockWaitingListAvailability.isSelectable(any(), eq(12))).thenReturn(false);
 
-        assertThat(executeAction(action)).isEqualTo("none");
+        assertThat(executeAction(action)).isNull();
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         verify(mockDemographicDao, never()).save(any(Demographic.class));
         verifyNoInteractions(mockDemographicCustDao, mockWaitingListDao);
@@ -199,7 +199,7 @@ class DemographicAddRecordControllerTest extends CarlosWebTestBase {
         addRequestParameter("waiting_list_referral_date", "2026-02-31");
         when(mockWaitingListAvailability.isSelectable(any(), eq(12))).thenReturn(true);
 
-        assertThat(executeAction(action)).isEqualTo("validationError");
+        assertThat(executeAction(action)).isEqualTo("forward:/demographic/DemographicAdd");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getAttribute("invalidWaitingListDate")).isEqualTo(Boolean.TRUE);
         verify(mockDemographicDao, never()).save(any(Demographic.class));
@@ -220,7 +220,7 @@ class DemographicAddRecordControllerTest extends CarlosWebTestBase {
         addRequestParameter(prefix + "_month", "02");
         addRequestParameter(prefix + "_date", "31");
 
-        assertThat(executeAction(action)).isEqualTo("validationError");
+        assertThat(executeAction(action)).isEqualTo("forward:/demographic/DemographicAdd");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
                 .isEqualTo(List.of(label + " is not a valid calendar date."));
@@ -239,7 +239,7 @@ class DemographicAddRecordControllerTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo("validationError");
+        assertThat(result).isEqualTo("forward:/demographic/DemographicAdd");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         @SuppressWarnings("unchecked")
         List<String> fieldLengthValidationErrors =
@@ -262,7 +262,7 @@ class DemographicAddRecordControllerTest extends CarlosWebTestBase {
         String result = executeAction(action);
 
         // Issue #5128: over the alias column the save is refused, never a 500.
-        assertThat(result).isEqualTo("validationError");
+        assertThat(result).isEqualTo("forward:/demographic/DemographicAdd");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         @SuppressWarnings("unchecked")
         List<String> fieldLengthValidationErrors =
@@ -281,7 +281,7 @@ class DemographicAddRecordControllerTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo("validationError");
+        assertThat(result).isEqualTo("forward:/demographic/DemographicAdd");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         @SuppressWarnings("unchecked")
         List<String> fieldLengthValidationErrors =

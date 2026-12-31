@@ -49,7 +49,7 @@ class PhoneWriterInventoryUnitTest {
             writer("demographic/pageUtil/DemographicAddRecordControllerSubmissionUnitTest",
                     java("demographic/pageUtil/DemographicAddRecordController", "PhoneFormValidator.checkNewPatient(")),
             writer("demographic/pageUtil/DemographicUpdateControllerStaleFormUnitTest",
-                    java("demographic/pageUtil/DemographicUpdateController", "PhoneFormValidator.check(")),
+                    java("demographic/pageUtil/MasterRecordCommand", "PhoneFormValidator.check(")),
             writer("admin/web/ProviderRecordAddUnitTest", java("admin/web/ProviderRecordController", "validator.checkNew("), providerRecord),
             writer("admin/web/ProviderRecordUpdateUnitTest", java("admin/web/ProviderRecordController", "validator.checkChange("), providerRecord),
             writer("provider/web/ProviderPropertyActionFullFormUnitTest", jsp("provider/providerupdatepreference", "phoneProperties.check()"), properties),

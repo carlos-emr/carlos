@@ -15,46 +15,50 @@ package io.github.carlos_emr.carlos.demographic.pageUtil;
 import java.io.IOException;
 import java.util.List;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.web.bind.annotation.PostMapping;
+/**
+ * Suggests addresses while one is typed. They come from the public address index that is installed with CARLOS, never from
+ * the patients, and what is searched for is not logged: it is the address of a patient.
+ */
+@Controller
+public class MasterRecordAddressController {
 
-/** Authenticated lookup of public address data. Never query demographics or log search terms. */
-@PageController
-public class MasterRecordAddressController extends PageSupport {
-    private static final ObjectMapper JSON = new ObjectMapper();
-    private final MasterRecordAddressDirectory masterRecordAddressDirectory;
+    private static final Logger logger = MiscUtils.getLogger();
 
-    public MasterRecordAddressController(MasterRecordAddressDirectory masterRecordAddressDirectory) {
-        this.masterRecordAddressDirectory = masterRecordAddressDirectory;
+    private final MasterRecordAddressDirectory addresses;
+
+    public MasterRecordAddressController(MasterRecordAddressDirectory addresses) {
+        this.addresses = addresses;
     }
 
+    /** Writes the addresses as JSON. The search is a POST, so that no server on the way logs it with the address. */
     @PostMapping("/demographic/MasterRecordAddress")
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public void suggest(@RequestParam(required = false) String term, @RequestParam(required = false) String region,
+            HttpServletResponse response) throws IOException {
         response.setHeader("Cache-Control", "private, no-store");
-        List<MasterRecordAddressDirectory.Address> results;
+        List<MasterRecordAddressDirectory.Address> found;
         try {
-            results = masterRecordAddressDirectory.search(request.getParameter("term"), request.getParameter("region"));
-        } catch (IllegalArgumentException invalid) {
+            found = addresses.search(term, region);
+        } catch (IllegalArgumentException _) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+            return;
         } catch (IOException unavailable) {
-            MiscUtils.getLogger().error("Cannot read the installed CARLOS address index", unavailable);
+            logger.error("Cannot read the installed CARLOS address index: {}", LogSafe.exceptionTrace(unavailable));
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-            return NONE;
+            return;
         }
-        response.setContentType("application/json");
-        response.setCharacterEncoding("UTF-8");
-        JSON.writer().without(com.fasterxml.jackson.core.JsonGenerator.Feature.AUTO_CLOSE_TARGET)
-                .writeValue(response.getOutputStream(), results);
-        return NONE;
+        JsonResponseWriter.write(response, found);
     }
 }

@@ -17,7 +17,7 @@ import java.util.HashMap;
 import java.util.Map;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.test.util.ReflectionTestUtils;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -62,8 +62,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -83,6 +81,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ServiceTransactions.withTransactions;
 
 /**
  * Unit tests for the one-patient-per-rendering guard of {@link DemographicAddRecordController}
@@ -96,6 +95,9 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("demographic")
 @DisplayName("DemographicAddRecordController repeated submissions")
 class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBase {
+
+    private static final String REGISTERED = "demographic/demographicaddarecord";
+    private static final String FORM_AGAIN = "forward:/demographic/DemographicAdd";
 
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DemographicDao demographics = mock(DemographicDao.class);
@@ -208,10 +210,15 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
 
     private String postRegistration() {
         response = new MockHttpServletResponse();
+        // The service has its transaction, as from Spring.
+        PatientRegistrationService registrations = withTransactions(newController(PatientRegistrationService.class), transactions);
         try {
-            return newController(DemographicAddRecordController.class).execute(request, response);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            return PageRequests.call(newController(DemographicAddRecordController.class, registrations), "register", request,
+                    response);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
         }
     }
 
@@ -223,7 +230,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
     @ValueSource(strings = {"6045550123", "(604) 555-0123", "1-604-555-0123 x22"})
     void shouldSaveTheStoredForm_forEachUsualStyle(String phone) {
         fields.put("phone", phone);
-        assertThat(submit(rendering(), "FAKE")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(rendering(), "FAKE")).isEqualTo(REGISTERED);
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
         assertThat(ReflectionTestUtils.getField(saved.getValue(), "phone"))
@@ -235,12 +242,12 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         String token = rendering();
         fields.put("phone", "6045550123");
         fields.put("demo_cell", "604-555-0124 (mom)");
-        assertThat(submit(token, "FAKE")).isEqualTo("phoneError");
+        assertThat(submit(token, "FAKE")).isEqualTo(FORM_AGAIN);
         assertThat(request.getParameter("demo_cell")).isEqualTo(fields.get("demo_cell"));
         assertThat(request.getAttribute("phoneFormErrors")).isEqualTo(Map.of("demo_cell", "phone.error.noteBesideNumber"));
         Mockito.verifyNoInteractions(demographics, extras, consents);
         fields.put("demo_cell", "");
-        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(token, "FAKE")).isEqualTo(REGISTERED);
     }
 
     @Test
@@ -249,7 +256,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         request.setSession(session);
         request.setMethod("POST");
 
-        assertThat(postRegistration()).isEqualTo("validationError");
+        assertThat(postRegistration()).isEqualTo(FORM_AGAIN);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("missingRegistrationName")).isEqualTo(true);
         assertThat(request.getAttribute("missingRegistrationSex")).isEqualTo(true);
@@ -264,7 +271,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         String token = rendering();
         fields.put(field, " ");
 
-        assertThat(submit(token, "FAKE")).isEqualTo("validationError");
+        assertThat(submit(token, "FAKE")).isEqualTo(FORM_AGAIN);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("missingRegistrationName")).isEqualTo(!field.equals("sex"));
         assertThat(request.getAttribute("missingRegistrationSex")).isEqualTo(field.equals("sex"));
@@ -273,7 +280,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         assertThat(transactions.rollbacks).isZero();
 
         fields.remove(field);
-        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(token, "FAKE")).isEqualTo(REGISTERED);
         verify(demographics).save(any(Demographic.class));
     }
 
@@ -282,10 +289,10 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         when(demographics.searchByHealthCard("9876543225")).thenReturn(List.of(new Demographic(77)));
         String token = rendering();
         fields.put("hin", "9876543225");
-        assertThat(submit(token, "FAKE")).isEqualTo("duplicate");
+        assertThat(submit(token, "FAKE")).isEqualTo(FORM_AGAIN);
         assertShowsTheFormAgain();
         fields.put("hin", "");
-        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(token, "FAKE")).isEqualTo(REGISTERED);
         assertThat(request.getAttribute("phoneMessagesByInput")).isNull();
     }
 
@@ -293,10 +300,10 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
     void shouldBringTheFormBackWithItsClaim_whenAFieldIsTooLong() {
         String token = rendering();
         fields.put("address", "F".repeat(500));
-        assertThat(submit(token, "FAKE")).isEqualTo("validationError");
+        assertThat(submit(token, "FAKE")).isEqualTo(FORM_AGAIN);
         assertShowsTheFormAgain();
         fields.put("address", "1 FAKE Street");
-        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(token, "FAKE")).isEqualTo(REGISTERED);
     }
 
     /** What makes DemographicAddController restore the entries, as after a refused phone number. */
@@ -311,7 +318,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         fields.put("hPhoneExt", "");
         fields.put("wPhoneExt", "");
         fields.put("demo_cell", "");
-        assertThat(submit(rendering(), "FAKE")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(rendering(), "FAKE")).isEqualTo(REGISTERED);
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
         assertThat(saved.getValue().getPhone()).isEmpty();
@@ -323,10 +330,10 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         fields.put("homePhoneBinding", "lab");
         fields.put("phone", "604");
         String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, "lab");
-        assertThat(submit(token, "FAKE")).isEqualTo("phoneError");
+        assertThat(submit(token, "FAKE")).isEqualTo(FORM_AGAIN);
         Mockito.verifyNoInteractions(demographics, extras, consents);
         fields.put("phone", "6045550123");
-        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(token, "FAKE")).isEqualTo(REGISTERED);
     }
 
     @Test
@@ -334,7 +341,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         fields.put("homePhoneBinding", "clinic:604");
         fields.put("phone", "604");
         String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.DEMOGRAPHIC_ADD, "clinic:604");
-        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(token, "FAKE")).isEqualTo(REGISTERED);
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
         assertThat(saved.getValue().getPhone()).isEmpty();
@@ -353,7 +360,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         fields.put("phone", "604=555-0123");
         assertThatThrownBy(() -> submit(token, "FAKE")).isInstanceOf(IllegalStateException.class);
         assertThat(transactions.rollbacks).isEqualTo(1);
-        assertThat(submit(token, "FAKE")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(token, "FAKE")).isEqualTo(REGISTERED);
         verify(originals, times(2)).save(any(), eq("321"));
     }
 
@@ -371,17 +378,17 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
             properties.when(CarlosProperties::getInstance).thenReturn(config);
             String token = rendering();
             consentChoice = "2";
-            assertThat(submit(token, "FAKE-CONSENT")).isEqualTo("validationError");
+            assertThat(submit(token, "FAKE-CONSENT")).isEqualTo(FORM_AGAIN);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(request.getAttribute("invalidConsent")).isEqualTo(Boolean.TRUE);
             assertShowsTheFormAgain();
             assertThat(transactions.commits).isZero();
 
             consentChoice = "1";
-            assertThat(submit(token, "FAKE-CONSENT")).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submit(token, "FAKE-CONSENT")).isEqualTo(REGISTERED);
             verify(consents).addEditConsentRecord(info, 321, 1, true, true);
             consentChoice = "0";
-            assertThat(submit(rendering(), "FAKE-OPTIN")).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submit(rendering(), "FAKE-OPTIN")).isEqualTo(REGISTERED);
             verify(consents).addEditConsentRecord(info, 321, 1, true, false);
         }
     }
@@ -403,7 +410,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("Consent");
             assertThat(transactions.commits).isZero();
             assertThat(transactions.rollbacks).isOne();
-            assertThat(submit(token, "FAKE-ROLLBACK")).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submit(token, "FAKE-ROLLBACK")).isEqualTo(REGISTERED);
             assertThat(transactions.commits).isOne();
         }
     }
@@ -414,7 +421,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(config);
             consentChoice = "invalid";
-            assertThat(submit(rendering(), "FAKE-NO-CONSENT")).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submit(rendering(), "FAKE-NO-CONSENT")).isEqualTo(REGISTERED);
         }
         verify(consents, never()).getActiveConsentTypes();
     }
@@ -430,8 +437,8 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(config);
             String token = rendering();
-            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(PageSupport.SUCCESS);
-            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(PageSupport.SUCCESS);
+            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(REGISTERED);
+            assertThat(submit(token, "FAKE-CUSTOM")).isEqualTo(REGISTERED);
             assertThat(request.getAttribute("demographicNo")).isEqualTo("321");
         }
         verify(extras).addKey(any(), eq(321), eq("FAKE_status"), eq("Active"), eq(""));
@@ -445,8 +452,8 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         String first = submit(token, "FAKE-PW-RP");
         String reload = submit(token, "FAKE-PW-RP");
 
-        assertThat(first).isEqualTo(PageSupport.SUCCESS);
-        assertThat(reload).isEqualTo(PageSupport.SUCCESS);
+        assertThat(first).isEqualTo(REGISTERED);
+        assertThat(reload).isEqualTo(REGISTERED);
         assertThat(request.getAttribute("demographicNo")).isEqualTo("321");
         assertThat(request.getAttribute("bufName")).isEqualTo("FAKE-PW-RP,Check");
         verify(demographics, times(1)).save(any(Demographic.class));
@@ -462,7 +469,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         assertThatThrownBy(() -> submit(token, "FAKE-PW-TAIL")).isInstanceOf(IllegalStateException.class);
         assertThat(transactions.rollbacks).isOne();
         assertThat(transactions.commits).isZero();
-        assertThat(submit(token, "FAKE-PW-TAIL")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(token, "FAKE-PW-TAIL")).isEqualTo(REGISTERED);
         assertThat(transactions.commits).isOne();
         verify(demographics, times(2)).save(any(Demographic.class));
     }
@@ -491,7 +498,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
 
         String repeat = submit(token, "FAKE-PW-EDITED");
 
-        assertThat(repeat).isEqualTo(PageSupport.SUCCESS);
+        assertThat(repeat).isEqualTo(REGISTERED);
         assertThat(request.getAttribute("bufName")).isEqualTo("FAKE-PW-SAVED,Check");
         verify(demographics, times(1)).save(any(Demographic.class));
     }
@@ -510,7 +517,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
                 .isInstanceOf(IllegalStateException.class);
         String retry = submit(token, "FAKE-PW-RETRY");
 
-        assertThat(retry).isEqualTo(PageSupport.SUCCESS);
+        assertThat(retry).isEqualTo(REGISTERED);
         assertThat(request.getAttribute("demographicNo")).isEqualTo("322");
         assertThat(transactions.rollbacks).isEqualTo(1);
     }
@@ -530,8 +537,8 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         String refused = submit(token, "X".repeat(Demographic.LAST_NAME_MAX_LENGTH + 1));
         String corrected = submit(token, "FAKE-PW-FIXED");
 
-        assertThat(refused).isEqualTo("validationError");
-        assertThat(corrected).isEqualTo(PageSupport.SUCCESS);
+        assertThat(refused).isEqualTo(FORM_AGAIN);
+        assertThat(corrected).isEqualTo(REGISTERED);
         verify(demographics, times(1)).save(any(Demographic.class));
     }
 
@@ -541,7 +548,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
 
         String result = submit(foreign, "FAKE-PW-X");
 
-        assertThat(result).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        assertThat(result).isEqualTo("common/formSubmissionRefused");
         assertThat(response.getStatus()).isEqualTo(409);
         verify(demographics, never()).save(any(Demographic.class));
         verify(demographics, never()).searchByHealthCard(anyString());
@@ -562,7 +569,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         registerMock(WaitingListDao.class, waitingListRows);
         waitingListId = "FAKE-LIST";
 
-        assertThat(submit(rendering(), "FAKE-WL-ID")).isEqualTo(PageSupport.NONE);
+        assertThat(submit(rendering(), "FAKE-WL-ID")).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         verify(waitingListAvailability).isSelectable(isNull(), eq(-1));
         verify(demographics, never()).save(any(Demographic.class));
@@ -577,7 +584,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         waitingListId = "12";
         fields.put("waiting_list_referral_date", "2026-03-15");
 
-        assertThat(submit(rendering(), "FAKE-WL-OK")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(rendering(), "FAKE-WL-OK")).isEqualTo(REGISTERED);
         verify(demographics).save(any(Demographic.class));
         ArgumentCaptor<io.github.carlos_emr.carlos.commn.model.WaitingList> persisted =
                 ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.WaitingList.class);
@@ -592,7 +599,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
     void shouldSkipDuplicateLookup_whenTrimmedHinIsFiveOrFewerChars() {
         fields.put("hin", "  12345  ");
 
-        assertThat(submit(rendering(), "FAKE-HIN-SHORT")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(rendering(), "FAKE-HIN-SHORT")).isEqualTo(REGISTERED);
         verify(demographics, never()).searchByHealthCard(anyString());
         verify(demographics).save(any(Demographic.class));
     }
@@ -609,7 +616,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
                 .thenReturn(List.of(newborn, merged, mergedViaResolver));
         fields.put("hin", "  9876543225  ");
 
-        assertThat(submit(rendering(), "FAKE-HIN-SKIP")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(rendering(), "FAKE-HIN-SKIP")).isEqualTo(REGISTERED);
         verify(demographics).searchByHealthCard("9876543225");
         verify(demographics).save(any(Demographic.class));
     }
@@ -617,7 +624,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
     /** Issue #5128: the saved patient keeps Name Used whole in the alias; pref_name holds what fits. */
     private Demographic savedWithNameUsed(String value) {
         nameUsed = value;
-        assertThat(submit(rendering(), "FAKE-NAMEUSED")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(rendering(), "FAKE-NAMEUSED")).isEqualTo(REGISTERED);
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics).save(saved.capture());
         return saved.getValue();
@@ -659,5 +666,17 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         Demographic saved = savedWithNameUsed(null);
 
         assertThat(storedPrefName(saved)).isEmpty();
+    }
+
+    @Test
+    void shouldAskAgain_whenTheDateOfTheStatusIsNoDay() {
+        fields.put("patient_status_date", "2026-02-31");
+
+        assertThat(submit(rendering(), "FAKE")).isEqualTo(FORM_AGAIN);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("fieldLengthValidationErrors"))
+                .isEqualTo(List.of("Patient Status Date is not a valid calendar date."));
+        verify(demographics, never()).save(any(Demographic.class));
     }
 }

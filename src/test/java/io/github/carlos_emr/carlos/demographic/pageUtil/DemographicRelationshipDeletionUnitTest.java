@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Relationships;
 import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,7 +48,7 @@ import static org.mockito.Mockito.when;
  */
 @Tag("unit")
 @Tag("fast")
-class DemographicRelationshipDeletionUnitTest {
+class DemographicRelationshipDeletionUnitTest extends CarlosUnitTestBase {
 
     private static final String PAGE = "/WEB-INF/jsp/demographic/AddAlternateContact.jsp";
     private static final String NO_RIGHT_PAGE = "/WEB-INF/jsp/error/securityError.jsp";
