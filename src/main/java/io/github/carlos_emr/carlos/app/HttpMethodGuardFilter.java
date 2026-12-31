@@ -236,9 +236,7 @@ public class HttpMethodGuardFilter implements Filter {
                     "numerator6", "numerator7", "numerator8", "numerator9", "numerator10")),
             Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
             Map.entry("/admin/ForwardingRules", Set.of("operation")),
-            Map.entry("/EditAddress", Set.of("address", "city", "province", "postal")),
-            // Provider preference editors: a bare GET opens the editor, the value saves it (#7110).
-            Map.entry("/EditFaxNum", Set.of("faxNumber")),
+            // The colour window: a bare GET opens it, the value saves it (#7110).
             Map.entry("/setProviderColour", Set.of("colour")),
             Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
             Map.entry("/encounter/EditSpecialists", Set.of("delete")),

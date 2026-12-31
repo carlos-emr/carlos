@@ -109,11 +109,9 @@ class PhoneFormControlsPolicyUnitTest {
                 if (retired.matcher(source).find()) violations.add(WEB.relativize(page));
             }
         }
-        Path providers = Path.of("src/main/java/io/github/carlos_emr/carlos/providers/pageUtil");
-        for (String name : List.of("ProEditPhoneNumController.java", "ProEditFaxNumController.java")) {
-            String controller = Files.readString(providers.resolve(name));
-            if (controller.contains("Pattern.compile(") || controller.contains(".matches(")) violations.add(Path.of(name));
-        }
+        Path preferences = Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPhoneProperties.java");
+        String source = Files.readString(preferences);
+        if (source.contains("Pattern.compile(") || source.contains(".matches(")) violations.add(preferences);
         assertThat(violations).as("Page and provider-specific phone validation").isEmpty();
     }
 
@@ -143,11 +141,11 @@ class PhoneFormControlsPolicyUnitTest {
 
     @Test
     void shouldAllowClearingRxOverrides_whileProfessionalWorkPhoneRemainsRequired() throws IOException {
-        for (String page : List.of("providerPhone.jsp", "providerFax.jsp")) {
-            String source = Files.readString(WEB.resolve(JSP + "provider/" + page));
-            Matcher input = inputTags(source);
+        String preferences = Files.readString(WEB.resolve(JSP + "provider/providerpreference.jsp"));
+        for (String name : List.of("rxPhone", "faxnumber")) {
+            Matcher input = inputTags(preferences);
             assertThat(input.results().map(match -> match.group())
-                    .filter(tag -> "faxNumber".equals(attribute(tag, "name"))).toList()).as(page)
+                    .filter(tag -> name.equals(attribute(tag, "name"))).toList()).as(name)
                     .singleElement().satisfies(tag ->
                             assertThat(tag).doesNotMatch("(?is).*\\s(?:disabled|readonly|required)\\b.*"));
         }

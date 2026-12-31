@@ -153,14 +153,11 @@ public final class PhoneFields {
                 "WEB-INF/jsp/admin/provideraddarecordhtm.jsp#xml_p_fax",
                 "WEB-INF/jsp/admin/providerupdateprovider.jsp#xml_p_fax"));
         list.add(contactKey("property", "rxPhone", PHONE, "Prescription phone", null, PROPERTY,
-                "WEB-INF/jsp/provider/providerPhone.jsp#faxNumber",
                 "WEB-INF/jsp/provider/providerpreference.jsp#rxPhone"));
         list.add(contactKey("property", "faxnumber", FAX, "Prescription fax", null, PROPERTY,
-                "WEB-INF/jsp/provider/providerFax.jsp#faxNumber",
                 "WEB-INF/jsp/provider/providerpreference.jsp#faxnumber"));
         list.add(contactKey("property", "appointmentCardPhone", PHONE, "Appointment card phone", null, PROPERTY,
-                "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardPhone",
-                "WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp#appointmentCardPhone.value"));
+                "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardPhone"));
         list.add(contactKey("property", "appointmentCardFax", FAX, "Appointment card fax", null, PROPERTY,
                 "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardFax"));
         // Stored by older versions; no page shows it.

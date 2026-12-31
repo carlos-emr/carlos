@@ -26281,7 +26281,7 @@
     "src/main/java/io/github/carlos_emr/carlos/managers/ProviderManager2.java": {
       "reason": "Check provider contact preference submission and contact property persistence. Concurrent duplicate-setting edits require additional manager-level verification.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/model/PropertyPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOIntegrationTest.java"
       ],
@@ -27130,7 +27130,6 @@
       "reason": "Check both provider preference submissions and appointment card contact overrides.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27145,7 +27144,6 @@
       "reason": "Check both provider preference submissions and appointment card contact overrides.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27170,9 +27168,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/providers/data/ProviderFaxUpdater.java": {
-      "reason": "Provider fax submission exercises the checked update route and its writer registration.",
+      "reason": "The Preferences page stores the prescription fax and keeps its equal copies in step; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27183,9 +27181,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumController.java": {
-      "reason": "Provider fax submission exercises the checked update route and its writer registration.",
+      "reason": "The Preferences page checks and stores the prescription fax; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27196,9 +27194,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNumController.java": {
-      "reason": "Provider telephone submission exercises the contact editor validation route.",
+      "reason": "The Preferences page checks and stores the prescription phone; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -28185,9 +28183,9 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/provider/providerFax.jsp": {
-      "reason": "Check provider fax form markers and server-side postback.",
+      "reason": "The Preferences page has the box for the prescription fax; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28200,9 +28198,9 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/provider/providerPhone.jsp": {
-      "reason": "Check provider phone form markers and server-side postback.",
+      "reason": "The Preferences page has the box for the prescription phone; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28247,9 +28245,9 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp": {
-      "reason": "Check override controls and appointment card contact selection.",
+      "reason": "The Preferences page has the contact values of the appointment card; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/appointment/AppointmentCardContactUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],

@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -85,8 +84,7 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     @DisplayName("should answer 405 and touch nothing for every write dispatch on a method other than POST")
     void shouldRefuseEveryWriteDispatch_whenNotPost(String httpMethod) throws Exception {
         List<String> dispatches = writeDispatches();
-        assertThat(dispatches).hasSizeGreaterThanOrEqualTo(32)
-                .contains("save", "remove", "saveOntarioMDId", "saveLabRecallPrefs", "saveLabMacroPrefs",
+        assertThat(dispatches).containsExactlyInAnyOrder("saveRxProfileView", "saveDefaultDocQueue", "saveOntarioMDId", "saveLabRecallPrefs", "saveLabMacroPrefs",
                         "saveTicklerTaskAssignee", "setOfferFileForOthersPref", "setAllowOthersFileForYouPref");
 
         SoftAssertions soft = new SoftAssertions();
@@ -110,12 +108,12 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     void shouldRunWriteDispatch_onPost() {
         when(security.hasPrivilege(login, "_pref", SecurityInfoManager.WRITE, null)).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/setProviderStaleDate");
-        request.setParameter("method", "remove");
+        request.setParameter("method", "saveOntarioMDId");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThat(actionFor().execute(request, response, PageRequests.messages())).isEqualTo("success");
+        assertThat(actionFor().execute(request, response, PageRequests.messages())).isEqualTo("gen");
 
-        verify(properties).getProp("owner", io.github.carlos_emr.carlos.commn.model.UserProperty.STALE_NOTEDATE);
+        verify(properties).getProp("owner", io.github.carlos_emr.carlos.commn.model.UserProperty.ONTARIO_MD_USERNAME);
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -124,7 +122,7 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     void shouldOpenViewDispatch_onGet() {
         when(security.hasPrivilege(login, "_pref", SecurityInfoManager.READ, null)).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/setProviderStaleDate");
-        request.setParameter("method", "viewDefaultSex");
+        request.setParameter("method", "viewOntarioMDId");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThat(actionFor().execute(request, response, PageRequests.messages())).isNotEqualTo("none");
@@ -135,7 +133,7 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse GET view dispatch when _pref r is missing")
     void shouldThrowSecurityException_whenPrefReadMissing() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/setProviderStaleDate");
-        request.setParameter("method", "viewDefaultSex");
+        request.setParameter("method", "viewOntarioMDId");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThatThrownBy(() -> actionFor().execute(request, response, PageRequests.messages()))
@@ -149,7 +147,7 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenPrefWriteMissing() {
         when(security.hasPrivilege(login, "_pref", SecurityInfoManager.READ, null)).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/setProviderStaleDate");
-        request.setParameter("method", "remove");
+        request.setParameter("method", "saveOntarioMDId");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThatThrownBy(() -> actionFor().execute(request, response, PageRequests.messages()))
@@ -162,20 +160,16 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     @SuppressWarnings("unchecked")
     @DisplayName("should fail closed without a valid session and bind provider session across every preference handler")
     void shouldRequireValidSession_forEveryPreferenceHandler() throws Exception {
-        for (Class<?> behindAHandler : List.of(ProviderDocumentQueueService.class, QueueDao.class, CtlBillingServiceDao.class,
-                ProviderSiteDao.class)) {
+        for (Class<?> behindAHandler : List.of(ProviderDocumentQueueService.class, QueueDao.class, ProviderSiteDao.class)) {
             createAndRegisterMock(behindAHandler);
         }
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/setProviderStaleDate");
 
         ProviderPropertyController action = actionFor();
 
-        // Missing LoggedInInfo throws SecurityException on the shared method and direct handler invocation
+        // Missing LoggedInInfo throws SecurityException on direct handler invocation
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
-        assertThatThrownBy(() -> action.updateOrCreateProviderProperties(request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("No valid session found");
-        assertThatThrownBy(() -> action.viewDefaultSex(request))
+        assertThatThrownBy(() -> action.viewOntarioMDId(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("No valid session found");
 
@@ -184,14 +178,13 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         when(nullProviderLogin.getLoggedInProviderNo()).thenReturn(null);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(nullProviderLogin);
-        assertThatThrownBy(() -> action.updateOrCreateProviderProperties(request))
+        assertThatThrownBy(() -> action.viewOntarioMDId(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("No valid session found");
 
-        // Valid session succeeds on the shared method and reaches session lookup on every registered preference handler
+        // A valid session reaches session lookup on every registered preference handler
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
         when(security.hasPrivilege(eq(login), anyString(), anyString(), isNull())).thenReturn(true);
-        action.updateOrCreateProviderProperties(request);
 
         Field field = ProviderPropertyController.class.getDeclaredField("methodMap");
         field.setAccessible(true);
@@ -200,8 +193,7 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         // The two lab filing preferences refuse a request without a value before they look at the session.
         request.setParameter("value", "true");
         SoftAssertions reached = new SoftAssertions();
-        // The card handlers take the provider from the session itself, behind the login check of execute().
-        dispatches.keySet().stream().filter(name -> !name.endsWith("AppointmentCardPrefs")).forEach(name -> {
+        dispatches.keySet().forEach(name -> {
             loggedIn.clearInvocations();
             try {
                 dispatches.get(name).handle(request, new MockHttpServletResponse(), PageRequests.messages());
@@ -215,7 +207,7 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         reached.assertAll();
         // Also cover direct public helpers not in methodMap if any
         try {
-            action.viewDefaultSex(request);
+            action.viewOntarioMDId(request);
         } catch (RuntimeException ignored) {
             // Covered
         }

@@ -1391,12 +1391,9 @@ class HttpMethodGuardFilterUnitTest {
                 "/oscarMDS/ForwardingRules, operation, clear",
                 "/admin/ForwardingRules, operation, remove",
                 "/admin/ForwardingRules, operation, ''",
-                "/EditAddress, address, line",
-                "/EditAddress, city, city",
-                "/EditAddress, province, BC",
-                "/EditAddress, postal, postal"
+                "/setProviderColour, colour, #123456"
         })
-        void shouldBlockGetAndHead_forForwardingRulesOrAddressWrites(String route, String name, String value)
+        void shouldBlockGetAndHead_forForwardingRulesOrColourWrites(String route, String name, String value)
                 throws Exception {
             for (String verb : new String[] {"GET", "HEAD"}) {
                 MockHttpServletResponse res = doFilter(verb, route, name, value);
@@ -1410,7 +1407,7 @@ class HttpMethodGuardFilterUnitTest {
         @CsvSource({
                 "/oscarMDS/ForwardingRules, operation, update",
                 "/admin/ForwardingRules, operation, update",
-                "/EditAddress, address, line"
+                "/setProviderColour, colour, #123456"
         })
         void shouldPass_forBareViewOrLegitimatePost(String route, String name, String value) throws Exception {
             assertThat(doFilter("GET", route).getStatus()).isEqualTo(200);

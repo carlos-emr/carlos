@@ -82,9 +82,8 @@ class PatientNameEncodingJspUnitTest {
                         "<td><%= SafeEncode.forHtmlContent(demographicDao.getDemographic(\"\" + drug.getDemographicId()).getDisplayName()) %>"),
                 Arguments.of("rx/Preview2.jsp", "<b><%=doctorName%>", "<b><%= SafeEncode.forHtmlContent(doctorName) %>"),
                 Arguments.of("email/emailCompose.jsp", "${ receiverName }", "${carlos:forHtmlContent(receiverName)}"),
-                Arguments.of("provider/providerFax.jsp", "value=\"<%=faxNum%>\"",
-                        "value=\"<carlos:encode value='<%= faxNum %>' context=\"htmlAttribute\"/>\""),
-                Arguments.of("provider/providerFax.jsp", "<%=faxNum%> <%", "<carlos:encode value='<%= faxNum %>'/> <%"));
+                Arguments.of("provider/providerpreference.jsp", "value=\"<%=faxNum%>\"",
+                        "value=\"<carlos:encode value='<%= faxNum %>' context=\"htmlAttribute\"/>\""));
     }
 
     @ParameterizedTest(name = "{0}: {2}")

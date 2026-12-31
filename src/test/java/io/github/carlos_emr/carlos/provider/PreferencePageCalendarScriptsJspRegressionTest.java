@@ -35,7 +35,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Seven single-setting preference pages shown by {@code setProviderStaleDate} loaded the old calendar scripts
+ * Three single-setting preference pages shown by {@code setProviderStaleDate} loaded the old calendar scripts
  * from a broken URL, so three requests failed on every view (issue #4897). None of them has a date field, so the
  * scripts, the calendar stylesheet and the copied {@code setup()} that would attach a calendar are gone.
  *
@@ -49,8 +49,7 @@ class PreferencePageCalendarScriptsJspRegressionTest {
     private static final Path PROVIDER_JSPS = Path.of("src/main/webapp/WEB-INF/jsp/provider");
 
     @ParameterizedTest
-    @ValueSource(strings = {"setGenProperty.jsp", "setShowPatientDOB.jsp", "setCppSingleLine.jsp", "setDocDefaultQueue.jsp",
-            "setGenRxPageSizeProperty.jsp", "setGenRxProfileViewProperty.jsp", "setLabAckComment.jsp"})
+    @ValueSource(strings = {"setGenProperty.jsp", "setDocDefaultQueue.jsp", "setGenRxProfileViewProperty.jsp"})
     void shouldNotLoadTheCalendar_onAPreferencePageWithoutADateField(String page) throws IOException {
         String jsp = Files.readString(PROVIDER_JSPS.resolve(page), StandardCharsets.UTF_8);
 

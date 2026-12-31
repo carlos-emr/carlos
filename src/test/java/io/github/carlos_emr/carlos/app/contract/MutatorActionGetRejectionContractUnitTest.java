@@ -285,12 +285,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 // privilege-tuple fields below are left as empty strings — the contract assertion
                 // skips the privilege check when hasPrivilege is never invoked.
                 Arguments.of("io.github.carlos_emr.carlos.login.LogoutController", "", ""),
-                // (ProEditPhoneNumController moved to CONDITIONAL_MUTATORS: EditPhoneNum is a dual
-                // view/mutate
-                // route — GET renders providerPhone.jsp, only a POST or GET-with-faxNumber mutation
-                // intent
-                // is gated. Its dedicated GET-rejection coverage lives in
-                // ProEditPhoneNumControllerUnitTest.)
                 Arguments.of(
                         "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsOnBehalfController",
                         "_lab",
@@ -988,11 +982,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.flowsheet.FlowsheetController",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddressController",
-                    // Provider fax number and colour editors (#7110): a bare GET renders the editor;
-                    // faxNumber / colour saves and requires POST. Covered by ProEditFaxNumControllerUnitTest
-                    // and ProEditColourControllerUnitTest.
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNumController",
+                    // Provider colour editor (#7110): a bare GET renders the editor; colour saves and
+                    // requires POST. Covered by ProEditColourControllerUnitTest.
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController",
                     "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
                     // DashboardManagerControllerUnitTest covers its read-only route and guarded writes.
@@ -1124,13 +1115,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // only POST, as the page sends them. Covered by
                     // QuickBillingBCSessionFormUnitTest.
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
-                    // Provider phone editor: EditPhoneNum -> providerPhone.jsp is dual-purpose. A
-                    // GET/HEAD renders
-                    // the editor (view); only a POST — or a GET/HEAD carrying the faxNumber
-                    // mutation param — is
-                    // gated (see ProEditPhoneNumControllerUnitTest for the focused GET-rejection
-                    // coverage).
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNumController",
                     // Provider document descriptions: read methods permit GET; write methods are
                     // POST-only.
                     "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateController",
@@ -1420,8 +1404,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.flowsheet.FlowsheetController",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddressController",
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNumController",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController",
                     "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevelController",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtServiceController",
@@ -1519,10 +1501,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.fax.admin.ManageFaxesController",
                     "io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController",
                     "io.github.carlos_emr.carlos.email.admin.ManageEmailsController",
-                    // providers slice: ProEditPhoneNumController persists the provider's rxPhone; the
-                    // providers
-                    // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly here.
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNumController",
                     // encounter slice: ConsultationFaxSubmitController queues PHI faxes; the
                     // encounter package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so this single migrated mutator registers
@@ -1839,10 +1817,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_report", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
                             new String[] {"_lab", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddressController",
-                            new String[] {"_pref", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNumController",
-                            new String[] {"_pref", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController",
                             new String[] {"_pref", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",

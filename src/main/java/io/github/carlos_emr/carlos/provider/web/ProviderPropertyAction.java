@@ -119,7 +119,7 @@ public final class ProviderPropertyAction {
         var phones = new ProviderPhoneProperties(dao, provider);
         if (isFullPreferenceForm(request)) {
             for (String key : List.of("rxPhone", "faxnumber", "appointmentCardPhone", "appointmentCardFax")) {
-                phones.add(key, key, request.getParameter(key), null);
+                phones.add(key, request.getParameter(key));
             }
         }
         request.setAttribute(attribute, phones);

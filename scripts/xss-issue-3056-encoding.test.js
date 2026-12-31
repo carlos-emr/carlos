@@ -20,16 +20,6 @@ test('#2766 providerSignature.jsp encodes stored provider signature and returns 
   );
 });
 
-test('#2775 providerAddress.jsp encodes all address inputs and completion summary', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/provider/providerAddress.jsp');
-  assert.match(source, /<%@\s*taglib\s+uri="carlos"\s+prefix="carlos"\s*%>/);
-  assert.match(source, /response\.sendRedirect\(request\.getContextPath\(\)\s*\+\s*"\/logout\.htm"\);\s*return;/);
-  for (const field of ['address', 'city', 'province', 'postal']) {
-    assert.match(source, new RegExp(`name="${field}"\\s+value="<carlos:encode\\s+value='<%=\\s*${field}\\s*%>'\\s+context="htmlAttribute"\\s*/>"`));
-    assert.match(source, new RegExp(`<carlos:encode\\s+value='<%=\\s*${field}\\s*%>'\\s+context="html"\\s*/>`));
-  }
-});
-
 test('#2773 HelpHtmlSanitizer and clinic help surfaces strip unsafe HTML and keep safe rich text', () => {
   const sanitizer = read('src/main/java/io/github/carlos_emr/carlos/utility/HelpHtmlSanitizer.java');
   assert.match(sanitizer, /Safelist\.basic\(\)/);

@@ -527,14 +527,6 @@ These files load Prototype/Scriptaculous but **don't call any Prototype APIs** â
 |------|
 | `provider/cpp_preferences.jsp` |
 | `provider/setGenRxProfileViewProperty.jsp` |
-| `provider/setGenRxPageSizeProperty.jsp` |
-| `provider/setEncounterWindowSize.jsp` |
-| `provider/setNoteStaleDate.jsp` |
-| `provider/setShowPatientDOB.jsp` |
-| `provider/setCppSingleLine.jsp` |
-| `provider/setLabAckComment.jsp` |
-| `provider/setToUseRx3.jsp` |
-| `provider/setAppointmentCardPrefs.jsp` |
 | `provider/setGenProperty.jsp` |
 
 ### Verification

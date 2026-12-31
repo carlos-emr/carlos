@@ -6,9 +6,7 @@ package io.github.carlos_emr.carlos.provider.web;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertAll;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -29,9 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
-import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -65,10 +61,8 @@ class ProviderPreferenceRoutesUnitTest extends CarlosUnitTestBase {
     @CsvSource({
             STALE + ", GET, viewTicklerTaskAssignee",
             STALE + ", POST, saveTicklerTaskAssignee",
-            STALE + ", GET, viewHideOldEchartLinkInAppt",
-            STALE + ", POST, saveHideOldEchartLinkInAppt",
-            TICKLER + ", GET, viewHideOldEchartLinkInAppt",
-            TICKLER + ", POST, saveHideOldEchartLinkInAppt"
+            TICKLER + ", GET, viewOntarioMDId",
+            TICKLER + ", POST, saveOntarioMDId"
     })
     void shouldRefuseBeforeOpeningOrChangingPreferences_whenPageHasNoSuchOperation(
             String address, String verb, String operation) throws Exception {
@@ -77,8 +71,6 @@ class ProviderPreferenceRoutesUnitTest extends CarlosUnitTestBase {
         if ("saveTicklerTaskAssignee".equals(operation)) {
             request.setParameter("taskAssigneeSelection.value", "provider");
             request.setParameter("taskAssigneeMRP.value", "12");
-        } else if ("saveHideOldEchartLinkInAppt".equals(operation)) {
-            request.setParameter("hideOldEchartLinkInApptProperty.checked", "on");
         }
 
         assertRefused(request);
@@ -129,45 +121,15 @@ class ProviderPreferenceRoutesUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = "nope")
-    void shouldKeepStaleDateDefault_whenNoKnownOperationWasChosen(String operation) throws Exception {
+    @NullAndEmptySource
+    @ValueSource(strings = {"save", "nope"})
+    void shouldRefuse_whenNoKnownOperationWasChosen(String operation) throws Exception {
         MockHttpServletRequest request = pages.signedIn("GET", STALE);
         if (operation != null) {
             request.setParameter("method", operation);
         }
 
-        MockHttpServletResponse response = pages.send(request);
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/provider/setNoteStaleDate.jsp");
-        verify(properties).getProp("999998", UserProperty.STALE_NOTEDATE);
-    }
-
-    @Test
-    void shouldNotStoreStaleDateOrFormat_whenSubmittedOnTicklerPage() throws Exception {
-        MockHttpServletRequest request = pages.signedIn("POST", TICKLER);
-        request.setParameter("method", "save");
-        request.setParameter("dateProperty.value", "-3");
-        request.setParameter("singleViewProperty.value", "yes");
-
         assertRefused(request);
-    }
-
-    @Test
-    void shouldStillStoreStaleDateAndFormat_onTheirOwnPage() throws Exception {
-        MockHttpServletRequest request = pages.signedIn("POST", STALE);
-        request.setParameter("method", "save");
-        request.setParameter("dateProperty.value", "-3");
-        request.setParameter("singleViewProperty.value", "yes");
-
-        assertThat(pages.send(request).getStatus()).isEqualTo(200);
-
-        ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
-        verify(properties, times(2)).saveProp(saved.capture());
-        assertThat(saved.getAllValues()).extracting(UserProperty::getProviderNo, UserProperty::getName, UserProperty::getValue)
-                .containsExactlyInAnyOrder(tuple("999998", UserProperty.STALE_NOTEDATE, "-3"),
-                        tuple("999998", UserProperty.STALE_FORMAT, "yes"));
     }
 
     @ParameterizedTest
@@ -181,7 +143,7 @@ class ProviderPreferenceRoutesUnitTest extends CarlosUnitTestBase {
         List<String> other = dispatch.keySet().stream().map(String.class::cast)
                 .filter(name -> !name.equals("viewTicklerTaskAssignee") && !name.equals("saveTicklerTaskAssignee"))
                 .sorted().toList();
-        assertThat(other).hasSizeGreaterThanOrEqualTo(59).contains("save", "remove", "viewQuickChartSize");
+        assertThat(other).hasSize(15).contains("saveOntarioMDId", "viewLabRecall");
 
         SoftAssertions checks = new SoftAssertions();
         for (String operation : other) {
@@ -230,23 +192,6 @@ class ProviderPreferenceRoutesUnitTest extends CarlosUnitTestBase {
             request.setParameter("taskAssigneeMRP.value", "mrp");
             assertRefused(request);
         }
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-            "GET, saveTicklerTaskAssignee", "HEAD, saveTicklerTaskAssignee",
-            "GET, saveHideOldEchartLinkInAppt", "HEAD, saveHideOldEchartLinkInAppt"
-    })
-    void shouldRequirePostBeforeCheckingThePreferencePage(String verb, String operation) throws Exception {
-        MockHttpServletRequest request = pages.signedIn(verb, STALE);
-        request.setParameter("method", operation);
-
-        MockHttpServletResponse response = pages.send(request);
-
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        assertThat(response.getForwardedUrl()).isNull();
-        verifyNoInteractions(properties, providers);
     }
 
     @ParameterizedTest
