@@ -122,6 +122,8 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
         when(user.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(user, "_billing", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(user, "_billing", "w", "700052")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 700052)).thenReturn(true);
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("isNewONbilling", "")).thenReturn("false");
 

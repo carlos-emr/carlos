@@ -97,6 +97,8 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
 
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_billing", "w", "700052")).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 700052)).thenReturn(true);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
 
         previousIsNewOnBilling = CarlosProperties.getInstance().getProperty("isNewONbilling");
@@ -134,6 +136,15 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
+        verifyNoInteractions(mockCorrectionRecordService);
+    }
+
+    @Test
+    void shouldRefuseBeforeLoadingTheClaim_whenPatientRecordAccessIsDenied() {
+        mockRequest.setParameter("billing_no", "42");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 700052)).thenReturn(false);
+
+        assertThatThrownBy(newAction()::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(mockCorrectionRecordService);
     }
 

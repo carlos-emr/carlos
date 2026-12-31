@@ -101,6 +101,8 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
 
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_billing", "w", "700052")).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 700052)).thenReturn(true);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999");
     }
 
@@ -390,6 +392,20 @@ class BillingDeleteWithBillNo2ActionUnitTest {
         verifyNoInteractions(mockCorrectionPrep);
     }
 
+    @Test
+    void shouldLeaveLegacyBillUntouched_whenAppointmentNowBelongsToAnotherPatient() {
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_billing", "w", null)).thenReturn(true);
+        Billing earlier = legacyBill(42, "O");
+        when(earlier.getDemographicNo()).thenReturn(700053);
+        when(mockBillingDao.findForUpdateByAppointmentNo(880)).thenReturn(java.util.List.of(earlier));
+        mockRequest.setParameter("appointment_no", "880");
+
+        assertThat(executeWithNewOnBilling(false)).isEqualTo(ActionSupport.ERROR);
+        verify(earlier, never()).setStatus(anyString());
+        verify(mockBillingDao, never()).merge(any());
+        verifyNoInteractions(mockCorrectionPrep);
+    }
+
     private String executeWithNewOnBilling(boolean newOnBilling) {
         CarlosProperties props = mock(CarlosProperties.class);
         when(props.getProperty("isNewONbilling", "")).thenReturn(newOnBilling ? "true" : "false");
@@ -404,6 +420,7 @@ class BillingDeleteWithBillNo2ActionUnitTest {
     private static Billing legacyBill(int id, String status) {
         Billing bill = mock(Billing.class);
         when(bill.getId()).thenReturn(id);
+        when(bill.getDemographicNo()).thenReturn(700052);
         when(bill.getStatus()).thenReturn(status);
         return bill;
     }

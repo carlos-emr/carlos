@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingStatus;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
@@ -110,15 +111,17 @@ public class BillingDeleteWithBillNo2Action extends ActionSupport {
         String claimNo = request.getParameter("billNo_old");
         if (claimNo != null && !claimNo.isEmpty() && !"null".equals(claimNo)) {
             return BillingDeleteNoAppt2Action.unbillNamedClaim(
-                    request, claimNo, loggedInInfo.getLoggedInProviderNo(), correctionPrep);
+                    request, claimNo, loggedInInfo, securityInfoManager, correctionPrep);
         }
         if ("true".equals(CarlosProperties.getInstance().getProperty("isNewONbilling", ""))) {
             return SUCCESS;
         }
-        return replaceLegacyBill(request.getParameter("appointment_no"), billingDao);
+        return replaceLegacyBill(request, loggedInInfo, securityInfoManager, billingDao);
     }
 
-    private static String replaceLegacyBill(String appointmentNo, BillingDao billingDao) {
+    private static String replaceLegacyBill(HttpServletRequest request, LoggedInInfo loggedInInfo,
+                                            SecurityInfoManager security, BillingDao billingDao) {
+        String appointmentNo = request.getParameter("appointment_no");
         if (appointmentNo == null || appointmentNo.isEmpty()) {
             return SUCCESS;
         }
@@ -138,6 +141,12 @@ public class BillingDeleteWithBillNo2Action extends ActionSupport {
             return SUCCESS;
         }
         Billing bill = bills.getLast();
+        // The appointment may have been reassigned since this bill was created.
+        String patient = ViewBillingOnHistory2Action.auditPatientNumber(request.getParameter("demographic_no"));
+        if (patient == null || !patient.equals(String.valueOf(bill.getDemographicNo()))) {
+            return ERROR;
+        }
+        PatientRecordAccess.require(security, loggedInInfo, patient, "_billing", "w");
         String status = bill.getStatus();
         if (status == null || status.isEmpty() || status.startsWith("B") || BillingStatus.isSubmittedOrSettled(status)) {
             return CANNOT_DELETE;

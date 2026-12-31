@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecor
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
@@ -71,12 +72,12 @@ public class BillingDeleteNoAppt2Action extends ActionSupport {
         }
 
         return unbillNamedClaim(request, request.getParameter("billing_no"),
-                loggedInInfo.getLoggedInProviderNo(), correctionPrep);
+                loggedInInfo, securityInfoManager, correctionPrep);
     }
 
     /** Both history and replacement name a claim for the patient on the form. */
-    static String unbillNamedClaim(HttpServletRequest request, String claimNo, String providerNo,
-                                    BillingCorrectionRecordService corrections) {
+    static String unbillNamedClaim(HttpServletRequest request, String claimNo, LoggedInInfo loggedInInfo,
+                                    SecurityInfoManager security, BillingCorrectionRecordService corrections) {
         int headerId;
         int demographicNo;
         try {
@@ -90,6 +91,8 @@ public class BillingDeleteNoAppt2Action extends ActionSupport {
             return ERROR;
         }
 
+        PatientRecordAccess.require(security, loggedInInfo, String.valueOf(demographicNo), "_billing", "w");
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
         return switch (corrections.unbillClaimOfPatient(headerId, demographicNo, providerNo)) {
             case DELETED, ALREADY_DELETED -> SUCCESS;
             case REFUSED_BILLED_OR_SETTLED -> {
