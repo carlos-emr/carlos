@@ -278,6 +278,9 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | Dnew-bc-commn-61 | "Billing Correction" of British Columbia answered a number that no bill has with a 404 | The page is shown again with the number, so that the user can correct it. The later steps refuse it as before |
 | Dnew-bc-commn-62 | Unbilling (`BillingDeleteNoAppt`, `BillingDeleteWithoutNo`) without a readable number showed "Unable to delete billing record." with status 200 | 400, as in Ontario |
 | Dnew-bc-commn-63 | `/billing/CA/BC/ViewBillingCorrectionReview` answered POST as well | The page is only read, with GET; a POST gets 405 |
+| Dnew-bc-commn-64 | `/billing/CA/BC/billingView` showed the bill, or with `receipt=yes` the receipt, on GET and POST | The receipt has the address `/billing/CA/BC/billingViewReceipt`. Both are only read. The old address refuses `receipt=yes` |
+| Dnew-bc-commn-65 | "Update Invoice" of a private receipt took a payee (`billingProvider`) that no page sent, and stored a missing field as empty | A payee is not taken. A missing field is a 400 and what is stored stays |
+| Dnew-bc-commn-66 | A stored bill could not be opened (500) once the fee list had an unreadable percentage for one of its services | It is shown with the amounts it was stored with |
 
 ## Where things are now
 

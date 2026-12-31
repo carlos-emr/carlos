@@ -671,13 +671,13 @@ public class BillingSaveBillingController extends PageSupport {
     // Package-private so the legacy receipt redirect shape can be tested without saving bills.
     static String receiptRedirectUrl(String contextPath, Iterable<String> billingIds) {
         StringBuilder redirectUrl = new StringBuilder(contextPath == null ? "" : contextPath);
-        redirectUrl.append("/billing/CA/BC/billingView?");
+        redirectUrl.append("/billing/CA/BC/billingViewReceipt");
+        char separator = '?';
         for (String billingId : billingIds) {
-            redirectUrl.append("billing_no=")
-                    .append(URLEncoder.encode(String.valueOf(billingId), StandardCharsets.UTF_8))
-                    .append("&");
+            redirectUrl.append(separator).append("billing_no=")
+                    .append(URLEncoder.encode(String.valueOf(billingId), StandardCharsets.UTF_8));
+            separator = '&';
         }
-        redirectUrl.append("receipt=yes");
         return redirectUrl.toString();
     }
 

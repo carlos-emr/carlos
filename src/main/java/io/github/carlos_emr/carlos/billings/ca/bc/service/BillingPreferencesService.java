@@ -66,6 +66,8 @@ public class BillingPreferencesService {
     private static final String CLINIC_DEFAULT = Property.PROPERTY_VALUE.clinicdefault.name();
     private static final String CLINIC_DEFAULT_TEXT = "Clinic Default";
     private static final String NO_PAYEE = "NONE";
+    /** The payee is what the provider wrote. */
+    private static final String OWN_WORDS = "CUSTOM";
     /** "Neither" of the referral types. The bill form chooses none for a provider without a record. */
     private static final int NO_REFERRAL = 3;
 
@@ -111,6 +113,23 @@ public class BillingPreferencesService {
                 value(PROPERTY_KEY.bc_default_service_location, provider, CLINIC_DEFAULT),
                 StringUtils.isEmpty(payee) ? NO_PAYEE : payee, payeeInfo(provider),
                 Boolean.parseBoolean(value(PROPERTY_KEY.invoice_payee_display_clinic, provider, null)));
+    }
+
+    /**
+     * Whom a patient pays, as it stands on the receipts of this provider: somebody of the clinic, the provider's own
+     * words, or nobody.
+     *
+     * @return empty for nobody
+     */
+    public String payeeOfReceipts(String provider) {
+        BillingPreference stored = preferences.getUserBillingPreference(provider);
+        String payee = stored == null ? null : stored.getDefaultPayeeNo();
+        if (StringUtils.isEmpty(payee) || NO_PAYEE.equals(payee)) return "";
+        if (OWN_WORDS.equals(payee)) {
+            return StringUtils.defaultString(value(PROPERTY_KEY.invoice_payee_info, provider, ""));
+        }
+        Provider named = providers.getProvider(payee);
+        return named == null ? "" : named.getFormattedName();
     }
 
     private String payeeInfo(String provider) {
@@ -183,7 +202,7 @@ public class BillingPreferencesService {
     /** Who can be the payee of a private invoice, with a payee in the user's own words and none at the end. */
     public List<Provider> payees(LoggedInInfo user) {
         List<Provider> offered = new ArrayList<>(providers.getBillableProvidersInBC(user));
-        offered.add(new Provider("CUSTOM", "", null, null, null, "Custom"));
+        offered.add(new Provider(OWN_WORDS, "", null, null, null, "Custom"));
         offered.add(new Provider(NO_PAYEE, "", null, null, null, ""));
         return offered;
     }

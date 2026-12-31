@@ -13,21 +13,18 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillFixture;
 import io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPayeeAndClinicDisplayResolver;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingreferralDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.math.BigDecimal;
@@ -81,22 +78,7 @@ class BcPrivateBillGstNoteJspIntegrationTest {
         Clinic clinic = new Clinic();
         clinic.setId(1);
         when(clinics.getClinic()).thenReturn(clinic);
-        // The saved bill: GST is in its amount, and nothing on it says so.
-        Billing bill = new Billing();
-        bill.setBillingtype("Pri");
-        BillingDao bills = mock(BillingDao.class);
-        when(bills.find(Integer.valueOf(40))).thenReturn(bill);
-        Billingmaster line = new Billingmaster();
-        line.setBillingmasterNo(9040);
-        line.setBillingNo(40);
-        line.setBillingCode("AFAKE1");
-        line.setBillingUnit("1");
-        line.setBillAmount("84.00");
-        BillingmasterDAO lines = mock(BillingmasterDAO.class);
-        when(lines.getBillingmasterByBillingNo(40)).thenReturn(List.of(line));
         server = JspRenderServer.builder(directory).jsp(REVIEW, RECEIPT).grantRole("doctor", "w")
-                .bean(BillingDao.class, bills)
-                .bean(BillingmasterDAO.class, lines)
                 .bean(DemographicManager.class, patients)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(DiagnosticCodeDao.class, mock(DiagnosticCodeDao.class))
@@ -136,11 +118,8 @@ class BcPrivateBillGstNoteJspIntegrationTest {
         Document page = server.request(RECEIPT).render(request -> {
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
-            BillingViewBean bill = new BillingViewBean();
-            bill.setPatientNo("101");
-            bill.setBillingNo("40");
-            bill.setBillItem(new BillingBillingManager().getBillView("40"));
-            request.setAttribute("billingViewBean", bill);
+            // GST is in the amount of the stored bill, and nothing on it says so.
+            request.setAttribute("billView", new BcBillFixture(40, new Demographic()).line(9040, "AFAKE1", 84).stored());
         }).assertOk().document();
 
         assertThat(page.select("tr:has(> td:containsOwn(Total:))").text()).endsWith("84.00");

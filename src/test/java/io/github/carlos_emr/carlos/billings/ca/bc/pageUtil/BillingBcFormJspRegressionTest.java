@@ -158,7 +158,7 @@ class BillingBcFormJspRegressionTest {
 
         assertThat(page).containsSubsequence(
                 "<form action=\"${pageContext.request.contextPath}/billing/CA/BC/UpdateBilling\" method=\"post\">",
-                "<input type=\"hidden\" name=\"billingNo\" id=\"billingNo\" value=\"${carlos:forHtmlAttribute(billingViewBean.billingNo)}\"/>");
+                "<input type=\"hidden\" name=\"billingNo\" id=\"billingNo\" value=\"${carlos:forHtmlAttribute(billView.numbers[0])}\"/>");
     }
 
     /**
@@ -170,17 +170,17 @@ class BillingBcFormJspRegressionTest {
     @Test
     @DisplayName("should show the updated invoice's own whole receipt after Update Invoice")
     void shouldRedirectToUpdatedInvoice_afterUpdateInvoice() throws IOException {
-        // BillingUpdateBillingControllerUnitTest shows where the update redirects to.
+        // BcReceiptControllerUnitTest shows where the update redirects to.
         assertThat(PageRoutes.of("/billing/CA/BC/UpdateBilling").controllerType())
-                .isEqualTo(BillingUpdateBillingController.class);
+                .isEqualTo(BcReceiptController.class);
         assertThat(read(BILL_RECEIPT_JSP)).containsSubsequence(
                 "<form action=\"${pageContext.request.contextPath}/billing/CA/BC/UpdateBilling\" method=\"post\">",
-                "<c:forEach var=\"receiptBillingNo\" items=\"${requestScope.receiptBillingNos}\">",
+                "<c:forEach var=\"receiptBillingNo\" items=\"${billView.numbers}\">",
                 "<input type=\"hidden\" name=\"receiptBillingNo\" value=\"${carlos:forHtmlAttribute(receiptBillingNo)}\"/>");
         for (Path page : new Path[]{BILL_RECEIPT_JSP, BILLING_VIEW_JSP}) {
             assertThat(read(page)).as(page.toString())
-                    .contains("(BillingViewBean) request.getAttribute(\"billingViewBean\")")
-                    .doesNotContain("findAttribute(\"billingViewBean\")");
+                    .contains("(BcBillViewModel) request.getAttribute(\"billView\")")
+                    .doesNotContain("findAttribute(\"billView\")");
         }
     }
 

@@ -241,7 +241,7 @@ async function workflow(s) {
   await s.step(STEP.billTo, async () => {
     const statusPage = await bc.openBillStatus(s, ui);
     await bc.reportBillStatus(statusPage, ui, { status: 'P' });
-    receipt = await s.popup(statusPage, statusPage.locator(`a[href*="billingView?billing_no=${privateBill.billingNo}&receipt=yes"]`), 'bc-receipt');
+    receipt = await s.popup(statusPage, statusPage.locator(`a[href*="billingViewReceipt?billing_no=${privateBill.billingNo}"]`), 'bc-receipt');
     await settle(receipt, 'the receipt');
     const popup = await billToSearch(owned.address.company);
     const row = resultRow(popup, owned.address.company);

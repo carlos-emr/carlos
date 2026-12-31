@@ -44,27 +44,22 @@
     }
 %>
 
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%
     if (session.getAttribute("user") == null)
         response.sendRedirect(request.getContextPath() + "/logoutPage");
 %>
 <%@page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilMisc" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.entities.BillHistory" %>
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.BC.model.BcBillingConstants" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewBean" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillViewModel" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPayeeAndClinicDisplayResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
 <%@ page import="io.github.carlos_emr.carlos.clinic.ClinicData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -77,17 +72,12 @@
     boolean hasAdjustments = false;
     String color = "", colorflag = "";
     BillingHistoryDAO dao = new BillingHistoryDAO();
-    // This request's invoice (BillingViewController), never the one viewed last in any window (#4673).
-    BillingViewBean bean = (BillingViewBean) request.getAttribute("billingViewBean");
-    request.setAttribute("paymentTypes", bean.getPaymentTypes());
-    DemographicData demoData = new DemographicData();
-    Demographic demo = demoData.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), bean.getPatientNo());
-    List<BillingBillingManager.BillingItem> billItem = bean.getBillItem();
-    BillingFormData billform = new BillingFormData();
-    CarlosProperties props = CarlosProperties.getInstance();
+    // The invoice of this request (BcReceiptController), never the one viewed last in any window (#4673).
+    BcBillViewModel bill = (BcBillViewModel) request.getAttribute("billView");
+    Demographic demo = bill.patient();
     ClinicData clinic = new ClinicData();
     BcPayeeAndClinicDisplayResolver payeeAndClinicResolver = SpringUtils.getBean(BcPayeeAndClinicDisplayResolver.class);
-    boolean showReceiptClinicInfo = payeeAndClinicResolver.shouldDisplayClinicInfo(bean.getBillingProvider());
+    boolean showReceiptClinicInfo = payeeAndClinicResolver.shouldDisplayClinicInfo(bill.invoice().getProviderNo());
     BcPayeeAndClinicDisplayResolver.ClinicDisplayBlock receiptClinicBlock =
             showReceiptClinicInfo ? payeeAndClinicResolver.resolveClinicDisplay(clinic) : null;
 
@@ -286,9 +276,9 @@
     <body bgcolor="#FFFFFF" text="#000000" rightmargin="0" leftmargin="0" topmargin="10" marginwidth="0"
           marginheight="0">
     <form action="${pageContext.request.contextPath}/billing/CA/BC/UpdateBilling" method="post">
-        <input type="hidden" name="billingNo" id="billingNo" value="${carlos:forHtmlAttribute(billingViewBean.billingNo)}"/>
+        <input type="hidden" name="billingNo" id="billingNo" value="${carlos:forHtmlAttribute(billView.numbers[0])}"/>
         <%-- Every bill this receipt combines, so the receipt shown after the update lists all of them. --%>
-        <c:forEach var="receiptBillingNo" items="${requestScope.receiptBillingNos}">
+        <c:forEach var="receiptBillingNo" items="${billView.numbers}">
             <input type="hidden" name="receiptBillingNo" value="${carlos:forHtmlAttribute(receiptBillingNo)}"/>
         </c:forEach>
         <table width="650" border="0" align="center" style="border:black solid 1px ">
@@ -308,7 +298,7 @@
                                                                 <td class="secHead" align="left">
                                                                     <h2> INVOICE -
 
-                                                                        ${carlos:forHtml(billingViewBean.billingNo)}
+                                                                        ${carlos:forHtml(billView.numbers[0])}
                                                                     </h2>
                                                                 </td>
                                                                 <%
@@ -371,7 +361,7 @@
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="100"
                                                                                name="recipientName" size="50"
-                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientName)}"/>
+                                                                               value="${carlos:forHtmlAttribute(billView.recipient.name)}"/>
                                                                 </td>
                                                             </tr>
                                                             <tr>
@@ -380,7 +370,7 @@
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="100"
                                                                                name="recipientAddress" size="50"
-                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientAddress)}"/>
+                                                                               value="${carlos:forHtmlAttribute(billView.recipient.address)}"/>
                                                                 </td>
                                                             </tr>
                                                             <tr>
@@ -389,7 +379,7 @@
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="100"
                                                                                name="recipientCity" size="50"
-                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientCity)}"/>
+                                                                               value="${carlos:forHtmlAttribute(billView.recipient.city)}"/>
                                                                 </td>
                                                             </tr>
                                                             <tr>
@@ -398,7 +388,7 @@
                                                                 <td>
                                                                     <input type="text" class="billTo" maxlength="100"
                                                                                name="recipientProvince" size="50"
-                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientProvince)}"/>
+                                                                               value="${carlos:forHtmlAttribute(billView.recipient.province)}"/>
                                                                 </td>
                                                             </tr>
                                                             <tr>
@@ -408,7 +398,7 @@
                                                                     <%-- Room for the space of A1A 1A1. It is stored without the space. --%>
                                                                     <input type="text" class="billTo" maxlength="7"
                                                                                name="recipientPostal" id="recipientPostal" size="50"
-                                                                               value="${carlos:forHtmlAttribute(billingViewForm.recipientPostal)}"/>
+                                                                               value="${carlos:forHtmlAttribute(billView.recipient.postal)}"/>
                                                                 </td>
                                                             </tr>
                                                         </table>
@@ -420,14 +410,14 @@
                                             <table width="100%" border="0" cellspacing="2" cellpadding="2">
                                                 <tr>
                                                     <td colspan="2" valign="top" class="secHead">
-                                                        Patient (${carlos:forHtml(billingViewBean.patientPHN)})
+                                                        Patient (${carlos:forHtml(billView.healthNumber)})
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td height="64" colspan="2" valign="top">
                                                         <strong>Name:</strong>
-                                                        ${carlos:forHtml(billingViewBean.patientLastName)},
-                                                        ${carlos:forHtml(billingViewBean.patientFirstName)}
+                                                        ${carlos:forHtml(billView.patient.lastName)},
+                                                        ${carlos:forHtml(billView.patient.firstName)}
                                                         <br>
                                                         <strong>Address:</strong>
 
@@ -464,13 +454,13 @@
                                                     <td>Ref. Type 2</td>
                                                 </tr>
                                                 <tr align="center">
-                                                    <td>${carlos:forHtml(billingViewBean.serviceDate)}</td>
-                                                    <td><carlos:encode value='<%= billform.getProviderName(bean.getApptProviderNo()) %>' context="html"/></td>
-                                                    <td><carlos:encode value='<%= billform.getProviderName(bean.getBillingProvider()) %>' context="html"/></td>
-                                                    <td>${carlos:forHtml(billingViewBean.referral1)}</td>
-                                                    <td>${carlos:forHtml(billingViewBean.referType1)}</td>
-                                                    <td>${carlos:forHtml(billingViewBean.referral2)}</td>
-                                                    <td>${carlos:forHtml(billingViewBean.referType2)}</td>
+                                                    <td><carlos:encode value='<%= bill.serviceDate() %>' context="html"/></td>
+                                                    <td><carlos:encode value='<%= bill.names().practitioner() %>' context="html"/></td>
+                                                    <td><carlos:encode value='<%= bill.names().billingProvider() %>' context="html"/></td>
+                                                    <td>${carlos:forHtml(billView.claim.referralNo1)}</td>
+                                                    <td>${carlos:forHtml(billView.claim.referralFlag1)}</td>
+                                                    <td>${carlos:forHtml(billView.claim.referralNo2)}</td>
+                                                    <td>${carlos:forHtml(billView.claim.referralFlag2)}</td>
                                                 </tr>
                                             </table>
                                         </td>
@@ -493,9 +483,9 @@
                                                     <td>Amount</td>
                                                 </tr>
                                                 <%
-                                                    for (BillingBillingManager.BillingItem bi : billItem) {
-                                                        double unitTotal = bi.getPrice();
-                                                        double lnTotal = bi.getLineTotal();
+                                                    for (BcBillViewModel.Line bi : bill.lines()) {
+                                                        double unitTotal = bi.price();
+                                                        double lnTotal = bi.amount();
                                                 %>
                                                 <tr align="center">
                                                     <td>
@@ -503,20 +493,20 @@
                                                                                                            <%-- Each line's own bill: a private receipt combines one bill per service line, and
                                                                  Receive Payment refuses a line that is not on the bill it is given
                                                                  (issue #6938, W2B-D14-01). --%>
-                                                            <c:set var="__enc_1"><carlos:encode value='<%= StringUtils.noNull(bi.getBillingNo() != null ? bi.getBillingNo() : bean.getBillingNo()) %>' context="uriComponent"/></c:set>
+                                                            <c:set var="__enc_1"><carlos:encode value='<%= String.valueOf(bi.invoice()) %>' context="uriComponent"/></c:set>
                 <a href="#"
-                                                               onClick="popupPage(300,450,'viewReceivePaymentAction?lineNo=<carlos:encode value='<%= String.valueOf(bi.getLineNo()) %>' context="javaScriptAttribute"/>&amp;billNo=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>')">Receive Payment</a>
+                                                               onClick="popupPage(300,450,'viewReceivePaymentAction?lineNo=<carlos:encode value='<%= String.valueOf(bi.claim()) %>' context="javaScriptAttribute"/>&amp;billNo=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>')">Receive Payment</a>
                                                             </span>
                                                     </td>
-                                                    <td><carlos:encode value='<%= String.valueOf(bi.getLineNo()) %>' context="html"/>
+                                                    <td><carlos:encode value='<%= String.valueOf(bi.claim()) %>' context="html"/>
                                                     </td>
-                                                    <td><carlos:encode value='<%= bi.getDescription() %>' context="html"/>
+                                                    <td><carlos:encode value='<%= bi.description() %>' context="html"/>
                                                     </td>
-                                                    <td><carlos:encode value='<%= bi.getServiceCode() %>' context="html"/>
+                                                    <td><carlos:encode value='<%= bi.serviceCode() %>' context="html"/>
                                                     </td>
-                                                    <td><carlos:encode value='<%= String.valueOf(bi.getUnit()) %>' context="html"/>
+                                                    <td><carlos:encode value='<%= String.valueOf(bi.units()) %>' context="html"/>
                                                     </td>
-                                                    <td align="right"><carlos:encode value='<%= bean.getDx1() %>' context="html"/>&nbsp;<carlos:encode value='<%= bean.getDx2() %>' context="html"/>&nbsp;<carlos:encode value='<%= bean.getDx3() %>' context="html"/>
+                                                    <td align="right"><carlos:encode value='<%= bill.names().diagnoses().get(0).code() %>' context="html"/>&nbsp;<carlos:encode value='<%= bill.names().diagnoses().get(1).code() %>' context="html"/>&nbsp;<carlos:encode value='<%= bill.names().diagnoses().get(2).code() %>' context="html"/>
                                                     </td>
                                                     <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(unitTotal).replace('$', ' ') %>" context="html"/>
                                                     </td>
@@ -524,7 +514,7 @@
                                                     </td>
                                                 </tr>
                                                 <%
-                                                    String num = String.valueOf(bi.getLineNo());
+                                                    String num = String.valueOf(bi.claim());
                                                     List trans = dao.getBillHistory(num);
                                                     for (Iterator iter = trans.iterator(); iter.hasNext(); ) {
                                                         BillHistory item = (BillHistory) iter.next();
@@ -582,9 +572,9 @@
                                                                     To:
                                                                 </td>
                                                             </tr>
-                                                            <% if (bean.getDefaultPayeeInfo() != null && !bean.getDefaultPayeeInfo().isEmpty()) { %>
+                                                            <% if (!bill.payee().isEmpty()) { %>
                                                             <tr>
-                                                                <td colspan="2" class="payeePreline"><carlos:encode value='<%= bean.getDefaultPayeeInfo() %>' context="html"/></td>
+                                                                <td colspan="2" class="payeePreline"><carlos:encode value='<%= bill.payee() %>' context="html"/></td>
                                                             </tr>
                                                             <% } %>
                                                             <% if (showReceiptClinicInfo && receiptClinicBlock != null) { %>
@@ -608,12 +598,12 @@
                                                         </table>
                                                     </td>
                                                     <td align="right">Subtotal:</td>
-                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(bean.calculateSubtotal()).replace('$', ' ') %>" context="html"/>
+                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(bill.total()).replace('$', ' ') %>" context="html"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td align="right">Total:</td>
-                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(bean.calculateTotal()).replace('$', ' ') %>" context="html"/>
+                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(bill.total()).replace('$', ' ') %>" context="html"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
@@ -641,7 +631,7 @@
                                                         </div>
                                                     </td>
                                                     <%-- What MSPReconcile.getAmountOwing gives for the same bills. --%>
-                                                    <%double gtotal = UtilMisc.toCurrencyDouble(bean.calculateTotal() - totalPayments - totalRefunds - totalAdjustments);%>
+                                                    <%double gtotal = UtilMisc.toCurrencyDouble(bill.total() - totalPayments - totalRefunds - totalAdjustments);%>
                                                     <td align="right">
                                                         <strong><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(gtotal).replace('$', ' ') %>" context="html"/>
                                                         </strong></td>
@@ -659,7 +649,7 @@
                                                     <td rowspan="2">
                                                         <textarea cols="60" style="width:100%;" class="notes"
                                                                        rows="5"
-                                                                       name="messageNotes"><carlos:encode value="${billingViewForm.messageNotes}"/></textarea>
+                                                                       name="messageNotes"><carlos:encode value="${billView.note}"/></textarea>
                                                     </td>
                                                 </tr>
 
@@ -680,7 +670,7 @@
                                                                          reloaded the receipt before it could print (issue #5068). --%>
                                                                     <input type="submit" name="submit" class="header" value="Update Invoice" />
                                                                     <button type="button" class="header" value="Edit Invoice"
-                                                                            onclick="editInvoice('<carlos:encode value='<%= StringUtils.noNull(bean.getBillingMasterNo()) %>' context="javaScriptAttribute"/>')">
+                                                                            onclick="editInvoice('<carlos:encode value='<%= String.valueOf(bill.claim().getBillingmasterNo()) %>' context="javaScriptAttribute"/>')">
                                                                         Edit Invoice
                                                                     </button>
                                                                     <button type="button" class="header" onclick="printInvoiceWithoutNotes()">Print</button>

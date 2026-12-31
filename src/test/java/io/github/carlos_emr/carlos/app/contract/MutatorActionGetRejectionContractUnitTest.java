@@ -317,10 +317,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
                         "_billing",
                         "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingUpdateBillingController",
-                        "_billing",
-                        "w"),
                 // The WCB form's save writes a wcb row (issue #4864 item 8).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController",
@@ -1377,7 +1373,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.mds.pageUtil.SendMostResponProvController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingUpdateBillingController",
                     "io.github.carlos_emr.carlos.eform.actions.UnRemEFormController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdateController",
                     // BC billing (#4439 D12): the POST-only save registered above.

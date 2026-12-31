@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.MSPBill;
 import io.github.carlos_emr.carlos.entities.Provider;
 import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillRecipient;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.MissingBcPaymentProviderException;
@@ -62,7 +61,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class MSPReconcile {
     private static Logger log = MiscUtils.getLogger();
-    private BillRecipientsDao billRecipientDao = SpringUtils.getBean(BillRecipientsDao.class);
 
     private BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
     private BillingmasterDAO billingmasterDao = SpringUtils.getBean(BillingmasterDAO.class);
@@ -957,56 +955,6 @@ public class MSPReconcile {
         }
 
         return p;
-    }
-
-    /**
-     * Saves a BillRecipient to database. If a record with the specified  billing number exists, an update is performed<p>
-     * otherwise, a new record is inserted
-     *
-     * @param recip BillReceipient - The BillRecipient instance to be persisted
-     */
-    public void saveOrUpdateBillRecipient(BillRecipient recip) {
-        List<BillRecipients> bs = billRecipientDao.findByBillingNo(Integer.parseInt(recip.getBillingNo()));
-        boolean existingBill = false;
-        if (bs.size() > 0) existingBill = true;
-
-        if (existingBill) {
-            for (BillRecipients b : bs) {
-                b.setName(recip.getName());
-                b.setAddress(recip.getAddress());
-                b.setCity(recip.getCity());
-                b.setProvince(recip.getProvince());
-                // remove spaces from postal
-                String postal = removeSpaces(recip.getPostal());
-                postal = postal.toUpperCase();
-                b.setPostal(postal);
-                b.setUpdateTime(new Date());
-                billRecipientDao.merge(b);
-            }
-        } else {
-            BillRecipients b = new BillRecipients();
-            b.setName(recip.getName());
-            b.setAddress(recip.getAddress());
-            b.setCity(recip.getCity());
-            b.setProvince(recip.getProvince());
-            // remove spaces from postal
-            String postal = removeSpaces(recip.getPostal());
-            postal = postal.toUpperCase();
-            b.setPostal(postal);
-            b.setCreationTime(new Date());
-            b.setUpdateTime(new Date());
-            b.setBillingNo(Integer.parseInt(recip.getBillingNo()));
-            billRecipientDao.persist(b);
-        }
-
-    }
-
-    private static String removeSpaces(String str) {
-        String newstr = "";
-        if (str != null && !str.isEmpty()) {
-            newstr = str.replaceAll("\\s", "");
-        }
-        return newstr;
     }
 
     /**

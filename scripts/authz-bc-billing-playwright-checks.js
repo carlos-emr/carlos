@@ -44,8 +44,8 @@ function postVerdict(result) {
 function pages(s, targets) {
   const { bill, codes } = targets;
   return [
-    `billing/CA/BC/billingView?billing_no=${bill.billingNo}&receipt=no`,
-    `billing/CA/BC/billingView?billing_no=${bill.billingNo}&receipt=yes`,
+    `billing/CA/BC/billingView?billing_no=${bill.billingNo}`,
+    `billing/CA/BC/billingViewReceipt?billing_no=${bill.billingNo}`,
     `billing/CA/BC/viewReceivePaymentAction?billNo=${bill.billingNo}&billingmasterNo=${bill.billingmasterNo}`,
     `billing/CA/BC/ViewWcbForms?demographic_no=${s.patient}`,
     `billing/CA/BC/viewformwcb?demographic_no=${s.patient}`,

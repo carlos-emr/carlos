@@ -4,13 +4,19 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingNoteDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillViewModel.Recipient;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPrivateBillingStatementRepository;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimNoteService;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcReceiptService;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcReceiptService.Outcome;
+import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -26,24 +32,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
- * Update Invoice on a BC private receipt against a real database, with real commits. A private
- * bill is one row per service line and its receipt combines them, so the receipt's recipient and
- * payee belong to every one of those rows: all of them are written, or none.
+ * "Update Invoice" of a private receipt in British Columbia, with real commits. A private bill is stored as one invoice
+ * for each service and its receipt combines them, so the recipient belongs to every one of them: all are written, or none.
+ *
+ * <p>The class keeps the name under which the MariaDB lane of the build runs it.</p>
  */
 @Tag("integration")
 @Tag("billing")
@@ -56,24 +59,34 @@ class BillingUpdateBillingControllerIntegrationTest extends CarlosTestBase {
     private static final int OTHER_PATIENT = 985572;
     private static final String PAYEE = "111111";
     private static final String INSURER = "FAKE Insurer|1 FAKE Road|Testville|BC|V0V0V0";
+    private static final String NOTE = "FAKE receipt note\nof two lines";
 
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private BcPrivateBillingStatementRepository statements;
+    @Autowired private BillingDao invoices;
+    @Autowired private BillRecipientsDao recipients;
     @Autowired private DataSource dataSource;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
 
     /** Reads on a connection of its own, so it sees committed rows only. */
     private JdbcTemplate observer;
     private final SecurityInfoManager access = mock(SecurityInfoManager.class);
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private final LoggedInInfo user = mock(LoggedInInfo.class);
+    private RefusingNotes notes;
+    private BcReceiptService receipts;
     private final List<Integer> bills = new ArrayList<>();
 
     @BeforeEach
     void allowBilling() {
         observer = new JdbcTemplate(dataSource);
+        var beans = applicationContext.getAutowireCapableBeanFactory();
+        notes = beans.createBean(RefusingNotes.class);
+        // Finished by Spring, so the transaction is the real one.
+        receipts = (BcReceiptService) beans.initializeBean(
+                new BcReceiptService(access, invoices, recipients, notes), "bcReceiptService");
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
         when(access.hasPrivilege(any(), any(), any(), any(String.class))).thenReturn(true);
-        when(access.hasPrivilege(any(), any(), any(), (String) Mockito.isNull())).thenReturn(true);
-        when(access.hasPrivilege(any(), any(), any(), anyInt())).thenReturn(true);
+        when(access.hasPrivilege(any(), any(), any(), (String) isNull())).thenReturn(true);
         when(access.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
     }
 
@@ -89,11 +102,11 @@ class BillingUpdateBillingControllerIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldAddressEveryBillOfTheReceipt_whenTheRecipientChanges() throws Exception {
+    void shouldAddressEveryBillOfTheReceipt_whenTheRecipientChanges() {
         int first = bill(PATIENT);
         int second = bill(PATIENT);
 
-        assertThat(update(null, first, first, second)).isEqualTo(receiptOf(first, second));
+        assertThat(update(first, first, second)).isEqualTo(Outcome.UPDATED);
 
         assertThat(recipients(first)).containsExactly(INSURER);
         assertThat(recipients(second)).containsExactly(INSURER);
@@ -103,55 +116,52 @@ class BillingUpdateBillingControllerIntegrationTest extends CarlosTestBase {
                     assertThat(row.recipientName()).isEqualTo("FAKE Insurer");
                     assertThat(row.itemCount()).isEqualTo(2);
                 });
-        assertThat(notes(first)).containsExactly("FAKE receipt note");
+        assertThat(notes(first)).containsExactly("999998|2|FAKE receipt note of two lines");
         assertThat(notes(second)).isEmpty();
+        // A change of the recipient once blanked the payee (#4717).
         assertThat(payee(first)).isEqualTo(PAYEE);
         assertThat(payee(second)).isEqualTo(PAYEE);
     }
 
     @Test
-    void shouldReplaceTheStoredRecipients_whenTheReceiptIsUpdatedAgain() throws Exception {
+    void shouldReplaceTheStoredRecipients_whenTheReceiptIsUpdatedAgain() {
         int first = bill(PATIENT);
         int second = bill(PATIENT);
         observer.update("insert into bill_recipients (name, address, city, province, postal, creationTime, updateTime, billingNo) "
                 + "values ('FAKE Former Payer', '', '', '', '', now(), now(), ?)", second);
 
-        assertThat(update(null, first, first, second)).isEqualTo(receiptOf(first, second));
-        assertThat(update(null, second, second, first)).isEqualTo(receiptOf(second, first));
+        assertThat(update(first, first, second)).isEqualTo(Outcome.UPDATED);
+        assertThat(update(second, second, first)).isEqualTo(Outcome.UPDATED);
 
         assertThat(recipients(first)).containsExactly(INSURER);
         assertThat(recipients(second)).containsExactly(INSURER);
     }
 
     @Test
-    void shouldSetThePayeeOfEveryBill_whenAProviderIsSent() throws Exception {
-        int first = bill(PATIENT);
-        int second = bill(PATIENT);
+    void shouldUpdateTheBillAlone_whenTheReceiptNamesNoOther() {
+        int bill = bill(PATIENT);
 
-        assertThat(update("222222", first, first, second)).isEqualTo(receiptOf(first, second));
+        assertThat(update(bill)).isEqualTo(Outcome.UPDATED);
 
-        assertThat(payee(first)).isEqualTo("222222");
-        assertThat(payee(second)).isEqualTo("222222");
+        assertThat(recipients(bill)).containsExactly(INSURER);
     }
 
     @Test
-    void shouldWriteNothing_whenABillBelongsToAnotherPatient() throws Exception {
+    void shouldWriteNothing_whenABillBelongsToAnotherPatient() {
         int first = bill(PATIENT);
         int other = bill(OTHER_PATIENT);
 
-        assertThat(update("222222", first, first, other)).isEqualTo(PageSupport.NONE);
+        assertThat(update(first, first, other)).isEqualTo(Outcome.SEVERAL_PATIENTS);
 
-        assertThat(response.getStatus()).isEqualTo(400);
         assertUnchanged(first, other);
     }
 
     @Test
-    void shouldWriteNothing_whenABillDoesNotExist() throws Exception {
+    void shouldWriteNothing_whenABillDoesNotExist() {
         int first = bill(PATIENT);
 
-        assertThat(update("222222", first, first, 999999999)).isEqualTo(PageSupport.NONE);
+        assertThat(update(first, first, 999999999)).isEqualTo(Outcome.UNKNOWN_INVOICE);
 
-        assertThat(response.getStatus()).isEqualTo(404);
         assertUnchanged(first);
         assertThat(recipients(999999999)).isEmpty();
     }
@@ -162,7 +172,8 @@ class BillingUpdateBillingControllerIntegrationTest extends CarlosTestBase {
         int second = bill(PATIENT);
         when(access.isAllowedAccessToPatientRecord(any(), any())).thenReturn(false);
 
-        assertThatThrownBy(() -> update("222222", first, first, second)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> update(first, first, second)).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_billing)");
 
         assertUnchanged(first, second);
     }
@@ -171,19 +182,31 @@ class BillingUpdateBillingControllerIntegrationTest extends CarlosTestBase {
     void shouldWriteNothing_whenTheNoteCannotBeSaved() {
         int first = bill(PATIENT);
         int second = bill(PATIENT);
+        notes.refuse();
 
-        try (var _ = Mockito.mockConstruction(BillingNote.class, (note, _) ->
-                Mockito.doThrow(new IllegalStateException("synthetic note failure"))
-                        .when(note).addNoteFromBillingNo(any(), any(), any()))) {
-            assertThatThrownBy(() -> update("222222", first, first, second)).isInstanceOf(IllegalStateException.class);
-        }
+        assertThatThrownBy(() -> update(first, first, second)).isInstanceOf(IllegalStateException.class);
 
         assertUnchanged(first, second);
     }
 
-    /** After a save the browser opens the receipt with all its bills again. */
-    private static String receiptOf(int first, int second) {
-        return "redirect:/billing/CA/BC/billingView?billing_no=" + first + "&billing_no=" + second + "&receipt=yes";
+    /** The notes, which are written last. */
+    static class RefusingNotes extends BcClaimNoteService {
+        private boolean refuse;
+
+        RefusingNotes(BillingNoteDao notes, @Qualifier("billingmasterDAO") BillingmasterDAO claims) {
+            super(notes, claims);
+        }
+
+        /** A method: the test holds a proxy, whose fields are not those of the service. */
+        public void refuse() {
+            refuse = true;
+        }
+
+        @Override
+        public void addToInvoice(int invoice, String provider, String text) {
+            if (refuse) throw new IllegalStateException("synthetic note failure");
+            super.addToInvoice(invoice, provider, text);
+        }
     }
 
     private void assertUnchanged(int... numbers) {
@@ -194,26 +217,9 @@ class BillingUpdateBillingControllerIntegrationTest extends CarlosTestBase {
         }
     }
 
-    /** Posts the receipt page's Update Invoice form. */
-    private String update(String provider, int billingNo, int... receipt) throws Exception {
-        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/UpdateBilling");
-        request.getSession().setAttribute("user", "999998");
-        if (provider != null) request.setParameter("billingProvider", provider);
-        try (var session = Mockito.mockStatic(LoggedInInfo.class)) {
-            session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(mock(LoggedInInfo.class));
-            var action = newController(BillingUpdateBillingController.class);
-            BillingUpdateBillingForm form = new BillingUpdateBillingForm();
-            ReflectionTestUtils.setField(action, "securityInfoManager", access);
-            form.setBillingNo(String.valueOf(billingNo));
-            form.setReceiptBillingNo(java.util.Arrays.stream(receipt).mapToObj(String::valueOf).toArray(String[]::new));
-            form.setRecipientName("FAKE Insurer");
-            form.setRecipientAddress("1 FAKE Road");
-            form.setRecipientCity("Testville");
-            form.setRecipientProvince("BC");
-            form.setRecipientPostal("V0V 0V0");
-            form.setMessageNotes("FAKE receipt note");
-            return action.execute(request, response, form);
-        }
+    private Outcome update(int invoice, Integer... receipt) {
+        return receipts.update(user, invoice, List.of(receipt),
+                new Recipient("FAKE Insurer", "1 FAKE Road", "Testville", "BC", "v0v0v0"), NOTE);
     }
 
     /** One service line of a private receipt: an invoice of its own with one line, still owing. */
@@ -245,8 +251,9 @@ class BillingUpdateBillingControllerIntegrationTest extends CarlosTestBase {
     }
 
     private List<String> notes(int bill) {
-        return observer.queryForList("select n.note from billingnote n join billingmaster m "
-                + "on m.billingmaster_no=n.billingmaster_no where m.billing_no=?", String.class, bill);
+        return observer.query("select n.provider_no, n.note_type, n.note from billingnote n join billingmaster m "
+                + "on m.billingmaster_no=n.billingmaster_no where m.billing_no=?",
+                (row, _) -> String.join("|", row.getString(1), row.getString(2), row.getString(3)), bill);
     }
 
     private String payee(int bill) {

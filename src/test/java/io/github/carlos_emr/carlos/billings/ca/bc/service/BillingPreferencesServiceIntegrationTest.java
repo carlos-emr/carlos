@@ -20,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -164,6 +166,20 @@ class BillingPreferencesServiceIntegrationTest {
         assertThat(settings()).containsExactly("default_billing_form GP 333333");
         assertThat(referrals()).isEmpty();
         verify(providers, never()).getProvider("333333");
+    }
+
+    /** What stands on the receipt of a private bill under "make payable to". */
+    @ParameterizedTest
+    @CsvSource({"CUSTOM, FAKE payee", "222222, 'FAKE-Colleague, Given'", "444444, ''", "NONE, ''", "'', ''"})
+    void shouldNameThePayeeOfReceipts_asTheProviderChose(String payee, String printed) {
+        when(providers.getProvider("222222"))
+                .thenReturn(new Provider("222222", "FAKE-Colleague", null, null, null, "Given"));
+        assertThat(preferences.payeeOfReceipts(USER)).as("before the first choice").isEmpty();
+
+        preferences.save(user, new Preferences("", 3, false, "GP", null, payee, "FAKE payee", false));
+
+        assertThat(preferences.payeeOfReceipts(USER)).isEqualTo(printed);
+        assertThat(preferences.payeeOfReceipts("333333")).as("of a colleague").isEmpty();
     }
 
     @Test
