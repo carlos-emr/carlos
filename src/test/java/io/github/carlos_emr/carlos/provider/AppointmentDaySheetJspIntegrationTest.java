@@ -278,7 +278,8 @@ class AppointmentDaySheetJspIntegrationTest {
         JspRenderServer.RenderedPage page = open(server.open("/provider/providercontrol"), parameter, value);
 
         assertThat(cellOf(page.document(), 11).text()).containsIgnoringCase("Firstchart");
-        assertThat(page.body().stripTrailing()).endsWith("</html>");
+        assertThat(page.document().getElementById("contextPath")).isNotNull();
+        assertThat(page.body().stripTrailing()).contains("</html>").endsWith("</script>");
     }
 
     @Test
