@@ -144,7 +144,11 @@ class LinkReqJspIntegrationTest {
 
     /** Opens the window, or posts {@code choice}, as the browser does: the action first, then its page. */
     private Document window(String table, String namedPatient, String choice) throws Exception {
-        var request = server.request(PAGE).parameter("table", table).parameter("rptid", Integer.toString(REPORT));
+        return window(table, Integer.toString(REPORT), namedPatient, choice);
+    }
+
+    private Document window(String table, String report, String namedPatient, String choice) throws Exception {
+        var request = server.request(PAGE).parameter("table", table).parameter("rptid", report);
         if (namedPatient != null) request.parameter("demographicNo", namedPatient);
         if (choice != null) request.post().parameter("linkReqId", choice);
         return request.render(page -> {
@@ -209,6 +213,23 @@ class LinkReqJspIntegrationTest {
 
         verify(links, never()).persist(any());
         verify(links, never()).merge(any());
+    }
+
+    /** A number beyond the range of report numbers, a table in other letters, and no number at all. */
+    @ParameterizedTest
+    @CsvSource({"hl7TextMessage,4294967303,form:formLabReq07:12", "hl7TextMessage,4294967303,-1",
+            "HL7TEXTMESSAGE,7,form:formLabReq07:12", "HL7TEXTMESSAGE,7,-1", "hl7TextMessage,0,eform:5:32"})
+    void shouldSaveNothing_whenTheRequestNamesNoReport(String table, String report, String choice) throws Exception {
+        fileReport("HL7", 42);
+        var link = new io.github.carlos_emr.carlos.commn.model.LabRequestReportLink();
+        link.setId(3);
+        when(links.findByReportTableAndReportId(any(), anyInt())).thenReturn(List.of(link));
+
+        assertThat(window(table, report, null, choice).select("[role=alert]").text()).contains("No changes were saved");
+
+        verify(links, never()).persist(any());
+        verify(links, never()).merge(any());
+        verify(links, never()).remove(any(Integer.class));
     }
 
     /** A report that nobody has matched yet has no patient to compare with. */
