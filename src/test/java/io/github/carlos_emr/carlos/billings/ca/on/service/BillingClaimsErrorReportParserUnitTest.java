@@ -125,6 +125,31 @@ class BillingClaimsErrorReportParserUnitTest {
     }
 
     @Test
+    void shouldRetainBothRejectedClaimsInOrder_whenConsecutiveHeadersPrecedeTrailer() throws Exception {
+        // HXH account starts at offset 23 and the first claim error at 64.
+        String header = "HXH" + " ".repeat(20) + "%s" + " ".repeat(33) + "%s" + " ".repeat(12);
+        String counts = "HX9" + "0000001" + "0000002" + "0000000" + "0000000";
+        String report = String.join("\n", header.formatted("BILL0001", "HE1"),
+                header.formatted("BILL0002", "HE2"), counts);
+
+        BillingClaimsErrorReportParser parser = new BillingClaimsErrorReportParser(fileWith(report));
+
+        assertThat(parser.isVerdict()).isTrue();
+        assertThat(parser.getClaimsErrorReportRecords()).satisfiesExactly(
+                first -> {
+                    assertThat(first.getAccount()).isEqualTo("BILL0001");
+                    assertThat(first.getHeCode1()).isEqualTo("HE1");
+                    assertThat(first.getServicecode()).isNull();
+                },
+                second -> {
+                    assertThat(second.getAccount()).isEqualTo("BILL0002");
+                    assertThat(second.getHeCode1()).isEqualTo("HE2");
+                    assertThat(second.getServicecode()).isNull();
+                },
+                trailer -> assertThat(trailer.getHeader2Count()).isEqualTo("0000002"));
+    }
+
+    @Test
     void shouldParseTrailerRecord9_andExtractCounts() throws Exception {
         // Trailer (col 3 = "9"): cols 3-9 header1Count, 10-16 header2Count,
         // 17-23 itemCount, 24-30 messageCount.

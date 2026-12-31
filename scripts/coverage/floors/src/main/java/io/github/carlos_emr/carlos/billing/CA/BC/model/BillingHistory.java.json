@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/BillingHistory.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 34,
-    "lines": 91.18,
-    "instructions": 91.25,
+    "executableLines": 36,
+    "lines": 91.66666666666667,
+    "instructions": 91.66666666666667,
     "branches": 100.0,
-    "sourceBlob": "7c27a5a884018dbb5874aa6ac9a283bc8dec31de"
+    "sourceBlob": "2285b1dcbc247949710d5b0027f267ed34eb9827"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a44db331271741d30f1d192a0ed85e3ffe19c68ee02d4192e097f57830d853f9"
 }

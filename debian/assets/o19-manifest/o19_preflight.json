@@ -1185,7 +1185,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-14+5549302c",
+   "SCHEMA_MAP_VERSION": "o19map-14+84a82f11",
    "O19_PROFILE": "bc",
    "PATIENT_DATA_TABLES": [
     "DrugDispensing",
