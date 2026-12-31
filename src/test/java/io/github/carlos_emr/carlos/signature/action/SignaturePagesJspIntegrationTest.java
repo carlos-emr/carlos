@@ -112,9 +112,12 @@ class SignaturePagesJspIntegrationTest {
         assertThat(script("en")).isBlank();
     }
 
-    /** The address with {@code .jsp} belongs to the page servlet through {@code web.xml}, which this server does not read. */
+    /**
+     * The address with {@code .jsp} belongs to the page servlet through {@code web.xml}, which this server does not read.
+     * The texts stand in the script with their blanks encoded.
+     */
     private static String script(String language) throws Exception {
         return server.open("/library/eforms/signatureControl").header("Accept-Language", language)
-                .render(setup -> PageServletFixture.signIn(setup.getSession())).assertOk().body();
+                .render(setup -> PageServletFixture.signIn(setup.getSession())).assertOk().body().replace("\\x20", " ");
     }
 }
