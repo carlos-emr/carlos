@@ -10,8 +10,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -32,7 +35,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>The columns of the table: the old address, the parameter with the value that chose the operation, the address of
  * the operation, {@code kept} when the old form still answers (an installed eForm, another system or a stored address
  * uses it) or {@code -}, and what the firewall needs: {@code -} when no rule names the old address, {@code same} when its
- * rules name the new address as well, otherwise the reason why this operation needs none of them.</p>
+ * rules name the new address as well, {@code rules 1099 and 1115} when these have to name it, otherwise the reason why this
+ * operation needs none of them. An address that nobody answers any more has no rules to compare with: its rows give the
+ * numbers.</p>
  *
  * @since 2026-12-29
  */
@@ -63,6 +68,7 @@ class MovedOperationsUnitTest {
 
     private static final Path FIREWALL = Path.of("debian/assets/modsecurity");
     private static final Pattern RULE = Pattern.compile("REQUEST_(?:URI|FILENAME) \"@(rx|streq|beginsWith) ");
+    private static final Pattern RULE_NUMBER = Pattern.compile("\\b\\d{4,5}\\b");
 
     private record Moved(String old, String parameter, String value, String address, boolean kept, String firewall) {
 
@@ -186,13 +192,14 @@ class MovedOperationsUnitTest {
 
     @Test
     void shouldNameTheOperation_inTheRulesOfTheFirewall() throws IOException {
-        List<Pattern> rules = new ArrayList<>();
+        Map<String, Pattern> rules = new TreeMap<>();
         try (Stream<Path> files = Files.list(FIREWALL)) {
             for (Path file : files.filter(file -> file.toString().endsWith(".conf")).toList()) {
                 String text = Files.readString(file);
                 RULE.matcher(text).results().forEach(rule -> {
                     String value = quoted(text, rule.end());
-                    rules.add(switch (rule.group(1)) {
+                    int number = text.indexOf("id:", rule.end()) + 3;
+                    rules.put(text.substring(number, text.indexOf(',', number)), switch (rule.group(1)) {
                         case "streq" -> Pattern.compile("^" + Pattern.quote(value) + "$");
                         case "beginsWith" -> Pattern.compile("^" + Pattern.quote(value));
                         default -> Pattern.compile(value);
@@ -201,18 +208,21 @@ class MovedOperationsUnitTest {
             }
         }
 
-        rules.removeIf(rule -> rule.matcher("/carlos/any/address").find());
+        rules.values().removeIf(rule -> rule.matcher("/carlos/any/address").find());
 
         assertThat(rules).hasSizeGreaterThan(200);
         assertThat(table()).allSatisfy(row -> {
-            // A rule does not name an address that nobody answers any more: there the new one is all that can be asked for.
-            String named = PageRoutes.has(row.old()) ? row.old() : row.address();
-            List<Pattern> own = rules.stream().filter(rule -> rule.matcher("/carlos" + named).find()).toList();
+            Set<String> now = naming(rules, row.address());
+            boolean answered = PageRoutes.has(row.old());
             if (row.firewall().equals("-")) {
-                assertThat(own).as("rules that name %s", named).isEmpty();
+                assertThat(answered ? naming(rules, row.old()) : now).as("rules for %s", row).isEmpty();
             } else if (row.firewall().equals("same")) {
-                assertThat(own).as("rules for %s", row.address()).isNotEmpty()
-                        .allSatisfy(rule -> assertThat(rule.matcher("/carlos" + row.address()).find()).isTrue());
+                Set<String> before = answered ? naming(rules, row.old()) : Set.of();
+                assertThat(before).as("rules for %s to compare with", row.old()).isNotEmpty();
+                assertThat(now).as("rules for %s", row.address()).containsAll(before);
+            } else {
+                assertThat(now).as("rules for %s", row.address())
+                        .containsAll(RULE_NUMBER.matcher(row.firewall()).results().map(MatchResult::group).toList());
             }
         });
     }
@@ -271,6 +281,12 @@ class MovedOperationsUnitTest {
         return address.matcher(text).results().filter(call -> row.isMeantBy(call.group(1)))
                 .filter(call -> chosen.matcher(text.substring(Math.max(0, call.start() - CALL), Math.min(text.length(), call.end() + CALL))).find())
                 .map(call -> "call of " + call.group(1) + " with " + row.parameter() + "=" + row.value()).toList();
+    }
+
+    /** The numbers of the rules that name an address. */
+    private static Set<String> naming(Map<String, Pattern> rules, String address) {
+        return rules.entrySet().stream().filter(rule -> rule.getValue().matcher("/carlos" + address).find())
+                .map(Map.Entry::getKey).collect(Collectors.toSet());
     }
 
     /** The text up to the closing quote; a backslash belongs to the character after it. */
