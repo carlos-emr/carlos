@@ -27,9 +27,11 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.IntStream;
@@ -39,6 +41,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
@@ -113,8 +117,8 @@ class ScheduleDayDataLoaderUnitTest {
             return found;
         });
         when(preventionManager.isDisabled()).thenReturn(false);
-        when(preventionManager.getWarnings(patient(ANNA))).thenReturn("[flu=FAKE flu due]");
-        when(preventionManager.getWarnings(patient(BOB))).thenReturn("  ");
+        when(preventionManager.getWarningsForPatients(any())).thenReturn(Map.of(
+                ANNA, Optional.of("[flu=FAKE flu due]"), BOB, Optional.of("  ")));
         colourRows.put(SELF, List.of(colour(SELF, 7, "#112233")));
         when(userPropertyDao.getAllProperties(eq(UserPropertyDAO.COLOR_PROPERTY), anyList())).thenAnswer(call -> {
             List<UserProperty> rows = new ArrayList<>();
@@ -125,9 +129,9 @@ class ScheduleDayDataLoaderUnitTest {
         });
     }
 
-    /** Matches the loaded record of one patient. */
-    private static Demographic patient(int id) {
-        return argThat(demographic -> demographic != null && demographic.getDemographicNo() == id);
+    private void verifyOnlyPreventionsFor(int patient) {
+        verify(preventionManager).getWarningsForPatients(argThat(rows ->
+                rows.size() == 1 && rows.iterator().next().getDemographicNo() == patient));
     }
 
     private static Demographic demographic(int id, String mrp) {
@@ -203,6 +207,55 @@ class ScheduleDayDataLoaderUnitTest {
         assertThat(data.demographics()).hasSize(1001);
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1, 8, 32, 64, 501})
+    @DisplayName("each range sends the distinct patients together, even across the manager's batch boundary")
+    void shouldRequestWarningsOncePerRange_whenAppointmentsRepeat(int count) {
+        List<Integer> ids = IntStream.rangeClosed(1, count).boxed().toList();
+        List<Integer> appointments = new ArrayList<>(ids);
+        appointments.addAll(ids);
+        Map<Integer, Optional<String>> results = new HashMap<>();
+        ids.forEach(id -> results.put(id, Optional.of("")));
+        when(preventionManager.getWarningsForPatients(any())).thenReturn(results);
+
+        ScheduleDayData data = loader.load(access, appointments, Map.of(), false);
+
+        assertThat(data.warnings()).isEmpty();
+        assertThat(data.preventions()).isEmpty();
+        ArgumentCaptor<Collection<Demographic>> batch = ArgumentCaptor.captor();
+        verify(preventionManager).getWarningsForPatients(batch.capture());
+        assertThat(batch.getValue()).extracting(Demographic::getDemographicNo)
+                .containsExactlyInAnyOrderElementsOf(ids);
+        verify(preventionManager, never()).getWarnings(any());
+    }
+
+    @Test
+    @DisplayName("a refresh reads current warnings and reports an omitted result without dropping a successful one")
+    void shouldRefreshWarnings_whenResultsChange() {
+        when(preventionManager.getWarningsForPatients(any()))
+                .thenReturn(Map.of(ANNA, Optional.of("[flu=FAKE flu due]"), BOB, Optional.of("")))
+                .thenReturn(Map.of(BOB, Optional.of("[Inf=FAKE due]")));
+
+        assertThat(loadBoth(false).preventions()).containsOnlyKeys(ANNA);
+        ScheduleDayData refreshed = loadBoth(false);
+
+        assertThat(refreshed.preventions()).containsExactly(Map.entry(BOB, "[Inf=FAKE due]"));
+        assertThat(refreshed.warnings()).containsExactly("preventions");
+    }
+
+    @Test
+    @DisplayName("an unavailable batch and a refused patient give separate notices")
+    void shouldKeepBothNotices_whenBatchIsMissingAndOneRightRefused() {
+        when(access.hasPrivilegeOrThrow("_prevention", "r", String.valueOf(BOB))).thenReturn(false);
+        when(preventionManager.getWarningsForPatients(any())).thenReturn(null);
+
+        ScheduleDayData data = loadBoth(false);
+
+        assertThat(data.preventions()).isEmpty();
+        assertThat(data.warnings()).containsExactly("preventions", "preventionsHidden");
+        verifyOnlyPreventionsFor(ANNA);
+    }
+
     @Test
     @DisplayName("a demographics failure fails the range: it is the schedule itself")
     void shouldPropagate_whenDemographicsFail() {
@@ -219,7 +272,7 @@ class ScheduleDayDataLoaderUnitTest {
         assertThat(data.demographics()).isEmpty();
         assertThat(data.warnings()).isEmpty();
         verifyNoInteractions(demographicDao, ticklerDao, userPropertyDao);
-        verify(preventionManager, never()).getWarnings(any());
+        verify(preventionManager, never()).getWarningsForPatients(any());
     }
 
     /** No right on the object: neither the general one nor one for a patient. */
@@ -280,8 +333,8 @@ class ScheduleDayDataLoaderUnitTest {
         @Test
         @DisplayName("preventions: warns preventions once and keeps the other patients' warnings")
         void shouldWarnPreventions_whenOnePatientFails() {
-            when(preventionManager.getWarnings(patient(BOB)))
-                    .thenThrow(new IllegalStateException("FAKE failure"));
+            when(preventionManager.getWarningsForPatients(any())).thenReturn(Map.of(
+                    ANNA, Optional.of("[flu=FAKE flu due]"), BOB, Optional.empty()));
 
             ScheduleDayData data = loadBoth(true);
 
@@ -311,7 +364,7 @@ class ScheduleDayDataLoaderUnitTest {
             assertThat(data.warnings()).containsExactly("preventions");
             assertThat(data.preventions()).isEmpty();
             assertThat(data.demographics()).hasSize(2);
-            verify(preventionManager, never()).getWarnings(any());
+            verify(preventionManager, never()).getWarningsForPatients(any());
         }
 
         @Test
@@ -342,7 +395,7 @@ class ScheduleDayDataLoaderUnitTest {
             assertThat(data.warnings()).containsExactly("preventions");
             assertThat(data.preventions()).isEmpty();
             assertThat(data.demographics()).hasSize(2);
-            verify(preventionManager, never()).getWarnings(any());
+            verify(preventionManager, never()).getWarningsForPatients(any());
             // The question that answers a failed read as a refusal is not the one asked.
             verify(access, never()).hasPrivilege(any(), any(), any());
         }
@@ -353,7 +406,7 @@ class ScheduleDayDataLoaderUnitTest {
             when(customDao.findByDemographicNos(any())).thenThrow(new IllegalStateException("FAKE failure"));
             doThrow(new IllegalStateException("FAKE failure")).when(ticklerDao)
                     .findActiveByDemographicNosAndDate(any(), any());
-            when(preventionManager.getWarnings(any())).thenThrow(new IllegalStateException("FAKE failure"));
+            when(preventionManager.getWarningsForPatients(any())).thenThrow(new IllegalStateException("FAKE failure"));
 
             ScheduleDayData data = loadBoth(false);
 
@@ -426,7 +479,7 @@ class ScheduleDayDataLoaderUnitTest {
 
         assertThat(data.preventions()).isEmpty();
         assertThat(data.warnings()).containsExactly("preventionsHidden");
-        verify(preventionManager, never()).getWarnings(any());
+        verify(preventionManager, never()).getWarningsForPatients(any());
     }
 
     @Test
@@ -448,7 +501,7 @@ class ScheduleDayDataLoaderUnitTest {
 
         assertThat(data.preventions()).containsOnlyKeys(ANNA);
         assertThat(data.warnings()).containsExactly("preventionsHidden");
-        verify(preventionManager, never()).getWarnings(patient(BOB));
+        verifyOnlyPreventionsFor(ANNA);
     }
 
     @Test
@@ -460,8 +513,7 @@ class ScheduleDayDataLoaderUnitTest {
 
         assertThat(data.preventions()).isEmpty();
         assertThat(data.warnings()).containsExactly("preventionsHidden");
-        verify(preventionManager, never()).getWarnings(patient(ANNA));
-        verify(preventionManager).getWarnings(patient(BOB));
+        verifyOnlyPreventionsFor(BOB);
     }
 
     @Test
@@ -487,7 +539,7 @@ class ScheduleDayDataLoaderUnitTest {
         ScheduleDayData data = loadBoth(false);
 
         assertThat(data.preventions()).isEmpty();
-        verify(preventionManager, never()).getWarnings(any());
+        verify(preventionManager, never()).getWarningsForPatients(any());
     }
 
     @Test
