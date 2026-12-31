@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -29,6 +30,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
@@ -99,6 +101,14 @@ class BcBillAmountUnitTest extends CarlosUnitTestBase {
         DemographicManager patients = createAndRegisterMock(DemographicManager.class);
         when(patients.getDemographic(any(), anyString())).thenReturn(patient);
         session.setAttribute("user", "999998");
+        doAnswer(call -> {
+            ReflectionTestUtils.setField(call.getArgument(0), "id", 456);
+            return null;
+        }).when(claims).save(any(Billing.class));
+        doAnswer(call -> {
+            call.<Billingmaster>getArgument(0).setBillingmasterNo(789);
+            return null;
+        }).when(claims).save(any(Billingmaster.class));
     }
 
     /** The price as the form shows it, then the stored amount: tax on it, times the units. */

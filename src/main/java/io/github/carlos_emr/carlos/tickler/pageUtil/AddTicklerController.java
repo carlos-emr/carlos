@@ -178,8 +178,10 @@ public class AddTicklerController {
     }
 
     /** A page that was opened for no item sends an empty number or the word "null". */
+    // IMPROPER_UNICODE: compares with a word of the pages, which decides nothing about access.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "compares with a word of the pages, which decides nothing about access")
     private static boolean isNumberOfAnItem(String number) {
-        return StringUtils.isNotBlank(number) && !"null".equals(number.trim());
+        return StringUtils.isNotBlank(number) && !"null".equalsIgnoreCase(number.trim());
     }
 
     /** The number of a lab result says nothing without its source, which the form has as its kind. */

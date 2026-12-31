@@ -51,7 +51,7 @@ io.github.carlos_emr.carlos.casemgmt.web.NoteBrowserDocumentRefileController	dem
 io.github.carlos_emr.carlos.casemgmt.web.NoteBrowserDocumentUndeleteController	demographicNo:String sortorder:String undelDocumentNo:String view:String viewstatus:String	-
 io.github.carlos_emr.carlos.commn.web.ApplyPractitionerPremiumController	remittance:int	-
 io.github.carlos_emr.carlos.commn.web.BillingInvoiceController	invoiceNo:int numbers:List	-
-io.github.carlos_emr.carlos.commn.web.ClinicManageController	clinicAddress:String clinicCity:String clinicDelimFax:String clinicDelimPhone:String clinicFax:String clinicLocationCode:String clinicName:String clinicPhone:String clinicPostal:String clinicProvince:String clinicSettingsSubmitted:boolean enableDigitalSignatures:boolean enableEncounterTime:boolean enableGroupNotes:boolean expectedClinicId:Integer id:Integer rxInteractionWarningLevel:Integer saved:boolean status:String	-
+io.github.carlos_emr.carlos.commn.web.ClinicManageController	clinicAddress:String clinicCity:String clinicDelimFax:String clinicDelimPhone:String clinicFax:String clinicLocationCode:String clinicName:String clinicPhone:String clinicPostal:String clinicProvince:String clinicSettingsSubmitted:boolean enableDigitalSignatures:boolean enableEncounterTime:boolean enableGroupNotes:boolean expectedClinicId:String id:Integer rxInteractionWarningLevel:Integer saved:boolean status:String	-
 io.github.carlos_emr.carlos.commn.web.CodeSearchController	codingSystem:String term:String	-
 io.github.carlos_emr.carlos.commn.web.DemographicExtensionController	demographicNo:int key:String value:String	-
 io.github.carlos_emr.carlos.commn.web.DemographicLookupController	activeOnly:String country:String demographicKeyword:String demographicNo:int firstName:String includeChartNo:String jqueryJSON:String lastName:String name:String outofdomain:String query:String searchType:String term:String	-
@@ -224,8 +224,11 @@ io.github.carlos_emr.carlos.report.pageUtil.RptByExampleController	sql:String	-
 io.github.carlos_emr.carlos.report.pageUtil.RptByExamplesFavoriteController	favoriteName:String id:String newName:String newQuery:String query:String toDelete:String	-
 io.github.carlos_emr.carlos.report.pageUtil.RptFluBillingController	requestId:String	-
 io.github.carlos_emr.carlos.report.pageUtil.RptViewAllQueryByExamplesController	endDate:String sql:String startDate:String	-
+io.github.carlos_emr.carlos.tickler.pageUtil.AddTicklerController	assignedTo:String date:String demo:List demographic_no:Integer docId:String docType:String message:String priority:String status:String task_assigned_to:String ticklerMessage:String writeToEncounter:boolean xml_appointment_date:String	-
 io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController	activeText:String[] inactiveText:String[]	-
 io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController	activeText:String[] inactiveText:String[]	-
+io.github.carlos_emr.carlos.tickler.pageUtil.TicklerListController	assignee:String client:String demographicNo:String draw:Integer endDate:String length:Integer mrp:String priority:String programId:String provider:String start:Integer startDate:String status:String	-
+io.github.carlos_emr.carlos.tickler.pageUtil.TicklerWindowController	demographic_no:String demoview:List docId:String docType:String number:int	-
 io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController	message:String selectedWL2:String selectedWL:String wlChangedName:String wlNewName:String	-
 io.github.carlos_emr.carlos.www.ClinicMessageController	clinicMessage.expiryDate:String clinicMessage.expiryTime:String clinicMessage.id:Integer clinicMessage.message:String clinicMessage.siteId:Integer	clinicMessage
 io.github.carlos_emr.carlos.www.IssueAdminController	issueAdmin.code:String issueAdmin.description:String issueAdmin.id:Long issueAdmin.role:String	issueAdmin

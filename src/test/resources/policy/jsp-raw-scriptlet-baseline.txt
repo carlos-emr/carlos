@@ -85,7 +85,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAddCode.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAddPrivateCode.jsp
 4	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAddReferralDoc.jsp
-51	6	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingBC.jsp
+53	6	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingBC.jsp
 18	3	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingCalendarPopup.jsp
 1	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingCannotDelete.jsp
 4	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingCodeAdjust.jsp

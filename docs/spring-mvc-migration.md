@@ -289,6 +289,8 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | Dnew-bc-commn-72 | "Create New Association" of service codes when a diagnosis without a service code is stored | Opens empty again; it does not look for a code that was not typed |
 | Dnew-bc-commn-73 | A change in the flowsheet editor | Leads to `GET /encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomEditor`, which asks for the rights of the change and no others. After a change for the clinic it shows the flowsheet of the clinic, also when the request named a patient. "Already added at a higher level" now looks for added measurements and not for hidden ones |
 | Dnew-bc-commn-74 | Requests that no page sends: `/admin/ManageClinic?expectedClinicId=` with something else than a number, `/printReferralLabelAction?billingreferralNo=0` or negative, a negative link number in `ContactSaveList` | 404, 400 and 400, nothing stored |
+| Dnew-bc-commn-75 | Windows of the ticklers: missing or unreadable `tickler_no`; `POST` on a window or on the list, which only show something; a day of the list that cannot be read | 400 (was 403); 405; 400. The names of the states in the list are in the language of the page |
+| Dnew-bc-commn-76 | `POST /tickler/AddTickler` and the other ways to make a tickler | A tickler for several patients is stored for all of them or for none. An unreadable day or patient is 400. If the save fails, the general page with an incident number appears |
 
 ## Where things are now
 
