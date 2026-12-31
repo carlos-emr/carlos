@@ -99,19 +99,18 @@ public class ContactDirectoryService {
         return contacts;
     }
 
-    public List<Contact> searchContacts(String searchMode, String orderBy, String keyword) {
-        List<Contact> contacts = contactDao.search(searchMode, orderBy, keyword);
-        return contacts;
+    /** The persons whose last name begins with the text; "last name, first name" asks for the beginning of both. */
+    public List<Contact> searchContacts(String name) {
+        return contactDao.search("search_name", "lastName,firstName", name);
     }
 
-    public List<ProfessionalContact> searchProContacts(String searchMode, String orderBy, String keyword) {
-        List<ProfessionalContact> contacts = proContactDao.search(searchMode, orderBy, keyword);
-        return contacts;
+    /** The external professionals, searched as {@link #searchContacts(String)} searches the persons. */
+    public List<ProfessionalContact> searchProContacts(String name) {
+        return proContactDao.search("search_name", "lastName,firstName", name);
     }
 
-    public List<ProfessionalSpecialist> searchProfessionalSpecialists(String keyword) {
-        List<ProfessionalSpecialist> contacts = professionalSpecialistDao.search(keyword);
-        return contacts;
+    public List<ProfessionalSpecialist> searchProfessionalSpecialists(String name) {
+        return professionalSpecialistDao.search(name);
     }
 
     /**

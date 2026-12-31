@@ -20,3 +20,6 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Addresses: `/web/dashboard/display/{AssignTicklerSave,BulkPatientExclude,BulkPatientAddToDiseaseRegistry,BulkPatientSetInactive,ICD9Description,DrilldownDisplayBySharedMetricSet}`,
   `/web/dashboard/admin/DashboardManager{Save,SetActive}`. Test: `DrilldownPatientsControllerUnitTest`, `DashboardManagerControllerUnitTest`, `DashboardManagerJspIntegrationTest`, `SharedDashboardProviderContextUnitTest`,
   `DashboardTemplateProviderDefaultUnitTest`.
+- demographic-5 `/demographic/ViewContactSearch`, `/demographic/ViewProContactSearch`, `/demographic/ViewProfessionalSpecialistSearch` (windows that pick a contact). The window for persons finds them in every language: before, it
+  compared the label of its button with the English "Search", so in Spanish, French, Polish and Portuguese nobody was found. "No results" stands only after a search. The buttons "Last Page" and "Next Page" are gone: the list was
+  never cut. Test: `ContactSearchJspIntegrationTest`.
