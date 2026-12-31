@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
@@ -36,9 +35,7 @@ import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -47,9 +44,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
-/** The mapped save action drives the real legacy persistence and real H2 link DAO.
+/** The mapped save action drives the real persistence and real H2 link DAO.
  * @since 2026-10-25
  */
 class GroupNoteSelectionPersistenceIntegrationTest extends CaseManagementNoteDaoBaseIntegrationTest {
@@ -93,43 +88,24 @@ class GroupNoteSelectionPersistenceIntegrationTest extends CaseManagementNoteDao
         var demographics=mock(DemographicDao.class);var recipient=new Demographic();recipient.setDemographicNo(203);recipient.setLastName("Owned Recipient");
         when(demographics.getDemographicNosByProvider("999998", true)).thenReturn(List.of(203));
         when(demographics.getDemographic("203")).thenReturn(recipient);
-        try(MockedStatic<SpringUtils> beans=mockStatic(SpringUtils.class)) {
-            beans.when(()->SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class)).thenReturn(transactions);
-            beans.when(()->SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            beans.when(()->SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
-            beans.when(()->SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
-            beans.when(()->SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
-                beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
-            // Legacy static dependencies can have been initialized by another test; restore them exactly afterwards.
-            Object oldGroups=ReflectionTestUtils.getField(GroupNoteAction.class,"groupNoteDao");
-            Object oldDemographics=ReflectionTestUtils.getField(GroupNoteAction.class,"demographicDao");
-            try {
-                ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",groups);
-
-                ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",demographics);
-                var action=newController(GroupNoteSelectController.class);
-                assertThat(action.save(request, response)).isEqualTo("none");entityManager.flush();entityManager.clear();
-                if(denied) {
-                    assertThat(response.getStatus()).isEqualTo(403);
-                    assertThat(entityManager.createNativeQuery("SELECT * FROM GroupNoteLink WHERE 1=1 ORDER BY id").getResultList())
-                            .usingRecursiveComparison().isEqualTo(linksBefore);
-                    assertThat(form.isGroupNote()).isFalse();
-                } else {
-                    assertThat(response.getStatus()).isEqualTo(303);
-                    assertThat(groups.findLinksByNoteId(source.getId().intValue())).extracting(GroupNoteLink::getDemographicNo).containsExactly(203);
-                    assertThat(groups.findLinksByNoteId(other.getId().intValue())).extracting(GroupNoteLink::getDemographicNo).containsExactly(303);
-                    request.removeParameter("group_client_id");
-                    response.reset();
-                    assertThat(newController(GroupNoteSelectController.class).save(request, response)).isEqualTo("none");entityManager.flush();entityManager.clear();
-                    assertThat(response.getStatus()).isEqualTo(303);
-                    assertThat(groups.findLinksByNoteId(source.getId().intValue())).isEmpty();
-                    assertThat(groups.findLinksByNoteId(other.getId().intValue())).extracting(GroupNoteLink::getDemographicNo).containsExactly(303);
-                }
-            } finally {
-                ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",oldGroups);
-
-                ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",oldDemographics);
-            }
+        var controller=GroupNotePages.controller(transactions,security,manager,demographics,groups,sysPrefs);
+        if(denied) {
+            assertThatThrownBy(()->controller.save(request,response,login)).isInstanceOf(SecurityException.class);
+            entityManager.flush();entityManager.clear();
+            assertThat(entityManager.createNativeQuery("SELECT * FROM GroupNoteLink WHERE 1=1 ORDER BY id").getResultList())
+                    .usingRecursiveComparison().isEqualTo(linksBefore);
+            assertThat(form.isGroupNote()).isFalse();
+        } else {
+            controller.save(request,response,login);entityManager.flush();entityManager.clear();
+            assertThat(response.getStatus()).isEqualTo(303);
+            assertThat(groups.findLinksByNoteId(source.getId().intValue())).extracting(GroupNoteLink::getDemographicNo).containsExactly(203);
+            assertThat(groups.findLinksByNoteId(other.getId().intValue())).extracting(GroupNoteLink::getDemographicNo).containsExactly(303);
+            request.removeParameter("group_client_id");
+            response.reset();
+            controller.save(request,response,login);entityManager.flush();entityManager.clear();
+            assertThat(response.getStatus()).isEqualTo(303);
+            assertThat(groups.findLinksByNoteId(source.getId().intValue())).isEmpty();
+            assertThat(groups.findLinksByNoteId(other.getId().intValue())).extracting(GroupNoteLink::getDemographicNo).containsExactly(303);
         }
         assertThat(entityManager.createNativeQuery("SELECT * FROM casemgmt_note WHERE note_id IN (:a,:b) ORDER BY note_id")
                 .setParameter("a",source.getId()).setParameter("b",other.getId()).getResultList())

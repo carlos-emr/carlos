@@ -892,7 +892,7 @@ note, a discontinued prescription or a shared group note was held (the ON demo d
   data repair case.
 - `GroupNoteLink` is `OPERATIONAL` (rule `GROUP_NOTE_RECIPIENT_LINK`; its patient scope is
   removed). A group note is written in one chart and shown read-only in each recipient chart
-  a row names (`GroupNoteAction`, `GroupNoteSelectController`; `GroupNoteLoader`
+  a row names (`GroupNotePersister`, `GroupNoteSelectController`; `GroupNoteLoader`
   shows it only when the facility enables group notes, to every provider who may open the
   recipient chart; with programs on, only to one with the note's reporter role). A row names
   one saved revision. Saving the note again leaves it there, unless the user answers that the

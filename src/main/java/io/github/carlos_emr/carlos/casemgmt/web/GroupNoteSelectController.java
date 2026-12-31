@@ -23,9 +23,6 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -36,290 +33,285 @@ import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.WebUtils;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Native group selection: a read-only popup and a separate POST/redirect/GET save.
+ * The window that chooses the other patients whose charts get the note that is open in the editor.
+ *
+ * <p>The note, the program and the patient are those of the chart window that opened it. A window that is left open
+ * while the editor goes on to another note is refused.</p>
  *
  * @since 2026-10-25
  */
-@PageController
+@Controller
 @RequiresSignIn("checks _eChart, _casemgmt.notes and _demographic for the patient")
-public class GroupNoteSelectController extends PageSupport {
+public class GroupNoteSelectController {
+
+    private static final String PAGE = "casemgmt/groupNoteSelect";
+
     private final SecurityInfoManager security;
     private final CaseManagementManager notes;
     private final DemographicDao demographics;
     private final GroupNoteDao links;
-    private String demographicNo;
-    private String programId;
-    private String chartContext;
-    private String groupNoteId;
-    private int groupNoteCharts;
-    private final PlatformTransactionManager platformTransactionManager;
-    private final SystemPreferencesDao systemPreferencesDao;
+    private final SystemPreferencesDao preferences;
+    private final GroupNotePersister groups;
 
     public GroupNoteSelectController(SecurityInfoManager security, CaseManagementManager notes,
-            DemographicDao demographics, GroupNoteDao links, PlatformTransactionManager platformTransactionManager,
-            SystemPreferencesDao systemPreferencesDao) {
+            DemographicDao demographics, GroupNoteDao links, SystemPreferencesDao preferences, GroupNotePersister groups) {
         this.security = security;
         this.notes = notes;
         this.demographics = demographics;
         this.links = links;
-        this.platformTransactionManager = platformTransactionManager;
-        this.systemPreferencesDao = systemPreferencesDao;
+        this.preferences = preferences;
+        this.groups = groups;
     }
 
     @GetMapping("/casemgmt/ViewGroupNoteSelect")
-    @Outcome(view = "/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        Selection selection = authorize(request, response);
-        if (selection == null) return NONE;
-        if ("0".equals(selection.noteId())) {
-            request.setAttribute("groupNoteUnsaved", true);
-            return SUCCESS;
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
+        OpenNote note = openNote(request, user, number(request, "noteId", true));
+        if (note.id() == 0) {
+            model.addAttribute("groupNoteUnsaved", true);
+            return PAGE;
         }
-        List<GroupNoteLink> existing = links.findLinksOfEveryRevision(Integer.parseInt(selection.noteId()));
-        List<GroupNoteMember> members = members(selection, existing);
-        List<GroupNoteMember> current = new ArrayList<>();
-        Set<Integer> listed = new HashSet<>();
-        Set<Integer> upToDate = new HashSet<>();
-        for (var link : existing) {
-            if (selection.noteId().equals(String.valueOf(link.getNoteId()))) upToDate.add(link.getDemographicNo());
-        }
-        for (var link : existing) {
-            if (!link.isActive() || !canRead(selection.login(), link.getDemographicNo())) continue;
-            // A patient linked on two revisions of the note is one member of the group.
-            if (!listed.add(link.getDemographicNo())) continue;
-            Demographic client = demographics.getDemographic(String.valueOf(link.getDemographicNo()));
-            if (client != null) current.add(new GroupNoteMember(String.valueOf(link.getDemographicNo()),
-                    client.getFormattedName(), link.isAnonymous(), !upToDate.contains(link.getDemographicNo())));
-        }
-        request.setAttribute("groupNoteMembers", members);
-        request.setAttribute("groupNoteCurrentMembers", current);
-        request.setAttribute("groupNotePatient", demographicNo);
-        request.setAttribute("groupNoteProgram", programId);
-        request.setAttribute("groupNoteId", selection.noteId());
-        request.setAttribute("groupNoteContext", chartContext);
-        return SUCCESS;
+        List<GroupNoteLink> existing = links.findLinksOfEveryRevision(note.id());
+        model.addAttribute("groupNoteMembers", candidates(user, note, existing));
+        model.addAttribute("groupNoteCurrentMembers", currentMembers(user, note, existing));
+        model.addAttribute("groupNotePatient", note.patient());
+        model.addAttribute("groupNoteProgram", note.program());
+        model.addAttribute("groupNoteId", String.valueOf(note.id()));
+        model.addAttribute("groupNoteContext", note.chartContext());
+        return PAGE;
     }
 
+    /** Sends the browser on with 303, so that a reload of the window does not save the selection again. */
     @PostMapping("/casemgmt/SaveGroupNoteSelection")
-    public String save(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        Selection selection = authorize(request, response);
-        if (selection == null) return NONE;
-        String count = "0";
-        String[] rawAnonymous = request.getParameterValues("num_anonymous");
-        if (rawAnonymous != null) {
-            try { count = number(request, "num_anonymous", true); }
-            catch (IllegalArgumentException invalid) { return refuse(response, 400); }
-            if (Integer.parseInt(count) != 0) return refuse(response, 400);
+    public void save(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user) {
+        OpenNote note = openNote(request, user, number(request, "noteId", false));
+        if (request.getParameterValues("num_anonymous") != null && number(request, "num_anonymous", true) != 0) {
+            throw badRequest();
         }
-        Set<String> available = new LinkedHashSet<>();
-        List<GroupNoteLink> existing = links.findLinksOfEveryRevision(Integer.parseInt(selection.noteId()));
-        for (GroupNoteMember member : members(selection, existing)) available.add(member.id());
-        Set<String> selected = new LinkedHashSet<>();
-        String[] posted = request.getParameterValues("group_client_id");
-        if (posted != null) for (String value : posted) {
-            String patient;
-            try { patient = positive(value); }
-            catch (IllegalArgumentException invalid) { return refuse(response, 400); }
-            if (!available.contains(patient)) return refuse(response, 403);
-            selected.add(patient);
-        }
-        // Replacing or clearing a group also retires its old recipients. Authorize
-        // that complete set before GroupNoteAction changes its first link/patient.
-        for (var link : existing) {
-            if (!canWriteRecipient(selection.login(), link.getDemographicNo())) return refuse(response, 403);
-        }
-        CaseManagementEntryFormBean detached = new CaseManagementEntryFormBean();
-        detached.setNoteId(selection.noteId());
-        detached.setGroupNote(true);
-        detached.setGroupNoteClientIds(selected.toArray(String[]::new));
-        detached.setGroupNoteTotalAnonymous(Integer.parseInt(count));
-        synchronized (WebUtils.getSessionMutex(request.getSession())) {
-            if (request.getSession().getAttribute(selection.formKey()) != selection.form()
-                    || !selection.noteId().equals(selectedNoteId(selection.form()))) {
-                return refuse(response, 409);
+        List<GroupNoteLink> existing = links.findLinksOfEveryRevision(note.id());
+        Set<Integer> selected = selectedPatients(request, candidates(user, note, existing));
+        // A new selection also withdraws the note from the charts that have it now.
+        for (GroupNoteLink link : existing) {
+            if (!GroupNoteCopies.mayWriteIn(security, notes, user, link.getDemographicNo(), note.program())) {
+                throw new SecurityException("Existing group recipient is not writable");
             }
         }
-        saveGroupNote(selection.login(), detached, programId);
-        groupNoteId = selection.noteId();
-        groupNoteCharts = selected.size();
-        // Do not publish over another editor which became current while the persistence call ran.
-        synchronized (WebUtils.getSessionMutex(request.getSession())) {
-            if (request.getSession().getAttribute(selection.formKey()) == selection.form()
-                    && selection.noteId().equals(selectedNoteId(selection.form()))) {
-                selection.form().setGroupNote(true);
-                selection.form().setGroupNoteClientIds(detached.getGroupNoteClientIds());
-                selection.form().setGroupNoteTotalAnonymous(detached.getGroupNoteTotalAnonymous());
+        HttpSession session = request.getSession();
+        synchronized (WebUtils.getSessionMutex(session)) {
+            if (!note.isStillOpenIn(session)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT);
+            }
+        }
+        groups.replaceMembers(user, note.id(), note.program(), selected);
+        // Another note can have been opened in the editor meanwhile. It is not a group note.
+        synchronized (WebUtils.getSessionMutex(session)) {
+            if (note.isStillOpenIn(session)) {
+                note.form().setGroupNote(true);
+                note.form().setGroupNoteClientIds(selected.stream().map(String::valueOf).toArray(String[]::new));
+                note.form().setGroupNoteTotalAnonymous(0);
             }
         }
         LocalAddress saved = LocalAddress.of("/casemgmt/ViewGroupNoteSelectAction")
-                .withOptional("demographicNo", demographicNo)
-                .withOptional("programId", programId)
-                .withOptional("chartContext", chartContext)
-                .withOptional("groupNoteId", groupNoteId)
-                .withOptional("groupNoteCharts", groupNoteCharts);
+                .with("demographicNo", note.patient())
+                .with("programId", note.program())
+                .withOptional("chartContext", note.chartContext())
+                .with("groupNoteId", note.id())
+                // The chart window asks about these charts when its note is saved again.
+                .with("groupNoteCharts", selected.size());
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         // localPath refuses every address of another host, and LocalAddress encodes the values.
         response.setHeader("Location", ContainerRequestPath.localPath(request, saved.toString())); // NOSONAR javasecurity:S5146
-        return NONE;
     }
 
-    protected void saveGroupNote(LoggedInInfo login, CaseManagementEntryFormBean form, String program) {
-        // Existing DAO/service REQUIRED transactions join this boundary: a failed
-        // replacement must not leave the old recipients partially retired.
-        new TransactionTemplate(platformTransactionManager)
-                .executeWithoutResult(status -> {
-                    if (!links.lockNoteForGroupUpdate(Integer.valueOf(form.getNoteId()))) {
-                        throw new SecurityException("Group source note is unavailable");
-                    }
-                    var actualMembers = GroupNoteAction.membersForSave(form.getNoteId());
-                    Set<Integer> eligible = new LinkedHashSet<>(
-                            demographics.getDemographicNosByProvider(login.getLoggedInProviderNo(), true));
-                    for (var member : actualMembers) {
-                        if (!member.link().isAnonymous()) eligible.add(member.link().getDemographicNo());
-                    }
-                    if (form.getGroupNoteClientIds() != null) for (String patient : form.getGroupNoteClientIds()) {
-                        int target = Integer.parseInt(patient);
-                        if (!eligible.contains(target) || !canRead(login, target) || !canWriteRecipient(login, target)
-                                || !isNamedRecipient(demographics.getDemographic(patient))) {
-                            throw new SecurityException("Group recipient is not writable");
-                        }
-                    }
-                    for (var member : actualMembers) {
-                        if (!canWriteRecipient(login, member.link().getDemographicNo())) {
-                            throw new SecurityException("Existing group recipient is not writable");
-                        }
-                    }
-                    GroupNoteAction.saveGroupNote(login, form, program, actualMembers);
-                });
-    }
-
-    private Selection authorize(HttpServletRequest request, HttpServletResponse response) {
-        String noteId;
-        try {
-            demographicNo = EncounterPatientContext.requireDemographicNo(request);
-            noteId = number(request, "noteId", !"POST".equals(request.getMethod()));
-        } catch (IllegalArgumentException invalid) { refuse(response, 400); return null; }
-        // Both values are derived from the signed window/per-patient capture, never posted program hints.
-        chartContext = ChartProgramContext.token(request);
-        programId = ChartProgramContext.resolve(request);
-        if (programId == null) { refuse(response, 400); return null; }
-        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        boolean groupNotesEnabled = systemPreferencesDao.isReadBooleanPreference(
-                io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
-        if (login == null || !groupNotesEnabled
-                || !security.hasPrivilege(login, "_eChart", "w", demographicNo)
-                || !security.hasPrivilege(login, "_casemgmt.notes", "w", demographicNo)
-                || !security.isAllowedAccessToPatientRecord(login, Integer.parseInt(demographicNo))) {
-            refuse(response, 403); return null;
+    private static Set<Integer> selectedPatients(HttpServletRequest request, List<GroupNoteMember> candidates) {
+        Set<Integer> selected = new LinkedHashSet<>();
+        String[] posted = request.getParameterValues("group_client_id");
+        if (posted == null) {
+            return selected;
         }
-        String provider = login.getLoggedInProviderNo();
-        if (notes.hasAccessRight("note-read-only", "access", provider, demographicNo, programId)
-                || !notes.isClientInProgramDomain(provider, demographicNo)) {
-            refuse(response, 403); return null;
+        Set<String> available = new HashSet<>();
+        candidates.forEach(candidate -> available.add(candidate.id()));
+        for (String value : posted) {
+            int patient = number(value, false);
+            if (!available.contains(String.valueOf(patient))) {
+                throw new SecurityException("Group recipient is not writable");
+            }
+            selected.add(patient);
         }
-        String key = ChartProgramContext.formKey(request, demographicNo);
-        Object value = request.getSession().getAttribute(key);
-        if (!(value instanceof CaseManagementEntryFormBean form)
-                || !noteId.equals(selectedNoteId(form))) {
-            refuse(response, 409); return null;
-        }
-        if ("0".equals(noteId)) return new Selection(login, form, key, noteId);
-        CaseManagementNote note = notes.getNote(noteId);
-        if (note == null || !demographicNo.equals(note.getDemographic_no())
-                || notes.filterNotes(login, provider, List.of(note), programId).isEmpty()) {
-            refuse(response, 403); return null;
-        }
-        return new Selection(login, form, key, noteId);
+        return selected;
     }
 
-    private static String selectedNoteId(CaseManagementEntryFormBean form) {
-        // Native edit and committed revisions publish caseNote; the independent legacy
-        // noteId field can be absent or stale and must not authorize a different editor.
-        CaseManagementNote selected = form.getCaseNote();
-        if (selected == null) return null;
-        Long id = selected.getId();
-        return id == null || id <= 0 ? "0" : id.toString();
-    }
-
-    private List<GroupNoteMember> members(Selection selection, List<GroupNoteLink> existing) {
-        List<GroupNoteMember> result = new ArrayList<>();
-        for (Integer patient : roster(selection.login(), existing)) {
-            if (patient == null || demographicNo.equals(patient.toString())
-                    || !canRead(selection.login(), patient) || !canWriteRecipient(selection.login(), patient)) continue;
-            Demographic client = demographics.getDemographic(patient.toString());
-            if (isNamedRecipient(client)) result.add(new GroupNoteMember(patient.toString(), client.getFormattedName(), false, false));
+    private OpenNote openNote(HttpServletRequest request, LoggedInInfo user, int noteId) {
+        String patient = EncounterPatientContext.requireDemographicNo(request);
+        // Both come from the chart window that opened this one, never from a program number in the request.
+        String chartContext = ChartProgramContext.token(request);
+        String program = ChartProgramContext.resolve(request);
+        if (program == null) {
+            throw badRequest();
         }
-        return result;
+        requireAccess(user, patient, program);
+        String key = ChartProgramContext.formKey(request, patient);
+        if (!(request.getSession().getAttribute(key) instanceof CaseManagementEntryFormBean form)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+        OpenNote note = new OpenNote(noteId, patient, program, chartContext, key, form);
+        if (!note.isSelectedIn(form)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+        if (noteId != 0) {
+            requireReadable(user, note);
+        }
+        return note;
     }
 
-    private static boolean isNamedRecipient(Demographic client) {
-        return client != null && !"one-time-anonymous".equals(client.getAnonymous());
+    private void requireAccess(LoggedInInfo user, String patient, String program) {
+        if (!preferences.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)) {
+            throw new SecurityException("Group notes are switched off");
+        }
+        for (String object : new String[] {"_eChart", "_casemgmt.notes"}) {
+            if (!security.hasPrivilege(user, object, SecurityInfoManager.WRITE, patient)) {
+                throw new SecurityException("missing required sec object (" + object + ")");
+            }
+        }
+        String provider = user.getLoggedInProviderNo();
+        if (!security.isAllowedAccessToPatientRecord(user, Integer.parseInt(patient))
+                || notes.hasAccessRight("note-read-only", "access", provider, patient, program)
+                || !notes.isClientInProgramDomain(provider, patient)) {
+            throw new SecurityException("Notes of this chart are not writable");
+        }
     }
 
-    private Set<Integer> roster(LoggedInInfo login, List<GroupNoteLink> existing) {
+    private void requireReadable(LoggedInInfo user, OpenNote open) {
+        CaseManagementNote note = notes.getNote(String.valueOf(open.id()));
+        if (note == null || !open.patient().equals(note.getDemographic_no())
+                || notes.filterNotes(user, user.getLoggedInProviderNo(), List.of(note), open.program()).isEmpty()) {
+            throw new SecurityException("Group source note is unavailable");
+        }
+    }
+
+    /** The patients of the user, and those who have the note already. */
+    private List<GroupNoteMember> candidates(LoggedInInfo user, OpenNote note, List<GroupNoteLink> existing) {
         Set<Integer> patients = new LinkedHashSet<>(
-                demographics.getDemographicNosByProvider(login.getLoggedInProviderNo(), true));
-        for (var link : existing) {
-            if (link.isActive() && !link.isAnonymous()) patients.add(link.getDemographicNo());
+                demographics.getDemographicNosByProvider(user.getLoggedInProviderNo(), true));
+        for (GroupNoteLink link : existing) {
+            if (link.isActive() && !link.isAnonymous()) {
+                patients.add(link.getDemographicNo());
+            }
         }
-        return patients;
-    }
-
-    private boolean canRead(LoggedInInfo login, int patient) {
-        return security.isAllowedAccessToPatientRecord(login, patient)
-                && security.hasPrivilege(login, "_demographic", "r", String.valueOf(patient));
-    }
-
-    private boolean canWriteRecipient(LoggedInInfo login, int patient) {
-        return GroupNoteCopies.mayWriteIn(security, notes, login, patient, programId);
-    }
-
-    private static String positive(String value) {
-        if (value == null || !value.matches("[0-9]{1,10}")) throw new IllegalArgumentException();
-        int parsed = Integer.parseInt(value);
-        if (parsed <= 0) throw new IllegalArgumentException();
-        return Integer.toString(parsed);
-    }
-
-    private static String number(HttpServletRequest request, String name, boolean zero) {
-        String[] values = request.getParameterValues(name);
-        if (values == null || values.length == 0) throw new IllegalArgumentException();
-        String result = null;
-        for (String value : values) {
-            String next = zero && value != null && value.matches("0{1,10}") ? "0" : positive(value);
-            if (result != null && !result.equals(next)) throw new IllegalArgumentException();
-            result = next;
+        List<GroupNoteMember> result = new ArrayList<>();
+        for (Integer patient : patients) {
+            if (patient == null || note.patient().equals(patient.toString())
+                    || !GroupNoteCopies.mayEnterIn(security, notes, user, patient, note.program())) {
+                continue;
+            }
+            Demographic client = demographics.getDemographic(patient.toString());
+            if (GroupNotePersister.isNamed(client)) {
+                result.add(new GroupNoteMember(patient.toString(), client.getFormattedName(), false, false));
+            }
         }
         return result;
     }
 
-    private static String refuse(HttpServletResponse response, int status) {
-        response.setStatus(status);
-        return NONE;
+    /** A patient who is linked on two revisions of the note is one member of the group. */
+    private List<GroupNoteMember> currentMembers(LoggedInInfo user, OpenNote note, List<GroupNoteLink> existing) {
+        Set<Integer> upToDate = new HashSet<>();
+        for (GroupNoteLink link : existing) {
+            if (Integer.valueOf(note.id()).equals(link.getNoteId())) {
+                upToDate.add(link.getDemographicNo());
+            }
+        }
+        List<GroupNoteMember> result = new ArrayList<>();
+        Set<Integer> listed = new HashSet<>();
+        for (GroupNoteLink link : existing) {
+            Integer patient = link.getDemographicNo();
+            if (!link.isActive() || !mayRead(user, patient) || !listed.add(patient)) {
+                continue;
+            }
+            Demographic client = demographics.getDemographic(String.valueOf(patient));
+            if (client != null) {
+                result.add(new GroupNoteMember(String.valueOf(patient), client.getFormattedName(), link.isAnonymous(),
+                        !upToDate.contains(patient)));
+            }
+        }
+        return result;
     }
 
-    private record Selection(LoggedInInfo login, CaseManagementEntryFormBean form, String formKey, String noteId) { }
-    public String getDemographicNo() { return demographicNo; }
-    public String getProgramId() { return programId; }
-    public String getChartContext() { return chartContext; }
-    public String getGroupNoteId() { return groupNoteId; }
-    /** How many other charts the note was just entered in, for the chart window that asks about them on its next save. */
-    public int getGroupNoteCharts() { return groupNoteCharts; }
+    private boolean mayRead(LoggedInInfo user, int patient) {
+        return security.isAllowedAccessToPatientRecord(user, patient)
+                && security.hasPrivilege(user, "_demographic", SecurityInfoManager.READ, String.valueOf(patient));
+    }
+
+    /** A number that is sent more than once has to be the same each time. */
+    private static int number(HttpServletRequest request, String name, boolean mayBeZero) {
+        String[] values = request.getParameterValues(name);
+        if (values == null || values.length == 0) {
+            throw badRequest();
+        }
+        int result = number(values[0], mayBeZero);
+        for (String value : values) {
+            if (number(value, mayBeZero) != result) {
+                throw badRequest();
+            }
+        }
+        return result;
+    }
+
+    private static int number(String value, boolean mayBeZero) {
+        if (value == null || !value.matches("[0-9]{1,10}")) {
+            throw badRequest();
+        }
+        long number = Long.parseLong(value);
+        if (number > Integer.MAX_VALUE || number == 0 && !mayBeZero) {
+            throw badRequest();
+        }
+        return (int) number;
+    }
+
+    private static ResponseStatusException badRequest() {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    }
+
+    /**
+     * The note of the editor in the chart window that opened this one.
+     *
+     * @param id 0 if it has never been saved
+     * @param key where the session keeps the form of that editor
+     */
+    private record OpenNote(int id, String patient, String program, String chartContext, String key,
+                            CaseManagementEntryFormBean form) {
+
+        boolean isStillOpenIn(HttpSession session) {
+            return session.getAttribute(key) == form && isSelectedIn(form);
+        }
+
+        /** The number field of the form can be empty or old; the note itself says which one is edited. */
+        boolean isSelectedIn(CaseManagementEntryFormBean editor) {
+            CaseManagementNote selected = editor.getCaseNote();
+            if (selected == null) {
+                return false;
+            }
+            Long number = selected.getId();
+            return id == (number == null || number <= 0 ? 0 : number);
+        }
+    }
 }
