@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/SpireResultsData.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 73,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "e921957507f50c05e6d41fb2ac7090db079c08be"
+    "executableLines": 71,
+    "lines": 60.563380281690144,
+    "instructions": 65.9090909090909,
+    "branches": 42.5,
+    "sourceBlob": "abb8931bbb3183b30cc78e1144988f9f0db2808e"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "6f627207f70224f1c03d081050d669962014ed8a0eb9146bc763beb1334f825f"
 }

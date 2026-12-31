@@ -31,6 +31,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 class MariaDbCompatibilityDriverUnitTest {
     @Test
+    void shouldLeaveOtherDriversToHandleTheirUrls_whenOpeningOrdinaryOrReportingConnections() throws Exception {
+        var driver = new MariaDbCompatibilityDriver();
+        var properties = new Properties();
+        properties.setProperty("allowMultiQueries", "true");
+        assertThat(driver.connect("jdbc:h2:mem:other", properties)).isNull();
+        assertThat(driver.connect("jdbc:h2:mem:other", properties, 500)).isNull();
+        assertThat(properties.getProperty("allowMultiQueries")).isEqualTo("true");
+    }
+
+    @Test
     void shouldReturnNoPropertyDescriptors_withoutAConfiguredUrl() throws Exception {
         var properties = new Properties();
         properties.setProperty("connectTimeout", "1234");
