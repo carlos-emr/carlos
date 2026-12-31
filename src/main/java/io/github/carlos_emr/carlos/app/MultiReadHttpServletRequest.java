@@ -37,6 +37,8 @@ import org.slf4j.LoggerFactory;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletInputStream;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletRequestWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.Part;
@@ -92,9 +94,6 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
 
     /** The text fields of the form; {@code null} means not yet read. */
     private FormTexts texts;
-
-    /** The parameters of the address, before a forward or an include adds to them; {@code null} until somebody asks. */
-    private Map<String, String[]> address;
 
     /** Why the body could not be received; {@code null} if it was, or if nobody has asked for it. */
     private IOException receiveFailure;
@@ -201,9 +200,7 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
         // First, because the container reads the body for a servlet that declares files.
         FormTexts form = texts();
         Map<String, String[]> known = super.getParameterMap();
-        if (address == null) {
-            address = known;
-        }
+        Map<String, String[]> address = addressParameters();
         Map<String, String[]> all = new LinkedHashMap<>();
         form.values().forEach((name, values) -> all.put(name, values.toArray(String[]::new)));
         if (form.refusal().isEmpty()) {
@@ -216,6 +213,18 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
             }
         });
         return Collections.unmodifiableMap(all);
+    }
+
+    /**
+     * What the sender put into the address. The container wraps the request it received once more for a
+     * forward or an include, and what they add is known to that wrapper alone.
+     */
+    private Map<String, String[]> addressParameters() {
+        ServletRequest received = getRequest();
+        while (received instanceof ServletRequestWrapper wrapper) {
+            received = wrapper.getRequest();
+        }
+        return received.getParameterMap();
     }
 
     @Override

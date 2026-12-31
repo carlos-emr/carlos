@@ -8,6 +8,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublisher;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,7 +107,8 @@ class PostedFormTomcatIntegrationTest {
                 .uploadServlet("remittance", new DocumentUploadServlet(), REMITTANCE)
                 .uploadServlet("teleplan", new DocumentTeleplanReportUploadServlet(), TELEPLAN)
                 .servlet("stored", new Stored(), "/stored")
-                .uploadServlet("parts", new Parts(), "/parts").start();
+                .uploadServlet("parts", new Parts(), "/parts")
+                .servlet("handsOver", new HandsOver(), "/handsOver").servlet("shown", new Shown(), "/shown").start();
     }
 
     @AfterAll
@@ -189,12 +192,33 @@ class PostedFormTomcatIntegrationTest {
         assertThat(temporaryFiles()).isEqualTo(NONE_LEFT);
     }
 
+    /** A forward says what the next page has to do. With the token in a header nobody has asked for a parameter before. */
+    @Test
+    @DisplayName("should let what a forward says come before a field of the form")
+    void shouldPreferValueOfForward_whenFormHasTheSameField() throws Exception {
+        assertThat(postWithTokenInHeader("/handsOver?method=address&id=7", BodyPublishers.ofByteArray(
+                PostedForm.body(text("method", "delete")))).body()).isEqualTo("[show, delete] 7");
+    }
+
+    @Test
+    @DisplayName("should keep what a forward says when the form was refused, and nothing else")
+    void shouldKeepValueOfForward_whenFormIsRefused() throws Exception {
+        byte[] whole = PostedForm.body(text("method", "delete"));
+
+        assertThat(postWithTokenInHeader("/handsOver?method=address&id=7", BodyPublishers.ofByteArray(
+                Arrays.copyOf(whole, whole.length - 8))).body()).isEqualTo("[show] null");
+    }
+
     private HttpRequest.Builder request(String address) {
         return server.request(address).header("Cookie", cookie).header("Content-Type", PostedForm.TYPE);
     }
 
     private HttpResponse<String> post(String address, byte[]... parts) throws Exception {
         return server.send(request(address).POST(BodyPublishers.ofByteArray(PostedForm.body(parts))));
+    }
+
+    private HttpResponse<String> postWithTokenInHeader(String address, BodyPublisher form) throws Exception {
+        return server.send(request(address).header("X-Requested-With", "XMLHttpRequest").header(TOKEN, token).POST(form));
     }
 
     /** What is left of the uploads. A forward ends the answer before the filters have tidied up, so this waits for them. */
@@ -261,6 +285,27 @@ class PostedFormTomcatIntegrationTest {
                 }
                 answer.print("temporary: " + permissions + "\n");
             }
+        }
+    }
+
+    /** Hands the request over without having looked at its parameters. */
+    private static final class HandsOver extends HttpServlet {
+
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        protected void service(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
+            request.getRequestDispatcher("/shown?method=show").forward(request, response);
+        }
+    }
+
+    private static final class Shown extends HttpServlet {
+
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        protected void service(HttpServletRequest request, HttpServletResponse response) throws IOException {
+            response.getWriter().print(Arrays.toString(request.getParameterValues("method")) + " " + request.getParameter("id"));
         }
     }
 }
