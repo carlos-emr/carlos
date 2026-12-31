@@ -29,10 +29,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRemittanceLocks;
@@ -41,16 +42,16 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS22Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS23Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS25Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS21;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS25;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS23;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS22;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import jakarta.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,54 +62,44 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
- * Issue #4806: BC Upload Remittance. {@code genTA.jsp} delegates the entire upload to
- * {@code ProcessRemittance} ({@link GenTaController}), which reads the file's name from the {@code filename}
- * request attribute. The page never set it, so the action failed on a null name (HTTP 500).
+ * What an import keeps of the records of a remittance, and which state it gives the claims. The database takes it all or
+ * nothing: {@code BcBillingNativeMariaDbIntegrationTest} proves that with the real tables and locks.
  *
  * @since 2026-10-17
  */
 @Tag("unit")
 @Tag("billing")
-@DisplayName("BC Upload Remittance hand-off to ProcessRemittance (#4806)")
-class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
+@DisplayName("TeleplanRemittanceImportService")
+class TeleplanRemittanceImportServiceUnitTest extends CarlosUnitTestBase {
 
-    private static final Path GEN_TA_JSP = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTA.jsp");
     private static final String FILE_NAME = "FAKE-remittance.TXT";
     private static final String PAYMENT = "20261016";
     private static final String PAYEE = "12345";
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
-    private MockedConstruction<MSPReconcile> mspReconcileConstruction;
-    private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/ProcessRemittance");
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private SecurityInfoManager securityInfoManager;
-    private PlatformTransactionManager transactions;
-    private TransactionStatus transaction;
+    private MockedConstruction<BillingHistoryDAO> histories;
+    private BillingmasterDAO claims;
+    /** The claims that an import asked for, by their numbers. */
+    private final Map<Integer, Billingmaster> clinic = new TreeMap<>();
+    /** The archives of claims, each as number and sequence of the record. */
+    private final List<String> archived = new ArrayList<>();
     private TeleplanS21Dao s21Dao;
     private TeleplanS00Dao s00Dao;
     private TeleplanS22Dao s22Dao;
@@ -121,33 +112,30 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() throws IOException {
-        transactions = createAndRegisterMock(PlatformTransactionManager.class);
-        transaction = mock(TransactionStatus.class);
-        when(transactions.getTransaction(any())).thenReturn(transaction);
-        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull())).thenReturn(true);
-        s21Dao = createAndRegisterMock(TeleplanS21Dao.class);
-        s00Dao = createAndRegisterMock(TeleplanS00Dao.class);
-        s23Dao = createAndRegisterMock(TeleplanS23Dao.class);
-        s25Dao = createAndRegisterMock(TeleplanS25Dao.class);
-        s22Dao = createAndRegisterMock(TeleplanS22Dao.class);
-        c12Dao = createAndRegisterMock(TeleplanC12Dao.class);
+        claims = mock(BillingmasterDAO.class);
+        when(claims.lockForRemittance(anyInt())).thenAnswer(
+                asked -> clinic.computeIfAbsent(asked.getArgument(0), _ -> claim(MSPReconcile.SUBMITTED)));
+        s21Dao = mock(TeleplanS21Dao.class);
+        s00Dao = mock(TeleplanS00Dao.class);
+        s23Dao = mock(TeleplanS23Dao.class);
+        s25Dao = mock(TeleplanS25Dao.class);
+        s22Dao = mock(TeleplanS22Dao.class);
+        c12Dao = mock(TeleplanC12Dao.class);
 
         originalDocumentDirPresent = CarlosProperties.getInstance().containsKey("DOCUMENT_DIR");
         originalDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         documentDir = Files.createTempDirectory("remittance-store");
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
 
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(mock(LoggedInInfo.class));
-        mspReconcileConstruction = mockConstruction(MSPReconcile.class);
+        histories = mockConstruction(BillingHistoryDAO.class, (history, _) -> doAnswer(call -> {
+            archived.add(call.getArgument(0) + " " + call.getArgument(1));
+            return null;
+        }).when(history).createBillingHistoryArchive(anyString(), anyString()));
     }
 
     @AfterEach
     void tearDown() throws IOException {
-        mspReconcileConstruction.close();
-        loggedInInfoMock.close();
+        histories.close();
         if (originalDocumentDirPresent) {
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", originalDocumentDir);
         } else {
@@ -160,7 +148,23 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /** One S21 (remittance header) record, fixed width as GenTaController parses it. */
+    private static Billingmaster claim(String state) {
+        Billingmaster claim = new Billingmaster();
+        claim.setBillingstatus(state);
+        return claim;
+    }
+
+    private Map<Integer, String> states() {
+        Map<Integer, String> states = new TreeMap<>();
+        clinic.forEach((number, claim) -> states.put(number, claim.getBillingstatus()));
+        return states;
+    }
+
+    private TeleplanRemittanceImportService service() {
+        return new TeleplanRemittanceImportService(s21Dao, s00Dao, s22Dao, s23Dao, s25Dao, c12Dao, claims);
+    }
+
+    /** One S21 (remittance header) record, fixed width as the service reads it. */
     private static String s21Line() {
         String line = "S21" + "T9999" + "0000001" + PAYMENT + "1" + PAYEE + "999999" + String.format("%-25s", "FAKE-PAYEE")
                 + "000012345" + "000012345" + "000000000" + "000012345" + "000000000" + " ".repeat(60);
@@ -186,9 +190,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         assertThat(detail).hasSize(268);
         Files.writeString(documentDir.resolve(FILE_NAME), s21Line() + " \r\n" + detail + "\r\n",
                 StandardCharsets.US_ASCII);
-        request.setAttribute("filename", FILE_NAME);
-
-        assertThat(newController(GenTaController.class).execute(request, response)).isEqualTo("S21");
+        assertThat(service().importFile(FILE_NAME)).isFalse();
 
         var saved = ArgumentCaptor.forClass(TeleplanS00.class);
         verify(s00Dao).importDetail(saved.capture());
@@ -197,18 +199,12 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getValue().getDataCentre()).isEqualTo(centre);
         assertThat(saved.getValue().getOfficeNo()).isEqualTo("0000123");
         assertThat(saved.getValue().getPaidAmount()).isEqualTo(amount);
-        MSPReconcile reconciliation = mspReconcileConstruction.constructed().getFirst();
         if (type.equals("S00")) {
-            verifyNoInteractions(reconciliation);
+            assertThat(clinic).isEmpty();
         } else {
-            verify(reconciliation).applyRemittanceStatus(type.equals("S02") ? MSPReconcile.PAIDWITHEXP : MSPReconcile.REFUSED, "123", "0000002");
+            assertThat(states()).isEqualTo(Map.of(123, type.equals("S02") ? MSPReconcile.PAIDWITHEXP : MSPReconcile.REFUSED));
+            assertThat(archived).containsExactly("123 0000002");
         }
-    }
-
-    @Test
-    void shouldAvoidAutomaticMatching_whenTheUploadPageReceivesAMovedPayee() throws IOException {
-        assertThat(Files.readString(GEN_TA_JSP)).contains("/billing/CA/BC/ProcessRemittance")
-                .doesNotContain("MSPReconcile", ".persist(", "FileInputStream");
     }
 
     @Test
@@ -226,12 +222,10 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         String second = s21Line().replace("000012345", "000000001") + " ";
         Files.writeString(documentDir.resolve(FILE_NAME), first + "\r\n" + second + "\r\n",
                 StandardCharsets.US_ASCII);
-        request.setAttribute("filename", FILE_NAME);
-
-        assertThat(newController(GenTaController.class).execute(request, response)).isEqualTo("S21");
+        assertThat(service().importFile(FILE_NAME)).isFalse();
         assertThat(stored).extracting(TeleplanS21::getAmountPaid).containsExactly("999999999", "000000001");
         // Re-reading an upload must be idempotent.
-        assertThat(newController(GenTaController.class).execute(request, response)).isEqualTo("S21");
+        assertThat(service().importFile(FILE_NAME)).isFalse();
         assertThat(stored).hasSize(2);
     }
 
@@ -250,46 +244,29 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         assertThat(paid).hasSize(166);
         Files.writeString(documentDir.resolve(FILE_NAME), first + " \r\n" + s21Line() + " \r\n" + paid + "\r\n",
                 StandardCharsets.US_ASCII);
-        request.setAttribute("filename", FILE_NAME);
-
-        assertThat(newController(GenTaController.class).execute(request, response)).isEqualTo("S21");
+        assertThat(service().importFile(FILE_NAME)).isFalse();
 
         verify(s21Dao).persist(any(TeleplanS21.class));
         verify(s00Dao, never()).importDetail(any(TeleplanS00.class));
-        verifyNoInteractions(mspReconcileConstruction.constructed().getFirst());
+        verifyNoInteractions(claims);
     }
 
     @Test
-    @DisplayName("should open the reconciliation list and store nothing again for a remittance previously stored")
+    @DisplayName("should store nothing again for a remittance previously stored")
     void shouldStoreNothingAgain_whenRemittanceIsAlreadyStored() throws Exception {
         Files.writeString(documentDir.resolve(FILE_NAME), s21Line() + "\r\n", StandardCharsets.ISO_8859_1);
         TeleplanS21 stored = new TeleplanS21();
         stored.setId(10);
         when(s21Dao.findByFilenamePaymentPayeeNo(FILE_NAME, PAYMENT, PAYEE)).thenReturn(List.of(stored));
-        request.setAttribute("filename", FILE_NAME);
-
-        assertThat(newController(GenTaController.class).execute(request, response)).isEqualTo("S21");
+        assertThat(service().importFile(FILE_NAME)).isFalse();
 
         verify(s21Dao, never()).persist(any());
-        verifyNoInteractions(mspReconcileConstruction.constructed().get(0));
+        verifyNoInteractions(claims);
     }
 
-    @Test
-    @DisplayName("should hand the uploaded file's name to ProcessRemittance before forwarding")
-    void shouldPassFileName_toProcessRemittance() throws IOException {
-        String page = Files.readString(GEN_TA_JSP, StandardCharsets.UTF_8);
-        int setName = page.indexOf("request.setAttribute(\"filename\", filename);");
-        int forward = page.indexOf("<jsp:forward page=\"<%=forwardPage%>\"/>");
-        assertThat(setName).as("genTA.jsp sets the filename attribute").isGreaterThan(-1);
-        assertThat(forward).isGreaterThan(setName);
-        assertThat(page).contains("String forwardPage = \"/billing/CA/BC/ProcessRemittance\";");
-    }
-
-    private String upload(String... lines) throws Exception {
+    private boolean upload(String... lines) throws Exception {
         Files.writeString(documentDir.resolve(FILE_NAME), String.join("\r\n", lines) + "\r\n", StandardCharsets.US_ASCII);
-        request.setAttribute("filename", FILE_NAME);
-        DeclaredRights.check(newController(GenTaController.class), "execute", securityInfoManager, request);
-        return newController(GenTaController.class).execute(request, response);
+        return service().importFile(FILE_NAME);
     }
 
     /** Match the DAO's three-column lookup, including the blank payment for standalone C12. */
@@ -308,10 +285,8 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRollBackAndPropagateTheReadFailure_whenTheStagedFileIsMissing() {
-        request.setAttribute("filename", FILE_NAME);
-        assertThatThrownBy(() -> newController(GenTaController.class).execute(request, response)).isInstanceOf(IOException.class);
-        verify(transactions).rollback(transaction);
+    void shouldPassTheReadFailureOn_whenTheStagedFileIsMissing() {
+        assertThatThrownBy(() -> service().importFile(FILE_NAME)).isInstanceOf(IOException.class);
         verifyNoInteractions(s21Dao, s00Dao, c12Dao);
     }
 
@@ -322,42 +297,28 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         when(s21Dao.findByFilenamePaymentPayeeNo(FILE_NAME, PAYMENT, PAYEE)).thenReturn(List.of(original));
         String next = s21Line().replace("000012345", "000000001");
 
-        assertThat(upload(s21Line(), next, REFUSAL)).isEqualTo(GenTaController.NONE);
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanSplit");
-        assertThat(response.getErrorMessage()).contains("No records", "Review the split summaries");
+        assertThatThrownBy(() -> upload(s21Line(), next, REFUSAL)).isInstanceOf(TeleplanRemittanceFields.IncompleteSplitException.class);
         verify(s21Dao).findByFilenamePaymentPayeeNo(FILE_NAME, PAYMENT, PAYEE);
         verify(s21Dao, never()).persist(any(TeleplanS21.class));
-        verify(transactions).rollback(transaction);
-        verify(transactions, never()).commit(any());
         verifyNoInteractions(c12Dao);
     }
 
     @Test
-    void shouldRollBackTheFileAndExplainHowToRetry_whenAnotherImportOwnsTheFolio() throws Exception {
+    void shouldStopTheWholeFile_whenAnotherImportOwnsTheFolio() throws Exception {
         trackSummaries();
         org.mockito.Mockito.doThrow(new TeleplanRemittanceLocks.BusyException()).when(c12Dao).applyRefusal(any());
-        assertThat(upload(REFUSAL, REFUSAL)).isEqualTo(GenTaController.NONE);
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getErrorMessage()).contains("No records", "Do not retry posted payments");
-        assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanBusy");
-        verify(transactions).rollback(transaction);
-        verify(transactions, never()).commit(any());
+        assertThatThrownBy(() -> upload(REFUSAL, REFUSAL)).isInstanceOf(TeleplanRemittanceLocks.BusyException.class);
         verify(c12Dao).applyRefusal(any());
     }
 
     @Test
-    void shouldExplainTheRollback_whenAnEarlierUploadContainsThePayment() throws Exception {
+    void shouldStopTheWholeFile_whenAnEarlierUploadContainsThePayment() throws Exception {
         trackSummaries();
         org.mockito.Mockito.doThrow(new TeleplanS00Dao.DuplicateDetailException()).when(s00Dao).importDetail(any());
         String detail = "S02T99990000004" + PAYMENT + "P" + PRACTICE + "20260424"
                 + " ".repeat(69) + "0000050" + "0000125" + " ".repeat(96) + "IPL1005213" + " ".repeat(31);
-        assertThat(upload(s21Line(), detail, REFUSAL)).isEqualTo(GenTaController.NONE);
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanPayment");
-        verify(transactions).rollback(transaction);
-        verify(transactions, never()).commit(any());
-        verifyNoInteractions(c12Dao, mspReconcileConstruction.constructed().getFirst());
+        assertThatThrownBy(() -> upload(s21Line(), detail, REFUSAL)).isInstanceOf(TeleplanS00Dao.DuplicateDetailException.class);
+        verifyNoInteractions(c12Dao, claims);
     }
 
     @Test
@@ -368,11 +329,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         String adjustment = "S23" + PREFIX + "A" + PAYEE_CONTROL + "05123456789012"
                 + "MSP DEDUCTION" + " ".repeat(7) + "G0100000500"
                 + "00001000000000100000000050000000010000000150}000000200" + " ".repeat(32);
-        assertThat(upload(s21Line(), adjustment, REFUSAL)).isEqualTo(GenTaController.NONE);
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanAdjustment");
-        verify(transactions).rollback(transaction);
-        verify(transactions, never()).commit(any());
+        assertThatThrownBy(() -> upload(s21Line(), adjustment, REFUSAL)).isInstanceOf(TeleplanS23Dao.DuplicateAdjustmentException.class);
         verifyNoInteractions(c12Dao);
     }
 
@@ -381,12 +338,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         trackSummaries();
         org.mockito.Mockito.doThrow(new TeleplanC12Dao.UnconfirmedRefusalException())
                 .when(c12Dao).applyRefusal(any());
-        assertThat(upload(REFUSAL, REFUSAL)).isEqualTo(GenTaController.NONE);
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getErrorMessage()).contains("Review the claim history", "No records from this file");
-        assertThat(request.getAttribute("carlosRefusalKey")).isEqualTo("error.refusal.teleplanReview");
-        verify(transactions).rollback(transaction);
-        verify(transactions, never()).commit(any());
+        assertThatThrownBy(() -> upload(REFUSAL, REFUSAL)).isInstanceOf(TeleplanC12Dao.UnconfirmedRefusalException.class);
         verify(c12Dao).applyRefusal(any());
     }
 
@@ -403,15 +355,6 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         verify(c12Dao, times(2)).applyRefusal(rows.capture());
         assertThat(rows.getAllValues()).extracting(TeleplanC12::getS21Id).containsExactly(41, 42);
         assertThat(headers).hasSize(2);
-    }
-
-    @Test
-    void shouldLeaveTheRemittanceUntouched_whenBillingAccessIsDenied() {
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
-                .thenReturn(false);
-        assertThatThrownBy(() -> upload(s21Line())).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(s21Dao, s00Dao, s22Dao, s23Dao, s25Dao, c12Dao);
-        assertThat(mspReconcileConstruction.constructed()).isEmpty();
     }
 
     private static final String PREFIX = "T99990000000" + PAYMENT;
@@ -433,8 +376,8 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         assertThat(held).hasSize(166);
         assertThat(full).hasSize(268);
         String[] file = {s21Line() + " ", paid, held, full, REFUSAL};
-        assertThat(upload(file)).isEqualTo("C12");
-        assertThat(upload(file)).isEqualTo("C12");
+        assertThat(upload(file)).isTrue();
+        assertThat(upload(file)).isTrue();
         assertThat(summaries).hasSize(1);
         var rows = ArgumentCaptor.forClass(TeleplanS00.class);
         verify(s00Dao, times(3)).importDetail(rows.capture());
@@ -451,12 +394,24 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         var rejection = ArgumentCaptor.forClass(TeleplanC12.class);
         verify(c12Dao, times(2)).applyRefusal(rejection.capture());
         assertThat(rejection.getValue().getS21Id()).isEqualTo(41);
-        MSPReconcile reconciliation = mspReconcileConstruction.constructed().getFirst();
-        verify(reconciliation).applyRemittanceStatus(MSPReconcile.SETTLED, "123", "0000002");
-        verify(reconciliation).applyRemittanceStatus(MSPReconcile.HELD, "124", "0000003");
-        verify(reconciliation).applyRemittanceStatus(MSPReconcile.PAIDWITHEXP, "125", "0000004");
-        verifyNoMoreInteractions(reconciliation);
-        verifyNoInteractions(mspReconcileConstruction.constructed().getLast());
+        assertThat(states()).isEqualTo(Map.of(123, MSPReconcile.SETTLED, 124, MSPReconcile.HELD, 125, MSPReconcile.PAIDWITHEXP));
+        assertThat(archived).containsExactly("123 0000002", "124 0000003", "125 0000004");
+    }
+
+    /** Also a claim that the clinic does not have keeps only its record. */
+    @Test
+    void shouldLeaveASettledOrUnknownClaim_whateverTheRecordSays() throws Exception {
+        trackSummaries();
+        String refused = "S03T99990000004" + PAYMENT + "R" + PRACTICE + "20260424"
+                + " ".repeat(69) + "0000000" + "0000125" + " ".repeat(96) + "IPL1005213" + " ".repeat(31);
+        clinic.put(125, claim(MSPReconcile.SETTLED));
+        doReturn(null).when(claims).lockForRemittance(126);
+
+        upload(s21Line(), refused, refused.replace("0000125", "0000126"));
+
+        verify(s00Dao, times(2)).importDetail(any());
+        assertThat(states()).isEqualTo(Map.of(125, MSPReconcile.SETTLED));
+        assertThat(archived).isEmpty();
     }
 
     @Test
@@ -465,8 +420,8 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         String other = s21Line().replace(PAYEE, "54321");
         upload(other);
         String[] mixed = {s21Line(), other, REFUSAL};
-        assertThat(upload(mixed)).isEqualTo("C12");
-        assertThat(upload(mixed)).isEqualTo("C12");
+        assertThat(upload(mixed)).isTrue();
+        assertThat(upload(mixed)).isTrue();
         assertThat(summaries).extracting(TeleplanS21::getPayeeNo).containsExactly("54321", PAYEE);
         var rows = ArgumentCaptor.forClass(TeleplanC12.class);
         verify(c12Dao, times(2)).applyRefusal(rows.capture());
@@ -500,8 +455,8 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
                 "S24" + PREFIX + "S" + PAYEE_CONTROL + "06999999999999" + amounts,
                 "S25" + PREFIX + "B" + PRACTICE + message + " ".repeat(46)};
         assertThat(file).allSatisfy(row -> assertThat(row).hasSize(166));
-        assertThat(upload(file)).isEqualTo("S21");
-        assertThat(upload(file)).isEqualTo("S21");
+        assertThat(upload(file)).isFalse();
+        assertThat(upload(file)).isFalse();
         assertThat(summaries).hasSize(1);
         var totals = ArgumentCaptor.forClass(TeleplanS22.class);
         verify(s22Dao).persist(totals.capture());
@@ -525,15 +480,15 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         assertThat(broadcasts.getValue().getMessage()).isEqualTo(message);
         assertThat(broadcasts.getValue().getS21Id()).isEqualTo(41);
         verifyNoInteractions(s00Dao, c12Dao);
-        mspReconcileConstruction.constructed().forEach(org.mockito.Mockito::verifyNoInteractions);
+        verifyNoInteractions(claims);
     }
 
     @Test
     void shouldReuseTheRefusalHeader_whenStandaloneC12RecordsAreReadAgain() throws Exception {
         var summaries = trackSummaries();
         assertThat(REFUSAL).hasSize(70);
-        assertThat(upload(REFUSAL)).isEqualTo("C12");
-        assertThat(upload(REFUSAL)).isEqualTo("C12");
+        assertThat(upload(REFUSAL)).isTrue();
+        assertThat(upload(REFUSAL)).isTrue();
         assertThat(summaries).singleElement().satisfies(row -> {
             assertThat(row.getStatus()).isEqualTo('D');
             assertThat(row.getPayment()).isEmpty();
@@ -549,25 +504,14 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         assertThat(row.getExp6()).isEqualTo("XY");
         assertThat(row.getExp7()).isEqualTo("ZZ");
         assertThat(summaries.getFirst().getLineCode()).isNull();
-        verifyNoInteractions(mspReconcileConstruction.constructed().getLast());
-    }
-
-    @Test
-    void shouldDelegateMixedPayeeUploadsToTheBillingGate_beforeWritingAnyRefusal() throws Exception {
-        String page = Files.readString(GEN_TA_JSP);
-        assertThat(page).contains("documentBean.getFilename()", "/billing/CA/BC/ProcessRemittance")
-                .doesNotContain("TeleplanC12", "updateStat", "reprocessBill", ".persist(");
-        when(securityInfoManager.hasPrivilege(any(), eq("_admin.billing"), eq("w"), isNull())).thenReturn(false);
-        assertThatThrownBy(() -> upload(s21Line(), s21Line().replace(PAYEE, "54321"), REFUSAL))
-                .isInstanceOf(SecurityException.class);
-        verifyNoInteractions(s21Dao, c12Dao);
+        verifyNoInteractions(claims);
     }
 
     @Test
     void shouldAllowRefusalsBeforeAPayeeSummary_whenAFileAlsoContainsControlAndMessageRecords() throws Exception {
         var summaries = trackSummaries();
         assertThat(upload("M01" + " ".repeat(373), REFUSAL, s21Line() + " ", "VRC" + " ".repeat(163)))
-                .isEqualTo("C12");
+                .isTrue();
         assertThat(summaries).extracting(TeleplanS21::getStatus).containsExactly('D', 'N');
         verify(c12Dao).applyRefusal(any(TeleplanC12.class));
         verifyNoInteractions(s00Dao, s22Dao, s23Dao, s25Dao);

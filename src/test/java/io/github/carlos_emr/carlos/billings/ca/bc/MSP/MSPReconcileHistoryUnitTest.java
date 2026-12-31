@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingHistory;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingRows.BillRow;
@@ -141,18 +142,11 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldArchiveOnlyTheIncomingSequence_whenAnOpenClaimIsSettledAfterRollover() {
-        var claim = new Billingmaster();
-        claim.setBillingstatus(MSPReconcile.SUBMITTED);
-        when(billingmasterDao.lockForRemittance(41)).thenReturn(claim);
         when(billingmasterDao.findCurrentBillState("41")).thenReturn(
                 new BillingmasterDAO.BillStateRow("999998", "MSP", MSPReconcile.SETTLED, "27.90", "1"));
 
-        reconcile.applyRemittanceStatus(MSPReconcile.SETTLED, "41", "0000001");
-        assertThat(claim.getBillingstatus()).isEqualTo(MSPReconcile.SETTLED);
-        reconcile.applyRemittanceStatus(MSPReconcile.REFUSED, "41", "9999999");
-        reconcile.applyRemittanceStatus(MSPReconcile.REFUSED, "42", "0000002");
+        new BillingHistoryDAO().createBillingHistoryArchive("41", "0000001");
 
-        assertThat(claim.getBillingstatus()).isEqualTo(MSPReconcile.SETTLED);
         var archived = ArgumentCaptor.forClass(BillingHistory.class);
         verify(historyDao).persist(archived.capture());
         assertThat(archived.getValue().getSeqNum()).isEqualTo("0000001");
@@ -218,7 +212,7 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
         // The reader the Payments/Refunds PDFs and CSVs use.
         var reader = spy(new MSPReconcile(true));
         doReturn(new Provider()).when(reader).getProvider(anyString(), anyInt());
-        // GenTaController stores every S04 (held) remittance line with an empty paid amount and no adjustment.
+        // An import stores every S04 (held) remittance line with an empty paid amount and no adjustment.
         when(billingmasterDao.findBcPayments(any(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean()))
                 .thenReturn(List.of(paymentRow("", "", "", ""), paymentRow("       ", "", "", ""), paymentRow(null, "", "", ""),
                         paymentRow("001250", "", "", ""), paymentRow("0000000", "", "", ""), paymentRow("12.5", "", "", "")));

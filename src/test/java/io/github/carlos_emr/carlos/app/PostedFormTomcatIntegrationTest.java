@@ -51,7 +51,6 @@ import io.github.carlos_emr.DocumentBean;
 import io.github.carlos_emr.DocumentUploadServlet;
 import io.github.carlos_emr.carlos.app.mvc.PageTomcat;
 import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
-import io.github.carlos_emr.carlos.billings.ca.bc.MSP.DocumentTeleplanReportUploadServlet;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -66,9 +65,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Sends forms with files through the real {@link CarlosCsrfGuardFilter} to servlets of a real Tomcat: the two
- * upload servlets, which stand beside the page servlet and declare files as in {@code web.xml}, and small ones
- * that show what such a servlet gets to see.
+ * Sends forms with files through the real {@link CarlosCsrfGuardFilter} to servlets of a real Tomcat: the upload
+ * servlet that stands beside the page servlet and declares files as in {@code web.xml}, and small ones that show
+ * what such a servlet gets to see.
  *
  * @since 2026-12-31
  */
@@ -79,7 +78,6 @@ import static org.mockito.Mockito.when;
 class PostedFormTomcatIntegrationTest {
 
     private static final String REMITTANCE = "/servlet/io.github.carlos_emr.DocumentUploadServlet";
-    private static final String TELEPLAN = "/servlet/oscar.DocumentTeleplanReportUploadServlet";
     private static final String TOKEN = "CSRF-TOKEN";
     private static final String NONE_LEFT = "temporary: []\n";
 
@@ -98,7 +96,6 @@ class PostedFormTomcatIntegrationTest {
     static void startServer() throws Exception {
         documents = Files.createDirectory(directory.resolve("documents"));
         set("RA_FORWORD", "/stored");
-        set("TA_FORWARD", "/stored");
         set("DOCUMENT_DIR", documents.toString());
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), eq("_admin.billing"), eq("w"), isNull())).thenReturn(true);
@@ -109,7 +106,6 @@ class PostedFormTomcatIntegrationTest {
         server = PageTomcat.in(directory, "").filter(new CarlosCsrfGuardFilter(), "/*")
                 .servlet("signIn", new SignIn(), "/signIn")
                 .uploadServlet("remittance", new DocumentUploadServlet(), REMITTANCE)
-                .uploadServlet("teleplan", new DocumentTeleplanReportUploadServlet(), TELEPLAN)
                 .servlet("stored", new Stored(), "/stored")
                 .uploadServlet("parts", new Parts(), "/parts")
                 .servlet("handsOver", new HandsOver(), "/handsOver").servlet("shown", new Shown(), "/shown").start();
@@ -149,14 +145,13 @@ class PostedFormTomcatIntegrationTest {
         assertThat(token).isNotBlank();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {REMITTANCE, TELEPLAN})
-    @DisplayName("should store the file of both upload servlets and leave no copy behind")
-    void shouldStoreFile_ofUploadServlet(String address) throws Exception {
-        String name = "FAKE-" + address.length() + ".txt";
+    @Test
+    @DisplayName("should store the file of the upload servlet and leave no copy behind")
+    void shouldStoreFile_ofUploadServlet() throws Exception {
+        String name = "FAKE-remittance.txt";
         String content = "FAKE line\n".repeat(200_000);
 
-        HttpResponse<String> answer = post(address, text(TOKEN, token), text("filename2", "x"),
+        HttpResponse<String> answer = post(REMITTANCE, text(TOKEN, token), text("filename2", "x"),
                 file("empty", "", "application/octet-stream", ""), file("file1", name, "text/plain", content));
 
         assertThat(answer.body()).isEqualTo(name + " null");
