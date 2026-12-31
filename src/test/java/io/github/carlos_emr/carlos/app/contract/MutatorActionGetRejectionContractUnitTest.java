@@ -427,6 +427,23 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.admin.web.ClinicNumberController#remove",
                         "_admin",
                         "w"),
+                // The roles of a provider.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ProviderRoleController#add",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ProviderRoleController#update",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ProviderRoleController#delete",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ProviderRoleController#setPrimary",
+                        "_admin",
+                        "w"),
                 // An entry of a lookup list, and the end of one.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.admin.web.LookupListController#addItem",
@@ -1212,12 +1229,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // privilege rows and must be a POST. Covered by
                     // ProviderPrivilegeRoleWriteGuardUnitTest.
                     "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController",
-                    // Provider Role: opening and filtering permit GET; submit (a localized
-                    // Add/Delete), buttonUpdate
-                    // or buttonSetPrimaryRole changes a role, must be a POST and needs write.
-                    // Covered by
-                    // ProviderPrivilegeRoleWriteGuardUnitTest.
-                    "io.github.carlos_emr.carlos.admin.web.ProviderRoleController",
                     // Dx registry report: the reports permit GET; method=editDesc rewrites a shared
                     // code description
                     // and must be a POST. Covered by DxresearchReportControllerTest
@@ -1742,8 +1753,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_rx", "u"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController",
                             new String[] {"_admin", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderRoleController",
-                            new String[] {"_admin", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController",
                             new String[] {"_msg", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessagesController",

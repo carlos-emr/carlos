@@ -1,19 +1,20 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * GET-rejection sweep, writes named by a parameter other than `method` (issue #3394).
+ * GET-rejection sweep, writes that the name of the route does not show (issue #3394).
  *
  * WHY. HttpMethodGuardFilter refuses a GET when the route name starts with a mutator verb or
- * the `method` value names one. These four routes do neither: each picks its write from a
- * parameter of its own, so until #3394 a GET (which CSRFGuard never checks) wrote with the
- * clinician's session from a link or an <img>:
+ * the `method` value names one. These routes do neither, so until #3394 a GET (which CSRFGuard
+ * never checks) wrote with the clinician's session from a link or an <img>. Three pick their
+ * write from a parameter of their own:
  *   - admin/ProviderPrivilege   buttonUpdate rewrote a role's privilege bits (#2862's exploit);
- *   - admin/ProviderRole        submit (Add/Delete), buttonUpdate and
- *                               buttonSetPrimaryRole changed a provider's role;
  *   - messenger/HandleMessages  delete deleted the message;
  *   - report/DxresearchReport   method=editDesc rewrote a shared code description (the value
  *                               names no verb the filter knew).
- * Each controller refuses such a request itself and the filter lists the parameters per route.
+ * Each of their controllers refuses such a request itself and the filter lists the parameters
+ * per route. The changes of a provider's role have an address each, which takes nothing but a POST
+ * (admin/ProviderRoleAdd, ProviderRoleUpdate, ProviderRoleDelete, ProviderRoleSetPrimary); the
+ * page of the list (admin/ProviderRole) refuses the names its buttons once sent.
  *
  * User path, per route: the real page performs the write by POST (captured), and the captured
  * request is replayed as GET then HEAD against a second row the run owns. Probes are asserted
@@ -22,8 +23,8 @@
  *      owned object prefix, tick Write on row A and press its Update. Replays: that Update for
  *      row B with other bits, and the row's Delete for row B.
  *   2. "Assign Role to Provider" (admin/ProviderRole): filter by the throwaway provider, add a
- *      second role, then change the first with Update. Replays: Add, Update and Delete, and the
- *      Primary EMR Role form's buttonSetPrimaryRole.
+ *      second role, then change the first with Update. Replays: Add, Update, Delete and the
+ *      Primary EMR Role form, each at its address, and an Add at the address of the list.
  *   3. Messenger (from the schedule) ▸ owned message A ▸ Delete deletes it. Replay: the Delete for
  *      owned message B (the button posts an EMPTY `delete`, so the replay names it). The inbox
  *      must be opened first: the page Delete lands on redirects to the login page without the
@@ -52,7 +53,7 @@ const STEP = {
   role: 'Assign Role to Provider ▸ Add and Update change the throwaway provider\'s roles by POST',
   message: 'a message\'s Delete deletes the owned message by POST',
   dx: 'the Dx code-description editor saves the owned code\'s description by POST',
-  refused: 'every write named by a parameter other than method refused GET/HEAD and left the owned rows unchanged',
+  refused: 'every write refused GET/HEAD and left the owned rows unchanged',
 };
 
 /** The real page's POST is the CSRF-protected path, so it must have carried a token. */
@@ -196,9 +197,9 @@ async function workflow(s) {
 
     const before = rolesOf();
     await rows().first().locator('select[name="roleNew"]').selectOption(added);
-    roleAdd = await captureRequest(page, (url) => url.pathname.endsWith('/admin/ProviderRole'),
-      () => clickAndAwaitReload(page, rows().first().locator('button[name="submit"]').first(), { label: 'role Add' }));
-    h.assert(roleAdd.status === 200 && roleAdd.params.get('roleNew') === added && roleAdd.params.get('providerId') === throwawayNo,
+    roleAdd = await captureRequest(page, (url) => url.pathname.endsWith('/admin/ProviderRoleAdd'),
+      () => clickAndAwaitReload(page, rows().first().locator('button.add-role'), { label: 'role Add' }));
+    h.assert(roleAdd.status === 302 && roleAdd.params.get('roleNew') === added && roleAdd.params.get('providerId') === throwawayNo,
       `The role Add did not post the chosen role for the throwaway (HTTP ${roleAdd.status})`);
     assertTokenPosted(roleAdd, 'The role Add');
     await h.assertNotErrorPage(page, 'role list after Add');
@@ -211,10 +212,10 @@ async function workflow(s) {
       .filter({ has: page.locator('input[name="roleOld"][value="doctor"]') });
     h.assert(await doctorRow.count() === 1, 'The role list does not show the throwaway\'s doctor row');
     await doctorRow.locator('select[name="roleNew"]').selectOption(changed);
-    roleUpdate = await captureRequest(page, (url) => url.pathname.endsWith('/admin/ProviderRole'),
-      () => clickAndAwaitReload(page, doctorRow.locator('input[name="buttonUpdate"]'), { label: 'role Update' }));
-    h.assert(roleUpdate.status === 200 && roleUpdate.params.has('buttonUpdate') && roleUpdate.params.get('roleOld') === 'doctor',
-      `The role Update did not post buttonUpdate for the doctor row (HTTP ${roleUpdate.status})`);
+    roleUpdate = await captureRequest(page, (url) => url.pathname.endsWith('/admin/ProviderRoleUpdate'),
+      () => clickAndAwaitReload(page, doctorRow.locator('button.update-role'), { label: 'role Update' }));
+    h.assert(roleUpdate.status === 302 && roleUpdate.params.get('roleNew') === changed && roleUpdate.params.get('roleOld') === 'doctor',
+      `The role Update did not post the chosen role for the doctor row (HTTP ${roleUpdate.status})`);
     assertTokenPosted(roleUpdate, 'The role Update');
     await h.assertNotErrorPage(page, 'role list after Update');
     await expectValue(sql, `SELECT COUNT(*) FROM secUserRole WHERE provider_no=${q(throwawayNo)} AND role_name=${q(changed)}`, '1',
@@ -224,20 +225,26 @@ async function workflow(s) {
     const roleId = roleUpdate.params.get('roleId');
     h.assert(/^[1-9]\d*$/.test(roleId || ''), 'The Update posted no role id');
     // `doctor` is gone now: a GET that wrote would bring it back, add it, or remove the row.
-    await ledger.probe(s, { label: 'admin/ProviderRole submit=Add',
+    const roleAddress = (step) => roleAdd.path.replace(/Add$/, step);
+    await ledger.probe(s, { label: 'admin/ProviderRoleAdd',
       path: roleAdd.path, params: replayParams(roleAdd.params, { roleNew: 'doctor' }), snapshot: rolesOf });
-    await ledger.probe(s, { label: 'admin/ProviderRole submit=Ajouter (a translated label)',
-      path: roleAdd.path, params: replayParams(roleAdd.params, { roleNew: 'doctor', submit: 'Ajouter' }), snapshot: rolesOf });
-    await ledger.probe(s, { label: 'admin/ProviderRole buttonUpdate',
+    // The address of the list answers GET, so it refuses the old name of the button with 400 and not with 405.
+    const oldForm = { path: roleAddress(''), params: replayParams(roleAdd.params, { roleNew: 'doctor', submit: 'Add' }) };
+    await ledger.probe(s, { label: 'admin/ProviderRole submit=Add (the address of the list)', ...oldForm,
+      snapshot: rolesOf, requireStatus: false });
+    const oldAnswer = await s.context.request.get(
+      new URL(`${oldForm.path}?${oldForm.params}`, s.config.baseUrl.origin).href, { maxRedirects: 0 });
+    h.assert(oldAnswer.status() === 400, `The role list answered HTTP ${oldAnswer.status()} to the old name of its button`);
+    await oldAnswer.dispose();
+    await ledger.probe(s, { label: 'admin/ProviderRoleUpdate',
       path: roleUpdate.path, params: replayParams(roleUpdate.params, { roleOld: changed, roleNew: 'doctor' }), snapshot: rolesOf });
-    await ledger.probe(s, { label: 'admin/ProviderRole submit=Delete',
-      path: roleUpdate.path,
-      params: replayParams(roleUpdate.params, { buttonUpdate: null, roleOld: changed, roleNew: null, submit: 'Delete' }),
+    await ledger.probe(s, { label: 'admin/ProviderRoleDelete',
+      path: roleAddress('Delete'),
+      params: replayParams(roleUpdate.params, { roleOld: changed, roleNew: null }),
       snapshot: rolesOf });
-    await ledger.probe(s, { label: 'admin/ProviderRole buttonSetPrimaryRole',
-      path: roleUpdate.path,
-      params: new URLSearchParams({ primaryRoleProvider: throwawayNo, primaryRoleRole: changed,
-        buttonSetPrimaryRole: 'Update Primary EMR Role' }),
+    await ledger.probe(s, { label: 'admin/ProviderRoleSetPrimary',
+      path: roleAddress('SetPrimary'),
+      params: new URLSearchParams({ primaryRoleProvider: throwawayNo, primaryRoleRole: changed }),
       snapshot: () => `${rolesOf()}#${programRolesOf()}` });
   });
 

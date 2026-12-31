@@ -48,6 +48,7 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
@@ -225,6 +226,37 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         });
     }
 
+    @Test
+    @DisplayName("should mark the whole role change for rollback if the primary role cannot be stored")
+    void shouldRollBackTheRoleChange_whenThePrimaryRoleCannotBeStored() {
+        ProgramProviderDAO memberships = org.mockito.Mockito.mock(ProgramProviderDAO.class);
+        org.mockito.Mockito.doThrow(new IllegalStateException("FAKE failure")).when(memberships)
+                .saveProgramProvider(org.mockito.ArgumentMatchers.any());
+        TransactionInterceptor transactions = new TransactionInterceptor();
+        transactions.setTransactionManager(transactionManager);
+        transactions.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        ProxyFactory factory = new ProxyFactory(roleChanges(memberships));
+        factory.setProxyTargetClass(true);
+        factory.addAdvice(transactions);
+        ProviderRoleUpdateService changes = (ProviderRoleUpdateService) factory.getProxy();
+        LoggedInInfo admin = actorInfo("686001");
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            assertThat(status.isRollbackOnly()).isFalse();
+            assertThatThrownBy(() -> changes.add(admin, "686004", "reporting6860", 10016L, "192.0.2.10"))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("FAKE failure");
+            assertThat(status.isRollbackOnly()).isTrue();
+            status.setRollbackOnly();
+        });
+    }
+
+    private ProviderRoleUpdateService roleChanges(ProgramProviderDAO memberships) {
+        ProviderRoleUpdateService changes =
+                new ProviderRoleUpdateService(validator, secuserroleDao, secRoleDao, memberships, recycleBinDao);
+        ReflectionTestUtils.setField(changes, "entityManager", entityManager);
+        return changes;
+    }
+
     private void whenWithdrawalFails() {
         org.mockito.Mockito.when(smartRevocation.revokeByProviderNos(
                 List.of("686003", "siteadmin6860"), "PROVIDER_OR_ROLE_CHANGED"))
@@ -352,11 +384,13 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
                 () -> { throw new AssertionError("A non-administrator reached the login writer"); }))
                 .isInstanceOf(SecurityException.class);
 
-        assertThat(validator.changeStaffRole(delegated, "686004", "doctor", null, former -> "ordinary role"))
-                .isEqualTo("ordinary role");
-        assertThatThrownBy(() -> validator.changeStaffRole(delegated, "686001", "doctor", null,
-                former -> { throw new AssertionError("A protected target reached the writer"); }))
+        ProviderRoleUpdateService roleChanges = roleChanges(org.mockito.Mockito.mock(ProgramProviderDAO.class));
+        mergeRole(686009, "nurse");
+        roleChanges.add(delegated, "686004", "nurse", null, "192.0.2.10");
+        assertThatThrownBy(() -> roleChanges.add(delegated, "686001", "nurse", null, "192.0.2.10"))
                 .isInstanceOf(SecurityException.class);
+        assertThat(secuserroleDao.findActiveByProviderNo("686004")).hasSize(2);
+        assertThat(secuserroleDao.findActiveByProviderNo("686001")).hasSize(1);
 
         assertThat(validator.mayAdministerProvider(superAdmin, "686001")).isTrue();
         assertThat(validator.mayAssignRole(superAdmin, "admin")).isTrue();

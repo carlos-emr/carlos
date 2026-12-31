@@ -1431,16 +1431,6 @@ class HttpMethodGuardFilterUnitTest {
             verify(chain, never()).doFilter(any(), any());
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"submit", "buttonUpdate", "buttonSetPrimaryRole"})
-        @DisplayName("should block each Provider Role write parameter, whatever its localized value")
-        void shouldBlock_forProviderRoleWriteParameter(String param) throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/admin/ProviderRole", param, "Ajouter");
-
-            assertThat(res.getStatus()).isEqualTo(405);
-            verify(chain, never()).doFilter(any(), any());
-        }
-
         @Test
         @DisplayName("should block a message delete sent by GET")
         void shouldBlock_forHandleMessagesDelete() throws Exception {
@@ -1505,7 +1495,7 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should block the write parameter even when its value is empty")
         void shouldBlock_forEmptyWriteParameter() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/admin/ProviderRole", "submit", "");
+            MockHttpServletResponse res = doFilter("GET", "/admin/ProviderPrivilege", "submit", "");
 
             assertThat(res.getStatus()).isEqualTo(405);
         }
@@ -1520,7 +1510,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"/admin/ProviderPrivilege", "/admin/ProviderRole", "/messenger/HandleMessages",
+        @ValueSource(strings = {"/admin/ProviderPrivilege", "/messenger/HandleMessages",
                 "/billing/CA/BC/GenerateTeleplanFile", "/admin/ViewKeygenCreateKey"})
         @DisplayName("should pass a bare GET that only opens the page")
         void shouldPassThrough_forBareGet(String route) throws Exception {

@@ -210,9 +210,6 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/carlosrx/favoriteGroups", Set.of("command")),
             // providerPrivilege.jsp: submit=Add|Delete writes a privilege row, buttonUpdate merges one.
             Map.entry("/admin/ProviderPrivilege", Set.of("submit", "buttonUpdate")),
-            // providerRole.jsp: submit (a localized Add or Delete), buttonUpdate and
-            // buttonSetPrimaryRole each change a provider's role.
-            Map.entry("/admin/ProviderRole", Set.of("submit", "buttonUpdate", "buttonSetPrimaryRole")),
             // ViewMessage.jsp's Delete button; reply, replyAll and forward only open the compose page.
             Map.entry("/messenger/HandleMessages", Set.of("delete")),
             Map.entry("/messenger/DisplayMessages", Set.of("btnDelete", "btnRead", "btnUnread")),

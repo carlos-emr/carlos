@@ -37,8 +37,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.BeanFactory;
@@ -86,13 +84,11 @@ class OneIdProviderChangeInterceptorUnitTest {
         page = mock(ResultPage.class);
     }
 
-    @ParameterizedTest
-    @ValueSource(classes = {ProviderUpdateController.class, ProviderRoleController.class})
-    void shouldTellOneIdAfterTheResultPage_whenTheActionScheduledAChange(Class<? extends PageSupport> controller)
-            throws Exception {
-        MockHttpServletResponse response = answer(controller, this::scheduleAChange);
+    @Test
+    void shouldTellOneIdAfterTheResultPage_whenTheActionScheduledAChange() throws Exception {
+        MockHttpServletResponse response = answer(ProviderUpdateController.class, this::scheduleAChange);
 
-        assertThat(response.getForwardedUrl()).isEqualTo(resultPage(controller));
+        assertThat(response.getForwardedUrl()).isEqualTo(resultPage(ProviderUpdateController.class));
         InOrder order = inOrder(page, lifecycle);
         order.verify(page).write();
         order.verify(lifecycle).onProviderOrRoleChanged(PROVIDER_NO, ADMIN_NO, "192.0.2.10");
@@ -152,13 +148,13 @@ class OneIdProviderChangeInterceptorUnitTest {
 
     @Test
     void shouldSendNothing_whenTheResultPageWithdrawsTheChange() throws Exception {
-        // providerRole.jsp withdraws the notice when it refuses a change and writes nothing.
+        // providerupdate.jsp withdraws the notice when it refuses a change and writes nothing.
         doAnswer(call -> {
             OneIdProviderChangeInterceptor.withdraw(request);
             return null;
         }).when(page).write();
 
-        answer(ProviderRoleController.class, this::scheduleAChange);
+        answer(ProviderUpdateController.class, this::scheduleAChange);
 
         verify(page).write();
         verifyNoInteractions(lifecycle);

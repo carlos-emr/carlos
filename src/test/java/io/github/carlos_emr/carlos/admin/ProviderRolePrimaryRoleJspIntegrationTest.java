@@ -9,6 +9,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -17,23 +19,32 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.PMmodule.service.ProgramProviderService;
+import io.github.carlos_emr.carlos.admin.service.PrimaryRoleProgramResolver;
+import io.github.carlos_emr.carlos.admin.service.ProviderRoleListLoader;
 import io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.admin.web.ProviderRoleController;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.nodes.FormElement;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,18 +53,17 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.web.context.WebApplicationContext;
 
 /**
- * Renders Assign Role to Provider in a database that has a program named OSCAR, where the page also keeps the
- * provider's primary role. The role assignments, the program membership and the audit rows live in lists here.
+ * Presses the buttons of Assign Role to Provider in a database that has a program named OSCAR, where the page also
+ * keeps the provider's primary role. The role assignments, the program membership and the audit rows live in lists here.
  */
 @DisplayName("Primary role on the Assign Role page")
 @Tag("integration")
 @Tag("web")
 @Tag("admin")
 class ProviderRolePrimaryRoleJspIntegrationTest {
-    private static final String PAGE = "/WEB-INF/jsp/admin/providerRole.jsp";
+    private static final String PAGE = "/admin/ProviderRole?keyword=FAKE-Last";
     private static final String PROVIDER = "990001";
     private static final List<String> CONFIGURED = List.of("doctor", "nurse", "receptionist");
     private static final int PROGRAM = 10016;
@@ -66,12 +76,9 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
     static Path directory;
     private static JspRenderServer server;
     private static Object previousLogDao;
-    private static final WebApplicationContext SPRING = mock(WebApplicationContext.class);
 
     @BeforeAll
     static void startServer() throws Exception {
-        when(SPRING.getBean("programProviderService")).thenReturn(mock(ProgramProviderService.class));
-
         ProgramDao programs = mock(ProgramDao.class);
         Program oscar = new Program();
         oscar.setId(PROGRAM);
@@ -86,9 +93,10 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
                 .filter(assignment -> Integer.valueOf(1).equals(assignment.getActiveyn())).toList());
 
         ProviderDataDao providers = mock(ProviderDataDao.class);
-        when(providers.findProviderSecUserRoles(any(), any())).thenAnswer(call -> assignments.stream()
-                .map(assignment -> new Object[]{assignment.getId(), assignment.getRoleName(), PROVIDER, "FAKE-First", "FAKE-Last"})
-                .toList());
+        when(providers.findProviderSecUserRoles("FAKE-Last%", "%")).thenAnswer(call -> assignments.isEmpty()
+                ? List.<Object[]>of(new Object[]{null, null, PROVIDER, "FAKE-First", "FAKE-Last"})
+                : assignments.stream().map(assignment ->
+                        new Object[]{assignment.getId(), assignment.getRoleName(), PROVIDER, "FAKE-First", "FAKE-Last"}).toList());
 
         ProgramProviderDAO programProviders = mock(ProgramProviderDAO.class);
         when(programProviders.getProgramProvidersByProvider(any())).thenAnswer(call -> List.copyOf(memberships));
@@ -106,24 +114,36 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
         doAnswer(call -> memberships.removeIf(membership -> call.getArgument(0).equals(membership.getId())))
                 .when(programProviders).deleteProgramProvider(any());
 
+        doAnswer(call -> {
+            assignments.stream().filter(assignment -> call.getArgument(0).equals(assignment.getId()))
+                    .forEach(assignment -> assignment.setRoleName(call.getArgument(1)));
+            return null;
+        }).when(held).updateRoleName(any(), any());
+        doAnswer(call -> assignments.removeIf(assignment -> call.getArgument(0).equals(assignment.getId())) ? 1 : 0)
+                .when(held).deleteById(any());
+        doAnswer(call -> {
+            Secuserrole saved = call.getArgument(0);
+            saved.setId(assignments.size() + 1);
+            assignments.add(saved);
+            return null;
+        }).when(held).save(any());
+
         UserAdminTargetValidator targets = mock(UserAdminTargetValidator.class);
         when(targets.isSuperAdmin(any())).thenReturn(true);
         when(targets.assignableRoleNames(any())).thenReturn(CONFIGURED);
-        when(targets.changeStaffRole(any(), any(), any(), any(), any()))
-                .thenAnswer(call -> call.<Function<String, String>>getArgument(4).apply(null));
+        when(targets.mayAdministerProvider(any(), eq(PROVIDER))).thenReturn(true);
+        when(targets.mayAssignRole(any(), any())).thenAnswer(call -> CONFIGURED.contains(call.<String>getArgument(1)));
+        when(targets.mayManageExistingRole(any(), any())).thenReturn(true);
 
-        ProviderRoleUpdateService updates = mock(ProviderRoleUpdateService.class);
-        when(updates.replace(any(), any(), anyInt(), any(), any())).thenAnswer(call -> {
-            assignments.stream().filter(assignment -> call.getArgument(2).equals(assignment.getId()))
-                    .forEach(assignment -> assignment.setRoleName(call.getArgument(4)));
-            return true;
-        });
-        when(updates.delete(any(), any(), anyInt(), any())).thenAnswer(call ->
-                assignments.removeIf(assignment -> call.getArgument(2).equals(assignment.getId())));
-        doAnswer(call -> {
-            hold(assignments.size() + 1, call.getArgument(2), 1);
-            return null;
-        }).when(updates).add(any(), any(), any());
+        EntityManager rows = mock(EntityManager.class);
+        when(rows.find(ProviderData.class, PROVIDER, LockModeType.PESSIMISTIC_WRITE)).thenReturn(new ProviderData());
+        when(rows.find(eq(Secuserrole.class), anyInt(), eq(LockModeType.PESSIMISTIC_WRITE))).thenAnswer(call ->
+                assignments.stream().filter(assignment -> call.getArgument(1).equals(assignment.getId())).findFirst().orElse(null));
+        ProviderRoleUpdateService changes =
+                new ProviderRoleUpdateService(targets, held, configured, programProviders, mock(RecycleBinDao.class));
+        ReflectionTestUtils.setField(changes, "entityManager", rows);
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
 
         OscarLogDao log = mock(OscarLogDao.class);
         doAnswer(call -> audit.add(call.getArgument(0))).when(log).persist(any(OscarLog.class));
@@ -131,16 +151,10 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
         ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", log);
 
         server = JspRenderServer.builder(directory)
-                .jsp(PAGE)
-                .grantRole("admin", "x")
-                .bean(ProgramDao.class, programs)
-                .bean(ProgramProviderDAO.class, programProviders)
-                .bean(SecRoleDao.class, configured)
-                .bean(SecuserroleDao.class, held)
-                .bean(RecycleBinDao.class, mock(RecycleBinDao.class))
-                .bean(ProviderDataDao.class, providers)
-                .bean(ProviderRoleUpdateService.class, updates)
-                .bean(UserAdminTargetValidator.class, targets)
+                .grantRole("doctor", "x", rights)
+                .controller(ProviderRoleController.class, () -> new ProviderRoleController(
+                        new ProviderRoleListLoader(targets, providers, held, configured, programProviders), changes,
+                        new PrimaryRoleProgramResolver(programs)))
                 .start();
     }
 
@@ -192,22 +206,42 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
         return memberships.stream().map(membership -> CONFIGURED.get(membership.getRoleId().intValue() - 1)).toList();
     }
 
-    private static JspRenderServer.RenderedPage render(JspRenderServer.Request request) throws Exception {
+    private static JspRenderServer.RenderedPage send(JspRenderServer.Request request) throws Exception {
         return request.render(setup -> {
-            setup.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, SPRING);
             setup.getServletContext().setAttribute("CaseMgmtUsers", new ArrayList<>(List.of("999998")));
-            setup.getSession().setAttribute("userrole", "admin");
-            setup.getSession().setAttribute("user", "999998");
-        }).assertOk();
+            PageServletFixture.signIn(setup.getSession());
+            setup.getSession().setAttribute("userrole", "doctor");
+        });
     }
 
-    private static String messageAfter(JspRenderServer.Request request) throws Exception {
-        return render(request.post()).document().select(".alert").text();
+    private static Document open(String address) throws Exception {
+        return send(server.open(address)).assertOk().document();
     }
 
-    private static JspRenderServer.Request setPrimary(String roleName) {
-        return server.request(PAGE).parameter("buttonSetPrimaryRole", "Update").parameter("primaryRoleProvider", PROVIDER)
-                .parameter("primaryRoleRole", roleName);
+    /** A button in the row of one role; the rows are counted from 0. */
+    private static Element button(Document page, int row, String name) {
+        return page.select("[name=roleNew]").get(row).closest("tr").expectFirst(name);
+    }
+
+    /** Sends the form of a button as the page holds it, and opens the page that the answer leads to. */
+    private static String messageAfterPressing(Document page, Element pressed) throws Exception {
+        FormElement form = page.forms().stream().filter(each -> each.elements().contains(pressed)).findFirst().orElseThrow();
+        String address = pressed.hasAttr("formaction") ? pressed.attr("formaction") : form.attr("action");
+        JspRenderServer.Request request = server.open(address.substring(JspRenderServer.CONTEXT_PATH.length())).post();
+        form.formData().forEach(field -> request.parameter(field.key(), field.value()));
+        JspRenderServer.RenderedPage answer = send(request);
+        assertThat(answer.status()).isEqualTo(302);
+        String next = answer.header("Location").orElseThrow();
+        return open(next.substring(next.indexOf(JspRenderServer.CONTEXT_PATH) + JspRenderServer.CONTEXT_PATH.length()))
+                .select(".alert").text();
+    }
+
+    /** The script of the page fills the list of roles from the provider that was chosen. */
+    private static String setPrimary(String roleName) throws Exception {
+        Document page = open(PAGE);
+        page.selectFirst("#primaryRoleProvider option[value=" + PROVIDER + "]").attr("selected", true);
+        page.selectFirst("#primaryRoleRole").appendElement("option").attr("selected", true).val(roleName);
+        return messageAfterPressing(page, page.expectFirst(".set-primary-role"));
     }
 
     @Test
@@ -216,7 +250,7 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
         hold(2, "nurse", 1);
         primaryIs("doctor");
 
-        assertThat(messageAfter(setPrimary("nurse"))).contains("Role nurse is updated. (990001)");
+        assertThat(setPrimary("nurse")).contains("Role nurse is updated. (990001)");
 
         assertThat(primary()).containsExactly("nurse");
         assertThat(audit).singleElement().satisfies(entry -> {
@@ -235,21 +269,33 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
         primaryIs("receptionist");
 
         for (String notHeld : List.of("nurse", "doctor")) {
-            assertThat(messageAfter(setPrimary(notHeld))).as(notHeld).contains("Role " + notHeld + " is NOT updated");
+            assertThat(setPrimary(notHeld)).as(notHeld).contains("Role " + notHeld + " is NOT updated");
         }
 
         assertThat(primary()).containsExactly("receptionist");
         assertThat(audit).isEmpty();
     }
 
-    private static JspRenderServer.Request addRole(String roleName) {
-        return server.request(PAGE).parameter("submit", "Add").parameter("providerId", PROVIDER)
-                .parameter("roleId", "").parameter("roleOld", "").parameter("roleNew", roleName);
+    /** Chooses a role in the row of an assignment, or in the first row, and presses a button of that row. */
+    private static String press(String button, int id, String roleName) throws Exception {
+        Document page = open(PAGE);
+        int row = page.select("[name=roleId]").eachAttr("value").indexOf(id == 0 ? "" : String.valueOf(id));
+        Element choice = page.select("[name=roleNew]").get(Math.max(row, 0));
+        choice.select("option").removeAttr("selected");
+        choice.selectFirst("option[value=" + roleName + "]").attr("selected", true);
+        return messageAfterPressing(page, button(page, Math.max(row, 0), button));
     }
 
-    private static JspRenderServer.Request changeRole(int id, String from, String to) {
-        return server.request(PAGE).parameter("buttonUpdate", "Update").parameter("providerId", PROVIDER)
-                .parameter("roleId", String.valueOf(id)).parameter("roleOld", from).parameter("roleNew", to);
+    private static String addRole(String roleName) throws Exception {
+        return press(".add-role", 0, roleName);
+    }
+
+    private static String changeRole(int id, String to) throws Exception {
+        return press(".update-role", id, to);
+    }
+
+    private static String deleteRole(int id) throws Exception {
+        return press(".delete-role", id, "-");
     }
 
     @Test
@@ -257,10 +303,10 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
         hold(1, "doctor", 1);
         primaryIs("doctor");
 
-        assertThat(messageAfter(addRole("receptionist"))).contains("Role receptionist is added");
+        assertThat(addRole("receptionist")).contains("Role receptionist is added");
         assertThat(primary()).containsExactly("doctor");
 
-        assertThat(messageAfter(changeRole(2, "receptionist", "nurse"))).contains("Role nurse is updated");
+        assertThat(changeRole(2, "nurse")).contains("Role nurse is updated");
         assertThat(primary()).containsExactly("doctor");
         assertThat(assignments).extracting(Secuserrole::getRoleName).containsExactly("doctor", "nurse");
     }
@@ -271,24 +317,19 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
         hold(2, "nurse", 1);
         primaryIs("doctor");
 
-        render(changeRole(1, "doctor", "receptionist").post());
+        changeRole(1, "receptionist");
 
         assertThat(primary()).containsExactly("receptionist");
     }
 
     @Test
     void shouldMakeTheRolePrimary_whenTheProviderHasNoPrimaryRole() throws Exception {
-        render(addRole("doctor").post());
+        addRole("doctor");
         assertThat(primary()).containsExactly("doctor");
 
         memberships.clear();
-        render(changeRole(1, "doctor", "nurse").post());
+        changeRole(1, "nurse");
         assertThat(primary()).containsExactly("nurse");
-    }
-
-    private static JspRenderServer.Request deleteRole(int id, String roleName) {
-        return server.request(PAGE).parameter("submit", "Delete").parameter("providerId", PROVIDER)
-                .parameter("roleId", String.valueOf(id)).parameter("roleOld", roleName).parameter("roleNew", roleName);
     }
 
     @Test
@@ -298,10 +339,10 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
         hold(3, "receptionist", 1);
         primaryIs("doctor");
 
-        assertThat(messageAfter(deleteRole(2, "doctor"))).contains("Role doctor is deleted");
+        assertThat(deleteRole(2)).contains("Role doctor is deleted");
         assertThat(primary()).containsExactly("receptionist");
 
-        assertThat(messageAfter(deleteRole(3, "receptionist"))).contains("Role receptionist is deleted");
+        assertThat(deleteRole(3)).contains("Role receptionist is deleted");
         assertThat(primary()).isEmpty();
     }
 
@@ -311,8 +352,36 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
         hold(41, "doctor", 1);
         hold(42, "nurse", 0);
 
-        String script = render(server.request(PAGE)).document().select("script").html();
+        String script = open(PAGE).select("script").html();
 
         assertThat(script).contains("role_id: \"41\"").doesNotContain("role_id: \"42\"");
+    }
+
+    @Test
+    void shouldNameTheRoleThatStays_whenAColleagueWasFaster() throws Exception {
+        hold(1, "doctor", 1);
+        hold(2, "nurse", 1);
+        primaryIs("doctor");
+        Document old = open(PAGE);
+        assignments.removeIf(assignment -> assignment.getId() == 2);
+
+        assertThat(messageAfterPressing(old, button(old, 1, ".delete-role"))).contains("Role nurse is NOT deleted");
+
+        assertThat(assignments).extracting(Secuserrole::getRoleName).containsExactly("doctor");
+        assertThat(audit).isEmpty();
+    }
+
+    @Test
+    void shouldMarkThePrimaryRole_inTheList() throws Exception {
+        hold(1, "doctor", 1);
+        hold(2, "nurse", 1);
+        primaryIs("nurse");
+
+        Document page = open(PAGE);
+
+        assertThat(page.select("tbody tr td:eq(4)").stream().map(Element::text)).containsExactly("", "Yes");
+        assertThat(page.select("tbody [name=roleNew]").stream().map(Element::val)).containsExactly("doctor", "nurse");
+        assertThat(page.select("tbody [name=roleNew]").eachAttr("data-org")).containsExactly("doctor", "nurse");
+        assertThat(page.select("#primaryRoleProvider option").eachText()).hasSize(2).contains("FAKE-Last,FAKE-First");
     }
 }

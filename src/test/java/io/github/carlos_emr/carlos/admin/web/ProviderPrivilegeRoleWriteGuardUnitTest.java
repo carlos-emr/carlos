@@ -67,7 +67,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("security")
 @Tag("admin")
-@DisplayName("Provider Privilege and Provider Role refuse writes that are not posted")
+@DisplayName("Provider Privilege refuses writes that are not posted")
 class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager securityInfoManager;
@@ -171,94 +171,6 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin)");
-        }
-    }
-
-    @Nested
-    @DisplayName("Provider Role")
-    class ProviderRole {
-
-        @Test
-        @DisplayName("should open the page and filter its list by GET with read only")
-        void shouldOpenAndFilter_whenGetWithReadOnly() throws Exception {
-            grant("_admin.userAdmin", "r");
-            request.setMethod("GET");
-            request.addParameter("keyword", "FAKE");
-            request.addParameter("search", "Filter");
-
-            assertThat(newController(ProviderRoleController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(response.getStatus()).isEqualTo(200);
-        }
-
-        @ParameterizedTest(name = "{0} {1}={2}")
-        @CsvSource({
-                "GET, submit, Add",
-                "GET, submit, Ajouter",
-                "GET, submit, Supprimer",
-                "GET, submit, Borrar",
-                "HEAD, submit, Delete",
-                "GET, buttonUpdate, Update",
-                "GET, buttonSetPrimaryRole, Update Primary EMR Role",
-                "GET, submit, ''"
-        })
-        @DisplayName("should refuse every write parameter, in any language, that is not posted")
-        void shouldRefuse_whenWriteParameterIsNotPosted(String httpMethod, String param, String value)
-                throws Exception {
-            grant("_admin", "w");
-            grant("_admin", "r");
-            request.setMethod(httpMethod);
-            request.addParameter(param, value);
-
-            assertRefusedWith405(newController(ProviderRoleController.class).execute(request, response));
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"submit", "buttonUpdate", "buttonSetPrimaryRole"})
-        @DisplayName("should refuse a posted write from a caller who may only read")
-        void shouldThrow_whenPostedWriteHasReadOnly(String param) {
-            grant("_admin", "r");
-            request.setMethod("POST");
-            request.addParameter(param, "Add");
-
-            ProviderRoleController action = newController(ProviderRoleController.class);
-            assertThatThrownBy(() -> action.execute(request, response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin or _admin.userAdmin with write privilege)");
-        }
-
-        @ParameterizedTest
-        @CsvSource({"_admin, submit", "_admin.userAdmin, buttonUpdate", "_admin, buttonSetPrimaryRole"})
-        @DisplayName("should let a posted write through for a caller with write")
-        void shouldAllow_whenPostedWriteHasWrite(String object, String param) throws Exception {
-            grant(object, "r");
-            grant(object, "w");
-            request.setMethod("POST");
-            request.addParameter(param, "Add");
-            if ("buttonUpdate".equals(param)) {
-                request.addParameter("providerId", "200");
-                request.addParameter("roleId", "10");
-                io.github.carlos_emr.carlos.model.security.Secuserrole owned =
-                        new io.github.carlos_emr.carlos.model.security.Secuserrole();
-                owned.setId(10);
-                owned.setProviderNo("200");
-                owned.setRoleName("doctor");
-                when(secuserroleDao.findById(10)).thenReturn(owned);
-            }
-
-            assertThat(newController(ProviderRoleController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(response.getStatus()).isEqualTo(200);
-        }
-
-        @Test
-        @DisplayName("should refuse a caller without read before looking at the parameters")
-        void shouldThrow_whenCallerLacksRead() {
-            request.setMethod("GET");
-            request.addParameter("submit", "Add");
-
-            ProviderRoleController action = newController(ProviderRoleController.class);
-            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
-                    .isInstanceOf(SecurityException.class);
-            assertThat(response.getStatus()).isEqualTo(200);
         }
     }
 }

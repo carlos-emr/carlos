@@ -67,9 +67,8 @@ administrator's own `_admin` / `_admin.userAdmin` write authority
 (`UserAdminTargetValidator.lockForStaffAdministration`) and the target under that lock, so a
 change to the administrator's roles committed a moment earlier is seen before anything is written.
 Role assignments also lock the target provider and assignment rows, and refuse a form whose
-previous role no longer matches the stored one. The Provider Role page makes each change through
-`UserAdminTargetValidator.changeStaffRole`, so the role row, its recycle-bin copy and the OSCAR
-program membership are written in that one transaction or not at all.
+previous role no longer matches the stored one. The role row, its recycle-bin copy, the OSCAR
+program membership and the audit row are written in that one transaction or not at all.
 
 ## Multisite installations: the super-root role is the unrestricted administrator
 

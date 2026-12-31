@@ -57,7 +57,9 @@ class MessageApostropheUnitTest {
 
     /** Keys the scan cannot see because the caller holds them in a variable. */
     private static final Set<String> FORMATTED_THROUGH_A_VARIABLE = Set.of("errors.billing.ca.on.database",
-            "error.billingReport.invalidPatientName", "error.billingReport.notSelectivePatientName");
+            "error.billingReport.invalidPatientName", "error.billingReport.notSelectivePatientName",
+            "admin.providerrole.msgAdded", "admin.providerrole.msgNotAdded", "admin.providerrole.msgUpdated",
+            "admin.providerrole.msgNotUpdated", "admin.providerrole.msgDeleted", "admin.providerrole.msgNotDeleted");
     private static final Set<String> SHOWN_AS_TYPED_THROUGH_A_VARIABLE = Set.of(
             "oscarMDS.patientSearch.errorInvalidDate", "oscarMDS.patientSearch.errorDatabase",
             "oscarMDS.patientSearch.errorInvalidParams");

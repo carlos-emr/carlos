@@ -102,13 +102,20 @@ function verifySourceContracts() {
     'providerPrivilege.jsp must read status from ProviderPrivilegeController and scope UI via UserAdminTargetValidator',
   );
 
-  // #6603 / #6546: ProviderRoleController rejects mixed mutation intents; assignableRoleNames returns the
+  // #6603 / #6546: every change of a role has its own address, so a request cannot ask for two of them, and
+  // the address of the list refuses the names of the buttons; assignableRoleNames returns the
   // unfiltered list only to an unrestricted full admin (isFullAdmin and not site-scoped).
-  const providerRoleAction = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'ProviderRoleController.java');
+  const providerRoleController = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'ProviderRoleController.java');
   assert(
-    providerRoleAction.includes('presentWriteParams > 1'),
-    'ProviderRoleController must reject mixed mutation intents with HTTP 400',
+    providerRoleController.includes('params = {"!submit", "!buttonUpdate", "!buttonSetPrimaryRole"}')
+      && ['Add', 'Update', 'Delete', 'SetPrimary'].every(step => providerRoleController.includes(`@PostMapping("/admin/ProviderRole${step}")`)),
+    'ProviderRoleController must give every change its own address and refuse the names of the buttons at the list',
   );
+  for (const [file, call] of [['ProviderRoleListLoader', 'targets.filterAdministrableProviderNos('],
+    ['ProviderRoleUpdateService', 'targets.mayAdministerProvider(']]) {
+    assert(readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'service', `${file}.java`).includes(call),
+      `${file} must enforce boundaries via UserAdminTargetValidator`);
+  }
   const targetValidator = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'service', 'UserAdminTargetValidator.java');
   const assignable = targetValidator.slice(targetValidator.indexOf('public List<String> assignableRoleNames('),
     targetValidator.indexOf('public boolean mayAssignRole('));
@@ -121,7 +128,6 @@ function verifySourceContracts() {
 
   // #6546, #6603, #6612, #6726: JSPs enforce shared validator scoping
   for (const rel of [
-    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'providerRole.jsp'],
     ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'provideraddarecord.jsp'],
     ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'providerupdate.jsp'],
     ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'providersearchresults.jsp'],
@@ -413,9 +419,9 @@ function createFixtureServer() {
         res.end('OK: in-scope Site A target accepted');
         return;
       }
-      if (testCase === 'mixed-role-intent') {
+      if (testCase === 'role-button-at-the-list') {
         res.writeHead(400, { 'Content-Type': 'text/plain' });
-        res.end('Bad Request: Multiple role mutation actions are not permitted');
+        res.end('Bad Request');
         return;
       }
       res.writeHead(403, { 'Content-Type': 'text/plain' });
@@ -537,7 +543,7 @@ async function run({ cancellation }) {
     await page.goto(`${origin}/admin/multisiteScope`, { waitUntil: 'networkidle' });
     await renderProbeLines(page, 'multisite-probes', [
       { label: 'SecurityUpdate self-rebind provider_no -> 686001 (admin)', url: '/api/multisite?case=rebind', method: 'POST', expectedStatus: 403 },
-      { label: 'ProviderRole mixed buttonSetPrimaryRole= + buttonUpdate', url: '/api/multisite?case=mixed-role-intent', method: 'POST', expectedStatus: 400 },
+      { label: 'ProviderRole a button of an old page at the address of the list', url: '/api/multisite?case=role-button-at-the-list', method: 'POST', expectedStatus: 400 },
       { label: 'ProviderRole assign admin role to Site A doctor', url: '/api/multisite?case=assign-admin-role', method: 'POST', expectedStatus: 403 },
       { label: 'MfaActions resetMfa on Site B / admin login', url: '/api/multisite?case=mfa-reset-out-of-scope', method: 'POST', expectedStatus: 403 },
       { label: 'ProviderUpdate tamper sites=1,2 (Site B injection)', url: '/api/multisite?case=cross-site-sites', method: 'POST', expectedStatus: 403 },
