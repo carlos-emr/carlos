@@ -118,8 +118,13 @@
     <script type="text/javascript" src="${ctx}/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
     <script type="text/javascript" src="${ctx}/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
 
+    <%-- The filing of the inbox. The functions below replace those of the same name in it. --%>
+    <script type="text/javascript" src="${ctx}/share/javascript/oscarMDSIndex.js"></script>
+
     <fmt:message key="oscarMDS.index.msgNoReports" var="labEmptyTableMessage"/>
     <script type="text/javascript">
+        const ctx = '<carlos:encode value='${ctx}' context="javaScript"/>';
+
         function popupStart(vheight, vwidth, varpage, windowname) {
             var windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes";
             window.open(varpage, windowname || "helpwindow", windowprops);
@@ -149,18 +154,11 @@
         }
 
         function submitFile() {
-            var aBoxIsChecked = false;
-            var boxes = document.reassignForm.flaggedLabs;
-            if (boxes.length === undefined) {
-                if (boxes.checked) aBoxIsChecked = true;
-            } else {
-                for (var i = 0; i < boxes.length; i++) {
-                    if (boxes[i].checked) aBoxIsChecked = true;
-                }
-            }
-            if (aBoxIsChecked) {
-                document.reassignForm.action = '${ctx}/oscarMDS/FileLabs';
-                document.reassignForm.submit();
+            // A number alone does not say whether it is a laboratory report or a document.
+            const files = Array.from(document.querySelectorAll('input[name="flaggedLabs"]:checked'),
+                box => box.value + ':' + box.dataset.labType);
+            if (files.length > 0) {
+                FileSelectedRows(files);
             }
         }
 
