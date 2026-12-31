@@ -35,7 +35,6 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="http://www.oscar-emr.com/tags/integration" prefix="i" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 
@@ -121,7 +120,7 @@
 
                         Page #:
                         <select id="pageNo" name="pageNo">
-                            <c:forEach var="i" begin="1" end="${detail.resultSize}">
+                            <c:forEach var="i" begin="1" end="${detail.pages}">
                                 <option value="${i}"
                                     ${i == pageContext.request.getParameter('pageNo') ? 'selected' : ''}>
                                     ${i}
@@ -147,15 +146,15 @@
                         <th></th>
                     </tr>
                     </thead>
-                    <c:forEach var="r" items="${detail.data}">
+                    <c:forEach var="r" items="${detail.files}">
                         <tr>
                             <td><input type="checkbox" value="${r.resourceID}"
                                        name="resourceId"/></td>
                             <td>${carlos:forHtml(r.resourceID)}</td>
-                            <td><fmt:formatDate value="${i:toDate(r.createTimestamp)}"/>
+                            <td><fmt:formatDate value="${r.created}"/>
                             </td>
                             <td>${carlos:forHtml(r.resourceType)}</td>
-                            <td>${carlos:forHtml(r.result.code)} - ${carlos:forHtml(r.result.msg)}</td>
+                            <td>${carlos:forHtml(r.resultCode)} - ${carlos:forHtml(r.resultMessage)}</td>
                             <td>${carlos:forHtml(r.status)}</td>
                             <td>${carlos:forHtml(r.description)}</td>
                             <td>

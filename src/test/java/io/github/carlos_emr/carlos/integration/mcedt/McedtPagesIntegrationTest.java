@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.integration.mcedt;
 
+import ca.ontario.health.edt.CommonResult;
 import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.DetailData;
 import ca.ontario.health.edt.ResourceStatus;
@@ -14,6 +15,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.xml.datatype.DatatypeFactory;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -65,13 +67,16 @@ class McedtPagesIntegrationTest {
         var types = new TypeListResult();
         types.getData().add(type);
 
-        Document page = page("index.jsp", Map.of("detail", files(57), "resourceStatusValues", ResourceStatus.values()),
+        Document page = page("index.jsp", Map.of("detail", ResourcePage.of(files(57)), "resourceStatusValues", ResourceStatus.values()),
                 Map.of("mcedtTypeList", types));
 
         assertThat(page.select(".alert-danger").eachText()).containsExactly(REASON);
         assertThat(page.select("input[name=resourceId]").eachAttr("value")).containsExactly("57");
         assertThat(page.select("tbody a").eachAttr("href"))
                 .containsExactly("/carlos/mcedt/update?resourceId=57", "/carlos/mcedt/info?resourceId=57");
+        assertThat(page.select("tbody td").eachText())
+                .contains("57", "Aug 7, 2026", "CL", "IEDTS0001 - FAKE <answer>", "UPLOADED", "FAKE claims");
+        assertThat(page.select("select[name=pageNo] option").eachAttr("value")).containsExactly("1");
         assertThat(page.select("select[name=resourceType] option").eachAttr("value")).containsExactly("", "CL");
         assertThat(page.selectFirst("form").attr("action")).isEqualTo("/carlos/mcedt/mcedtChangeDisplay");
         assertThat(page.select("button[formaction]").eachAttr("formaction")).containsExactly(
@@ -118,13 +123,20 @@ class McedtPagesIntegrationTest {
         assertThat(page("info.jsp", Map.of("detail", files(42, 43)), Map.of()).text()).contains("ID 42", "ID 43");
     }
 
-    private static Detail files(long... ids) {
+    private static Detail files(long... ids) throws Exception {
         var list = new Detail();
         list.setResultSize(BigInteger.ONE);
         for (long id : ids) {
             var file = new DetailData();
             file.setResourceID(BigInteger.valueOf(id));
             file.setDescription("FAKE claims");
+            file.setResourceType("CL");
+            file.setStatus(ResourceStatus.UPLOADED);
+            file.setCreateTimestamp(DatatypeFactory.newInstance().newXMLGregorianCalendar("2026-08-07T16:34:56Z"));
+            var result = new CommonResult();
+            result.setCode("IEDTS0001");
+            result.setMsg("FAKE <answer>");
+            file.setResult(result);
             list.getData().add(file);
         }
         return list;
