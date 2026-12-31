@@ -53,7 +53,7 @@ class RecordDirectoryDao implements RecordDirectory {
     private final RevisionDao revisions;
     private final ReleaseDao releases;
     private final FormLedgerDao ledger;
-    /** Relations in which this engine has a saved record, in lower case. No record is ever taken away, so the answer stays the same. */
+    /** Original tables protected by a saved record, in lower case. No record is ever taken away, so the answer stays the same. */
     private final Set<String> written = ConcurrentHashMap.newKeySet();
 
     RecordDirectoryDao(FormPersistence persistence, LiveTableLoader tables, SourceInventory inventory, RevisionDao revisions, ReleaseDao releases, FormLedgerDao ledger) {
@@ -141,19 +141,30 @@ class RecordDirectoryDao implements RecordDirectory {
 
     @Override
     public boolean isWrittenByEngine(String table) {
-        record Known(String table, boolean frozen) { }
+        record Known(String table, boolean frozen, boolean shared) { }
         String remembered = table.toLowerCase(Locale.ROOT);
         if (written.contains(remembered)) return true;
         return persistence.read(() -> {
-            var known = persistence.rows("SELECT JSON_VALUE(relations, '$.record.table'), write_mode = 'frozen' FROM native_form_source WHERE LOWER(JSON_VALUE(relations, '$.record.table')) = LOWER(?)",
-                    List.of(table)).stream().map(row -> new Known(row.get(0, String.class), row.get(1, Number.class).intValue() != 0)).toList();
+            // A generic binding names the original sources before the first save. Only a shared revision
+            // closes their original pages. It may have been saved by a later release of the same form.
+            var known = persistence.rows("""
+                    SELECT JSON_VALUE(s.relations, '$.record.table'), s.write_mode = 'frozen',
+                           EXISTS (SELECT 1 FROM native_form_binding b
+                                   STRAIGHT_JOIN native_form_release r ON r.form_key = b.form_key
+                                   STRAIGHT_JOIN native_form_revision v ON v.release_id = r.release_id
+                                   WHERE b.backend = 'GENERIC' AND v.source_key IS NULL
+                                     AND JSON_CONTAINS(JSON_KEYS(b.evidence, '$.sources'), JSON_QUOTE(s.source_key)))
+                      FROM native_form_source s
+                     WHERE LOWER(JSON_VALUE(s.relations, '$.record.table')) = LOWER(?)
+                    """, List.of(table)).stream().map(row -> new Known(row.get(0, String.class),
+                            row.get(1, Number.class).intValue() != 0, row.get(2, Number.class).intValue() != 0)).toList();
             if (known.stream().anyMatch(Known::frozen)) return true;
             // The ledger has the exact name, and is asked through its index: a few rows for each release. One name at a time, because the index is not used for two.
             var names = new HashSet<>(Set.of(table));
             known.forEach(source -> names.add(source.table()));
             // The structured forms of earlier CARLOS releases write the same kind of row. Only this engine registers its release with every save.
             // A no is never remembered, also not for a moment: another server can save the first record at any time.
-            boolean found = names.stream().anyMatch(name -> !persistence.rows("""
+            boolean found = known.stream().anyMatch(Known::shared) || names.stream().anyMatch(name -> !persistence.rows("""
                     SELECT 1 FROM native_form_release r STRAIGHT_JOIN native_form_ledger l ON l.manifest_sha256 = r.manifest_sha256
                                     WHERE l.native_table = ? AND l.origin = 'MOUNTED' LIMIT 1""", List.of(name)).isEmpty());
             if (found) rememberWritten(remembered);
