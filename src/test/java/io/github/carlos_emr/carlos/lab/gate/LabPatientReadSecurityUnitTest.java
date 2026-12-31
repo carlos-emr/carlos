@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.lab.gate;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -43,6 +44,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit") @Tag("lab") @Tag("security")
 class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     enum Gate { DISPLAY, AJAX, BC, PATIENT_LIST }
+    private static final String PDF = "%PDF-allowed-lab\n%%EOF";
     private SecurityInfoManager security;
     private PatientLabRoutingDao routings;
     private LoggedInInfo login;
@@ -224,12 +226,12 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings={"GET","HEAD"})
     void printRefusesTheActualLockedPatientBeforeAuditHeadersFactoryOrTemporaryFiles(String method){request.setMethod(method);owner(77,"HL7",123);locked(123);request.setParameter("demographicNo","456");request.setParameter("providerNo","foreign");
         try(MockedConstruction<LabPDFCreator> pdf=mockConstruction(LabPDFCreator.class)){
-            assertThatThrownBy(()->newController(PrintLabsController.class).execute(request, response)).isInstanceOf(SecurityException.class);assertThat(pdf.constructed()).isEmpty();factory.verifyNoInteractions();audit.verifyNoInteractions();assertThat(response.getContentType()).isNull();assertThat(response.getHeader("Content-Disposition")).isNull();assertThat(response.getContentAsByteArray()).isEmpty();}}
+            assertThatThrownBy(()->print()).isInstanceOf(SecurityException.class);assertThat(pdf.constructed()).isEmpty();factory.verifyNoInteractions();audit.verifyNoInteractions();assertThat(response.getContentType()).isNull();assertThat(response.getHeader("Content-Disposition")).isNull();assertThat(response.getContentAsByteArray()).isEmpty();}}
     @ParameterizedTest @ValueSource(ints={0,123})
     void printPreservesNativePdfRenderingForAnUnlockedOrUnassignedLab(int patient)throws Exception{owner(77,"HL7",patient);MessageHandler handler=mock(MessageHandler.class);when(handler.getPatientName()).thenReturn("Allowed Patient");when(handler.getHeaders()).thenReturn(new ArrayList<>(List.of("LAB")));factory.when(()->Factory.getHandler("77")).thenReturn(handler);
         try(MockedConstruction<LabPDFCreator> pdf=mockConstruction(LabPDFCreator.class,(mock,context)->{
-            OutputStream output=(OutputStream)context.arguments().get(1);doAnswer(call->{output.write("%PDF-allowed-lab".getBytes(StandardCharsets.UTF_8));return null;}).when(mock).printPdf();doAnswer(call->{Files.copy(((File)call.getArgument(0)).toPath(),(OutputStream)call.getArgument(1));return null;}).when(mock).addEmbeddedDocuments(any(File.class),any(OutputStream.class));})){
-            assertThat(newController(PrintLabsController.class).execute(request, response)).isNull();assertThat(response.getContentType()).isEqualTo("application/pdf");assertThat(response.getContentAsString()).isEqualTo("%PDF-allowed-lab");assertThat(pdf.constructed()).hasSize(1);if(patient>0)verify(security).isAllowedAccessToPatientRecord(login,patient);else verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}}
+            OutputStream output=(OutputStream)context.arguments().get(0);doAnswer(call->{output.write(PDF.getBytes(StandardCharsets.UTF_8));return null;}).when(mock).printPdf();doAnswer(call->{Files.copy(((File)call.getArgument(0)).toPath(),(OutputStream)call.getArgument(1));return null;}).when(mock).addEmbeddedDocuments(any(File.class),any(OutputStream.class));})){
+            assertThat(print()).isNull();assertThat(response.getContentType()).isEqualTo("application/pdf");assertThat(response.getContentAsString()).isEqualTo(PDF);assertThat(pdf.constructed()).hasSize(1);if(patient>0)verify(security).isAllowedAccessToPatientRecord(login,patient);else verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}}
     @Test void unresolvedOwnershipLookupCannotSilentlyTreatKnownLabAsUnassigned(){when(routings.findByLabNoAndLabType(77,"HL7")).thenReturn(null);assertThatThrownBy(()->execute(Gate.DISPLAY)).isInstanceOf(SecurityException.class);factory.verifyNoInteractions();}
     @Test void forwardedJspSelectionPreflightRefusesEveryLockedVersionBeforeAnyParser(){
         owner(77,"HL7",456);owner(88,"HL7",123);locked(123);
@@ -256,6 +258,59 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         assertThat(selected).isPositive();assertThat(second).isBetween(selected,secondParser-1);
     }
 
+    private String print() throws Exception {
+        return PageRequests.call(newController(PrintLabsController.class), "print", request, response);
+    }
+
+    private void printableReport(String kind) {
+        owner(77, "HL7", 456);
+        MessageHandler handler = mock(MessageHandler.class);
+        when(handler.getPatientName()).thenReturn("FAKE Patient");
+        when(handler.getHeaders()).thenReturn(new ArrayList<>(List.of(kind)));
+        factory.when(() -> Factory.getHandler("77")).thenReturn(handler);
+    }
+
+    /** The error page must not reach the user as a file that carries the name of the patient. */
+    @ParameterizedTest
+    @ValueSource(strings = {"LAB", "CELLPATHR"})
+    void shouldShowTheReportWithTheReason_whenItCannotBePrinted(String kind) throws Exception {
+        printableReport(kind);
+
+        try (MockedConstruction<LabPDFCreator> pdf = mockConstruction(LabPDFCreator.class, (creator, context) -> {
+            doThrow(new IOException("FAKE failure")).when(creator).printPdf();
+            doThrow(new IOException("FAKE failure")).when(creator).printRtf();
+        })) {
+            assertThat(print()).isEqualTo("lab/CA/ALL/labDisplay");
+            assertThat(pdf.constructed()).hasSize(1);
+        }
+
+        assertThat(response.getContentType()).isNull();
+        assertThat(response.getHeader("Content-Disposition")).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    void shouldSendRtf_whenTheLaboratorySentRtf() throws Exception {
+        printableReport("CELLPATHR");
+
+        try (MockedConstruction<LabPDFCreator> pdf = mockConstruction(LabPDFCreator.class, (creator, context) -> {
+            OutputStream file = (OutputStream) context.arguments().get(0);
+            doAnswer(call -> {
+                file.write("{\\rtf1 FAKE}".getBytes(StandardCharsets.UTF_8));
+                return null;
+            }).when(creator).printRtf();
+        })) {
+            assertThat(print()).isNull();
+            assertThat(pdf.constructed()).hasSize(1);
+        }
+
+        assertThat(response.getContentAsString()).isEqualTo("{\\rtf1 FAKE}");
+        assertThat(response.getContentType()).startsWith("text/rtf");
+        assertThat(response.getHeader("Content-Disposition"))
+                .isEqualTo("attachment; filename=\"FAKE_Patient_LabReport.rtf\"");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+    }
+
     /** The patient of a printed lab is the one it is filed under, never the one the request names. */
     @ParameterizedTest
     @CsvSource(value = {"456, 456", "0, NULL"}, nullValues = "NULL")
@@ -268,7 +323,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         factory.when(() -> Factory.getHandler("77")).thenReturn(handler);
 
         try (MockedConstruction<LabPDFCreator> pdf = mockConstruction(LabPDFCreator.class)) {
-            newController(PrintLabsController.class).execute(request, response);
+            print();
             assertThat(pdf.constructed()).hasSize(1);
         }
 
