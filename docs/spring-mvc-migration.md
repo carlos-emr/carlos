@@ -21,9 +21,12 @@ Nothing, if the clinic uses the packages as they are. Otherwise:
 - **Your own logging configuration.** A file named by the Java property `log4j.override.configuration` replaces the one of
   CARLOS completely. Copy into it the five lines that keep Spring at the level `warn`. They are in
   `WEB-INF/classes/log4j2.xml` of the application. Without them, a finer level writes the address of every request to the
-  log, patient numbers and names included.
+  log, patient numbers and names included. For [the number of the request](web-pages.md#following-a-request) in each line,
+  copy the pattern of the appender `Console`. For `requests.log`, copy the appender `RequestsFile` and the logger
+  `RequestTimings`.
 - **Programs that read the log.** The lines of Struts no longer exist. [The new lines](#administrators-and-packagers) have
-  one form for all pages.
+  one form for all pages. The first line of whatever a request writes ends with ` [request …]`. A program that compares
+  a line up to its end has to allow for this. Everything before it is where it was.
 - **Links and programs that open a page with a parameter such as `method=`.** Compare them with
   [the list of moved operations](../src/test/resources/mvc/moved-operations.tsv).
 - **Your own firewall or proxy rules.** The same table shows which addresses to look for. The rules in the packages are
@@ -246,14 +249,22 @@ Every failure of a page has one line in the log, followed by the stack trace if 
 left out everywhere. The number after `incident` is also on the page that the user sees:
 
 ```text
-ERROR … Unhandled java.lang.NullPointerException [incident 1b9d6bcd-…] in action io.github.carlos_emr.carlos.commn.web.ClinicManageController (POST) provider=999998 …
-WARN  … Authorization refused [incident 9b2f0c1e-…] java.lang.SecurityException in action … (GET) provider=999998: missing required sec object (_admin)
-WARN  … Handled … [incident 7c4a8d09-…] in action … (GET) provider=999998
-WARN  … A file of a form was refused: upload.refused.emptyFile
-WARN  … A form with files was refused: upload.refused.tooLarge
+ERROR … Unhandled java.lang.NullPointerException [incident 1b9d6bcd-…] in action io.github.carlos_emr.carlos.commn.web.ClinicManageController (POST) provider=999998 [request 1b9d6bcd-…]
+WARN  … Authorization refused [incident 9b2f0c1e-…] java.lang.SecurityException in action … (GET) provider=999998: missing required sec object (_admin) [request 9b2f0c1e-…]
+WARN  … Handled … [incident 7c4a8d09-…] in action … (GET) provider=999998 [request 7c4a8d09-…]
+WARN  … A file of a form was refused: upload.refused.emptyFile [request 3f1c55aa-…]
+WARN  … A form with files was refused: upload.refused.tooLarge [request 60d2e7b4-…]
 ```
 
-`Handled` stands for a failure that a module shows on a page of its own. A refused upload has no number.
+`Handled` stands for a failure that a module shows on a page of its own. The user sees no number for a refused upload.
+
+The number after `request` ends the first line of whatever a request writes to the log. An error page shows it too when no
+exception was the cause, for example for an address that does not exist. `grep -A 40` with the number from the page finds
+everything that CARLOS logged for the request, with the lines below, such as a stack trace.
+
+The new file `requests.log`, beside `csrf.log`, has the number of requests, errors and the times of each address for every
+hour. It contains no address with its values, no patient and no user. Seven older files are kept, about a year in a
+normal clinic.
 
 ### Developers
 

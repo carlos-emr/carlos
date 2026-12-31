@@ -107,8 +107,6 @@
                 </thead>
                 <tbody>
                 <%
-                    int count1 = 0;
-
                     for (String myGroup : myGroupDao.getGroups()) {
                         for (MyGroup mg : myGroupDao.getGroupByGroupNo(myGroup)) {
                             Provider p = providerDao.getProvider(mg.getId().getProviderNo());
@@ -127,13 +125,12 @@
                     <td><carlos:encode value='<%= p.getLastName() + ", " + p.getFirstName() %>' context="html"/></td>
                     <td>
                         <input type="checkbox"
-                               name="provider<%=count1%>"
+                               name="provider"
                                value="<carlos:encode value='<%= p.getProviderNo() + "|" + mg.getId().getMyGroupNo() %>' context="htmlAttribute"/>"
                                 <%=status.equals("A")?"checked":""%>>
                     </td>
                 </tr>
                 <%
-                            count1 = count1 + 1;
                         }
 
                     }
@@ -142,9 +139,9 @@
                 </tbody>
             </table>
 
-            <input type="hidden" name="submit" value="Submit">
+            <%-- A browser sends nothing for a box without a tick. This field says that the list was sent. --%>
+            <input type="hidden" name="provider" value="">
             <input type="hidden" name="action" value="<carlos:encode value='<%= action != null ? action : "" %>' context="htmlAttribute"/>">
-            <input type="hidden" name="count" value="<%=count1%>">
             <input class="btn btn-sm btn-primary" type="submit" value="<fmt:message key="oscarReport.manageProvider.btnSubmit"/>">
         </form>
 

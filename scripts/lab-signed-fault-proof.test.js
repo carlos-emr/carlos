@@ -70,6 +70,11 @@ test('only the exact source-bound fault within the actual500 request is recogniz
   assert.deepEqual(verifyOwnedFaultWindow(errors(),valid(),sources,audit()),{intentionalFaultEvents:1,allOtherErrorsRefused:true,rawStrictAuditUnmodified:true});
 });
 
+test('the fault is recognized as well when its lines name the request', () => {
+  const numbered = errors().replace(/^\d{4}-\d\d-\d\d .*$/gm, '$& [request 00000000-0000-4000-8000-0000000000aa]');
+  assert.equal(verifyOwnedFaultWindow(numbered, valid(), sources, audit()).intentionalFaultEvents, 1);
+});
+
 test('unrelated SQL errors, loggers, messages, duplicate events and out-of-request errors all remain failures', () => {
   const extra='2026-10-19 18:55:32,900 ERROR other.Action (Action.java:1) - SQLException\njava.sql.SQLException: unrelated\n';
   for (const text of [errors()+extra, errors().replace('handlers.CMLHandler','other.Action'),

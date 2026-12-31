@@ -52,6 +52,18 @@ test('splitLogEvents keeps stack lines with the event that precedes them', () =>
   assert.match(events[3].text, /Caused by: java\.sql\.SQLTransientConnectionException/);
 });
 
+// What the server appends to the first line of each event of a request.
+const numbered = (text) => text.replace(/^\d{4}-\d\d-\d\d .*$/gm, '$& [request 00000000-0000-4000-8000-0000000000aa]');
+
+test('splitLogEvents reads the same events whether or not their lines name the request', () => {
+  assert.notEqual(numbered(AFTER_FIX), AFTER_FIX);
+  assert.deepEqual(splitLogEvents(numbered(AFTER_FIX)), splitLogEvents(AFTER_FIX));
+  assert.deepEqual(storageFailureLogProblems(numbered(AFTER_FIX), PROBE), []);
+  // Only the server's own mark at the end of the line goes, not something like it in a message.
+  const message = '2026-10-08 11:00:01,101 WARN  a.B (B.java:1) - [request 00000000-0000-4000-8000-0000000000aa] FAKE';
+  assert.equal(splitLogEvents(message)[0].text, message);
+});
+
 test('splitLogEvents drops text before the first event header', () => {
   assert.deepEqual(splitLogEvents('\tat truncated.Frame(Frame.java:1)\nnot a header').length, 0);
   assert.deepEqual(splitLogEvents(null), []);

@@ -25,7 +25,6 @@ import java.text.MessageFormat;
 import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
-import java.util.UUID;
 
 import io.github.carlos_emr.carlos.utility.EmailSendingException;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
@@ -34,8 +33,8 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
  * The generic message staff see when an email's attachments could not be prepared.
  *
  * <p>The underlying exception's text can name files or repeat document content, so it goes
- * neither to the page nor to the log. Instead each failure gets a reference: the log line records
- * it with the exception's class, and the page shows it, so an administrator can match the two.</p>
+ * neither to the page nor to the log. Instead both have a reference, the number of the request: the log
+ * line records it with the exception's class, and the page shows it, so an administrator can match the two.</p>
  *
  * <p>{@link #ofSend} words a failed or unconfirmed send in the same way: a mail server's reply can name
  * the patient's address, so only its code is shown and stored.</p>
@@ -53,11 +52,6 @@ public final class EmailFailureMessage {
     private static final String FALLBACK = "The email attachments could not be prepared. Reference for your administrator: {0}";
 
     private EmailFailureMessage() {
-    }
-
-    /** @return a fresh reference for one failure: random, so it carries nothing from the request */
-    public static String newReference() {
-        return UUID.randomUUID().toString();
     }
 
     /**
@@ -84,7 +78,7 @@ public final class EmailFailureMessage {
     /**
      * @param locale the reader's locale
      * @param key {@link #EFORM_ATTACHMENTS_KEY} or {@link #RESEND_ATTACHMENTS_KEY}
-     * @param reference the failure's reference, from {@link #newReference()}
+     * @param reference {@link io.github.carlos_emr.carlos.app.tracing.RequestNumber#current()}
      * @return the message in that locale, naming the reference
      */
     public static String format(Locale locale, String key, String reference) {

@@ -495,6 +495,12 @@
                 <artifactId>hibernate-core</artifactId>
                 <version>7.4.14.Final</version>
             </dependency>
+            <!-- hibernate-models and Hibernate Validator ask for 3.6.3, hibernate-core for 3.6.1. -->
+            <dependency>
+                <groupId>org.jboss.logging</groupId>
+                <artifactId>jboss-logging</artifactId>
+                <version>3.6.3.Final</version>
+            </dependency>
             <!-- JPA API (jakarta namespace) - provided by Hibernate 7 (JPA 3.2) -->
             <dependency>
                 <groupId>jakarta.persistence</groupId>
@@ -902,6 +908,20 @@
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-web</artifactId>
+        </dependency>
+        <!-- Checks the rules that are declared on the form objects of the pages, see docs/web-pages.md.
+             It asks for Expression Language only to fill in message texts, which CARLOS does not let
+             it do, so there is still no implementation of it here (docs/container-provided-apis.md).
+             Hibernate ORM must not use it: spring_jpa.xml and CdsProcessPersistence switch that off. -->
+        <dependency>
+            <groupId>org.hibernate.validator</groupId>
+            <artifactId>hibernate-validator</artifactId>
+            <version>9.1.6.Final</version>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+            <version>3.1.1</version>
         </dependency>
         <dependency>
             <groupId>org.springframework</groupId>
@@ -2921,10 +2941,8 @@
                                     <excludes>
                                         <!-- Mediated by nearer requests and not yet reviewed for a
                                              move (#5711): ehcache 3.10.8 from CXF (WSS4J asks for
-                                             3.12.0), jboss-logging 3.6.1.Final from Hibernate
-                                             (hibernate-models asks for 3.6.3.Final). -->
+                                             3.12.0). -->
                                         <exclude>org.ehcache:ehcache</exclude>
-                                        <exclude>org.jboss.logging:jboss-logging</exclude>
                                     </excludes>
                                 </requireUpperBoundDeps>
                                 <!-- What ships in WEB-INF/lib (compile and runtime scope): no class

@@ -113,6 +113,9 @@
 		<property name="jpaVendorAdapter">
 			<bean class="org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter" />
 		</property>
+		<!-- Only the form objects of the pages have rules. Hibernate would look for some on every entity
+		     and in return leave out its own check for a missing value before a write. -->
+		<property name="validationMode" value="NONE" />
 		<property name="jpaProperties">
 			<props>
 				<prop key="hibernate.dialect">${hibernate.dialect}</prop>

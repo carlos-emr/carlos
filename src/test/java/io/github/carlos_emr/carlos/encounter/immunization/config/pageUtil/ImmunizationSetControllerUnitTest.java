@@ -24,6 +24,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.w3c.dom.Document;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -103,7 +105,7 @@ class ImmunizationSetControllerUnitTest {
         grant(object, false);
 
         assertThat(send(method, address, "setId", "41", "chkSetId", "41").getStatus()).isEqualTo(403);
-        assertThat(request.getAttribute("actionErrors")).isNull();
+        assertThat(request.getAttribute("fieldErrors")).isNull();
         verifyNoInteractions(sets, persister);
     }
 
@@ -137,7 +139,10 @@ class ImmunizationSetControllerUnitTest {
             "NULL|NULL|NULL|You must enter a Set Name;You must enter a Row Number;You must enter a Column number",
             "FAKE set|0|3|Row value must be greater than 0", "' '|3|3|You must enter a Set Name",
             "FAKE set|3|x|You must enter a numeric value for the Columns",
-            "FAKE set|x|-1|You must enter a numeric value for the Rows;Column value must be greater than 0"})
+            "FAKE set|x|-1|You must enter a numeric value for the Rows;Column value must be greater than 0",
+            "FAKE set|' 3'|1.5|You must enter a numeric value for the Rows;You must enter a numeric value for the Columns",
+            "FAKE set|2147483648|-0|You must enter a numeric value for the Rows;Column value must be greater than 0",
+            "FAKE set|' '||You must enter a Row Number;You must enter a Column number"})
     @DisplayName("should show the form again with the reasons")
     void shouldShowFormAgain_whenValueCannotBeUsed(String name, String rows, String columns, String reasons)
             throws Exception {
@@ -146,7 +151,8 @@ class ImmunizationSetControllerUnitTest {
 
         assertThat(answer.getStatus()).isEqualTo(200);
         assertThat(answer.getForwardedUrl()).isEqualTo(PAGES + "CreateImmunizationSetInit.jsp");
-        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(reasons.split(";")));
+        assertThat(((Map<?, ?>) request.getAttribute("fieldErrors")).values()).asString()
+                .isEqualTo(Stream.of(reasons.split(";")).map(List::of).toList().toString());
     }
 
     @Test

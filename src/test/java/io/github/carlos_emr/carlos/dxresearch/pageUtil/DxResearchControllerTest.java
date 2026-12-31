@@ -179,11 +179,30 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {ADD, ADD_FROM_QUICK_CODE_LIST})
-    void shouldRejectAnIncompleteCheckedPair_beforeWritingAnyDiagnosis(String address) throws Exception {
-        MockHttpServletRequest request = ADD.equals(address)
-                ? checked("icd9,401", "icd9,") : ticked("icd9,401", "icd9,");
+    @ValueSource(strings = {"icd9,", "icd9", ",401", " ,401", "icd9,\t", "icd9,401,", "icd9,401,250", ",", "FAKE"})
+    void shouldRejectAnIncompleteCheckedPair_beforeWritingAnyDiagnosis(String incomplete) throws Exception {
+        for (MockHttpServletRequest request : List.of(checked("icd9,401", incomplete), ticked("icd9,401", incomplete))) {
+            assertThat(pages.send(request).getStatus()).isEqualTo(400);
+        }
 
+        verifyNoInteractions(registry);
+    }
+
+    @Test
+    void shouldIgnoreAnIncompleteCheckedPair_whenACodeWasClicked() throws Exception {
+        MockHttpServletRequest request = checked("icd9,");
+        request.setParameter("forward", "401");
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(302);
+
+        assertThat(added()).extracting(Dxresearch::getDxresearchCode).containsExactly("401");
+    }
+
+    @Test
+    void shouldAddNothing_withoutATickedDiagnosis() throws Exception {
+        MockHttpServletRequest request = ticked("");
+        assertThat(pages.send(request).getStatus()).isEqualTo(400);
+        request.removeParameter("xml_research");
         assertThat(pages.send(request).getStatus()).isEqualTo(400);
 
         verifyNoInteractions(registry);
@@ -355,8 +374,12 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
         assertRefused();
     }
 
+    /** The question whether the user may do this comes first, also for a form with a malformed pair. */
     private void assertRefused() throws Exception {
-        for (MockHttpServletRequest request : List.of(typed("401"), ticked("icd9,401"))) {
+        MockHttpServletRequest nothingTicked = ticked("");
+        nothingTicked.removeParameter("xml_research");
+        for (MockHttpServletRequest request : List.of(typed("401"), ticked("icd9,401"), checked("icd9,"), ticked("icd9,"),
+                nothingTicked)) {
             assertThat(pages.send(request).getStatus()).isEqualTo(403);
             assertThat(request.getAttribute("demographicNo")).isNull();
         }

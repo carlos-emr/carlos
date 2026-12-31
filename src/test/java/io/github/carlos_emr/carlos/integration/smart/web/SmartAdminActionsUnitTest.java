@@ -5,10 +5,12 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -51,6 +53,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
@@ -279,8 +282,8 @@ class SmartAdminActionsUnitTest {
         actionForm.setScope("client");
         actionForm.setTargetClientId(clientId);
         if (clientId.isEmpty()) {
-            action.execute(request, response, actionForm);
-            assertThat(response.getStatus()).isEqualTo(400);
+            assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response, actionForm))
+                    .isInstanceOf(MethodArgumentNotValidException.class);
             verifyNoInteractions(grants, audit);
             return;
         }

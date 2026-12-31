@@ -6,6 +6,7 @@
  */
 package io.github.carlos_emr.carlos.email.action;
 
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
@@ -20,6 +21,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 
+import org.apache.logging.log4j.CloseableThreadContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -31,6 +33,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -430,7 +433,9 @@ class EmailComposeControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request;
         List<String> log;
         boolean anyThrowableLogged;
-        try (LogCapture capture = LogCapture.forLogger(EmailComposeController.class)) {
+        String number = UUID.randomUUID().toString();
+        try (LogCapture capture = LogCapture.forLogger(EmailComposeController.class);
+             var _ = CloseableThreadContext.put(RequestNumber.KEY, number)) {
             request = prepare(keyA);
             log = capture.messages();
             // A logged exception would print its text with the stack trace.
@@ -440,14 +445,12 @@ class EmailComposeControllerUnitTest extends CarlosUnitTestBase {
         String message = (String) request.getAttribute("errorMessage");
         assertThat(request.getAttribute("FAKE-result")).isEqualTo("eFormError");
         assertThat(message).startsWith("This eForm could not be emailed because an attachment could not be prepared.")
-                .doesNotContain("FAKE");
-        String reference = message.substring(message.lastIndexOf(' ') + 1);
-        assertThat(reference).matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+                .doesNotContain("FAKE").endsWith(" " + number);
         assertThat(log).noneSatisfy(line -> assertThat(line).contains("FAKE"));
         assertThat(anyThrowableLogged).as("no exception attached to the log line").isFalse();
         assertThat(log).anySatisfy(line -> assertThat(line)
                 .contains("causeType=" + PDFGenerationException.class.getName())
-                .contains("reference=" + reference));
+                .contains("reference=" + number));
     }
 
     @Test

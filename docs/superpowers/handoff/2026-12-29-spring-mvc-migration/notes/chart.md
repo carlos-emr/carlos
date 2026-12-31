@@ -62,7 +62,8 @@ Behaviour that is different on purpose (for the release notes and for a comparis
 7. `ClientImage`, `ExtPrintRegistry`, `EctInsertTemplate`, `EctIncomingEncounter`, `EctSaveEncounter`.
 8. `MeasurementGroupController`, `ImmunizationScheduleController`, `ImmunizationSetController` (plan, decision 12).
 9. `CaseManagementView`, then `CaseManagementEntry` (reads first, saves in the one commit of step 4 if that has not been done), the division into the classes of plan section 2 last, one commit for each group.
-Traps: `@ModelAttribute` records take the field names of the page; a list of numbers that is not sent is `null` (`ListUtils.emptyIfNull`); `PhoneColumnForm.refuse` sets 400 and the page still has to be returned by the handler (`common/phoneFormError`); pages of the consultation directory are also shown without a model by `ViewClinicalController`;
+Traps: `@ModelAttribute` records take the field names of the page; a list of numbers that is not sent is `null`, and an empty value is a `null` in the list. A save that replaces a stored list has to refuse a missing field with 400, and its page has to send one empty value as well (`docs/web-pages.md`, "A handler names its fields");
+this is to do for `/encounter/UpdateInstitutionDepartment` and `/encounter/UpdateServiceSpecialists`. `ListUtils.emptyIfNull` is only for ticked rows that are added, hidden or deleted: without a tick there is nothing to do. `PhoneColumnForm.refuse` sets 400 and the page still has to be returned by the handler (`common/phoneFormError`); pages of the consultation directory are also shown without a model by `ViewClinicalController`;
 `AbstractDaoImpl` has two methods `find`, stub the one that is called; `RecordUxService:230` and `DecisionSupportSummary:87` keep their old text.
 
 ## Found, not changed

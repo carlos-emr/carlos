@@ -46,12 +46,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class WebXmlRequestBoundaryOrderUnitTest {
 
     /**
-     * The only mappings allowed outside the JDBC cleanup boundary: response sanitizing, header-only
-     * defaults (COOP and ResponseDefaultsFilter), monitoring and the WAF layer. None of them reaches
+     * The only mappings allowed outside the JDBC cleanup boundary: response sanitizing, the times of the
+     * requests, header-only defaults (COOP and ResponseDefaultsFilter), monitoring and the WAF layer. None of them reaches
      * application code or JDBC.
      */
     private static final Set<String> OUTSIDE_CLEANUP_BOUNDARY = Set.of(
             "ResponseSanitizationFilter",
+            "requestTimingFilter",
             "CrossOriginOpenerPolicyFilter",
             "ResponseDefaultsFilter",
             "XforwardHeader",
@@ -94,5 +95,17 @@ class WebXmlRequestBoundaryOrderUnitTest {
         assertThat(activity.get(0).urlPatterns()).containsExactly("/*");
         assertThat(activity.get(0).effectiveDispatchers()).containsExactly("REQUEST");
         assertThat(WebXmlFilterMappings.indexOf(mappings, "LoginFilter")).isNotNegative().isLessThan(index);
+    }
+
+    @Test
+    @DisplayName("should time every request once, with everything but the sanitizer")
+    void shouldTimeEachRequestOnce_behindTheSanitizer() {
+        List<Mapping> timing = WebXmlFilterMappings.mappingsFor(mappings, "requestTimingFilter");
+
+        assertThat(timing).hasSize(1);
+        assertThat(timing.get(0).urlPatterns()).containsExactly("/*");
+        assertThat(timing.get(0).effectiveDispatchers()).containsExactly("REQUEST");
+        assertThat(mappings.subList(0, 2)).extracting(Mapping::filterName)
+                .containsExactly("ResponseSanitizationFilter", "requestTimingFilter");
     }
 }

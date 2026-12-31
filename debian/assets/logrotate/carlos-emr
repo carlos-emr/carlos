@@ -11,8 +11,11 @@
 #                       maxDays="30" (see /etc/carlos-emr/tomcat/server.xml).
 #   catalina.<date>.log JULI's AsyncFileHandler, maxDays = 30
 #                       (/etc/carlos-emr/tomcat/logging.properties).
-#   csrf.log, waf.log   the application's own Log4j2 RollingFile appenders,
-#                       10 MB / daily, seven generations, gzipped.
+#   csrf.log, waf.log   the application's own Log4j2 RollingFile appenders:
+#                       10 MB / daily, at most seven files a day, gzipped.
+#                       Nothing deletes the files of past days.
+#   requests.log        such an appender too, but by size alone: 4 MB, the last
+#                       seven files, gzipped.
 #
 # RETENTION IS A COMPLIANCE DECISION. The ModSecurity audit log records the
 # request line, headers and matched rule for every blocked request. It is

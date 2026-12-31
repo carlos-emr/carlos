@@ -14,7 +14,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.app.mvc.InvalidPageException;
 
@@ -29,9 +32,6 @@ import org.springframework.util.ReflectionUtils;
  * @since 2026-12-28
  */
 public final class FormShape {
-
-    /** Only CARLOS's own classes are form objects; the setters of a library class are not a form. */
-    private static final String OWN_CODE = "io.github.carlos_emr.";
 
     private static final ClassValue<FormShape> SHAPES = new ClassValue<>() {
         @Override
@@ -74,6 +74,12 @@ public final class FormShape {
         Map<String, Class<?>> names = new TreeMap<>();
         slots.forEach((name, slot) -> names.put(name, slot.type()));
         return names;
+    }
+
+    /** The classes of the form objects that the controller holds. */
+    Set<Class<?>> formClasses() {
+        return slots.values().stream().map(Slot::holder).filter(Objects::nonNull)
+                .map(holder -> holder.constructor().getDeclaringClass()).collect(Collectors.toSet());
     }
 
     /** Whether the controller takes no parameter at all. */
@@ -121,7 +127,8 @@ public final class FormShape {
     private void addFormObject(Field field, List<Method> setters) {
         String root = field.getName();
         Class<?> type = field.getType();
-        if (!type.getName().startsWith(OWN_CODE) || type.isInterface() || type.isEnum() || type.isArray()) {
+        // The setters of a library class are not a form.
+        if (!FormClass.isOwn(type) || type.isInterface() || type.isEnum() || type.isArray()) {
             throw mistake(root, "a request cannot fill in a " + type.getSimpleName());
         }
         Method store = setters.stream().filter(setter -> setter.getParameterTypes()[0] == type).findAny().orElse(null);
@@ -167,7 +174,7 @@ public final class FormShape {
     private Constructor<?> constructor(String property, Class<?> type) {
         try {
             return type.getConstructor();
-        } catch (NoSuchMethodException absent) {
+        } catch (NoSuchMethodException _) {
             throw new InvalidPageException(controller.getName() + "." + property,
                     type.getSimpleName() + " needs a public constructor without arguments");
         }

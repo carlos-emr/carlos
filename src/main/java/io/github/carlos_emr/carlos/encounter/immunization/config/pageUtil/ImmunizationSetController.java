@@ -38,11 +38,14 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.UtilXML;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.apache.commons.collections4.ListUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
@@ -54,17 +57,9 @@ import java.util.List;
 public class ImmunizationSetController {
 
     private static final String TO_LIST = "redirect:/encounter/immunization/config/initConfig";
-    private static final SizeErrors ROWS =
-            new SizeErrors("Error.numRows.missing", "Error.numRows.non.numeric", "Error.numRows.below.zero");
-    private static final SizeErrors COLUMNS =
-            new SizeErrors("Error.numCols.missing", "Error.numCols.non.numeric", "Error.numCols.below.zero");
 
     private final ConfigImmunizationDao sets;
     private final ImmunizationSetPersister persister;
-
-    /** The keys of what the page says about a size that it cannot use. */
-    private record SizeErrors(String missing, String notANumber, String tooSmall) {
-    }
 
     public ImmunizationSetController(ConfigImmunizationDao sets, ImmunizationSetPersister persister) {
         this.sets = sets;
@@ -94,37 +89,16 @@ public class ImmunizationSetController {
     /** Shows the empty grid of a new set, or the form for its name and size again with what is wrong. */
     @PostMapping("/encounter/immunization/config/CreateInitImmunization")
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
-    public String showGrid(Model model, PageMessages messages, @RequestParam(defaultValue = "") String setName,
-            @RequestParam(defaultValue = "") String numRows, @RequestParam(defaultValue = "") String numCols) {
-        if (setName.isBlank()) {
-            messages.addError("Error.setName.missing");
-        }
-        int rows = size(numRows, ROWS, messages);
-        int cols = size(numCols, COLUMNS, messages);
-        if (messages.hasErrors()) {
+    public String showGrid(@Valid @ModelAttribute NewImmunizationSetForm form, BindingResult problems, PageMessages messages,
+            Model model) {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
             return "encounter/immunization/config/CreateImmunizationSetInit";
         }
-        model.addAttribute("name", setName);
-        model.addAttribute("rows", rows);
-        model.addAttribute("cols", cols);
+        model.addAttribute("name", form.setName());
+        model.addAttribute("rows", Integer.parseInt(form.numRows()));
+        model.addAttribute("cols", Integer.parseInt(form.numCols()));
         return "encounter/immunization/config/CreateImmunizationSetConfig";
-    }
-
-    private static int size(String text, SizeErrors errors, PageMessages messages) {
-        if (text.isBlank()) {
-            messages.addError(errors.missing());
-            return 0;
-        }
-        try {
-            int size = Integer.parseInt(text);
-            if (size <= 0) {
-                messages.addError(errors.tooSmall());
-            }
-            return size;
-        } catch (NumberFormatException _) {
-            messages.addError(errors.notANumber());
-            return 0;
-        }
     }
 
     /** Stores a new set, whose author is the user. {@link ImmunizationSetGrid} names the fields of the grid. */

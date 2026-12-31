@@ -16,8 +16,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 
-import org.apache.commons.lang3.StringUtils;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -26,11 +29,13 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.ConcurrentModel;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.mvc.form.Label;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -62,9 +67,10 @@ class PageControllerExampleTest {
 
         @PostMapping("/admin/ClinicNoticesSave")
         @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
-        public String save(@ModelAttribute ClinicNoticeForm form, LoggedInInfo user, PageMessages messages, Model model) {
-            if (StringUtils.isBlank(form.title())) {
-                messages.addFieldError("title", "admin.clinicNotices.msgTitleMissing");
+        public String save(@Valid @ModelAttribute ClinicNoticeForm form, BindingResult problems, LoggedInInfo user,
+                           PageMessages messages, Model model) {
+            if (problems.hasErrors()) {
+                messages.addErrors(problems);
                 return page(model);
             }
             notices.save(user, form.title(), form.urgent());
@@ -78,7 +84,13 @@ class PageControllerExampleTest {
     }
 
     /** What the form sends. */
-    public record ClinicNoticeForm(String title, boolean urgent) {
+    public record ClinicNoticeForm(
+            @Label("encounter.guidelinelist.title")
+            @NotBlank(message = "errors.required")
+            @Size(max = 60, message = "errors.maxlength")
+            String title,
+
+            boolean urgent) {
     }
 
     /** Keeps the notices. In the application this is a class with {@code @Service}. */
@@ -92,23 +104,34 @@ class PageControllerExampleTest {
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final ClinicNoticeService notices = mock(ClinicNoticeService.class);
     private final ClinicNoticesController controller = new ClinicNoticesController(notices);
+    private MockHttpServletRequest sent;
 
     @Test
-    void shouldShowTheFormAgain_whenTheTitleIsMissing() {
-        PageMessages messages = PageRequests.messageKeys();
+    void shouldShowTheFormAgain_whenTheTitleIsMissing() throws Exception {
+        when(rights.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
 
-        String answer = controller.save(new ClinicNoticeForm(" ", true), new LoggedInInfo(), messages, new ConcurrentModel());
+        assertThat(sendForm(" ").getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/clinicNotices.jsp");
 
-        assertThat(answer).isEqualTo("admin/clinicNotices");
-        assertThat(messages.fieldErrors()).containsEntry("title", List.of("admin.clinicNotices.msgTitleMissing"));
+        assertThat(sent.getAttribute("fieldErrors")).isEqualTo(Map.of("title", List.of("Title is required")));
         verify(notices, never()).save(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void shouldGoBackToTheList_afterSaving() {
+        BindingResult problems = PageRequests.noProblems();
+        PageMessages messages = PageRequests.messages();
+
+        String answer = controller.save(new ClinicNoticeForm("FAKE Closed on Friday", true), problems, new LoggedInInfo(),
+                messages, new ConcurrentModel());
+
+        assertThat(answer).isEqualTo("redirect:/admin/ClinicNotices");
     }
 
     @Test
     void shouldSaveWhatTheFormSends_whenTheUserMayWrite() throws Exception {
         when(rights.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
 
-        assertThat(sendForm().getRedirectedUrl()).isEqualTo("/carlos/admin/ClinicNotices");
+        assertThat(sendForm("FAKE Closed on Friday").getRedirectedUrl()).isEqualTo("/carlos/admin/ClinicNotices");
 
         verify(notices).save(any(), eq("FAKE Closed on Friday"), eq(true));
     }
@@ -117,17 +140,17 @@ class PageControllerExampleTest {
     void shouldSaveNothing_whenTheUserMayOnlyRead() throws Exception {
         when(rights.hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenReturn(true);
 
-        assertThat(sendForm().getStatus()).isEqualTo(403);
+        assertThat(sendForm("FAKE Closed on Friday").getStatus()).isEqualTo(403);
 
         verifyNoInteractions(notices);
     }
 
-    private MockHttpServletResponse sendForm() throws Exception {
+    private MockHttpServletResponse sendForm(String title) throws Exception {
         try (PageServletFixture pages = PageServletFixture.with(rights, ClinicNoticesController.class, () -> controller)) {
-            MockHttpServletRequest request = pages.signedIn("POST", "/admin/ClinicNoticesSave");
-            request.setParameter("title", "FAKE Closed on Friday");
-            request.setParameter("urgent", "true");
-            return pages.send(request);
+            sent = pages.signedIn("POST", "/admin/ClinicNoticesSave");
+            sent.setParameter("title", title);
+            sent.setParameter("urgent", "true");
+            return pages.send(sent);
         }
     }
 }

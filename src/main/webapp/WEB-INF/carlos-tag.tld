@@ -97,6 +97,13 @@
             <type>java.util.Collection</type>
         </attribute>
         <attribute>
+            <description>The errors of the fields, to show them in the same list.</description>
+            <name>fields</name>
+            <required>false</required>
+            <rtexprvalue>true</rtexprvalue>
+            <type>java.util.Map</type>
+        </attribute>
+        <attribute>
             <name>cssClass</name>
             <required>true</required>
         </attribute>

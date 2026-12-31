@@ -35,7 +35,6 @@ import java.util.ArrayList;
 import java.util.Hashtable;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.UUID;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -51,6 +50,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
@@ -201,9 +201,9 @@ public class RunClinicalReportController extends PageSupport {
             // report, or ask for the limit to be raised), not a defect, so it is logged once, as a
             // warning without the trace, and is not rethrown. The user gets what the exception mapping
             // would render: the same error page, status 500 and an incident reference, plus the notice
-            // naming the limit. The incident id is created here and logged with the warning, so a
-            // reported reference still finds its log line.
-            String incidentId = UUID.randomUUID().toString();
+            // naming the limit. The warning has the incident id as well, so a reported reference still
+            // finds its log line.
+            String incidentId = RequestNumber.current();
             MiscUtils.getLogger().warn("Clinical report refused by its {} limit of {} [incident {}]",
                     refusal.limit().setting(), refusal.value(), incidentId);
             ReportLimitNotice.publish(request, refusal.limit(), refusal.value());

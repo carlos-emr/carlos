@@ -1,0 +1,622 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.app.mvc;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import io.github.carlos_emr.carlos.test.support.ApplicationBeans;
+import io.github.carlos_emr.carlos.test.support.ShrinkingList;
+
+import jakarta.persistence.EntityManager;
+import org.apache.logging.log4j.Logger;
+import org.hibernate.Session;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.SimpleJdbcCall;
+import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
+import org.springframework.jdbc.object.SqlUpdate;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Everything that a page controller stores is stored by a service in one transaction. Read from the compiled classes: every
+ * call is followed from the controllers through helpers, static methods and services to the place that writes.
+ *
+ * <p>What still breaks a rule stands in a list that can only get shorter. How to repair a line is described in
+ * {@code docs/web-pages.md} under "Writes". After a repair
+ * {@code mvn test -Dtest=ControllerWritesUnitTest -Dcarlos.shortenLists=true} takes it off the list.</p>
+ *
+ * @since 2026-12-31
+ */
+@Tag("unit")
+@DisplayName("Writes of page controllers")
+class ControllerWritesUnitTest {
+
+    private static final ShrinkingList LIST = new ShrinkingList(Path.of("src/test/resources/mvc/unfinished-writes.txt"));
+
+    /** Methods whose writes hold without a transaction that can be seen here, by the reason. */
+    private static final Map<String, List<String>> COVERED_OTHERWISE = Map.of(
+            "Each write is complete by itself and has to stay whatever becomes of the sign-in: the count of failed codes in a"
+                    + " transaction of its DAO, the renewed password hash in one conditional update. The tests of carlos-ctl read this file",
+            List.of("login.Login2Action.authenticateCredentials", "login.Login2Action.validateMfaAndCompleteLogin"),
+            "Joins the transaction of an upload and opens its own one where there is none",
+            List.of("lab.ca.all.LabMeasurementFilingService.archive", "lab.ca.all.LabMeasurementFilingService.fileAfterCommit",
+                    "lab.ca.all.LabMeasurementFilingService.fileInTransaction", "lab.ca.all.LabMeasurementFilingService.lockReports",
+                    "lab.ca.all.LabMeasurementFilingService.store"),
+            "Records each answer of the broker by itself; no transaction may be open while the broker is asked",
+            List.of("integration.oneid.service.OneIdTokenCleanupService.attemptRowRevocation",
+                    "integration.oneid.service.OneIdTokenCleanupService.recordFailureOutcome",
+                    "integration.oneid.service.OneIdTokenCleanupService.revokeGrantTokensNow"),
+            "Holds the row of the maintenance on a connection of its own around all transactions of an import",
+            List.of("demographic.cdsimport.service.CdsImportMaintenanceService.acquire",
+                    "demographic.cdsimport.service.CdsImportMaintenanceService$Owner.finishMaintenance"));
+
+    /** Methods whose work consists of several transactions on purpose, by the reason. A package ends with a dot. */
+    private static final Map<String, List<String>> IN_STEPS = Map.of(
+            "Others have to see that a batch is taken before it is sent to Teleplan",
+            List.of("billings.ca.bc.service.TeleplanBatchSendService.sendOnce"),
+            "The claims of each provider are one transaction, so that a failure does not take back what is billed for the others",
+            List.of("billings.ca.on.service.OhipReportGenerationService.generateReport"),
+            "An import commits each patient, an export each part. Both run for hours and continue where they were interrupted",
+            List.of("demographic.cdsexport.", "demographic.cdsimport."),
+            "The note that a save has begun stays when the save fails. The prescriptions themselves are saved in one transaction",
+            List.of("prescript.pageUtil.RxStashSaveService.persistStash"),
+            "A provincial service is asked between two steps. No transaction may wait for it, and the record of what was asked"
+                    + " stays, whatever the answer is",
+            List.of("integration.cms.service.ContextManagementService.closeOpenPatient",
+                    "integration.cms.service.ContextManagementService.closePatientOfAnotherModule",
+                    "integration.cms.service.ContextManagementService.consentTargetChange",
+                    "integration.cms.service.ContextManagementService.establishUserContext",
+                    "integration.cms.service.ContextManagementService.patientClose",
+                    "integration.cms.service.ContextManagementService.patientOpen",
+                    "integration.cms.service.ContextManagementService.switchPatient",
+                    "integration.dhdr.service.DhdrConsentOverrideService.continueContext",
+                    "integration.dhdr.service.DhdrConsentOverrideService.decide",
+                    "integration.dhdr.service.DhdrConsentOverrideService.recordOutcome",
+                    "integration.dhdr.service.DhdrSearchService.search",
+                    "integration.launch.service.ContextualLaunchService.prepareLaunch",
+                    "integration.olis.consent.OlisConsentOverrideCoordinator.closeEarlierPatient",
+                    "integration.olis.consent.OlisConsentOverrideCoordinator.initiateFhirPcoiOverride",
+                    "integration.olis.fhir.OlisFhirQueryClient.executeQuery",
+                    "integration.olis.service.OlisQueryGateway.executeFhirPatientQuery",
+                    "integration.olis.service.OlisQueryGateway.executeHl7ClinicianQuery",
+                    "integration.olis.service.OlisQueryGateway.executeSystemPollQuery",
+                    "integration.olis.service.OlisQueryGateway.withdrawHl7Override",
+                    "integration.oneid.gateway.OneAccessGatewayClient.execute",
+                    "integration.oneid.service.OneIdAuthorizationFlowService.handleCallback",
+                    "integration.oneid.service.OneIdAuthorizationFlowService.handleFormPostContinuation",
+                    "integration.oneid.service.OneIdLogoutService.disconnect",
+                    "integration.oneid.service.OneIdLogoutService.handleBackchannelLogout",
+                    "integration.oneid.service.OneIdLogoutService.handleFullCarlosLogout",
+                    "integration.oneid.service.OneIdTokenCleanupService.revokeGrantTokensNow"),
+            "Each report is taken over by itself, so that a bad one does not hold up the others",
+            List.of("integration.hrm.service.HrmSftpPollingOrchestrator.fetchReports",
+                    "integration.hrm.service.HrmSftpPollingOrchestrator.retrySkippedFiles",
+                    "integration.hrm.service.HrmSftpPollingOrchestrator.triggerManualPoll",
+                    "integration.olis.ingest.OlisInboxIngestionService.ingestResponsePage",
+                    "integration.olis.service.OlisPollingOrchestrator.runManualPoll"));
+
+    private static CompiledClasses classes;
+    private static WriteBoundaries examples;
+
+    @BeforeAll
+    static void readClasses() {
+        classes = new CompiledClasses(ControllerWritesUnitTest.class);
+        examples = new WriteBoundaries(classes, Stream.of(NoteDaoImpl.class, NoteLoader.class, NoteService.class, OneNoteService.class, NoteTemplateService.class,
+                        NoteSteps.class).map(CompiledClasses::name).collect(Collectors.toSet())::contains,
+                Stream.of(WritingController.class, InheritingController.class, HelpedController.class, ServedController.class, SteppingController.class,
+                        LoggingController.class).map(CompiledClasses::name).toList());
+    }
+
+    @Test
+    @DisplayName("should find no write outside a service beyond the recorded ones")
+    void shouldFindNothingNew_inTheApplication() throws IOException {
+        List<String> controllers = PageControllers.all().stream().map(CompiledClasses::name).toList();
+        Set<String> beans = ApplicationBeans.read(ControllerWritesUnitTest.class).types().stream().map(CompiledClasses::name).collect(Collectors.toSet());
+        assertThat(beans).hasSizeGreaterThan(1_000);
+        WriteBoundaries application = new WriteBoundaries(classes, beans::contains, controllers);
+        assertThat(application.writes().all()).as("What controllers can reach").hasSizeGreaterThan(60_000);
+
+        Set<String> found = new TreeSet<>();
+        without(COVERED_OTHERWISE, application.withoutTransaction()).forEach(line -> found.add("no transaction: " + line));
+        without(IN_STEPS, application.inSeveralTransactions()).forEach(line -> found.add("several transactions: " + line));
+        application.pastTheProxy().forEach(line -> found.add("no proxy: " + line));
+        LIST.compare(found);
+    }
+
+    private static Set<String> without(Map<String, List<String>> exceptions, Set<String> lines) {
+        List<String> named = exceptions.values().stream().flatMap(List::stream).toList();
+        assertThat(named).as("Exceptions that are still needed").allMatch(one -> lines.stream().anyMatch(line -> isNamed(one, line)));
+        return lines.stream().filter(line -> named.stream().noneMatch(one -> isNamed(one, line))).collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    private static boolean isNamed(String exception, String line) {
+        return exception.endsWith(".") ? line.startsWith(exception) : (line + " ").startsWith(exception + " ");
+    }
+
+    @Test
+    @DisplayName("should name each way of storing something that a controller uses itself")
+    void shouldNameWrites_ofControllerItself() {
+        assertThat(linesOf(WritingController.class)).containsExactlyInAnyOrder(
+                "throughDao NoteDao.read",
+                "throughEntityManager EntityManager.persist",
+                "throughSession Session.merge",
+                "throughQuery Query.executeUpdate",
+                "throughMutationQuery MutationQuery.executeUpdate",
+                "throughJdbc Statement.execute",
+                "throughJdbcWithSetting Statement.execute",
+                "throughJdbcTemplate JdbcTemplate.execute",
+                "throughJdbcTemplate JdbcTemplate.update",
+                "throughSimpleInsert SimpleJdbcInsert.execute",
+                "throughSqlUpdate SqlUpdate.update",
+                "throughStoredProcedure StoredProcedureQuery.execute",
+                "hidden NoteDao.read",
+                "inLambda NoteDao.read",
+                "inOwnTransaction NoteDao.read");
+    }
+
+    @Test
+    @DisplayName("should not take a log message for a setting of the connection")
+    void shouldNameWrites_besideLogMessages() {
+        assertThat(linesOf(LoggingController.class)).containsExactlyInAnyOrder(
+                "throughStoredProcedure StoredProcedureQuery.execute",
+                "throughSimpleInsert SimpleJdbcInsert.execute",
+                "throughSimpleCall SimpleJdbcCall.execute");
+    }
+
+    @Test
+    @DisplayName("should look at handlers that a controller inherits")
+    void shouldNameWrites_ofInheritedHandlers() {
+        assertThat(linesOf(NoteHandlers.class)).containsExactly("inherited NoteDao.read");
+    }
+
+    @Test
+    @DisplayName("should count what a helper stores for the one that calls it")
+    void shouldNameHelpers_thatNoBeanCovers() {
+        assertThat(linesOf(HelpedController.class)).containsExactlyInAnyOrder(
+                "throughObject NoteText.keep",
+                "throughStaticMethod NoteText.keepAll",
+                "throughAnotherHelper NoteTexts.keepBoth");
+        assertThat(linesOf(NoteLoader.class)).containsExactly("first NoteDao.read");
+    }
+
+    @Test
+    @DisplayName("should accept what a transactional service stores")
+    void shouldAcceptWrites_ofTransactionalServices() {
+        assertThat(linesOf(ServedController.class)).isEmpty();
+        assertThat(linesOf(NoteService.class)).containsExactlyInAnyOrder("unprotected NoteDao.read", "onlyLooking NoteDao.read");
+        assertThat(linesOf(NoteTemplateService.class)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should name services that store in several transactions")
+    void shouldNameServices_thatStoreInSteps() {
+        assertThat(cut(NoteTemplateService.class, examples.inSeveralTransactions())).isEmpty();
+        assertThat(cut(NoteSteps.class, examples.inSeveralTransactions())).containsExactlyInAnyOrder("two", "each", "eachOfStream", "again", "toItself");
+    }
+
+    @Test
+    @DisplayName("should name calls that go past the proxy of a service")
+    void shouldNameCalls_thatMissTheProxy() {
+        assertThat(cut(NoteSteps.class, examples.pastTheProxy())).containsExactly("toItself NoteSteps.together");
+        assertThat(cut(NoteService.class, examples.pastTheProxy())).containsExactly("separate NoteService.alone");
+        assertThat(cut(SteppingController.class, examples.pastTheProxy())).containsExactly("madeHere OneNoteService.keep");
+    }
+
+    private static Set<String> linesOf(Class<?> type) {
+        return cut(type, examples.withoutTransaction());
+    }
+
+    private static Set<String> cut(Class<?> type, Set<String> lines) {
+        String start = "app.mvc." + type.getSimpleName() + ".";
+        return lines.stream().map(line -> line.replace(ControllerWritesUnitTest.class.getSimpleName() + "$", "")).filter(line -> line.startsWith(start))
+                .map(line -> line.substring(start.length())).collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    /** The names say the opposite of what the methods do. */
+    private interface NoteDao {
+        void read(String note);
+
+        List<String> save();
+    }
+
+    private record NoteDaoImpl(EntityManager entities) implements NoteDao {
+        @Override
+        public void read(String note) {
+            entities.createQuery("update Note n set n.text = ?1").setParameter(1, note).executeUpdate();
+        }
+
+        @Override
+        public List<String> save() {
+            return entities.createQuery("select n.text from Note n", String.class).getResultList();
+        }
+    }
+
+    private static class WritingController {
+        private NoteDao notes;
+        private EntityManager entities;
+        private Session session;
+        private Connection connection;
+        private JdbcTemplate jdbc;
+        private TransactionTemplate transaction;
+
+        void throughDao() {
+            notes.read("FAKE");
+        }
+
+        void throughEntityManager() {
+            entities.persist("FAKE");
+        }
+
+        void throughSession() {
+            session.merge("FAKE");
+        }
+
+        void throughQuery() {
+            entities.createNativeQuery("delete from note").executeUpdate();
+        }
+
+        void throughMutationQuery() {
+            session.createMutationQuery("delete from Note").executeUpdate();
+        }
+
+        void throughJdbc() throws SQLException {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("delete from note");
+            }
+        }
+
+        void throughJdbcWithSetting() throws SQLException {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("SET SESSION max_statement_time = 5");
+                statement.execute("SET STATEMENT sql_mode = '' FOR INSERT INTO note VALUES ('FAKE')");
+            }
+        }
+
+        void throughJdbcTemplate() {
+            jdbc.update("delete from note");
+            jdbc.execute("truncate table note");
+        }
+
+        void throughSimpleInsert(SimpleJdbcInsert insert) {
+            insert.execute(Map.of("text", "FAKE"));
+        }
+
+        void throughSqlUpdate(SqlUpdate update) {
+            update.update("FAKE");
+        }
+
+        void throughStoredProcedure() {
+            entities.createStoredProcedureQuery("clean_notes").execute();
+        }
+
+        void throughPrivateMethod() {
+            hidden();
+        }
+
+        private void hidden() {
+            notes.read("FAKE");
+        }
+
+        void inLambda(Collection<String> texts) {
+            texts.forEach(text -> notes.read(text));
+        }
+
+        void inOwnTransaction() {
+            transaction.executeWithoutResult(status -> notes.read("FAKE"));
+        }
+
+        List<String> onlyReading() throws SQLException {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("SET SESSION max_statement_time = 5");
+            }
+            return notes.save();
+        }
+
+        void onlyLocking() {
+            jdbc.execute("LOCK TABLES note READ");
+        }
+    }
+
+    /** What it logs begins like a setting of the connection. */
+    private static class LoggingController {
+        private Logger log;
+        private EntityManager entities;
+
+        void throughStoredProcedure() {
+            entities.createStoredProcedureQuery("clean_notes").execute();
+            log.info("Set of FAKE notes is clean");
+        }
+
+        void throughSimpleInsert(SimpleJdbcInsert insert) {
+            insert.execute(Map.of("text", "FAKE"));
+            log.info("Lock on the FAKE note is kept");
+        }
+
+        void throughSimpleCall(SimpleJdbcCall call) {
+            call.execute(Map.of("text", "FAKE"));
+            log.info("Unlock the FAKE note");
+        }
+    }
+
+    private abstract static class NoteHandlers {
+        private NoteDao notes;
+
+        void inherited() {
+            notes.read("FAKE");
+        }
+
+        void replaced() {
+            notes.read("FAKE");
+        }
+    }
+
+    private static class InheritingController extends NoteHandlers {
+        @Override
+        void replaced() {
+            // Stores nothing.
+        }
+    }
+
+    private static class NoteText {
+        private final NoteDao notes;
+
+        NoteText(NoteDao notes) {
+            this.notes = notes;
+        }
+
+        void keep() {
+            notes.read("FAKE");
+        }
+
+        static void keepAll(NoteDao notes) {
+            notes.read("FAKE");
+        }
+    }
+
+    private static class NoteTexts {
+        void keepBoth(NoteDao notes) {
+            new NoteText(notes).keep();
+        }
+    }
+
+    /** A bean of the web layer that does more than it says. */
+    private static class NoteLoader {
+        private NoteDao notes;
+
+        public String first() {
+            notes.read("FAKE");
+            return notes.save().getFirst();
+        }
+    }
+
+    private static class HelpedController {
+        private NoteDao notes;
+        private NoteLoader loader;
+
+        void throughObject() {
+            new NoteText(notes).keep();
+        }
+
+        void throughStaticMethod() {
+            NoteText.keepAll(notes);
+        }
+
+        void throughAnotherHelper() {
+            new NoteTexts().keepBoth(notes);
+        }
+
+        String throughBean() {
+            return loader.first();
+        }
+    }
+
+    private static class NoteService {
+        private NoteDao notes;
+
+        @Transactional
+        public void two() {
+            notes.read("FAKE one");
+            write();
+        }
+
+        private void write() {
+            new NoteText(notes).keep();
+        }
+
+        public void unprotected() {
+            notes.read("FAKE");
+        }
+
+        @Transactional(readOnly = true)
+        public void onlyLooking() {
+            notes.read("FAKE");
+        }
+
+        @Transactional
+        public void separate() {
+            joined();
+            alone();
+        }
+
+        @Transactional
+        public void joined() {
+            notes.read("FAKE");
+        }
+
+        @Transactional(propagation = Propagation.REQUIRES_NEW)
+        public void alone() {
+            notes.read("FAKE");
+        }
+    }
+
+    @Transactional
+    private static class OneNoteService {
+        private NoteDao notes;
+
+        public void keep() {
+            notes.read("FAKE");
+        }
+    }
+
+    private static class NoteTemplateService {
+        private NoteDao notes;
+        private TransactionTemplate transaction;
+
+        public void direct() {
+            transaction.executeWithoutResult(status -> notes.read("FAKE"));
+        }
+
+        public String handedOn() {
+            return together(status -> {
+                notes.read("FAKE");
+                return "FAKE";
+            });
+        }
+
+        private String together(Function<TransactionStatus, String> work) {
+            return transaction.execute(work::apply);
+        }
+
+        public String onceMore() {
+            try {
+                return transaction.execute(status -> {
+                    notes.read("FAKE");
+                    return "FAKE";
+                });
+            } catch (IllegalStateException _) {
+                return transaction.execute(status -> {
+                    notes.read("FAKE");
+                    return "FAKE";
+                });
+            }
+        }
+
+        public void withClass() {
+            transaction.execute(new TransactionCallback<String>() {
+                @Override
+                public String doInTransaction(TransactionStatus status) {
+                    notes.read("FAKE");
+                    return null;
+                }
+            });
+        }
+    }
+
+    private static class ServedController {
+        private NoteService service;
+        private OneNoteService one;
+        private NoteTemplateService templates;
+
+        void save(boolean first) {
+            if (first) {
+                service.two();
+                service.separate();
+            } else {
+                service.unprotected();
+                service.onlyLooking();
+                service.joined();
+                one.keep();
+            }
+            templates.direct();
+            templates.handedOn();
+            templates.withClass();
+            templates.onceMore();
+        }
+    }
+
+    private static class NoteSteps {
+        private OneNoteService notes;
+
+        public void two() {
+            notes.keep();
+            notes.keep();
+        }
+
+        public void each(List<String> texts) {
+            for (String _ : texts) {
+                notes.keep();
+            }
+        }
+
+        public void eachOfStream(List<String> texts) {
+            texts.stream().filter(String::isBlank).forEach(text -> notes.keep());
+        }
+
+        public void again() {
+            try {
+                notes.keep();
+                notes.notify();
+            } catch (IllegalStateException _) {
+                notes.keep();
+            }
+        }
+
+        public void either(boolean first) {
+            if (first) {
+                notes.keep();
+            } else {
+                notes.keep();
+            }
+        }
+
+        public void instead() {
+            try {
+                notes.keep();
+            } catch (IllegalStateException _) {
+                notes.keep();
+            }
+        }
+
+        public void toItself() {
+            together();
+        }
+
+        @Transactional
+        public void together() {
+            notes.keep();
+            notes.keep();
+        }
+    }
+
+    private static class SteppingController {
+        private NoteSteps steps;
+
+        void all(List<String> texts) {
+            steps.two();
+            steps.each(texts);
+            steps.eachOfStream(texts);
+            steps.again();
+            steps.either(texts.isEmpty());
+            steps.instead();
+            steps.toItself();
+            steps.together();
+        }
+
+        void madeHere() {
+            new OneNoteService().keep();
+        }
+    }
+}

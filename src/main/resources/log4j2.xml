@@ -5,7 +5,10 @@
 <!--            <Log4j1XmlLayout />-->
 <!--        </File>-->
         <Console name="Console" target="SYSTEM_OUT">
-            <PatternLayout pattern="%d %-5p %C{2} (%F:%L) - %notEmpty{[lab-upload %X{labUploadReference}] }%m%n"/>
+            <!-- An event of a request ends with the number of the request (RequestNumber), which an error page
+                 shows to the user. In a message of several lines, such as one with a trace, it is moved to the end
+                 of the first line. Programs that read the log find all the rest where it is without the number. -->
+            <PatternLayout pattern="%d %-5p %C{2} (%F:%L) - %notEmpty{[lab-upload %X{labUploadReference}] }%replace{%m%notEmpty{ [request %X{requestNumber}]}}{(?s)^([^\n]*?)(\r?\n.*)( \[request \S+\])$}{$1$3$2}%n"/>
         </Console>
 <!--        <RollingFile name="rollingFile"-->
 <!--                     fileName="logs/openo.log" filePattern="logs/oscar-%d{yyyy-MM-dd-HH-mm}-%i.log">-->
@@ -19,7 +22,7 @@
         <RollingFile name="CsrfFile" fileName="${sys:catalina.base:-${sys:java.io.tmpdir}}/logs/csrf.log"
                      filePattern="${sys:catalina.base:-${sys:java.io.tmpdir}}/logs/csrf-%d{yyyy-MM-dd}-%i.log.gz"
                      append="true">
-            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss} %-5p %replace{%m}{[\r\n\t]}{_}%n"/>
+            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss} %-5p %replace{%m}{[\r\n\t]}{_}%notEmpty{ [request %X{requestNumber}]}%n"/>
             <Policies>
                 <SizeBasedTriggeringPolicy size="10 MB"/>
                 <TimeBasedTriggeringPolicy interval="1" modulate="true"/>
@@ -29,10 +32,23 @@
         <RollingFile name="WafFile" fileName="${sys:catalina.base:-${sys:java.io.tmpdir}}/logs/waf.log"
                      filePattern="${sys:catalina.base:-${sys:java.io.tmpdir}}/logs/waf-%d{yyyy-MM-dd}-%i.log.gz"
                      append="true">
-            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss} %-5p %replace{%m}{[\r\n\t]}{_}%n"/>
+            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss} %-5p %replace{%m}{[\r\n\t]}{_}%notEmpty{ [request %X{requestNumber}]}%n"/>
             <Policies>
                 <SizeBasedTriggeringPolicy size="10 MB"/>
                 <TimeBasedTriggeringPolicy interval="1" modulate="true"/>
+            </Policies>
+            <DefaultRolloverStrategy max="7"/>
+        </RollingFile>
+        <!-- One line for each address every hour, see RequestTimings. They are for whoever looks into the speed of
+             a server or into errors, and would push the messages of a day out of sight on the console.
+             Seven files hold about a year of a normal clinic. Their names have no date: "max" counts only the files
+             of one date and would keep all of the others. -->
+        <RollingFile name="RequestsFile" fileName="${sys:catalina.base:-${sys:java.io.tmpdir}}/logs/requests.log"
+                     filePattern="${sys:catalina.base:-${sys:java.io.tmpdir}}/logs/requests-%i.log.gz"
+                     append="true">
+            <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss} %m%n"/>
+            <Policies>
+                <SizeBasedTriggeringPolicy size="4 MB"/>
             </Policies>
             <DefaultRolloverStrategy max="7"/>
         </RollingFile>
@@ -45,6 +61,9 @@
         <Logger name="waf.ratelimit" level="warn" additivity="false">
             <AppenderRef ref="WafFile"/>
             <AppenderRef ref="Console"/>
+        </Logger>
+        <Logger name="io.github.carlos_emr.carlos.app.tracing.RequestTimings" level="info" additivity="false">
+            <AppenderRef ref="RequestsFile"/>
         </Logger>
         <!-- The eForm render browser reports its startup probe at INFO ("eForm browser
              renderer startup check passed.") and its failures at WARN. The root logger
