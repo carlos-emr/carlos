@@ -55,10 +55,6 @@ no transaction: casemgmt.web.EncounterDraftService.ownedNoteLock NoteLockLease.r
 no transaction: casemgmt.web.EncounterDraftService.takeLockOnFirstEdit NoteLockLease.acquire
 no transaction: casemgmt.web.NoteBrowserDocumentController.delete EDocUtil.deleteDocument
 no transaction: casemgmt.web.NoteBrowserDocumentController.undelete EDocUtil.undeleteDocument
-no transaction: dashboard.admin.BulkPatientDashboardController.addToDiseaseRegistry DiseaseRegistryHandler.addToDiseaseRegistry
-no transaction: dashboard.admin.BulkPatientDashboardController.excludePatients ExcludeDemographicHandler.excludeDemoIds
-no transaction: dashboard.admin.BulkPatientDashboardController.reportBulkChange MessageHandler.notifyProvider
-no transaction: dashboard.admin.BulkPatientDashboardController.setPatientsInactive DemographicPatientStatusRosterStatusHandler.setPatientStatusInactive
 no transaction: demographic.cdsimport.assembler.CdsImportViewModelAssembler.assemble ClinicFacilityFallback.getDefaultFacilityId
 no transaction: demographic.cdsimport.service.CdsImportLedgerService.addDiagnostic CdsImportDiagnosticDao.persist
 no transaction: demographic.cdsimport.service.CdsImportService.controlActor ClinicFacilityFallback.getDefaultFacilityId
@@ -71,8 +67,6 @@ no transaction: demographic.pageUtil.DemographicAddRecordController.saveRelatedR
 no transaction: demographic.pageUtil.DemographicAddRecordController.saveRelatedRows DemographicExtDao.addKey
 no transaction: demographic.pageUtil.DemographicAddRecordController.saveRelatedRows OtherIdManager.saveIdDemographic
 no transaction: demographic.pageUtil.DemographicAddRecordController.saveRelatedRows WLWaitingListUtil.add2WaitingList
-no transaction: demographic.pageUtil.DemographicMergeRecordController.mergeRecords DemographicMerged.Merge
-no transaction: demographic.pageUtil.DemographicMergeRecordController.unmergeRecords DemographicMerged.UnMerge
 no transaction: demographic.pageUtil.DemographicUpdateController.updateRecord DemographicArchiveDao.archiveRecord
 no transaction: demographic.pageUtil.DemographicUpdateController.updateRecord DemographicCustDao.merge
 no transaction: demographic.pageUtil.DemographicUpdateController.updateRecord DemographicCustDao.persist
@@ -114,17 +108,6 @@ no transaction: documentManager.upload.DocumentUploadService.runPostSaveFollowUp
 no transaction: documentManager.upload.DocumentUploadService.runPostSaveFollowUp QueueDocumentLinkDao.addActiveQueueDocumentLink
 no transaction: documentManager.upload.DocumentUploadService.saveUserPropertyIfChanged UserPropertyDAO.saveProp
 no transaction: documentManager.upload.DocumentUploadService.storeStandardDocument EDocUtil.addDocumentSQL
-no transaction: dxresearch.pageUtil.DxResearchController.addDiagnosis DxresearchDAO.persist
-no transaction: dxresearch.pageUtil.DxResearchController.addDiagnosis DxresearchDAO.save
-no transaction: dxresearch.pageUtil.DxResearchController.update DxresearchDAO.merge
-no transaction: dxresearch.pageUtil.DxResearchController.update PartialDateDao.setPartialDate
-no transaction: dxresearch.pageUtil.DxResearchLoadAssociationsController.addAssociation DxDao.persist
-no transaction: dxresearch.pageUtil.DxResearchLoadAssociationsController.clearAssociations DxDao.removeAssociations
-no transaction: dxresearch.pageUtil.DxResearchLoadAssociationsController.importAssociations DxDao.persist
-no transaction: dxresearch.pageUtil.DxResearchLoadAssociationsController.uploadFile DxDao.removeAssociations
-no transaction: dxresearch.pageUtil.DxResearchUpdateQuickListController.doAdd QuickListDao.persist
-no transaction: dxresearch.pageUtil.DxResearchUpdateQuickListController.doRemove QuickListDao.remove
-no transaction: dxresearch.pageUtil.DxSetupResearchController.execute dxQuickListItemsHandler.<init>
 no transaction: eform.EformLogErrorController.execute EFormUtil.logError
 no transaction: eform.actions.AddEFormController.executeSubmission EFormMeasurement.persist
 no transaction: eform.actions.AddEFormController.executeSubmission EFormUtil.addEFormValues
@@ -162,41 +145,19 @@ no transaction: form.pageUtil.FrmFormController.write2MeasurementTable Measureme
 no transaction: form.pageUtil.SetupFormPageService.addMeasurements EctFindMeasurementTypeUtil.checkMeasurmentTypes
 no transaction: form.pharmaForms.formBPMH.web.BpmhFormRetrieveController.submitSnapshot BpmhForm2Handler.savePreparedHistory
 no transaction: form.service.FormArchiveImportService.importEForms EFormExportZip.importForm
-no transaction: hospitalReportManager.view.HrmReportDisplayController.markCurrentProviderViewed HRMDocumentToProviderDao.merge
-no transaction: integration.ereferral.service.EReferralPartnerCredentialService.store EReferralCredentialVaultDao.merge
-no transaction: integration.ereferral.service.EReferralPartnerCredentialService.store EReferralCredentialVaultDao.persist
-no transaction: integration.ereferral.web.SaveEReferralSettingsController.persistSettingsAtomically EReferralConfigDao.saveOrUpdate
-no transaction: integration.ereferral.web.SendEReferralMessageController.persistLockedMessage EReferralCommunicationDao.persist
-no transaction: integration.ereferral.web.SendEReferralMessageController.persistLockedMessage EReferralMessageLogDao.persist
-no transaction: integration.hrm.web.DeleteHrmSubClassMappingController.execute HrmFacilitySubClassRuleRepository.remove
-no transaction: integration.hrm.web.SaveHrmCategoryController.execute HRMCategoryDao.merge
-no transaction: integration.hrm.web.SaveHrmCategoryController.execute HRMCategoryDao.persist
-no transaction: integration.hrm.web.SaveHrmSubClassMappingController.execute HrmFacilitySubClassRuleRepository.merge
-no transaction: integration.hrm.web.SaveHrmSubClassMappingController.execute HrmFacilitySubClassRuleRepository.persist
-no transaction: integration.olis.web.AcknowledgeOlisAlertController.execute OlisAlertEventDao.acknowledge
-no transaction: integration.olis.web.SaveOlisSettingsController.persistPollTarget OlisProviderPollStateDao.saveOrUpdate
 no transaction: integration.oneid.protocol.OneIdTokenValidator.validateTokenPair OneIdConsumedTokenJtiDao.tryRecordConsumed
-no transaction: integration.oneid.web.OneIdAdminUaoController.execute OneIdBrowserGrantDao.revokeByDeploymentProviderAndUao
-no transaction: integration.oneid.web.OneIdAdminUaoController.execute OneIdTokenCleanupQueueDao.transitionHeldToPendingByRevokedProviderAndUao
-no transaction: integration.oneid.web.OneIdAdminUaoController.execute OneIdUaoAuthorityDao.merge
-no transaction: integration.oneid.web.OneIdAdminUaoController.execute OneIdUaoAuthorityDao.persist
-no transaction: integration.oneid.web.OneIdLinkStartController.checkLocalProof NativeLocalAuthBridge.verifyTotpWithReplayGuard
-no transaction: integration.oneid.web.OneIdUaoSelectController.submitSelection OneIdBrowserGrantDao.merge
-no transaction: integration.oneid.web.OneIdUaoSelectController.submitSelection OneIdBrowserGrantDao.transitionStatusConditionally
-no transaction: lab.ca.all.pageUtil.LabUploadController.execute FileUploadCheck.storeSavedFileIfNew
-no transaction: lab.ca.all.pageUtil.LabUploadController.execute MessageHandler.parse
-no transaction: lab.ca.bc.PathNet.pageUtil.LabUploadController.execute FileUploadCheck.storeIfNew
-no transaction: lab.ca.bc.PathNet.pageUtil.LabUploadController.storeMessages Message.ToDatabase
-no transaction: lab.ca.on.CML.Upload.LabUploadController.execute FileUploadCheck.storeSavedFileIfNew
-no transaction: lab.ca.on.CML.Upload.LabUploadController.saveParsedLab ABCDParser.save
+no transaction: integration.oneid.service.OneIdLinkProofService.check NativeLocalAuthBridge.verifyTotpWithReplayGuard
 no transaction: lab.pageUtil.FileLabsController.fileReport CommonLabResultData.fileLabs
 no transaction: lab.pageUtil.FileLabsController.fileSelection CommonLabResultData.fileLabs
+no transaction: lab.service.CmlLabImportService.store FileUploadCheck.storeSavedFileIfNew
 no transaction: lab.service.LabFileImportService.importFile FileUploadCheck.storeSavedFileIfNew
+no transaction: lab.service.LabMacroService.acknowledge CommonLabResultData.updateReviewedReportStatus
 no transaction: lab.service.ManualLabEntryService.store FileUploadCheck.storeSavedFileIfNew
+no transaction: lab.service.MrpDeliveryService.route CommonLabResultData.sendToPatientMrp
+no transaction: lab.service.PathNetLabImportService$Batch.store FileUploadCheck.storeIfNew
 no transaction: lab.service.ReportForwardingService.forward CommonLabResultData.updateLabRouting
-no transaction: login.UploadLoginTextController.publishLoginText PropertyDao.persist
+no transaction: lab.service.SignedLabImportService.store FileUploadCheck.storeSavedFileIfNew
 no transaction: managers.BillingONManager.addBillingComment BillingONCHeader1Dao.merge
-no transaction: managers.DashboardManagerImpl.addDashboard DashboardDao.persist
 no transaction: managers.DocumentManagerImpl.addDocument DocumentDao.persist
 no transaction: managers.DocumentManagerImpl.saveDocument CtlDocumentDao.persist
 no transaction: managers.DocumentManagerImpl.updateDocument DocumentDao.merge
@@ -213,15 +174,9 @@ no transaction: managers.ProviderManager2.updateHl7AllowOthersFileForYou Propert
 no transaction: managers.ProviderManager2.updateHl7AllowOthersFileForYou PropertyDao.persist
 no transaction: managers.ProviderManager2.updateHl7OfferFileForOthers PropertyDao.merge
 no transaction: managers.ProviderManager2.updateHl7OfferFileForOthers PropertyDao.persist
-no transaction: managers.RBTGroupManager.addTemplateToGroup RBTGroupDao.persist
-no transaction: managers.RBTGroupManager.delTemplateGroup RBTGroupDao.deleteByName
-no transaction: managers.RBTGroupManager.remTemplateFromGroup RBTGroupDao.deleteByNameAndTemplateId
 no transaction: managers.SecurityManager.upgradeSavePasswordHash SecurityDao.upgradePasswordHashIfUnchanged
-no transaction: mds.pageUtil.ReportMacroController.runMacroOutcome CommonLabResultData.updateReviewedReportStatus
-no transaction: mds.pageUtil.ReportMacroController.runMacroOutcome TicklerDao.persist
 no transaction: mds.pageUtil.ReportStatusUpdateController.addComment CommonLabResultData.commentOnReviewedReport
 no transaction: mds.pageUtil.ReportStatusUpdateController.updateStatus CommonLabResultData.updateReviewedReportStatus
-no transaction: mds.pageUtil.SendMostResponProvController.execute CommonLabResultData.sendToPatientMrp
 no transaction: messenger.pageUtil.MsgCreateMessageController.archiveRepliedMessage MsgBulkOperationHelper.updateSelectedMessages
 no transaction: messenger.pageUtil.MsgCreateMessageController.send MsgMessageData.sendMessage2
 no transaction: prescript.pageUtil.RxAddFavoriteController.copyReviewedCard RxPrescriptionData$Prescription.AddToFavorites
@@ -234,28 +189,7 @@ no transaction: prescript.pageUtil.RxWriteToEncounterController.execute CaseMana
 no transaction: prescript.web.CopyFavoritesController.update FavoritesPrivilegeDao.setFavoritesPrivilege
 no transaction: provider.web.ProviderRxInteractionWarningLevelController.execute UserPropertyDAO.saveProp
 no transaction: provider.web.ProviderViewController.persistAllowedParameters ViewDao.saveView
-no transaction: report.gate.ReportFormCaptionController.execute RptTableFieldNameCaption.insertRecord
-no transaction: report.gate.ReportFormRecordController.execute RptReportItem.deleteRecord
-no transaction: report.gate.ReportFormRecordController.execute RptReportItem.insertRecord
-no transaction: report.gate.ReportFormRecordController.execute RptReportItem.unDeleteRecord
 no transaction: report.pageUtil.DbReportAgeSexController.execute ReportAgeSexDao.rebuild
-no transaction: report.pageUtil.DeletePatientLettersController.execute ManageLetters.archiveReport
-no transaction: report.pageUtil.DemographicSetEligibilityController.execute DemographicSets.setDemographicDelete
-no transaction: report.pageUtil.DemographicSetEligibilityController.execute DemographicSets.setDemographicIneligible
-no transaction: report.pageUtil.ManagePatientLettersController.execute ManageLetters.saveReport
-no transaction: report.pageUtil.RptByExampleController.write2Database ReportByExamplesDao.persist
-no transaction: report.pageUtil.RptByExamplesFavoriteController.deleteQuery ReportByExamplesFavoriteDao.remove
-no transaction: report.pageUtil.RptByExamplesFavoriteController.updateFavorite ReportByExamplesFavoriteDao.merge
-no transaction: report.pageUtil.RptByExamplesFavoriteController.write2Database ReportByExamplesFavoriteDao.merge
-no transaction: report.pageUtil.RptByExamplesFavoriteController.write2Database ReportByExamplesFavoriteDao.persist
-no transaction: report.pageUtil.RptCreateDemographicSetController.execute DemographicSets.addDemographicSet
-no transaction: report.pageUtil.RptDemographQueryFavouriteDeleteController.execute RptSearchData.deleteQueryFavourite
-no transaction: report.pageUtil.RptDemographicReportController.executeQuery DemographicSets.addDemographicSet
-no transaction: report.pageUtil.RptDemographicReportController.executeQuery RptDemographicQuery2Saver.saveQuery
-no transaction: report.reportByTemplate.actions.ManageTemplatesController.execute ReportManager.addTemplate
-no transaction: report.reportByTemplate.actions.ManageTemplatesController.execute ReportManager.deleteTemplate
-no transaction: report.reportByTemplate.actions.ManageTemplatesController.execute ReportManager.updateTemplate
-no transaction: report.reportByTemplate.actions.UploadTemplatesController.execute ReportManager.saveUploadedTemplate
 no transaction: waitinglist.pageUtil.WLAdd2WaitingListController.execute WLWaitingListUtil.add2WaitingList
 no transaction: waitinglist.pageUtil.WLEditWaitingListNameController.execute WLWaitingListNameUtil.createWaitingListName
 no transaction: waitinglist.pageUtil.WLEditWaitingListNameController.execute WLWaitingListNameUtil.removeFromWaitingListName
@@ -294,8 +228,17 @@ several transactions: encounter.oscarMeasurements.healthtracker.HealthTrackerSub
 several transactions: flowsheet.FlowsheetDefinitionService.copyOf
 several transactions: form.pageUtil.SetupFormPageService.show
 several transactions: form.service.FormArchiveImportService.importArchive
+several transactions: integration.olis.web.OlisConsentDecisionService.record
+several transactions: integration.olis.web.OlisPatientSearchService.searchOverHl7
+several transactions: integration.olis.web.OlisPcoiSessionService.end
+several transactions: integration.olis.web.OlisPcoiSessionService.open
+several transactions: integration.olis.web.OlisResultImportService.store
+several transactions: lab.service.CmlLabImportService.receive
 several transactions: lab.service.LabFileImportService.importFile
+several transactions: lab.service.LabMacroService.run
 several transactions: lab.service.ManualLabEntryService.submit
+several transactions: lab.service.PathNetLabImportService.receive
+several transactions: lab.service.SignedLabImportService.receive
 several transactions: managers.DocumentManagerImpl.saveDocument
 several transactions: managers.EmailManager.sendEmail
 several transactions: managers.MessagingManagerImpl.deleteMessage

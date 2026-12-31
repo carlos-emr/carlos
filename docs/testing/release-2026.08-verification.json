@@ -16015,7 +16015,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12Dao.java": {
       "reason": "Match C12 refusals to current and legacy C02 transmissions. Check claim status, history, settled and missing claims, and rollback on archive failure.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTaControllerUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanRemittanceImportServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12DaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
@@ -16031,7 +16031,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS23Dao.java": {
       "reason": "Reject renamed and concurrent S23 and S24 duplicates while preserving legitimate split summaries.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTaControllerUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanRemittanceImportServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
       "checks": [
@@ -16112,7 +16112,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/DocumentTeleplanReportUploadServlet.java": {
       "reason": "Check billing write access before staging and forward only a complete upload from this request. Exercise duplicate names and failed reads.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/DocumentTeleplanReportUploadServletUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/RemittanceImportControllerUnitTest.java",
         "scripts/billing-bc-remittance-upload-playwright-checks.js"
       ],
       "checks": [
@@ -16126,7 +16126,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/ExtractBean.java": {
       "reason": "The retired formatters have no runtime route. The remaining writer handles MSP, ICBC and WorkSafeBC fields, quantities, comments, and continuation notes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateStatementControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
       ],
@@ -16141,7 +16141,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/WcbSb.java": {
       "reason": "The retired formatters have no runtime route. The remaining writer handles MSP, ICBC and WorkSafeBC fields, quantities, comments, and continuation notes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateStatementControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
       ],
@@ -16212,7 +16212,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileController.java": {
       "reason": "Check read-only archive access, rejection of generation by GET, provider scope, serialization and publication of a complete batch.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/TeleplanFileControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
       ],
       "checks": [
@@ -16226,7 +16226,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportCoordinator.java": {
       "reason": "Check read-only archive access, rejection of generation by GET, provider scope, serialization and publication of a complete batch.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/TeleplanFileControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportMariaDbIntegrationTest.java"
       ],
       "checks": [
@@ -16240,7 +16240,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SimulateTeleplanFileController.java": {
       "reason": "Run preview through the same writer, check optional billing date bounds, rendering and preserved selections, and verify the database stays unchanged.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/TeleplanFileControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
         "scripts/billing-bc-simulation-encoding-playwright-checks.js"
       ],
@@ -16271,7 +16271,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/TeleplanSimulation.jsp": {
       "reason": "Run preview through the same writer, check optional billing date bounds, rendering and preserved selections, and verify the database stays unchanged.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/TeleplanFileControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
         "scripts/billing-bc-simulation-encoding-playwright-checks.js"
       ],
@@ -16288,7 +16288,7 @@
       "reason": "A saved bookmark opens the current form. Readers can open their own archived files and writers can generate only for the practitioners in scope.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidatorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/TeleplanFileControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-scope-playwright-checks.js"
       ],
       "checks": [
@@ -16304,7 +16304,7 @@
       "reason": "A saved bookmark opens the current form. Readers can open their own archived files and writers can generate only for the practitioners in scope.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidatorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/TeleplanFileControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-scope-playwright-checks.js"
       ],
       "checks": [
@@ -16320,7 +16320,7 @@
       "reason": "A saved bookmark opens the current form. Readers can open their own archived files and writers can generate only for the practitioners in scope.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/BcTeleplanAccessValidatorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/TeleplanFileControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-scope-playwright-checks.js"
       ],
       "checks": [
@@ -16335,7 +16335,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingSim2Action.java": {
       "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateStatementControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
       ],
       "checks": [
@@ -16349,7 +16349,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewGenSimulationController.java": {
       "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateStatementControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
       ],
       "checks": [
@@ -16363,7 +16363,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewGenTeleplanGroupReport2Action.java": {
       "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateStatementControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
       ],
       "checks": [
@@ -16377,7 +16377,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingSim.jsp": {
       "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateStatementControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
       ],
       "checks": [
@@ -16391,7 +16391,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTeleplanGroupReport.jsp": {
       "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateStatementControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
       ],
       "checks": [
@@ -16405,7 +16405,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/genSimulation.jsp": {
       "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateStatementControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
       ],
       "checks": [
@@ -16419,7 +16419,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTeleplanGroupReport.jsp": {
       "reason": "Confirm the retired pages and generation endpoint are absent and that read-only bookmarks and both billing menus lead to the current workflow.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateStatementControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-playwright-checks.js"
       ],
       "checks": [
@@ -16433,7 +16433,7 @@
     "src/main/webapp/WEB-INF/jsp/admin/admin.jsp": {
       "reason": "Both menus use a single writer and retain manual remittance upload even when upgrading with the obsolete setting. Verify both export links point to the current chart and installed form actions.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateStatementControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-playwright-checks.js",
         "scripts/billing-bc-remittance-upload-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java"
@@ -16453,7 +16453,7 @@
     ".devcontainer/development/config/shared/volumes/carlos.properties": {
       "reason": "Both menus use a single writer and retain manual remittance upload even when upgrading with the obsolete setting.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateStatementControllerUnitTest.java",
         "scripts/billing-bc-legacy-teleplan-playwright-checks.js",
         "scripts/billing-bc-remittance-upload-playwright-checks.js"
       ],
@@ -16525,7 +16525,7 @@
       "reason": "Exercise remittance and refusal parsing, stored S04 dates and S23/S24 payees, split summaries, C12 replay and claim status updates for local and transferred payees. Check refusal ownership across payees and retries.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTaControllerUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanRemittanceImportServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
       "checks": [
@@ -16540,7 +16540,7 @@
       "reason": "Check both full and legacy record widths and preserve multiple S21 summaries for one payment and payee without duplicating replays.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTaControllerUploadUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanRemittanceImportServiceUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -16552,7 +16552,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTA.jsp": {
       "reason": "Compile the upload page and verify it delegates to the billing-authorized importer before any remittance write.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTaControllerUploadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanRemittanceImportServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanOutboundSpecUnitTest.java"
       ],
       "checks": [
@@ -16625,8 +16625,8 @@
       "reason": "Endpoint refusal tests and privacy regressions verify canonical operator messages, HTTP status, retained cause/stack diagnostics and removal of patient/SQL exception text.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanExportErrorsUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFileControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcCompatibilityRoutesUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/TeleplanFileControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/PrivateStatementControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -19668,7 +19668,7 @@
       "reason": "Pins #6134 server paging of BC tray/service-code associations: pages hold at most fifty rows, every association appears once across pages in id order, and the page total is exact.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTrayPagingIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SupServiceCodeAssocControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ServiceCodeAssociationControllerUnitTest.java",
         "scripts/server-table-installed-playwright-checks.js"
       ],
       "checks": [
@@ -19683,7 +19683,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SupServiceCodeAssocController.java": {
       "reason": "Pins #6134: the association list view requests the first page by default without writing, a billing user without admin rights still gets the list, and the BC editor pages the tray list at fifty rows while keeping unsaved fee codes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/SupServiceCodeAssocControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ServiceCodeAssociationControllerUnitTest.java",
         "scripts/server-table-installed-playwright-checks.js",
         "scripts/billing-bc-associations-playwright-checks.js"
       ],
@@ -20096,7 +20096,7 @@
       "reason": "Pins the specialist directory page: filtered exact total, fifteen-row non-overlapping pages, clamped last page and bound SQL-syntax search values (#6134).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/ServerTablePagingIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEditControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/ReferralDoctorDirectoryControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20397,7 +20397,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEditController.java": {
       "reason": "Pins the paged Referral Doctors directory: 400 and NONE for an invalid tablePage before any query, searchByNo and searchBySpecialty routes, kept batch selection, numeric/overflow name fallbacks in advanced search.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEditControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/ReferralDoctorDirectoryControllerUnitTest.java",
         "scripts/consultation-correctness-playwright-checks.js"
       ],
       "checks": [
@@ -20411,7 +20411,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/web/ContactController.java": {
       "reason": "Pins the specialist contact edit: a stale or invalid edit is refused with 409/400 and keeps the association, type and submitted text, never merging; the installed editor round-trips addresses unchanged and refuses a stale full-field edit.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/ContactControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/ProfessionalContactControllerUnitTest.java",
         "scripts/consultation-correctness-playwright-checks.js"
       ],
       "checks": [
@@ -20425,7 +20425,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustomController.java": {
       "reason": "Pins refusal of customization writes for a missing or unknown flowsheet template (404, nothing persisted) while existing templates still save, update and hide.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustomTemplateUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/FlowsheetCreateControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustomControllerTest.java"
       ],
       "checks": [
@@ -21951,7 +21951,7 @@
       "reason": "Pins ServerTablePage: absent tablePage is page 0, 1-9 ASCII digits are read, anything else is rejected, publish() exposes page, context-path action, method and a copied parameter map.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/utility/ServerTablePageUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEditControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/ReferralDoctorDirectoryControllerUnitTest.java",
         "scripts/consultation-correctness-playwright-checks.js"
       ],
       "checks": [
@@ -21981,7 +21981,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/utility/SpecialistContactEditPersisterUnitTest.java",
         "scripts/consultation-correctness-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/ContactControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/ProfessionalContactControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -22890,7 +22890,7 @@
       "reason": "Renders the professional contact editor after a refused stale specialist edit and shows the localized contact.specialist.editRefused alert (en, fr-CA), posts specialistEditVersion back, takes contactType from the action's attribute over an empty parameter and keeps the typed entries with a multi-line address in a textarea; an unknown, compound or empty stored province stays the only selected option while a new contact starts from the clinic region (#6134).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/web/ProfessionalContactEditorJspIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/ContactControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/ProfessionalContactControllerUnitTest.java",
         "scripts/consultation-correctness-playwright-checks.js"
       ],
       "checks": [
@@ -24539,8 +24539,8 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AddReferralDocController.java": {
       "reason": "Referral doctor entry and entity mapping checks cover validation and storage for the billing directory.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AddReferralDocControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/AddReferralDocControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ReferralDoctorControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ReferralDoctorServicePhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java"
       ],
       "checks": [
@@ -24716,8 +24716,8 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Billingreferral.java": {
       "reason": "Referral doctor entry and entity mapping checks cover validation and storage for the billing directory.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/AddReferralDocControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/AddReferralDocControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ReferralDoctorControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ReferralDoctorServicePhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneEntityMappingIntegrationTest.java"
       ],
       "checks": [
@@ -24758,7 +24758,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicArchive.java": {
       "reason": "The history reader distinguishes changed numbers from changed spelling. The field contract identifies historical contact data.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicControllerAddressPhoneHistoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/service/AddressPhoneHistoryLoaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFieldsContractUnitTest.java"
       ],
       "checks": [
@@ -24784,7 +24784,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicExtArchive.java": {
       "reason": "The history reader distinguishes changed numbers from changed spelling. The field contract identifies historical contact data.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicControllerAddressPhoneHistoryUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/demographic/service/AddressPhoneHistoryLoaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFieldsContractUnitTest.java"
       ],
       "checks": [
@@ -24949,7 +24949,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicController.java": {
       "reason": "History cases compare changes to the base or extension and ignore equivalent legacy spelling.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicControllerAddressPhoneHistoryUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/demographic/service/AddressPhoneHistoryLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24961,7 +24961,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/web/DemographicExtServiceController.java": {
       "reason": "The demographic extension endpoint tests cover its write boundary for keyed contact data.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtServiceControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtensionControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24988,7 +24988,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/web/SitesManageController.java": {
       "reason": "Check phone handling on site administration writes and site persistence.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/SitesManageControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/SitePersisterPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/SiteDaoIntegrationTest.java"
       ],
       "checks": [
@@ -26336,7 +26336,7 @@
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtServiceControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtensionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java"
       ],
       "checks": [
@@ -26353,7 +26353,7 @@
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtServiceControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtensionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java"
       ],
       "checks": [
@@ -26533,7 +26533,7 @@
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/WholeRecordPhoneWritesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtServiceControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtensionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java"
       ],
       "checks": [
@@ -27307,7 +27307,7 @@
     "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicExtConverter.java": {
       "reason": "Check keyed cell reads and writes and preservation of non-contact keys. A dedicated XML response fixture for the extension converter remains separate.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtServiceControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/DemographicExtensionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/DemographicServiceEndpointTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/model/DemographicExtPhoneUnitTest.java"
       ],
@@ -27831,7 +27831,7 @@
     "src/main/webapp/WEB-INF/jsp/admin/sitesAdminDetail.jsp": {
       "reason": "Check site administration contact controls and the corresponding action.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/SitesManageControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/SitePersisterPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -27865,7 +27865,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAddReferralDoc.jsp": {
       "reason": "Check the billing referral editor controls and the checked write action.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/AddReferralDocControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/writers/ReferralDoctorServicePhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -27959,7 +27959,7 @@
     "src/main/webapp/WEB-INF/jsp/demographic/addEditContact.jsp": {
       "reason": "Verify personal contact fields and the checked contact submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/web/ContactControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/web/ProfessionalContactControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [

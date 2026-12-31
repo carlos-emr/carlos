@@ -95,7 +95,6 @@
 /admin/ForwardingRulesUpdate	POST	io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController#updateForAdministrator	right:_lab:w	view:/WEB-INF/jsp/admin/labforwardingrules.jsp
 /admin/GroupNoAcl	GET	io.github.carlos_emr.carlos.admin.web.GroupAccessController#show	right:_admin:w	view:/WEB-INF/jsp/admin/groupnoacl.jsp
 /admin/GroupNoAclSave	POST	io.github.carlos_emr.carlos.admin.web.GroupAccessController#save	right:_admin:w	redirect:/admin/GroupNoAcl
-/admin/GroupPreference	GET,POST	io.github.carlos_emr.carlos.commn.web.GroupPreferenceController#execute	right:_admin:w	changedForm=view:/WEB-INF/jsp/admin/groupPreferences.jsp saved=view:/WEB-INF/jsp/admin/groupPreferences.jsp
 /admin/GroupPreference	GET	io.github.carlos_emr.carlos.commn.web.GroupPreferenceController#show	right:_admin:w	view:/WEB-INF/jsp/admin/groupPreferences.jsp
 /admin/GroupPreferenceSave	POST	io.github.carlos_emr.carlos.commn.web.GroupPreferenceController#save	right:_admin:w	redirect:/admin/GroupPreference
 /admin/GstControl	GET	io.github.carlos_emr.carlos.billings.ca.on.web.GstController#showRate	right:_admin.billing:w	view:/WEB-INF/jsp/admin/gstControl.jsp
@@ -121,13 +120,11 @@
 /admin/ManageFlowsheetsDisable	POST	io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController#disable	right:_admin,_admin.misc,_admin.flowsheet:w	redirect:/admin/ManageFlowsheets
 /admin/ManageFlowsheetsEnable	POST	io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController#enable	right:_admin,_admin.misc,_admin.flowsheet:w	redirect:/admin/ManageFlowsheets
 /admin/ManageFlowsheetsUpload	POST	io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController#upload	right:_admin,_admin.misc,_admin.flowsheet:w uploads	redirect:/admin/ManageFlowsheets
-/admin/ManageSites	GET,POST	io.github.carlos_emr.carlos.commn.web.SitesManageController#execute	right:_admin:w	details=view:/WEB-INF/jsp/admin/sitesAdminDetail.jsp list=view:/WEB-INF/jsp/admin/sitesAdmin.jsp phoneError=view:/WEB-INF/jsp/common/phoneFormError.jsp
-/admin/MergePatientRecords	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController#merge	right:_demographic:w	redirect:/admin/DemographicMergeRecord?outcome=failure redirect:/admin/DemographicMergeRecord?outcome=success
 /admin/ManageSites	GET	io.github.carlos_emr.carlos.commn.web.SitesManageController#list	right:_admin:w	view:/WEB-INF/jsp/admin/sitesAdmin.jsp
 /admin/ManageSitesEdit	GET	io.github.carlos_emr.carlos.commn.web.SitesManageController#edit	right:_admin:w	view:/WEB-INF/jsp/admin/sitesAdminDetail.jsp
 /admin/ManageSitesNew	GET	io.github.carlos_emr.carlos.commn.web.SitesManageController#newSite	right:_admin:w	view:/WEB-INF/jsp/admin/sitesAdminDetail.jsp
 /admin/ManageSitesSave	POST	io.github.carlos_emr.carlos.commn.web.SitesManageController#save	right:_admin:w	redirect:/admin/ManageSites view:/WEB-INF/jsp/admin/sitesAdminDetail.jsp
-/admin/MergeRecords	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController#execute	right:_demographic:w	failure=redirect:/admin/DemographicMergeRecord?outcome=failure failureUnMerge=redirect:/admin/DemographicMergeRecord?outcome=failureUnMerge success=redirect:/admin/DemographicMergeRecord?outcome=success successUnMerge=redirect:/admin/DemographicMergeRecord?outcome=successUnMerge
+/admin/MergePatientRecords	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController#merge	right:_demographic:w	redirect:/admin/DemographicMergeRecord?outcome=failure redirect:/admin/DemographicMergeRecord?outcome=success
 /admin/ProviderAddARecord	POST	io.github.carlos_emr.carlos.admin.web.ProviderRecordController#add	right:_admin,_admin.userAdmin:w	view:/WEB-INF/jsp/admin/providerAddRecordSaved.jsp view:/WEB-INF/jsp/admin/provideraddarecord.jsp view:/WEB-INF/jsp/common/formSubmissionRefused.jsp view:/WEB-INF/jsp/common/phoneFormError.jsp
 /admin/ProviderAddRole	GET	io.github.carlos_emr.carlos.admin.web.RoleController#showNames	right:_admin,_admin.userAdmin:r	view:/WEB-INF/jsp/admin/providerAddRole.jsp
 /admin/ProviderAddRoleAdd	POST	io.github.carlos_emr.carlos.admin.web.RoleController#addName	right:_admin,_admin.userAdmin:w	redirect:/admin/ProviderAddRole view:/WEB-INF/jsp/admin/providerAddRole.jsp
@@ -636,32 +633,9 @@
 /casemgmt/ViewError	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#error	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/error.jsp
 /casemgmt/ViewForward	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#openChart	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/forward.jsp
 /casemgmt/ViewGroupNoteSelect	GET	io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelectController#show	sign-in	view:/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp
-/casemgmt/ViewGroupNoteSelectAction	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewGroupNoteSelectAction	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp
-/casemgmt/ViewHistoryview	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewHistoryview	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/historyview.jsp
-/casemgmt/ViewIndex	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewIndex	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/index.jsp
-/casemgmt/ViewIssueSearch	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewIssueSearch	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/IssueSearch.jsp
-/casemgmt/ViewMessages	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewMessages	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/messages.jsp
-/casemgmt/ViewNewCaseManagementView	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewNewCaseManagementView	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/newCaseManagementView.jsp
-/casemgmt/ViewNewEncounterHeader	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewNewEncounterHeader	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/newEncounterHeader.jsp
-/casemgmt/ViewNewEncounterLayout	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewNewEncounterLayout	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/newEncounterLayout.jsp
-/casemgmt/ViewNewNavigation	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewNewNavigation	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/newNavigation.jsp
-/casemgmt/ViewNoDemo	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewNoDemo	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/noDemo.jsp
-/casemgmt/ViewNoteBrowser	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewNoteBrowser	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/noteBrowser.jsp
-/casemgmt/ViewNoteIssueList	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewNoteIssueList	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/noteIssueList.jsp
-/casemgmt/ViewPrescriptions	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewPrescriptions	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/prescriptions.jsp
-/casemgmt/ViewReminders	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewReminders	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/reminders.jsp
-/casemgmt/ViewRightColumn	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewRightColumn	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/rightColumn.jsp
-/casemgmt/ViewShowHistory	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewShowHistory	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/showHistory.jsp
-/casemgmt/ViewTaglibs	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewTaglibs	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/taglibs.jsp
-/casemgmt/ViewTicklers	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewTicklers	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/ticklers.jsp
-/casemgmt/ViewUploadimage	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewUploadimage	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/uploadimage.jsp
-/casemgmt/ViewViewNotes	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewViewNotes	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/viewNotes.jsp
-/common/OntarioMDRedirect	GET	io.github.carlos_emr.carlos.common.gate.ViewOntarioMDRedirectController#execute	right:_admin:r	success=view:/WEB-INF/jsp/common/OntarioMDRedirect.jsp
-/common/omdDiseaseList	GET	io.github.carlos_emr.carlos.common.gate.ViewOmdDiseaseListController#execute	right:_eChart:r	success=view:/WEB-INF/jsp/common/omdDiseaseList.jsp
 /casemgmt/ViewGroupNoteSelectAction	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#closeGroupNote	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp
 /casemgmt/ViewNoteBrowser	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#noteBrowser	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/noteBrowser.jsp
 /casemgmt/ViewUploadimage	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#patientPhoto	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/uploadimage.jsp
-/closenreload	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#closenreload	sign-in	success=view:/WEB-INF/jsp/common/closenreload.jsp
 /common/OntarioMDRedirect	GET	io.github.carlos_emr.carlos.common.OntarioMdController#openGuideline	right:_admin:r	view:/WEB-INF/jsp/common/OntarioMDRedirect.jsp
 /common/omdDiseaseList	GET	io.github.carlos_emr.carlos.common.OntarioMdController#diseases	right:_eChart:r	view:/WEB-INF/jsp/common/omdDiseaseList.jsp
 /createDefaultDocumentQueue	POST	io.github.carlos_emr.carlos.provider.web.PreferenceWindowsController#createDefaultDocumentQueue	right:_pref:w	view:/WEB-INF/jsp/provider/setDocDefaultQueue.jsp
@@ -684,9 +658,6 @@
 /deleteLabRecallPreferences	POST	io.github.carlos_emr.carlos.provider.web.LabPreferencesController#deleteRecall	right:_pref:w	view:/WEB-INF/jsp/provider/setLabRecallPrefs.jsp
 /demographic/AddRelation	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController#show	right:_demographic:w	view:/WEB-INF/jsp/demographic/AddAlternateContact.jsp
 /demographic/AddRelationSave	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController#save	right:_demographic:w	view:/WEB-INF/jsp/demographic/AddAlternateContact.jsp
-/demographic/Contact	GET,POST	io.github.carlos_emr.carlos.commn.web.ContactController#execute	sign-in	ajax=view:/WEB-INF/jsp/demographic/demographiceditdemographic.jsp cForm=view:/WEB-INF/jsp/demographic/addEditContact.jsp manage=view:/WEB-INF/jsp/demographic/ManageContacts.jsp pForm=view:/WEB-INF/jsp/demographic/addEditProfessionalContact.jsp phoneError=view:/WEB-INF/jsp/common/phoneFormError.jsp view=view:/WEB-INF/jsp/demographic/viewContact.jsp windowClose=view:/WEB-INF/jsp/demographic/close.jsp
-/demographic/DeleteRelation	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController#delete	right:_demographic:w	view:/WEB-INF/jsp/demographic/AddAlternateContact.jsp
-/demographic/AddRelation	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.AddDemographicRelationshipController#execute	right:_demographic:w	success=view:/WEB-INF/jsp/demographic/AddAlternateContact.jsp
 /demographic/CheckForDuplicates	POST	io.github.carlos_emr.carlos.commn.web.DemographicLookupController#checkForDuplicates	right:_demographic:w	-
 /demographic/Contact	GET	io.github.carlos_emr.carlos.commn.web.PatientContactsController#showContacts	sign-in	view:/WEB-INF/jsp/demographic/ManageContacts.jsp
 /demographic/ContactAdd	GET	io.github.carlos_emr.carlos.commn.web.PersonalContactController#addContact	right:_demographic:w	view:/WEB-INF/jsp/demographic/addEditContact.jsp
@@ -702,7 +673,7 @@
 /demographic/ContactSearchAll	GET	io.github.carlos_emr.carlos.commn.web.ProfessionalContactController#searchContacts	right:_demographic:r	-
 /demographic/ContactView	GET	io.github.carlos_emr.carlos.commn.web.PersonalContactController#viewContact	right:_demographic:r	view:/WEB-INF/jsp/demographic/viewContact.jsp
 /demographic/CountryAndProvinceCodes	GET	io.github.carlos_emr.carlos.commn.web.DemographicLookupController#countriesOrProvinces	right:_demographic:r	-
-/demographic/DeleteRelation	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController#execute	right:_demographic:w	success=view:/WEB-INF/jsp/demographic/AddAlternateContact.jsp
+/demographic/DeleteRelation	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController#delete	right:_demographic:w	view:/WEB-INF/jsp/demographic/AddAlternateContact.jsp
 /demographic/DemographicAdd	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAddController#execute	right:_demographic:w	phonePostback=view:/WEB-INF/jsp/demographic/phonePostback.jsp success=view:/WEB-INF/jsp/demographic/add.jsp
 /demographic/DemographicAddRecord	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAddRecordController#execute	right:_demographic:w	duplicate=forward:/demographic/DemographicAdd phoneError=forward:/demographic/DemographicAdd submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/demographic/demographicaddarecord.jsp validationError=forward:/demographic/DemographicAdd
 /demographic/DemographicApptHistory	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicApptHistoryController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/demographicappthistory.jsp
@@ -716,13 +687,10 @@
 /demographic/DemographicUpdate	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicUpdateController#execute	right:_demographic:w	conflict=view:/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp duplicate=view:/WEB-INF/jsp/demographic/demographicupdatearecord.jsp error=view:/WEB-INF/jsp/error/errorpage.jsp phoneError=forward:/demographic/DemographicEdit success=view:/WEB-INF/jsp/demographic/demographicupdatearecord.jsp validationError=view:/WEB-INF/jsp/demographic/demographicupdatearecord.jsp
 /demographic/FindNextAvailableSlot	GET	io.github.carlos_emr.carlos.commn.web.FindNextAvailableSlotController#find	right:_appointment:r	-
 /demographic/MasterRecordAddress	POST	io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordAddressController#execute	right:_demographic:w	-
-/demographic/SearchDemographic	GET,POST	io.github.carlos_emr.carlos.commn.web.SearchDemographicAutoCompleteController#execute	right:_demographic:r	-
-/demographic/ValidateSwipeCard	POST	io.github.carlos_emr.carlos.integration.mchcv.ValidateSwipeCardController#validate	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicswipe.jsp
-/demographic/ViewAddDemoToPatientSet	POST	io.github.carlos_emr.carlos.report.pageUtil.PatientSetController#addToSet	right:_demographic:w	redirect:/close.html
 /demographic/PhoneAndAddressHistory	GET	io.github.carlos_emr.carlos.commn.web.DemographicLookupController#history	sign-in	-
 /demographic/SearchDemographic	GET,POST	io.github.carlos_emr.carlos.commn.web.DemographicLookupController#search	right:_demographic:r	-
-/demographic/ValidateSwipeCard	POST	io.github.carlos_emr.carlos.integration.mchcv.ValidateSwipeCardController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/demographicswipe.jsp
-/demographic/ViewAddDemoToPatientSet	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewAddDemoToPatientSetController#execute	right:_demographic:w	success=view:/WEB-INF/jsp/demographic/addDemoToPatientSet.jsp
+/demographic/ValidateSwipeCard	POST	io.github.carlos_emr.carlos.integration.mchcv.ValidateSwipeCardController#validate	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicswipe.jsp
+/demographic/ViewAddDemoToPatientSet	POST	io.github.carlos_emr.carlos.report.pageUtil.PatientSetController#addToSet	right:_demographic:w	redirect:/close.html
 /demographic/ViewAddNewDemographicSwipe	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewAddNewDemographicSwipeController#execute	right:_demographic:w	success=view:/WEB-INF/jsp/demographic/addnewdemographicswipe.jsp
 /demographic/ViewContact	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewContactController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/contact.jsp
 /demographic/ViewContactSearch	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.ContactSearchController#searchPersons	right:_demographic:r	view:/WEB-INF/jsp/demographic/contactSearch.jsp
@@ -754,7 +722,6 @@
 /demographic/printDemoAddressLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintDemoAddressLabelController#execute	right:_demographic:r	-
 /demographic/printDemoChartLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintDemoChartLabelController#execute	right:_demographic:r	-
 /demographic/printDemoLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintDemoLabelController#execute	right:_demographic:r	-
-/demographicSupport	GET,POST	io.github.carlos_emr.carlos.commn.web.DemographicController#execute	sign-in	-
 /dhdr/consentContext	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#continueContext	sign-in only:ONTARIO	-
 /dhdr/consentDecision	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#decide	sign-in only:ONTARIO	-
 /dhdr/consentSession	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#checkSession	sign-in only:ONTARIO	-
@@ -767,18 +734,6 @@
 /dhdr/viewletAttempt	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#recordAttempt	sign-in only:ONTARIO	-
 /dhdr/viewletOutcome	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#recordOutcome	sign-in only:ONTARIO	-
 /dhir/submit	POST	io.github.carlos_emr.carlos.integration.dhir.SubmitImmunizationController#submit	right:_prevention:w	view:/WEB-INF/jsp/prevention/dhirSubmission.jsp
-/dhdr/consentContext	POST	io.github.carlos_emr.carlos.integration.dhdr.web.SubmitDhdrConsentContextController#execute	sign-in	-
-/dhdr/consentDecision	POST	io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrConsentDecisionController#execute	sign-in	-
-/dhdr/consentSession	POST	io.github.carlos_emr.carlos.integration.dhdr.web.CheckDhdrConsentSessionController#execute	sign-in	-
-/dhdr/history	GET	io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrHistoryController#execute	sign-in	success=view:/WEB-INF/jsp/dhdr/history.jsp
-/dhdr/print	POST	io.github.carlos_emr.carlos.integration.dhdr.web.PrintDhdrHistoryController#execute	sign-in	-
-/dhdr/resume	GET	io.github.carlos_emr.carlos.integration.dhdr.web.ResumeDhdrSearchController#execute	right:_rx:r	success=view:/WEB-INF/jsp/dhdr/resume.jsp
-/dhdr/rxLinks	GET	io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrRxLinksController#execute	sign-in	success=view:/WEB-INF/jsp/dhdr/rxLinks.jsp
-/dhdr/search	POST	io.github.carlos_emr.carlos.integration.dhdr.web.SearchDhdrController#execute	sign-in	-
-/dhdr/searchDefault	POST	io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSearchDefaultController#execute	right:_rx:r	-
-/dhdr/viewletAttempt	POST	io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletAttemptController#execute	sign-in	-
-/dhdr/viewletOutcome	POST	io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletOutcomeController#execute	sign-in	-
-/dhir/submit	POST	io.github.carlos_emr.carlos.integration.dhir.SubmitImmunizationController#execute	right:_prevention:w	success=view:/WEB-INF/jsp/prevention/dhirSubmission.jsp
 /documentManager/AnnotateDocument	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.AnnotateDocumentController#execute	right:_edoc:w	noAnnotate=view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp success=view:/WEB-INF/jsp/documentManager/annotateDocument.jsp
 /documentManager/DocumentDelete	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentDeleteController#execute	right:_edoc:w	closePopup=view:/WEB-INF/jsp/common/closenreload.jsp
 /documentManager/DocumentRefile	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentRefileController#execute	right:_edoc:w	-
@@ -912,29 +867,6 @@
 /encounter/UpdateInstitutionDepartment	POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationInstitutionController#updateDepartments	right:_admin,_admin.consult:w	view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllInstitutions.jsp
 /encounter/UpdateServiceSpecialists	POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationServiceController#updateSpecialists	right:_admin,_admin.consult:w	view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllServices.jsp
 /encounter/UpdateSpecialist	POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationSpecialistController#update	right:_admin,_admin.consult:w	view:/WEB-INF/jsp/common/phoneFormError.jsp view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditSpecialists.jsp
-/encounter/ViewAbout	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewAbout	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/About.jsp
-/encounter/ViewBilling	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewBilling	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/billing.jsp
-/encounter/ViewCalculators	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewCalculators	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/calculators.jsp
-/encounter/ViewClose	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewClose	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/close.jsp
-/encounter/ViewConcurrencyError	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewConcurrencyError	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/concurrencyError.jsp
-/encounter/ViewConsultation	GET,POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationController#showList	right:_con:r	view:/WEB-INF/jsp/encounter/oscarConsultationRequest/ViewConsultationRequests.jsp
-/encounter/ViewEcharthistoryprint	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewEcharthistoryprint	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/echarthistoryprint.jsp
-/encounter/ViewEncounterPrint	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewEncounterPrint	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/encounterPrint.jsp
-/encounter/ViewError	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewError	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/error.jsp
-/encounter/ViewFormlist	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewFormlist	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/formlist.jsp
-/encounter/ViewHelp	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewHelp	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/Help.jsp
-/encounter/ViewInsertTemplate	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewInsertTemplate	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/InsertTemplate.jsp
-/encounter/ViewInsertTemplate2	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewInsertTemplate2	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/InsertTemplate2.jsp
-/encounter/ViewLeftNavBarDisplay	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewLeftNavBarDisplay	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp
-/encounter/ViewLeftNavBarError	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewLeftNavBarError	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/LeftNavBarError.jsp
-/encounter/ViewLicense	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewLicense	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/License.jsp
-/encounter/ViewRequest	GET,POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationController#show	right:_con:r	view:/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp
-/encounter/ViewTimeOut	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewTimeOut	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/TimeOut.jsp
-/encounter/ViewViewAttachment	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewViewAttachment	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/ViewAttachment.jsp
-/encounter/calculators/ViewCoronaryArteryDiseaseRiskPrediction	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewCoronaryArteryDiseaseRiskPrediction	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/calculators/CoronaryArteryDiseaseRiskPrediction.jsp
-/encounter/calculators/ViewGeneralCalculators	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewGeneralCalculators	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/calculators/GeneralCalculators.jsp
-/encounter/calculators/ViewOsteoporoticFracture	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewOsteoporoticFracture	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/calculators/OsteoporoticFracture.jsp
-/encounter/calculators/ViewSimpleCalculator	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewSimpleCalculator	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/calculators/SimpleCalculator.jsp
 /encounter/ViewAbout	GET	io.github.carlos_emr.carlos.encounter.pageUtil.EncounterWindowController#about	right:_eChart:r	view:/WEB-INF/jsp/encounter/About.jsp
 /encounter/ViewCalculators	GET	io.github.carlos_emr.carlos.encounter.pageUtil.CalculatorController#menu	right:_eChart:r	view:/WEB-INF/jsp/encounter/calculators.jsp
 /encounter/ViewConsultation	GET,POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationController#showList	right:_con:r	view:/WEB-INF/jsp/encounter/oscarConsultationRequest/ViewConsultationRequests.jsp
@@ -1011,26 +943,6 @@
 /encounter/immunization/showAllSets	GET	io.github.carlos_emr.carlos.encounter.immunization.pageUtil.ImmunizationScheduleController#showAllSets	right:_demographic:w	view:/WEB-INF/jsp/encounter/immunization/Schedule.jsp
 /encounter/oscarConsultationRequest/ConsultationFormFaxCancel	POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmitController#cancel	right:_con:r	forward:/encounter/ViewRequest
 /encounter/oscarConsultationRequest/ConsultationFormFaxQueue	POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmitController#queue	right:_con:r	forward:/encounter/ViewRequest?error=true view:/WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp view:/WEB-INF/jsp/encounter/oscarConsultationRequest/FaxSubmissionUncertain.jsp view:/WEB-INF/jsp/fax/CoverPage.jsp
-/encounter/oscarConsultationRequest/ViewCalendarPopup	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewCalendarPopup	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/CalendarPopup.jsp
-/encounter/oscarConsultationRequest/ViewConfirmConsultationRequest	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewConfirmConsultationRequest	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp
-/encounter/oscarConsultationRequest/ViewConsultationFormRequest	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewConsultationFormRequest	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp
-/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewDisplayDemographicConsultationRequests	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/DisplayDemographicConsultationRequests.jsp
-/encounter/oscarConsultationRequest/ViewNothingtoPrint	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewNothingtoPrint	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/nothingtoPrint.jsp
-/encounter/oscarConsultationRequest/config/ViewAddDepartment	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewAddDepartment	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddDepartment.jsp
-/encounter/oscarConsultationRequest/config/ViewAddInstitution	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewAddInstitution	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp
-/encounter/oscarConsultationRequest/config/ViewAddService	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewAddService	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddService.jsp
-/encounter/oscarConsultationRequest/config/ViewAddSpecialist	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewAddSpecialist	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp
-/encounter/oscarConsultationRequest/config/ViewDeleteServices	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewDeleteServices	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/DeleteServices.jsp
-/encounter/oscarConsultationRequest/config/ViewDisplayInstitution	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewDisplayInstitution	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/DisplayInstitution.jsp
-/encounter/oscarConsultationRequest/config/ViewDisplayService	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewDisplayService	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/DisplayService.jsp
-/encounter/oscarConsultationRequest/config/ViewEditDepartments	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewEditDepartments	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditDepartments.jsp
-/encounter/oscarConsultationRequest/config/ViewEditInstitutions	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewEditInstitutions	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditInstitutions.jsp
-/encounter/oscarConsultationRequest/config/ViewEditSpecialists	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewEditSpecialists	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditSpecialists.jsp
-/encounter/oscarConsultationRequest/config/ViewEnableRequestResponse	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewEnableRequestResponse	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EnableRequestResponse.jsp
-/encounter/oscarConsultationRequest/config/ViewShowAllInstitutions	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewShowAllInstitutions	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllInstitutions.jsp
-/encounter/oscarConsultationRequest/config/ViewShowAllServices	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewShowAllServices	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllServices.jsp
-/encounter/oscarConsultationRequest/printPdf2	GET,POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationController#printPacket	right:_con:r	forward:/encounter/ViewRequest?error=true
-/encounter/oscarFacesheet/ViewTokenError	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewTokenError	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarFacesheet/token_error.jsp
 /encounter/oscarConsultationRequest/ViewConfirmConsultationRequest	GET	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationWindowController#confirmation	right:_eChart:r	view:/WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp
 /encounter/oscarConsultationRequest/ViewConsultationFormRequest	GET	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationWindowController#form	right:_eChart:r	view:/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp
 /encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests	GET	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationWindowController#requestsOfPatient	right:_eChart:r	view:/WEB-INF/jsp/encounter/oscarConsultationRequest/DisplayDemographicConsultationRequests.jsp
@@ -1060,7 +972,6 @@
 /encounter/oscarMeasurements/EditMeasurementGroupAddTypes	POST	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementGroupController#addTypes	right:_admin,_admin.measurements:w	redirect:/encounter/oscarMeasurements/SetupEditMeasurementGroup
 /encounter/oscarMeasurements/EditMeasurementGroupRemoveTypes	POST	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementGroupController#removeTypes	right:_admin,_admin.measurements:w	redirect:/encounter/oscarMeasurements/SetupEditMeasurementGroup
 /encounter/oscarMeasurements/EditMeasurementStyle	POST	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementStyleSheetController#assign	right:_admin,_admin.measurements:w	redirect:/encounter/oscarMeasurements/SetupGroupList
-/encounter/oscarMeasurements/FlowSheetDrugAction	POST	io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController#execute	sign-in	-
 /encounter/oscarMeasurements/FlowSheetLinkDiagnosis	POST	io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController#linkDiagnosis	sign-in	redirect:/encounter/oscarMeasurements/ViewTemplateFlowSheet
 /encounter/oscarMeasurements/FlowSheetLinkDrug	POST	io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController#linkDrug	sign-in	redirect:/encounter/oscarMeasurements/ViewTemplateFlowSheet
 /encounter/oscarMeasurements/HealthTrackerUpdate	POST	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.HealthTrackerUpdateController#save	right:_measurement:w	redirect:/encounter/oscarMeasurements/ViewHealthTracker view:/WEB-INF/jsp/encounter/oscarMeasurements/HealthTracker.jsp
@@ -1085,54 +996,6 @@
 /encounter/oscarMeasurements/SetupHistoryIndex	GET	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementHistoryController#showIndex	sign-in	view:/WEB-INF/jsp/encounter/oscarMeasurements/HistoryIndex.jsp
 /encounter/oscarMeasurements/SetupMeasurements	GET	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementEntryController#showForm	sign-in	view:/WEB-INF/jsp/encounter/oscarMeasurements/Measurements.jsp
 /encounter/oscarMeasurements/SetupStyleSheetList	GET	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementGroupController#showNewGroup	right:_admin,_admin.measurements:w	view:/WEB-INF/jsp/encounter/oscarMeasurements/DefineNewMeasurementGroup.jsp
-/encounter/oscarMeasurements/ViewAddMeasurementData	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewAddMeasurementData	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementData.jsp
-/encounter/oscarMeasurements/ViewAddMeasurementGroup	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewAddMeasurementGroup	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementGroup.jsp
-/encounter/oscarMeasurements/ViewAddMeasurementMap	GET	io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMapController#viewAddMeasurementMap	right:_admin,_admin.measurements:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap.jsp
-/encounter/oscarMeasurements/ViewAddMeasurementMap2	GET	io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMapController#viewAddMeasurementMap2	right:_admin,_admin.measurements:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap2.jsp
-/encounter/oscarMeasurements/ViewClose	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#oscarMeasurementsViewClose	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/close.jsp
-/encounter/oscarMeasurements/ViewCustomization	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewCustomization	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/Customization.jsp
-/encounter/oscarMeasurements/ViewDefineNewMeasurementGroup	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewDefineNewMeasurementGroup	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/DefineNewMeasurementGroup.jsp
-/encounter/oscarMeasurements/ViewDisplayHistory	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewDisplayHistory	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/DisplayHistory.jsp
-/encounter/oscarMeasurements/ViewDisplayMeasurementStyleSheet	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewDisplayMeasurementStyleSheet	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/DisplayMeasurementStyleSheet.jsp
-/encounter/oscarMeasurements/ViewDisplayMeasurementTypes	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewDisplayMeasurementTypes	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/DisplayMeasurementTypes.jsp
-/encounter/oscarMeasurements/ViewEditMeasurementGroup	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewEditMeasurementGroup	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/EditMeasurementGroup.jsp
-/encounter/oscarMeasurements/ViewEditMeasurementGroupStyle	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewEditMeasurementGroupStyle	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/EditMeasurementGroupStyle.jsp
-/encounter/oscarMeasurements/ViewExportMeasurement	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewExportMeasurement	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/exportMeasurement.jsp
-/encounter/oscarMeasurements/ViewHealthTracker	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewHealthTracker	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/HealthTracker.jsp
-/encounter/oscarMeasurements/ViewHistoryIndex	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewHistoryIndex	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/HistoryIndex.jsp
-/encounter/oscarMeasurements/ViewMeasurementGroupDSadd	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewMeasurementGroupDSadd	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDSadd.jsp
-/encounter/oscarMeasurements/ViewMeasurementGroupDScomplete	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewMeasurementGroupDScomplete	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDScomplete.jsp
-/encounter/oscarMeasurements/ViewMeasurementGroupDSremove	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewMeasurementGroupDSremove	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDSremove.jsp
-/encounter/oscarMeasurements/ViewMeasurements	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewMeasurements	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/Measurements.jsp
-/encounter/oscarMeasurements/ViewNewHistoryIndex	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewNewHistoryIndex	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/newHistoryIndex.jsp
-/encounter/oscarMeasurements/ViewNewMeasurementMap	GET	io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMapController#viewNewMeasurementMap	right:_admin,_admin.measurements:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/newMeasurementMap.jsp
-/encounter/oscarMeasurements/ViewRemapMeasurementMap	GET	io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMapController#viewRemapMeasurementMap	right:_admin,_admin.measurements:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/remapMeasurementMap.jsp
-/encounter/oscarMeasurements/ViewRemoveMeasurementMap	GET	io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMapController#viewRemoveMeasurementMap	right:_admin,_admin.measurements:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/removeMeasurementMap.jsp
-/encounter/oscarMeasurements/ViewSelectMeasurementGroup	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewSelectMeasurementGroup	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/SelectMeasurementGroup.jsp
-/encounter/oscarMeasurements/ViewTemplateFlowSheet	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewTemplateFlowSheet	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheet.jsp
-/encounter/oscarMeasurements/ViewTemplateFlowSheetPrint	GET,POST	io.github.carlos_emr.carlos.clinical.gate.ViewFlowSheetPrintController#execute	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp
-/encounter/oscarMeasurements/ViewViewMeasurementMap	GET	io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMapController#viewViewMeasurementMap	right:_admin,_admin.measurements:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/viewMeasurementMap.jsp
-/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomAction	POST	io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController#execute	sign-in on-failure:error	error=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp newflowsheet=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/NewFlowsheet.jsp submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp
-/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewEditFlowsheet	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp
-/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetAdd	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewFlowsheetAdd	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetAdd.jsp
-/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetAddTarget	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewFlowsheetAddTarget	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetAddTarget.jsp
-/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetAddWarning	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewFlowsheetAddWarning	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetAddWarning.jsp
-/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetEditor	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewFlowsheetEditor	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetEditor.jsp
-/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetItemEditor	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewFlowsheetItemEditor	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetItemEditor.jsp
-/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetManager	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewFlowsheetManager	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetManager.jsp
-/encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#newFlowsheet	right:_admin,_admin.flowsheet:w	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/NewFlowsheet.jsp
-/encounter/oscarMeasurements/adminFlowsheet/ViewUpdateFlowsheet	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewUpdateFlowsheet	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/UpdateFlowsheet.jsp
-/ereferral/convertToReferral	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#convertToReferral	right:_con,_ereferral:w only:ONTARIO	redirect:/ereferral/viewDetail
-/ereferral/decideOnCorrection	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#decideOnCorrection	right:_con,_ereferral:w only:ONTARIO	redirect:/ereferral/viewDetail
-/ereferral/printPacket	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralController#print	sign-in only:ONTARIO	-
-/ereferral/reconcileCorrection	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#reconcileCorrection	right:_con,_ereferral:w only:ONTARIO	redirect:/ereferral/viewDetail
-/ereferral/revokeRequest	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#revoke	right:_con,_ereferral:w only:ONTARIO	redirect:/ereferral/viewDetail redirect:/ereferral/viewWorkqueue
-/ereferral/sendMessage	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#sendMessage	sign-in only:ONTARIO	redirect:/ereferral/viewDetail
-/ereferral/viewDetail	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralController#show	sign-in only:ONTARIO	view:/WEB-INF/jsp/integration/ereferral/detail.jsp
-/ereferral/viewWorkqueue	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkqueueController#show	sign-in only:ONTARIO	view:/WEB-INF/jsp/integration/ereferral/workqueue.jsp
-/errorpage	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showError	sign-in	view:/WEB-INF/jsp/error/errorpage.jsp
-/failure	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showFailure	sign-in	view:/WEB-INF/jsp/error/failure.jsp
-/fax/SearchFaxRecipient	GET	io.github.carlos_emr.carlos.fax.action.FaxRecipientSearchController#search	sign-in	-
 /encounter/oscarMeasurements/ViewAddMeasurementData	GET	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.FlowsheetWindowController#newReading	right:_eChart:r	view:/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementData.jsp
 /encounter/oscarMeasurements/ViewAddMeasurementMap	GET	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementSettingsController#newMapping	right:_admin,_admin.measurements:r	view:/WEB-INF/jsp/encounter/oscarMeasurements/addMeasurementMap2.jsp
 /encounter/oscarMeasurements/ViewCustomization	GET	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementSettingsController#settings	right:_eChart:r	view:/WEB-INF/jsp/encounter/oscarMeasurements/Customization.jsp
@@ -1160,17 +1023,17 @@
 /encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetManager	GET	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.FlowsheetEditorController#list	right:_eChart:r	view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetManager.jsp
 /encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet	GET	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.FlowsheetWindowController#newFlowsheet	right:_admin,_admin.flowsheet:w	view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/NewFlowsheet.jsp
 /encounter/oscarMeasurements/adminFlowsheet/ViewUpdateFlowsheet	GET	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.FlowsheetWindowController#customizedMeasurement	right:_eChart:r	view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/UpdateFlowsheet.jsp
-/ereferral/convertToReferral	POST	io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController#execute	right:_con,_ereferral:w	-
-/ereferral/downloadPdf	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController#execute	sign-in	-
-/ereferral/printPacket	GET	io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketController#execute	sign-in	-
-/ereferral/reconcileCorrection	POST	io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController#execute	right:_con,_ereferral:w	-
-/ereferral/revokeRequest	POST	io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController#execute	right:_con,_ereferral:w	-
-/ereferral/sendMessage	POST	io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController#execute	sign-in	-
-/ereferral/viewDetail	GET	io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController#execute	sign-in	success=view:/WEB-INF/jsp/integration/ereferral/detail.jsp
-/ereferral/viewWorkqueue	GET	io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController#execute	sign-in	success=view:/WEB-INF/jsp/integration/ereferral/workqueue.jsp
-/errorpage	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#errorpage	sign-in	success=view:/WEB-INF/jsp/error/errorpage.jsp
-/failure	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#failure	sign-in	success=view:/WEB-INF/jsp/error/failure.jsp
-/fax/SearchFaxRecipient	GET	io.github.carlos_emr.carlos.fax.action.FaxRecipientSearchController#execute	sign-in	-
+/ereferral/convertToReferral	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#convertToReferral	right:_con,_ereferral:w only:ONTARIO	redirect:/ereferral/viewDetail
+/ereferral/decideOnCorrection	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#decideOnCorrection	right:_con,_ereferral:w only:ONTARIO	redirect:/ereferral/viewDetail
+/ereferral/printPacket	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralController#print	sign-in only:ONTARIO	-
+/ereferral/reconcileCorrection	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#reconcileCorrection	right:_con,_ereferral:w only:ONTARIO	redirect:/ereferral/viewDetail
+/ereferral/revokeRequest	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#revoke	right:_con,_ereferral:w only:ONTARIO	redirect:/ereferral/viewDetail redirect:/ereferral/viewWorkqueue
+/ereferral/sendMessage	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#sendMessage	sign-in only:ONTARIO	redirect:/ereferral/viewDetail
+/ereferral/viewDetail	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralController#show	sign-in only:ONTARIO	view:/WEB-INF/jsp/integration/ereferral/detail.jsp
+/ereferral/viewWorkqueue	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkqueueController#show	sign-in only:ONTARIO	view:/WEB-INF/jsp/integration/ereferral/workqueue.jsp
+/errorpage	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showError	sign-in	view:/WEB-INF/jsp/error/errorpage.jsp
+/failure	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showFailure	sign-in	view:/WEB-INF/jsp/error/failure.jsp
+/fax/SearchFaxRecipient	GET	io.github.carlos_emr.carlos.fax.action.FaxRecipientSearchController#search	sign-in	-
 /fax/faxAction	GET,POST	io.github.carlos_emr.carlos.fax.action.FaxController#execute	sign-in	eFormError=view:/WEB-INF/jsp/fax/EFormFaxError.jsp eFormMissingContent=view:/WEB-INF/jsp/fax/EFormMissingContent.jsp error=view:/WEB-INF/jsp/error/errorpage.jsp faxUncertain=view:/WEB-INF/jsp/fax/FaxSubmissionUncertain.jsp preview=view:/WEB-INF/jsp/fax/CoverPage.jsp renderBusy=view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp
 /forcepasswordreset	GET	io.github.carlos_emr.carlos.login.gate.ViewForcePasswordResetController#show	public	redirect:/loginfailed?errorCode=* view:/WEB-INF/jsp/login/forcepasswordreset.jsp
 /forcepasswordresetSubmit	GET,POST	io.github.carlos_emr.carlos.login.Login2Action#execute	public	error=view:/WEB-INF/jsp/login/loginfailed.jsp mfaHandler=view:/WEB-INF/jsp/mfa/mfa_handler.jsp provider=redirect:/provider/providercontrol
@@ -1219,8 +1082,6 @@
 /form/importLogDownload	GET,POST	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportRunController#refuseSessionLog	right:_demographic:w	-
 /form/importUpload	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportRunController#show	right:_demographic:w	view:/WEB-INF/jsp/demographic/demographicImport.jsp
 /form/importUpload	POST	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportRunController#refuseWholeFile	right:_demographic:w	-
-/form/importLogDownload	GET,POST	io.github.carlos_emr.carlos.demographic.cdsimport.web.LegacyCdsImportLogController#execute	right:_demographic:w	-
-/form/importUpload	GET,POST	io.github.carlos_emr.carlos.demographic.cdsimport.web.ViewCdsImportController#execute	right:_demographic:w	success=view:/WEB-INF/jsp/demographic/demographicImport.jsp
 /form/native	GET	io.github.carlos_emr.carlos.form.engine.web.NativeFormController#show	sign-in	redirect:* view:/WEB-INF/jsp/form/engine/form.jsp view:/WEB-INF/jsp/form/engine/unavailable.jsp
 /form/nativeAsset	GET	io.github.carlos_emr.carlos.form.engine.web.NativeFormAssetController#nativeAsset	sign-in	-
 /form/nativeDraft	POST	io.github.carlos_emr.carlos.form.engine.web.NativeFormDraftController#nativeDraft	sign-in	-
@@ -1262,7 +1123,6 @@
 /issueAdminEdit	GET	io.github.carlos_emr.carlos.www.IssueAdminController#edit	right:_admin,_admin.issueEditor:w	view:/WEB-INF/jsp/admin/issues/issueAdminForm.jsp view:/WEB-INF/jsp/admin/issues/issueAdminList.jsp
 /issueAdminSave	POST	io.github.carlos_emr.carlos.www.IssueAdminController#save	right:_admin,_admin.issueEditor:w	redirect:/issueAdmin?saved=true view:/WEB-INF/jsp/admin/issues/issueAdminForm.jsp view:/WEB-INF/jsp/admin/issues/issueAdminList.jsp view:/WEB-INF/jsp/common/formSubmissionRefused.jsp
 /lab/CA/ALL/PrintPDF	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController#print	right:_lab:r	view:/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
-/lab/CA/ALL/PrintPDF	GET,POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.PrintLabsController#print	right:_lab:r	view:/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
 /lab/CA/ALL/RemoveLabLabel	POST	io.github.carlos_emr.carlos.lab.pageUtil.LabLabelController#removeLabel	right:_lab:w	-
 /lab/CA/ALL/UnlinkDemographic	POST	io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController#unlink	right:_lab:u	-
 /lab/CA/ALL/ViewInsideLabUpload	GET	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController#show	right:_lab:w	view:/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp
@@ -1380,7 +1240,7 @@
 /messenger/WriteToEncounter	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgWriteToEncounterController#execute	right:_msg:r	-
 /messenger/attachmentFrameset	GET	io.github.carlos_emr.carlos.messenger.gate.ViewAttachmentFramesetController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/attachmentFrameset.jsp
 /mfa/loginMfa	GET,POST	io.github.carlos_emr.carlos.login.Login2Action#execute	public	error=view:/WEB-INF/jsp/login/loginfailed.jsp mfaHandler=view:/WEB-INF/jsp/mfa/mfa_handler.jsp provider=redirect:/provider/providercontrol
-/notification/create	POST	io.github.carlos_emr.carlos.commn.web.ProviderNotificationController#execute	right:_pref:w	-
+/notification/create	POST	io.github.carlos_emr.carlos.commn.web.ProviderNotificationController#create	right:_pref:w	-
 /olis/codes	GET	io.github.carlos_emr.carlos.integration.olis.web.OlisSearchController#findCodes	right:_lab:r only:ONTARIO	-
 /olis/consentContext	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisConsentController#openViewlet	sign-in only:ONTARIO	-
 /olis/consentDecision	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisConsentController#decide	sign-in only:ONTARIO	-
@@ -1411,31 +1271,6 @@
 /oneId/uaoSelect	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController#show	public	view:/WEB-INF/jsp/provider/oneIdUaoSelect.jsp
 /oneId/uaoSelect	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController#choose	public	-
 /oneId/unlink	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAccountController#unlink	right:_oneid.use:r only:ONTARIO	-
-/notification/create	POST	io.github.carlos_emr.carlos.commn.web.ProviderNotificationController#create	right:_pref:w	-
-/olis/codes	GET	io.github.carlos_emr.carlos.integration.olis.web.SearchOlisCodesController#execute	right:_lab:r	-
-/olis/consentContext	POST	io.github.carlos_emr.carlos.integration.olis.web.SubmitOlisConsentContextController#execute	sign-in	-
-/olis/consentDecision	POST	io.github.carlos_emr.carlos.integration.olis.web.RecordOlisConsentDecisionController#execute	sign-in	-
-/olis/import	POST	io.github.carlos_emr.carlos.integration.olis.web.ImportOlisResultController#execute	sign-in	-
-/olis/pdf	GET,POST	io.github.carlos_emr.carlos.integration.olis.web.PrintOlisReportController#execute	sign-in	-
-/olis/query	POST	io.github.carlos_emr.carlos.integration.olis.web.ExecuteOlisQueryController#execute	sign-in	-
-/olis/resume	GET	io.github.carlos_emr.carlos.integration.olis.web.ResumeOlisSearchController#execute	right:_lab:r	success=view:/WEB-INF/jsp/olis/resume.jsp
-/olis/search	GET	io.github.carlos_emr.carlos.integration.olis.web.ViewOlisSearchController#execute	sign-in	success=view:/WEB-INF/jsp/olis/search.jsp
-/olis/viewletAttempt	POST	io.github.carlos_emr.carlos.integration.olis.web.RecordOlisViewletAttemptController#execute	sign-in	-
-/olis/viewletOutcome	POST	io.github.carlos_emr.carlos.integration.olis.web.RecordOlisViewletOutcomeController#execute	sign-in	-
-/oneId/backchannelLogout	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdBackchannelLogoutController#execute	public bare	-
-/oneId/callback	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackController#execute	public bare	-
-/oneId/callbackContinue	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackContinueController#execute	public	-
-/oneId/connect	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdConnectController#execute	right:_oneid.use:r	-
-/oneId/directChallenge	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController#execute	public	success=view:/WEB-INF/jsp/login/oneIdDirectChallenge.jsp
-/oneId/disconnect	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdDisconnectController#execute	right:_oneid.use:r	-
-/oneId/jwks	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdJwksController#execute	public bare	-
-/oneId/linkConfirm	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmController#execute	right:_oneid.use:w	submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/provider/oneIdLinkConfirm.jsp
-/oneId/linkStart	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkStartController#execute	right:_oneid.use:w	-
-/oneId/login	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLoginController#execute	public	-
-/oneId/logoutReturn	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogoutReturnController#execute	public bare	success=view:/WEB-INF/jsp/login/oneIdLogoutReturn.jsp
-/oneId/status	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdStatusController#execute	public bare	success=view:/WEB-INF/jsp/login/oneIdStatus.jsp
-/oneId/uaoSelect	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController#execute	public	success=view:/WEB-INF/jsp/provider/oneIdUaoSelect.jsp
-/oneId/unlink	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdUnlinkController#execute	right:_oneid.use:r	-
 /oscarBilling/DocumentErrorReportOpen	POST	io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController#open	right:_billing:w	forward:/billing/CA/ON/billingLreport view:/WEB-INF/jsp/billing/CA/ON/billingEAreport.jsp view:/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp
 /oscarBilling/DocumentErrorReportUpload	POST	io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController#upload	right:_billing:w uploads	forward:/billing/CA/ON/billingLreport view:/WEB-INF/jsp/billing/CA/ON/billingEAreport.jsp view:/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp
 /oscarConsultationRequest/consultationClinicalDataAllergies	POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationClinicalDataController#allergies	sign-in	-
@@ -1545,10 +1380,6 @@
 /oscarResearch/oscarDxResearch/setupDxResearch	GET,POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchController#show	right:_dxresearch:r	view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp
 /oscarWorkflow/WorkFlowList	GET	io.github.carlos_emr.carlos.oscarWorkflow.WorkFlowListController#show	right:_rx:r	view:/WEB-INF/jsp/oscarWorkflow/WorkFlowList.jsp
 /patientlistbyappt	GET,POST	io.github.carlos_emr.carlos.report.gate.PatientAppointmentListController#export	sign-in	-
-/oscarResearch/oscarDxResearch/dxResearchUpdate	POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchController#update	right:_dxresearch:u	redirect:/oscarResearch/dxresearch/setupDxResearch view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp
-/oscarResearch/oscarDxResearch/dxResearchUpdateQuickList	POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchUpdateQuickListController#execute	right:_dxresearch:w	failure=view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchEditQuickList.jsp success=forward:/oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems
-/oscarResearch/oscarDxResearch/setupDxResearch	GET,POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxSetupResearchController#execute	right:_dxresearch:r	error=view:/WEB-INF/jsp/error/errorpage.jsp success=view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp
-/oscarWorkflow/WorkFlowList	GET	io.github.carlos_emr.carlos.oscarWorkflow.WorkFlowListController#show	right:_rx:r	view:/WEB-INF/jsp/oscarWorkflow/WorkFlowList.jsp
 /prevention/AddPrevention	POST	io.github.carlos_emr.carlos.prevention.web.PreventionRecordController#save	right:_prevention:w	view:/WEB-INF/jsp/prevention/AddPreventionData.jsp view:/WEB-INF/jsp/prevention/close.jsp view:/WEB-INF/jsp/prevention/review.jsp
 /prevention/AddPreventionAndSubmit	POST	io.github.carlos_emr.carlos.prevention.web.PreventionRecordController#saveAndSubmit	right:_prevention:w	view:/WEB-INF/jsp/prevention/AddPreventionData.jsp view:/WEB-INF/jsp/prevention/close.jsp view:/WEB-INF/jsp/prevention/review.jsp
 /prevention/DeletePrevention	POST	io.github.carlos_emr.carlos.prevention.web.PreventionRecordController#delete	right:_prevention:w	view:/WEB-INF/jsp/prevention/AddPreventionData.jsp view:/WEB-INF/jsp/prevention/close.jsp view:/WEB-INF/jsp/prevention/review.jsp
@@ -1565,7 +1396,8 @@
 /prevention/ViewPreventionManager	GET	io.github.carlos_emr.carlos.prevention.web.PreventionSettingsController#showNotifications	right:_prevention:w	view:/WEB-INF/jsp/prevention/PreventionManager.jsp
 /prevention/printPrevention	GET,POST	io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintController#execute	right:_prevention:r on-failure:error	error=view:/WEB-INF/jsp/prevention/index.jsp
 /previewDocs	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentPreviewController#execute	sign-in	fetchDocuments=view:/WEB-INF/jsp/documentManager/attachDocument.jsp
-/printReferralLabelAction	GET,POST	io.github.carlos_emr.carlos.commn.web.PrintReferralLabelController#execute	right:_demographic:r	-
+/printReferralLabelAction	GET	io.github.carlos_emr.carlos.commn.web.ReferralLabelController#print	right:_demographic:r	-
+/printReferralLabelChecklist	GET	io.github.carlos_emr.carlos.commn.web.ReferralLabelController#printList	right:_demographic:r	-
 /programs/ProgramAdmin	GET	io.github.carlos_emr.carlos.programs.web.ProgramAdminController#list	right:_admin,_admin.programs:r	view:/WEB-INF/jsp/programs/programAdminList.jsp
 /programs/ProgramAdminActivate	POST	io.github.carlos_emr.carlos.programs.web.ProgramAdminController#activate	right:_admin,_admin.programs:w	view:/WEB-INF/jsp/programs/programAdminList.jsp
 /programs/ProgramAdminAddStaff	POST	io.github.carlos_emr.carlos.programs.web.ProgramAdminController#addStaff	right:_admin,_admin.programs:w	view:/WEB-INF/jsp/programs/programAdminForm.jsp
@@ -1584,12 +1416,6 @@
 /programs/ProgramWaitlistHold	POST	io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController#hold	right:_program:w	view:/WEB-INF/jsp/programs/programWaitlist.jsp
 /programs/ProgramWaitlistResume	POST	io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController#resume	right:_program:w	view:/WEB-INF/jsp/programs/programWaitlist.jsp
 /programs/ProgramWaitlistWithdraw	POST	io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController#withdraw	right:_program:w	view:/WEB-INF/jsp/programs/programWaitlist.jsp
-/printReferralLabelAction	GET	io.github.carlos_emr.carlos.commn.web.ReferralLabelController#print	right:_demographic:r	-
-/printReferralLabelChecklist	GET	io.github.carlos_emr.carlos.commn.web.ReferralLabelController#printList	right:_demographic:r	-
-/programs/ProgramAdmin	GET,POST	io.github.carlos_emr.carlos.programs.web.ProgramAdminController#execute	right:_admin,_admin.programs:r	edit=view:/WEB-INF/jsp/programs/programAdminForm.jsp input=status:400 list=view:/WEB-INF/jsp/programs/programAdminList.jsp
-/programs/ProgramReferral	GET,POST	io.github.carlos_emr.carlos.programs.web.ProgramReferralController#execute	right:_program:w	form=view:/WEB-INF/jsp/programs/programReferralForm.jsp input=status:400 success=view:/WEB-INF/jsp/programs/programReferralForm.jsp
-/programs/ProgramReport	GET,POST	io.github.carlos_emr.carlos.programs.web.ProgramReportController#execute	right:_program,_admin,_admin.programs,_admin.reporting:r	input=status:400 report=view:/WEB-INF/jsp/programs/programReport.jsp
-/programs/ProgramWaitlist	GET,POST	io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController#execute	right:_program:r	input=status:400 list=view:/WEB-INF/jsp/programs/programWaitlist.jsp
 /provider/AddStatus	POST	io.github.carlos_emr.carlos.provider.web.ProviderScheduleController#changeStatus	right:_appointment:w	redirect:/provider/providercontrol
 /provider/CppPreferences	GET	io.github.carlos_emr.carlos.provider.web.CppPreferencesController#show	right:_pref:w	view:/WEB-INF/jsp/provider/cpp_preferences.jsp
 /provider/CppPreferencesSave	POST	io.github.carlos_emr.carlos.provider.web.CppPreferencesController#save	right:_pref:w	view:/WEB-INF/jsp/encounter/close.jsp
@@ -1643,7 +1469,12 @@
 /report/DemographicSetRemovePatients	POST	io.github.carlos_emr.carlos.report.pageUtil.PatientSetController#remove	right:_report:w	view:/WEB-INF/jsp/oscarReport/demographicSetEdit.jsp
 /report/DownloadLetter	GET	io.github.carlos_emr.carlos.report.pageUtil.PatientLetterTemplatesController#download	right:_admin.reporting,_admin:w	-
 /report/DownloadStarterLetter	GET	io.github.carlos_emr.carlos.report.pageUtil.PatientLetterTemplatesController#downloadStarter	right:_admin.reporting,_admin:w	-
-/report/DxresearchReport	GET,POST	io.github.carlos_emr.carlos.commn.web.DxresearchReportController#execute	right:_report:r	error=view:/WEB-INF/jsp/error/errorpage.jsp success=view:/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp
+/report/DxresearchReport	GET	io.github.carlos_emr.carlos.commn.web.DxresearchReportController#show	right:_report:r	view:/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp
+/report/DxresearchReportAddCode	POST	io.github.carlos_emr.carlos.commn.web.DxresearchReportController#addCode	right:_report:r	redirect:/report/DxresearchReport
+/report/DxresearchReportClearCodes	POST	io.github.carlos_emr.carlos.commn.web.DxresearchReportController#clearCodes	right:_report:r	redirect:/report/DxresearchReport
+/report/DxresearchReportDownload	POST	io.github.carlos_emr.carlos.commn.web.DxresearchReportController#download	right:_report:r	-
+/report/DxresearchReportEditDescription	POST	io.github.carlos_emr.carlos.commn.web.DxresearchReportController#editDescription	right:_report:r	redirect:/report/DxresearchReport
+/report/DxresearchReportSearch	GET	io.github.carlos_emr.carlos.commn.web.DxresearchReportController#search	right:_report:r	view:/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp
 /report/GenerateEnvelopes	GET	io.github.carlos_emr.carlos.report.pageUtil.PatientLettersController#printEnvelopes	right:_report:r	view:/WEB-INF/jsp/report/GenerateLetters.jsp
 /report/GenerateLetters	POST	io.github.carlos_emr.carlos.report.pageUtil.PatientLettersController#generate	right:_report:r	view:/WEB-INF/jsp/report/GenerateLetters.jsp
 /report/ManageLetters	POST	io.github.carlos_emr.carlos.report.pageUtil.PatientLetterTemplatesController#upload	right:_admin.reporting,_admin:w uploads	view:/WEB-INF/jsp/report/GenerateLetters.jsp view:/WEB-INF/jsp/report/ManageLetters.jsp
@@ -1676,36 +1507,6 @@
 /report/ViewReportFormRecord	GET	io.github.carlos_emr.carlos.report.gate.ReportFormController#show	right:_report,_admin.reporting:r	view:/WEB-INF/jsp/report/reportFormRecord.jsp
 /report/ViewReportResult	GET,POST	io.github.carlos_emr.carlos.report.gate.ConfiguredReportController#showResult	right:_report:r	view:/WEB-INF/jsp/report/reportResult.jsp
 /report/ViewReportdaysheet	GET	io.github.carlos_emr.carlos.report.gate.ReportDaySheetController#open	right:_report:r	view:/WEB-INF/jsp/report/reportdaysheet.jsp
-/report/CreateDemographicSet	POST	io.github.carlos_emr.carlos.report.pageUtil.RptCreateDemographicSetController#execute	right:_report:w	success=view:/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp
-/report/DeleteDemographicReport	POST	io.github.carlos_emr.carlos.report.pageUtil.RptDemographQueryFavouriteDeleteController#execute	right:_report:w	success=view:/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp
-/report/DeleteLetter	POST	io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLettersController#execute	right:_admin.reporting,_admin:w	input=view:/WEB-INF/jsp/report/ManageLetters.jsp success=view:/WEB-INF/jsp/report/ManageLetters.jsp
-/report/DemographicReport	GET,POST	io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReportController#execute	right:_report:r	success=view:/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp
-/report/DemographicSetEdit	GET,POST	io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEditController#execute	right:_report:r	success=view:/WEB-INF/jsp/oscarReport/demographicSetEdit.jsp
-/report/DownloadLetter	GET,POST	io.github.carlos_emr.carlos.report.pageUtil.DownloadPatientLettersController#execute	right:_admin.reporting,_admin:w	-
-/report/DxresearchReport	GET	io.github.carlos_emr.carlos.commn.web.DxresearchReportController#show	right:_report:r	view:/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp
-/report/DxresearchReportAddCode	POST	io.github.carlos_emr.carlos.commn.web.DxresearchReportController#addCode	right:_report:r	redirect:/report/DxresearchReport
-/report/DxresearchReportClearCodes	POST	io.github.carlos_emr.carlos.commn.web.DxresearchReportController#clearCodes	right:_report:r	redirect:/report/DxresearchReport
-/report/DxresearchReportDownload	POST	io.github.carlos_emr.carlos.commn.web.DxresearchReportController#download	right:_report:r	-
-/report/DxresearchReportEditDescription	POST	io.github.carlos_emr.carlos.commn.web.DxresearchReportController#editDescription	right:_report:r	redirect:/report/DxresearchReport
-/report/DxresearchReportSearch	GET	io.github.carlos_emr.carlos.commn.web.DxresearchReportController#search	right:_report:r	view:/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp
-/report/GenerateEnvelopes	GET,POST	io.github.carlos_emr.carlos.report.pageUtil.GenerateEnvelopesController#execute	right:_report:r	input=view:/WEB-INF/jsp/report/GenerateLetters.jsp
-/report/GenerateLetters	POST	io.github.carlos_emr.carlos.report.pageUtil.GeneratePatientLettersController#execute	right:_report:r	input=view:/WEB-INF/jsp/report/GenerateLetters.jsp
-/report/ManageLetters	POST	io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLettersController#execute	right:_admin.reporting,_admin:w uploads	input=view:/WEB-INF/jsp/report/ManageLetters.jsp success=view:/WEB-INF/jsp/report/GenerateLetters.jsp success_manage_from_prevention=view:/WEB-INF/jsp/prevention/PreventionReporting.jsp
-/report/PreviewLetter	GET	io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetterController#execute	right:_admin.reporting,_admin:w	-
-/report/RemoveClinicalReport	POST	io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RemoveClinicalReportFromHistoryController#execute	right:_report:r	success=view:/WEB-INF/jsp/report/ClinicalReports.jsp
-/report/SetEligibility	POST	io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEligibilityController#execute	right:_report:w	success=view:/WEB-INF/jsp/oscarReport/demographicSetEdit.jsp
-/report/ViewClinicalExport	GET,POST	io.github.carlos_emr.carlos.report.gate.ViewReportController#viewClinicalExport	right:_report:r	success=view:/WEB-INF/jsp/report/ClinicalExport.jsp
-/report/ViewGenerateLetters	GET,POST	io.github.carlos_emr.carlos.report.gate.ViewReportController#viewGenerateLetters	right:_report:r	success=view:/WEB-INF/jsp/report/GenerateLetters.jsp
-/report/ViewManageLetters	GET,POST	io.github.carlos_emr.carlos.report.pageUtil.ViewManageLettersController#execute	right:_admin.reporting,_admin:w	success=view:/WEB-INF/jsp/report/ManageLetters.jsp
-/report/ViewReportExport	GET,POST	io.github.carlos_emr.carlos.report.gate.ViewReportController#viewReportExport	right:_report:r	success=view:/WEB-INF/jsp/report/reportExport.jsp
-/report/ViewReportFilter	GET,POST	io.github.carlos_emr.carlos.report.gate.ViewReportController#viewReportFilter	right:_report:r	success=view:/WEB-INF/jsp/report/reportFilter.jsp
-/report/ViewReportFormCaption	GET,POST	io.github.carlos_emr.carlos.report.gate.ReportFormCaptionController#execute	right:_report,_admin.reporting:r	success=view:/WEB-INF/jsp/report/reportFormCaption.jsp
-/report/ViewReportFormConfig	GET,POST	io.github.carlos_emr.carlos.report.gate.ReportFormConfigController#execute	right:_report,_admin.reporting:r	success=view:/WEB-INF/jsp/report/reportFormConfig.jsp
-/report/ViewReportFormDemoConfig	GET,POST	io.github.carlos_emr.carlos.report.gate.ReportFormDemoConfigController#execute	right:_report,_admin.reporting:r	success=view:/WEB-INF/jsp/report/reportFormDemoConfig.jsp
-/report/ViewReportFormOrder	GET,POST	io.github.carlos_emr.carlos.report.gate.ReportFormOrderController#execute	right:_report,_admin.reporting:r	success=view:/WEB-INF/jsp/report/reportFormOrder.jsp
-/report/ViewReportFormRecord	GET,POST	io.github.carlos_emr.carlos.report.gate.ReportFormRecordController#execute	right:_report,_admin.reporting:r	success=view:/WEB-INF/jsp/report/reportFormRecord.jsp
-/report/ViewReportResult	GET,POST	io.github.carlos_emr.carlos.report.gate.ViewReportController#viewReportResult	right:_report:r	success=view:/WEB-INF/jsp/report/reportResult.jsp
-/report/ViewReportdaysheet	GET,POST	io.github.carlos_emr.carlos.report.gate.ViewReportDaySheetController#execute	right:_report:r	success=view:/WEB-INF/jsp/report/reportdaysheet.jsp
 /report/ViewReportecharthistory	GET	io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistoryController#execute	right:_report:r	success=view:/WEB-INF/jsp/report/reportecharthistory.jsp
 /report/ViewReportedblist	GET,POST	io.github.carlos_emr.carlos.report.gate.ViewReportController#viewReportedblist	right:_report:r	success=view:/WEB-INF/jsp/report/reportedblist.jsp
 /report/ViewReportindex	GET,POST	io.github.carlos_emr.carlos.report.gate.ViewReportController#viewReportindex	right:_report:r	success=view:/WEB-INF/jsp/report/reportindex.jsp
@@ -1862,7 +1663,6 @@
 /smart/launch	POST	io.github.carlos_emr.carlos.integration.smart.web.SmartLaunchController#launch	right:_demographic:r	-
 /status/SessionHeartbeat	GET	io.github.carlos_emr.carlos.status.action.SessionHeartbeatController#answer	public	-
 /tickler/AddTickler	POST	io.github.carlos_emr.carlos.tickler.pageUtil.AddTicklerController#saveForPatients	right:_tickler:w	forward:/close.html
-/tickler/AddTickler	POST	io.github.carlos_emr.carlos.tickler.pageUtil.AddTicklerController#execute	right:_tickler:w	close=view:/close.html
 /tickler/CompletePatientTicklers	POST	io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController#completePatientTicklers	right:_tickler:u	redirect:/tickler/ViewTicklerMain
 /tickler/CompleteTicklers	POST	io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController#completeTicklers	right:_tickler:u	redirect:/tickler/ViewTicklerMain
 /tickler/DbTicklerAdd	POST	io.github.carlos_emr.carlos.tickler.pageUtil.AddTicklerController#save	right:_tickler:w	view:/WEB-INF/jsp/tickler/dbTicklerAdd.jsp view:/WEB-INF/jsp/tickler/ticklerRecipientRefused.jsp
@@ -1905,12 +1705,5 @@
 /web/dashboard/display/DrilldownDisplayBySharedMetricSet	GET	io.github.carlos_emr.carlos.dashboard.display.DashboardController#showDrilldownBySharedMetricSet	right:_dashboardDrilldown:r	view:/WEB-INF/jsp/web/dashboard/display/DrilldownDisplay.jsp
 /web/dashboard/display/ExportResults	POST	io.github.carlos_emr.carlos.dashboard.admin.ExportResultsController#export	right:_demographic:r	-
 /web/dashboard/display/ICD9Description	GET	io.github.carlos_emr.carlos.dashboard.admin.DrilldownPatientsController#describeDiagnosis	right:_dxresearch:r	-
-/web/dashboard/admin/DashboardManager	GET,POST	io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController#execute	sign-in	submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp
-/web/dashboard/display/AssignTickler	POST	io.github.carlos_emr.carlos.dashboard.admin.AssignTicklerController#execute	right:_tickler:w	error=view:/WEB-INF/jsp/error/failure.jsp success=view:/WEB-INF/jsp/web/dashboard/display/AssignTickler.jsp
-/web/dashboard/display/BulkPatientAction	GET,POST	io.github.carlos_emr.carlos.dashboard.admin.BulkPatientDashboardController#execute	sign-in	error=view:/WEB-INF/jsp/error/failure.jsp unauthorized=view:/WEB-INF/jsp/error/securityError.jsp
-/web/dashboard/display/DashboardDisplay	GET,POST	io.github.carlos_emr.carlos.dashboard.display.DisplayDashboardController#execute	right:_dashboardDisplay:r	success=view:/WEB-INF/jsp/web/dashboard/display/DashboardDisplay.jsp
-/web/dashboard/display/DisplayIndicator	GET,POST	io.github.carlos_emr.carlos.dashboard.display.DisplayIndicatorController#execute	right:_dashboardDisplay:r	success=view:/WEB-INF/jsp/web/dashboard/display/IndicatorPanel.jsp
-/web/dashboard/display/DrilldownDisplay	GET,POST	io.github.carlos_emr.carlos.dashboard.display.DisplayDrilldownController#execute	right:_dashboardDrilldown:r	error=view:/WEB-INF/jsp/error/failure.jsp success=view:/WEB-INF/jsp/web/dashboard/display/DrilldownDisplay.jsp unauthorized=view:/WEB-INF/jsp/error/securityError.jsp
-/web/dashboard/display/ExportResults	POST	io.github.carlos_emr.carlos.dashboard.admin.ExportResultsController#export	right:_demographic:r	-
 /web/dashboard/display/sharedOutcomesDashboard	GET	io.github.carlos_emr.carlos.dashboard.display.gate.ViewSharedOutcomesDashboardController#show	right:_dashboardDisplay:r	view:/WEB-INF/jsp/web/dashboard/display/sharedOutcomesDashboard.jsp
 /web/inboxhub/Inboxhub	GET,POST	io.github.carlos_emr.carlos.inboxhub.display.ManageInboxhubController#execute	right:_appointment.doctorLink:r	displayList=view:/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp displayPatients=view:/WEB-INF/jsp/web/inboxhub/InboxhubPatients.jsp displayView=view:/WEB-INF/jsp/web/inboxhub/InboxhubViewMode.jsp success=view:/WEB-INF/jsp/web/inboxhub/Inboxhub.jsp

@@ -154,8 +154,7 @@ dashboard	Dashboard	2		-
 dataexport	DataExport	2		-
 default_issue		0		-
 default_role_access	DefaultRoleAccess	8		-
-demographic	Demographic	103	commn/dao/DemographicDaoImpl#lockForMerge commn/dao/DemographicSetsDaoImpl#addActiveMembers commn/dao/EFormDataDaoImpl#lockPatientForRevision commn/dao/EFormDataDaoImpl#lockPatientForSave commn/dao/EmailLogDaoImpl#persistForCurrentRecipients commn/dao/forms/FormBCAR2020Dao#lockLatestRevision commn/dao/forms/FormVersionEdits#lockAndFindEditsSince commn/web/PregnancyController#inPatientTransaction encounter/pageUtil/EChartRevisionPersister#lockPatient form/LegacyRourkeRevision#lockLatest form/Rourke2009ChoiceHistory#retained form/engine/store/FormLedgerDao#lockPatient	-
-demographic	Demographic	106	commn/dao/DemographicDaoImpl#lockForMerge commn/dao/DemographicSetsDaoImpl#addActiveMembers commn/dao/EFormDataDaoImpl#lockPatientForRevision commn/dao/EFormDataDaoImpl#lockPatientForSave commn/dao/EmailLogDaoImpl#persistForCurrentRecipients commn/dao/forms/FormBCAR2020Dao#lockLatestRevision commn/dao/forms/FormVersionEdits#lockAndFindEditsSince commn/service/PregnancyEpisodeService#inPatientTransaction encounter/pageUtil/EChartRevisionPersister#lockPatient form/LegacyRourkeRevision#lockLatest form/Rourke2009ChoiceHistory#retained form/engine/store/FormLedgerDao#lockPatient	-
+demographic	Demographic	103	commn/dao/DemographicDaoImpl#lockForMerge commn/dao/DemographicSetsDaoImpl#addActiveMembers commn/dao/EFormDataDaoImpl#lockPatientForRevision commn/dao/EFormDataDaoImpl#lockPatientForSave commn/dao/EmailLogDaoImpl#persistForCurrentRecipients commn/dao/forms/FormBCAR2020Dao#lockLatestRevision commn/dao/forms/FormVersionEdits#lockAndFindEditsSince commn/service/PregnancyEpisodeService#inPatientTransaction encounter/pageUtil/EChartRevisionPersister#lockPatient form/LegacyRourkeRevision#lockLatest form/Rourke2009ChoiceHistory#retained form/engine/store/FormLedgerDao#lockPatient	-
 demographic_merged	DemographicMerged	11		-
 demographicaccessory	DemographicAccessory	1		-
 demographicarchive	DemographicArchive	4		-
@@ -523,8 +522,6 @@ reportbyexamplesfavorite	ReportByExamplesFavorite	0		-
 reportconfig	ReportConfig	7		-
 reportfilter	ReportFilter	1		-
 reportitem	ReportItem	1		bulk:update:commn/dao/ReportItemDaoImpl#updateStatus
-reportprovider	ReportProvider	3		-
-reportitem	ReportItem	1		-
 reportprovider	ReportProvider	3		bulk:delete:commn/dao/ReportProviderDaoImpl#removeByAction
 reporttablefieldcaption	ReportTableFieldCaption	2		-
 reporttemp	ReportTemp	2		-
@@ -553,10 +550,8 @@ serviceclient	ServiceClient	2		-
 serviceoauthnonce	ServiceOAuthNonce	0		bulk:delete:commn/dao/ServiceOAuthNonceDaoImpl#deleteOlderThan
 servicerequesttoken	ServiceRequestToken	3		bulk:delete:commn/dao/ServiceRequestTokenDaoImpl#deleteByClientId bulk:delete:commn/dao/ServiceRequestTokenDaoImpl#deleteByProviderNo bulk:delete:commn/dao/ServiceRequestTokenDaoImpl#deleteByTokenId bulk:update:commn/dao/ServiceRequestTokenDaoImpl#setVerifierIfUnset bulk:update:commn/dao/ServiceRequestTokenDaoImpl#setVerifierIfUnset
 servicespecialists	ServiceSpecialists	4		-
-site	Site	9		-
-snomedcore	SnomedCore	2		-
 site	Site	10		-
-snomedcore	SnomedCore	3		-
+snomedcore	SnomedCore	2		-
 specialistsjavascript		0		-
 specialty	Specialty	0		-
 study		1		-
