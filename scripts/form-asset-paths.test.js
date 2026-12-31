@@ -145,11 +145,12 @@ test('no form JSP builds an asset path in a scriptlet without the context path',
 test('the base parser understands the pages it is meant to cover', () => {
   // Without this, a parser that quietly stopped recognising <base> would make the
   // resolution test above pass by covering nothing at all.
-  const parsed = formJsps()
-    .map((name) => baseprefix(fs.readFileSync(path.join(FORM_JSP_DIR, name), 'utf8')))
-    .filter((prefix) => prefix !== null);
-  assert.ok(parsed.length >= 80, `only ${parsed.length} form pages parsed a <base>; the scan has gone blind`);
-  for (const prefix of parsed) {
+  // F40 retired six pages with base tags. Check every remaining declaration independently of the parser.
+  const sources = formJsps().map(name => fs.readFileSync(path.join(FORM_JSP_DIR, name), 'utf8'));
+  const declared = sources.filter(source => /<base\b/i.test(source));
+  assert.ok(declared.length >= 78, `only ${declared.length} pages declare a base`);
+  for (const source of declared) {
+    const prefix = baseprefix(source);
     assert.match(prefix, /^\/[A-Za-z0-9_./-]*$/, `unparsable base prefix: ${JSON.stringify(prefix)}`);
   }
 });

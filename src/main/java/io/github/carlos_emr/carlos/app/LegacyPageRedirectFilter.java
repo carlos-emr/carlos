@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.util.Map;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.form.gate.FormViewRoutes;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -56,7 +57,7 @@ public class LegacyPageRedirectFilter extends HttpFilter {
             "/eform/efmformadd_data"
     );
 
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL. Here it is the context path plus a route from the closed LEGACY_PAGES map, and the request contributes only URI-component-encoded query parameters (queryString). See docs/static-analysis-workflows.md
+    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL. Here it is the context path plus a route from the closed lists of legacy pages and retired forms, and the request contributes only URI-component-encoded query parameters (queryString). See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     @Override
     protected void doFilter(
@@ -65,9 +66,12 @@ public class LegacyPageRedirectFilter extends HttpFilter {
             FilterChain chain) throws IOException, ServletException {
         // The path the container will serve, not the raw URI: /eform/%65fmformadd_data.jsp and
         // /eform/efmformadd_data.jsp;x reach the same (missing) JSP as the plain spelling.
-        String route = isViewMethod(request.getMethod())
-                ? LEGACY_PAGES.get(ContainerRequestPath.of(request))
-                : null;
+        String route = null;
+        if (isViewMethod(request.getMethod())) {
+            String path = ContainerRequestPath.of(request);
+            route = LEGACY_PAGES.get(path);
+            if (route == null) route = FormViewRoutes.retiredActionPath(path);
+        }
         if (route == null) {
             chain.doFilter(request, response);
             return;

@@ -9,6 +9,10 @@ and the 22 single-table clinical forms plus Tier 0 dead-record retirement (`FrmP
 described below. The parent issue and #2249 remain open until every remaining path below
 is migrated and verified.
 
+The inventory describes the migrations at those commits. Since #7955, the
+[installed Mental Health package](native-forms/evidence/mental-health-7955.md)
+owns referral, assessment and outcome. The clinical registry now has 21 forms.
+
 ## Historical list reconciliation
 
 The historical list has 46 names. Two names are still present verbatim
@@ -45,7 +49,7 @@ clinical data can be deleted. No schema or published migration is changed here.
 | `FrmMHPRecord` | Absent from current production sources and factory allowlist; no replacement claimed |
 | `FrmMSRecord` | Absent from current production sources and factory allowlist; no replacement claimed |
 | `FrmMSPRecord` | Absent from current production sources and factory allowlist; no replacement claimed |
-| `FrmMentalHealthRecord` | Migrated in the clinical-forms slice: thin `ClinicalForm` subclass → Spring `ClinicalFormService` → `ClinicalFormDao` / `FormMentalHealth` |
+| `FrmMentalHealthRecord` | Migrated to JPA and subsequently retired in #7955. The form engine reads the original table. |
 | `FrmOBRecord` | Absent from current production sources and factory allowlist; no replacement claimed |
 | `FrmONARRecord` | Absent from current production sources and factory allowlist; no replacement claimed |
 | `FrmONMDRecord` | Absent from current production sources and factory allowlist; no replacement claimed |
@@ -109,7 +113,7 @@ registrations remain another runtime caller.
 | [FrmMentalHealthForm14Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthForm14Record.java) | `demographic`, `formMentalHealthForm14`, `provider` | load/prefill, version save, provider lookup | Migrated JPA (`ClinicalForm` → `ClinicalFormService` → `ClinicalFormDao` / `FormMentalHealthForm14`); zero JDBC | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formMentalHealthForm14](../src/main/webapp/WEB-INF/jsp/form/formMentalHealthForm14.jsp) |
 | [FrmMentalHealthForm1Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthForm1Record.java) | `demographic`, `formMentalHealthForm1`, `provider` | load/prefill, version save, provider lookup | Migrated JPA (`ClinicalForm` → `ClinicalFormService` → `ClinicalFormDao` / `FormMentalHealthForm1`); zero JDBC | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formMentalHealthForm1](../src/main/webapp/WEB-INF/jsp/form/formMentalHealthForm1.jsp) |
 | [FrmMentalHealthForm42Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthForm42Record.java) | `demographic`, `formMentalHealthForm42`, `provider` | load/prefill, version save, provider lookup | Migrated JPA (`ClinicalForm` → `ClinicalFormService` → `ClinicalFormDao` / `FormMentalHealthForm42`); zero JDBC | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formMentalHealthForm42](../src/main/webapp/WEB-INF/jsp/form/formMentalHealthForm42.jsp) |
-| [FrmMentalHealthRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthRecord.java) | `demographic`, `formMentalHealth`, `provider` | load/prefill, version save, provider lookup | Migrated JPA (`ClinicalForm` → `ClinicalFormService` → `ClinicalFormDao` / `FormMentalHealth`); zero JDBC | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formmentalhealth](../src/main/webapp/WEB-INF/jsp/form/formmentalhealth.jsp), [formmhassessment](../src/main/webapp/WEB-INF/jsp/form/formmhassessment.jsp), [formmhoutcome](../src/main/webapp/WEB-INF/jsp/form/formmhoutcome.jsp), [formmhreferral](../src/main/webapp/WEB-INF/jsp/form/formmhreferral.jsp) |
+| `FrmMentalHealthRecord` (retired) | `formMentalHealth` | original versions | Installed package with mapped storage or generic revisions | [F40](native-forms/evidence/mental-health-7955.md) |
 | [FrmRhImmuneGlobulinRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmRhImmuneGlobulinRecord.java) | `demographic`, `formRhImmuneGlobulin` | load/prefill, version save, print | JDBC/helper persistence; `Demographic`; existing DAOs: `DemographicDao`, `DemographicDaoImpl` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [FrmFormRHPrevention2Action](../src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmFormRHPrevention2Action.java), [addRhInjection](../src/main/webapp/WEB-INF/jsp/form/addRhInjection.jsp), [formRhImmuneGlobulin](../src/main/webapp/WEB-INF/jsp/form/formRhImmuneGlobulin.jsp) |
 | [FrmchfRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmchfRecord.java) | `demographic`, `formchf` | load/prefill, version save, static sex verification helpers | Migrated JPA (`ClinicalForm` → `ClinicalFormService` → `ClinicalFormDao` / `FormChf`); zero JDBC | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [FormViewRoutes](../src/main/java/io/github/carlos_emr/carlos/form/gate/FormViewRoutes.java), [formchf](../src/main/webapp/WEB-INF/jsp/form/formchf.jsp) |
 
@@ -378,14 +382,14 @@ and dead `FrmPolicyRecord` (`formNoShowPolicy`, zero UI/JSP/route/WAF callers) w
   `FrmRecordFactory` now routes the 15 active forms directly to
   [ClinicalForm](../src/main/java/io/github/carlos_emr/carlos/form/ClinicalForm.java) without
   reflection.
-- **Thin JPA `ClinicalForm` subclasses retained for JSP helper methods/constants (7):**
-  `FrmchfRecord`, `FrmConsultantRecord`, `FrmDischargeSummaryRecord`, `FrmMentalHealthRecord`,
+- **Thin JPA `ClinicalForm` subclasses retained for JSP helper methods/constants (6):**
+  `FrmchfRecord`, `FrmConsultantRecord`, `FrmDischargeSummaryRecord`,
   `FrmMentalHealthForm1Record`, `FrmMentalHealthForm14Record`, and `FrmMentalHealthForm42Record`.
   Each now extends `ClinicalForm` with zero `LegacyJdbcQuery`, `FrmRecordHelp`, or `DBHelp` usage;
   provider, specialist, and CAISI Discharge Summary lookups delegate through JPA repositories in
   [ClinicalFormService](../src/main/java/io/github/carlos_emr/carlos/form/ClinicalFormService.java).
 - **Entities and superclasses:** Four `@MappedSuperclass` headers under
-  `io.github.carlos_emr.carlos.form.model.clinical` cover `StandardClinicalForm` (17 tables),
+  `io.github.carlos_emr.carlos.form.model.clinical` cover `StandardClinicalForm` (16 tables),
   `ProviderlessClinicalForm` (`formPositionHazard`, ON-only), `MentalHealthStatutoryForm`
   (`formMentalHealthForm1/14/42`, lowercase `id` + `bigint` `demographic_no`), and
   `BigIntClinicalForm` (`formDischargeSummary`, all-`bigint` keys).
@@ -396,7 +400,7 @@ and dead `FrmPolicyRecord` (`formNoShowPolicy`, zero UI/JSP/route/WAF callers) w
   replaced by a database default. Keep the original data and reconcile the mapping with the
   clinic's schema before enabling writes. XML copies read the patient's exact version in
   physical column order and include any extra columns and explicit nulls.
-- **Provider attribution** for the 18 forms with a numeric `provider_no` uses the signed-in
+- **Provider attribution** for the 17 forms with a numeric `provider_no` uses the signed-in
   provider's ID when it round-trips as an integer. For IDs such as `dr001` or `000123`,
   the service records the exact ID in a `ClinicalForm.provider` audit entry keyed by patient,
   form class and version ID. The audit and version commit together. The numeric field remains
@@ -404,7 +408,7 @@ and dead `FrmPolicyRecord` (`formNoShowPolicy`, zero UI/JSP/route/WAF callers) w
   contain the numeric field only. The four forms without a provider column are unchanged.
 - **View gate & verification:** `FormViewVersionValidator` checks `ClinicalForms.forView(view)`
   before JSP rendering so missing or foreign versions return 403 cleanly.
-  `ClinicalFormEntitySchemaContractUnitTest` verifies all 22 entities against `on.json` and
+  `ClinicalFormEntitySchemaContractUnitTest` verifies all 21 entities against `on.json` and
   `bc.json` contracts; `scripts/ci/test_clinical_form_entity_generator.py` enforces generator drift
   checks; `ClinicalFormDaoIntegrationTest` verifies column-by-column write/read parity against
   `FrmRecordHelp`, transactions/rollback, patient isolation, demographic audit, and post-commit XML
