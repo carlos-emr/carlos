@@ -12,6 +12,7 @@ import java.util.stream.Stream;
 
 import jakarta.servlet.ServletException;
 
+import org.apache.catalina.connector.ClientAbortException;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.layout.PatternLayout;
@@ -29,6 +30,9 @@ import org.mockito.stubbing.Answer;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver;
 
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
@@ -64,6 +68,7 @@ class PageExceptionResolverUnitTest {
     private static final String CONTROLLER = Failing.class.getName();
 
     private static Exception failure;
+    private static Throwable second;
 
     private PageServletFixture pages;
     private LogCapture log;
@@ -79,9 +84,25 @@ class PageExceptionResolverUnitTest {
         }
     }
 
+    /** Has a method for exceptions that fails as well. */
+    @PageController
+    public static class FailingTwice {
+
+        @RequestMapping("/failingTwice")
+        public String fail() throws Exception {
+            throw failure;
+        }
+
+        @ExceptionHandler
+        public String explain(IllegalStateException first) throws Throwable {
+            throw second;
+        }
+    }
+
     @BeforeEach
     void start() {
-        pages = new PageServletFixture(Failing.class, OntarioBillingFailures.class, McedtFailures.class);
+        pages = new PageServletFixture(Failing.class, FailingTwice.class, OntarioBillingFailures.class,
+                McedtFailures.class);
         log = LogCapture.forLogger(IncidentLog.class);
     }
 
@@ -297,6 +318,55 @@ class PageExceptionResolverUnitTest {
         assertThat(rendered()).doesNotContain("FAKE-Patient");
     }
 
+    @ParameterizedTest
+    @ValueSource(classes = {IllegalArgumentException.class, IOException.class, StackOverflowError.class})
+    @DisplayName("should log what a method for exceptions throws, without its text, and answer the first failure")
+    void shouldWithholdText_ofFailedMethodForExceptions(Class<? extends Throwable> type) throws Exception {
+        second = type.getConstructor(String.class).newInstance("FAKE-Patient");
+        second.addSuppressed(hidden());
+        failure = hidden();
+        try (LogCapture springs = LogCapture.forLogger(ExceptionHandlerExceptionResolver.class);
+                LogCapture own = LogCapture.forLogger(DeclaredFailureResolver.class)) {
+            assertThat(pages.send(pages.signedIn("GET", "/failingTwice")).getStatus()).isEqualTo(500);
+
+            assertThat(springs.events()).isEmpty();
+            assertThat(warnings(own)).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+                assertThat(rendered(event)).contains(FailingTwice.class.getName() + ".explain", type.getName())
+                        .doesNotContain("FAKE-Patient");
+            });
+        }
+        assertThat(firstLine()).startsWith("Unhandled " + IllegalStateException.class.getName());
+    }
+
+    @Test
+    @DisplayName("should log nothing about a method for exceptions that passes the failure on")
+    void shouldLogOnce_whenMethodForExceptionsDeclines() throws Exception {
+        failure = hidden();
+        second = failure;
+        try (LogCapture own = LogCapture.forLogger(DeclaredFailureResolver.class)) {
+            assertThat(pages.send(pages.signedIn("GET", "/failingTwice")).getStatus()).isEqualTo(500);
+
+            assertThat(warnings(own)).isEmpty();
+        }
+        assertThat(firstLine()).startsWith("Unhandled " + IllegalStateException.class.getName());
+    }
+
+    @Test
+    @DisplayName("should log nothing when the browser has left before a method for exceptions answered")
+    void shouldLogNothing_whenBrowserLeavesMethodForExceptions() throws Exception {
+        failure = hidden();
+        second = new ClientAbortException();
+        try (LogCapture own = LogCapture.forLogger(DeclaredFailureResolver.class)) {
+            pages.send(pages.signedIn("GET", "/failingTwice"));
+
+            assertThat(warnings(own)).isEmpty();
+            assertThat(own.events()).as("also with the debug log").isNotEmpty()
+                    .noneMatch(event -> rendered(event).contains("FAKE-Patient"));
+        }
+        assertThat(log.events()).isEmpty();
+    }
+
     static Stream<Exception> expectedElsewhere() {
         return Stream.concat(expectedFailures().map(arguments -> (Exception) arguments.get()[1]),
                 Stream.of(new McedtResourceIdException()));
@@ -361,9 +431,17 @@ class PageExceptionResolverUnitTest {
         return log.events().get(0);
     }
 
-    /** Everything that a log file would get. */
+    private static List<LogEvent> warnings(LogCapture log) {
+        return log.events().stream().filter(event -> event.getLevel().isMoreSpecificThan(Level.WARN)).toList();
+    }
+
     private String rendered() {
-        return PatternLayout.newBuilder().withPattern("%m%n%throwable").build().toSerializable(event()).strip();
+        return rendered(event());
+    }
+
+    /** Everything that a log file would get. */
+    private static String rendered(LogEvent event) {
+        return PatternLayout.newBuilder().withPattern("%m%n%throwable").build().toSerializable(event).strip();
     }
 
     private String firstLine() {

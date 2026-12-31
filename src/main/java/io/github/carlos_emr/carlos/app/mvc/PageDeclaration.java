@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.ValueConstants;
+import org.springframework.web.method.HandlerMethod;
 
 import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
@@ -107,8 +108,8 @@ final class PageDeclaration {
     }
 
     /**
-     * Checks that every {@code @ExceptionHandler} of a class answers, because an exception would end as an empty page
-     * otherwise, and that none of them takes a refusal.
+     * Checks that every {@code @ExceptionHandler} of a class answers and can be called, because an exception would end
+     * as an empty page or as another exception otherwise, and that none of them takes a refusal.
      *
      * @throws InvalidPageException for the first one that does not
      */
@@ -118,6 +119,7 @@ final class PageDeclaration {
             PageDeclaration declaration = new PageDeclaration(method, owner, true);
             declaration.checkMethod();
             declaration.checkHandledExceptions();
+            declaration.checkArgumentsAfterFailure();
             declaration.report();
         }
     }
@@ -248,6 +250,28 @@ final class PageDeclaration {
             } else if (!PLAIN_ARGUMENTS.contains(type)) {
                 mistakes.add("nothing says where the argument " + type.getSimpleName() + " " + argument.getName()
                         + " comes from");
+            }
+        }
+    }
+
+    /** Nothing of the request is converted for an {@code @ExceptionHandler}, and the request may be what has failed. */
+    private void checkArgumentsAfterFailure() {
+        for (Parameter argument : method.getParameters()) {
+            Class<?> type = argument.getType();
+            RequestParam text = argument.getAnnotation(RequestParam.class);
+            boolean possible;
+            if (text != null) {
+                possible = type == String.class
+                        && !(text.required() && text.defaultValue().equals(ValueConstants.DEFAULT_NONE));
+            } else if (argument.isAnnotationPresent(PathVariable.class)) {
+                possible = type == String.class;
+            } else {
+                possible = Throwable.class.isAssignableFrom(type) || type == HandlerMethod.class
+                        || type != BindingResult.class && PLAIN_ARGUMENTS.contains(type);
+            }
+            if (!possible) {
+                mistakes.add("a method for exceptions cannot take " + type.getSimpleName() + " " + argument.getName()
+                        + ": from the request it gets only a String that may be missing");
             }
         }
     }

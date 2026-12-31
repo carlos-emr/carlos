@@ -541,6 +541,10 @@ class StandardControllerUnitTest {
                 Arguments.of(Silent.class, "needs the response to write its answer to"),
                 Arguments.of(SilentAboutException.class, "failed: a handler that returns nothing needs the response"),
                 Arguments.of(DataAboutException.class, "failed: a handler returns the name of its answer, or nothing"),
+                Arguments.of(FormAboutException.class, "failed: a method for exceptions cannot take NumberForm form"),
+                Arguments.of(NumberAboutException.class, "failed: a method for exceptions cannot take int count"),
+                Arguments.of(TextAboutException.class, "failed: a method for exceptions cannot take String note"),
+                Arguments.of(ProblemsAboutException.class, "cannot take BindingResult problems"),
                 Arguments.of(EveryThrowable.class, "answer a refusal as well, because it takes Throwable"),
                 Arguments.of(EveryException.class, "answer a refusal as well, because it takes Exception"),
                 Arguments.of(EveryRuntimeException.class, "answer a refusal as well, because it takes RuntimeException"),
@@ -744,6 +748,43 @@ class StandardControllerUnitTest {
         @ExceptionHandler
         public ResponseEntity<String> failed(IllegalStateException failure) {
             return ResponseEntity.ok("");
+        }
+    }
+
+    @ControllerAdvice
+    public static class FormAboutException {
+
+        @ExceptionHandler
+        public String failed(IllegalStateException failure, @ModelAttribute NumberForm form) {
+            return "page";
+        }
+    }
+
+    @ControllerAdvice
+    public static class NumberAboutException {
+
+        @ExceptionHandler
+        public String failed(IllegalStateException failure, @RequestParam(defaultValue = "1") int count) {
+            return "page";
+        }
+    }
+
+    /** Would fail for every request without the parameter. */
+    @ControllerAdvice
+    public static class TextAboutException {
+
+        @ExceptionHandler
+        public String failed(IllegalStateException failure, @RequestParam String note) {
+            return "page";
+        }
+    }
+
+    @ControllerAdvice
+    public static class ProblemsAboutException {
+
+        @ExceptionHandler
+        public String failed(IllegalStateException failure, BindingResult problems) {
+            return "page";
         }
     }
 

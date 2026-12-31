@@ -26,7 +26,6 @@ import org.springframework.web.servlet.FlashMap;
 import org.springframework.web.servlet.FlashMapManager;
 import org.springframework.web.servlet.RequestToViewNameTranslator;
 import org.springframework.web.servlet.ViewResolver;
-import org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver;
 import org.springframework.web.servlet.mvc.method.annotation.PathVariableMethodArgumentResolver;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 import org.springframework.web.servlet.mvc.method.annotation.ServletModelAttributeMethodProcessor;
@@ -124,7 +123,7 @@ class PageServletConfiguration {
             PageDeclaration.checkExceptionHandlers(pages.getType(bean));
         }
         // Finds the @ExceptionHandler methods of the controller itself and of each @ControllerAdvice.
-        ExceptionHandlerExceptionResolver declared = new ExceptionHandlerExceptionResolver();
+        DeclaredFailureResolver declared = new DeclaredFailureResolver();
         declared.setApplicationContext(pages);
         declared.setArgumentResolvers(arguments(messageSource));
         declared.setReturnValueHandlers(answers(handlerMapping));

@@ -23,9 +23,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * At DEBUG, Spring's servlets write the address of each request with its query string, and the values they read
- * from it. Both carry patient numbers, names and health numbers (issue #4570). Raising {@code LOG_VERBOSITY} for
- * troubleshooting must not bring them into the log.
+ * At DEBUG, Spring's servlets write the address of each request with its query string, the values they read from it,
+ * and the values they hand to a page after a failure. All of these carry patient numbers, names and health numbers
+ * (issue #4570). Raising {@code LOG_VERBOSITY} for troubleshooting must not bring them into the log.
  *
  * @since 2026-12-29
  */
@@ -37,7 +37,11 @@ class SpringRequestLoggingUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "io.github.carlos_emr.carlos.app.mvc.DeclaredFailureResolver",
             "io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet",
+            "io.github.carlos_emr.carlos.app.mvc.PageHandlerMapping",
+            "io.github.carlos_emr.carlos.app.mvc.PageServletConfiguration$1",
+            "io.github.carlos_emr.carlos.app.mvc.PageViewResolver",
             "io.github.carlos_emr.carlos.webserv.rest.RestApplication$RestDispatcherServlet",
             "org.springframework.web.servlet.DispatcherServlet",
             "org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter",
