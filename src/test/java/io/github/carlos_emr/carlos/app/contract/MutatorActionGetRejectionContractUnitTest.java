@@ -236,19 +236,27 @@ class MutatorActionGetRejectionContractUnitTest {
                         "w"),
                 // --- appointment ---
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentAddRecordController",
+                        "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentBookingController",
                         "_appointment",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentCutRecordController",
+                        "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentChangeController#cut",
                         "_appointment",
                         "d"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentDeleteRecordController",
+                        "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentChangeController#delete",
                         "_appointment",
                         "d"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentUpdateRecordController",
+                        "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentChangeController#update",
+                        "_appointment",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentChangeController#cancel",
+                        "_appointment",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentChangeController#noShow",
                         "_appointment",
                         "w"),
                 // --- billing ---

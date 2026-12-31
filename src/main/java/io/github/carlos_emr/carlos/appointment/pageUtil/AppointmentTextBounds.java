@@ -8,7 +8,6 @@ import java.time.format.DateTimeParseException;
 import java.util.Objects;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 
 /** Native booking text contract; notes retain the complete CDS 32K clinical field in MEDIUMTEXT storage. */
@@ -64,9 +63,14 @@ final class AppointmentTextBounds {
         return logical.codePointCount(0, logical.length()) > maximum ? new Violation(labelKey, maximum, false) : null;
     }
 
+    /**
+     * Refuses the form with status 400.
+     *
+     * @return whether the window can show the form again; if not, the answer has been written
+     */
     // FindSecBugs XSS_SERVLET: the text/plain refusal is fixed text plus a code-defined column bound (80, 255 or 32768); no request data is written.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "fixed text/plain refusal; only a code-defined column bound is interpolated, no request data")
-    static String refuse(HttpServletRequest request, HttpServletResponse response, Violation violation) throws IOException {
+    static boolean refuse(HttpServletRequest request, HttpServletResponse response, Violation violation) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         request.setAttribute(RETRY, Boolean.TRUE);
         request.setAttribute("appointmentTextLabelKey", violation.labelKey());
@@ -81,9 +85,9 @@ final class AppointmentTextBounds {
             response.getWriter().write(violation.invalidUnicode()
                     ? "Appointment text contains an invalid Unicode character. Nothing was saved."
                     : "Appointment text exceeds the maximum length of " + violation.maximum() + " characters. Nothing was saved.");
-            return PageSupport.NONE;
+            return false;
         }
-        return PageSupport.INPUT;
+        return true;
     }
 
     private static boolean canRedisplay(HttpServletRequest request) {

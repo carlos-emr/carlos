@@ -25,6 +25,7 @@ import org.springframework.context.MessageSource;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.annotation.SynthesizingMethodParameter;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.ExtendedModelMap;
@@ -214,7 +215,7 @@ public final class PageRequests {
     }
 
     private static MethodParameter argument(Method method, int i) {
-        MethodParameter argument = new MethodParameter(method, i);
+        MethodParameter argument = new SynthesizingMethodParameter(method, i);
         argument.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
         return argument;
     }

@@ -465,8 +465,7 @@
                 if (form.status.value.indexOf('B') === 0 && !confirm('${carlos:forJavaScript(noShowBilledConfirmation)}')) {
                     return;
                 }
-                form.action = '<%=request.getContextPath() %>/appointment/UpdateRecord';
-                form.buttoncancel.value = 'No Show';
+                form.action = '${pageContext.request.contextPath}/appointment/NoShowRecord';
                 CarlosAppointmentPatientLink.submitForm(form);
             }
 
@@ -478,7 +477,7 @@
                         return;
                     }
                 }
-                document.EDITAPPT.buttoncancel.value = 'Cancel Appt';
+                document.EDITAPPT.action = '${pageContext.request.contextPath}/appointment/CancelRecord';
                 CarlosAppointmentPatientLink.submitForm(document.EDITAPPT);
             }
 
@@ -907,7 +906,6 @@
               data-appointment-reason="${carlos:forHtmlAttribute(appointmentTextReason)}"
               data-appointment-notes="${carlos:forHtmlAttribute(appointmentTextNotes)}"
               data-appointment-resources="${carlos:forHtmlAttribute(appointmentTextResources)}">
-    <input type="hidden" name="buttoncancel" value="">
     <%-- jsAlertBanner is always rendered unconditionally so showJSAlert() can always find it in the DOM --%>
     <div id="jsAlertBanner" class="alert alert-danger alert-dismissible" style="<%= appointmentTextRetry ? "" : "display:none" %>" role="alert">
         <span id="jsAlertText"><c:if test="${appointmentTextRetry}">

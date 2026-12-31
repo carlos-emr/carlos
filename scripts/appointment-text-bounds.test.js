@@ -106,8 +106,9 @@ test('the actual Add retry branch preserves a free-text keyword and the same sub
 });
 test('a refused text shows only the native add/update form again and a save keeps its result page',()=>{
  for(const [address,view,success] of [['AddRecord','addappointment','appointmentaddarecord'],['UpdateRecord','editappointment','appointmentupdatearecord']]){
-  const {outcomes}=pageRoute(`/appointment/${address}`);
-  assert.equal(outcomes.input,`view:/WEB-INF/jsp/appointment/${view}.jsp`);assert.equal(outcomes.success,`view:/WEB-INF/jsp/appointment/${success}.jsp`);
+  const {pages}=pageRoute(`/appointment/${address}`);
+  const other={AddRecord:'/WEB-INF/jsp/common/formSubmissionRefused.jsp',UpdateRecord:'/WEB-INF/jsp/appointment/appointmentEditConflict.jsp'}[address];
+  assert.deepEqual([...pages].sort(),[other,`/WEB-INF/jsp/appointment/${view}.jsp`,`/WEB-INF/jsp/appointment/${success}.jsp`].sort());
  }
 });
 function properties(text){return Object.fromEntries(text.split(/\r?\n/).filter(line=>line&&!line.startsWith('#')).map(line=>{const i=line.indexOf('=');return[line.slice(0,i),line.slice(i+1).replace(/\\u([0-9a-fA-F]{4})/g,(_,x)=>String.fromCharCode(parseInt(x,16)))];}));}

@@ -29,7 +29,7 @@
 
 --%>
 <%--
-    View for AppointmentCutRecordController.
+    View for AppointmentChangeController.
     Renders the result of an appointment cut/move operation.
 
     Request attributes (set by the controller):

@@ -30,6 +30,7 @@ io.github.carlos_emr.carlos.admin.web.UnLockController	userName:String	-
 io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController	changed:Integer last_name_from:String last_name_to:String newcust:String oldcust:String	-
 io.github.carlos_emr.carlos.admin.web.VaccineLotController	lotnr:String prevention:String	-
 io.github.carlos_emr.carlos.appointment.gate.ViewEditAppointmentWriteController	appointment_no:String demographic_no:String	-
+io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentChangeController	number:int	-
 io.github.carlos_emr.carlos.appointment.web.AppointmentCardController	demographic_no:String number:int	-
 io.github.carlos_emr.carlos.appointment.web.AppointmentGroupController	appointmentVersion:String appointment_date:String appointment_no:Integer appt_mc_number:String billing:String demographic_no:Integer end_time:String keyword:String location:String notes:String provider_no:String reason:String reasonCode:Integer remarks:String resources:String start_time:String status:String style:String type:String urgency:String	-
 io.github.carlos_emr.carlos.appointment.web.AppointmentSearchController	code:String dayOfWeek:String endTime:Integer numberOfResults:Integer provider_no:String startTime:Integer	-

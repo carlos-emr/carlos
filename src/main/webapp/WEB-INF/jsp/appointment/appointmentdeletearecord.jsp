@@ -29,7 +29,7 @@
 
 --%>
 <%--
-    View for AppointmentDeleteRecordController.
+    View for AppointmentChangeController.
     Renders the result of an appointment deletion.
 
     Request attributes (set by the controller):

@@ -382,7 +382,7 @@ appointments** preference is on.
 `ScheduleWorkspaceViewModel` with `ScheduleWorkspaceViewModelAssembler`, and sets the CSP header.
 It also sets the session's `programId_oscarView` to `"0"`, as the legacy day sheet does each time
 it is drawn: the legacy booking pages the workspace opens (`addappointment.jsp`, the add-record and
-group-record pages, repeat booking, `AppointmentAddRecordController`) parse it, and a login that
+group-record pages, repeat booking, `AppointmentBookingController`) parse it, and a login that
 opens only the workspace never draws the day sheet.
 `workspace.jsp` is scriptlet-free. It writes the toolbar, the selectors, the clinic messages and
 one JSON settings block, which the scripts read through the DOM.

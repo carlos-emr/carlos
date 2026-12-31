@@ -53,12 +53,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 
 /** The program whose schedule the user has open; new appointments are booked for it. */
-final class OpenProgram {
+public final class OpenProgram {
     private OpenProgram() {
     }
 
     /** @return its number; 0 if there is none */
-    static int of(HttpServletRequest request) {
+    public static int of(HttpServletRequest request) {
         String program = (String) request.getSession().getAttribute("programId_oscarView");
         return StringUtils.isBlank(program) ? 0 : Integer.parseInt(program);
     }

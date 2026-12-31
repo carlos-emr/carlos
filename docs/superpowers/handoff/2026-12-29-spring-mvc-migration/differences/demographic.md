@@ -166,3 +166,14 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Test: `DemographicUpdateControllerStaleFormUnitTest`.
 - demographic-45 `/demographic/DemographicAddRecord` (registration). A date of the patient's status that is no day of the calendar brings the form back with the reason (400). Before, today's date was stored without a word; an empty field still
   means today. Test: `DemographicAddRecordControllerSubmissionUnitTest`.
+- demographic-46 `/appointment/UpdateRecord` (Edit Appointment). The buttons Cancel Appt and No Show send the form to `/appointment/CancelRecord` and `/appointment/NoShowRecord`. The old form with `buttoncancel` is refused with 400, so that a window
+  that was open during the update does not store its fields instead of cancelling; an empty `buttoncancel` is taken as Update. The event for a new status is sent only if the status is a new one.
+  Test: `AppointmentChangeAddressesUnitTest`, `AppointmentStaleEditFormUnitTest`.
+- demographic-47 `/appointment/UpdateRecord`. A day or a time that cannot be read, and a patient number that is no number, are answered with 400 and nothing is stored. Before, an unreadable day was stored as none, so the appointment was on no day
+  sheet, an unreadable patient number took the appointment away from its patient, and a missing time ended with 500. `/appointment/AddRecord` answers such a patient number with 400, too (before: 500), and reads `1:30 pm` as the afternoon.
+  Test: `AppointmentChangeAddressesUnitTest`, `AppointmentAddRecordControllerSubmissionUnitTest`.
+- demographic-48 `/appointment/{UpdateRecord,CancelRecord,NoShowRecord}`. The number of the appointment in the clinic's other system (`appt_mc_number`) is stored in one transaction with the change. Before, the change was already stored when it failed.
+  Test: `AppointmentRecordServiceUnitTest`.
+- demographic-49 `/appointment/AddRecord`. For a chart whose merges lead to no unique remaining chart, the appointment is booked under the chart that was chosen. Before, the link that the database returned last decided. The question about the waiting list
+  is also left out where `MANUALLY_CLEANUP_WL` is `true` or `on`, not only for `yes`. Test: `AppointmentAddRecordControllerSubmissionUnitTest`.
+- demographic-50 `/demographic/ViewAddNewDemographicSwipe`, `/demographic/ViewZdemographicSwipe` (windows for a health card). They answer GET and HEAD only; POST gets 405. Test: `RegistrationFormAddressesUnitTest`.
