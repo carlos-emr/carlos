@@ -421,9 +421,8 @@ class BcPrivateBillingCleanRoomUnitTest {
 
     @Test
     void shouldDeclareExplicitSpringQualifiers_withCaseInsensitivePriQueries() throws Exception {
-        var actionCtor = BcPrivateBillingStatementController.class.getDeclaredConstructors()[0];
-        var actionParams = actionCtor.getParameters();
-        var prefQualifier = actionParams[4].getAnnotation(org.springframework.beans.factory.annotation.Qualifier.class);
+        var collaborators = PrivateStatementLoader.class.getDeclaredConstructors()[0].getParameters();
+        var prefQualifier = collaborators[4].getAnnotation(org.springframework.beans.factory.annotation.Qualifier.class);
         assertThat(prefQualifier).isNotNull();
         assertThat(prefQualifier.value()).isEqualTo("BillingPreferencesDAO");
 

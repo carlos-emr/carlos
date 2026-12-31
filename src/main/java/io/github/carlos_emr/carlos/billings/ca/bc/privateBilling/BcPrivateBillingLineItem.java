@@ -55,4 +55,9 @@ public record BcPrivateBillingLineItem(
         BigDecimal amount,
         BigDecimal received,
         BigDecimal adjustments) {
+
+    BcPrivateBillingLineItem withPractitionerName(String name) {
+        return new BcPrivateBillingLineItem(billingNo, billingmasterNo, billingDate, providerNo, name, gstNo, serviceCode,
+                description, gstAmount, amount, received, adjustments);
+    }
 }
