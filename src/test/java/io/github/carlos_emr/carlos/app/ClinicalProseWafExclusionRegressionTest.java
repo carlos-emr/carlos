@@ -263,7 +263,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1174", "/carlos/DocumentDescriptionTemplate", "POST", List.of("description")),
                 Arguments.of("1175", "/carlos/eform/uploadHtml", "POST", List.of("formSubject")),
                 Arguments.of("1176", "/carlos/admin/AdminSaveMyGroup", "POST", List.of("mygroup_no")),
-                Arguments.of("1177", "/carlos/schedule/HolidaySetting", "POST", List.of("holiday_name")),
+                Arguments.of("1177", "/carlos/schedule/HolidaySettingSave", "POST", List.of("holiday_name")),
                 Arguments.of("1178", "/carlos/admin/ProviderUpdate", "POST", List.of("address")),
                 Arguments.of("1179", "/carlos/schedule/TemplateCodeSettingSave", "POST", List.of("description")),
                 Arguments.of("1180", "/carlos/schedule/EditTemplateSave", "POST", List.of("summary")),

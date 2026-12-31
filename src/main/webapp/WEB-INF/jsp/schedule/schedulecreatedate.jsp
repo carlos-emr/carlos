@@ -110,7 +110,13 @@
         month = now.get(Calendar.MONTH) + 1;
     }
 
-/////////////////////////////////////
+    // The holiday window takes this copy out of the session when it has changed something.
+    if (scheduleHolidayBean.isEmpty()) {
+        for (ScheduleHoliday sh : scheduleHolidayDao.findAll()) {
+            scheduleHolidayBean.put(ConversionUtils.toDateString(sh.getId()), new HScheduleHoliday(sh.getHolidayName()));
+        }
+    }
+
     boolean applyTemplate = request.getParameter("bFirstDisp") == null || "1".equals(request.getParameter("bFirstDisp"));
     RscheduleBean scheduleRscheduleBean;
     Map<String, Object> scheduleDateBean;
@@ -147,13 +153,6 @@
         submittedRule.setAvailHour(scheduleRscheduleBean.avail_hour);
         submittedRule.setCreator(user_name);
         submittedRule.setStatus(scheduleRscheduleBean.active);
-
-        //initial scheduleHolidayBean record
-        if (scheduleHolidayBean.isEmpty()) {
-            for (ScheduleHoliday sh : scheduleHolidayDao.findAll()) {
-                scheduleHolidayBean.put(ConversionUtils.toDateString(sh.getId()), new HScheduleHoliday(sh.getHolidayName()));
-            }
-        }
 
         //create scheduledate record by 'b' rate
         List<ScheduleDate> ruleDays = new ArrayList<>();

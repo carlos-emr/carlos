@@ -203,23 +203,23 @@ async function workflow(s) {
   async function walkToMonth(page, navigate, label) {
     const want = `${hYear}-${hMonth}`;
     for (let i = 0; i < 30 && (await page.locator('span.title').first().innerText()).trim() !== want; i++) {
-      await navigate(() => page.locator('a[href*="delta=1&bFirstDisp=0"]').first().click());
+      await navigate(() => page.locator('a[href*="delta=1"]').first().click());
     }
     h.assert((await page.locator('span.title').first().innerText()).trim() === want, `${label} did not reach the target month`);
   }
-  const holidayBox = popup => popup.locator(`input[type="checkbox"][name="sdate_${hMonth}_${hDay}"]`);
+  const holidayBox = popup => popup.locator(`input[type="checkbox"][name="day"][value="${holidayDate}"]`);
   const holidayRows = () => sql.rows(`SELECT holiday_name FROM scheduleholiday WHERE sdate=${q(holidayDate)}`);
 
   await s.step('Holiday Setting refuses an empty name, then saves the owned far-future holiday', async () => {
     const popup = await holidayPopupAtTarget();
     await holidayBox(popup).check();
     const seen = await h.withExpectedDialogs(popup, async () => {
-      await popup.locator(`input[type="button"][value="${LABEL.save}"]`).click();
+      await popup.locator(`input[type="submit"][value="${LABEL.save}"]`).click();
     });
     h.assert(seen.length === 1 && seen[0].text === LABEL.holidayAlert, 'An empty holiday name did not raise exactly the validation alert');
     h.assert(holidayRows().length === 0, 'A refused holiday save wrote a row');
     await popup.locator('input[name="holiday_name"]').fill(holidayName);
-    await navigates(popup, () => popup.locator(`input[type="button"][value="${LABEL.save}"]`).click());
+    await navigates(popup, () => popup.locator(`input[type="submit"][value="${LABEL.save}"]`).click());
     h.assert(JSON.stringify(holidayRows()) === JSON.stringify([[holidayName]]), 'The holiday row was not saved with the typed name');
     h.assert((await holidayBox(popup).locator('xpath=..').innerText()).includes(holidayName), 'The saved holiday is not shown on its calendar day');
     await popup.close();
@@ -365,7 +365,7 @@ async function workflow(s) {
   await s.step('Holiday Setting deletes the owned holiday', async () => {
     const popup = await holidayPopupAtTarget();
     await holidayBox(popup).check();
-    await navigates(popup, () => popup.locator(`input[type="button"][value="${LABEL.delete}"]`).click());
+    await navigates(popup, () => popup.locator(`input[type="submit"][value="${LABEL.delete}"]`).click());
     h.assert(holidayRows().length === 0, 'Delete did not remove the holiday row');
     h.assert(!(await holidayBox(popup).locator('xpath=..').innerText()).includes(holidayName), 'The deleted holiday is still shown');
     await popup.close();
@@ -532,7 +532,7 @@ async function workflow(s) {
 
   await s.step('GET cannot save a holiday, template code, date, status or appointment type', async () => {
     const probes = [
-      `/schedule/HolidaySetting?dboperation=${LABEL.save}&holiday_name=x&sdate_1_1=${holidayDate}`,
+      `/schedule/HolidaySettingSave?year=${hYear}&month=${hMonth}&holiday_name=x&day=${holidayDate}`,
       `/schedule/TemplateCodeSettingSave?code=${code}&description=x&bookinglimit=1`,
       `/schedule/DateSave?provider_no=${owner}&date=${holidayDate}&Submit=${LABEL.dateSave}&available=1&hour=${templateName}`,
       `/appointment/apptStatusSettingSave?id=${statusId}&apptDesc=x&apptColor=%23000000`,
