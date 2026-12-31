@@ -115,7 +115,7 @@ class CdsExportO19ArchiveReadSupportUnitTest {
             installed.compute(
                     column.group(1), (table, schema) -> withColumn(schema, copied(column.group(2), 0)));
         }
-        assertThat(preserved).isEqualTo(22);
+        assertThat(preserved).isEqualTo(27);
 
         CdsExportSourceCatalogueDao.requireReviewed(ontario.tables(), installed);
     }

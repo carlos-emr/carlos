@@ -59,7 +59,7 @@ public class FaxClientLogDaoIntegrationTest extends CarlosTestBase {
     private EntityManager entityManager;
 
     @Test
-    void shouldLoadLegacyLogsWithMissingIdentifiers() {
+    void shouldLoadLegacyLogs_whenIdentifiersAreMissing() {
         FaxClientLog log = new FaxClientLog();
         faxClientLogDao.persist(log);
         entityManager.flush();
