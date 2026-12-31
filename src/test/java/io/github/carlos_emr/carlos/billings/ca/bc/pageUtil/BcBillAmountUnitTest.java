@@ -102,7 +102,7 @@ class BcBillAmountUnitTest extends CarlosUnitTestBase {
         when(patients.getDemographic(any(), anyString())).thenReturn(patient);
         session.setAttribute("user", "999998");
         doAnswer(call -> {
-            ReflectionTestUtils.setField(call.getArgument(0), "id", 456);
+            ReflectionTestUtils.setField(call.<Billing>getArgument(0), "id", 456);
             return null;
         }).when(claims).save(any(Billing.class));
         doAnswer(call -> {

@@ -55,7 +55,7 @@ billingmaster	Billingmaster	26		bulk:update:billings/ca/bc/data/BillingmasterDAO
 billingnote	BillingNotes	2		-
 billingperclimit	BillingPercLimit	3		-
 billingreferral	Billingreferral	6		-
-billingservice	BillingService	31		-
+billingservice	BillingService	30		-
 billingstatus_types	BillingStatusTypes	3		-
 billingtypes		1		-
 billingvisit		2		-
