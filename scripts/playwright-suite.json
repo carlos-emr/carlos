@@ -10821,7 +10821,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Creates two owned patients (open and locked), one seeded row per chart domain for each (note, allergy, rx, prevention, measurement, tickler, eform, document, consult, appointment, dx, CPP), one throwaway doctor login with |o| rows on _demographic$N and _eChart$N for the locked patient and for the patient of the newest routed demo HL7 lab (lock rows only, demo rows are only read); cleanup removes every owned row and asserts it.",
-      "notes": "Expected to FAIL at the last step 'no read route serves the locked patient's data to the locked doctor' until the routes it lists (previewDocs, tickler/ListTicklers, ViewAddTickler, BillingONReview, ViewEnrollmentHistory, ViewDemographicLabelPrintSetting, DemographicSearch, CaseManagementEntry history, ManageDocument searchDocumentDescriptions, lab display/PDF/list) consult isAllowedAccessToPatientRecord. Steps 2-6 (pinned refusals, HEAD, controls) pass."
+      "notes": "Expected to FAIL at the last step 'no read route serves the locked patient's data to the locked doctor' until the routes it lists (chooseConsultationAttachments, tickler/ListTicklers, ViewAddTickler, BillingONReview, ViewEnrollmentHistory, ViewDemographicLabelPrintSetting, DemographicSearch, CaseManagementEntry history, ManageDocument searchDocumentDescriptions, lab display/PDF/list) consult isAllowedAccessToPatientRecord. Steps 2-6 (pinned refusals, HEAD, controls) pass."
     },
     {
       "name": "authz-read-chart-note-history",

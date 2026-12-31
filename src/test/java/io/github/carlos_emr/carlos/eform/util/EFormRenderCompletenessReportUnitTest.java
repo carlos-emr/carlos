@@ -317,13 +317,13 @@ class EFormRenderCompletenessReportUnitTest {
         surfaceOutputShapes.put(
                 "src/main/java/io/github/carlos_emr/carlos/fax/action/FaxController.java", "\"%s\"");
         surfaceOutputShapes.put(
-                "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreviewController.java",
+                "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/EFormPreviewController.java",
                 "\"%s\"");
         surfaceOutputShapes.put(
                 "src/main/webapp/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp", "${%s}");
         surfaceOutputShapes.put(
                 "src/main/webapp/WEB-INF/jsp/fax/EFormMissingContent.jsp", "${%s}");
-        // The consumer of DocumentPreviewController's JSON. Omitting it from this list is why
+        // The consumer of EFormPreviewController's JSON. Omitting it from this list is why
         // providerStampMissing was fixed on the producer and stayed missing on the page the
         // clinician actually reads.
         surfaceOutputShapes.put(

@@ -177,7 +177,7 @@ class EFormRenderMessageUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"eform/actions/AddEFormController.java", "fax/action/FaxController.java",
-            "eform/util/EFormSavedRenderResponse.java", "documentManager/actions/DocumentPreviewController.java"})
+            "eform/util/EFormSavedRenderResponse.java", "documentManager/actions/EFormPreviewController.java"})
     @DisplayName("should keep no English render-failure text in the classes that show it")
     void shouldTakeTheTextFromTheBundle_inEveryCallSite(String source) throws IOException {
         String java = Files.readString(JAVA.resolve(source), StandardCharsets.UTF_8);
@@ -210,12 +210,12 @@ class EFormRenderMessageUnitTest {
                 Arguments.of("eform/util/EFormSavedRenderResponse.java", List.of(
                         "(edoc ? EFormRenderMessage.NOT_ADDED_TO_DOCUMENTS : EFormRenderMessage.NOT_DOWNLOADED).text(request)",
                         "request.setAttribute(\"missingContentMessage\", message);")),
-                Arguments.of("documentManager/actions/DocumentPreviewController.java", List.of(
-                        "EFORM_RENDER_FAILED(\"eform_render_failed\", EFormRenderMessage.PREVIEW_RENDER_FAILED)",
-                        "EFORM_RENDER_BUSY(\"eform_render_busy\", EFormRenderMessage.PREVIEW_RENDER_BUSY)",
-                        "EFORM_APPROVAL_INVALID(\"eform_approval_invalid\", EFormRenderMessage.PREVIEW_APPROVAL_INVALID)",
-                        "EFORM_MISSING_CONTENT(\"eform_missing_content\", EFormRenderMessage.PREVIEW_MISSING_CONTENT)",
-                        "return translated == null ? message : translated.text(request);")));
+                Arguments.of("documentManager/actions/EFormPreviewController.java", List.of(
+                        "EFormRenderMessage.PREVIEW_RENDER_FAILED, request)",
+                        "EFormRenderMessage.PREVIEW_RENDER_BUSY, request)",
+                        "EFormRenderMessage.PREVIEW_APPROVAL_INVALID, request)",
+                        "EFormRenderMessage.PREVIEW_MISSING_CONTENT, request)",
+                        "message.text(request)")));
     }
 
     /**

@@ -103,8 +103,8 @@ data-migration gaps in that PR closed rather than copied.
   `_tickler` read right up front, and a patient-specific denial takes precedence over it, so
   each link is first gated on `_tickler` read for the tickler's patient (cached per patient and
   page) and only then on its type.
-- Picker endpoint: `previewDocs?method=fetchTicklerDocuments&demographicNo=N`
-  (`DocumentPreviewController`), gated by `_tickler` read on the patient, per-type read gates for
+- Picker endpoint: `chooseTicklerAttachments?demographicNo=N`
+  (`AttachmentPickerController`), gated by `_tickler` read on the patient, per-type read gates for
   each section, selection enabled by `_tickler` write; a non-positive or non-numeric
   `demographicNo` is a 400.
 - Controllers: `AddTicklerController` folds the legacy forward-from-document `docType`/`docId` pair

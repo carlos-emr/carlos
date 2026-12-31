@@ -12,7 +12,7 @@
  * Asserted: for each record the role lacks the object for (_lab, _hrm, _edoc, _con, _tickler,
  * _prevention, _rx) the route answers 403 to GET and HEAD for all three logins (pinned; the
  * full-privilege login is the control and receives the record: lab accession number, document
- * description, document description, previewDocs list and tickler text are read back as proof). The LAST step lists
+ * description, document description, chooseConsultationAttachments list and tickler text are read back as proof). The LAST step lists
  * the routes that serve another domain's data anyway: the Note Browser, reached from the E-Chart
  * (_eChart), lists the patient's DOCUMENTS to a nurse who holds no _edoc.
  *
@@ -53,7 +53,7 @@ async function workflow(s) {
     [`tickler/ViewTicklerEdit?tickler_no=${ids.tickler}`, `${tag}-tickler`],
     [`tickler/ListTicklers?${patientQuery(patient)}`, `${tag}-tickler`],
     [`prevention/ViewPreventionIndex?${patientQuery(patient)}`, null],
-    [`previewDocs?method=fetchConsultDocuments&${patientQuery(patient)}&requestId=${ids.consult}`, `${tag}-doc`],
+    [`chooseConsultationAttachments?${patientQuery(patient)}&requestId=${ids.consult}`, `${tag}-doc`],
   ];
 
   await s.step('an owned patient is seeded with one row per chart domain and three restricted logins sign in', async () => {

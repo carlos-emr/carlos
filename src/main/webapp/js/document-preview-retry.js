@@ -6,11 +6,19 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
 
-    function replaceApproval(parameters, token) {
+    /** A preview is written as an address with its parameters: previewEForm?eFormId=1&demographicNo=2 */
+    function split(preview) {
+        const mark = preview.indexOf('?');
+        return mark < 0 ? { address: preview, parameters: '' }
+            : { address: preview.substring(0, mark), parameters: preview.substring(mark + 1) };
+    }
+
+    function replaceApproval(preview, token) {
+        const { address, parameters } = split(preview);
         const values = new URLSearchParams(parameters);
         values.delete('renderApproval');
         if (typeof token === 'string' && token.length > 0) values.set('renderApproval', token);
-        return values.toString();
+        return address + '?' + values.toString();
     }
 
     /** A newly requested attachment must not expose the previous document while it waits. */
@@ -54,23 +62,24 @@
             return true;
         }
 
-        function start(parameters, handlers) {
+        function start(preview, handlers) {
             cancel();
             if (options.beforeStart) options.beforeStart();
-            const job = { parameters, handlers, timer: null, request: null };
+            const job = { preview, handlers, timer: null, request: null };
             active = job;
 
             function attempt() {
                 job.timer = null;
                 if (!current(job)) return;
                 let completed = false;
-                const request = options.send(job.parameters, {
+                const { address, parameters } = split(job.preview);
+                const request = options.send(address, parameters, {
                     success: function (data) {
                         completed = true;
                         if (!current(job)) return;
                         active = null;
                         job.request = null;
-                        handlers.success(data, job.parameters);
+                        handlers.success(data, job.preview);
                     },
                     error: function (xhr, status, error) {
                         completed = true;
@@ -78,13 +87,12 @@
                         job.request = null;
                         const data = xhr && xhr.responseJSON;
                         const seconds = data && data.retryAfterSeconds;
-                        const method = new URLSearchParams(job.parameters).get('method');
-                        if (method === 'renderEFormPDF' && xhr.status === 503 && data
+                        if (address === 'previewEForm' && xhr.status === 503 && data
                                 && data.errorCode === 'eform_render_busy' && data.retryable === true
                                 && Number.isInteger(seconds) && seconds >= 1 && seconds <= 30) {
                             // A null token means that the original approval expired while waiting.
                             // Restart unapproved, allowing the normal exact-omission prompt to run.
-                            job.parameters = replaceApproval(job.parameters, data.renderApproval);
+                            job.preview = replaceApproval(job.preview, data.renderApproval);
                             const delay = seconds * 1000 + Math.floor(random() * 500);
                             if (handlers.waiting) handlers.waiting(data.errorMessage);
                             if (current(job)) job.timer = schedule(attempt, delay);

@@ -95,7 +95,7 @@ Expected result:
 - temporary eForm fixture imports successfully
 - malformed HTML comments do not break the render path
 - background image resolves through `displayImage`
-- `/previewDocs?method=renderEFormPDF` returns a real PDF
+- `/previewEForm` returns a real PDF
 - no unexpected severe console or network failures
 
 ### 3. Saved eForm Reopen Check

@@ -26,7 +26,7 @@
 
     Static include; place it AFTER the tickler <form name="serviceform"> and after
     ticklerAttachmentsPanel.jspf. Needs jQuery, jQuery UI (dialog) and Bootstrap already loaded
-    by the host page. Loads previewDocs?method=fetchTicklerDocuments for the tickler's patient,
+    by the host page. Loads chooseTicklerAttachments for the tickler's patient,
     pre-checks the picker from the form's ".delegateAttachment" inputs, and on Save and Close
     rewrites those inputs from the checked boxes, updates the visible name lists and sets the
     attachmentsSubmitted marker. Restricted items have no client-side identifiers; the service
@@ -71,7 +71,7 @@
                 alert(selectPatientText);
                 return;
             }
-            var poload = ctx + '/previewDocs?method=fetchTicklerDocuments&demographicNo=' + encodeURIComponent(demographicNo);
+            var poload = ctx + '/chooseTicklerAttachments?demographicNo=' + encodeURIComponent(demographicNo);
             // Only a picker that actually rendered may replace the form's selection: closing a
             // dialog whose load failed (or is still in flight) must not detach anything.
             var pickerLoaded = false;

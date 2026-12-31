@@ -8,8 +8,8 @@ function fixture() {
     const requests = [], timers = [], events = [];
     let attached = true;
     const controller = create({
-        send(parameters, callbacks) {
-            const request = { parameters, callbacks, aborted: false, abort() {
+        send(address, parameters, callbacks) {
+            const request = { address, parameters, callbacks, aborted: false, abort() {
                 this.aborted = true;
                 callbacks.error({ status: 0 }, 'abort', 'abort');
             } };
@@ -34,7 +34,7 @@ function fixture() {
     }
     return { controller, requests, timers, events, handlers, busy,
         detach() { attached = false; },
-        start(parameters = 'method=renderEFormPDF&eFormId=42&demographicNo=123') {
+        start(parameters = 'previewEForm?eFormId=42&demographicNo=123') {
             controller.start(parameters, handlers);
         }
     };
@@ -53,7 +53,7 @@ test('busy waits with jitter, then retries one request at a time until a real PD
 test('busy hands the server\'s translated busy message to the waiting handler', () => {
     const f = fixture();
     const messages = [];
-    f.controller.start('method=renderEFormPDF&eFormId=42&demographicNo=123',
+    f.controller.start('previewEForm?eFormId=42&demographicNo=123',
         { ...f.handlers, waiting: message => messages.push(message) });
     const french = 'Le moteur de rendu des eForms est occupé. En attente d’une place pour l’aperçu.';
     f.busy(0, null, { errorMessage: french });
@@ -64,7 +64,7 @@ test('busy hands the server\'s translated busy message to the waiting handler', 
 });
 
 test('rotates approval without duplicate parameters and preserves request scope', () => {
-    const f = fixture(); f.start('method=renderEFormPDF&eFormId=42&demographicNo=123&renderApproval=old&renderApproval=older');
+    const f = fixture(); f.start('previewEForm?eFormId=42&demographicNo=123&renderApproval=old&renderApproval=older');
     f.busy(0, 'replacement'); f.timers[0].callback();
     const values = new URLSearchParams(f.requests[1].parameters);
     assert.deepEqual(values.getAll('renderApproval'), ['replacement']);
@@ -72,7 +72,7 @@ test('rotates approval without duplicate parameters and preserves request scope'
 });
 
 test('expired approval is removed and fresh omissions reach the consent callback', () => {
-    const f = fixture(); f.start('method=renderEFormPDF&renderApproval=old');
+    const f = fixture(); f.start('previewEForm?renderApproval=old');
     f.busy(0, null); f.timers[0].callback();
     assert.equal(new URLSearchParams(f.requests[1].parameters).has('renderApproval'), false);
     f.requests[1].callbacks.success({ missingContent: true, renderApproval: 'fresh-consent' });
@@ -103,7 +103,7 @@ test('only exact boolean retryability and a bounded server delay are accepted', 
 });
 
 test('other preview methods cannot enter the eForm retry flow', () => {
-    const f = fixture(); f.start('method=renderLabPDF&segmentId=42'); f.busy(0);
+    const f = fixture(); f.start('previewLabReport?segmentId=42'); f.busy(0);
     assert.equal(f.timers.length, 0); assert.equal(f.events[0][0], 'error');
 });
 
@@ -122,7 +122,7 @@ test('cancel during waiting clears the timer and even a queued callback cannot r
 
 test('switching attachments suppresses old results and old retry timers', () => {
     const f = fixture(); f.start(); f.busy(0);
-    f.start('method=renderEFormPDF&eFormId=99');
+    f.start('previewEForm?eFormId=99');
     f.requests[0].callbacks.success({ base64Data: 'old' }); f.timers[0].callback();
     f.requests[1].callbacks.success({ base64Data: 'new' });
     assert.equal(f.requests.length, 2);
@@ -136,18 +136,19 @@ test('removing or hiding the attachment view prevents a delayed retry and stale 
 });
 
 test('approval replacement handles changed omissions and reserved token characters', () => {
-    const parameters = replaceApproval('method=renderEFormPDF&renderApproval=first&renderApproval=second', 'third+&=');
-    assert.deepEqual(new URLSearchParams(parameters).getAll('renderApproval'), ['third+&=']);
-    assert.equal(new URLSearchParams(replaceApproval(parameters, null)).has('renderApproval'), false);
+    const preview = replaceApproval('previewEForm?renderApproval=first&renderApproval=second', 'third+&=');
+    const parametersOf = value => new URLSearchParams(value.split('?')[1]);
+    assert.deepEqual(parametersOf(preview).getAll('renderApproval'), ['third+&=']);
+    assert.equal(parametersOf(replaceApproval(preview, null)).has('renderApproval'), false);
 });
 
 test('a synchronous transport response leaves no stale request to abort', () => {
     let aborted = false, calls = 0;
-    const controller = create({ send(parameters, callbacks) {
+    const controller = create({ send(address, parameters, callbacks) {
         callbacks.success({ base64Data: 'pdf' });
         return { abort() { aborted = true; } };
     } });
-    controller.start('method=renderEFormPDF', { success() { calls++; } });
+    controller.start('previewEForm', { success() { calls++; } });
     controller.cancel(); assert.equal(calls, 1); assert.equal(aborted, false);
 });
 
@@ -175,10 +176,10 @@ test('an uncached selection clears the previous PDF and advisory before transpor
     }
     const controller = create({
         beforeStart() { url = clearDisplay({ getElementById: id => nodes[id] }, value => revoked.push(value), url); },
-        send(parameters, handlers) { assertCleared(); requests++; callbacks = handlers; return { abort() {} }; },
+        send(address, parameters, handlers) { assertCleared(); requests++; callbacks = handlers; return { abort() {} }; },
         schedule(callback) { timer = callback; return 1; }, unschedule() {}
     });
-    controller.start('method=renderEFormPDF&eFormId=99', {
+    controller.start('previewEForm?eFormId=99', {
         waiting: assertCleared, success() { assert.fail('Cancelled request cannot display a PDF'); }, error() { assert.fail('No error expected'); }
     });
     callbacks.error({ status: 503, responseJSON: { errorCode: 'eform_render_busy', retryable: true, retryAfterSeconds: 2 } }, 'error');

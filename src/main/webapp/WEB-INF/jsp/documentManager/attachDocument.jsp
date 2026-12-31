@@ -57,7 +57,7 @@
     }
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%-- The server's busy message (DocumentPreviewController) replaces the preview's first busy line. Both use the locale
+<%-- The server's busy message (EFormPreviewController) replaces the preview's first busy line. Both use the locale
      LocaleUtils picks, so an unusual Accept-Language cannot switch the notice's language part way through. --%>
 <fmt:setLocale value="<%= io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
@@ -270,10 +270,10 @@
                     previewBlobUrl = CarlosDocumentPreviewRetry.clearDisplay(
                         document, URL.revokeObjectURL.bind(URL), previewBlobUrl);
                 },
-                send: function (parameters, callbacks) {
+                send: function (address, parameters, callbacks) {
                     return jQuery.ajax({
                         type: 'POST',
-                        url: "${pageContext.request.contextPath}/previewDocs",
+                        url: "${pageContext.request.contextPath}/" + address,
                         data: parameters,
                         dataType: 'json',
                         success: callbacks.success,
@@ -427,7 +427,8 @@
             HideSpin();
         }
 
-        function getPdf(attachmentName, attachmentId, parameters) {
+        // preview: the address below the application and its parameters, for example previewEForm?eFormId=1&demographicNo=2
+        function getPdf(attachmentName, attachmentId, preview) {
             cancelAttachmentPreview();
             // Please include "<%=request.getContextPath()%>/WEB-INF/jsp/includes/spinner.jspf" into the parent page to control the visibility of the spinner (show/hide).
             ShowSpin(true);
@@ -438,7 +439,7 @@
                 return;
             }
 
-            attachmentPreviewController.start(parameters, {
+            attachmentPreviewController.start(preview, {
                 waiting: function (message) {
                     // Release the blocking spinner so waiting remains cancellable. The next
                     // admitted request keeps this notice visible until its PDF actually arrives.
@@ -449,7 +450,7 @@
                     }
                     document.getElementById('preview-waiting').classList.remove('d-none');
                 },
-                success: function (data, currentParameters) {
+                success: function (data, currentPreview) {
                     document.getElementById('preview-waiting').classList.add('d-none');
                     if (data.base64Data) {
                         addPdfAttachment(attachmentName, attachmentId, data.base64Data, data.advisoryIssues);
@@ -502,7 +503,7 @@
                         if (data.renderApproval
                                 && confirm(data.errorMessage + details + severeConsoleDetailText + "\n\n${carlos:forJavaScript(msgConfirmApprove)}")) {
                             getPdf(attachmentName, attachmentId,
-                                CarlosDocumentPreviewRetry.replaceApproval(currentParameters, data.renderApproval));
+                                CarlosDocumentPreviewRetry.replaceApproval(currentPreview, data.renderApproval));
                         }
                     } else {
                         showError(data.errorMessage);
@@ -553,8 +554,8 @@
                                      </button>
                                  </li>
                                  <c:forEach items="${ allEForms }" var="eForm" varStatus="loop">
-                                     <c:set var="eFormPreviewParameters">method=renderEFormPDF&eFormId=${carlos:forUriComponent(eForm.id)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
-                                     <c:set var="eFormPreviewOnclick">getPdf('EFORM', '${carlos:forJavaScript(eForm.id)}', '${carlos:forJavaScript(eFormPreviewParameters)}')</c:set>
+                                     <c:set var="eFormPreview">previewEForm?eFormId=${carlos:forUriComponent(eForm.id)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
+                                     <c:set var="eFormPreviewOnclick">getPdf('EFORM', '${carlos:forJavaScript(eForm.id)}', '${carlos:forJavaScript(eFormPreview)}')</c:set>
                                      <li class="eForm ${loop.index > 4 ? 'd-none' : ''}">
                                          <c:set var="eFormDisplayName" value="${empty eForm.subject ? eForm.formName : eForm.subject}"/>
                                          <input class="eForm_check" type="checkbox" name="eFormNo"
@@ -593,8 +594,8 @@
                                     </button>
                                 </li>
                                 <c:forEach items="${ allDocuments }" var="document" varStatus="loop">
-                                    <c:set var="documentPreviewParameters">method=renderEDocPDF&eDocId=${carlos:forUriComponent(document.docId)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
-                                    <c:set var="documentPreviewOnclick">getPdf('DOC', '${carlos:forJavaScript(document.docId)}', '${carlos:forJavaScript(documentPreviewParameters)}')</c:set>
+                                    <c:set var="documentPreview">previewStoredDocument?eDocId=${carlos:forUriComponent(document.docId)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
+                                    <c:set var="documentPreviewOnclick">getPdf('DOC', '${carlos:forJavaScript(document.docId)}', '${carlos:forJavaScript(documentPreview)}')</c:set>
                                     <li class="doc ${loop.index > 19 ? 'd-none' : ''}">
                                         <input class="document_check" type="checkbox" name="docNo"
                                                id="docNo${document.docId}" value="${document.docId}"
@@ -632,8 +633,8 @@
                                 <c:forEach items="${ allLabsSortedByVersions }" var="lab" varStatus="loop">
                                     <c:set var="labName" value="${fn:substring(lab.labName, 0, 30)}"/>
                                     <c:set var="totalVersions" value="${fn:length(lab.labVersionIds)}"/>
-                                    <c:set var="labPreviewParameters">method=renderLabPDF&labType=${carlos:forUriComponent(lab.labType)}&segmentId=${carlos:forUriComponent(lab.segmentID)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
-                                    <c:set var="labPreviewOnclick">getPdf('LAB', '${carlos:forJavaScript(lab.labType)}:${carlos:forJavaScript(lab.segmentID)}', '${carlos:forJavaScript(labPreviewParameters)}')</c:set>
+                                    <c:set var="labPreview">previewLabReport?labType=${carlos:forUriComponent(lab.labType)}&segmentId=${carlos:forUriComponent(lab.segmentID)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
+                                    <c:set var="labPreviewOnclick">getPdf('LAB', '${carlos:forJavaScript(lab.labType)}:${carlos:forJavaScript(lab.segmentID)}', '${carlos:forJavaScript(labPreview)}')</c:set>
                                     <li class="lab ${loop.index > 19 ? 'd-none' : ''}">
                                         <%-- Lab ids are only unique within their source, so the DOM id carries the
                                              source too (labNoHL7123); the submitted value stays the bare segment id. --%>
@@ -657,8 +658,8 @@
                                         <ul class="collapsible-content" style="list-style-type: none;padding:0px;">
                                             <c:forEach items="${ lab.labVersionIds }" var="version"
                                                        varStatus="versionLoop">
-                                                <c:set var="labVersionPreviewParameters">method=renderLabPDF&labType=${carlos:forUriComponent(lab.labType)}&segmentId=${carlos:forUriComponent(version.key)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
-                                                <c:set var="labVersionPreviewOnclick">getPdf('LAB', '${carlos:forJavaScript(lab.labType)}:${carlos:forJavaScript(version.key)}', '${carlos:forJavaScript(labVersionPreviewParameters)}')</c:set>
+                                                <c:set var="labVersionPreview">previewLabReport?labType=${carlos:forUriComponent(lab.labType)}&segmentId=${carlos:forUriComponent(version.key)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
+                                                <c:set var="labVersionPreviewOnclick">getPdf('LAB', '${carlos:forJavaScript(lab.labType)}:${carlos:forJavaScript(version.key)}', '${carlos:forJavaScript(labVersionPreview)}')</c:set>
                                                 <li>
                                                     <input class="lab_check"
                                                            data-version="${totalVersions - versionLoop.index}"
@@ -710,8 +711,8 @@
                                      </button>
                                  </li>
                                 <c:forEach items="${ allHRMDocuments }" var="hrm" varStatus="loop">
-                                    <c:set var="hrmPreviewParameters">method=renderHrmPDF&hrmId=${carlos:forUriComponent(hrm['id'])}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
-                                    <c:set var="hrmPreviewOnclick">getPdf('HRM', '${carlos:forJavaScript(hrm['id'])}', '${carlos:forJavaScript(hrmPreviewParameters)}')</c:set>
+                                    <c:set var="hrmPreview">previewHrmReport?hrmId=${carlos:forUriComponent(hrm['id'])}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
+                                    <c:set var="hrmPreviewOnclick">getPdf('HRM', '${carlos:forJavaScript(hrm['id'])}', '${carlos:forJavaScript(hrmPreview)}')</c:set>
                                     <li class="hrm ${loop.index > 19 ? 'd-none' : ''}">
                                         <input class="hrm_check" type="checkbox" name="hrmNo" id="hrmNo${ hrm['id'] }"
                                                value="${hrm['id']}" title="${carlos:forHtmlAttribute(hrm['name'])}"
@@ -737,8 +738,8 @@
                                                     <c:set var="hrmVersionId" value="${hrmVersion.id}"/>
                                                     <c:set var="hrmVersionLabel" value="${hrmVersion.label}"/>
 
-                                                    <c:set var="hrmVersionPreviewParameters">method=renderHrmPDF&hrmId=${carlos:forUriComponent(hrmVersionId)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
-                                                    <c:set var="hrmVersionPreviewOnclick">getPdf('HRM', '${carlos:forJavaScript(hrmVersionId)}', '${carlos:forJavaScript(hrmVersionPreviewParameters)}')</c:set>
+                                                    <c:set var="hrmVersionPreview">previewHrmReport?hrmId=${carlos:forUriComponent(hrmVersionId)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
+                                                    <c:set var="hrmVersionPreviewOnclick">getPdf('HRM', '${carlos:forJavaScript(hrmVersionId)}', '${carlos:forJavaScript(hrmVersionPreview)}')</c:set>
                                                     <li>
                                                         <input class="hrm_check" type="checkbox" name="hrmNo"
                                                                id="hrmNo${carlos:forHtmlAttribute(hrmVersionId)}"
@@ -786,8 +787,8 @@
                                     </button>
                                 </li>
                                 <c:forEach items="${ allForms }" var="form" varStatus="loop">
-                                    <c:set var="formPreviewParameters">method=renderFormPDF&formId=${carlos:forUriComponent(form.formId)}&formName=${carlos:forUriComponent(form.formName)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
-                                    <c:set var="formPreviewOnclick">getPdf('FORM', '${carlos:forJavaScript(form.formId)}', '${carlos:forJavaScript(formPreviewParameters)}')</c:set>
+                                    <c:set var="formPreview">previewEncounterForm?formId=${carlos:forUriComponent(form.formId)}&formName=${carlos:forUriComponent(form.formName)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
+                                    <c:set var="formPreviewOnclick">getPdf('FORM', '${carlos:forJavaScript(form.formId)}', '${carlos:forJavaScript(formPreview)}')</c:set>
                                     <li class="form ${loop.index > 19 ? 'd-none' : ''}">
                                          <input class="form_check" type="checkbox" name="formNo"
                                                 id="formNo${ form.formId }" value="${form.formId}"

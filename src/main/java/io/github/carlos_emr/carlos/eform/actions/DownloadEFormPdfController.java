@@ -147,7 +147,7 @@ public class DownloadEFormPdfController extends PageSupport {
             // cause, and the approval page is a list of clinical omissions meant to be read — so
             // this is an ordinary outcome, not a failure of the eForm. Reporting it as "could not
             // be downloaded" sent the clinician looking for a problem with the document.
-            // FaxController and DocumentPreviewController already say this; say it here too.
+            // FaxController and EFormPreviewController already say this; say it here too.
             logger.info("eForm download approval expired or did not match: fdid={}", LogSafe.sanitizeObject(fdidValue));
             request.setAttribute("error", "true");
             request.setAttribute("errorMessage", message(

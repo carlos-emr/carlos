@@ -151,8 +151,8 @@ async function workflow(s) {
 
   // Routes the unlocked patient is served on, each with the string proving WHICH data came back.
   const leaks = [
-    ['previewDocs consult attach list', (ids, demoNo) => `previewDocs?method=fetchConsultDocuments&${patientQuery(demoNo)}&requestId=${ids.consult}`, 'doc'],
-    ['previewDocs eForm attach list', (ids, demoNo) => `previewDocs?method=fetchEFormDocuments&${patientQuery(demoNo)}`, 'doc'],
+    ['consultation attachment list', (ids, demoNo) => `chooseConsultationAttachments?${patientQuery(demoNo)}&requestId=${ids.consult}`, 'doc'],
+    ['eForm attachment list', (ids, demoNo) => `chooseEFormAttachments?${patientQuery(demoNo)}`, 'doc'],
     ['tickler list (JSON)', (ids, demoNo) => `tickler/ListTicklers?${patientQuery(demoNo)}`, 'tickler'],
     ['add tickler form (patient name)', (ids, demoNo) => `tickler/ViewAddTickler?${patientQuery(demoNo)}`, 'name'],
     ['billing patient lookup (JSON demographic record)', (ids, demoNo) => `BillingONReview?${patientQuery(demoNo)}`, 'name'],
@@ -222,9 +222,9 @@ async function workflow(s) {
 
   await s.step('patient-bound attachment pickers and actual-owner note history also refuse HEAD', async () => {
     const routes = [
-      `previewDocs?method=fetchConsultDocuments&${patientQuery(lockedIds.demo)}&requestId=${lockedIds.consult}`,
-      `previewDocs?method=fetchEFormDocuments&${patientQuery(lockedIds.demo)}`,
-      `previewDocs?method=fetchTicklerDocuments&${patientQuery(lockedIds.demo)}`,
+      `chooseConsultationAttachments?${patientQuery(lockedIds.demo)}&requestId=${lockedIds.consult}`,
+      `chooseEFormAttachments?${patientQuery(lockedIds.demo)}`,
+      `chooseTicklerAttachments?${patientQuery(lockedIds.demo)}`,
       `CaseManagementEntry?method=history&noteId=${lockedIds.note}&demographicNo=${openIds.demo}`,
       `casemgmt/ViewNoteBrowser?${patientQuery(lockedIds.demo)}`,
     ];
@@ -235,7 +235,7 @@ async function workflow(s) {
   });
 
   await s.step('tickler attachment picker keeps full/open controls and filters the locked patient', async () => {
-    const route = demo => `previewDocs?method=fetchTicklerDocuments&${patientQuery(demo)}`;
+    const route = demo => `chooseTicklerAttachments?${patientQuery(demo)}`;
     const asFull = await get(full(), route(lockedIds.demo));
     h.assert(asFull.status === 200 && asFull.found.includes(`${lockedName}-doc`),
       'Full-login tickler picker control did not include its owned locked-patient document');
@@ -253,22 +253,22 @@ async function workflow(s) {
     h.assert(/^[1-9]\d*$/.test(String(lockedIds.doc)) && /^[1-9]\d*$/.test(String(lockedIds.eform)),
       'The owned preview fixtures have no actual record identities');
     const direct = [
-      ['renderEDocPDF', `eDocId=${lockedIds.doc}`, lockedIds.demo],
-      ['renderEFormPDF', `eFormId=${lockedIds.eform}`, lockedIds.demo],
+      ['previewStoredDocument', `eDocId=${lockedIds.doc}`, lockedIds.demo],
+      ['previewEForm', `eFormId=${lockedIds.eform}`, lockedIds.demo],
     ];
     if (lab) {
       h.assert(/^[1-9]\d*$/.test(String(lab[0])) && /^[1-9]\d*$/.test(String(lab[1])),
         'The typed HL7 preview fixture has no actual lab/patient identities');
-      direct.push(['renderLabPDF', `segmentId=${lab[0]}&labType=HL7`, lab[1]]);
+      direct.push(['previewLabReport', `segmentId=${lab[0]}&labType=HL7`, lab[1]]);
     }
-    for (const [method, identity, patient] of direct) {
+    for (const [address, identity, patient] of direct) {
       for (const requestedPatient of [patient, openIds.demo]) {
-        const route = `previewDocs?method=${method}&${identity}&demographicNo=${requestedPatient}`;
+        const route = `${address}?${identity}&demographicNo=${requestedPatient}`;
         const denied = await get(doctor.context, route, ['"base64Data"']);
         h.assert(forbiddenByApp(denied) && !denied.found.includes('"base64Data"'),
-          `Locked direct ${method} GET was not an application403 before PDF data: ${denied.status}`);
+          `Locked direct ${address} GET was not an application403 before PDF data: ${denied.status}`);
         const head = await probe(doctor.context, urlFor(config, route), { method: 'HEAD' });
-        h.assert(refusedHead(head), `Locked direct ${method} HEAD was not refused: ${head.status}`);
+        h.assert(refusedHead(head), `Locked direct ${address} HEAD was not refused: ${head.status}`);
       }
     }
   });

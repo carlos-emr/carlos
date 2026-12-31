@@ -30,6 +30,10 @@ Everything is read in the source and not run, unless an entry says so. Line numb
   view and the entry mode are stored only when the user chooses one of them; before, every opened document stored them again, and a GET stored the usual entry mode. After a filing the page keeps the view of the window. If a change
   fails, the message begins with the name of the file and not with its path on the server. Blanks in the name of a provider no longer stop the fast mode (DEF-075). Test: `IncomingDocumentsControllerUnitTest`,
   `IncomingDocumentsViewModelAssemblerUnitTest`, `IncomingDocumentPreferencesServiceIntegrationTest`, `IncomingDocsJspIntegrationTest`. Recordings: the form of the page, the script of its buttons, the table `property`.
+- documents-11 Attachments. The window to choose attachments has three addresses (`/chooseConsultationAttachments`, `/chooseEFormAttachments`, `/chooseTicklerAttachments`) and the preview of one record six (`/previewStoredDocument`,
+  `/previewEForm`, `/previewEncounterForm`, `/previewHrmReport`, `/previewLabReport`, `/previewPreparedPdf`) instead of `/previewDocs` with `method`. The three windows and the prepared PDF answer GET only (405). A missing or
+  unreadable number is refused with 400 before a record is read. The log names the record of a preview that failed. Test: `AttachmentWindowUnitTest`, `AttachDocumentJspIntegrationTest`, `scripts/document-preview-retry.test.js`.
+  Recordings: the addresses in the window, in consultations, eForms, ticklers and e-mails.
 
 ## Found, not changed
 
