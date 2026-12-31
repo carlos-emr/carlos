@@ -560,7 +560,7 @@
 /carlosrx/ViewUpdateForm	GET	io.github.carlos_emr.carlos.prescript.web.DrugRecordController#showFormInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/updateForm.jsp
 /carlosrx/ViewUpdateHiddenResources	POST	io.github.carlos_emr.carlos.prescript.web.PrescriberSettingController#showAllResources	right:_rx:w	-
 /carlosrx/ViewViewPharmacy	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#showDetailsInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/ViewPharmacy.jsp
-/carlosrx/WriteToEncounter	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController#execute	right:_rx:w	-
+/carlosrx/WriteToEncounter	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController#append	right:_rx:w	-
 /carlosrx/addAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#addAllergy	right:_allergy:w	redirect:/carlosrx/allergies redirect:/rx/showAllergy
 /carlosrx/addDrugReason	POST	io.github.carlos_emr.carlos.prescript.web.DrugReasonController#addInCarlosRx	right:_rx:w	forward:/carlosrx/close.html view:/WEB-INF/jsp/carlosrx/SelectReason.jsp
 /carlosrx/addFavorite	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController#add	right:_rx:w	-
@@ -1548,7 +1548,7 @@
 /rx/ViewUpdateForm	GET	io.github.carlos_emr.carlos.prescript.web.DrugRecordController#showForm	right:_rx:r	view:/WEB-INF/jsp/rx/updateForm.jsp
 /rx/ViewUpdateHiddenResources	POST	io.github.carlos_emr.carlos.prescript.web.PrescriberSettingController#showAllResources	right:_rx:w	-
 /rx/ViewViewPharmacy	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#showDetails	right:_rx:r	view:/WEB-INF/jsp/rx/ViewPharmacy.jsp
-/rx/WriteToEncounter	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController#execute	right:_rx:w	-
+/rx/WriteToEncounter	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController#append	right:_rx:w	-
 /rx/addAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#addAllergy	right:_allergy:w	redirect:/carlosrx/allergies redirect:/rx/showAllergy
 /rx/addDrugReason	POST	io.github.carlos_emr.carlos.prescript.web.DrugReasonController#add	right:_rx:w	forward:/rx/close.html view:/WEB-INF/jsp/rx/SelectReason.jsp
 /rx/addFavorite	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController#add	right:_rx:w	-

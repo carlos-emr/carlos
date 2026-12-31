@@ -293,6 +293,7 @@ io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugController	din:String
 io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController	drugId:String name:String randomId:String text:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController	favoriteId:int randomId:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController	elementId:String propertyValue:String randomId:String specialInstruction:String	-
+io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController	body:String expectedDemographicNo:String sign:String	-
 io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController	copied:Integer ddl_provider:String favoriteIds:List share:String source:String	-
 io.github.carlos_emr.carlos.prescript.web.DrugInformationController	bN:String dIN:String gN:String	-
 io.github.carlos_emr.carlos.prescript.web.DrugReasonController	archiveReason:String codingSystem:String comments:String drugId:int jsonDxSearch:String primaryReasonFlag:boolean reasonId:int	-

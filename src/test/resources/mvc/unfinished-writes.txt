@@ -179,7 +179,6 @@ no transaction: mds.pageUtil.ReportStatusUpdateController.updateStatus CommonLab
 no transaction: messenger.pageUtil.MsgCreateMessageController.archiveRepliedMessage MsgBulkOperationHelper.updateSelectedMessages
 no transaction: messenger.pageUtil.MsgCreateMessageController.send MsgMessageData.sendMessage2
 no transaction: prescript.pageUtil.RxPharmacyController.store PhoneColumnForm.save
-no transaction: prescript.pageUtil.RxWriteToEncounterController.execute CaseManagementTmpSaveDao.removeCaptured
 no transaction: provider.web.ProviderRxInteractionWarningLevelController.execute UserPropertyDAO.saveProp
 no transaction: provider.web.ProviderViewController.persistAllowedParameters ViewDao.saveView
 no transaction: report.pageUtil.DbReportAgeSexController.execute ReportAgeSexDao.rebuild

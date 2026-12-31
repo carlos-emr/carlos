@@ -178,6 +178,10 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - Every change of a group has an address of its own that takes POST only. Texts, statuses and the protection against a second click are the same. The page itself takes GET only and refuses `command` (400).
   - The six addresses of the menus stay as they are.
   Tests: `RxFavoriteGroupsControllerUnitTest`, `RxRequestedPatientAccessUnitTest`.
+- rx-22 The text of a prescription in the encounter (`RxWriteToEncounterController`, `RxEncounterNoteResolver`, `RxEncounterNoteService`), both directories. Address, headers, statuses and the choice of the note are the same.
+  - The note is stored and the draft that it contains is removed in one transaction. If the draft could not be removed, the note was stored nevertheless, and the chart offered the draft again.
+  - A request without the text is 400. Before, the word "null" was added to the note; no page sends that.
+  Tests: `RxWriteToEncounterControllerUnitTest`, `RxWriteToEncounterFacilityPolicyUnitTest`, `RxEncounterNoteServiceIntegrationTest`.
 
 ## Nothing reaches it
 

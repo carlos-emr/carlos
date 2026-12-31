@@ -543,12 +543,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 // CSRFGuard does not protect) could delete a file with no token check.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.DelImageController", "_admin.eform", "w"),
-                // --- prescription ---
-                // Writing the script to the encounter note is a chart write.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController",
-                        "_rx",
-                        "w"),
                 // --- documentManager / demographic / casemgmt (#2415, #2654, #3059) ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutationController",
@@ -822,9 +816,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
                     "io.github.carlos_emr.carlos.email.action.EmailSendController",
                     "io.github.carlos_emr.carlos.commn.web.FlowsheetCreateController",
-                    // prescript slice (#3908): re-prescribe staging is POST-only.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController",
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; the BPMH form's
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController",

@@ -29,304 +29,137 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.CarlosProperties;
-
-import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
-import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
-
-import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
-
-import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
-import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
-import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
+import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
+import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
-
-import java.text.SimpleDateFormat;
-
-import jakarta.servlet.ServletException;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
+import io.github.carlos_emr.carlos.prescript.service.RxEncounterNoteResolver;
+import io.github.carlos_emr.carlos.prescript.service.RxEncounterNoteService;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
-import java.io.IOException;
-import java.util.Date;
-import java.util.List;
-import java.util.Objects;
-
-import java.util.Locale;
-
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
-@PageController
-public class RxWriteToEncounterController extends PageSupport {
+/**
+ * Appends the text of a prescription to the encounter of its patient.
+ *
+ * <p>The header {@code X-Carlos-Encounter-Write} tells the page what happened: {@code written}, or {@code not-written}
+ * with 403 (no right to write in the chart) or 409 (another patient, or a note or a draft that has changed). Without the
+ * header the page must not send the text again: a failure during the commit does not tell whether it was stored.</p>
+ */
+@Controller
+public class RxWriteToEncounterController {
+
+    private static final String OUTCOME = "X-Carlos-Encounter-Write";
+
     private final SecurityInfoManager securityInfoManager;
+    private final CaseManagementManager charts;
+    private final RxEncounterNoteResolver targets;
+    private final RxEncounterNoteService notes;
 
-    private RxSessionBean rxSessionBean = null;
-    private final CaseManagementManager caseManagementMgr;
-    private final CaseManagementTmpSaveDao caseManagementTmpSaveDao;
-    private final ProgramManager programManager;
-
-    public RxWriteToEncounterController(SecurityInfoManager securityInfoManager,
-            CaseManagementManager caseManagementMgr,
-            @Qualifier("caseManagementTmpSaveDao") CaseManagementTmpSaveDao caseManagementTmpSaveDao,
-            ProgramManager programManager) {
+    public RxWriteToEncounterController(SecurityInfoManager securityInfoManager, CaseManagementManager charts,
+            RxEncounterNoteResolver targets, RxEncounterNoteService notes) {
         this.securityInfoManager = securityInfoManager;
-        this.caseManagementMgr = caseManagementMgr;
-        this.caseManagementTmpSaveDao = caseManagementTmpSaveDao;
-        this.programManager = programManager;
+        this.charts = charts;
+        this.targets = targets;
+        this.notes = notes;
     }
 
-
     /**
-     * Appends prescription text to the originating patient's encounter.
-     *
-     * <p>After the session and prescription-write privilege check, known pre-write
-     * rejection returns HTTP 405 (non-POST), 403 (chart write access denied), or 409
-     * (missing or changed Rx patient context, or an unsafe/stale draft reference), with
-     * {@code X-Carlos-Encounter-Write: not-written}.
-     * Successful completion sets that header to {@code written}. Exceptions after
-     * persistence may mean the write committed: absence of the header is never
-     * proof that retrying is safe.</p>
-     *
-     * @return {@link #NONE}, since this action owns the HTTP response
-     * @throws SecurityException if the session or required prescription write privilege is absent
-     * @throws IOException if request/response processing fails
-     * @throws ServletException if servlet processing fails
+     * @param shownPatient the patient of the window that sends the text; another window can have opened another one
+     * @param sign         {@code sign} if a new note is to be signed
      */
     @PostMapping({"/carlosrx/WriteToEncounter", "/rx/WriteToEncounter"})
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletRequest request, HttpServletResponse response)
-            throws IOException, ServletException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    public void append(@RequestParam(name = "expectedDemographicNo", required = false) String shownPatient,
+            @RequestParam String body, @RequestParam(required = false) String sign, LoggedInInfo user,
+            HttpServletRequest request, HttpServletResponse response) {
+        String patient = requirePatient(shownPatient, user, request);
+        String program = program(user, request);
+        requireWritableChart(user, patient, program);
 
-        HttpSession session = request.getSession(false);
-        // Writes clinical text to a chart: only the bean of the patient the request explicitly names,
-        // never the active-patient fallback (#3875). ViewScript2.jsp posts demographicNo.
-        rxSessionBean = RxSessionBeanResolver.resolveForWrite(request);
-        if (rxSessionBean == null) {
-            return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
+        CaseManagementEntryFormBean editor = openEditor(request, patient, program);
+        CaseManagementEntryFormBean.Selection shown = editor == null ? null : editor.selection();
+        RxEncounterNoteResolver.Target target = targets.resolve(user, patient, program, shown);
+        CaseManagementNote saved = store(target, new RxEncounterNoteService.Text(patient, program, body,
+                "sign".equals(sign)), user);
+        // The window can stay open for another prescription. Only the editor that named this note goes on with it.
+        if (editor != null) {
+            editor.advanceIfSelected(shown.note(), target.draftId(), saved);
         }
-        String demographicNo = String.valueOf(rxSessionBean.getDemographicNo());
-        // Bind the append to the originating prescription window. Another tab may
-        // have changed RxSessionBean since this window rendered or queued its fax.
-        if (rxSessionBean.getDemographicNo() <= 0
-                || !demographicNo.equals(request.getParameter("expectedDemographicNo"))) {
-            return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
-        }
-        // Patient-level _rx write AND access to this patient's record (the shared Rx write check).
-        RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo,
-                rxSessionBean.getDemographicNo(), "_rx", SecurityInfoManager.WRITE);
-        String programNo = ChartProgramContext.resolve(request);
-        if (programNo == null) {
-            programNo = new EctProgram(session).getProgram(loggedInInfo.getLoggedInProviderNo());
-            ChartProgramContext.remember(request, programNo);
-        }
-
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "w", demographicNo)
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "w", demographicNo)
-                || caseManagementMgr.hasAccessRight("note-read-only", "access",
-                    loggedInInfo.getLoggedInProviderNo(), demographicNo, programNo)) {
-            return rejectBeforeWrite(response, HttpServletResponse.SC_FORBIDDEN);
-        }
-        // Program 0 is shared by every clinic window. Only an entry without an
-        // editor (e.g. Master Record) should rank this provider's drafts by date.
-        CaseManagementEntryFormBean editor = "0".equals(programNo) && request.getParameter(ChartProgramContext.PARAMETER) != null
-                ? (CaseManagementEntryFormBean) session.getAttribute(ChartProgramContext.formKey(request, demographicNo))
-                : null;
-        CaseManagementNote opened = null;
-        CaseManagementTmpSave tmpSave;
-        if (editor == null) {
-            tmpSave = caseManagementMgr.getTmpSave(loggedInInfo.getLoggedInProviderNo(), demographicNo, programNo);
-            // Text typed for an older version of a note cannot be saved there any more. The chart keeps it
-            // for copying, so the prescription goes where it goes when there is no draft.
-            if (caseManagementMgr.getNewerRevision(tmpSave) != null) tmpSave = null;
-        } else {
-            Integer selected;
-            synchronized (editor) {
-                opened = editor.getCaseNote();
-                selected = editor.selectedDraftId();
-            }
-            tmpSave = selected == null ? null : caseManagementTmpSaveDao.find(selected.intValue());
-            if (selected != null && (tmpSave == null
-                    || !loggedInInfo.getLoggedInProviderNo().equals(tmpSave.getProviderNo())
-                    || !Integer.valueOf(demographicNo).equals(tmpSave.getDemographicNo())
-                    || Objects.requireNonNullElse(tmpSave.getNoteId(), 0) != selectedNoteId(opened))) {
-                return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
-            }
-        }
-        Integer capturedDraftId = tmpSave == null ? null : tmpSave.getId();
-        if (tmpSave != null && (capturedDraftId == null || capturedDraftId <= 0)) {
-            return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
-        }
-        CaseManagementNote saved;
-        Date today = new Date();
-        if (tmpSave != null) {
-            // Persist clinical text, not a JavaScript string literal. Apply output
-            // encoding at the rendering boundary, as for the non-draft paths below.
-            String noteBody = generateNote(loggedInInfo, request.getParameter("body"), false);
-
-            if (tmpSave.getNoteId() != null && tmpSave.getNoteId() > 0) {
-                CaseManagementNote note = caseManagementMgr.getNote(String.valueOf(tmpSave.getNoteId()));
-                // A draft is keyed to the requested patient, but a legacy or forged note_id
-                // may reference a different record. Never append to that record or consume
-                // the draft. Explicitly selected shared notes can retain their own program.
-                if (note == null || !demographicNo.equals(note.getDemographic_no())
-                        || !mayAppendDirectly(note, loggedInInfo.getLoggedInProviderNo())) {
-                    return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
-                }
-                if (requiresNoteVisibility(programNo) && caseManagementMgr.filterNotes(loggedInInfo,
-                        loggedInInfo.getLoggedInProviderNo(), List.of(note), programNo).isEmpty()) {
-                    return rejectBeforeWrite(response, HttpServletResponse.SC_FORBIDDEN);
-                }
-                // A draft cannot replace clinical text saved after it was captured. Leave both
-                // versions intact for the editor's normal revision/conflict workflow.
-                if (note.getUpdate_date() == null || tmpSave.getUpdateDate() == null
-                        || note.getUpdate_date().after(tmpSave.getUpdateDate())) {
-                    return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
-                }
-                saved = appendRevision(caseManagementMgr, note, tmpSave.getNote() + "\n" + noteBody, today);
-            } else {
-                saved = createAndSaveNewNote(loggedInInfo, demographicNo, programNo, caseManagementMgr, today, tmpSave.getNote() + "\n" + noteBody, request.getParameter("sign"));
-            }
-        } else {
-            CaseManagementNote note = editor == null
-                    ? getLastSaved(request, demographicNo, loggedInInfo.getLoggedInProviderNo(), caseManagementMgr)
-                    : selectedNote(opened, caseManagementMgr);
-            if (note != null && demographicNo.equals(note.getDemographic_no())
-                    && mayAppendDirectly(note, loggedInInfo.getLoggedInProviderNo())
-                    && (!requiresNoteVisibility(programNo) || !caseManagementMgr.filterNotes(loggedInInfo,
-                        loggedInInfo.getLoggedInProviderNo(), List.of(note), programNo).isEmpty())) {
-                String noteBody = generateNote(loggedInInfo, request.getParameter("body"), false);
-                saved = appendRevision(caseManagementMgr, note, note.getNote() + "\n" + noteBody, today);
-            } else {
-                // Legacy automatic selection omits facility filtering and may return a hidden
-                // or protected note. Prescribing still
-                // works by adding a fresh note owned by this provider in this chart program.
-                String noteBody = generateNote(loggedInInfo, request.getParameter("body"), true);
-                saved = createAndSaveNewNote(loggedInInfo, demographicNo, programNo, caseManagementMgr, today, noteBody, request.getParameter("sign"));
-            }
-        }
-        if (saved == null) return rejectBeforeWrite(response, HttpServletResponse.SC_CONFLICT);
-        // The popup can stay open for another paste without reloading the chart.
-        // Advance only the editor that supplied this selection, even for a signed note.
-        if (editor != null) editor.advanceIfSelected(opened, capturedDraftId, saved);
-        if (capturedDraftId != null) caseManagementTmpSaveDao.removeCaptured(capturedDraftId);
         if (saved.getId() != null && !saved.isSigned()) {
             response.setHeader("X-Carlos-Encounter-Note-Id", saved.getId().toString());
         }
-        // Never emit this for an exception after persistence: the append may
-        // already have committed, so the client must not blindly repeat it.
-        response.setHeader("X-Carlos-Encounter-Write", "written");
-        return NONE;
+        response.setHeader(OUTCOME, "written");
     }
 
-    private String rejectBeforeWrite(HttpServletResponse response, int status) {
-        response.setHeader("X-Carlos-Encounter-Write", "not-written");
-        response.setStatus(status);
-        return NONE;
-    }
-
-    private static long selectedNoteId(CaseManagementNote selected) {
-        return selected == null ? 0 : Math.max(0L, Objects.requireNonNullElse(selected.getId(), 0L));
-    }
-
-    private static CaseManagementNote selectedNote(CaseManagementNote opened, CaseManagementManager manager) {
-        long id = selectedNoteId(opened);
-        return id == 0 ? null : manager.getNote(Long.toString(id));
-    }
-
-    private static boolean requiresNoteVisibility(String programNo) {
-        return !"0".equals(programNo) || CarlosProperties.getInstance().isFacilityFilteringEnabled();
-    }
-
-    /** Direct Rx append cannot perform the explicit editor's signed-note amendment workflow. */
-    private static boolean mayAppendDirectly(CaseManagementNote note, String providerNo) {
-        return providerNo.equals(note.getProviderNo()) && !note.isSigned()
-                && !note.isLocked() && !note.isArchived();
-    }
-
-    /** Saves a detached submission through the note chain's transactional optimistic-lock check. */
-    private CaseManagementNote appendRevision(CaseManagementManager manager, CaseManagementNote source, String text, Date updated) {
-        CaseManagementNote revision = source.copyForRevision();
-        revision.setId(source.getId());
-        revision.setNote(text);
-        revision.setUpdate_date(updated);
-        int previousRevision;
-        try {
-            previousRevision = Integer.parseInt(source.getRevision());
-        } catch (NumberFormatException legacyRevision) {
-            previousRevision = 0;
+    /** The text goes only to the patient whom the request names, never to the one who is open in another window (#3875). */
+    private String requirePatient(String shownPatient, LoggedInInfo user, HttpServletRequest request) {
+        RxSessionBean bean = RxSessionBeanResolver.resolveForWrite(request);
+        if (bean == null || bean.getDemographicNo() <= 0
+                || !String.valueOf(bean.getDemographicNo()).equals(shownPatient)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
-        revision.setRevision(String.valueOf(previousRevision + 1));
-        String previousHistory = source.getHistory();
-        if (previousHistory == null || previousHistory.isEmpty()) previousHistory = source.getNote();
-        revision.setHistory(text + "\n   ----------------History Record----------------   " + previousHistory);
+        RxRequestedPatientAccess.requirePatient(securityInfoManager, user, bean.getDemographicNo(), "_rx",
+                SecurityInfoManager.WRITE);
+        return shownPatient;
+    }
+
+    /** The program of the chart that opened the prescription, otherwise the one in which the user works. */
+    private static String program(LoggedInInfo user, HttpServletRequest request) {
+        String program = ChartProgramContext.resolve(request);
+        if (program == null) {
+            program = new EctProgram(request.getSession()).getProgram(user.getLoggedInProviderNo());
+            ChartProgramContext.remember(request, program);
+        }
+        return program;
+    }
+
+    private void requireWritableChart(LoggedInInfo user, String patient, String program) {
+        if (!securityInfoManager.hasPrivilege(user, "_eChart", SecurityInfoManager.WRITE, patient)
+                || !securityInfoManager.hasPrivilege(user, "_casemgmt.notes", SecurityInfoManager.WRITE, patient)
+                || charts.hasAccessRight("note-read-only", "access", user.getLoggedInProviderNo(), patient, program)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+    }
+
+    /**
+     * Program 0 is shared by all windows of a clinic, so the editor says which note is meant. Without an editor, for
+     * example from the master record, the newest draft of the user counts.
+     */
+    private static CaseManagementEntryFormBean openEditor(HttpServletRequest request, String patient, String program) {
+        return "0".equals(program) && request.getParameter(ChartProgramContext.PARAMETER) != null
+                ? (CaseManagementEntryFormBean) request.getSession()
+                        .getAttribute(ChartProgramContext.formKey(request, patient))
+                : null;
+    }
+
+    private CaseManagementNote store(RxEncounterNoteResolver.Target target, RxEncounterNoteService.Text text,
+            LoggedInInfo user) {
         try {
-            return Objects.requireNonNull(manager.saveNoteRevisionSimple(revision));
+            return notes.append(target, text, user);
         } catch (RuntimeException failure) {
-            if (!StaleNoteRevisionException.isConflict(failure)) throw failure;
-            return null;
-        }
-    }
-
-    private String generateNote(LoggedInInfo loggedInInfo, String noteBody, boolean addDateString) {
-
-        SimpleDateFormat df = new SimpleDateFormat("dd-MMM-yyyy", Locale.getDefault());
-        String formattedDate = df.format(new Date());
-
-        String dateString = "[" + formattedDate + " .:Rx]\n\n";
-        String note = addDateString ? dateString : "";
-        note += noteBody;
-        return note;
-    }
-
-    public CaseManagementNote getLastSaved(HttpServletRequest request, String demono, String providerNo, CaseManagementManager caseManagementMgr) {
-        String programId = ChartProgramContext.resolve(request);
-        return caseManagementMgr.getLastSaved(programId, demono, providerNo);
-    }
-
-    private CaseManagementNote createAndSaveNewNote(LoggedInInfo loggedInInfo, String demographicNo, String programNo, CaseManagementManager caseManagementMgr, Date today, String noteBody, String signNote) {
-        CaseManagementNote note;
-        note = new CaseManagementNote();
-        note.setObservation_date(today);
-        note.setCreate_date(today);
-        note.setDemographic_no(demographicNo);
-        note.setProvider(loggedInInfo.getLoggedInProvider());
-        note.setProviderNo(loggedInInfo.getLoggedInProviderNo());
-        note.setSigned(false);
-        note.setSigning_provider_no("");
-        if ("sign".equals(signNote)) {
-            note.setSigned(true);
-            note.setSigning_provider_no(loggedInInfo.getLoggedInProviderNo());
-        }
-        note.setProgram_no(programNo);
-        note.setNote(noteBody);
-        note.setIncludeissue(false);
-        String role = "0";
-        if (!"0".equals(programNo)) {
-            try {
-                role = String.valueOf(programManager.getProgramProvider(note.getProviderNo(), programNo).getRole().getId());
-            } catch (Exception _) {
-                role = "0";
+            // Somebody else has saved the note meanwhile. The transaction has stored nothing.
+            if (StaleNoteRevisionException.isConflict(failure)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT);
             }
+            throw failure;
         }
-        note.setReporter_caisi_role(role);
-        note.setReporter_program_team("0");
-        note.setLocked(false);
-        note.setHistory(noteBody);
-        note.setUpdate_date(today);
-        caseManagementMgr.saveNoteSimple(note);
-        return note;
     }
 
+    @ExceptionHandler
+    public void refuse(ResponseStatusException refusal, HttpServletResponse response) {
+        response.setHeader(OUTCOME, "not-written");
+        response.setStatus(refusal.getStatusCode().value());
+    }
 }
