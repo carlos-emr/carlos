@@ -133,7 +133,7 @@
 
     <%-- The Enter key in a check box would press the first button: nothing is booked, changed or removed that way. --%>
     <form name="groupappt" method="POST"
-          onkeydown="return event.key !== 'Enter' || event.target.tagName !== 'INPUT' || /^(submit|button)$/.test(event.target.type);"
+          onkeydown="return event.key !== 'Enter' || event.target.tagName !== 'INPUT' || /^(submit|button|image|reset|file|color)$/.test(event.target.type);"
           action="<%=request.getContextPath() %>/appointment/appointmentgrouprecordsAdd">
         <%-- One save per rendering (FormSubmissionGuard): a repeat of a saved group action ends as that save did. --%>
         <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
