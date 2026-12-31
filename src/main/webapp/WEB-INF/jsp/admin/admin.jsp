@@ -663,11 +663,11 @@
                 <h3>&nbsp;<fmt:message key="admin.admin.SystemManagement"/></h3>
                 <ul>
                     <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
-                    <li><a href="javascript:void(0);" onclick='popupPage(550,800, "${pageContext.request.contextPath}/lookupListManagerAction?method=manageSingle&listName=consultApptInst");return false;'>
+                    <li><a href="javascript:void(0);" onclick='popupPage(550,800, "${pageContext.request.contextPath}/lookupListManagerSingle?listName=consultApptInst");return false;'>
                         <fmt:message key="admin.admin.encounter.consult.appointmentIntructions"/></a>
                     </li>
 
-                    <li><a href="javascript:void(0);" onclick='popupPage(550,800, "${pageContext.request.contextPath}/lookupListManagerAction?method=manage");return false;'><fmt:message key="admin.admin.lookUpLists"/></a></li>
+                    <li><a href="javascript:void(0);" onclick='popupPage(550,800, "${pageContext.request.contextPath}/lookupListManagerAll");return false;'><fmt:message key="admin.admin.lookUpLists"/></a></li>
 
                     <security:oscarSec roleName="<%=roleName$%>"
                                        objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=false%>">

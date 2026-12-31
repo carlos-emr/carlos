@@ -252,7 +252,6 @@ public class HttpMethodGuardFilter implements Filter {
     /** Action routes whose write methods are identified by their exact dispatch values. */
     public static final Map<String, Set<String>> MUTATOR_METHOD_VALUES_BY_ROUTE = Map.of(
             "/admin/Flowsheet", FlowsheetOperations.MUTATING_METHODS,
-            "/lookupListManagerAction", Set.of("order", "add", "remove"),
             "/eform/manageEForm", Set.of("importEForm")
     );
 

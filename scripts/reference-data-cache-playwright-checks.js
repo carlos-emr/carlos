@@ -46,7 +46,7 @@ const {settleOperations} = require('./graceful-signal-cancellation');
 
 const TIMEOUT = 20000;
 const STATUS_EDITOR = '/appointment/apptStatusSetting';
-const LOOKUP_MANAGER = '/lookupListManagerAction?method=manage';
+const LOOKUP_MANAGER = '/lookupListManagerAll';
 const REASON_LIST = 'reasonCode';
 const EDITED_COLOR = '#123456';
 const LABEL = {
@@ -143,7 +143,7 @@ async function workflow(s) {
   }
   async function managerPost(frame, action) {
     const response = admin.waitForResponse(r => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/lookupListManagerAction') && r.request().frame() === frame, {timeout: TIMEOUT});
+      && /\/lookupListManager(Add|Remove)Item$/.test(new URL(r.url()).pathname) && r.request().frame() === frame, {timeout: TIMEOUT});
     // Settle both so a click that fails before dispatch cannot leave the waiter to reject unhandled.
     const [, answered] = await settleOperations([Promise.resolve().then(action), response]);
     h.assert(answered.status() === 200, `The lookup list manager answered HTTP ${answered.status()}`);

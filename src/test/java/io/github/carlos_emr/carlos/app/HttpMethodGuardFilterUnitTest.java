@@ -1636,9 +1636,6 @@ class HttpMethodGuardFilterUnitTest {
                 "/encounter/EditSpecialists?delete=Delete",
                 "/encounter/EditInstitutions?delete=Delete",
                 "/encounter/EditDepartments?delete=Delete",
-                "/lookupListManagerAction?method=order",
-                "/lookupListManagerAction?method=add",
-                "/lookupListManagerAction?method=remove",
                 "/eform/manageEForm?method=importEForm"
         })
         @DisplayName("should block newly enrolled write parameters and mutator method values on GET and HEAD")
@@ -1670,10 +1667,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {
-                "/lookupListManagerAction?method=manage",
-                "/eform/manageEForm?method=exportEForm"
-        })
+        @ValueSource(strings = "/eform/manageEForm?method=exportEForm")
         @DisplayName("should pass through read-only method dispatches on GET")
         void shouldPassThrough_forReadOnlyMethodDispatches(String routeWithQuery) throws Exception {
             String[] parts = routeWithQuery.split("\\?");

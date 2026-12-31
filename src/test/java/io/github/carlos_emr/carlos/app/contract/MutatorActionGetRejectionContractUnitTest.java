@@ -427,6 +427,15 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.admin.web.ClinicNumberController#remove",
                         "_admin",
                         "w"),
+                // An entry of a lookup list, and the end of one.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.LookupListController#addItem",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.LookupListController#removeItem",
+                        "_admin",
+                        "w"),
                 // A key for the REST services, and the end of one.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.admin.web.ApiClientController#add",
@@ -986,7 +995,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
                     // DashboardManagerControllerUnitTest covers its read-only route and guarded writes.
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
-                    "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                     // Demographic report favourites and patient sets (#4225) are POST-only;
                     // report display/run/load remain GET-compatible. Focused
@@ -1373,7 +1381,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetachController",
-                    "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
+                    "io.github.carlos_emr.carlos.admin.web.LookupListController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                     "io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmCreateImmunizationSetConfigController",
                     "io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmInitConfigDeleteImmuSetController",

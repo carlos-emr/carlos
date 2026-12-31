@@ -344,7 +344,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					</a></li>
 					
 					<li>
-						<a href="javascript:void(0);" class="xlink" rel="${ctx}/lookupListManagerAction?method=manageSingle&listName=consultApptInst" >
+						<a href="javascript:void(0);" class="xlink" rel="${ctx}/lookupListManagerSingle?listName=consultApptInst" >
 							<fmt:message key="admin.admin.encounter.consult.appointmentIntructions"/>
 						</a>
 					</li>
@@ -733,7 +733,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewJobTypes"><fmt:message key="admin.jobtypes.title"/></a></li>
 					
 					<li>
-						<a href="javascript:void(0);" class="xlink" rel="${ctx}/lookupListManagerAction?method=manage" >
+						<a href="javascript:void(0);" class="xlink" rel="${ctx}/lookupListManagerAll" >
 							<fmt:message key="admin.admin.lookUpLists"/>
 						</a>
 					</li>
