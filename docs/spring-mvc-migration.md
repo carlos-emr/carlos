@@ -256,7 +256,7 @@ refer to the 1,284 of the old version.
 | Dnew-admin-30 | When a flowsheet could not be switched on or off, the list came back as after a success | The list says that something went wrong |
 | Dnew-documents-1 | "Copy" in "Manage Emails", for an email that may still be sending or that is no longer there, filled the new window with program text | The window says so in the language of the user and can be closed |
 | Dnew-documents-3 | "Restart Scheduler" in "Configure Fax" said nothing when the server could not restart it | The page says that the restart failed |
-| Dnew-documents-7 | A fax that was refused, for example because no account is active or the eForm has another patient now, ended with the general failure page without a reason. A kind of fax that does not exist, or a number that cannot be read, was a 500 | The page says why nothing was faxed. A request that cannot be read is a 400 |
+| Dnew-documents-7 | A fax that was refused, for example because no account is active or the eForm has another patient now, ended with the general failure page without a reason. A kind of fax that does not exist was a 500 | The page says why nothing was faxed. A kind that does not exist is a 400 |
 
 ### Administrators and packagers
 

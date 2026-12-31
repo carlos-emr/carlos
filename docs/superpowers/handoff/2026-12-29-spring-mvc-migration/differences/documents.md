@@ -41,7 +41,7 @@ Everything is read in the source and not run, unless an entry says so. Line numb
 - documents-16 Fax of an eForm or a document, addresses. Seven instead of `/fax/faxAction` with `method`: `/fax/PrepareFax`, `/fax/QueueFax`, `/fax/CancelFax` and `/fax/CancelStagedEFormFax` answer POST only, `/fax/PreviewFax`, `/fax/PreviewFaxPage` and
   `/fax/FaxPageCount` GET only. A preview is always a file that the session has prepared; the parameter `jobId` for a queued fax is gone, Manage Faxes has its own addresses. Recordings: the addresses in the cover page and in the page about missing content.
 - documents-17 The same, what the user is told. Without an active account, when a document cannot be copied and when a fax is not queued, a page says so (503, 500, 400), and the page for 403 names the reason, for example that the eForm has another patient
-  now; before, the reason was only in the answer of the server and never on a page. A kind of fax that does not exist and a number that cannot be read are a 400, before a 500 or a 403 (DEF-094, DEF-095); `/documentManager/FaxDocument` with such a number too,
+  now; before, the reason was only in the answer of the server and never on a page. A missing or unknown kind of fax is a 400, before a 500 (DEF-094). `/documentManager/FaxDocument` with a number that cannot be read is a 400,
   before a page. Test: `FaxControllerMethodGateUnitTest`, `FaxControllerQueueUnitTest`. Recordings: the answers to these requests.
 
 ## Found, not changed
