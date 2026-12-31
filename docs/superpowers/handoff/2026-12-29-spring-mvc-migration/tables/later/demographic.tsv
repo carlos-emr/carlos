@@ -1,0 +1,13 @@
+# Patients, exports, programs, reports, diagnosis registry, dashboards. Entries demographic-n: differences/demographic.md.
+# demographic-1, associations of issues with diagnoses
+oscarResearch/oscarDxResearch/dxResearchLoadAssociations	*	*	. && ^new 405 POST$	demographic-1	the page is opened by links; each operation that was posted here has an address of its own
+oscarResearch/oscarDxResearch/dxResearchLoadAssociations*	*	*	. && ^new 400 	demographic-1	an operation named by the parameter method is refused at the old address
+oscarResearch/oscarDxResearch/dxResearchLoadAssociations	*	body	.	demographic-1	each form names its own address, and the page says why a file was not stored
+# demographic-2, registry of a patient
+oscarResearch/oscarDxResearch/setupDxResearch|oscarResearch/dxresearch/setupDxResearch	*	*	. && ^status (?:200|500)->400$	demographic-2	a patient or provider number that cannot be read
+oscarResearch/oscarDxResearch/setupDxResearch|oscarResearch/dxresearch/setupDxResearch	*	*	. && ^status (?:200|500)->404$	demographic-2	a quick list that does not exist
+oscarResearch/oscarDxResearch/dxResearch|oscarResearch/oscarDxResearch/dxResearchUpdate	*	header	^[-+]location: 	demographic-2	the redirect leaves out the values that are empty
+oscarResearch/oscarDxResearch/dxResearch|oscarResearch/oscarDxResearch/dxResearchUpdate	*	*	. && ^status 500->(?:302|400)$	demographic-2	a field that is not sent counts as empty; a diagnosis without a code is refused
+# demographic-3, quick lists
+oscarResearch/oscarDxResearch/dxResearchUpdateQuickList	*	*	. && ^new 404 	demographic-3	"Add" and "Remove" have an address each
+oscarResearch/oscarDxResearch/dxResearchEditQuickList|oscarResearch/oscarDxResearch/ViewDxResearchEditQuickList	*	body	.	demographic-3	two buttons with an address each instead of a hidden field and a script

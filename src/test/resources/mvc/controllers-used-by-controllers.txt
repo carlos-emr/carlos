@@ -15,7 +15,6 @@ io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnSaveController uses io/g
 io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnHistorySpecialistController uses io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnHistoryController
 io/github/carlos_emr/carlos/chartspace/ChartSpaceNoteSearchController uses io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewController
 io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecordController uses io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdateController
-io/github/carlos_emr/carlos/dxresearch/pageUtil/DxResearchController uses io/github/carlos_emr/carlos/dxresearch/pageUtil/DxSetupResearchController
 io/github/carlos_emr/carlos/encounter/pageUtil/EctSaveEncounterController uses io/github/carlos_emr/carlos/encounter/pageUtil/EctIncomingEncounterController
 io/github/carlos_emr/carlos/encounter/pageUtil/FormExistsController uses io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayFormController
 io/github/carlos_emr/carlos/form/engine/web/NativeFormInvokeController uses io/github/carlos_emr/carlos/form/engine/web/NativeFormSaveController

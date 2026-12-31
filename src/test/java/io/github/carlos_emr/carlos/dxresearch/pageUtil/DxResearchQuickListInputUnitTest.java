@@ -41,7 +41,8 @@ import static org.mockito.Mockito.when;
 @Tag("dxresearch")
 class DxResearchQuickListInputUnitTest extends CarlosUnitTestBase {
     private static final String OPEN = "/oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems";
-    private static final String CHANGE = "/oscarResearch/oscarDxResearch/dxResearchUpdateQuickList";
+    private static final String ADD = "/oscarResearch/oscarDxResearch/dxResearchAddQuickListItems";
+    private static final String REMOVE = "/oscarResearch/oscarDxResearch/dxResearchRemoveQuickListItems";
     private static final String EDITOR = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchEditQuickList.jsp";
     private static final String NAME = "FAKE diagnosis list";
 
@@ -56,7 +57,7 @@ class DxResearchQuickListInputUnitTest extends CarlosUnitTestBase {
         lists = createAndRegisterMock(QuickListDao.class);
         icd9 = createAndRegisterMock(Icd9Dao.class);
         pages = PageServletFixture.withRegisteredMocks(DxResearchLoadQuickListItemsController.class,
-                DxResearchUpdateQuickListController.class);
+                DxQuickListController.class);
     }
 
     @AfterEach
@@ -126,9 +127,8 @@ class DxResearchQuickListInputUnitTest extends CarlosUnitTestBase {
         QuickList item = new QuickList();
         item.setId(7);
         when(lists.findByNameResearchCodeAndCodingSystem(NAME, "401", "icd9")).thenReturn(List.of(item));
-        MockHttpServletRequest request = pages.signedIn("POST", CHANGE);
+        MockHttpServletRequest request = pages.signedIn("POST", REMOVE);
         request.setParameter("quickListName", NAME);
-        request.setParameter("forward", "remove");
         request.setParameter("quickListItems", "icd9,401");
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(OPEN);
@@ -137,9 +137,8 @@ class DxResearchQuickListInputUnitTest extends CarlosUnitTestBase {
     }
 
     private MockHttpServletRequest add(String system) {
-        MockHttpServletRequest request = pages.signedIn("POST", CHANGE);
+        MockHttpServletRequest request = pages.signedIn("POST", ADD);
         request.setParameter("quickListName", NAME);
-        request.setParameter("forward", "add");
         request.setParameter("xml_research1", "401");
         if (system != null) {
             request.setParameter("selectedCodingSystem", system);

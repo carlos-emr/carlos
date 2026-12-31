@@ -39,13 +39,11 @@
 
     Loaded via setupDxResearch from the patient encounter or demographic view.
 
-    Request Attributes (this request's own patient; set by setupDxResearch and by dxResearch's
-    validation-failure re-render, never read from the session, issue #4673):
+    Request Attributes (set by setupDxResearch; this request's own patient, never read from the
+    session, issue #4673):
     - demographicNo: Patient ID
     - providerNo: Current provider
     - allDiagnostics: Patient's current diagnoses
-
-    Session Attributes (the provider's configuration, no patient data):
     - codingSystem: Available coding systems
     - allQuickLists / allQuickListItems: Quick list data (via dxQuickList.jsp include)
 

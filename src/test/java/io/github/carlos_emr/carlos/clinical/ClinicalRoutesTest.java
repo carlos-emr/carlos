@@ -102,14 +102,6 @@ class ClinicalRoutesTest {
     }
 
     @Test
-    @DisplayName("should show the disease registry again after a code that does not exist")
-    void shouldShowRegistryAgain_afterInvalidCode() {
-        assertThat(PageRoutes.of("/oscarResearch/oscarDxResearch/dxResearch").page())
-                .as("a redirect to setupDxResearch would lose the message")
-                .isEqualTo("/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp");
-    }
-
-    @Test
     @DisplayName("should show the measurement submission page only after a POST-only save")
     void shouldShowMeasurementSubmission_onlyAfterPostOnlySaves() {
         assertThat(PageRoutes.all()).filteredOn(route -> route.pages().contains(SUBMISSION_PAGE))

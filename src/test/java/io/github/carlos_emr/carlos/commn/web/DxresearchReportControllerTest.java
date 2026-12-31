@@ -662,11 +662,10 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
     }
 
     /**
-     * Issue #4547. The patient Disease Registry ({@code DxSetupResearchController}) stores, under the
-     * shared {@code allQuickLists} session key, a per-provider handler that marks a default list
-     * "Selected". While the report rendered that key, its quick-list selector came back preselected
-     * after any re-render, and the next single-code Add posted the whole list with it. The report
-     * now builds its own unselected handler as a request attribute for every render.
+     * Issue #4547. A quick list that is marked as the default would be posted with the next
+     * single-code Add, which then adds the whole list as well. The report therefore builds its own
+     * unselected handler as a request attribute for every render and never shows the
+     * {@code allQuickLists} of the quick list pages.
      */
     @Nested
     @DisplayName("Report quick-list selector isolation (issue #4547)")

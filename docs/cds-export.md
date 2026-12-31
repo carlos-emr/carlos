@@ -767,9 +767,9 @@ in the ProblemList scope (read plans `DISEASE_REGISTRY`, `DISEASE_REGISTRY_PRECI
   `DELETED_DISEASE_REGISTRY_ENTRY_NOT_SHOWN_IN_CHART` disposition; it is neither an expected
   occurrence nor a reason to hold the patient. A NULL or other status still holds the patient
   (`CDS_EXPORT_NATIVE_PROBLEM_REGISTRY_STATUS_REQUIRES_REVIEW`), but nothing writes one: the
-  column is written only as `A` (`DxResearchController`, `DiseaseRegistryService`,
+  column is written only as `A` (`DxRegistryService`, `DiseaseRegistryService`,
   `DiseaseRegistryHandler`, `BillingOnReviewDiagPersister`, `CaseManagementManagerImpl.saveToDx`)
-  and changed only to `C` or `D` (`DxResearchController`); OSCAR 19's registry screens write
+  and changed only to `C` or `D` (`DxRegistryService`); OSCAR 19's registry screens write
   the same three, and the CDS importer never writes `dxresearch`. Only a row changed in the
   database has another.
 - An episode with status `Current` is `Active` and `Complete` is `Resolved`; `startDate` and

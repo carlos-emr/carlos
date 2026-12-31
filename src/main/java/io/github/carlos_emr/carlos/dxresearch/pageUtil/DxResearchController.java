@@ -29,32 +29,23 @@
 
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
-import io.github.carlos_emr.carlos.commn.dao.CodeSystemDaoResolver;
-import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
-import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
-import io.github.carlos_emr.carlos.commn.model.Dxresearch;
-import io.github.carlos_emr.carlos.commn.model.PartialDate;
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
+import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
+import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
+import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
+import io.github.carlos_emr.carlos.dxresearch.service.DxQuickListService;
+import io.github.carlos_emr.carlos.dxresearch.service.DxRegistryService;
+import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
-import jakarta.servlet.http.HttpServletRequest;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
-import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 
-import org.apache.commons.lang3.EnumUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -64,183 +55,138 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
-/** The disease registry of a patient: adds diagnoses, resolves or deletes them, and corrects when they began. */
+/** The disease registry of a patient: shows it, adds diagnoses, resolves or deletes them, and corrects when they began. */
 @Controller
 public class DxResearchController {
 
-    private static final String PAGE = "oscarResearch/oscarDxResearch/dxResearch";
-
-    /** Refuses a day the calendar does not have, where a lenient parser takes a day of the next month. */
-    private static final DateTimeFormatter CALENDAR_DAY = DateTimeFormatter.ofPattern("uuuu-M-d", Locale.ROOT)
-            .withResolverStyle(ResolverStyle.STRICT);
+    /** The registry of the patient of the form, with the messages. */
+    private static final String SHOW_AGAIN = "forward:/oscarResearch/oscarDxResearch/setupDxResearch";
 
     private final SecurityInfoManager securityInfoManager;
-    private final DxresearchDAO dxresearchDAO;
-    private final CodeSystemDaoResolver codeSystemDaoResolver;
-    private final PartialDateDao partialDateDao;
+    private final DxRegistryService registry;
+    private final DxQuickListService quickListService;
+    private final QuickListDao quickListDao;
 
-    public DxResearchController(SecurityInfoManager securityInfoManager, DxresearchDAO dxresearchDAO,
-            CodeSystemDaoResolver codeSystemDaoResolver, PartialDateDao partialDateDao) {
+    public DxResearchController(SecurityInfoManager securityInfoManager, DxRegistryService registry,
+            DxQuickListService quickListService, QuickListDao quickListDao) {
         this.securityInfoManager = securityInfoManager;
-        this.dxresearchDAO = dxresearchDAO;
-        this.codeSystemDaoResolver = codeSystemDaoResolver;
-        this.partialDateDao = partialDateDao;
+        this.registry = registry;
+        this.quickListService = quickListService;
+        this.quickListDao = quickListDao;
     }
 
-    /** Adds the clicked, checked or typed diagnoses and returns to the patient’s registry. */
+    /**
+     * @param providerNo the provider for whom the chart opens the page; the signed-in user if it is missing
+     * @param quickList  the quick list to offer; the default one of the clinic if it is missing
+     */
+    @GetOrPostMapping({"/oscarResearch/oscarDxResearch/setupDxResearch", "/oscarResearch/dxresearch/setupDxResearch"})
+    @RequiresPrivilege("_dxresearch")
+    public String show(@RequestParam Integer demographicNo, @RequestParam(required = false) String providerNo,
+            @RequestParam(required = false) String quickList, LoggedInInfo user, Model model) {
+        int patient = recordNumber(demographicNo);
+        String provider = provider(providerNo, user);
+        requireRegistry(user, patient, SecurityInfoManager.READ);
+        if (StringUtils.isNotEmpty(quickList) && !quickListDao.findDistinct().contains(quickList)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        dxQuickListBeanHandler quickLists = new dxQuickListBeanHandler(provider);
+        String offered = StringUtils.defaultString(StringUtils.defaultIfEmpty(quickList, quickLists.getLastUsedQuickList()));
+        if (!offered.isEmpty()) {
+            quickListService.noteUse(provider, offered);
+        }
+        model.addAttribute("demographicNo", patient);
+        model.addAttribute("providerNo", provider);
+        model.addAttribute("allDiagnostics", new dxResearchBeanHandler(String.valueOf(patient)));
+        model.addAttribute("codingSystem", new dxResearchCodingSystem());
+        model.addAttribute("allQuickLists", quickLists);
+        model.addAttribute("allQuickListItems", new dxQuickListItemsHandler(offered));
+        return "oscarResearch/oscarDxResearch/dxResearch";
+    }
+
+    /** Adds the diagnosis that was clicked in the quick list, or those that were ticked, or the codes that were typed. */
     @PostMapping(path = "/oscarResearch/oscarDxResearch/dxResearch", params = "!forwardTo")
     @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.WRITE)
-    public String add(HttpServletRequest request, LoggedInInfo user, @ModelAttribute DxResearchForm form, Model model,
-            PageMessages messages) {
-        String patient = patientToAddTo(form.demographicNo(), user);
-        addAll(request, user, patient, form.diagnoses(), messages);
-        if (messages.hasErrors()) {
-            model.addAttribute("quickList", form.quickList());
-            return pageWithMessages(request, user, patient, form.providerNo());
-        }
-        return "redirect:" + registry(patient, form.providerNo());
+    public String add(@ModelAttribute DxResearchForm form, LoggedInInfo user, PageMessages messages) {
+        int patient = recordNumber(form.demographicNo());
+        String provider = provider(form.providerNo(), user);
+        requireRegistry(user, patient, SecurityInfoManager.WRITE);
+        addAll(user, patient, form.diagnoses(), messages);
+        return messages.hasErrors() ? SHOW_AGAIN : "redirect:" + registryOf(patient, provider);
     }
 
     /**
      * Adds the diagnoses that were ticked in the quick code list of the Ontario billing review. The script of that page
      * puts the answer in the place of the list.
      *
-     * @param ticked for each diagnosis its coding system, a comma and its code
+     * @param ticked each a {@link CodedDiagnosis}
      */
     @PostMapping("/oscarResearch/oscarDxResearch/dxResearchAddFromQuickCodeList")
     @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.WRITE)
-    public String addFromQuickCodeList(HttpServletRequest request, LoggedInInfo user, @RequestParam String demographicNo,
-            @RequestParam("xml_research") List<String> ticked, PageMessages messages) {
-        String patient = patientToAddTo(demographicNo, user);
-        addAll(request, user, patient, CodedDiagnosis.checked(ticked), messages);
-        if (messages.hasErrors()) {
-            return pageWithMessages(request, user, patient, user.getLoggedInProviderNo());
-        }
-        return "redirect:" + LocalAddress.of("/oscarResearch/oscarDxResearch/ViewQuickCodeList").with("demographicNo", patient);
+    public String addFromQuickCodeList(@RequestParam Integer demographicNo,
+            @RequestParam("xml_research") List<String> ticked, LoggedInInfo user, PageMessages messages) {
+        int patient = recordNumber(demographicNo);
+        List<CodedDiagnosis> diagnoses = CodedDiagnosis.checked(ticked);
+        requireRegistry(user, patient, SecurityInfoManager.WRITE);
+        addAll(user, patient, diagnoses, messages);
+        return messages.hasErrors() ? SHOW_AGAIN : "redirect:"
+                + LocalAddress.of("/oscarResearch/oscarDxResearch/ViewQuickCodeList").with("demographicNo", patient);
     }
 
-    /** Resolves or deletes a diagnosis (status {@code C} or {@code D}), or corrects the day on which it began. */
+    /** Resolves or deletes a diagnosis, or corrects when it began. */
     @PostMapping("/oscarResearch/oscarDxResearch/dxResearchUpdate")
     @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.UPDATE)
-    public String update(HttpServletRequest request, LoggedInInfo user, @ModelAttribute DxResearchUpdateForm form,
-            PageMessages messages) {
-        String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(form.demographicNo());
-        if (patient == null || !isNumber(form.did()) || !isNumber(form.providerNo())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        }
-        PatientRecordAccess.require(securityInfoManager, user, patient, "_dxresearch", SecurityInfoManager.UPDATE);
-        Dxresearch diagnosis = dxresearchDAO.find(ConversionUtils.fromIntString(form.did()));
-        if (diagnosis == null || !Integer.valueOf(patient).equals(diagnosis.getDemographicNo())) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
-        if ("C".equals(form.status()) || "D".equals(form.status())) {
-            diagnosis.setStatus(form.status().charAt(0));
-        }
-        // One form serves Update, Resolve and Delete, and the last two post no date: then the stored
-        // date and its precision stay as they are.
-        String typedDate = StringUtils.trimToEmpty(form.startdate());
-        if (diagnosis.getStatus() == 'A' && !typedDate.isEmpty()) {
-            String submitted = typedDate.replace('/', '-');
-            LocalDate startDate = firstDay(submitted);
-            if (startDate == null) {
-                messages.addError("oscarResearch.oscarDxResearch.dxResearch.msgStartDateNotSaved", typedDate);
-                return pageWithMessages(request, user, patient, form.providerNo());
+    public String update(@ModelAttribute DxResearchUpdateForm form, LoggedInInfo user, PageMessages messages) {
+        int patient = recordNumber(form.demographicNo());
+        int diagnosis = recordNumber(form.did());
+        String provider = provider(form.providerNo(), user);
+        requireRight(user, patient, "_dxresearch", SecurityInfoManager.UPDATE);
+        return switch (registry.change(user, patient, diagnosis, form.status(), form.startdate())) {
+            case SAVED -> "redirect:" + registryOf(patient, provider);
+            case NOT_FOUND -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            case UNREADABLE_DATE -> {
+                messages.addError("oscarResearch.oscarDxResearch.dxResearch.msgStartDateNotSaved", form.startdate().trim());
+                yield SHOW_AGAIN;
             }
-            diagnosis.setStartDate(java.sql.Date.valueOf(startDate));
-            partialDateDao.setPartialDate(submitted, PartialDate.DXRESEARCH, diagnosis.getId(), PartialDate.DXRESEARCH_STARTDATE);
-        }
-        diagnosis.setUpdateDate(new Date());
-        dxresearchDAO.merge(diagnosis);
-        log(request, user, LogConst.UPDATE, diagnosis);
-        return "redirect:" + registry(patient, form.providerNo());
+        };
     }
 
-    private String patientToAddTo(String demographicNo, LoggedInInfo user) {
-        String patient = DxSetupResearchController.canonicalPatientNo(demographicNo);
-        if (patient == null) {
+    private void addAll(LoggedInInfo user, int patient, List<CodedDiagnosis> diagnoses, PageMessages messages) {
+        for (CodedDiagnosis diagnosis : diagnoses) {
+            if (!registry.add(user, patient, diagnosis.codingSystem(), diagnosis.code())) {
+                messages.addError("errors.codeNotFound", diagnosis.code(), diagnosis.codingSystem());
+            }
+        }
+    }
+
+    private void requireRegistry(LoggedInInfo user, int patient, String right) {
+        requireRight(user, patient, "_dxresearch", right);
+        requireRight(user, patient, "_demographic", SecurityInfoManager.READ);
+    }
+
+    private void requireRight(LoggedInInfo user, int patient, String object, String right) {
+        PatientRecordAccess.require(securityInfoManager, user, String.valueOf(patient), object, right);
+    }
+
+    /** Patients and diagnoses are numbered from 1. */
+    private static int recordNumber(Integer sent) {
+        if (sent == null || sent < 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        PatientRecordAccess.require(securityInfoManager, user, patient, "_dxresearch", SecurityInfoManager.WRITE);
-        PatientRecordAccess.require(securityInfoManager, user, patient, "_demographic", SecurityInfoManager.READ);
-        return patient;
+        return sent;
     }
 
-    private void addAll(HttpServletRequest request, LoggedInInfo user, String patient,
-            List<CodedDiagnosis> diagnoses, PageMessages messages) {
-        for (CodedDiagnosis diagnosis : diagnoses) {
-            addDiagnosis(request, user, patient, diagnosis.codingSystem(), diagnosis.code(), messages);
+    private static String provider(String sent, LoggedInInfo user) {
+        if (StringUtils.isEmpty(sent)) {
+            return user.getLoggedInProviderNo();
         }
+        if (!sent.matches("\\d+")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return sent;
     }
 
-    /** A diagnosis that the patient has, resolved or not, is active again; a new one needs a code that exists. */
-    private void addDiagnosis(HttpServletRequest request, LoggedInInfo user, String patient, String codingSystem,
-            String code, PageMessages messages) {
-        List<Dxresearch> known = dxresearchDAO.findByDemographicNoResearchCodeAndCodingSystem(Integer.valueOf(patient),
-                code, codingSystem);
-        for (Dxresearch diagnosis : known) {
-            diagnosis.setUpdateDate(new Date());
-            diagnosis.setStatus('A');
-            dxresearchDAO.save(diagnosis);
-            log(request, user, LogConst.UPDATE, diagnosis);
-        }
-        if (!known.isEmpty()) {
-            return;
-        }
-        if (!EnumUtils.isValidEnum(AbstractCodeSystemDao.codingSystem.class, codingSystem)
-                || codeSystemDaoResolver.resolve(codingSystem).findByCode(code) == null) {
-            messages.addError("errors.codeNotFound", code, codingSystem);
-            return;
-        }
-        Dxresearch diagnosis = new Dxresearch();
-        diagnosis.setDemographicNo(Integer.valueOf(patient));
-        diagnosis.setStartDate(new Date());
-        diagnosis.setUpdateDate(new Date());
-        diagnosis.setStatus('A');
-        diagnosis.setDxresearchCode(code);
-        diagnosis.setCodingSystem(codingSystem);
-        diagnosis.setProviderNo(user.getLoggedInProviderNo());
-        dxresearchDAO.persist(diagnosis);
-        log(request, user, LogConst.ADD, diagnosis);
-    }
-
-    /** The patient's number makes the entry appear on the patient's own audit page. */
-    private static void log(HttpServletRequest request, LoggedInInfo user, String action, Dxresearch diagnosis) {
-        LogAction.addLog(user.getLoggedInProviderNo(), action, "DX", String.valueOf(diagnosis.getId()),
-                request.getRemoteAddr(), String.valueOf(diagnosis.getDemographicNo()));
-    }
-
-    /**
-     * The day to store for a typed YYYY, YYYY-MM or YYYY-MM-DD (a one-digit month or day is read as
-     * well), or {@code null} for any other text and for a date that does not exist.
-     */
-    private LocalDate firstDay(String submitted) {
-        String day = partialDateDao.getFullDate(submitted);
-        if (!day.matches("[1-9]\\d{3}-\\d{1,2}-\\d{1,2}")) { // NOSONAR javabugs:S2259 - getFullDate returns null only for null
-            return null;
-        }
-        try {
-            return LocalDate.parse(day, CALENDAR_DAY);
-        } catch (DateTimeParseException noSuchDay) {
-            return null;
-        }
-    }
-
-    private static boolean isNumber(String text) {
-        return text != null && text.matches("\\d+");
-    }
-
-    private static LocalAddress registry(String patient, String providerNo) {
+    private static LocalAddress registryOf(int patient, String provider) {
         return LocalAddress.of("/oscarResearch/dxresearch/setupDxResearch").with("demographicNo", patient)
-                .with("providerNo", providerNo);
-    }
-
-    /**
-     * The page once more, for the patient of the form that was sent and not for the one whom another window opened last:
-     * the page writes what is sent next to the patient whom it shows (#4673).
-     */
-    private static String pageWithMessages(HttpServletRequest request, LoggedInInfo user, String patient, String providerNo) {
-        boolean usable = providerNo != null && providerNo.matches("\\d{1,10}");
-        DxSetupResearchController.publishPatient(request, patient, usable ? providerNo : user.getLoggedInProviderNo());
-        return PAGE;
+                .with("providerNo", provider);
     }
 }

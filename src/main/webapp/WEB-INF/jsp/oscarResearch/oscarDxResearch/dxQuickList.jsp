@@ -48,7 +48,6 @@ Required Parameters to plug-in:
 <table id="dxCodeQuicklist">
     <tr>
         <td class="heading">
-            ${carlos:forHtml(quickList)}
             <div class="card">
                 <div class="card-body">
                     <fmt:message key="oscarResearch.oscarDxResearch.quickList"/>

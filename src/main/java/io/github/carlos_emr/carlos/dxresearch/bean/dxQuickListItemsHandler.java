@@ -32,16 +32,12 @@ package io.github.carlos_emr.carlos.dxresearch.bean;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.Collection;
-import java.util.Date;
-import java.util.List;
 import java.util.Vector;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
-import io.github.carlos_emr.carlos.commn.dao.QuickListUserDao;
 import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
-import io.github.carlos_emr.carlos.commn.model.QuickListUser;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
@@ -53,61 +49,8 @@ public class dxQuickListItemsHandler implements Serializable {
 
     Vector dxQuickListItemsVector = new Vector();
 
-    public dxQuickListItemsHandler(String quickListName, String providerNo) {
-        init(quickListName, providerNo);
-    }
-
     public dxQuickListItemsHandler(String quickListName) {
         init(quickListName);
-    }
-
-    public boolean init(String quickListName, String providerNo) {
-        int ListNameLen = 10;
-
-        dxResearchCodingSystem codingSys = new dxResearchCodingSystem();
-        String[] codingSystems = codingSys.getCodingSystems();
-        String codingSystem;
-        String name;
-
-        if (quickListName == null) {
-            quickListName = "";
-        }
-
-        if (quickListName.length() > ListNameLen) {
-            name = quickListName.substring(0, ListNameLen);
-        } else {
-            name = quickListName;
-        }
-
-        QuickListUserDao userDao = SpringUtils.getBean(QuickListUserDao.class);
-        List<QuickListUser> results = userDao.findByNameAndProviderNo(name, providerNo);
-        if (!results.isEmpty()) {
-            for (QuickListUser result : results) {
-                result.setLastUsed(new Date());
-                userDao.merge(result);
-            }
-        } else {
-            QuickListUser q = new QuickListUser();
-            q.setQuickListName(name);
-            q.setProviderNo(providerNo);
-            q.setLastUsed(new Date());
-            userDao.persist(q);
-        }
-
-        QuickListDao dao = SpringUtils.getBean(QuickListDao.class);
-        for (int idx = 0; idx < codingSystems.length; ++idx) {
-            codingSystem = codingSystems[idx];
-
-            for (Object[] o : dao.findResearchCodeAndCodingSystemDescriptionByCodingSystem(codingSystem, quickListName)) {
-                String dxResearchCode = String.valueOf(o[0]);
-                String description = String.valueOf(o[1]);
-                dxCodeSearchBean bean = new dxCodeSearchBean(description, dxResearchCode);
-                bean.setType(codingSystem);
-                dxQuickListItemsVector.add(bean);
-            }
-
-        }
-        return true;
     }
 
     public boolean init(String quickListName) {
