@@ -31,17 +31,13 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -54,10 +50,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.*;
+import org.springframework.stereotype.Controller;
 
-@PageController
+@Controller
 public class EctDisplayLabController extends EctDisplayController {
-    private static final Logger logger = MiscUtils.getLogger();
     private static final String cmd = "labs";
     private final OscarLogDao oscarLogDao;
     private final ObjectProvider<OlisConfigDao> configDao;
@@ -73,15 +69,12 @@ public class EctDisplayLabController extends EctDisplayController {
             NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
-        logger.debug("EctDisplayLabAction2");
-
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
             return true; // Lab result link won't show up on new CME screen.
         } else {
 
             CommonLabResultData comLab = new CommonLabResultData();
             ArrayList<LabResultData> labs = comLab.populateLabResultsData(loggedInInfo, "", bean.demographicNo, "", "", "", "U");
-            logger.debug("local labs found : " + labs.size());
 
             // set text for lefthand module title
             Dao.setLeftHeading(messages.text("encounter.LeftNavBar.Labs"));
@@ -255,10 +248,8 @@ public class EctDisplayLabController extends EctDisplayController {
 
     @GetOrPostMapping("/encounter/displayLabs")
     @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
-    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayLabs(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response, messages);
+        return show(request, response, messages);
     }
 }

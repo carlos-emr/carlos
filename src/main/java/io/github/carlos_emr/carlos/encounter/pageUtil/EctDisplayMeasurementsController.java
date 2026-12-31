@@ -30,14 +30,11 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -47,7 +44,6 @@ import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
@@ -69,12 +65,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Vector;
+import org.springframework.stereotype.Controller;
 
-@PageController
+@Controller
 public class EctDisplayMeasurementsController extends EctDisplayController {
     private static final String cmd = "measurements";
     private final transient FlowsheetDao flowsheetDao;
-    private static final Logger logger = MiscUtils.getLogger();
     private final AdmissionDao admissionDao;
     private final MeasurementGroupStyleDao measurementGroupStyleDao;
     private final MeasurementDao measurementDao;
@@ -306,10 +302,8 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
 
     @GetOrPostMapping("/encounter/displayMeasurements")
     @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
-    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayMeasurements(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response, messages);
+        return show(request, response, messages);
     }
 }

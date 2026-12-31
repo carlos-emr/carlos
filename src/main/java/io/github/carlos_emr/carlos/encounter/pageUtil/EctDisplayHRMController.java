@@ -24,8 +24,6 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -52,6 +50,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.stereotype.Controller;
 
 /**
  * Populates the eChart left navigation bar with Hospital Report Manager (HRM) documents
@@ -59,7 +58,7 @@ import java.util.Set;
  *
  * @since 2026-12-19
  */
-@PageController
+@Controller
 public class EctDisplayHRMController extends EctDisplayController {
 
     private static final String CMD_HRM = "HRM";
@@ -285,10 +284,8 @@ public class EctDisplayHRMController extends EctDisplayController {
 
     @GetOrPostMapping("/encounter/displayHRM")
     @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
-    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayHRM(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response, messages);
+        return show(request, response, messages);
     }
 }

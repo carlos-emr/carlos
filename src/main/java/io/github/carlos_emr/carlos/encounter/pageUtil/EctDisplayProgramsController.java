@@ -22,8 +22,6 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -40,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.util.List;
+import org.springframework.stereotype.Controller;
 
 /**
  * Encounter right-sidebar tile showing the patient's active Clinical Programs and a 1-click
@@ -47,7 +46,7 @@ import java.util.List;
  *
  * @since 2026-12-13
  */
-@PageController
+@Controller
 public class EctDisplayProgramsController extends EctDisplayController {
 
     private static final long serialVersionUID = 1L;
@@ -129,10 +128,8 @@ public class EctDisplayProgramsController extends EctDisplayController {
 
     @GetOrPostMapping("/encounter/displayPrograms")
     @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
-    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayPrograms(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response, messages);
+        return show(request, response, messages);
     }
 }

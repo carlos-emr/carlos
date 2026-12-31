@@ -33,8 +33,6 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -45,6 +43,7 @@ import io.github.carlos_emr.carlos.form.engine.history.ChartOpening;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver.Mark;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
@@ -59,8 +58,9 @@ import java.io.IOException;
 import java.sql.Timestamp;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
+import org.springframework.stereotype.Controller;
 
-@PageController
+@Controller
 public class EctDisplayFormController extends EctDisplayController {
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -154,7 +154,7 @@ public class EctDisplayFormController extends EctDisplayController {
             } catch (SecurityException noAccess) {
                 return true; // This user may not see the forms of this patient.
             } catch (Exception e) {
-                logger.error("The forms of the chart could not be listed", e);
+                logger.error("The forms of the chart could not be listed: {}", LogSafe.exceptionTrace(e));
                 return false;
             }
 
@@ -191,10 +191,8 @@ public class EctDisplayFormController extends EctDisplayController {
 
     @GetOrPostMapping("/encounter/displayForms")
     @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
-    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayForms(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response, messages);
+        return show(request, response, messages);
     }
 }

@@ -31,10 +31,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageFault;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -57,19 +54,24 @@ import java.util.Set;
 import java.util.StringJoiner;
 import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.server.ResponseStatusException;
 
 
 /**
- * Base action class for populating left navbar of encounter
+ * What the boxes in the columns of a chart have in common: the checks for the patient and for the box, the visit that
+ * the chart was opened for, and the answer. Each box is a controller with an address of its own that fills its items in
+ * {@link #getInfo}.
  *
  * @author rjonasz
  */
-public class EctDisplayController extends PageSupport {
+public abstract class EctDisplayController {
     private static final Logger logger = MiscUtils.getLogger();
 
-    private static final String PANEL_PAGE = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp";
+    private static final String PANEL = "encounter/LeftNavBarDisplay";
+    private static final String PANEL_FAILED = "encounter/LeftNavBarError";
+    private static final String PANEL_PAGE = "/WEB-INF/jsp/" + PANEL + ".jsp";
     protected static final String ELLIPSES = "...";
     protected static final int MAX_LEN_TITLE = 48;
     protected static final int CROP_LEN_TITLE = 45;
@@ -103,37 +105,24 @@ public class EctDisplayController extends PageSupport {
     protected final SecurityInfoManager securityInfoManager;
     private final OscarAppointmentDao oscarAppointmentDao;
 
-    /**
-     * Constructs an {@code EctDisplayController} with an explicit {@link SecurityInfoManager}.
-     *
-     * @param securityInfoManager SecurityInfoManager used for patient and privilege checks
-     */
-    public EctDisplayController(SecurityInfoManager securityInfoManager, OscarAppointmentDao oscarAppointmentDao) {
-        super();
+    protected EctDisplayController(SecurityInfoManager securityInfoManager, OscarAppointmentDao oscarAppointmentDao) {
         this.securityInfoManager = securityInfoManager;
         this.oscarAppointmentDao = oscarAppointmentDao;
     }
 
-    private static final ObjectMapper objectMapper = new ObjectMapper();
-
     /**
      * Loads a navbar module with one login identity for patient authorization and provider context.
      *
-     * @return String the outcome, or {@link #NONE} when the response was written directly or stays empty
+     * @return the page, or {@code null} when the answer is written already or stays empty
      * @throws IOException if writing the response fails
      * @throws ServletException if including the navbar view fails
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+    protected final String show(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
         String cmd = getCmd();
         request.setAttribute("navbarName", cmd);
         // The page asks for write access to the module's own security object, named after this.
         request.setAttribute("cmd", cmd);
-
-        boolean isJsonRequest = isJsonRequest(request);
-        request.setAttribute("isJsonRequest", isJsonRequest);
 
         // A concurrent logout can invalidate the session after the privilege check. Keep the
         // authorized login for this request instead of dereferencing a second session lookup.
@@ -141,13 +130,12 @@ public class EctDisplayController extends PageSupport {
         EctSessionBean bean;
         try {
             bean = prepareEncounterSessionBean(request, login);
-        } catch (IllegalArgumentException invalidPatient) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
-            return NONE;
+        } catch (IllegalArgumentException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
 
-        String outcome = loadModule(request, response, messages, bean, cmd, isJsonRequest, login);
-        if (ERROR.equals(outcome)) {
+        String page = loadModule(request, messages, bean, cmd, login);
+        if (PANEL_FAILED.equals(page)) {
             logger.error("The chart module {} could not be loaded", LogSafe.sanitize(cmd));
         }
         // Use include() for XHR requests only. The container closes the response at the end of a
@@ -158,24 +146,11 @@ public class EctDisplayController extends PageSupport {
         // appends its own marker to X-Requested-With, so a jQuery $.ajax call arrives as
         // "XMLHttpRequest, OWASP CSRFGuard Project" and an equals check would take the
         // forward path that truncates the very response this branch exists to protect.
-        if (SUCCESS.equals(outcome) && RequestNegotiation.isAjax(request)) {
+        if (PANEL.equals(page) && RequestNegotiation.isAjax(request)) {
             request.getRequestDispatcher(PANEL_PAGE).include(request, response);
-            return NONE;
+            return null;
         }
-        return outcome;
-    }
-
-    private boolean isJsonRequest(HttpServletRequest request) {
-        return isAsciiTrue(request.getParameter("json"));
-    }
-
-    private boolean isAsciiTrue(String value) {
-        return value != null
-                && value.length() == 4
-                && ((value.charAt(0) | 0x20) == 't')
-                && ((value.charAt(1) | 0x20) == 'r')
-                && ((value.charAt(2) | 0x20) == 'u')
-                && ((value.charAt(3) | 0x20) == 'e');
+        return page;
     }
 
     private EctSessionBean prepareEncounterSessionBean(HttpServletRequest request, LoggedInInfo login) {
@@ -373,14 +348,13 @@ public class EctDisplayController extends PageSupport {
         request.setAttribute("EctSessionBean", bean);
     }
 
-    /** Checks the module's roles before loading its data and selecting its HTML or JSON response. */
-    private String loadModule(HttpServletRequest request, HttpServletResponse response,
-            PageMessages messages, EctSessionBean bean, String cmd, boolean isJsonRequest, LoggedInInfo login)
-            throws IOException {
+    /** Checks the module's roles before loading its data and selecting its answer. */
+    private String loadModule(HttpServletRequest request, PageMessages messages, EctSessionBean bean, String cmd,
+            LoggedInInfo login) {
         NavBarDisplayDAO dao = createDisplayDao(request, cmd);
         String roleNames = resolveRoleNames(login);
         if (!hasReadAccessForDisplayCommand(login, cmd, bean.demographicNo)) {
-            return NONE;
+            return null;
         }
         // Module loaders must use the same identity even if logout invalidates the session
         // while the appointment or module data is being read. Never put it back in the session.
@@ -388,7 +362,7 @@ public class EctDisplayController extends PageSupport {
         request.setAttribute(MODULE_ROLE_NAMES, roleNames);
         try {
             if (!getInfo(bean, request, messages, dao)) {
-                return isLeftOutWhenUnused() ? NONE : ERROR;
+                return isLeftOutWhenUnused() ? null : PANEL_FAILED;
             }
         } finally {
             request.removeAttribute(MODULE_LOGIN);
@@ -396,18 +370,8 @@ public class EctDisplayController extends PageSupport {
         }
 
         request.setAttribute("DAO", dao);
-        if (isJsonRequest) {
-            writeJson(response, dao);
-            return NONE;
-        }
         boolean unused = isLeftOutWhenUnused() && dao.numItems() == 0 && dao.getLeftPopup() == null;
-        return unused ? NONE : SUCCESS;
-    }
-
-    private void writeJson(HttpServletResponse response, NavBarDisplayDAO dao) throws IOException {
-        ObjectNode json = objectMapper.valueToTree(dao.getMap());
-        response.setContentType("application/json;charset=UTF-8");
-        response.getOutputStream().write(json.toString().getBytes(StandardCharsets.UTF_8));
+        return unused ? null : PANEL;
     }
 
     /**
@@ -540,18 +504,15 @@ public class EctDisplayController extends PageSupport {
     }
 
     /**
-     * Must be implemented by subclasses to populate DAO object
+     * Fills the box.
      *
-     * @param bean     Current session information
+     * @param bean     the patient and the visit of this request
      * @param request  Current request
-     * @param Dao      View DAO responsible for rendering encounter
-     * @return Returns true if the content was loaded successfully and false otherwise. Please note that returning false will case
-     * an error message rendered for this action.
+     * @param Dao      the heading, the menu and the items of the box
+     * @return {@code false} if they could not be loaded: the box then says so in its place
      */
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
-            NavBarDisplayDAO Dao) {
-        return true;
-    }
+    public abstract boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao);
 
     /** Builds the role identity once for the legacy module gate and the module's own role filters. */
     private String resolveRoleNames(LoggedInInfo login) {
@@ -576,14 +537,13 @@ public class EctDisplayController extends PageSupport {
                 "_" + OscarRoleObjectPrivilege.asciiLowerCase(cmd), demographicNo);
     }
 
-    public String getCmd() {
-        return "";
-    }
+    /** The short name of the box: the id of its place in the page, and the word in the names of its rights. */
+    public abstract String getCmd();
 
     /** A box that fails says so in its own place in the chart; the general error page would fill the column. */
     @ExceptionHandler(PageFault.class)
     public String failed() {
-        return "encounter/LeftNavBarError";
+        return PANEL_FAILED;
     }
 
     /**

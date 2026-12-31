@@ -329,6 +329,9 @@ Dnew-chart-20. The immunization schedule of a patient and the immunization sets 
 Dnew-chart-21. ChartSpace: the header fields that a layout adds, several boxes in one request and the two lists of the layout editor have an address each (`chartspaceHeaderItems`, `chartspace/blocks`, `chartspace/widgetOptionsMeasurements`, `chartspace/widgetOptionsEforms`); `chartspace` with `headerItems` and `chartspace/block` with `ids` get 400, `chartspace/widgetOptions` is gone (404). A request that names two patients is answered with 400; the first one counted. A program of the chart that is not the provider's own is refused with the page for missing rights; it was a bare 403.
 - `ViewChartSpaceControllerUnitTest`, `ChartSpaceBlockControllerUnitTest`, `ChartSpaceWidgetOptionsControllerUnitTest`, `ChartSpaceRequestValidatorUnitTest`.
 
+Dnew-chart-22. The boxes in the columns of a chart (`/encounter/display…`) know no `json=true` any more: the parameter is ignored and the answer is the box. No page or script sent it. A request without a usable patient or with an unreadable appointment is still answered with 400, without the English sentence of the program in it. The log names types and code locations of a failure, not its text.
+- `EctDisplayRequestIsolationUnitTest`, `EncounterPanelPrivilegeRegressionUnitTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
