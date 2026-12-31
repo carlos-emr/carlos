@@ -11,7 +11,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequestWrapper;
@@ -199,6 +201,25 @@ class MultipartRequestUnitTest {
         assertThat(Collections.list(form.getParameterNames())).containsExactly("a", "b", "c");
         assertThat(form.getParameterMap()).containsOnlyKeys("a", "b", "c")
                 .containsEntry("a", new String[] {"form"}).containsEntry("b", new String[] {"address"});
+    }
+
+    @Test
+    @DisplayName("should not show a parameter of the address that a filter in front hides")
+    void shouldHideParameter_whenFilterInFrontHidesIt() {
+        MockHttpServletRequest request = request(text("a", "form"));
+        request.addParameter("b", "address");
+        request.addParameter("hidden", "address");
+
+        MultipartRequest form = MultipartRequest.around(new HttpServletRequestWrapper(request) {
+            @Override
+            public Map<String, String[]> getParameterMap() {
+                Map<String, String[]> shown = new HashMap<>(super.getParameterMap());
+                shown.remove("hidden");
+                return shown;
+            }
+        });
+
+        assertThat(form.getParameterMap()).containsOnlyKeys("a", "b");
     }
 
     @Test
