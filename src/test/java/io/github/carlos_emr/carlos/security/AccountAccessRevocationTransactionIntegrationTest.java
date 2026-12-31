@@ -5,7 +5,11 @@
 package io.github.carlos_emr.carlos.security;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.admin.web.ProviderRecordPhoneForm;
+import io.github.carlos_emr.carlos.admin.service.CheckedProviderRecord;
+import io.github.carlos_emr.carlos.admin.service.ProviderRecordPersister;
+import io.github.carlos_emr.carlos.admin.service.ProviderRecordValidator;
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.admin.web.ProviderRecordForm;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
@@ -18,9 +22,11 @@ import io.github.carlos_emr.carlos.commn.model.ServiceRequestToken;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.mobile.MobileAdministrationService;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.support.TransactionalServices;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.SoapTokenService;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
@@ -29,7 +35,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,11 +43,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -386,21 +395,29 @@ class AccountAccessRevocationTransactionIntegrationTest extends CarlosTestBase {
 
     /** Saves a status edit through the provider editor, running {@code inTransaction} before it commits. */
     private void editProviderStatus(String status, java.util.function.Consumer<String> inTransaction) {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("provider_no", PROVIDER);
-        ProviderRecordPhoneForm form = ProviderRecordPhoneForm.check(request, false);
-        String previous = form.provider().getStatus();
-        form.provider().setStatus(status);
-        form.save(() -> inTransaction.accept(previous));
+        AccountAccessRevocationService revocation = mock(AccountAccessRevocationService.class);
+        doAnswer(call -> {
+            inTransaction.accept(call.getArgument(2));
+            return null;
+        }).when(revocation).revokeIfDeactivated(admin, PROVIDER, status.equals("0") ? "1" : "0", status, null);
+        editProviderStatus(status, revocation);
+        verify(revocation).revokeIfDeactivated(any(), any(), any(), any(), any());
     }
 
     private void deactivateProvider() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("provider_no", PROVIDER);
-        ProviderRecordPhoneForm form = ProviderRecordPhoneForm.check(request, false);
-        String previous = form.provider().getStatus();
-        form.provider().setStatus("0");
-        form.save(() -> service.revokeIfDeactivated(admin, PROVIDER, previous, form.provider().getStatus(), null));
+        editProviderStatus("0", service);
+    }
+
+    private void editProviderStatus(String status, AccountAccessRevocationService revocation) {
+        UserAdminTargetValidator targets = mock(UserAdminTargetValidator.class);
+        when(targets.mayAdministerProvider(admin, PROVIDER)).thenReturn(true);
+        when(targets.mayAssignSites(admin, List.of())).thenReturn(true);
+        ProviderRecordForm form = new ObjectMapper().convertValue(Map.of("provider_no", PROVIDER, "last_name", "Clinician",
+                "first_name", "Synthetic", "provider_type", "doctor", "sex", "M", "specialty", "", "status", status),
+                ProviderRecordForm.class);
+        CheckedProviderRecord checked = newController(ProviderRecordValidator.class, targets).checkChange(admin, form);
+        TransactionalServices.around(newController(ProviderRecordPersister.class, revocation), transactionManager)
+                .update(admin, checked, form, null);
     }
 
     private void assertProviderEdit(String expectedStatus, long expectedArchives) {

@@ -326,7 +326,7 @@ async function workflow(s) {
       const updatePath = new URL(update.url()).pathname;
       // The exact route, as for Create New Key below: on a web-root deployment contextPath is ''
       // and a prefix test would accept any path.
-      if (updatePath !== `${contextPath}/admin/ViewKeygenUpdateMatchingProfessionalSpecialist` || update.status() !== 200) {
+      if (updatePath !== `${contextPath}/admin/ViewKeygenUpdateMatchingProfessionalSpecialist` || update.status() !== 204) {
         problems.push(`Update Matching Professional Specialist posted to ${updatePath} (HTTP ${update.status()}) `
           + `instead of ${contextPath}/admin/ViewKeygenUpdateMatchingProfessionalSpecialist`);
       }

@@ -76,6 +76,7 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -97,6 +98,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.service.ProviderDocumentQueueService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.util.RxProfileViews;
+import io.github.carlos_emr.carlos.provider.service.ProviderSettingsPersister;
 import io.github.carlos_emr.carlos.provider.service.SelectableProviderLoader;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -117,13 +119,15 @@ public class PreferenceWindowsController {
     private static final Pattern COLOUR = Pattern.compile("(?:#[0-9A-Fa-f]{3}|#[0-9A-Fa-f]{6})?");
 
     private final UserPropertyDAO properties;
+    private final ProviderSettingsPersister settings;
     private final QueueDao queues;
     private final ProviderDocumentQueueService documentQueues;
     private final SelectableProviderLoader colleagues;
 
-    public PreferenceWindowsController(UserPropertyDAO properties, QueueDao queues,
-            ProviderDocumentQueueService documentQueues, SelectableProviderLoader colleagues) {
+    public PreferenceWindowsController(UserPropertyDAO properties, ProviderSettingsPersister settings,
+            QueueDao queues, ProviderDocumentQueueService documentQueues, SelectableProviderLoader colleagues) {
         this.properties = properties;
+        this.settings = settings;
         this.queues = queues;
         this.documentQueues = documentQueues;
         this.colleagues = colleagues;
@@ -140,7 +144,7 @@ public class PreferenceWindowsController {
     public String saveRxProfileView(
             @RequestParam(name = "rxProfileViewProperty.valueArray", defaultValue = "") List<String> views,
             LoggedInInfo user, Model model) {
-        properties.saveProp(user.getLoggedInProviderNo(), UserProperty.RX_PROFILE_VIEW, String.join(" ", views));
+        settings.save(user.getLoggedInProviderNo(), UserProperty.RX_PROFILE_VIEW, String.join(" ", views));
         model.addAttribute("saved", true);
         return "provider/rxProfileView";
     }
@@ -157,10 +161,9 @@ public class PreferenceWindowsController {
     public String saveOntarioMdAccount(@RequestParam(name = "dateProperty.value", defaultValue = "") String userName,
             @RequestParam(name = "dateProperty2.value", defaultValue = "") String password, LoggedInInfo user,
             Model model) {
-        properties.saveProp(user.getLoggedInProviderNo(), UserProperty.ONTARIO_MD_USERNAME, userName);
-        if (!password.isEmpty()) {
-            properties.saveProp(user.getLoggedInProviderNo(), UserProperty.ONTARIO_MD_PASSWORD, password);
-        }
+        settings.save(user.getLoggedInProviderNo(), password.isEmpty()
+                ? Map.of(UserProperty.ONTARIO_MD_USERNAME, userName)
+                : Map.of(UserProperty.ONTARIO_MD_USERNAME, userName, UserProperty.ONTARIO_MD_PASSWORD, password));
         model.addAttribute("saved", true);
         return "provider/ontarioMdAccount";
     }
@@ -231,8 +234,7 @@ public class PreferenceWindowsController {
             return showTicklerAssignee(user, model);
         }
         String assignee = "provider".equals(choice) ? colleague : choice;
-        properties.replaceTicklerTaskAssignee(user.getLoggedInProviderNo(),
-                "default".equals(assignee) ? null : assignee);
+        settings.saveTicklerAssignee(user.getLoggedInProviderNo(), "default".equals(assignee) ? null : assignee);
         model.addAttribute("saved", true);
         return "provider/setTicklerPreferences";
     }
@@ -248,7 +250,7 @@ public class PreferenceWindowsController {
         if (colour == null || !COLOUR.matcher(colour).matches()) {
             return "provider/providerColourErr";
         }
-        properties.saveProp(user.getLoggedInProviderNo(), UserPropertyDAO.COLOR_PROPERTY, colour);
+        settings.save(user.getLoggedInProviderNo(), UserPropertyDAO.COLOR_PROPERTY, colour);
         model.addAttribute("saved", true);
         return "provider/providerColourPicker";
     }
@@ -263,8 +265,7 @@ public class PreferenceWindowsController {
 
     @PostMapping("/EditPrinter")
     public String savePrinters(@ModelAttribute PrintersForm form, LoggedInInfo user, Model model) {
-        form.settings().forEach((setting, value) ->
-                properties.saveProp(user.getLoggedInProviderNo(), setting, value));
+        settings.save(user.getLoggedInProviderNo(), form.settings());
         model.addAttribute("saved", true);
         return "provider/providerPrinter";
     }

@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
@@ -55,6 +56,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -69,6 +72,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -216,6 +220,32 @@ class GroupNoteVersionsJspIntegrationTest {
         assertThat(html.getElementById("txt712").text()).isEqualTo(preview);
         assertThat(html.getElementById("full713").val()).isEqualTo("true");
         assertThat(html.getElementById("txt713").text()).isEqualTo(preview + " recent details");
+    }
+
+    /** A preference can be stored without a value. The chart then shows the notes of one year in full, as without a row. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldShowTheNotesOfOneYearInFull_whenTheStoredAgeHasNoValue(String age) throws Exception {
+        Date lastMonth = Date.from(Instant.now().minus(30, ChronoUnit.DAYS));
+        UserProperty stored = new UserProperty();
+        stored.setName(UserProperty.STALE_NOTEDATE);
+        stored.setValue(age);
+
+        Document html = server.request(NOTES)
+                .parameter("method", "edit")
+                .parameter("from", "casemgmt")
+                .parameter("demographicNo", PATIENT)
+                .parameter("providerNo", PROVIDER)
+                .parameter("offset", "0")
+                .render(request -> {
+                    openChart(request, List.of(local(731, "FAKE old text", new Date(0)), local(732, "FAKE new text", lastMonth)));
+                    request.setAttribute(UserProperty.STALE_NOTEDATE, stored);
+                })
+                .assertOk()
+                .document();
+
+        assertThat(html.getElementById("full731").val()).isEqualTo("false");
+        assertThat(html.getElementById("full732").val()).isEqualTo("true");
     }
 
     @ParameterizedTest

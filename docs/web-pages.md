@@ -525,13 +525,10 @@ on the list without the mark is refused.
 installation of another province, by its setting `billregion`, answers 404 for each of its addresses and every HTTP method,
 before the right is checked. The class has one of the marks above as well.
 
-### Two rare marks
+### A rare mark
 
 `@BarePage` leaves out the check for requests from other web sites, the page headers and the uploads. It is for an
 address that a machine calls, such as those of the ONE ID protocol, and its handler has to protect itself.
-
-`@ChangesProvider` marks a page that changes the record or the roles of a provider. Its handler calls
-`OneIdProviderChangeInterceptor.schedule`, and ONE ID and SMART hear about the change when the request is complete.
 
 ## HTTP methods and operations
 
@@ -830,7 +827,7 @@ bills. Pass them the `Locale` of the handler only for a text that the user just 
 ### Addresses of sections
 
 Some sections are known by the address of their directory, for example `/administration/`. This is an ordinary address:
-`ViewAdministrationIndexController` declares it together with `/administration` and `/administration/index`. When you
+`AdministrationController` declares it together with `/administration` and `/administration/index`. When you
 move such a page, look for links to the directory in menus, pop-up windows and relative links, and keep the address. Do
 not make `/section/index` the new public address, and do not add a general rule for all directories.
 

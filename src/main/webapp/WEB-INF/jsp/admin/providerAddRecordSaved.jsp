@@ -2,12 +2,10 @@
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     SPDX-License-Identifier: AGPL-3.0-or-later
 
-    "providerSaved" result of admin/ProviderAddARecord, the answer to a repeat of an
-    Add a Provider Record form that already added its provider (a double click, a
-    second click during a slow save, or a reload of the result). The repeat wrote
-    nothing. The browser keeps whichever answer arrives last, often this one, so it
-    shows what provideraddarecord.jsp showed for the first post. It echoes no request
-    data.
+    The answer of admin/ProviderAddARecord after a provider was added, and to a repeat
+    of the form that added this provider (a double click, a second click during a slow
+    save, or a reload of the result). The repeat writes nothing, and the browser keeps
+    whichever answer arrives last, so both are the same page. It echoes no request data.
 
     @since 2026-12-25
 --%><%@ page contentType="text/html;charset=UTF-8" %>

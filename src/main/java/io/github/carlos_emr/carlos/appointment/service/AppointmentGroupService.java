@@ -139,13 +139,13 @@ public class AppointmentGroupService {
         return finish(user, audit, storageStarted);
     }
 
-    /** Gives the appointments the status "cancelled". If the first row has no appointment, nothing is stored. */
+    /** Gives the stored appointments of the rows the status "cancelled". A row without one is left out. */
     @Transactional
     public boolean cancel(LoggedInInfo user, AppointmentForm form, List<AppointmentGroupRow> rows, Runnable storageStarted) {
         requireRight(user, "w");
         requireRight(user, "u");
         Map<Integer, Appointment> stored = lockAppointments(user, form, rows, "w");
-        if (!beginsWithAppointment(rows)) {
+        if (stored.isEmpty()) {
             return false;
         }
         AppointmentAuditRows audit = new AppointmentAuditRows();
@@ -159,22 +159,18 @@ public class AppointmentGroupService {
         return finish(user, audit, storageStarted);
     }
 
-    /** Removes the appointments. If the first row has no appointment, nothing is removed. */
+    /** Removes the stored appointments of the rows. A row without one is left out. */
     @Transactional
     public boolean delete(LoggedInInfo user, AppointmentForm form, List<AppointmentGroupRow> rows, Runnable storageStarted) {
         requireRight(user, "w");
         requireRight(user, "d");
         Map<Integer, Appointment> stored = lockAppointments(user, form, rows, "d");
-        if (!beginsWithAppointment(rows)) {
+        if (stored.isEmpty()) {
             return false;
         }
         AppointmentAuditRows audit = new AppointmentAuditRows();
         stored.values().forEach(appointment -> remove(appointment, audit));
         return finish(user, audit, storageStarted);
-    }
-
-    private static boolean beginsWithAppointment(List<AppointmentGroupRow> rows) {
-        return !rows.isEmpty() && rows.getFirst().appointmentNo() != null;
     }
 
     /** @return true, because the rows are stored */

@@ -97,6 +97,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.ProviderSettingsPersister;
 import io.github.carlos_emr.carlos.provider.service.SelectableProviderLoader;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -121,13 +122,15 @@ public class LabPreferencesController {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final UserPropertyDAO properties;
+    private final ProviderSettingsPersister settings;
     private final ProviderManager2 providerManager;
     private final SelectableProviderLoader colleagues;
     private final SecurityInfoManager securityInfoManager;
 
-    public LabPreferencesController(UserPropertyDAO properties, ProviderManager2 providerManager,
-            SelectableProviderLoader colleagues, SecurityInfoManager securityInfoManager) {
+    public LabPreferencesController(UserPropertyDAO properties, ProviderSettingsPersister settings,
+            ProviderManager2 providerManager, SelectableProviderLoader colleagues, SecurityInfoManager securityInfoManager) {
         this.properties = properties;
+        this.settings = settings;
         this.providerManager = providerManager;
         this.colleagues = colleagues;
         this.securityInfoManager = securityInfoManager;
@@ -159,12 +162,10 @@ public class LabPreferencesController {
             messages.addError("provider.setLabRecall.msgInvalidDelegate");
             return showRecall(user, model);
         }
-        String providerNo = user.getLoggedInProviderNo();
-        properties.saveProp(providerNo, UserProperty.LAB_RECALL_DELEGATE, delegate);
-        properties.saveProp(providerNo, UserProperty.LAB_RECALL_MSG_SUBJECT, subject);
-        properties.delete(properties.getProp(providerNo, UserProperty.LAB_RECALL_MSG_SUBJECT_LEGACY));
-        properties.saveProp(providerNo, UserProperty.LAB_RECALL_TICKLER_ASSIGNEE, ticklerToDelegate ? "yes" : "no");
-        properties.saveProp(providerNo, UserProperty.LAB_RECALL_TICKLER_PRIORITY, priority);
+        settings.save(user.getLoggedInProviderNo(), Map.of(UserProperty.LAB_RECALL_DELEGATE, delegate,
+                UserProperty.LAB_RECALL_MSG_SUBJECT, subject,
+                UserProperty.LAB_RECALL_TICKLER_ASSIGNEE, ticklerToDelegate ? "yes" : "no",
+                UserProperty.LAB_RECALL_TICKLER_PRIORITY, priority), List.of(UserProperty.LAB_RECALL_MSG_SUBJECT_LEGACY));
         messages.addNote("provider.setLabRecall.msgSuccess");
         return "provider/setLabRecallPrefs";
     }
@@ -172,9 +173,7 @@ public class LabPreferencesController {
     @PostMapping("/deleteLabRecallPreferences")
     public String deleteRecall(LoggedInInfo user, PageMessages messages) {
         requireLabRight(user, SecurityInfoManager.WRITE);
-        for (String setting : RECALL_SETTINGS) {
-            properties.delete(properties.getProp(user.getLoggedInProviderNo(), setting));
-        }
+        settings.remove(user.getLoggedInProviderNo(), RECALL_SETTINGS);
         messages.addNote("provider.setLabRecall.msgDeleted");
         return "provider/setLabRecallPrefs";
     }
@@ -201,7 +200,7 @@ public class LabPreferencesController {
             model.addAttribute("labMacroLength", length);
             model.addAttribute("labMacroMaxLength", MACROS_LENGTH);
         } else {
-            properties.saveProp(user.getLoggedInProviderNo(), UserProperty.LAB_MACRO_JSON, macros);
+            settings.save(user.getLoggedInProviderNo(), UserProperty.LAB_MACRO_JSON, macros);
             LogAction.addLog(user, "LabMacroPreferences", UserProperty.LAB_MACRO_JSON, "", null, "updated");
             model.addAttribute("status", "success");
         }

@@ -142,7 +142,9 @@
             </div>
         </div>
 
-        <form name="groupappt" method="POST" action="${ctx}/appointment/appointmenteditrepeatbookingAdd">
+        <%-- The Enter key in a field would press the first button: nothing is booked, changed or removed that way. --%>
+        <form name="groupappt" method="POST" action="${ctx}/appointment/appointmenteditrepeatbookingAdd"
+              onkeydown="return event.key !== 'Enter' || event.target.tagName !== 'INPUT' || /^(submit|button|image|reset|file|color)$/.test(event.target.type);">
 
             <div class="bg-light border rounded p-3">
 

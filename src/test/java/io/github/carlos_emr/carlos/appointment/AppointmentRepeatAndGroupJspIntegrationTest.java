@@ -86,7 +86,7 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
         booking.setUpdateDateTime(new java.util.Date(5000));
         OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
         when(appointments.find(Integer.valueOf(77))).thenReturn(booking);
-        when(appointments.search_otherappt(any(), any(), any(), any(), any())).thenReturn(List.of(booking));
+        when(appointments.findOverlapping(any(), any(), any())).thenReturn(List.of(booking));
         MyGroupDao members = mock(MyGroupDao.class);
         when(members.search_groupprovider("FAKE-group")).thenReturn(List.of(provider("101"), provider("102")));
         AppointmentGroupSlotLoader slots =

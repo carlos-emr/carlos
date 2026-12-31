@@ -22,6 +22,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.service.ProviderDocumentQueueService;
 import io.github.carlos_emr.carlos.daos.security.SecObjectNameDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.ProviderSettingsPersister;
 import io.github.carlos_emr.carlos.provider.service.SelectableProviderLoader;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.util.List;
@@ -57,7 +58,8 @@ class PreferenceWindowsControllerUnitTest {
         colleague.setProviderNo("101");
         when(providers.getActiveProviders()).thenReturn(List.of(colleague));
         pages = PageServletFixture.with(rights, PreferenceWindowsController.class, () -> new PreferenceWindowsController(
-                stored.dao, queues, new ProviderDocumentQueueService(queues, mock(SecObjectNameDao.class), stored.dao),
+                stored.dao, new ProviderSettingsPersister(stored.dao), queues,
+                new ProviderDocumentQueueService(queues, mock(SecObjectNameDao.class), stored.dao),
                 new SelectableProviderLoader(providers, mock(ProviderSiteDao.class), rights)));
     }
 

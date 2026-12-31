@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.ProviderSettingsPersister;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -44,7 +45,8 @@ class CppPreferencesJspIntegrationTest {
                 .jsp("/WEB-INF/jsp/provider/cpp_preferences.jsp", "/WEB-INF/jsp/encounter/close.jsp")
                 .bean(SecurityInfoManager.class, rights)
                 .bean(OscarLogDao.class, mock(OscarLogDao.class))
-                .controller(CppPreferencesController.class, () -> new CppPreferencesController(STORED.dao))
+                .controller(CppPreferencesController.class, 
+                        () -> new CppPreferencesController(STORED.dao, new ProviderSettingsPersister(STORED.dao)))
                 .start();
     }
 

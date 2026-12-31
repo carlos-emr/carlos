@@ -441,11 +441,6 @@ public class CppPreferencesUIBean {
         deserialize(dbValues);
     }
 
-    public void saveValues() {
-        Map<String, String> props = this.serialize();
-        userPropertyDao.saveProperties(providerNo, props);
-    }
-
     public String getSocialHxPosition() {
         return socialHxPosition;
     }

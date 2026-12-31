@@ -238,6 +238,7 @@ async function workflow(s) {
     await navigates(popup, () => popup.locator(`form[name="deletetemplatecode"] input[type="submit"][value="${LABEL.codeEdit}"]`).click());
   }
   const saveCode = popup => popup.locator(`form[name="addtemplatecode"] input[type="submit"][value="${LABEL.codeSave}"]`);
+  const deleteCode = popup => popup.locator('form[name="addtemplatecode"]').getByRole('button', {name: LABEL.codeDelete, exact: true});
 
   await s.step('Template Code Setting refuses a non-numeric booking limit, saves the owned code and reloads it for Edit', async () => {
     const popup = await codePopup();
@@ -374,7 +375,7 @@ async function workflow(s) {
   await s.step('Template Code Setting deletes the owned code', async () => {
     const popup = await codePopup();
     await editCode(popup, code);
-    await navigates(popup, () => popup.locator(`form[name="addtemplatecode"] input[type="button"][value="${LABEL.codeDelete}"]`).click());
+    await navigates(popup, () => deleteCode(popup).click());
     h.assert(codeRow().length === 0, 'Delete did not remove the template code row');
     h.assert(await popup.locator(`form[name="deletetemplatecode"] select[name="code"] option[value="${code}"]`).count() === 0,
       'The deleted code is still offered');
@@ -430,7 +431,7 @@ async function workflow(s) {
       `Saving ${letter} did not change only the ${letter} row: ${JSON.stringify(twinRows())}`);
 
     await editCode(popup, letter);
-    await navigates(popup, () => popup.locator(`form[name="addtemplatecode"] input[type="button"][value="${LABEL.codeDelete}"]`).click());
+    await navigates(popup, () => deleteCode(popup).click());
     h.assert(JSON.stringify(twinRows()) === JSON.stringify([[lower, `${marker} lower`, '15']]),
       `Deleting ${letter} did not remove only the ${letter} row: ${JSON.stringify(twinRows())}`);
 
@@ -438,7 +439,7 @@ async function workflow(s) {
     h.assert(await form.locator('#code').inputValue() === lower
       && await form.locator('#description').inputValue() === `${marker} lower`
       && await form.locator('#duration').inputValue() === '15', `Edit of ${lower} did not load the ${lower} row`);
-    await navigates(popup, () => popup.locator(`form[name="addtemplatecode"] input[type="button"][value="${LABEL.codeDelete}"]`).click());
+    await navigates(popup, () => deleteCode(popup).click());
     h.assert(twinRows().length === 0, `Deleting ${lower} did not remove its row`);
     await popup.close();
   });
@@ -564,7 +565,7 @@ async function workflow(s) {
     if (await form.locator('#description').inputValue() !== desc) {
       problems.push('Template Code Setting Edit truncated a description containing an apostrophe');
     }
-    await navigates(popup, () => popup.locator(`form[name="addtemplatecode"] input[type="button"][value="${LABEL.codeDelete}"]`).click());
+    await navigates(popup, () => deleteCode(popup).click());
     h.assert(codeRow().length === 0, 'Delete did not remove the apostrophe template code');
     await popup.close();
     h.assert(problems.length === 0, problems.join('; '));

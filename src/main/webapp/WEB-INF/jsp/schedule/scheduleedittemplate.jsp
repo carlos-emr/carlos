@@ -97,16 +97,18 @@
         </tr>
     </table>
     </form>
-    <form name="addtemplatecode" method="post" action="${editor}Save">
+    <%-- The Enter key in a field would press Save, and an existing template would be replaced by the empty form. --%>
+    <form name="addtemplatecode" method="post" action="${editor}Save"
+          onkeydown="return event.key !== 'Enter' || event.target.tagName !== 'INPUT' || /^(submit|button|image|reset|file|color)$/.test(event.target.type);">
         <table width="95%" border="1" cellspacing="0" cellpadding="2"
                bgcolor="silver">
             <tr bgcolor="#FOFOFO" align="center">
                 <td colspan=3><font FACE="VERDANA,ARIAL,HELVETICA" SIZE="2"
                                     color="red"><fmt:message key="schedule.scheduleedittemplate.msgMainLabel"/></font></td>
             </tr>
-            <c:if test="${nameRefused}">
+            <c:if test="${not empty nameProblem}">
             <tr bgcolor='ivory'>
-                <td colspan="3"><span role="alert" style="color: red"><fmt:message key="schedule.scheduleedittemplate.msgPublicNameTooLong"/></span></td>
+                <td colspan="3"><span role="alert" style="color: red"><c:choose><c:when test="${nameProblem eq 'MISSING'}"><fmt:message key="schedule.scheduleedittemplate.msgNameMissing"/></c:when><c:otherwise><fmt:message key="schedule.scheduleedittemplate.msgPublicNameTooLong"/></c:otherwise></c:choose></span></td>
             </tr>
             </c:if>
             <tr bgcolor='ivory'>
@@ -151,7 +153,6 @@
                 <td align="right">
                     <input type="hidden" name="providerid" value="${carlos:forHtmlAttribute(form.providerid)}">
                     <input type="hidden" name="providername" value="${carlos:forHtmlAttribute(form.providername)}">
-                    <%-- Enter presses the first button of the form, and that has to be Save. --%>
                     <input type="submit" value='<fmt:message key="schedule.scheduleedittemplate.btnSave"/>'>
                     <input type="button" name="Button"
                            value='<fmt:message key="global.btnExit"/>'

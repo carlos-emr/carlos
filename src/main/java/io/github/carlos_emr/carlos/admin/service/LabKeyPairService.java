@@ -26,6 +26,32 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
+/*
+ * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * This software was written for
+ * Centre for Research on Inner City Health, St. Michael's Hospital,
+ * Toronto, Ontario, Canada
+ *
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
 package io.github.carlos_emr.carlos.admin.service;
 
 import java.nio.charset.StandardCharsets;
@@ -51,7 +77,7 @@ import io.github.carlos_emr.carlos.commn.model.PublicKey;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
- * Creates the key pairs with which the programs of the labs encrypt and sign what they upload: one of CARLOS itself
+ * The key pairs with which the programs of the labs encrypt and sign what they upload: one of CARLOS itself
  * and one for each program. A stored key pair keeps its name for good. It is never overwritten, and no page deletes it.
  *
  * @since 2026-12-31
@@ -179,6 +205,29 @@ public class LabKeyPairService {
         key.setBase64EncodedPrivateKey(Base64.encodeBase64String(pair.getPrivate().getEncoded()));
         clientKeys.persist(key);
         return new ClientKeys(ClientKeyStatus.CREATED, key.getBase64EncodedPrivateKey(), carlosPublicKey);
+    }
+
+    /** @return the key pair of a program, or null if no program has this name */
+    @Transactional(readOnly = true)
+    public PublicKey findClientKeys(String name) {
+        return clientKeys.find(name);
+    }
+
+    /**
+     * Stores which professional specialist stands for a program, so that CARLOS knows where to send an answer.
+     *
+     * @param specialist the number of the specialist, or null for none
+     * @return false if no program has this name; nothing is stored then
+     */
+    @Transactional
+    public boolean matchSpecialist(String name, Integer specialist) {
+        PublicKey key = clientKeys.find(name);
+        if (key == null) {
+            return false;
+        }
+        key.setMatchingProfessionalSpecialistId(specialist);
+        clientKeys.merge(key);
+        return true;
     }
 
     private static KeyPair newKeyPair() {

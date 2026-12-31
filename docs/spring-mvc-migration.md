@@ -185,6 +185,7 @@ refer to the 1,284 of the old version.
 | Dnew-on-billing-12 | In the report of rejected claims the picture of a record had plus signs and codes such as `%20` instead of its text | It shows the record |
 | Dnew-on-billing-13 | A remittance advice whose file name has `%` or `+` could not be imported from the list of Ministry files | It is imported |
 | Dnew-admin-1 | After a change in the administration, the settings of the schedule or the preferences, a reload of the page often sent the change again | The page is opened anew after a change, so a reload only shows it |
+| Dnew-admin-1 | After a change of quick links, clinic messages, issues, roles, access to a schedule, flowsheets, appointment types or a list of a planner, a reload of the page often sent the change again | The page is opened anew after such a change, so a reload only shows it. Windows that say "saved" themselves, such as those for one preference, still send the same values again |
 | Dnew-admin-2 | On the page of the preferences, a stored value that its list does not offer was replaced by the first entry of the list when anything else was saved. This concerned the province of the health card, the consultation team, the billing forms and the favourite group of eForms | The stored value has an entry of its own and stays |
 | Dnew-admin-3 | In the preferences, a default quantity for prescriptions that was cleared came back | It stays cleared |
 | Dnew-admin-4 | The boxes for printing without asking, in the window for the printers, could be ticked but were never stored | They are stored |
@@ -197,9 +198,9 @@ refer to the 1,284 of the old version.
 | Dnew-admin-11 | "Edit" in the window for day templates of the schedule led to an error page if there was no template to choose | The empty form comes |
 | Dnew-admin-12 | In the window for day templates, the list of steps showed the usual step, whatever the opened template had | It shows the step of the template |
 | Dnew-admin-13 | After a change, a cancellation or a deletion for a group of appointments the window said that an appointment was added. In Portuguese, a successful booking said that a deletion had failed | It says what was done |
-| Dnew-admin-14 | "Group Cancel" led to an error page and cancelled nothing if one of the ticked providers had no appointment at that time | The appointments of the others are cancelled. If the first ticked provider has none, nothing is cancelled, as before |
+| Dnew-admin-14 | "Group Cancel" led to an error page and cancelled nothing if one of the ticked providers had no appointment at that time. "Group Delete" removed nothing if this was the first one | The appointments of the others are cancelled or removed |
 | Dnew-admin-15 | Booking for a group or in repeats led to an error page if the appointment had no reason code, or if the user had no program | The appointment is stored without it |
-| Dnew-admin-16 | In the windows for groups, repeats, day templates, template codes and holidays, the Enter key was refused or did not save | It presses the first button, such as "Create" or "Save" |
+| Dnew-admin-16 | In the windows for holidays and one date of a schedule, the Enter key was refused or did not save. In the window for repeats it led to an error page | It presses "Save". In the window for repeats it does nothing, as in the ones for groups, day templates, template codes and text templates of the chart |
 | Dnew-admin-17 | A group whose name has `&` or `%` could not be chosen on the month sheet of the schedule | It can |
 | Dnew-admin-18 | A user who may see appointments but not the sheet of the day got a blank page | The page that says so comes |
 | Dnew-admin-19 | When "Access Control" could not store one of the restrictions of a schedule, the schedule was left open to everyone | All are stored or none. "Save" appears once a schedule has been chosen |
@@ -244,6 +245,10 @@ refer to the 1,284 of the old version.
 | Dnew-admin-22 | A planner list in another encoding than UTF-8 lost its accents when it was saved in the editor, or could not be opened there | The editor shows it without "Save" and says that the file has to be converted first. The planners read it as before |
 | Dnew-admin-31 | "Database/Document Download" led to an error page if `backup_path` was not set or its directory was empty | The page says which of the two it is, or that the directory does not exist |
 | Dnew-admin-32 | A backup with a space or an accent in its name was listed but could not be downloaded | It can |
+| Dnew-admin-38 | The window for a group showed a provider as free who had an appointment that began later in the same time, such as 09:05 to 09:20 for a booking from 09:00 to 09:14 | It lists every appointment that takes a part of the time |
+| Dnew-admin-39 | A day template of the schedule could be saved without a name | It is refused with a message, and the form keeps what was typed |
+| Dnew-admin-40 | In a schedule that alternates weekly, week A and week B changed places at some New Years, next at the one of 2028 to 2029 | The weeks are counted from the start of the schedule. Days that are stored already do not change. A period that began before 2023 follows the new count when it is saved again |
+| Dnew-admin-41 | The month sheet of the schedule led to an error page when its address had no date | It shows the current month |
 
 Every failure of a page has one line in the log, followed by the stack trace if it is a fault. The text of the exception is
 left out everywhere. The number after `incident` is also on the page that the user sees:
@@ -292,7 +297,7 @@ normal clinic.
 | 79 | With the packaged firewall, a chart opened from an appointment came without its notes when the reason for the visit held a semicolon or `&` before certain everyday words ("DM2; start insulin"), `../`, or a link to a numeric address at its beginning. ChartSpace did not open at all | Both open, with the notes |
 | 40 | On a few refused requests and unknown addresses, `Vary`, `Content-Language` or `Cross-Origin-Embedder-Policy-Report-Only` was missing from the answer | On a few others. Nothing reads these headers there |
 | Dnew-admin-33 | About 100 operations of the administration, the preferences, the schedule and the planners were chosen by a parameter such as `method`, `dboperation` or the text of a button, and many ran on GET as well | Each has an address of its own, which answers POST only if it changes something. The old address shows the page. It refuses the parameter with 400, and a POST with 405 if the page is only read. A number or a date that cannot be read is a 400, often a 500 before |
-| Dnew-admin-34 | `/appointment/appointmentviewrecordcard` with a number that no appointment has was a 500 | 404. A patient number that is no number is a 400 there and on the form of an appointment |
+| Dnew-admin-34 | `/appointment/appointmentviewrecordcard` with a number that no appointment has was a 500 | 404. A patient number that is no number is a 400 at `/appointment/editappointment` and `/appointment/appointmentaddrecordprint` |
 | Dnew-admin-35 | `/provider/providercontrol` with `displaymode=addstatus` or `updatepreference` stored a value | 400. The addresses are `POST /provider/AddStatus` and `POST /provider/ViewProviderUpdatePreference` |
 | Dnew-admin-36 | `/admin/UpdateDemographicProvider?update=UpdateMrp` and three more values, with field names that began with this word | `POST /admin/UpdateDemographicProviderMrp`, `…Nurse`, `…Midwife` and `…Resident`, all with the fields `oldcust` and `newcust` |
 | Dnew-admin-37 | `dboperation=demographic_search_merged` at `/admin/DemographicMergeRecord` listed the merged records | `mergedOnly=true` does. The former parameter has no effect |

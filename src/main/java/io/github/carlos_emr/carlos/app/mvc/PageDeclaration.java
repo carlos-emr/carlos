@@ -59,14 +59,14 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 final class PageDeclaration {
 
     /** Spring's own words for a page controller and what goes with them. */
-    private static final Set<Class<?>> ON_CONTROLLER = Set.of(Controller.class, ChangesProvider.class, OnlyInProvince.class,
+    private static final Set<Class<?>> ON_CONTROLLER = Set.of(Controller.class, OnlyInProvince.class,
             RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
-    private static final Set<Class<?>> ON_HANDLER = Set.of(BarePage.class, ChangesProvider.class, NoHead.class,
+    private static final Set<Class<?>> ON_HANDLER = Set.of(BarePage.class, NoHead.class,
             RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
     /** The older form, with declared outcomes; the rest may be written as in the standard one already. */
-    private static final Set<Class<?>> ON_OUTCOME_CONTROLLER = Set.of(PageController.class, ChangesProvider.class,
+    private static final Set<Class<?>> ON_OUTCOME_CONTROLLER = Set.of(PageController.class,
             OnlyInProvince.class, RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
-    private static final Set<Class<?>> ON_OUTCOME_HANDLER = Set.of(BarePage.class, ChangesProvider.class,
+    private static final Set<Class<?>> ON_OUTCOME_HANDLER = Set.of(BarePage.class,
             Outcome.class, Outcomes.class,
             RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
 

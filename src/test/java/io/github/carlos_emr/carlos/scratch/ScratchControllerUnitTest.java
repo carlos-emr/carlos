@@ -70,7 +70,8 @@ class ScratchControllerUnitTest {
 
     private final ScratchPadDao scratchPadDao = mock(ScratchPadDao.class);
     private final PageServletFixture pages =
-            PageServletFixture.with(ScratchController.class, () -> new ScratchController(scratchPadDao));
+            PageServletFixture.with(ScratchController.class,
+                    () -> new ScratchController(scratchPadDao, new ScratchPadService(scratchPadDao)));
 
     @AfterEach
     void closePages() {

@@ -24,7 +24,7 @@ Every credential or account lifecycle transition in CARLOS invokes `AccountAcces
 | Admin login deletion | `LoginRecordController#delete` | `deleteLoginAndRevoke(actor, securityNo, currentSession)`: row delete and grant deletion in one transaction, `Reason.LOGIN_DELETED` |
 | Admin MFA secret reset | `MfaController` | `resetMfaAndRevoke(actor, verifiedLogin, keep)`: secret reset and grant deletion in one transaction, `Reason.MFA_RESET`; `keep` is `null` when the administrator resets their own login |
 | Own password or PIN change | `provider/providerupdatepassword.jsp` | `updateOwnCredentials(actor, verifiedLogin, passwordHash, pin, request)`: the change and grant deletion in one transaction, `Reason.PASSWORD_CHANGED`. The current session is kept and its identifier rotated; every other session of the login ends. A current session that was opened with ONE ID keeps its ONE ID grant, which moves to the new account generation; every other ONE ID grant of the login is revoked, also one made with **Connect ONE ID** in the current session |
-| Provider deactivation or reactivation (`status` changes to or from `"0"`) | `admin/providerupdate.jsp` | `revokeIfDeactivated(..., statusBefore, statusAfter, session)` → revokes every login of the provider (`Reason.PROVIDER_DEACTIVATED` or `Reason.PROVIDER_REACTIVATED`) |
+| Provider deactivation or reactivation (`status` changes to or from `"0"`) | `ProviderRecordController#update` → `ProviderRecordPersister#update` | `revokeIfDeactivated(..., statusBefore, statusAfter, session)` → revokes every login of the provider (`Reason.PROVIDER_DEACTIVATED` or `Reason.PROVIDER_REACTIVATED`) |
 | Forced password reset completion | `Login2Action#persistNewPassword` | `resetPasswordAndRevoke(securityNo, version, passwordHash)`: a conditional save and grant deletion in one transaction, `Reason.PASSWORD_CHANGED`; no session is kept |
 
 **Contributor rule:** Any new endpoint or service that changes a login's password, PIN, MFA enrollment, provider binding, expiration, or active status **must** invoke `AccountAccessRevocationService`.
@@ -42,7 +42,7 @@ then failed, a retry would find no row and the grants would outlive the login. W
 transaction a failure leaves the row, its secret and its grants in place, and the administrator
 can retry. `AccountAccessRevocationTransactionIntegrationTest` pins this on real transactions.
 
-A provider status change is the exception: `ProviderRecordPhoneForm.save` runs the revocation
+A provider status change is the exception: `ProviderRecordPersister#update` runs the revocation
 inside its own transaction, so sessions and the liveness cache are expired once before the
 commit, while other requests still read the old status and can cache it for 30 seconds.
 `revokeProvider` therefore registers a second pass that runs after the commit. A deactivation

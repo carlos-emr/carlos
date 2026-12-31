@@ -25,7 +25,7 @@ const { authzReadFixture } = require('./lib/authz-read-fixture');
 const { probe, classify, forbiddenByApp, refusedHead, urlFor, signIn } = require('./lib/authz-read-probe');
 const { DENIED, ERROR_PAGE_REFUSALS, BC_BILLING_ERROR_PAGE_REFUSALS, patientQuery } = require('./lib/authz-read-routes');
 
-// The objects ViewAdministrationIndexController.ADMIN_PRIVS accepts, and the index's two routes.
+// The objects AdministrationController accepts, and the index's two routes.
 const ADMIN_INDEX_GATE = ['_admin', '_admin.userAdmin', '_admin.schedule', '_admin.billing', '_admin.resource',
   '_admin.reporting', '_admin.misc', '_admin.flowsheet', '_admin.oneid.recovery'];
 const ADMIN_INDEX_ROUTES = ['administration', 'administration/index'];
@@ -45,7 +45,7 @@ async function workflow(s) {
   const quickList=providerQuickListFixture(sql,provider);s.cleanup(()=>quickList.cleanup());
   const fixture = authzReadFixture({ sql, marker, provider, testUser: config.testUser });
   s.cleanup(() => fixture.cleanup());
-  // ViewAdministrationIndexController serves the Administration index to a role holding read on any one
+  // AdministrationController serves the Administration index to a role holding read on any one
   // of its gate objects. The DENIED tables were recorded on Ontario data, where no seeded role holds
   // one; BC's seed gives doctor `_admin.flowsheet` r, so there the index is served by design and the
   // two pairs are left out for whichever role holds such a right in this database.

@@ -135,16 +135,15 @@ under "Stale Edit Appointment forms" below.
 
 Add a Provider Record (`admin/ProviderAddARecord`) uses `PROVIDER_ADD`, with no binding. With
 automatic provider numbers (`AUTO_GENERATE_PROVIDER_NO`) a second click was given a number of its
-own and added the provider twice. The page that answers the post also writes the provider, so
-`ProviderAddARecordController` runs it for a claimed submission in the same way as the group gate
-above (`ProviderAddSubmission`):
+own and added the provider twice. `ProviderRecordController` holds the claim:
 
 - It claims the token after the privilege, method, site and phone checks. The phone error page
   posts the whole form again and carries the token with it.
-- The page reports `storageStarted()` in the transaction that stores the provider, and `saved()`
-  after its last write. The sites and the billing centre are stored after the provider; when one
-  of them fails, a repeat is refused as `UNCONFIRMED` instead of being told that all is well. A
-  provider number that is already in use writes nothing and leaves the token free.
+- `ProviderRecordPersister` stores the provider, the sites and the billing centre in one
+  transaction. It reports `storageStarted()` there before anything is written, and the controller
+  calls `saved()` after the commit. A save that was rolled back, and a provider number that is
+  already in use, leave the token free. After a commit whose outcome nobody knows, a repeat is
+  refused as `UNCONFIRMED` instead of being told that all is well.
 - A repeat with the same entries, compared by a SHA-256 of the posted fields, is answered with
   `providerSaved` (`providerAddRecordSaved.jsp`), the page of the first save. Other entries in a
   form that has saved come from a user who went back to add the next provider; they are refused as

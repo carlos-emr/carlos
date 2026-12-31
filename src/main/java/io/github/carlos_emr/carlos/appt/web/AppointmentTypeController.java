@@ -43,11 +43,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.appt.service.AppointmentTypeService;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.AppointmentType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -72,10 +74,12 @@ public class AppointmentTypeController {
 
     private final AppointmentTypeDao types;
     private final SiteDao sites;
+    private final AppointmentTypeService changes;
 
-    public AppointmentTypeController(AppointmentTypeDao types, SiteDao sites) {
+    public AppointmentTypeController(AppointmentTypeDao types, SiteDao sites, AppointmentTypeService changes) {
         this.types = types;
         this.sites = sites;
+        this.changes = changes;
     }
 
     @GetMapping(value = "/appointment/appointmentTypeAction", params = "!oper")
@@ -101,26 +105,18 @@ public class AppointmentTypeController {
     @PostMapping("/appointment/appointmentTypeSave")
     public String saveType(@ModelAttribute AppointmentTypeForm form, BindingResult problems, HttpServletRequest request,
                            Model model, PageMessages messages) {
-        AppointmentType type = form.id() == null ? new AppointmentType() : types.find(form.id());
-        if (type == null || problems.hasFieldErrors("id")) {
+        AppointmentType stored = form.id() == null ? null : types.find(form.id());
+        if (problems.hasFieldErrors("id") || form.id() != null && stored == null) {
             messages.addError("appointment.type.notfound.error");
         } else {
-            check(form, type.getLocation(), messages);
+            check(form, stored == null ? null : stored.getLocation(), messages);
+            if (!messages.hasErrors() && !changes.save(form)) {
+                messages.addError("appointment.type.notfound.error");
+            }
         }
         if (messages.hasErrors()) {
             Object typed = problems.hasFieldErrors("duration") ? problems.getFieldValue("duration") : form.duration();
             return showPage(form, typed, model);
-        }
-        type.setName(form.name());
-        type.setDuration(form.duration());
-        type.setReason(form.reason());
-        type.setNotes(form.notes());
-        type.setLocation(form.location());
-        type.setResources(form.resources());
-        if (form.id() == null) {
-            types.persist(type);
-        } else {
-            types.merge(type);
         }
         return showList("appointment.type.saved.message", request);
     }
@@ -128,12 +124,12 @@ public class AppointmentTypeController {
     @PostMapping("/appointment/appointmentTypeDelete")
     public String deleteType(@RequestParam int no, HttpServletRequest request, Model model, PageMessages messages) {
         try {
-            if (types.remove(no)) {
+            if (changes.delete(no)) {
                 return showList("appointment.type.deleted.message", request);
             }
             messages.addError("appointment.type.notfound.error");
-        } catch (RuntimeException e) {
-            MiscUtils.getLogger().error("Could not delete appointment type {}", no, e);
+        } catch (RuntimeException failure) {
+            MiscUtils.getLogger().error("Could not delete appointment type {}: {}", no, LogSafe.exceptionTrace(failure));
             messages.addError("appointment.type.delete.error");
         }
         return showPage(null, null, model);

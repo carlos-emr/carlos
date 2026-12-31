@@ -97,6 +97,7 @@ class PlannerPagesJspIntegrationTest {
                 new AntenatalReportDao.PlannerRow("2026-10-08", "FAKE-<b>Mother</b>, Ann", "60", "1.65", Set.of()));
         DemographicDao patients = mock(DemographicDao.class);
         when(patients.getDemographic(String.valueOf(PATIENT))).thenReturn(patient());
+        PlannerPlanPersister plans = new PlannerPlanPersister(antenatalPlans, annualPlans);
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/decision/annualreview/annualreviewplanner.jsp",
                         "/WEB-INF/jsp/decision/annualreview/annualreviewplannerprint.jsp",
@@ -120,8 +121,8 @@ class PlannerPagesJspIntegrationTest {
                 .bean(DesAnnualReviewPlanDao.class, annualPlans)
                 .bean(DesapriskDao.class, antenatalPlans)
                 .bean(AntenatalReportDao.class, records)
-                .controller(AnnualReviewController.class, () -> new AnnualReviewController(rights, annualPlans))
-                .controller(AntenatalPlannerController.class, () -> new AntenatalPlannerController(rights, antenatalPlans,
+                .controller(AnnualReviewController.class, () -> new AnnualReviewController(rights, plans))
+                .controller(AntenatalPlannerController.class, () -> new AntenatalPlannerController(rights, plans,
                         new AntenatalChecklistConfigService(), new AntenatalRiskConfigService()))
                 .start();
     }

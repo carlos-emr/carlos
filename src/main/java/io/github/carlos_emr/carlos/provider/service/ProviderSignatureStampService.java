@@ -76,7 +76,7 @@ public class ProviderSignatureStampService {
      *
      * @param content a picture in one of the formats that Java reads
      * @return {@code false} if the content is no picture or has too many pixels; nothing is changed then
-     * @throws IOException if the file cannot be written; the preference is not changed then
+     * @throws IOException if the picture cannot be converted or the file cannot be written; nothing is changed then
      */
     @Transactional(rollbackFor = IOException.class)
     public boolean store(String providerNo, byte[] content) throws IOException {
@@ -86,7 +86,9 @@ public class ProviderSignatureStampService {
         }
         // Written in memory first, so that a picture that cannot be converted leaves the old file whole.
         ByteArrayOutputStream png = new ByteArrayOutputStream();
-        ImageIO.write(picture, "png", png);
+        if (!ImageIO.write(picture, "png", png)) {
+            throw new IOException("Java has no writer for this kind of picture");
+        }
         preferences.saveProp(providerNo, UserProperty.PROVIDER_CONSULT_SIGNATURE, fileName(providerNo));
         Files.write(file(providerNo).toPath(), png.toByteArray());
         return true;

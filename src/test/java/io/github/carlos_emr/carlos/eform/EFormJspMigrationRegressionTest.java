@@ -30,7 +30,7 @@ import io.github.carlos_emr.carlos.eform.actions.OpenEFormByNameController;
 import io.github.carlos_emr.carlos.eform.actions.PrintPDFController;
 import io.github.carlos_emr.carlos.eform.actions.RtlPreventionsController;
 import io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController;
-import io.github.carlos_emr.carlos.library.eforms.gate.ViewSignatureControlController;
+import io.github.carlos_emr.carlos.library.eforms.SignatureControlController;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -340,7 +340,7 @@ class EFormJspMigrationRegressionTest {
             assertThat(servlets.answering("/library/eforms/other.jsp")).isEqualTo(ShippedServlets.JSPS);
         }
         assertAlias("/library/eforms/signatureControl.jsp", "/library/eforms/signatureControl",
-                ViewSignatureControlController.class);
+                SignatureControlController.class);
     }
 
     @Test

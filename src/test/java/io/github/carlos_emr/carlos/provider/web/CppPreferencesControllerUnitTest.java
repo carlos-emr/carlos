@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.ProviderSettingsPersister;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,7 +43,8 @@ class CppPreferencesControllerUnitTest {
     void startServlet() {
         when(rights.hasPrivilege(any(), eq("_pref"), anyString(), any())).thenReturn(true);
         audit = mockStatic(LogAction.class);
-        pages = PageServletFixture.with(rights, CppPreferencesController.class, () -> new CppPreferencesController(stored.dao));
+        pages = PageServletFixture.with(rights, CppPreferencesController.class, 
+                () -> new CppPreferencesController(stored.dao, new ProviderSettingsPersister(stored.dao)));
     }
 
     @AfterEach

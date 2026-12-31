@@ -191,7 +191,7 @@ class WallClockTimeIntegrationTest {
             assertThat(visits.hasBooking("999998", start, start, after)).isTrue();
             assertThat(visits.hasBooking("999998", start, date(SUMMER_AFTERNOON.minusHours(1)), before)).isFalse();
             assertThat(visits.search_appt(start, "999998", before, after, before, after, before, after, 0)).hasSize(1);
-            assertThat(visits.search_otherappt(start, start, end, before, after)).hasSize(1);
+            assertThat(visits.findOverlapping(start, start, end)).hasSize(1);
             assertThat(visits.search_appt_no("999998", start, start, end, created, "999998", 1)).isNotNull();
             assertThat(visits.search_appt_data1("999998", start, start, end, created, "999998", 1)).hasSize(1);
             assertThat(visits.find(start, "999998", start, end, "FAKE, Visit", "", "", created, "999998", 1)).hasSize(1);

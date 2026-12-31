@@ -175,7 +175,11 @@
     pageContext.setAttribute("healthCardStates", new TreeSet<>(CdsHealthCardAuthority.PINNED_US));
     boolean cppSingleLine = "yes".equalsIgnoreCase(props.getOrDefault(UserProperty.CPP_SINGLE_LINE, "no"));
     // Without a stored value the chart shows the notes of one year in full.
-    String staleNoteDate = props.getOrDefault(UserProperty.STALE_NOTEDATE, "-12");
+    // A stored setting can be without a value. The chart then takes twelve months as well.
+    String staleNoteDate = props.get(UserProperty.STALE_NOTEDATE);
+    if (staleNoteDate == null || staleNoteDate.isBlank()) {
+        staleNoteDate = "-12";
+    }
     String staleFormat = props.getOrDefault(UserProperty.STALE_FORMAT, "No");
 
     // Consultation preferences

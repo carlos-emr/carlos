@@ -96,7 +96,9 @@
     </div>
 
     <div class="card card-body bg-body-tertiary">
-        <form name="addtemplatecode" method="post" action="${pageContext.request.contextPath}/schedule/TemplateCodeSettingSave">
+        <%-- The Enter key in a field would press Save, and an existing code would be replaced by the empty form. --%>
+        <form name="addtemplatecode" method="post" action="${pageContext.request.contextPath}/schedule/TemplateCodeSettingSave"
+              onkeydown="return event.key !== 'Enter' || event.target.tagName !== 'INPUT' || /^(submit|button|image|reset|file|color)$/.test(event.target.type);">
             <div class="mb-3">
                 <label class="form-label" for="code"><fmt:message key="schedule.scheduletemplatecodesetting.formCode"/>:</label>
                 <div>

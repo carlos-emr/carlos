@@ -218,8 +218,8 @@
         int numToDisplay = Integer.MAX_VALUE;
         int numDisplayed = 0;
         Calendar cal = Calendar.getInstance();
-        if (uProp != null) {
-            String strStaleDate = uProp.getValue();
+        String strStaleDate = uProp == null ? null : uProp.getValue();
+        if (strStaleDate != null && !strStaleDate.isBlank()) {
             if (strStaleDate.equalsIgnoreCase("A")) {
                 cal.set(0, 1, 1);
             } else if (strStaleDate.equalsIgnoreCase("0")) {

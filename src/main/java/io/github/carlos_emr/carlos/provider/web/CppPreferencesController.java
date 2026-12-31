@@ -32,8 +32,11 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.ProviderSettingsPersister;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Map;
+import java.util.Objects;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -48,9 +51,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 public class CppPreferencesController {
 
     private final UserPropertyDAO properties;
+    private final ProviderSettingsPersister settings;
 
-    public CppPreferencesController(UserPropertyDAO properties) {
+    public CppPreferencesController(UserPropertyDAO properties, ProviderSettingsPersister settings) {
         this.properties = properties;
+        this.settings = settings;
     }
 
     @GetMapping(value = "/provider/CppPreferences", params = "!method")
@@ -66,7 +71,9 @@ public class CppPreferencesController {
     public String save(HttpServletRequest request, LoggedInInfo user) {
         CppPreferencesUIBean preferences = new CppPreferencesUIBean(user.getLoggedInProviderNo(), properties);
         preferences.deserializeParams(request.getParameterMap());
-        preferences.saveValues();
+        Map<String, String> chosen = preferences.serialize();
+        chosen.replaceAll((_, value) -> Objects.requireNonNullElse(value, ""));
+        settings.save(user.getLoggedInProviderNo(), chosen);
         LogAction.addLogSynchronous(user, "SAVE_CUSTOM_CPP", "", null, null, preferences.toString());
         return "encounter/close";
     }

@@ -73,6 +73,7 @@ class PlannerControllersUnitTest {
     private final DesapriskDao antenatalPlans = mock(DesapriskDao.class);
     private final AntenatalChecklistConfigService checklists = mock(AntenatalChecklistConfigService.class);
     private final AntenatalRiskConfigService riskLists = mock(AntenatalRiskConfigService.class);
+    private final PlannerPlanPersister plans = new PlannerPlanPersister(antenatalPlans, annualPlans);
     private PageServletFixture annual;
     private PageServletFixture antenatal;
     private MockedStatic<LogAction> audit;
@@ -80,9 +81,9 @@ class PlannerControllersUnitTest {
     @BeforeEach
     void startServlets() {
         annual = PageServletFixture.with(rights, AnnualReviewController.class,
-                () -> new AnnualReviewController(rights, annualPlans));
+                () -> new AnnualReviewController(rights, plans));
         antenatal = PageServletFixture.with(rights, AntenatalPlannerController.class,
-                () -> new AntenatalPlannerController(rights, antenatalPlans, checklists, riskLists));
+                () -> new AntenatalPlannerController(rights, plans, checklists, riskLists));
         audit = mockStatic(LogAction.class);
         grant("_form", "r", null);
         grant("_form", "w", null);

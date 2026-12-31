@@ -258,9 +258,15 @@
     int curYear = now.get(Calendar.YEAR); //curYear should be the real now date
     int curMonth = (now.get(Calendar.MONTH) + 1);
     int curDay = now.get(Calendar.DAY_OF_MONTH);
-    int year = Integer.parseInt((request.getParameter("year")).trim());
-    int month = Integer.parseInt((request.getParameter("month")).trim());
-    int day = Integer.parseInt((request.getParameter("day")).trim());
+    int year = curYear;
+    int month = curMonth;
+    int day = curDay;
+    // Without a month the sheet shows the current one, and without a day the first of the month.
+    if (!StringUtils.isNullOrEmpty(request.getParameter("year")) && !StringUtils.isNullOrEmpty(request.getParameter("month"))) {
+        year = Integer.parseInt(request.getParameter("year").trim());
+        month = Integer.parseInt(request.getParameter("month").trim());
+        day = StringUtils.isNullOrEmpty(request.getParameter("day")) ? 1 : Integer.parseInt(request.getParameter("day").trim());
+    }
     String strYear = null, strMonth = null, strDay = null;
     String strDayOfWeek = null;
     java.util.ResourceBundle prop = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale());

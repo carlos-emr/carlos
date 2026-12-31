@@ -74,7 +74,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderSite" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.SiteDao" %>
-<%@ page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Site" %>
 <%@ page import="org.apache.commons.lang3.StringUtils" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
@@ -241,8 +240,10 @@
                         </div>
                     </td>
                     <td>
+                        <%-- A browser sends nothing for a box without a tick. With this empty value the list arrives even then. --%>
+                        <input type="hidden" name="sites" value="">
                         <%
-                            SiteDao siteDao = (SiteDao) WebApplicationContextUtils.getWebApplicationContext(application).getBean(SiteDao.class);
+                            SiteDao siteDao = SpringUtils.getBean(SiteDao.class);
                             List<Site> psites = siteDao.getActiveSitesByProviderNo(provider_no);
                             List<Site> sites = siteDao.getAllActiveSites();
                             for (int i = 0; i < sites.size(); i++) {

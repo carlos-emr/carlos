@@ -25,6 +25,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.appt.service.AppointmentTypeService;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.AppointmentType;
@@ -50,7 +51,7 @@ class AppointmentTypeControllerUnitTest {
     private final SiteDao sites = mock(SiteDao.class);
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, AppointmentTypeController.class,
-            () -> new AppointmentTypeController(types, sites));
+            () -> new AppointmentTypeController(types, sites, new AppointmentTypeService(types)));
     private final AppointmentType stored = new AppointmentType();
     private MockHttpServletRequest request;
 

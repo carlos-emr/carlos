@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleTemplateCodeService;
 import io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSettingController;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
@@ -55,7 +56,7 @@ class ScheduleTemplateCodeSettingJspIntegrationTest {
         when(codes.findByCode("Q")).thenReturn(code);
         server = JspRenderServer.builder(directory).jsp(PAGE).bean(SecurityInfoManager.class, rights)
                 .controller(ScheduleTemplateCodeSettingController.class,
-                        () -> new ScheduleTemplateCodeSettingController(codes))
+                        () -> new ScheduleTemplateCodeSettingController(codes, new ScheduleTemplateCodeService(codes)))
                 .start();
     }
 

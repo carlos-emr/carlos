@@ -127,10 +127,14 @@ function verifySourceContracts() {
     'UserAdminTargetValidator.assignableRoleNames must withhold admin-granting roles from all but unrestricted full admins and evaluate $-scoped ceilings via hasPrivilegeReadOnly',
   );
 
-  // #6546, #6603, #6612, #6726: JSPs enforce shared validator scoping
+  // #6546, #6603, #6612, #6726: the check of the provider forms and the JSPs enforce shared validator scoping
+  const providerForms = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'service', 'ProviderRecordValidator.java');
+  assert(
+    providerForms.includes('targets.mayAdministerProvider(user, number)')
+      && providerForms.includes('targets.mayAssignSites(user, form.workingSites())'),
+    'ProviderRecordValidator must enforce boundaries via UserAdminTargetValidator',
+  );
   for (const rel of [
-    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'provideraddarecord.jsp'],
-    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'providerupdate.jsp'],
     ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'providersearchresults.jsp'],
     ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'securityaddarecord.jsp'],
     ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'securitysearchresults.jsp'],

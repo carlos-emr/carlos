@@ -34,6 +34,10 @@ import java.io.IOException;
 import java.io.ObjectOutputStream;
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.StringTokenizer;
@@ -198,23 +202,28 @@ public class RscheduleBean implements Serializable {
         }
     }
 
+    /**
+     * Tells the two weeks of an alternating schedule apart. The weeks go from Sunday to Saturday and are counted from the
+     * one in which the schedule starts. The number of the week in the year would not do: a week 53 is followed by a week 1.
+     *
+     * @param aDate a date
+     * @return whether the date lies in the week of the start, or 2, 4, 6 ... weeks from it
+     */
     public boolean getEvenWeek(GregorianCalendar aDate) {
-        int sWeek = (new GregorianCalendar(MyDateFormat.getYearFromStandardDate(this.sdate), MyDateFormat.getMonthFromStandardDate(this.sdate) - 1, MyDateFormat.getDayFromStandardDate(this.sdate))).get(Calendar.WEEK_OF_YEAR);
-        int curWeek = aDate.get(Calendar.WEEK_OF_YEAR);
-        return ((curWeek - sWeek) % 2 == 0 ? true : false);
+        GregorianCalendar start = new GregorianCalendar(MyDateFormat.getYearFromStandardDate(this.sdate),
+                MyDateFormat.getMonthFromStandardDate(this.sdate) - 1, MyDateFormat.getDayFromStandardDate(this.sdate));
+        return ChronoUnit.WEEKS.between(sundayOf(start), sundayOf(aDate)) % 2 == 0;
     }
 
-    private boolean getEvenWeek(GregorianCalendar sDate, GregorianCalendar aDate) {
-        int sWeek = sDate.get(Calendar.WEEK_OF_YEAR);
-        int curWeek = aDate.get(Calendar.WEEK_OF_YEAR);
-        return ((curWeek - sWeek) % 2 == 0 ? true : false);
+    private static LocalDate sundayOf(GregorianCalendar date) {
+        return date.toZonedDateTime().toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
     }
 
     public boolean getDateAvail(GregorianCalendar aDate) {
         String aVailable = null, aDOW = null;
         if (this.available.compareTo("A") == 0) {
             aVailable = "A";
-            if (getEvenWeek(new GregorianCalendar(MyDateFormat.getYearFromStandardDate(this.sdate), MyDateFormat.getMonthFromStandardDate(this.sdate) - 1, MyDateFormat.getDayFromStandardDate(this.sdate)), aDate)) {
+            if (getEvenWeek(aDate)) {
                 aDOW = this.day_of_week.substring(0, this.day_of_week.indexOf("|"));
             } else aDOW = this.day_of_week.substring(this.day_of_week.indexOf("|") + 1);
 
@@ -261,7 +270,7 @@ public class RscheduleBean implements Serializable {
             int j = aDate.get(Calendar.DAY_OF_WEEK) - 1;
             int i = j == 7 ? 0 : j;
             if (this.available.compareTo("A") == 0) {
-                if (getEvenWeek(new GregorianCalendar(MyDateFormat.getYearFromStandardDate(this.sdate), MyDateFormat.getMonthFromStandardDate(this.sdate) - 1, MyDateFormat.getDayFromStandardDate(this.sdate)), aDate)) {
+                if (getEvenWeek(aDate)) {
                     val = SxmlMisc.getXmlContent(avail_hour, ("<" + weekdaytag[i] + ">"), "</" + weekdaytag[i] + ">");
                 } else
                     val = SxmlMisc.getXmlContent(avail_hourB, ("<" + weekdaytag[i] + ">"), "</" + weekdaytag[i] + ">");
@@ -276,7 +285,7 @@ public class RscheduleBean implements Serializable {
             int j = aDate.get(Calendar.DAY_OF_WEEK) - 1;
             int i = j == 7 ? 0 : j;
             if (this.available.compareTo("A") == 0) {
-                if (getEvenWeek(new GregorianCalendar(MyDateFormat.getYearFromStandardDate(this.sdate), MyDateFormat.getMonthFromStandardDate(this.sdate) - 1, MyDateFormat.getDayFromStandardDate(this.sdate)), aDate)) {
+                if (getEvenWeek(aDate)) {
                     val = SxmlMisc.getXmlContent(avail_hour, ("<" + sitedaytag[i] + ">"), "</" + sitedaytag[i] + ">");
                 } else
                     val = SxmlMisc.getXmlContent(avail_hourB, ("<" + sitedaytag[i] + ">"), "</" + sitedaytag[i] + ">");

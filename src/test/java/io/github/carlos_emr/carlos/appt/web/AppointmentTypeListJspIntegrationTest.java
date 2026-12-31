@@ -19,6 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.appt.service.AppointmentTypeService;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.AppointmentType;
@@ -54,7 +55,8 @@ class AppointmentTypeListJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/appointment/appointmentTypeList.jsp")
-                .controller(AppointmentTypeController.class, () -> new AppointmentTypeController(TYPES, SITES))
+                .controller(AppointmentTypeController.class, 
+                        () -> new AppointmentTypeController(TYPES, SITES, new AppointmentTypeService(TYPES)))
                 .bean(SecurityInfoManager.class, security)
                 .start();
     }

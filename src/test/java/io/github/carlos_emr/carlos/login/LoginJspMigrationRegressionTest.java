@@ -22,7 +22,7 @@
  */
 package io.github.carlos_emr.carlos.login;
 
-import io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndexController;
+import io.github.carlos_emr.carlos.admin.web.AdministrationController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.login.gate.ViewForcePasswordResetController;
 import java.io.IOException;
@@ -320,8 +320,8 @@ class LoginJspMigrationRegressionTest {
         String administrationLeftNav = Files.readString(ADMINISTRATION_LEFT_NAV, StandardCharsets.UTF_8);
 
         for (String address : List.of("/administration", "/administration/", "/administration/index")) {
-            assertThat(PageRoutes.of(address).controllerType()).as(address).isEqualTo(ViewAdministrationIndexController.class);
-            assertThat(PageRoutes.of(address).page("success")).as(address)
+            assertThat(PageRoutes.of(address).controllerType()).as(address).isEqualTo(AdministrationController.class);
+            assertThat(PageRoutes.of(address).page()).as(address)
                     .isEqualTo("/WEB-INF/jsp/administration/index.jsp");
         }
         assertThat(MENU_CONFIG).doesNotExist();

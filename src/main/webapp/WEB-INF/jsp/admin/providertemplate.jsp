@@ -130,7 +130,9 @@
                 %>
 
                 <div class="card card-body bg-body-tertiary">
-                    <form name="template" method="post" action="${address}Save">
+                    <%-- The Enter key in a field would press Save, and an existing template would be replaced by the empty form. --%>
+                    <form name="template" method="post" action="${address}Save"
+                          onkeydown="return event.key !== 'Enter' || event.target.tagName !== 'INPUT' || /^(submit|button|image|reset|file|color)$/.test(event.target.type);">
                         <fmt:message key="admin.providertemplate.formTemplateName"/>:<br>
                         <input type="text" name="name" value="<%=bEdit && tName != null ? SafeEncode.forHtmlAttribute(tName) : ""%>"
                                class="form-control" maxlength="50"> <!-- match the definition in the schema -->
@@ -141,7 +143,6 @@
                         <textarea name="value" rows="20" class="form-control"><%=bEdit && tValue != null ? SafeEncode.forHtml(tValue) : ""%></textarea>
 
                         <br>
-                        <%-- Enter presses the first button: Save stands before Delete, which is shown to the left of it --%>
                         <input type="submit" value="<fmt:message key="admin.providertemplate.btnSave"/>"
                                class="btn btn-primary">
                         <input type="submit" value="<fmt:message key="admin.providertemplate.btnDelete"/>"

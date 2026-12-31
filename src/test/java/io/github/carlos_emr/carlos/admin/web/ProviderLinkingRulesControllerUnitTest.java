@@ -21,171 +21,130 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.lab.service.ProviderLinkingRulesService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @Tag("unit")
+@Tag("admin")
 @Tag("security")
-@DisplayName("Provider Linking Rules admin actions")
+@DisplayName("Provider Linking Rules in the administration")
 class ProviderLinkingRulesControllerUnitTest {
 
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-    private SecurityInfoManager security;
-    private ProviderLinkingRulesService rules;
-    private LoggedInInfo loggedInInfo;
-    private MockedStatic<LoggedInInfo> login;
+    private static final String PAGE = "/admin/providerLinkingRules";
+    private static final String SAVE = "/admin/saveProviderLinkingRules";
+
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final ProviderLinkingRulesService rules = mock(ProviderLinkingRulesService.class);
+    private PageServletFixture servlet;
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest();
-        request.setContextPath("/carlos");
-        response = new MockHttpServletResponse();
-        security = mock(SecurityInfoManager.class);
-        rules = mock(ProviderLinkingRulesService.class);
-        loggedInInfo = mock(LoggedInInfo.class);
-        login = mockStatic(LoggedInInfo.class);
-        login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
+        servlet = PageServletFixture.with(rights, ProviderLinkingRulesController.class,
+                () -> new ProviderLinkingRulesController(rights, rules));
     }
 
     @AfterEach
     void tearDown() {
-        login.close();
-    }
-
-    private ProviderLinkingRulesController view() {
-        return new ProviderLinkingRulesController(security, rules);
-    }
-
-    private SaveProviderLinkingRulesController save() {
-        return new SaveProviderLinkingRulesController(rules);
+        servlet.close();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("view should require _admin read before reading the setting")
-    void shouldThrowSecurityException_whenViewerLacksAdminRead(String method) {
-        request.setMethod(method);
-        assertThatThrownBy(() -> DeclaredRights.check(view(), "execute", security, request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin)");
-        verifyNoInteractions(rules);
-    }
-
-    @Test
-    @DisplayName("view should publish the current state, write access and saved flag")
-    void shouldPublishState_whenAdminReads() {
-        request.setMethod("GET");
-        request.setParameter("saved", "true");
-        when(security.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(true);
-        when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(false);
-        when(rules.isEnabled()).thenReturn(true);
-
-        assertThat(view().execute(request)).isEqualTo(PageSupport.SUCCESS);
-
-        assertThat(request.getAttribute("providerLinkingRulesEnabled")).isEqualTo(true);
-        assertThat(request.getAttribute("providerLinkingRulesCanWrite")).isEqualTo(false);
-        assertThat(request.getAttribute("providerLinkingRulesSaved")).isEqualTo(true);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"POST", "PUT", "DELETE"})
-    @DisplayName("view should answer 405 to anything but GET and HEAD")
-    void shouldRejectUnsafeMethod_onViewRoute(String method) throws Exception {
-        request.setMethod(method);
-        DeclaredMethods.refuse(view(), "execute", request, response);
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
-        verifyNoInteractions(security, rules);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD", "PUT"})
-    @DisplayName("save should answer 405 before authorization or any write")
-    void shouldRejectNonPost_beforeAnyWrite(String method) throws Exception {
-        request.setMethod(method);
-        request.setParameter("enabled", "true");
-
-        DeclaredMethods.refuse(save(), "execute", request, response);
-
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(security, rules);
-    }
-
-    @Test
-    @DisplayName("save should require _admin write, not just lab rights")
-    void shouldThrowSecurityException_whenSaverLacksAdminWrite() {
-        request.setMethod("POST");
-        request.setParameter("enabled", "true");
-        when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
-
-        assertThatThrownBy(() -> DeclaredRights.check(save(), "execute", security, request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin)");
+    void shouldRefuseThePage_withoutReadingTheAdministration(String method) throws Exception {
+        assertThat(servlet.send(servlet.signedIn(method, PAGE)).getStatus()).isEqualTo(403);
         verifyNoInteractions(rules);
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("save should store the switch and redirect back to the view")
-    void shouldSaveSwitchAndRedirect_whenAdminPosts(boolean enabled) throws Exception {
-        request.setMethod("POST");
-        if (enabled) {
-            request.setParameter("enabled", "true");
-        }
-        when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
+    @CsvSource({"true, false, true", "false, true, false"})
+    void shouldShowTheSwitch_withWhatTheUserMayDo(boolean enabled, boolean mayChange, boolean saved) throws Exception {
+        grant("r");
+        when(rights.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(mayChange);
+        when(rules.isEnabled()).thenReturn(enabled);
+        MockHttpServletRequest request = servlet.signedIn("GET", PAGE);
+        request.setParameter("saved", String.valueOf(saved));
 
-        assertThat(save().execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(servlet.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/providerLinkingRules.jsp");
 
-        verify(rules).setEnabled(loggedInInfo, enabled);
+        assertThat(request.getAttribute("page")).isEqualTo(new ProviderLinkingRulesViewModel(enabled, mayChange, saved));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/admin/providerLinkingRules, POST, 'GET, HEAD'", "/admin/providerLinkingRules, PUT, 'GET, HEAD'",
+            "/admin/providerLinkingRules, DELETE, 'GET, HEAD'", "/admin/saveProviderLinkingRules, GET, POST",
+            "/admin/saveProviderLinkingRules, HEAD, POST", "/admin/saveProviderLinkingRules, PUT, POST"})
+    void shouldRefuseAnotherMethod_beforeAnythingElse(String address, String method, String allowed) throws Exception {
+        MockHttpServletRequest request = servlet.signedIn(method, address);
+        request.setParameter("enabled", "true");
+
+        MockHttpServletResponse response = servlet.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo(allowed);
+        verifyNoInteractions(rights, rules);
+    }
+
+    /** The right to file laboratory results is not enough. */
+    @Test
+    void shouldRefuseToSave_withoutWritingTheAdministration() throws Exception {
+        grant("r");
+        when(rights.hasPrivilege(any(), eq("_lab"), eq("w"), isNull())).thenReturn(true);
+
+        assertThat(save("enabled", "true").getStatus()).isEqualTo(403);
+        verifyNoInteractions(rules);
+    }
+
+    /** A browser sends {@code true} for the ticked box and nothing for the empty one. */
+    @ParameterizedTest
+    @CsvSource({"true, true", "on, false", "'', false", ", false"})
+    void shouldTurnTheSwitchAndShowThePageAgain_afterSaving(String sent, boolean enabled) throws Exception {
+        grant("w");
+
+        MockHttpServletResponse response = sent == null ? save() : save("enabled", sent);
+
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/admin/providerLinkingRules?saved=true");
+        verify(rules).setEnabled(any(), eq(enabled));
     }
 
-    @Test
-    @DisplayName("save should treat any value but true as off")
-    void shouldSaveOff_whenEnabledValueIsNotTrue() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("enabled", "on");
-        when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
-
-        save().execute(request, response);
-
-        verify(rules).setEnabled(loggedInInfo, false);
-    }
     @ParameterizedTest
     @ValueSource(strings = {"https://evil.invalid/", "//evil.invalid/", "/../logout", "%0d%0aLocation:https://evil.invalid/"})
-    void shouldKeepRedirectInsideApplication_whenTargetParameterIsHostile(String target) throws Exception {
-        request.setMethod("POST");
-        request.setParameter("redirect", target);
-        request.setParameter("returnUrl", target);
-        request.setParameter("enabled", "true");
-        when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
-        save().execute(request, response);
-        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/admin/providerLinkingRules?saved=true");
+    void shouldStayInTheApplication_whateverTheRequestNames(String target) throws Exception {
+        grant("w");
+
+        assertThat(save("enabled", "true", "redirect", target, "returnUrl", target).getRedirectedUrl())
+                .isEqualTo("/carlos/admin/providerLinkingRules?saved=true");
     }
 
+    private void grant(String level) {
+        when(rights.hasPrivilege(any(), eq("_admin"), eq(level), isNull())).thenReturn(true);
+    }
+
+    private MockHttpServletResponse save(String... fields) throws Exception {
+        MockHttpServletRequest request = servlet.signedIn("POST", SAVE);
+        for (int i = 0; i < fields.length; i += 2) {
+            request.setParameter(fields[i], fields[i + 1]);
+        }
+        return servlet.send(request);
+    }
 }

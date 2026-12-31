@@ -31,9 +31,6 @@
 
 <!DOCTYPE HTML>
 
-<%@page import="java.util.*, io.github.carlos_emr.carlos.utility.SpringUtils, io.github.carlos_emr.carlos.commn.dao.QueueDao" %>
-
-
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -105,15 +102,11 @@
 
 <h4><fmt:message key="admin.addQueue.existingQueues"/></h4>
 
-					   <ol>
-                       <%
-                        QueueDao queueDao = (QueueDao) SpringUtils.getBean(QueueDao.class);
-                        List<Hashtable> queues=queueDao.getQueues();
-                        for(Hashtable qht:queues){
-                        %>                            
-                                <li><carlos:encode value='<%= (String) qht.get("queue") %>' context="html"/></li>
-                        <%}%>
-                        </ol>
+<ol>
+    <c:forEach var="name" items="${page.names}">
+        <li><carlos:encode value="${name}"/></li>
+    </c:forEach>
+</ol>
  
 </body>
 

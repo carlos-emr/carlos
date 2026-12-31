@@ -250,7 +250,8 @@
 <body onload="checkClinicDefault(false)">
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 <p id="templateStatus" role="alert"></p>
-<form method="post" name="docDescriptionForm" action="${pageContext.request.contextPath}/admin/DisplayDocumentDescriptionTemplate">
+<%-- Holds the fields for the script, which sends each change itself. The form is never submitted. --%>
+<form name="docDescriptionForm">
     <div id="usefault" style="${ofClinic ? 'visibility:hidden' : ''}">
         <input type="checkbox" name="useclinicdefault" ${usesClinicList ? 'checked' : ''}
                id="useclinicdefault" onclick="checkClinicDefault(true)"><fmt:message key="provider.setDocumentDescriptionTemplate.useClinicDefault"/>

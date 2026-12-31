@@ -33,7 +33,6 @@ import org.springframework.web.servlet.mvc.method.annotation.ServletRequestMetho
 import org.springframework.web.servlet.mvc.method.annotation.ServletResponseMethodArgumentResolver;
 import org.springframework.web.servlet.mvc.method.annotation.ViewNameMethodReturnValueHandler;
 
-import io.github.carlos_emr.carlos.admin.web.OneIdProviderChangeInterceptor;
 import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
 import io.github.carlos_emr.carlos.app.mvc.form.FormDataBinderFactory;
 import io.github.carlos_emr.carlos.app.mvc.form.FormRules;
@@ -62,8 +61,7 @@ class PageServletConfiguration {
                 new AccessInterceptor(pages),
                 new RetiredParameterInterceptor(),
                 new LanguageInterceptor(mapping, localeResolver),
-                new FormInterceptor(mapping),
-                new OneIdProviderChangeInterceptor());
+                new FormInterceptor(mapping));
         return mapping;
     }
 

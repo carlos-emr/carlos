@@ -383,7 +383,7 @@ class AdministrationNavigationRegressionTest {
                     .containsPattern("<security:oscarSec roleName=\"(?:<%=roleName\\$%>|\\$\\{sessionScope\\.userrole\\},\\$\\{sessionScope\\.user\\})\" objectName=\""
                             + Pattern.quote(objectName) + "\" rights=\"r\"><c:set var=\"canOpenAdministration\" value=\"\\$\\{true\\}\" />");
         }
-        assertThat(admitted).as("objects admitted by ViewAdministrationIndexController").contains("_admin").hasSizeGreaterThan(1);
+        assertThat(admitted).as("objects admitted by AdministrationController").contains("_admin").hasSizeGreaterThan(1);
 
         for (String page : List.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp",
                 "src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp")) {
