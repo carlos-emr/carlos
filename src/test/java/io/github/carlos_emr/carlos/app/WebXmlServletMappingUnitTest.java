@@ -148,7 +148,6 @@ class WebXmlServletMappingUnitTest {
             /form/createcustomedpdf,                       pdfCustomedCreator
             /carlosrx/createcustomedpdf,                   pdfCustomedCreator
             /eform/createpdf,                              pdfCreatorEform
-            /patientlistbyappt,                            PatientListByAppt
             /servlet/OscarDownload,                        OscarDownload
             /servlet/BackupDownload,                       pages
             /servlet/unknown,                              pages

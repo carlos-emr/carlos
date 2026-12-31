@@ -104,6 +104,7 @@ async function workflow(s) {
     `documentManager/ManageDocument?method=display&doc_no=${ids.doc}`,
     'hospitalReportManager/PrintHRMReport?hrmReportId=1',
     'report/DownloadLetter',
+    'report/DownloadStarterLetter',
     'report/PreviewLetter',
     `lab/CA/ALL/PrintPDF?segmentID=${labNo}&providerNo=${provider}`,
   ];

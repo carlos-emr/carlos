@@ -83,7 +83,7 @@ public class AbstractCodeSystemDaoIntegrationTest {
 
     /**
      * Every caller of {@link AbstractCodeSystemDao#getDaoName} casts the Spring bean it resolves
-     * to {@code AbstractCodeSystemDao} (see {@code DxResearchController}). The switch returns a DAO
+     * to {@code AbstractCodeSystemDao} (see {@link CodeSystemDaoResolver}). The switch returns a DAO
      * *interface* class, and nothing in the type system forces that interface to actually extend
      * {@code AbstractCodeSystemDao}, so a DAO could be wired into the switch while only extending
      * {@code AbstractDao} — exactly what happened to {@code IchppccodeDao} and what made adding an

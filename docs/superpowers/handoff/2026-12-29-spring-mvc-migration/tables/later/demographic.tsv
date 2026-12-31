@@ -1,0 +1,87 @@
+# Patients, exports, programs, reports, diagnosis registry, dashboards. Entries demographic-n: differences/demographic.md.
+# demographic-1, associations of issues with diagnoses
+oscarResearch/oscarDxResearch/dxResearchLoadAssociations	*	*	. && ^new 405 POST$	demographic-1	the page is opened by links; each operation that was posted here has an address of its own
+oscarResearch/oscarDxResearch/dxResearchLoadAssociations*	*	*	. && ^new 400 	demographic-1	an operation named by the parameter method is refused at the old address
+oscarResearch/oscarDxResearch/dxResearchLoadAssociations	*	body	.	demographic-1	each form names its own address, and the page says why a file was not stored
+# demographic-2, registry of a patient
+oscarResearch/oscarDxResearch/setupDxResearch|oscarResearch/dxresearch/setupDxResearch	*	*	. && ^status (?:200|500)->400$	demographic-2	a patient or provider number that cannot be read
+oscarResearch/oscarDxResearch/setupDxResearch|oscarResearch/dxresearch/setupDxResearch	*	*	. && ^status (?:200|500)->404$	demographic-2	a quick list that does not exist
+oscarResearch/oscarDxResearch/dxResearch|oscarResearch/oscarDxResearch/dxResearchUpdate	*	header	^[-+]location: 	demographic-2	the redirect leaves out the values that are empty
+oscarResearch/oscarDxResearch/dxResearch|oscarResearch/oscarDxResearch/dxResearchUpdate	*	*	. && ^status 500->(?:302|400)$	demographic-2	a field that is not sent counts as empty; a diagnosis without a code is refused
+# demographic-3, quick lists
+oscarResearch/oscarDxResearch/dxResearchUpdateQuickList	*	*	. && ^new 404 	demographic-3	"Add" and "Remove" have an address each
+oscarResearch/oscarDxResearch/dxResearchEditQuickList|oscarResearch/oscarDxResearch/ViewDxResearchEditQuickList	*	body	.	demographic-3	two buttons with an address each instead of a hidden field and a script
+# demographic-4, dashboards
+web/dashboard/display/BulkPatientAction	*	*	. && ^new 404 	demographic-4	each operation has an address of its own
+web/dashboard/display/AssignTickler|web/dashboard/admin/DashboardManager	*	*	. && ^new 405 POST$	demographic-4	the page is opened by links; saving has an address of its own
+web/dashboard/display/DrilldownDisplay|web/dashboard/display/DisplayIndicator	*	*	. && ^status \d+->400$	demographic-4	a number of an indicator that cannot be read
+web/dashboard/display/DrilldownDisplay	*	*	. && ^status 200->403$	demographic-4	a missing right has the page and the status of every refusal
+web/dashboard/admin/DashboardManager|web/dashboard/display/AssignTickler|web/dashboard/display/DrilldownDisplay|web/dashboard/display/DashboardDisplay	*	body	.	demographic-4	the forms and the scripts name the address of each operation
+# demographic-5, windows that pick a contact
+demographic/ViewContactSearch|demographic/ViewProContactSearch|demographic/ViewProfessionalSpecialistSearch	*	body	.	demographic-5	persons are found in every language; "no results" only after a search; no buttons for pages, the list was never cut
+# demographic-6, dashboards: unknown indicators and the button of the manager
+web/dashboard/display/DisplayIndicator|web/dashboard/display/DrilldownDisplay|web/dashboard/display/ExportResults	*	*	. && ^status (?:200|500)->(?:403|404)$	demographic-6	an indicator that does not exist, or without the right to look it up
+web/dashboard/display/DrilldownDisplay	*	*	. && ^status 200->400$	demographic-6	the shared outcomes dashboard without a known provider
+web/dashboard/display/DashboardDisplay	*	body	.	demographic-6	the button of the manager is a link to the entry of this dashboard
+# demographic-7, patient sets
+demographic/ViewDemographicCohort	*	*	. && ^status \d+->(?:400|405)$	demographic-7	adding a patient has an address of its own, by POST
+demographic/ViewAddDemoToPatientSet	*	*	. && ^status \d+->(?:400|405)$	demographic-7	stores a patient, so POST only; a number that cannot be read
+report/SetEligibility|report/CreateDemographicSet	*	*	. && ^status \d+->400$	demographic-7	a set without a name; a number that cannot be read
+report/DemographicSetEdit|report/SetEligibility|demographic/ViewDemographicCohort	*	body	.	demographic-7	two buttons with an address each; the sets a patient is in; no unused scripts
+# demographic-8, relations, merging, script of the clinic
+demographic/AddRelation|demographic/DeleteRelation	*	*	. && ^status \d+->(?:400|404)$	demographic-8	storing has an address of its own; a number that is no patient
+demographic/AddRelation	*	body	.	demographic-8	the form names the address that stores the relation
+admin/MergeRecords|demographic/ViewDemographicEditDemographicJs	*	*	. && ^new 404 	demographic-8	each operation has an address of its own
+admin/DemographicMergeRecord|demographic/DemographicEdit	*	body	.	demographic-8	the pages name the new addresses
+# demographic-9, import and export of patient records
+form/(?:cdsUpload|cdsImportStatus|cdsExportStatus)	*	*	. && ^status \d+->(?:400|409)$	demographic-9	an address for each operation; the number of the contract is 3 (import) and 2 (export)
+form/(?:cdsImportControl|cdsExportControl)	*	*	. && ^new 404 	demographic-9	each operation has an address of its own
+form/(?:importUpload|cdsExport|cdsExportSettings|exportForms|cdsUpload|cdsImportSubmit|cdsImportStatus|cdsImportDiagnostic|cdsExportSubmit|cdsExportStatus)	*	body	.	demographic-9	the number of the contract, the addresses in the scripts
+# demographic-10, clinical programs
+programs/(?:ProgramAdmin|ProgramReferral|ProgramReport|ProgramWaitlist)	*	*	. && ^status \d+->(?:400|405)$	demographic-10	an address for each operation
+programs/(?:ProgramAdmin|ProgramReferral|ProgramReport|ProgramWaitlist)	*	body	.	demographic-10	the pages name the new addresses, the fields have no prefix
+# demographic-11, pages that set up the configured reports
+report/ViewReportForm(?:Config|DemoConfig|Caption|Order|Record)	*	*	. && ^status \d+->(?:400|404|405)$	demographic-11	an address for each operation, a report that exists
+report/ViewReportForm(?:Config|DemoConfig|Caption|Order|Record)	*	body	.	demographic-11	the pages without Java: new addresses, columns and numbers as values
+# demographic-12, the providers of the reports
+(?:report/ViewReportonbilledvisitprovider|oscarReport/ViewManageProvider)	*	*	. && ^status \d+->(?:400|405)$	demographic-12	an address for each change, plain fields
+report/ViewReportonbilledvisitprovider	*	body	.	demographic-12	new addresses and field names in the forms
+# demographic-13, library and editor of the report templates
+oscarReport/reportByTemplate/(?:addEditTemplatesAction|uploadTemplates)	*	*	. && ^new 404 	demographic-13	each operation has an address of its own
+oscarReport/reportByTemplate/(?:ViewAddEditTemplate|ViewViewTemplate|ViewListTemplates)	*	*	. && ^new 405 POST$	demographic-13	the pages are opened by links
+oscarReport/reportByTemplate/(?:ViewAddEditTemplate|ViewReportConfiguration|GenerateReportAction)	*	body	.	demographic-13	new addresses in the forms and the script; no form in a comment
+# demographic-14, groups of report templates
+oscarReport/reportByTemplate/ViewTemplateGroups	*	*	. && ^new 404 	demographic-14	the page without its data; nothing named it
+oscarReport/reportByTemplate/(?:rbtGroup|actions/tempInGroup)	*	*	. && ^new 405 POST$	demographic-14	the pages are opened by links
+oscarReport/reportByTemplate/actions/(?:rbtAddToGroup|remFromGroup|delGroup)	*	*|body	. && ^status 500->400$	demographic-14	a number that is none
+# demographic-16, a configured report
+report/ViewReportResult	*	*	. && ^status \d+->(?:400|404)$	demographic-16	the file has an address of its own; a filter or a report that does not exist
+report/ViewReportFilter	*	*	. && ^status \d+->(?:404|405)$	demographic-16	a report that does not exist; the page is opened by links
+report/View(?:ReportFilter|ReportResult)	*	body	.	demographic-16	the pages without Java; two buttons with an address each
+# demographic-18, the file for the overnight check of health cards
+oscarReport/obec	*	*	. && ^status \d+->(?:400|405)$	demographic-18	a link with a date makes no file
+# demographic-20, running a report template
+oscarReport/reportByTemplate/View(?:ReportConfiguration|ClearSession)	*	*	. && ^status \d+->405$	demographic-20	the page is opened by links; the browser tells with a POST that it leaves the result
+oscarReport/reportByTemplate/exportTemplateAction	*	*	.	demographic-20	opened by a link; the page prints that the service is discontinued
+# demographic-21, clinical reports
+RunClinicalReport	*	*	. && ^status 405->200$	demographic-21	a link with a choice opens the form
+report/ViewReportExport	*	*	. && ^status \d+->405$	demographic-21	the counts are downloaded by a link
+report/RemoveClinicalReport	*	*	. && ^status \d+->400$	demographic-21	the whole list is emptied at an address of its own
+# demographic-23, day sheet
+report/ViewReportdaysheet	*	*	. && ^status \d+->(?:400|405)$	demographic-23	acknowledging has an address of its own; a request without a provider
+report/ViewReportdaysheet	*	body	.	demographic-23	the form names its address; no field that chooses the operation
+# demographic-24, chronic disease reports
+oscarReport/oscarMeasurements/(?:SelectCDMReport|View(?:CDMReport|SelectCDMReport|Initialize\w+CDMReport))	*	*	. && ^new 404 	demographic-24	each form has an address of its own; pages without their data
+oscarReport/oscarMeasurements/SetupSelectCDMReport	*	body	.	demographic-24	three buttons with an address each
+# demographic-25, a patient counts once in the chronic disease reports
+oscarReport/oscarMeasurements/Initialize(?:PatientsMetGuideline|PatientsInAbnormalRange)CDMReport	*	body	.	demographic-25	several blood pressures or answers of one patient, entered at the same time, count once
+# demographic-26, demographic report
+report/DemographicReport	*	*	. && ^new 404 	demographic-26	each button has an address of its own
+report/(?:CreateDemographicSet|DeleteDemographicReport)	*	*	. && ^status \d+->(?:302|400)$	demographic-26	the report opens at its own address afterwards
+oscarReport/View(?:ReportDemographicReport|ManageDemographicQueryFavourites)	*	body	.	demographic-26	forms with an address for each button
+# demographic-29, the favourites of Query by Example: the list follows a saved or deleted favourite
+/oscarReport/RptByExamplesFavorite$	*	*|body	. && ^status \d+->(?:400|302)$	demographic-29	one address for each operation; the list follows as an answer of its own
+# demographic-30, patient letters: pages and downloads by GET, an address for the example template
+report/(?:ViewGenerateLetters|ViewManageLetters|DownloadLetter|GenerateEnvelopes)	*	*	. && ^status \d+->(?:400|405)$	demographic-30	pages and downloads are opened by links; the example template has an address of its own
+report/(?:ViewManageLetters|ManageLetters|DeleteLetter)	*	body	.	demographic-30	the list drawn from the data of the handler; the link to the example template
+report/(?:ViewGenerateLetters|GenerateLetters|GenerateEnvelopes)	*	body	.	demographic-30	the templates drawn from the data of the handler

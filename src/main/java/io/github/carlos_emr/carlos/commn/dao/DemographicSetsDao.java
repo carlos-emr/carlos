@@ -59,9 +59,16 @@ public interface DemographicSetsDao extends AbstractDao<DemographicSets> {
 
     public List<DemographicSets> findBySetNameAndEligibility(String setName, String eligibility);
 
+    /** The names of the sets that the patient is in now, without those the patient was taken out of. */
     public List<String> findSetNamesByDemographicNo(Integer demographicNo);
 
     public List<String> findSetNames();
 
     public List<DemographicSets> findBySetNameAndDemographicNo(String setName, int demographicNo);
+
+    /** Marks these patients of the set as not eligible, and leaves everything else about them as it is stored. */
+    void markNotEligible(String setName, Collection<Integer> demographicNos);
+
+    /** Takes these patients out of the set, and leaves everything else about them as it is stored. */
+    void archiveMembers(String setName, Collection<Integer> demographicNos);
 }

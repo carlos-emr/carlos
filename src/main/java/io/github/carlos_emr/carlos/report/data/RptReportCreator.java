@@ -33,7 +33,6 @@
  */
 package io.github.carlos_emr.carlos.report.data;
 
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportConfigDao;
@@ -47,55 +46,61 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.Set;
 import java.util.Vector;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.time.DateFormatUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.util.SqlIdentifierValidator;
 
 /**
+ * The parts of the SQL statement of a configured report. Tables and columns become part of the statement, so only the
+ * patient table, the tables of the encounter forms and columns that exist are taken; values are always bound.
+ *
  * @author yilee18
  */
+@Component
 public final class RptReportCreator {
-    private ReportConfigDao configurationDao() {
-        return SpringUtils.getBean(ReportConfigDao.class);
-    }
 
     @FunctionalInterface
     interface ColumnNamesLoader {
         List<String> load(String sql) throws SQLException;
     }
 
-    private final EncounterFormDao encounterFormDaoOverride;
+    private final ReportConfigDao configuration;
+    private final EncounterFormDao encounterForms;
     private final ColumnNamesLoader columnNamesLoader;
 
-    public RptReportCreator() {
-        this(null, ConfiguredReportQuery::columnNames);
+    @Autowired
+    public RptReportCreator(ReportConfigDao configuration, EncounterFormDao encounterForms) {
+        this(configuration, encounterForms, ConfiguredReportQuery::columnNames);
     }
 
-    RptReportCreator(EncounterFormDao encounterFormDaoOverride, ColumnNamesLoader columnNamesLoader) {
-        this.encounterFormDaoOverride = encounterFormDaoOverride;
-        this.columnNamesLoader = columnNamesLoader != null ? columnNamesLoader : ConfiguredReportQuery::columnNames;
+    RptReportCreator(ReportConfigDao configuration, EncounterFormDao encounterForms, ColumnNamesLoader columnNamesLoader) {
+        this.configuration = configuration;
+        this.encounterForms = encounterForms;
+        this.columnNamesLoader = columnNamesLoader;
     }
 
     // select formBCAR.pg1_ethOrig as Ethnic Origin, ...
-    public String getSelectField(String recordId) throws SQLException {
+    public String getSelectField(int reportId) throws SQLException {
         StringBuilder ret = new StringBuilder();
         Map<String, Set<String>> allowedColumnsByTable = new HashMap<>();
         Set<String> formTables = null;
-        for (var r : configurationDao().findByReportId(RptReportConfigData.parseReportId(recordId))) {
-            String caption = RptReportConfigData.text(r.getCaption());
-            String table = requireValidReportIdentifier(RptReportConfigData.text(r.getTableName()));
+        for (var r : configuration.findByReportId(reportId)) {
+            String caption = StringUtils.trimToEmpty(r.getCaption());
+            String table = requireValidReportIdentifier(StringUtils.trimToEmpty(r.getTableName()));
             if (!"demographic".equals(table)) {
                 if (formTables == null) {
                     formTables = loadAllowedFormTables();
                 }
                 requireFormTable(table, formTables);
             }
-            String column = requireValidReportColumnIdentifier(RptReportConfigData.text(r.getName()));
+            String column = requireValidReportColumnIdentifier(StringUtils.trimToEmpty(r.getName()));
             validateReportTableAndColumn(table, column, allowedColumnsByTable);
             ret.append(ret.isEmpty() ? " " : ", ");
             ret.append(table).append(".").append(column);
@@ -123,20 +128,7 @@ public final class RptReportCreator {
     }
 
     private Set<String> loadAllowedFormTables() {
-        EncounterFormDao encounterFormDao;
-        try {
-            encounterFormDao = encounterFormDaoOverride != null
-                    ? encounterFormDaoOverride
-                    : SpringUtils.getBean(EncounterFormDao.class);
-        } catch (RuntimeException e) {
-            MiscUtils.getLogger().error("EncounterFormDao lookup failed for report table allowlist validation");
-            throw new SecurityException("Invalid report SQL identifier", e);
-        }
-        if (encounterFormDao == null) {
-            MiscUtils.getLogger().error("EncounterFormDao unavailable for report table allowlist validation");
-            throw new SecurityException("Invalid report SQL identifier");
-        }
-        List<EncounterForm> forms = encounterFormDao.findAll();
+        List<EncounterForm> forms = encounterForms.findAll();
         Set<String> formTables = new HashSet<>();
         if (forms != null) {
             for (EncounterForm form : forms) {
@@ -175,18 +167,9 @@ public final class RptReportCreator {
     }
 
     // from formBCAR
-    public String getFromTableFirst(String recordId) throws SQLException {
-        List<String> tables = configurationDao().findTableNames(RptReportConfigData.parseReportId(recordId));
-        return tables.isEmpty() ? "  " : validateAllowedReportTable(RptReportConfigData.text(tables.get(0)));
-    }
-
-    // from formBCAR, demographic
-    public String getFromTable(String recordId) throws SQLException {
-        List<String> tables = configurationDao().findTableNames(RptReportConfigData.parseReportId(recordId));
-        return "  " + String.join(",", tables.stream()
-                .map(RptReportConfigData::text)
-                .map(this::validateAllowedReportTable)
-                .toList());
+    public String getFromTableFirst(int reportId) {
+        List<String> tables = configuration.findTableNames(reportId);
+        return tables.isEmpty() ? "  " : validateAllowedReportTable(StringUtils.trimToEmpty(tables.get(0)));
     }
 
     // tableName: formBCAR,formBCNewBorn... how to handle??
@@ -241,9 +224,8 @@ public final class RptReportCreator {
     }
 
     /**
-     * Maximum number of {@code ${var}} placeholder replacements per template.
-     * Mirrors the legacy limit in {@link #getWhereValueClause}; a typical
-     * report template has fewer than 10 placeholders.
+     * Maximum number of {@code ${var}} placeholder replacements per template;
+     * a typical report template has fewer than 10 placeholders.
      */
     private static final int MAX_PLACEHOLDER_REPLACEMENTS = 100;
 
@@ -266,44 +248,7 @@ public final class RptReportCreator {
         return sb.toString();
     }
 
-    // Replace the result one by one if not null
-    public static String getWhereValueClause(String value, Vector vec) {
-        String ret = "";
-        for (int i = 0; i < MAX_PLACEHOLDER_REPLACEMENTS; i++) {
-            // Use indexOf to check for template variables to avoid potential ReDoS
-            int startIdx = value.indexOf("${");
-            if (startIdx >= 0) {
-                int endIdx = value.indexOf("}", startIdx);
-                if (endIdx > startIdx + 2) {
-                    // Found a complete ${...} pattern
-                    String replacement = (i < vec.size() && vec.get(i) != null) ? (String) vec.get(i) : "";
-                    // Check if placeholder is inside a quoted string (char before ${ is a single quote)
-                    boolean inQuotedContext = startIdx > 0 && value.charAt(startIdx - 1) == '\'';
-                    if (inQuotedContext) {
-                        // Escape backslashes first (MySQL backslash-escape bypass), then single quotes
-                        replacement = replacement.replace("\\", "\\\\").replace("'", "''");
-                    } else {
-                        // Unquoted numeric context: only allow digits and optional leading minus
-                        if (!replacement.isEmpty() && !replacement.matches("-?\\d+(\\.\\d+)?")) {
-                            MiscUtils.getLogger().warn("Non-numeric value rejected for unquoted SQL placeholder in report template");
-                            replacement = "";
-                        }
-                    }
-                    value = value.substring(0, startIdx) + replacement + value.substring(endIdx + 1);
-                } else {
-                    ret = value;
-                    break;
-                }
-            } else {
-                ret = value;
-                break;
-            }
-        }
-        return ret;
-    }
-
     /**
-     * Parameterized version of {@link #getWhereValueClause(String, Vector)}.
      * Replaces {@code ${var}} placeholders with {@code ?} bind markers and
      * collects the corresponding values into a parameter list.
      *
@@ -319,9 +264,7 @@ public final class RptReportCreator {
      * @implNote <strong>Numeric allowlist (fail-closed):</strong> values bound
      *           into a numeric context MUST match {@code -?\d+(\.\d+)?}. Any
      *           other value — including empty, missing, or injection attempts —
-     *           causes {@link IllegalArgumentException}. This matches the legacy
-     *           helper's fail-closed behavior (which produced a SQL syntax error
-     *           via empty-string substitution) and prevents the database's
+     *           causes {@link IllegalArgumentException}. This prevents the database's
      *           implicit string-to-numeric cast from silently coercing
      *           non-numeric input to {@code 0} and bypassing the filter.
      * @implNote <strong>Malformed templates fail loudly:</strong> a {@code ${}
@@ -484,19 +427,5 @@ public final class RptReportCreator {
         List<String> ids = new ArrayList<>();
         for (Integer id : ConfiguredReportQuery.identifiers(sql, params)) ids.add(String.valueOf(id));
         return ids.isEmpty() ? "0" : String.join(",", ids);
-    }
-
-    /** Executes configured SQL with detached rows; legacy JSPs retain their Properties contract. */
-    public Vector query(String sql, Vector vecFieldName, Object... params) throws SQLException {
-        Vector ret = new Vector();
-        for (var row : ConfiguredReportQuery.read(sql, params).rows()) {
-            Properties prop = new Properties();
-            for (Object field : vecFieldName) {
-                String value = row.value((String) field);
-                prop.setProperty((String) field, value == null ? "" : value);
-            }
-            ret.add(prop);
-        }
-        return ret;
     }
 }

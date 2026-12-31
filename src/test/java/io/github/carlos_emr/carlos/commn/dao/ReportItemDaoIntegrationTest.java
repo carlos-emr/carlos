@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.ReportItem;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
-import io.github.carlos_emr.carlos.report.data.RptReportItem;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
@@ -116,6 +115,23 @@ public class ReportItemDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Tag("update")
+    void shouldChangeTheStatusOfOneReport_withoutItsName() {
+        ReportItem report = new ReportItem();
+        report.setReportName("FAKE report"); report.setStatus(1); reportItemDao.persist(report);
+        ReportItem other = new ReportItem();
+        other.setReportName("FAKE other"); other.setStatus(1); reportItemDao.persist(other);
+
+        reportItemDao.updateStatus(report.getId(), 0);
+        reportItemDao.updateStatus(-5, 0);
+
+        entityManager.clear();
+        assertThat(reportItemDao.find(report.getId())).extracting(ReportItem::getReportName, ReportItem::getStatus)
+                .containsExactly("FAKE report", 0);
+        assertThat(reportItemDao.find(other.getId()).getStatus()).isEqualTo(1);
+    }
+
+    @Test
     void shouldReadReportName_forLegacyNullStatus() throws Exception {
         ReportItem item = new ReportItem();
         item.setReportName("typed-report-null-status");
@@ -126,8 +142,7 @@ public class ReportItemDaoIntegrationTest extends CarlosTestBase {
                 .setParameter(1, item.getId()).executeUpdate();
         entityManager.clear();
 
-        assertThat(new RptReportItem().getReportName(item.getId().toString()))
-                .isEqualTo("typed-report-null-status");
+        assertThat(reportItemDao.find(item.getId()).getReportName()).isEqualTo("typed-report-null-status");
         assertThat(reportItemDao.find(item.getId()).getStatus()).isZero();
         assertThat(reportItemDao.findByStatus(0)).extracting(ReportItem::getId).doesNotContain(item.getId());
         assertThat(reportItemDao.findByStatus(1)).extracting(ReportItem::getId).doesNotContain(item.getId());

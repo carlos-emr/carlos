@@ -168,58 +168,52 @@
                             </thead>
 
                             <tbody>
-                            <c:choose>
-                                <c:when test="${ templatesInGroup.size() gt 1 }">
-                                    <c:forEach items="${ templatesInGroup }" var="temp">
-                                        <c:set var="template" value="${ temp.templateId }"/>
-                                        <tr class="">
-                                            <c:choose>
-                                                <c:when test="${ not empty templates }">
-
-                                                    <c:if test="${ template ne '0'}">
-                                                        <td title="">
-                                                            <a href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/ViewReportConfiguration?templateid=${ template }"
-                                                               class="contentLink"> ${carlos:forHtml(templates[template].title)} </a>
-                                                        </td>
-                                                        <td>
-                                                            ${carlos:forHtml(templates[template].description)}
-                                                        </td>
-
-                                                        <td>
-                                                            <form method="post" action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/actions/remFromGroup" style="display:inline;">
-                                                                <input type="hidden" name="tid" value="${template}"/>
-                                                                <input type="hidden" name="groupName" value="${carlos:forHtmlAttribute(temp.groupName)}"/>
-                                                                <a href="javascript:void(0);"
-                                                                   onclick="if(confirm('Remove template from group?')){this.closest('form').submit();}"
-                                                                   class="float-end" title="delete template from group">
-                                                                    <i style="color:red;" class="fa-solid fa-xmark"></i>
-                                                                </a>
-                                                            </form>
-                                                        </td>
-                                                    </c:if>
-
-                                                </c:when>
-                                                <c:otherwise>
-                                                    <td title="">
-                                                        Error in retrieving template.
-                                                    </td>
-
-                                                    <td colspan="2">
-                                                        The template may have been deleted.
-                                                    </td>
-                                                </c:otherwise>
-                                            </c:choose>
-                                        </tr>
-                                    </c:forEach>
-                                </c:when>
-                                <c:otherwise>
-                                    <tr>
-                                        <td>No templates in this group</td>
-                                        <td colspan="2">Click "Select Templates"</td>
+                            <c:set var="hasTemplates" value="${ false }"/>
+                            <c:forEach items="${ templatesInGroup }" var="temp">
+                                <%-- The row with the number 0 stands for the group itself. --%>
+                                <c:if test="${ temp.templateId ne 0 }">
+                                    <c:set var="hasTemplates" value="${ true }"/>
+                                    <c:set var="template" value="${ templates[temp.templateId] }"/>
+                                    <tr class="">
+                                        <c:choose>
+                                            <c:when test="${ not empty template }">
+                                                <td title="">
+                                                    <a href="${pageContext.request.contextPath}/oscarReport/reportByTemplate/ViewReportConfiguration?templateid=${ temp.templateId }"
+                                                       class="contentLink"> ${carlos:forHtml(template.title)} </a>
+                                                </td>
+                                                <td>
+                                                    ${carlos:forHtml(template.description)}
+                                                </td>
+                                            </c:when>
+                                            <c:otherwise>
+                                                <td title="">
+                                                    Error in retrieving template.
+                                                </td>
+                                                <td>
+                                                    The template may have been deleted.
+                                                </td>
+                                            </c:otherwise>
+                                        </c:choose>
+                                        <td>
+                                            <form method="post" action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/actions/remFromGroup" style="display:inline;">
+                                                <input type="hidden" name="tid" value="${ temp.templateId }"/>
+                                                <input type="hidden" name="groupName" value="${carlos:forHtmlAttribute(temp.groupName)}"/>
+                                                <a href="javascript:void(0);"
+                                                   onclick="if(confirm('Remove template from group?')){this.closest('form').submit();}"
+                                                   class="float-end" title="delete template from group">
+                                                    <i style="color:red;" class="fa-solid fa-xmark"></i>
+                                                </a>
+                                            </form>
+                                        </td>
                                     </tr>
-
-                                </c:otherwise>
-                            </c:choose>
+                                </c:if>
+                            </c:forEach>
+                            <c:if test="${ not hasTemplates }">
+                                <tr>
+                                    <td>No templates in this group</td>
+                                    <td colspan="2">Click "Select Templates"</td>
+                                </tr>
+                            </c:if>
                             </tbody>
                         </table>
                     </div>

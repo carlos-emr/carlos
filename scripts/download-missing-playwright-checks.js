@@ -28,14 +28,14 @@ async function workflow(s) {
       D.assertNothingServed(response, { label: target.name, forbidden: [] });
     });
   }
-  await s.step('OscarDownload OBEC refuses an unissued missing filename with an application 403', async () => {
+  await s.step('ObecDownload refuses an unissued missing filename with an application 403', async () => {
     const listing = await D.fetchRaw(s.context, h.appUrl(s.config.baseUrl, '/oscarReport/obec'));
     h.assert(listing.status === 200 && listing.fromApp && /id="obecForm"/.test(listing.text),
       'OBEC page did not render');
     const response = await D.fetchRaw(s.context,
-      h.appUrl(s.config.baseUrl, `/servlet/OscarDownload?homepath=obecdownload&filename=${encodeURIComponent(filename)}`));
-    h.assert(response.status === 403 && response.fromApp, `OscarDownload OBEC answered ${response.status}, expected 403`);
-    D.assertNothingServed(response, { label: 'OscarDownload OBEC', forbidden: [] });
+      h.appUrl(s.config.baseUrl, `/oscarReport/ObecDownload?filename=${encodeURIComponent(filename)}`));
+    h.assert(response.status === 403 && response.fromApp, `ObecDownload answered ${response.status}, expected 403`);
+    D.assertNothingServed(response, { label: 'ObecDownload', forbidden: [] });
   });
 }
 

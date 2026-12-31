@@ -21,40 +21,33 @@
  */
 package io.github.carlos_emr.carlos.programs.web;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReportRowDto;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.validation.BindingResult;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 
 /**
- * Struts 7 action for Clinical Program Activity &amp; Waitlist aggregate reporting and CSV export.
+ * The activity and waiting times of the clinical programs in a period, as a page and as a CSV file.
  *
  * @since 2026-12-13
  */
-@PageController
-public class ProgramReportController extends PageSupport {
+@Controller
+public class ProgramReportController {
 
-    private static final long serialVersionUID = 1L;
     private static final int DEFAULT_RANGE_DAYS = 90;
 
     private final ProgramReferralManager referralManager;
@@ -63,64 +56,52 @@ public class ProgramReportController extends PageSupport {
         this.referralManager = referralManager;
     }
 
-    @GetOrPostMapping("/programs/ProgramReport")
+    @GetMapping(path = "/programs/ProgramReport", params = "!method")
     @RequiresPrivilege({"_program", "_admin", "_admin.programs", "_admin.reporting"})
-    @Outcome(name = "report", view = "/WEB-INF/jsp/programs/programReport.jsp")
-    @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProgramReportForm form, BindingResult problems, PageMessages messages) throws IOException {
-        if (problems.hasErrors()) {
-            messages.addErrors(problems);
-            return INPUT;
-        }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        LocalDate today = LocalDate.now();
-        LocalDate parsedStart = parseDateOrDefault(form.startDate(), today.minusDays(DEFAULT_RANGE_DAYS));
-        LocalDate parsedEnd = parseDateOrDefault(form.endDate(), today);
-        if (parsedEnd.isBefore(parsedStart)) {
-            LocalDate swap = parsedStart;
-            parsedStart = parsedEnd;
-            parsedEnd = swap;
-        }
-
-        ZoneId zone = ZoneId.systemDefault();
-        Date startTs = Date.from(parsedStart.atStartOfDay(zone).toInstant());
-        Date endTs = Date.from(parsedEnd.atTime(LocalTime.MAX).atZone(zone).toInstant());
-
-        List<ProgramReportRowDto> reportRows =
-                referralManager.buildReport(loggedInInfo, startTs, endTs, form.programId());
-
-        String rawMethod = form.method() != null ? form.method() : request.getParameter("method");
-        String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
-        if ("exportcsv".equals(action)) {
-            response.setCharacterEncoding("UTF-8");
-            response.setContentType("text/csv; charset=UTF-8");
-            response.setHeader("Content-Disposition", "attachment; filename=\"clinical-program-report.csv\"");
-            response.setHeader("X-Content-Type-Options", "nosniff");
-            response.setHeader("Cache-Control", "no-store");
-            PrintWriter writer = response.getWriter();
-            writer.write(referralManager.formatReportCsv(reportRows));
-            writer.flush();
-            return NONE;
-        }
-
-        request.setAttribute("startDate", parsedStart.toString());
-        request.setAttribute("endDate", parsedEnd.toString());
-        request.setAttribute("selectedProgramId", form.programId());
-        request.setAttribute("accessiblePrograms", referralManager.getAccessibleProgramsForReport(loggedInInfo));
-        request.setAttribute("reportRows", reportRows);
-        return "report";
+    public String show(LoggedInInfo user, @ModelAttribute ProgramReportForm form, Model model) {
+        Period period = Period.of(form);
+        model.addAttribute("startDate", period.start().toString());
+        model.addAttribute("endDate", period.end().toString());
+        model.addAttribute("selectedProgramId", form.programId());
+        model.addAttribute("accessiblePrograms", referralManager.getAccessibleProgramsForReport(user));
+        model.addAttribute("reportRows", rows(user, period, form.programId()));
+        return "programs/programReport";
     }
 
-    private static LocalDate parseDateOrDefault(String raw, LocalDate fallback) {
-        String trimmed = StringUtils.trimToNull(raw);
-        if (trimmed == null) {
-            return fallback;
+    @GetMapping("/programs/ProgramReportExportCsv")
+    @RequiresPrivilege({"_program", "_admin", "_admin.programs", "_admin.reporting"})
+    public void exportCsv(LoggedInInfo user, @ModelAttribute ProgramReportForm form, HttpServletResponse response)
+            throws IOException {
+        String csv = referralManager.formatReportCsv(rows(user, Period.of(form), form.programId()));
+        response.setContentType("text/csv; charset=UTF-8");
+        response.setHeader("Content-Disposition", "attachment; filename=\"clinical-program-report.csv\"");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Cache-Control", "no-store");
+        response.getWriter().write(csv);
+    }
+
+    private List<ProgramReportRowDto> rows(LoggedInInfo user, Period period, Integer programId) {
+        ZoneId zone = ZoneId.systemDefault();
+        return referralManager.buildReport(user, Date.from(period.start().atStartOfDay(zone).toInstant()),
+                Date.from(period.end().atTime(LocalTime.MAX).atZone(zone).toInstant()), programId);
+    }
+
+    /** The days of the report, the earlier one first. A date that is missing or cannot be read has a default. */
+    private record Period(LocalDate start, LocalDate end) {
+
+        static Period of(ProgramReportForm form) {
+            LocalDate today = LocalDate.now();
+            LocalDate start = day(form.startDate(), today.minusDays(DEFAULT_RANGE_DAYS));
+            LocalDate end = day(form.endDate(), today);
+            return end.isBefore(start) ? new Period(end, start) : new Period(start, end);
         }
-        try {
-            return LocalDate.parse(trimmed);
-        } catch (DateTimeParseException ex) {
-            return fallback;
+
+        private static LocalDate day(String text, LocalDate missing) {
+            try {
+                return StringUtils.isBlank(text) ? missing : LocalDate.parse(text.trim());
+            } catch (DateTimeParseException unreadable) {
+                return missing;
+            }
         }
     }
 }

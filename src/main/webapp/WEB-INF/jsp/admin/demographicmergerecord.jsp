@@ -150,7 +150,7 @@
         }
 
         function UnMerge() {
-            document.mergeform.mergeAction.value = "unmerge";
+            document.mergeform.action = "${pageContext.request.contextPath}/admin/UnmergePatientRecords";
         }
 
         function popupWindow(page) {
@@ -222,8 +222,7 @@
     <input type="hidden" name="orderby" value="<%=SafeEncode.forHtmlAttribute(orderBy)%>"/>
 </form>
 <CENTER>
-    <form method="post" name="mergeform" action="MergeRecords" onSubmit="return confirmMerge()">
-        <input type="hidden" name="mergeAction" value="merge"/>
+    <form method="post" name="mergeform" action="${pageContext.request.contextPath}/admin/MergePatientRecords" onSubmit="return confirmMerge()">
         <input type="hidden" name="provider_no" value="<carlos:encode value='<%= session.getAttribute("user") != null ? (String)session.getAttribute("user") : "" %>' context="htmlAttribute"/>"/>
 
         <table class="table table-striped  table-sm">

@@ -22,12 +22,12 @@
 package io.github.carlos_emr.carlos.programs.web;
 
 /**
- * The fields of a request to {@link ProgramWaitlistController}.
+ * The filters of the list of referrals and, for a change, the referral and what goes with it.
  *
  * @since 2026-12-29
  */
-public record ProgramWaitlistForm(String method, Integer programId, String status, String assignedProviderNo,
-        Integer referralId, boolean confirmOverCapacity, String outcomeNotes) {
+public record ProgramWaitlistForm(Integer programId, String status, String assignedProviderNo, Integer referralId,
+        boolean confirmOverCapacity, String outcomeNotes) {
 
     /** Names no value: it carries notes on a patient. */
     @Override

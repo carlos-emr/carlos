@@ -228,14 +228,6 @@ class DemographicAddRecordControllerTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("should normalize middle names when literal null is submitted")
-    void shouldNormalizeMiddleNames_whenLiteralNullIsSubmitted() {
-        assertThat(DemographicAddRecordController.normalizeOptionalMiddleNames(" null ")).isEmpty();
-        assertThat(DemographicAddRecordController.normalizeOptionalMiddleNames("Anne Marie"))
-                .isEqualTo("Anne Marie");
-    }
-
-    @Test
     @DisplayName("should return validationError when year of birth exceeds four characters")
     void shouldReturnValidationError_whenYearOfBirthExceedsFourCharacters() throws Exception {
         allowPrivilege("_demographic", "w");

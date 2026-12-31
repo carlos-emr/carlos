@@ -118,7 +118,7 @@
     String referralsUrl = request.getContextPath() + "/admin/ManageBillingReferral";
     String workflowUrl = request.getContextPath() + "/oscarWorkflow/WorkFlowList";
     String programsUrl = request.getContextPath() + "/programs/ProgramWaitlist";
-    String dashboardUrl = request.getContextPath() + "/web/dashboard/display/DashboardDisplay?method=getDashboard&dashboardId=";
+    String dashboardUrl = request.getContextPath() + "/web/dashboard/display/DashboardDisplay?dashboardId=";
     String sharedDashboardUrl = request.getContextPath() + "/web/dashboard/display/sharedOutcomesDashboard";
     String scratchUrl = request.getContextPath() + "/Scratch";
     String preferencesUrl = request.getContextPath() + "/provider/ViewProviderPreference?provider_no=" + SafeEncode.forUriComponent(curUser_no);

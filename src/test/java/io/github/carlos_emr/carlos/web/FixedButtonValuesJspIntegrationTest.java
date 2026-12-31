@@ -12,18 +12,15 @@ import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -91,16 +88,5 @@ class FixedButtonValuesJspIntegrationTest {
         assertThat(form.select("input[type=submit]")).extracting(button ->
                         button.hasAttr("formaction") ? button.attr("formaction") : form.attr("action"))
                 .containsExactly("/carlos/schedule/DateSave", "/carlos/schedule/DateDelete");
-    }
-
-    /** These two pages read the database themselves, so their buttons are read from the source. */
-    @Test
-    void shouldPostAddOrDelete_fromTheReportFieldPages() throws Exception {
-        for (String name : new String[]{"reportFormConfig.jsp", "reportFormDemoConfig.jsp"}) {
-            Document source = Jsoup.parse(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/report", name)));
-
-            assertThat(source.select("[name=submit]").eachAttr("value")).as(name).contains("Add", "Delete");
-            assertThat(source.select("[name=submit][value*=fmt:message]")).as(name).isEmpty();
-        }
     }
 }

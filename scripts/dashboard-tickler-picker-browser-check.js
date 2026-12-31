@@ -70,7 +70,6 @@ const web = path.join(__dirname, '../src/main/webapp');
       await page.locator('#saveTicklerBtn').click();
       assert.deepEqual(await page.evaluate(() => requests[0]), [
         {name: 'serviceDate', value: '2030-12-31'}, {name: 'serviceTime', value: '1:30 PM'},
-        {name: 'method', value: 'saveTickler'},
       ]);
       assert.equal(await day.getAttribute('aria-invalid'), null);
       for (const [typed, normalized] of [['14:30', '2:30 PM'], ['10:30 am', '10:30 AM'], ['2:30 Pm', '2:30 PM']]) {
@@ -80,7 +79,6 @@ const web = path.join(__dirname, '../src/main/webapp');
         assert.equal(await page.evaluate(() => requests.length), before + 1);
         assert.deepEqual(await page.evaluate(() => requests.at(-1)), [
           {name: 'serviceDate', value: '2030-12-31'}, {name: 'serviceTime', value: normalized},
-          {name: 'method', value: 'saveTickler'},
         ]);
         assert.equal(await time.getAttribute('aria-invalid'), null);
       }

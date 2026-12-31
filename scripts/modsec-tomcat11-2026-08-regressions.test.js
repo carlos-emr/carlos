@@ -136,7 +136,7 @@ test('DashboardDisplay.jsp includes csrf-token.jspf unconditionally and dashboar
   vm.runInContext(snippet, context);
 
   // Trigger sendData before csrfTokenReady resolves (clinician with zero <form> elements).
-  context.sendData('/web/dashboard/display/DrilldownDisplay', { method: 'getDrilldown', indicatorTemplateId: '5' }, null);
+  context.sendData('/web/dashboard/display/DrilldownDisplay', { indicatorTemplateId: '5' }, null);
   assert.equal(submittedForms.length, 0, 'form waits for csrfTokenReady instead of submitting without token');
 
   tokenInput.value = 'ABCD-1234-EFGH-5678';
@@ -169,7 +169,7 @@ test('DashboardDisplay.jsp includes csrf-token.jspf unconditionally and dashboar
   };
   vm.createContext(failContext);
   vm.runInContext(snippet, failContext);
-  failContext.sendData('/web/dashboard/display/DrilldownDisplay', { method: 'getDrilldown', indicatorTemplateId: '5' }, null);
+  failContext.sendData('/web/dashboard/display/DrilldownDisplay', { indicatorTemplateId: '5' }, null);
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(failedForms.length, 0, 'form is not submitted when CSRF token cannot be fetched');
   assert.equal(alerts.length, 1, 'user receives a visible error when CSRF token fetch fails');

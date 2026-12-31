@@ -60,17 +60,13 @@
         <title><fmt:message key="oscarReport.CDMReport.msgSelectCDMGroup"/></title>
 
         <script type="text/javascript">
-            function set(target) {
-                document.forms[0].forward.value = target;
-            };
-
             function checkGroup() {
                 var cdmGroupSelect = document.forms[0].elements['value(CDMgroup)'];
                 if (cdmGroupSelect.options.length == 0) {
                     alert('A Measurement Group is required for this type of report');
-                    return;
+                    return false;
                 }
-                document.forms[0].submit();
+                return true;
             }
         </script>
 
@@ -78,7 +74,7 @@
 
     <body class="BodyStyle" vlink="#0000FF">
     <!--  -->
-    <form action="${pageContext.request.contextPath}/oscarReport/oscarMeasurements/SelectCDMReport" method="post">
+    <form action="${pageContext.request.contextPath}/oscarReport/oscarMeasurements/PatientsMetGuidelineCDMReport" method="post">
         <table class="MainTable" id="scrollNumber1" name="encounterTable">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="oscarReport.CDMReport.msgReport"/></td>
@@ -88,9 +84,9 @@
                             <td><fmt:message key="oscarReport.CDMReport.msgTitle"/></td>
                             <td><fmt:message key="oscarReport.CDMReport.msgSelectCDMGroup"/>
                                 <select name="value(CDMgroup)">
-                                    <c:forEach var="CDMGroup" items="${CDMGroups}">
-                                        <option value="${carlos:forHtmlAttribute(CDMGroup.groupName)}">
-                                                ${carlos:forHtml(CDMGroup.groupName)}
+                                    <c:forEach var="groupName" items="${CDMGroups}">
+                                        <option value="${carlos:forHtmlAttribute(groupName)}">
+                                                ${carlos:forHtml(groupName)}
                                         </option>
                                     </c:forEach>
                             </select></td>
@@ -108,33 +104,32 @@
                         <tr>
                             <td>
                                 <table>
-                                    <input type="hidden" name="forward" value="error"/>
                                     <tr>
                                         <td width="450" class="fieldBox"><fmt:message key="oscarReport.CDMReport.msgPercentageOfPatientWhoMetGuideline"/>
                                         </td>
 
-                                        <td width="120" class="fieldBox"><input type="button"
-                                                                                name="button"
+                                        <td width="120" class="fieldBox"><input type="submit"
                                                                                 value="<fmt:message key="oscarReport.CDMReport.btnContinue"/>"
-                                                                                onclick="set('patientWhoMetGuideline');submit();checkGroup();"/>
+                                                                                formaction="${pageContext.request.contextPath}/oscarReport/oscarMeasurements/PatientsMetGuidelineCDMReport"
+                                                                                onclick="return checkGroup();"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td width="450" class="fieldBox"><fmt:message key="oscarReport.CDMReport.msgPercentageOfPatientInAbnormalRange"/>
                                         </td>
-                                        <td width="120" class="fieldBox"><input type="button"
-                                                                                name="button"
+                                        <td width="120" class="fieldBox"><input type="submit"
                                                                                 value="<fmt:message key="oscarReport.CDMReport.btnContinue"/>"
-                                                                                onclick="set('patientInAbnormalRange');submit();checkGroup();"/>
+                                                                                formaction="${pageContext.request.contextPath}/oscarReport/oscarMeasurements/PatientsInAbnormalRangeCDMReport"
+                                                                                onclick="return checkGroup();"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td width="450" class="fieldBox"><fmt:message key="oscarReport.CDMReport.msgFrequencyOfRelevantTestsBeingPerformed"/>
                                         </td>
-                                        <td width="120" class="fieldBox"><input type="button"
-                                                                                name="button"
+                                        <td width="120" class="fieldBox"><input type="submit"
                                                                                 value="<fmt:message key="oscarReport.CDMReport.btnContinue"/>"
-                                                                                onclick="set('freqencyOfReleventTests');submit();checkGroup();"/>
+                                                                                formaction="${pageContext.request.contextPath}/oscarReport/oscarMeasurements/FrequencyOfRelevantTestsCDMReport"
+                                                                                onclick="return checkGroup();"/>
                                         </td>
                                     </tr>
                                 </table>

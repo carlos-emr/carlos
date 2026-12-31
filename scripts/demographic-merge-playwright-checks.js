@@ -4,7 +4,7 @@
  * Merge Patient Records, driven the way an administrator does it.
  * User path: Schedule ▸ Administration ▸ Data Management ▸ Merge Patient Records
  * (popup, admin/DemographicMergeRecord) ▸ search by name ▸ tick both records and
- * the Main Record radio ▸ Merge Selected Records (confirm, MergeRecords, alert) ▸
+ * the Main Record radio ▸ Merge Selected Records (confirm, MergePatientRecords, alert) ▸
  * Search Merged Records ▸ UnMerge Selected Records.
  * Asserts: the demographic_merged row (demographic_no, merged_to, deleted,
  * lastUpdateUser) and the _eChart$<id> secObjPrivilege row; the merge search and
@@ -159,13 +159,13 @@ async function workflow(s, {prepare, afterMerge, afterUnmerge, beforeCleanup} = 
     ids.splice(ids.indexOf(missing), 1);
     missingIds.push(missing);
     const token = await csrfTokenPresent(merge);
-    const endpoint = h.appUrl(s.config.baseUrl, '/admin/MergeRecords');
+    const endpoint = h.appUrl(s.config.baseUrl, '/admin/MergePatientRecords');
     for (const [target, selected] of [
       [head, [head, missing, dup]],
       [head, [head, dup, missing]],
       [missing, [missing, head, dup]],
     ]) {
-      const body = new URLSearchParams({'CSRF-TOKEN': token, mergeAction: 'merge', provider_no: provider, head: target});
+      const body = new URLSearchParams({'CSRF-TOKEN': token, provider_no: provider, head: target});
       for (const record of selected) body.append('records', record);
       const result = await context.request.post(endpoint, {data: body.toString(), maxRedirects: 0,
         headers: {'Content-Type': 'application/x-www-form-urlencoded', 'CSRF-TOKEN': token}});
@@ -230,9 +230,9 @@ async function workflow(s, {prepare, afterMerge, afterUnmerge, beforeCleanup} = 
     const third = seed('Third');
     h.assert(/^[1-9]\d*$/.test(third), 'The third patient fixture was not created');
     ids.push(third);
-    const endpoint = h.appUrl(s.config.baseUrl, '/admin/MergeRecords');
+    const endpoint = h.appUrl(s.config.baseUrl, '/admin/MergePatientRecords');
     const forge = async (mergeHead, selected) => {
-      const body = new URLSearchParams({'CSRF-TOKEN': token, mergeAction: 'merge', provider_no: provider, head: mergeHead});
+      const body = new URLSearchParams({'CSRF-TOKEN': token, provider_no: provider, head: mergeHead});
       for (const record of selected) body.append('records', record);
       return context.request.post(endpoint, {data: body.toString(), maxRedirects: 0,
         headers: {'Content-Type': 'application/x-www-form-urlencoded', 'CSRF-TOKEN': token}});
@@ -297,8 +297,8 @@ async function workflow(s, {prepare, afterMerge, afterUnmerge, beforeCleanup} = 
     const outsider = seed('Outsider');
     h.assert(/^[1-9]\d*$/.test(outsider), 'The outsider patient fixture was not created');
     ids.push(outsider);
-    const endpoint = h.appUrl(s.config.baseUrl, '/admin/MergeRecords');
-    const body = new URLSearchParams({'CSRF-TOKEN': token, mergeAction: 'merge', provider_no: provider, head: outsider});
+    const endpoint = h.appUrl(s.config.baseUrl, '/admin/MergePatientRecords');
+    const body = new URLSearchParams({'CSRF-TOKEN': token, provider_no: provider, head: outsider});
     body.append('records', dup);
     body.append('records', head);
     const forged = await context.request.post(endpoint, {data: body.toString(), maxRedirects: 0,
@@ -306,8 +306,8 @@ async function workflow(s, {prepare, afterMerge, afterUnmerge, beforeCleanup} = 
     h.assert(forged.status() === 302 && /outcome=failure/.test(forged.headers().location || ''),
       `A merge towards a head outside the selection returned HTTP ${forged.status()} instead of the failure outcome`);
     const unsafeGet = await authenticatedProbe({context, config: s.config}, endpoint, {maxRedirects: 0,
-      params: {mergeAction: 'merge', provider_no: provider, head, records: dup}});
-    h.assert(unsafeGet.status() === 405 && unsafeGet.headers().allow === 'POST', 'MergeRecords must reject GET with Allow: POST');
+      params: {provider_no: provider, head, records: dup}});
+    h.assert(unsafeGet.status() === 405 && unsafeGet.headers().allow === 'POST', 'MergePatientRecords must reject GET with Allow: POST');
     h.assert(mergeRows() === before && liveRows() === '0'
       && sql.value('SELECT COUNT(*) FROM demographic_merged WHERE demographic_no=? OR merged_to=?', [outsider, outsider]) === '0',
     'A refused merge probe wrote a merge row');

@@ -282,7 +282,7 @@ async function downloadChart(s, sections) {
     h.assert(submission.status() === 202, 'The chart export was not accepted');
     await page.locator('#downloadExport:enabled').waitFor({ timeout: 180000 });
     const id = await page.locator('#runId').inputValue();
-    const statusUrl = new URL('cdsExportStatus?apiVersion=1&runId=' + encodeURIComponent(id), page.url());
+    const statusUrl = new URL('cdsExportStatus?apiVersion=2&runId=' + encodeURIComponent(id), page.url());
     const response = await page.context().request.get(statusUrl.href);
     h.assert(response.ok(), 'The chart export status is unavailable');
     const { job } = await response.json();

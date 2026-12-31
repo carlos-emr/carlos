@@ -26,124 +26,116 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.report.pageUtil;
 
+import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.nio.file.LinkOption;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
-import java.util.Properties;
 
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.utility.BoundedSessionAttributes;
-
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
-import io.github.carlos_emr.carlos.report.data.ObecData;
-import io.github.carlos_emr.carlos.util.DateUtils;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.report.service.ObecFileService;
+import io.github.carlos_emr.carlos.utility.BoundedSessionAttributes;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.utility.StoredFileDownload;
+import io.github.carlos_emr.carlos.utility.StoredFileDownload.OpenFile;
 
 /**
- * Struts2 action that generates the Overnight Batch Eligibility Checking (OBEC) report.
- * Accepts a start date (YYYY-MM-DD format) and number of days, validates the input,
- * and delegates report generation to {@link ObecData}.
+ * The page that makes a file for the overnight check of health cards, and the download of that file.
  *
  * @since 2003-07-22
  */
-@PageController
-public class ObecController extends PageSupport {
-    /** Maximum number of days allowed for an OBEC batch eligibility report window. */
-    public static final int MAX_NUM_DAYS = 90;
+@Controller
+@OnlyInProvince(Province.ONTARIO)
+public class ObecController {
 
-	
-   @GetOrPostMapping("/oscarReport/obec")
-   @RequiresPrivilege("_report")
-   @Outcome(view = "/WEB-INF/jsp/oscarReport/obec.jsp")
-   @Outcome(name = "input", view = "/WEB-INF/jsp/oscarReport/obec.jsp")
-   public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ObecForm form, BindingResult problems,
-           PageMessages messages)
-   throws ServletException, IOException {
-      if (!CarlosProperties.getInstance().isOntarioBillingRegion()) {
-         response.sendError(HttpServletResponse.SC_NOT_FOUND,
-                 "Overnight Batch Eligibility Checking is only available under the Ontario billing profile");
-         return NONE;
-      }
-      if (problems.hasErrors()) {
-         messages.addErrors(problems);
-         return INPUT;
-      }
+    /** The longest period of one file, in days. */
+    static final int MAX_NUM_DAYS = 90;
 
-      // Create Report writes an OBEC file (and stages a copy in the EDT outbox when one is set), so a request
-      // carrying a Begin Date comes only as the form's POST; the page itself, with no date, stays open to GET.
-      String begin = form.getXml_vdate();
-      if (begin != null && !begin.isEmpty() && !"POST".equals(request.getMethod())) {
-         response.setHeader("Allow", "POST");
-         response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-         return NONE;
-      }
-	   
-      Properties proppies = CarlosProperties.getInstance();
-      
-      ObecData obecData1 = new ObecData();
-      DateUtils dateUtils = new DateUtils();
-      EctValidation validation = new EctValidation();
+    private static final String INVALID_DATE = "Invalid date format. Please use YYYY-MM-DD format.";
+    /** The files that a session has made, and may therefore download. */
+    private static final String DOWNLOADS = "obecDownloads";
+    private static final String DOWNLOAD = "obec.generatedDownload.";
 
-      String startDate = form.getXml_vdate();
-      if (startDate == null || startDate.isEmpty()) {
-         return SUCCESS;
-      }
-      if (!validation.isDate(startDate)) {
-         MiscUtils.getLogger().debug("Invalid date format submitted to OBEC report: {}", startDate);
-         messages.addErrorText("Invalid date format. Please use YYYY-MM-DD format.");
-         return INPUT;
-      }
+    private final ObecFileService files;
 
-      int numDays = form.getNumDays();
-      if (numDays < 1 || numDays > MAX_NUM_DAYS) {
-         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-         messages.addErrorText("Number of days must be between 1 and " + MAX_NUM_DAYS + ".");
-         return INPUT;
-      }
-      int startYear;
-      int startMonth;
-      int startDay;
+    public ObecController(ObecFileService files) {
+        this.files = files;
+    }
 
-      try {
-         LocalDate parsed = LocalDate.parse(startDate);
-         startYear = parsed.getYear();
-         startMonth = parsed.getMonthValue();
-         startDay = parsed.getDayOfMonth();
-      } catch (DateTimeParseException e) {
-         MiscUtils.getLogger().debug("Failed to parse date for OBEC report: {}", startDate);
-         messages.addErrorText("Invalid date format. Please use YYYY-MM-DD format.");
-         return INPUT;
-      }
-      
-      
-      
-      String endDate = dateUtils.NextDay(startDay, startMonth, startYear, numDays);
-      
-      String obectxt = obecData1.generateOBEC(startDate, endDate, proppies);
-      if (obectxt != null && !obectxt.isBlank() && !"0".equals(obectxt)) {
-         request.getSession().setAttribute("obecdownload", ObecData.resolveObecDirectory(proppies).getCanonicalPath());
-         BoundedSessionAttributes.put(request.getSession(), ObecData.DOWNLOAD_CATEGORY,
-                 ObecData.DOWNLOAD_PREFIX + obectxt, Boolean.TRUE);
-      }
-      request.setAttribute("obectxt", obectxt);
-      
-      return SUCCESS;
-   }
+    @GetMapping("/oscarReport/obec")
+    @RequiresPrivilege("_report")
+    public String show() {
+        return "oscarReport/obec";
+    }
+
+    @PostMapping("/oscarReport/obec")
+    @RequiresPrivilege("_report")
+    public String create(@ModelAttribute ObecForm form, BindingResult problems, PageMessages messages, Model model,
+            HttpServletRequest request, HttpServletResponse response) {
+        if (StringUtils.isEmpty(form.xml_vdate())) {
+            return "oscarReport/obec";
+        }
+        LocalDate first;
+        try {
+            first = LocalDate.parse(form.xml_vdate());
+        } catch (DateTimeParseException unreadable) {
+            messages.addErrorText(INVALID_DATE);
+            return "oscarReport/obec";
+        }
+        // The number of days is the only field that can be unreadable.
+        if (problems.hasErrors() || form.numDays() == null || form.numDays() < 1 || form.numDays() > MAX_NUM_DAYS) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            messages.addErrorText("Number of days must be between 1 and " + MAX_NUM_DAYS + ".");
+            return "oscarReport/obec";
+        }
+
+        String name = files.create(first, first.plusDays(form.numDays()));
+        if (!name.isEmpty()) {
+            BoundedSessionAttributes.put(request.getSession(), DOWNLOADS, DOWNLOAD + name, Boolean.TRUE);
+        }
+        model.addAttribute("obectxt", name);
+        return "oscarReport/obec";
+    }
+
+    /** Only the session that has made a file gets it. */
+    @GetMapping("/oscarReport/ObecDownload")
+    @RequiresPrivilege("_report")
+    public void download(@RequestParam String filename, LoggedInInfo user, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        if (!BoundedSessionAttributes.containsKey(request.getSession(), DOWNLOADS, DOWNLOAD + filename)
+                || files.isBillingFile(filename)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        File directory = files.directory();
+        try (OpenFile file = StoredFileDownload.open(directory, PathValidationUtils.validatePath(filename, directory).toPath(),
+                LinkOption.NOFOLLOW_LINKS)) {
+            LogAction.addLog(user.getLoggedInProviderNo(), LogConst.READ, LogConst.CON_DOCUMENT, filename, request.getRemoteAddr());
+            StoredFileDownload.send(response, file);
+        } catch (FileNotFoundException _) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+    }
 }

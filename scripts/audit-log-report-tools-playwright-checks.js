@@ -12,7 +12,7 @@
  * export or report action of this provider that names the demographic report and this run's patient id, or any row
  * naming the patient) with
  * the provider and a nonempty client address on every row accepted as that event. The sibling bulk list, Patient List by Appointment Time, writes an `export` row with the provider,
- * the client address, the date range and the row count (PatientListByAppt.createExportAuditLog), so a
+ * the client address, the date range and the row count (PatientAppointmentExportService), so a
  * demographic listing that writes none is the inconsistency asserted here. The audit rows scoped to the
  * patient are checked for patient text too.
  *

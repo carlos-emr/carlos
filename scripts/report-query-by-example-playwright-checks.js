@@ -174,7 +174,7 @@ async function workflow(s) {
     h.assert(/^[1-9]\d*$/.test(favouriteId), 'The favourite did not reach the database');
     h.assert(sql.value(`SELECT COUNT(*) FROM reportByExamplesFavorite WHERE name=${h.sqlString(favouriteName)}`) === '1', 'The favourite was stored more than once');
     h.assert(sql.value(`SELECT query FROM reportByExamplesFavorite WHERE id=${favouriteId}`) === query, 'The favourite stored a different query text');
-    const rejected = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/oscarReport/RptByExamplesFavorite'), {params: {toDelete: 'true', id: favouriteId}, maxRedirects: 0});
+    const rejected = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/oscarReport/RptByExamplesFavoriteDelete'), {params: {id: favouriteId}, maxRedirects: 0});
     h.assert(rejected.status() === 405 && rejected.headers().allow === 'POST', 'GET of the favourite mutator was not rejected with Allow: POST');
     h.assert(sql.value(`SELECT COUNT(*) FROM reportByExamplesFavorite WHERE id=${favouriteId}`) === '1', 'A rejected GET deleted the favourite');
     const reloaded = admin.waitForEvent('framenavigated', {predicate: candidate => candidate === frame, timeout: TIMEOUT});
@@ -217,14 +217,14 @@ async function workflow(s) {
     h.assert(/^[1-9]\d*$/.test(foreignId), 'The foreign favourite fixture was not created');
     await favourites.waitForFunction(() => document.querySelector('input[name="CSRF-TOKEN"]')?.value);
     const token = await favourites.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-    const action = await favourites.locator('#favoritesForm').evaluate(form => form.action);
+    const action = await favourites.locator('#favoritesForm').getByRole('button', {name: 'Delete'}).first().evaluate(button => button.formAction);
     const forged = await context.request.post(action, {headers: {'CSRF-TOKEN': token},
-      form: {'CSRF-TOKEN': token, toDelete: 'true', id: foreignId, newName: '', newQuery: ''}, maxRedirects: 0});
+      form: {'CSRF-TOKEN': token, id: foreignId}, maxRedirects: 0});
     h.assert(sql.value(`SELECT COUNT(*) FROM reportByExamplesFavorite WHERE id=${foreignId}`) === '1', 'Another provider\'s favourite was deleted');
     h.assert(!(await forged.text()).includes(`${favouriteName}-EDIT`), 'A foreign delete answered with this provider\'s favourites list');
-    // A dismissed confirm must post nothing: count requests to the mutator while it is refused.
+    // A dismissed confirm must post nothing: count requests to the mutators while it is refused.
     let posts = 0;
-    const record = request => { if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/oscarReport/RptByExamplesFavorite')) posts++; };
+    const record = request => { if (request.method() === 'POST' && /\/oscarReport\/RptByExamplesFavorite(?:Edit|Delete)?$/.test(new URL(request.url()).pathname)) posts++; };
     context.on('request', record);
     let dismissed;
     try {

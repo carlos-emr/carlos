@@ -102,7 +102,7 @@ class ExportFormsUnitTest {
 
             var post = pages.request("POST", ADDRESS);
             post.setSession(get.getSession());
-            post.addParameter("apiVersion", "1");
+            post.addParameter("apiVersion", "2");
             post.addParameter("acknowledged", "yes");
             post.addParameter("patientSet", "FAKE group");
             post.addParameter("choice", plan.id() + "/fhir");
@@ -172,7 +172,7 @@ class ExportFormsUnitTest {
                 () -> new ExportFormsController(web, security, sets, exports))) {
             var request = pages.signedIn(method, ADDRESS);
             if (method.equals("POST")) {
-                request.addParameter("apiVersion", "1");
+                request.addParameter("apiVersion", "2");
                 request.addParameter("patient", "7");
                 request.addParameter("choice", "fake-visit/fhir");
                 request.addParameter("acknowledged", "yes");
@@ -208,7 +208,7 @@ class ExportFormsUnitTest {
         var web = mock(CdsExportWebService.class);
         var sets = mock(ExportPatientSets.class);
         var request = new MockHttpServletRequest("POST", ADDRESS);
-        request.addParameter("apiVersion", "1");
+        request.addParameter("apiVersion", "2");
         request.addParameter("patient", "7");
         request.addParameter("acknowledged", acknowledged);
         request.addParameter("choice", choice);
@@ -405,7 +405,7 @@ class ExportFormsUnitTest {
         var sets = mock(ExportPatientSets.class);
         var request = new MockHttpServletRequest("POST", "/form/exportForms");
         var response = new MockHttpServletResponse();
-        request.addParameter("apiVersion", "1");
+        request.addParameter("apiVersion", "2");
         request.addParameter("choice", plan.id() + "/fhir-xml");
         request.addParameter("acknowledged", "yes");
         request.addParameter("patient", "7");
@@ -503,7 +503,7 @@ class ExportFormsUnitTest {
         var request = new MockHttpServletRequest("POST", "/form/exportForms");
         var response = new MockHttpServletResponse();
         request.setPreferredLocales(List.of(java.util.Locale.CANADA_FRENCH));
-        request.addParameter("apiVersion", "1");
+        request.addParameter("apiVersion", "2");
         request.addParameter("choice", plan.id() + "/xml-trip");
         request.addParameter("acknowledged", "yes");
         request.addParameter("patient", "7");

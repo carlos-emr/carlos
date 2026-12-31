@@ -161,9 +161,6 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.eform.upload.ImageUploadController", "setImageFileName", String.class),
                 binding("io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController", "setFile", File.class),
                 binding("io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController", "setFileFileName", String.class),
-                // Letter template upload (issue #3963): set through withUploadedFiles only.
-                binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLettersController", "setReportFile", File.class),
-                binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLettersController", "setReportFileFileName", String.class),
                 binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController", "setFile1", File.class),
                 binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController", "setFile1ContentType", String.class),
                 binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController", "setFile1FileName", String.class),
@@ -174,7 +171,6 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadController", "setImportFile", File.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.LabUploadController", "setImportFile", File.class),
                 binding("io.github.carlos_emr.carlos.login.UploadLoginTextController", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplatesController", "setTemplateFile", File.class),
                 // File fields no request ever fills (#2212).
                 binding("io.github.carlos_emr.carlos.eform.actions.HtmlEditController", "setUploadFile", File.class),
                 binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController", "setDocFile", File.class),

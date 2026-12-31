@@ -40,10 +40,10 @@
     - OWASP encoding for all user-supplied values
     - i18n via oscarResources bundle
     - Date-range filter to narrow query history
-    - "Add to Favourite" button submits selected query to RptByExamplesFavorite
+    - "Add to Favourite" button opens the editor (RptByExamplesFavoriteEdit) with the selected query
 
-    Parameters (set by backing Action):
-    - allQueries  — RptByExampleAllQueryBean containing queryVector of RptByExampleQueryBean
+    Data (from QueryByExampleController):
+    - queries     — the queries that ran (date, query, lastName, firstName)
     - startDate   — Start date filter currently applied (String)
     - endDate     — End date filter currently applied (String)
 
@@ -236,7 +236,7 @@
 
                 <!-- favouriteForm wraps the table — correct HTML5 nesting -->
                 <form id="favouriteForm"
-                      action="${pageContext.request.contextPath}/oscarReport/RptByExamplesFavorite"
+                      action="${pageContext.request.contextPath}/oscarReport/RptByExamplesFavoriteEdit"
                       method="post">
                     <input type="hidden" id="newQuery" name="newQuery" value="error"/>
 
@@ -250,16 +250,16 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <c:forEach var="queryInfo" items="${allQueries.queryVector}">
+                            <c:forEach var="queryInfo" items="${queries}">
                                 <tr>
                                     <td>${carlos:forHtml(queryInfo.date)}</td>
                                     <td>${carlos:forHtml(queryInfo.query)}</td>
-                                    <td>${carlos:forHtml(queryInfo.providerLastName)}, ${carlos:forHtml(queryInfo.providerFirstName)}</td>
+                                    <td>${carlos:forHtml(queryInfo.lastName)}, ${carlos:forHtml(queryInfo.firstName)}</td>
                                     <td>
                                         <input type="button"
                                                class="btn btn-outline-secondary btn-sm"
                                                value="<fmt:message key="oscarReport.RptByExample.MsgAddToFavorite"/>"
-                                               onclick="set('${carlos:forJavaScript(queryInfo.query)}'); document.getElementById('favouriteForm').submit();"/>
+                                               onclick="set('${carlos:forJavaScriptAttribute(queryInfo.query)}'); document.getElementById('favouriteForm').submit();"/>
                                     </td>
                                 </tr>
                             </c:forEach>

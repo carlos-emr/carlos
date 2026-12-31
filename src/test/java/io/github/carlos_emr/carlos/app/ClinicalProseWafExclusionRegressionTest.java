@@ -157,7 +157,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1103", "/carlos/encounter/(?:AddDepartment|UpdateDepartment)", "POST", List.of("annotation")),
                 Arguments.of("1104", "/carlos/tickler/DbTicklerAdd", "POST", List.of("ticklerMessage")),
                 Arguments.of("1105", "/carlos/tickler/EditTickler", "POST", List.of("newMessage")),
-                Arguments.of("1106", "/carlos/web/dashboard/display/AssignTickler", "POST",
+                Arguments.of("1106", "/carlos/web/dashboard/display/(?:AssignTickler|AssignTicklerSave)", "POST",
                         List.of("messageAppend", "comments")),
                 Arguments.of("1107", "/carlos/rx/writeScript", "POST", List.of("special", "customName")),
                 // One rule for each operation: none lets a name through that another operation reads.
@@ -214,7 +214,7 @@ class ClinicalProseWafExclusionRegressionTest {
                         List.of("alert", "notes", "phoneComment", "waiting_list_note")),
                 Arguments.of("1132", "/carlos/demographic/DemographicAddRecord", "POST",
                         List.of("phoneComment", "cust3", "content", "waiting_list_note")),
-                Arguments.of("1133", "/carlos/demographic/AddRelation", "POST", List.of("notes")),
+                Arguments.of("1133", "/carlos/demographic/AddRelationSave", "POST", List.of("notes")),
                 Arguments.of("1134", "/carlos/billing/CA/ON/(?:BillingONSave|BillingONSaveAddAnother|BillingONSavePrint"
                         + "|BillingONSettlePrint|billingView)", "POST",
                         List.of("comment", "billto", "remitto", "payee")),

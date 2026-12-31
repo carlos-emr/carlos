@@ -184,7 +184,7 @@
 
             <%-- The export posts only the token of the result kept on the server, the query's index and the
                  template (for the "run the report again" link once the result has expired). --%>
-            <form style="display:inline;" action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/generateOutFilesAction" method="post">
+            <form style="display:inline;" action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/ReportResultExportCsv" method="post">
                 <%-- Every export in a sequence names its query; a query whose CSV is held back has none (#5849). --%>
                 <c:if test="${sequenced}">
                 <span class="align-middle"><fmt:message key="report.byTemplate.queryNumber"><fmt:param value="${queryNumber}"/></fmt:message></span>
@@ -193,7 +193,8 @@
                 <input type="hidden" name="resultIndex" value="${carlos:forHtmlAttribute(queryIndex)}">
                 <input type="hidden" name="templateid" value="${carlos:forHtmlAttribute(reportobject.templateId)}">
                 <input type="submit" class="btn btn-secondary" name="getCSV" value="Export to CSV">
-                <input type="submit" class="btn btn-secondary" name="getXLS" value="Export to XLSX">
+                <input type="submit" class="btn btn-secondary" name="getXLS" value="Export to XLSX"
+                       formaction="${pageContext.request.contextPath}/oscarReport/reportByTemplate/ReportResultExportSpreadsheet">
             </form>
 
             <% } %>

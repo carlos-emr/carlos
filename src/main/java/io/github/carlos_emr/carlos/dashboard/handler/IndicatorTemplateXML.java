@@ -606,9 +606,9 @@ public class IndicatorTemplateXML {
                 switch (ExcludedPatientAlias.valueOf(parameterValue.toLowerCase())) {
                     case excludedpatient:
                         excludeDemographicHandler.setLoggedinInfo(loggedInInfo);
-                        String indicatorName = excludeDemographicHandler.getDrilldownIdentifier(this.getName(), this.getSubCategory(), this.getCategory());
+                        String indicatorName = ExcludeDemographicHandler.nameOf(getName(), getCategory(), getSubCategory());
                         List<Integer> demoNos = excludeDemographicHandler.getDemoIds(indicatorName);
-                        if (demoNos != null && !demoNos.isEmpty()) {
+                        if (!demoNos.isEmpty()) {
                             logger.info("excluding patients for " + indicatorName);
                             String result = "(";
                             for (Integer i : demoNos) {

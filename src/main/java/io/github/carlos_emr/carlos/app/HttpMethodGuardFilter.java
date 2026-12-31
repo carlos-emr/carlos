@@ -131,7 +131,7 @@ public class HttpMethodGuardFilter implements Filter {
             // links (and the group-definition continuation) open them by GET. Listing them made
             // every one of those forms answer 405 (#3335). Their writes go to AddMeasurementType,
             // AddMeasuringInstruction and AddMeasurementGroup, which the "add" prefix still blocks.
-            "rbtaddtogroup",          // RBTAddToGroupController (starts with "rbt", not "add")
+            "rbtaddtogroup",          // ReportTemplateGroupsController (starts with "rbt", not "add")
             "reportreassign",         // ReportReassignController (reassigns lab reports to other providers)
             "forward",                // ReportReassignController (lab/MDS forwarding — same mutator class, 4 URLs)
             "rxinteractionwarninglevel",
@@ -144,7 +144,7 @@ public class HttpMethodGuardFilter implements Filter {
             "imageupload",
             "restoreeform",
             "unremoveeform",
-            "mergerecords",
+            "unmergepatientrecords",
             "unlinkdemographic",
             "clientimage",
             "seteligibility",
@@ -217,20 +217,10 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/oneId/linkConfirm", Set.of("decision")),
             Map.entry("/oneId/directChallenge", Set.of("localPassword", "newPassword", "pin", "mfaCode", "auaAccepted")),
             Map.entry("/oneId/uaoSelect", Set.of("selectedUaoUpi")),
-            // Dashboard administration renders on GET; operation is present only on its mutation forms.
-            Map.entry("/web/dashboard/admin/DashboardManager", Set.of("operation")),
-            Map.entry("/RunClinicalReport", Set.of("numerator", "denominator",
-                    "numerator0", "numerator1", "numerator2", "numerator3", "numerator4", "numerator5",
-                    "numerator6", "numerator7", "numerator8", "numerator9", "numerator10")),
             Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
             Map.entry("/admin/ForwardingRules", Set.of("operation")),
             // The colour window: a bare GET opens it, the value saves it (#7110).
-            Map.entry("/setProviderColour", Set.of("colour")),
-            Map.entry("/report/ViewReportFormConfig", Set.of("submit")),
-            Map.entry("/report/ViewReportFormDemoConfig", Set.of("submit")),
-            Map.entry("/report/ViewReportFormCaption", Set.of("submit")),
-            Map.entry("/report/ViewReportFormOrder", Set.of("submit")),
-            Map.entry("/report/ViewReportFormRecord", Set.of("submit"))
+            Map.entry("/setProviderColour", Set.of("colour"))
     );
 
     /** Action routes whose write methods are identified by their exact dispatch values. */
@@ -275,13 +265,11 @@ public class HttpMethodGuardFilter implements Filter {
                                           // (#4992): a ViewFormController wildcard view that only
                                           // renders addRhInjection.jsp. The injection itself is
                                           // stored by its form's POST to prevention/AddPrevention.
-            "addrelation"                // AddDemographicRelationshipController (demographic "Add
+            "addrelation"                // DemographicRelationshipController (demographic "Add
                                           // Relation" popup, edit-view.jsp): GET with only `demo`
                                           // renders the contact-search form (AddAlternateContact.jsp).
-                                          // The actual relationship persist only fires when
-                                          // linkingDemo+relation are present, and the action itself
-                                          // rejects that case with 405 unless the request is POST —
-                                          // see AddDemographicRelationshipController.execute().
+                                          // The relation is stored by demographic/AddRelationSave,
+                                          // which the "add" prefix blocks for GET.
     );
 
     /**
@@ -405,7 +393,6 @@ public class HttpMethodGuardFilter implements Filter {
             "/csrfguard",
             "/monitoring",
             "/loginResource/",
-            "/patientlistbyappt",
             "/imageRenderingServlet",
             "/contentRenderingServlet/",
             "/form/createpdf",

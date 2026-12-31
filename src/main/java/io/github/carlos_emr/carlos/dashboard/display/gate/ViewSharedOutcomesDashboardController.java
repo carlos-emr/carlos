@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 /**
  * View gate for {@code web/dashboard/display/sharedOutcomesDashboard.jsp} —
  * the shared-outcomes dashboard launcher. Requires {@code _dashboardDisplay r},
- * matching {@code DisplayDashboardController}. GET/HEAD only.
+ * like {@code DashboardController}. GET/HEAD only.
  *
  * @since 2026-04-14
  */

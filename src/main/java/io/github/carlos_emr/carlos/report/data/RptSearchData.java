@@ -30,76 +30,25 @@
 package io.github.carlos_emr.carlos.report.data;
 
 import java.util.ArrayList;
-import java.util.List;
 
-import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.commn.dao.DemographicQueryFavouritesDao;
-import io.github.carlos_emr.carlos.commn.model.DemographicQueryFavourite;
+import io.github.carlos_emr.carlos.report.service.DemographicReportFavouriteService;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-/**
- * @author McMaster
- */
-@SuppressWarnings("rawtypes")
+/** The list of saved queries of the {@link DemographicReportFavouriteService} for the page of the prevention reports. */
 public class RptSearchData {
 
-    ArrayList rosterTypes;
-    ArrayList patientTypes;
-    ArrayList savedQueries;
-
-    private DemographicQueryFavouritesDao demographicQueryFavouritesDao = SpringUtils.getBean(DemographicQueryFavouritesDao.class);
-
-    /**
-     * This function runs through the demographic table and retrieves all the roster types currently being used
-     *
-     * @return ArrayList  of roster status types in the demographic table
-     */
-
-    public ArrayList<String> getRosterTypes() {
-        ArrayList<String> retval = new ArrayList<String>();
-        DemographicDao dao = SpringUtils.getBean(DemographicDao.class);
-        retval.addAll(dao.getAllRosterStatuses());
-        return retval;
+    public ArrayList<SearchCriteria> getQueryTypes() {
+        ArrayList<SearchCriteria> queries = new ArrayList<>();
+        SpringUtils.getBean(DemographicReportFavouriteService.class).all().forEach(saved -> {
+            SearchCriteria query = new SearchCriteria();
+            query.id = String.valueOf(saved.id());
+            query.queryName = saved.name();
+            queries.add(query);
+        });
+        return queries;
     }
 
-
-    public ArrayList<String> getPatientTypes() {
-        ArrayList<String> retval = new ArrayList<String>();
-        DemographicDao dao = SpringUtils.getBean(DemographicDao.class);
-        retval.addAll(dao.getAllPatientStatuses());
-        return retval;
-    }
-
-    public ArrayList<String> getProvidersWithDemographics() {
-        ArrayList<String> retval = new ArrayList<String>();
-        DemographicDao dao = SpringUtils.getBean(DemographicDao.class);
-        retval.addAll(dao.getAllProviderNumbers());
-        return retval;
-    }
-
-    public ArrayList getQueryTypes() {
-        ArrayList<SearchCriteria> retval = new ArrayList<SearchCriteria>();
-        List<DemographicQueryFavourite> results = demographicQueryFavouritesDao.findByArchived("1");
-        for (DemographicQueryFavourite result : results) {
-            SearchCriteria sc = new SearchCriteria();
-            sc.id = String.valueOf(result.getId());
-            sc.queryName = result.getQueryName();
-
-            retval.add(sc);
-        }
-
-        return retval;
-    }
-
-    public void deleteQueryFavourite(String id) {
-        DemographicQueryFavourite d = demographicQueryFavouritesDao.find(Integer.parseInt(id));
-        if (d != null) {
-            d.setArchived("0");
-            demographicQueryFavouritesDao.merge(d);
-        }
-    }
-
-    public class SearchCriteria {
+    public static class SearchCriteria {
         public String id;
         public String queryName;
     }

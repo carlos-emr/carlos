@@ -24,8 +24,6 @@ package io.github.carlos_emr.carlos.programs.service;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramReferralDao;
@@ -46,30 +44,28 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.programs.dto.PatientProgramSummary;
+import io.github.carlos_emr.carlos.programs.dto.ClinicalProgramFormDto;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReferralFormDto;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReportRowDto;
-import io.github.carlos_emr.carlos.programs.web.ProgramAdminController;
 import io.github.carlos_emr.carlos.programs.web.ProgramReferralController;
-import io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController;
-import io.github.carlos_emr.carlos.programs.web.ProgramWaitlistForm;
+import io.github.carlos_emr.carlos.programs.web.ProgramReferralForm;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.PersistenceException;
-import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockHttpSession;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.ui.Model;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -78,7 +74,6 @@ import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -95,11 +90,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
  * Unit tests for Clinical Programs &amp; Waitlist domain rules, security boundaries,
- * confidentiality masking, small-cell suppression, CSV formula escaping, and HTTP 405 guards.
+ * confidentiality masking, small-cell suppression and CSV formula escaping.
  *
  * @since 2026-12-13
  */
@@ -216,22 +209,18 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
             doThrow(new DataIntegrityViolationException("write failure",
                     new SQLDataException("data too long", "22001", 1406))).when(referralDao).persist(any());
 
-            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/programs/ProgramReferral");
-            attachLoggedInInfo(request, loggedInInfo);
             try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
                 props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
-                ProgramReferralController action = newController(ProgramReferralController.class);
                 PageMessages messages = PageRequests.messages();
-                action.setMethod("refer");
-                action.getReferralForm().setProgramId(10);
-                action.getReferralForm().setDemographicNo(100);
-                action.getReferralForm().setReason("Follow up");
+                Model model = new ExtendedModelMap();
+                ProgramReferralForm form = new ProgramReferralForm(100, 10, null, null, "Follow up", null, false, false);
 
-                assertThat(action.execute(request, new MockHttpServletResponse(), messages)).isEqualTo("form");
-                assertThat(request.getAttribute("referralSaved")).isNull();
+                assertThat(new ProgramReferralController(referralManager, clinicalProgramManager)
+                        .save(loggedInInfo, form, messages, model)).isEqualTo("programs/programReferralForm");
+                assertThat(model.getAttribute("referralSaved")).isNull();
                 assertThat(messages.notes()).isEmpty();
                 assertThat(messages.errors()).containsExactly("The referral could not be saved. Please try again.");
-                assertThat(action.getReferralForm().getReason()).isEqualTo("Follow up");
+                assertThat(model.getAttribute("referralForm")).isSameAs(form);
                 verify(referralDao, never()).findActiveByProgramAndDemographic(any(), any());
                 logActionMock.verifyNoInteractions();
             }
@@ -1033,6 +1022,63 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should lock the program before it changes whether the program is active")
+        void shouldLockTheProgram_beforeItsStateChanges() {
+            ClinicalProgram program = activeProgram(10, "Foot Care", true, false);
+            when(programDao.findForUpdate(10)).thenReturn(program);
+            ClinicalProgramManagerImpl realProgramManager = new ClinicalProgramManagerImpl(
+                    programDao, staffDao, referralDao, siteDao, accessService);
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+                realProgramManager.setActive(loggedInInfo, 10, false);
+            }
+
+            assertThat(program.isActive()).isFalse();
+            verify(programDao).merge(program);
+            verify(programDao, never()).find(Integer.valueOf(10));
+        }
+
+        /** A second window has taken out the lead since the form was opened, or nobody has changed the program. */
+        @ParameterizedTest
+        @CsvSource({"1798000000, 1798000000, true", "1798000000, 1798000005, false", ", 1798000005, true"})
+        @DisplayName("should save a program only over the state that the form shows")
+        void shouldSaveTheProgram_onlyOverTheStateOfTheForm(Long shown, long storedSecond, boolean saved) {
+            ClinicalProgram program = activeProgram(10, "Foot Care", true, false);
+            program.setSiteId(3);
+            program.setUpdatedAt(new Date(storedSecond * 1000 + 400));
+            when(programDao.findForUpdate(10)).thenReturn(program);
+            Provider lead = new Provider("101");
+            lead.setStatus("1");
+            when(providerDao.getProvider("101")).thenReturn(lead);
+            ClinicalProgramManagerImpl realProgramManager = new ClinicalProgramManagerImpl(
+                    programDao, staffDao, referralDao, siteDao, accessService);
+            ClinicalProgramFormDto form = new ClinicalProgramFormDto();
+            form.setId(10);
+            form.setName("FAKE new name");
+            form.setActive(true);
+            form.setDefaultLeadProviderNo("101");
+            form.setVersion(shown);
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+                if (saved) {
+                    assertThat(realProgramManager.saveProgram(loggedInInfo, form)).isSameAs(program);
+                } else {
+                    assertThatThrownBy(() -> realProgramManager.saveProgram(loggedInInfo, form))
+                            .isInstanceOf(IllegalStateException.class).hasMessageContaining("Nothing was saved");
+                }
+            }
+
+            assertThat(program.getName()).isEqualTo(saved ? "FAKE new name" : "Foot Care");
+            assertThat(program.getDefaultLeadProviderNo()).isEqualTo(saved ? "101" : null);
+            // Without several sites the form does not ask for one, and the stored one stays.
+            assertThat(program.getSiteId()).isEqualTo(3);
+            verify(programDao, times(saved ? 1 : 0)).merge(program);
+            verify(programDao, never()).find(Integer.valueOf(10));
+        }
+
+        @Test
         @DisplayName("should flag reassignmentNeeded even when the last active staff member was removed")
         void shouldFlagReassignmentNeeded_whenLastStaffRemovedFromProgram() {
             ClinicalProgram prog = activeProgram(75, "Foot Care", true, false);
@@ -1198,46 +1244,6 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Nested
-    @DisplayName("Program Struts 7 action HTTP 405 guards")
-    class ProgramActionMethodGuardTests {
-
-        @Test
-        @DisplayName("should reject GET on mutator methods across ProgramAdminController, ProgramReferralController, and ProgramWaitlistController")
-        void shouldReturn405_whenProgramMutatorsCalledWithGet() throws Exception {
-            for (String method : List.of("save", "activate", "deactivate", "addStaff", "removeStaff")) {
-                MockHttpServletRequest req = new MockHttpServletRequest("GET", "/programs/ProgramAdmin");
-                attachLoggedInInfo(req, loggedInInfo);
-                MockHttpServletResponse resp = new MockHttpServletResponse();
-                ProgramAdminController action = newController(ProgramAdminController.class);
-                action.setMethod(method);
-                assertThat(action.execute(req, resp, PageRequests.messages())).isEqualTo(PageSupport.NONE);
-                assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            }
-
-            MockHttpServletRequest refReq = new MockHttpServletRequest("GET", "/programs/ProgramReferral");
-            attachLoggedInInfo(refReq, loggedInInfo);
-            MockHttpServletResponse refResp = new MockHttpServletResponse();
-            {
-                ProgramReferralController action = newController(ProgramReferralController.class);
-                action.setMethod("refer");
-                assertThat(action.execute(refReq, refResp, PageRequests.messages())).isEqualTo(PageSupport.NONE);
-                assertThat(refResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            }
-
-            for (String method : List.of("enroll", "hold", "resume", "complete", "decline", "withdraw")) {
-                MockHttpServletRequest wlReq = new MockHttpServletRequest("GET", "/programs/ProgramWaitlist");
-                attachLoggedInInfo(wlReq, loggedInInfo);
-                MockHttpServletResponse wlResp = new MockHttpServletResponse();
-                ProgramWaitlistController action = newController(ProgramWaitlistController.class);
-                Map<String, Object> form = new HashMap<>();
-                form.put("method", method);
-                assertThat(action.execute(wlReq, wlResp, Forms.of(ProgramWaitlistForm.class, form), PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
-                assertThat(wlResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            }
-        }
-    }
-
     private static ClinicalProgram activeProgram(int id, String name, boolean waitlistEnabled, boolean confidential) {
         ClinicalProgram p = new ClinicalProgram();
         p.setId(id);
@@ -1255,11 +1261,5 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
         d.setLastName("Patient");
         d.setProviderNo(mrp);
         return d;
-    }
-
-    private static void attachLoggedInInfo(MockHttpServletRequest request, LoggedInInfo info) {
-        MockHttpSession session = new MockHttpSession();
-        session.setAttribute(new LoggedInInfo().getLoggedInInfoKey(), info);
-        request.setSession(session);
     }
 }

@@ -42,7 +42,16 @@ public interface RBTGroupDao extends AbstractDao<RBTGroup> {
 
     public int deleteByName(String groupName);
 
+    /** Takes a template out of every group. */
+    int deleteByTemplateId(int templateId);
+
     public List<RBTGroup> getByGroupName(String groupName);
+
+    /**
+     * The rows of a group as they are now, held until the transaction ends: nobody else adds to the group or
+     * deletes it meanwhile.
+     */
+    List<RBTGroup> findByGroupNameForUpdate(String groupName);
 
     public List<String> getGroupNames();
 

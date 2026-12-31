@@ -97,6 +97,22 @@ public class ContactDaoIntegrationTest extends CarlosTestBase {
         assertThat(dao.search("workPhone", "c.id", "( )")).isEmpty();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {",", ", ", ",,"})
+    void shouldFindNobody_forACommaWithoutAName(String keyword) {
+        var contact = new Contact();
+        contact.setLastName("FAKE-Comma");
+        dao.persist(contact);
+        var professional = new io.github.carlos_emr.carlos.commn.model.ProfessionalContact();
+        professional.setLastName("FAKE-Comma");
+        professionalDao.persist(professional);
+
+        assertThat(dao.search("search_name", "lastName,firstName", "FAKE-Comma,")).contains(contact);
+        assertThat(professionalDao.search("search_name", "lastName,firstName", "FAKE-Comma,")).containsExactly(professional);
+        assertThat(dao.search("search_name", "lastName,firstName", keyword)).isEmpty();
+        assertThat(professionalDao.search("search_name", "lastName,firstName", keyword)).isEmpty();
+    }
+
     @Test
     void shouldSearchNormalizedPhonePrefixes_inBothDirectories() {
         var contact = new Contact();

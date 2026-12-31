@@ -88,7 +88,7 @@ class CdsExportCutoverUnitTest {
                 .containsOnlyOnce("/form/cdsExportSettings\"");
         assertThat(Files.readString(views.resolve("cdsExportSettings.jsp")))
                 .containsOnlyOnce("/form/cdsExportSettings\"")
-                .contains("<form method=\"post\"", "/form/cdsExport\"", "name=\"apiVersion\" value=\"1\"");
+                .contains("<form method=\"post\"", "/form/cdsExport\"", "name=\"apiVersion\" value=\"2\"");
     }
 
     @Test

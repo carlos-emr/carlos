@@ -182,7 +182,7 @@ async function checkPatientSearchPrivacy(session, program) {
     const dialogPage = typeof merge.page === 'function' ? merge.page() : merge;
     const dialogs = await h.withExpectedDialogs(dialogPage, async () => {
       await submitSearch(session, merge, 'input[onclick="UnMerge()"]',
-        '/admin/MergeRecords', { records: selected, mergeAction: 'unmerge' });
+        '/admin/UnmergePatientRecords', { records: selected });
       h.assert(new URL(merge.url()).pathname.endsWith('/admin/DemographicMergeRecord'),
         'Unmerge did not return through the search controller');
       h.assert(new URL(merge.url()).searchParams.get('outcome') === 'successUnMerge',

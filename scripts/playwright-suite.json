@@ -4166,7 +4166,7 @@
         "file:mcedt-outbox",
         "file:obec-report-file"
       ],
-      "notes": "Administration \u25b8 Reports \u25b8 Overnight Batch (oscarReport/obec) \u25b8 Begin Date + Days \u25b8 Create Report creates the Overnight Batch Eligibility Checking file and links it (servlet/OscarDownload, homepath=obecdownload); the download is that file. It holds one record per Ontario patient with a health number who has an appointment from the Begin Date through Begin Date + Days: OBEC01, the health number padded to 10 and the version code padded to 2 (blank when there is none), with CR LF between records; a patient with two appointments in the window is listed once, and appointments the day before and after, a card from another province and a patient without a health number are left out. The file is written to DOCUMENT_DIR and staged in ONEDT_OUTBOX, each byte for byte the download, and a window with no appointments creates no file and says so. admin-report-validation covers the form's required fields and direct-response-contract the download servlet's access rules (with a seeded file, not a generated one). Ontario only (billregion=ON); SKIPs when DOCUMENT_DIR or ONEDT_OUTBOX is not usable, or when its windows already hold appointments. Last step: a patient whose version code was never set (NULL, as an HL7 feed or the REST API stores it) must be listed with a blank version; it checks #4967 (ObecData.space() padded the version without a null check and Create Report answered 500; finding 456); its release fix #4970 merged on 18 Oct.",
+      "notes": "Administration \u25b8 Reports \u25b8 Overnight Batch (oscarReport/obec) \u25b8 Begin Date + Days \u25b8 Create Report creates the Overnight Batch Eligibility Checking file and links it (oscarReport/ObecDownload); the download is that file. It holds one record per Ontario patient with a health number who has an appointment from the Begin Date through Begin Date + Days: OBEC01, the health number padded to 10 and the version code padded to 2 (blank when there is none), with CR LF between records; a patient with two appointments in the window is listed once, and appointments the day before and after, a card from another province and a patient without a health number are left out. The file is written to DOCUMENT_DIR and staged in ONEDT_OUTBOX, each byte for byte the download, and a window with no appointments creates no file and says so. admin-report-validation covers the form's required fields and direct-response-contract the download servlet's access rules (with a seeded file, not a generated one). Ontario only (billregion=ON); SKIPs when DOCUMENT_DIR or ONEDT_OUTBOX is not usable, or when its windows already hold appointments. Last step: a patient whose version code was never set (NULL, as an HL7 feed or the REST API stores it) must be listed with a blank version; it checks #4967 (ObecData.space() padded the version without a null check and Create Report answered 500; finding 456); its release fix #4970 merged on 18 Oct.",
       "fixtures": "Six FAKE patients (lib/owned-patient.js createOwnedPatient: last name = the run marker) given FAKE health numbers the database does not hold (one with a BC card, one without a number, one whose version code is NULL), and eight appointments for them on the test login's schedule (notes = the marker) in random windows decades ahead that the run first proves empty, plus an empty window. The report reads every appointment in the clinic and the file is staged in the shared EDT outbox, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Cleanup deletes the appointments and the patients, the generated OBECE file from DOCUMENT_DIR (only while it holds the bytes downloaded) and its copy from ONEDT_OUTBOX (lib/mcedt-local-state.js createOutboxLedger, which also proves the outbox is as found), and asserts each is gone."
     },
     {
@@ -5566,7 +5566,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Owned patient plus a second marker patient; demographicQueryFavourites rows named with the marker; cleanup deletes only marker rows and asserts they are gone.",
-      "notes": "Fails at its last step on 2026.08: a GET of report/DemographicReport with query=Save Query writes a saved query (no GET rejection, no CSRF on GET)."
+      "notes": "Its last steps send both report writes as GET, HEAD and POST without a token; each is refused and stores nothing."
     },
     {
       "name": "admin-jobs",
@@ -13583,7 +13583,7 @@
         "DOCUMENT_DIR"
       ],
       "fixtures": "No file or patient fixtures. Uses the authenticated workflow session and requires configured directories to exist; the random missing basename must not exist.",
-      "notes": "Issue #4569 and #6604. Opens the MOH files page and ViewBillingONMRI and requires of BackupDownload and OhipFileDownload HTTP 404 for a missing basename, and verifies OscarDownload OBEC refuses an unissued missing basename with HTTP 403."
+      "notes": "Issue #4569 and #6604. Opens the MOH files page and ViewBillingONMRI and requires of BackupDownload and OhipFileDownload HTTP 404 for a missing basename, and verifies ObecDownload refuses an unissued missing basename with HTTP 403."
     },
     {
       "name": "direct-response-contract",
@@ -19213,8 +19213,8 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Owns the runWorkflow patient, a second marker-named cohort patient and their current extension values, a marker-named report with generated configuration/filter rows, a marker-named legacy billing header/detail and a synthetic provider/role; cleanup verifies ownership, recovers identifiers by marker and asserts owned rows are gone. Must not run concurrently with other checks (EXCLUSIVE=1).",
-      "notes": "Verifies typed report field metadata and add/delete commits; #5926 Move here preserves all fields and metadata through downward/upward/no-op moves and reload; provider role and PHCP counts; authenticated CSV dispatch; and current extension values for every selected patient with NULL timestamps and physical bound-key collation controls."
+      "fixtures": "Owns the runWorkflow patient, its synthetic form rows, a marker-named report with generated configuration/filter rows, a marker-named legacy billing header/detail and a synthetic provider/role; cleanup verifies ownership, recovers identifiers by marker and asserts owned rows are gone. Must not run concurrently with other checks (EXCLUSIVE=1).",
+      "notes": "Verifies typed report field metadata and add/delete commits; #5926 Move here preserves all fields and metadata through downward/upward/no-op moves and reload; provider role and PHCP counts; and the file of a configured report from the button of the filter page: stored filter instead of a posted condition, formula guard, 400 for an unknown filter and 500 for a failed query."
     },
     {
       "name": "allergy-partial-start-date",

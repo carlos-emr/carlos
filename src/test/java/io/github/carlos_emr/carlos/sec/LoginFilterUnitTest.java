@@ -575,7 +575,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
     class InactivityTimeout {
 
         @ParameterizedTest
-        @CsvSource({"cdsImportStatus,true", "cdsImportStatus,false", "cdsExportStatus,true", "cdsExportStatus,false"})
+        @CsvSource({"cdsImportStatus,true", "cdsImportStatus,false", "cdsImportListPatients,true",
+                "cdsImportListPatients,false", "cdsImportListDiagnostics,true", "cdsImportListDiagnostics,false",
+                "cdsExportStatus,true", "cdsExportStatus,false"})
         void shouldRefreshOnlyManualCdsStatusRequests_byAutoRefreshFlag(String route, String background) throws Exception {
             var request=authenticatedRequest();
             request.setRequestURI(CONTEXT_PATH+"/form/"+route);
@@ -595,7 +597,8 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             }
         }
 
-        @ParameterizedTest @ValueSource(strings = {"cdsImportStatus", "cdsExportStatus"})
+        @ParameterizedTest @ValueSource(strings = {"cdsImportStatus", "cdsImportListPatients",
+                "cdsImportListDiagnostics", "cdsExportStatus"})
         void shouldInitializeTimer_forFirstCdsBackgroundRequest(String route) throws Exception {
             var request=authenticatedRequest();
             request.setRequestURI(CONTEXT_PATH+"/form/"+route);
@@ -688,7 +691,8 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             return request.getSession(false).getAttribute("last_request_time") instanceof Date;
         }
 
-        @ParameterizedTest @ValueSource(strings = {"cdsImportStatus", "cdsExportStatus"})
+        @ParameterizedTest @ValueSource(strings = {"cdsImportStatus", "cdsImportListPatients",
+                "cdsImportListDiagnostics", "cdsExportStatus"})
         void shouldRejectExpiredCdsBackgroundRequests_beforeAnyTimerReset(String route) throws Exception {
             var request=authenticatedRequest();
             request.setRequestURI(CONTEXT_PATH+"/form/"+route);

@@ -48,22 +48,15 @@
     }
 %>
 
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.report.data.DemographicSets, io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="java.util.ArrayList" %>
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-%>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
 "http://www.w3.org/TR/html4/loose.dtd">
 
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <title>JSP Page</title>
+    <title><fmt:message key="demographic.demographiccohort.currentpatientset"/></title>
     <style type="text/css">
         a:hover {
             font-weight: bold;
@@ -115,46 +108,31 @@
 </head>
 <body>
 <div class="demographicSection">
-    <%
-        String demoNo = request.getParameter("demographic_no");
-        DemographicSets demoSets = new DemographicSets();
-        java.util.List<String> arrCurDemoSets = demoSets.getDemographicSets(demoNo);
-        ArrayList arrDemo = new ArrayList();
-        arrDemo.add(demoNo);
-        pageContext.setAttribute("curSets", arrCurDemoSets);
-        DemographicData demoData = new DemographicData();
-        String setName = request.getParameter("setName");
-        if (setName != null && setName.trim().length() > 0) {
-            if (!arrCurDemoSets.contains(setName)) {
-                demoSets.addDemographicSet(setName, arrDemo);
-                arrCurDemoSets.add(setName);
-    %>
-    <p style="font-size:small; font-variant:small-caps"><fmt:message key="demographic.demographiccohort.saved"/> <carlos:encode value='<%= demoData.getDemographic(loggedInInfo, demoNo).getFirstName() + " " + demoData.getDemographic(loggedInInfo, demoNo).getLastName() %>' context="html"/>
-        <fmt:message key="demographic.demographiccohort.to"/> <carlos:encode value='<%= setName %>' context="html"/>
-    </p>
-    <%
-            }
-        }
-        java.util.List<String> arrDemoSets = demoSets.getDemographicSets();
-        pageContext.setAttribute("arrDemoSets", arrDemoSets);
-    %>
+    <c:if test="${savedSet != null}">
+        <p style="font-size:small; font-variant:small-caps"><fmt:message key="demographic.demographiccohort.saved"/>
+            ${carlos:forHtmlContent(savedPatient.firstName)} ${carlos:forHtmlContent(savedPatient.lastName)}
+            <fmt:message key="demographic.demographiccohort.to"/> ${carlos:forHtmlContent(savedSet)}</p>
+    </c:if>
     <h3><fmt:message key="demographic.demographiccohort.currentpatientset"/></h3>
     <ul>
-        <c:forEach var="set" items="${curSets}">
-            <li>${carlos:forHtml(set)}</li>
+        <c:forEach var="set" items="${currentSets}">
+            <li>${carlos:forHtmlContent(set)}</li>
         </c:forEach>
     </ul>
     <h3><fmt:message key="demographic.demographiccohort.addtopatientset"/></h3>
-    <ul>
-        <c:forEach var="set" items="${arrDemoSets}">
-            <li><a href="<%= request.getContextPath() %>/demographic/ViewDemographicCohort?demographic_no=<carlos:encode value='<%= demoNo %>' context="uriComponent"/>&setName=<carlos:encode value='<%= (String) pageContext.getAttribute("set") %>' context="uriComponent"/>">${carlos:forHtml(set)}</a></li>
-        </c:forEach>
-    </ul>
+    <form method="post" action="${pageContext.request.contextPath}/demographic/DemographicCohortAddPatient">
+        <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(demographicNo)}">
+        <ul>
+            <c:forEach var="set" items="${setNames}">
+                <li><button type="submit" name="setName" value="${carlos:forHtmlAttribute(set)}">${carlos:forHtmlContent(set)}</button></li>
+            </c:forEach>
+        </ul>
+    </form>
     <br>
-    <form method="get" action="<%= request.getContextPath() %>/demographic/ViewDemographicCohort">
-        <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>">
+    <form method="post" action="${pageContext.request.contextPath}/demographic/DemographicCohortAddPatient">
+        <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(demographicNo)}">
         <h3><fmt:message key="demographic.demographiccohort.newpatientset"/></h3>
-        <input type="text" name="setName">&nbsp;<input type="submit"
+        <input type="text" name="setName" maxlength="20">&nbsp;<input type="submit"
                                                        value="<fmt:message key="demographic.demographiccohort.save"/>">
     </form>
 </div>

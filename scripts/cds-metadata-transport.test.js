@@ -8,6 +8,8 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const {webcrypto} = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const {browserObserver, strictObject, validateProof, isQualifiedCdsMetadataFailure} = require('./lib/cds-metadata-transport');
 
 async function observed(body, options = {}) {
@@ -27,7 +29,7 @@ async function observed(body, options = {}) {
   sandbox.fixtureConfig=config;
   vm.runInContext('('+browserObserver.toString()+')(fixtureConfig,'+strictObject.toString()+')',sandbox);
   const controller=new AbortController();sandbox.controller=controller;
-  const requestPath='/carlos/form/cdsImportStatus?runId=run-1'+(options.section?'&section='+options.section+'&afterKey=&afterId=0&limit=50':'');
+  const requestPath='/carlos/form/'+(options.route||'cdsImportStatus')+'?runId=run-1'+(options.route?'&afterKey=&afterId=0&limit=50':'');
   sandbox.fixtureOptions=options;sandbox.fixturePath=requestPath;sandbox.fixtureUrl='http://localhost'+requestPath;
   let failure;
   try {
@@ -292,9 +294,22 @@ test('rejects additional unrelated decoder output inside a sink callback',async(
   assert.equal(trace.valid,false);assert.throws(()=>validateProof(trace,proof(trace)));
 });
 
+// An address the observer does not know would pass unobserved, and its check would prove nothing.
+test('observes every metadata address that the import page requests',async()=>{
+  const source=fs.readFileSync(path.join(__dirname,'../src/main/webapp/js/demographic/cds-import.js'),'utf8');
+  const routes=new Set([...source.matchAll(/'(cds(?:Import|Upload)[A-Za-z]*)'/g)].map(match=>match[1]));
+  for(const element of ['cdsImport','cdsImportForm'])routes.delete(element);
+  for(const expected of ['cdsUploadList','cdsUploadBegin','cdsImportStatus','cdsImportCancel'])assert.equal(routes.has(expected),true,expected);
+  for(const route of routes){
+    const {trace}=await observed('{"ok":true,"rows":[],"job":{"id":"run-1"}}',{route});
+    assert.ok(trace,route);assert.equal(trace.valid,true,route);
+  }
+  const {trace}=await observed('{"ok":true,"job":{"id":"run-1"}}',{route:'cdsImportReport'});assert.equal(trace,null);
+});
+
 test('binds safe page identities and cursor proof without retaining source text',async()=>{
   const key='a'.repeat(64),body=JSON.stringify({ok:true,rows:[{patientKey:key,copyKey:'real',state:'COMPLETE',held:false,targetDemographicNo:42,sourcePatientId:'NEVER RETAIN ORIGINAL SOURCE TEXT'}],nextCursor:key});
-  const {trace}=await observed(body,{section:'patients'});
+  const {trace}=await observed(body,{route:'cdsImportListPatients'});
   assert.equal(trace.valid,true);assert.equal(trace.receipt.page.rows[0].patientKey,key);
   assert.equal(JSON.stringify(trace).includes('NEVER RETAIN'),false);
   assert.throws(()=>validateProof(trace,proof(trace)),/PAGE_PROOF/);
@@ -307,7 +322,7 @@ const acceptedUpload='22345678-1234-4234-8234-123456789abc';
 async function expectedProxyFixture(options={}) {
   const f=await networkFixture(options),token='a'.repeat(32);
   const selected=f.emit(1,{url:'http://localhost/carlos/form/cdsImportSubmit',method:'POST',status:504,
-    body:'apiVersion=2&uploadId='+acceptedUpload,headers:{'content-type':'text/html','x-owned-proxy':token},
+    body:'apiVersion=3&uploadId='+acceptedUpload,headers:{'content-type':'text/html','x-owned-proxy':token},
     ...options.requestChanges});
   const badResponse={status:selected.response.status(),url:selected.request.url(),method:selected.request.method(),resourceType:selected.request.resourceType()};
   f.recorder.badResponses.push(badResponse);await Promise.resolve();
@@ -363,7 +378,7 @@ for(const [name,change]of[
   ['wrong owned token',f=>{f.fault.proxyToken='b'.repeat(32);}],
   ['another origin',f=>{f.selected.request.url=()=> 'http://other.invalid/carlos/form/cdsImportSubmit';}],
   ['URL credentials',f=>{f.selected.request.url=()=> 'http://private:secret@localhost/carlos/form/cdsImportSubmit';f.fault.badResponse.url=f.selected.request.url();}],
-  ['URL query',f=>{f.selected.request.url=()=> 'http://localhost/carlos/form/cdsImportSubmit?apiVersion=2';f.fault.badResponse.url=f.selected.request.url();}],
+  ['URL query',f=>{f.selected.request.url=()=> 'http://localhost/carlos/form/cdsImportSubmit?apiVersion=3';f.fault.badResponse.url=f.selected.request.url();}],
   ['URL fragment',f=>{f.selected.request.url=()=> 'http://localhost/carlos/form/cdsImportSubmit#private';f.fault.badResponse.url=f.selected.request.url();}],
   ['another owner route',f=>{f.selected.request.url=()=> 'http://localhost/carlos/form/cdsImportStatus';}],
   ['another method',f=>{f.selected.request.method=()=> 'GET';}],
@@ -372,10 +387,10 @@ for(const [name,change]of[
   ['closed receiver page',f=>{f.page.isClosed=()=>true;}],
   ['detached receiver frame',f=>{f.detach();}],
   ['redirected request',f=>{f.selected.request.redirectedFrom=()=>({});}],
-  ['wrong body contract',f=>{f.selected.request.postData=()=> 'apiVersion=1&uploadId='+acceptedUpload;}],
-  ['duplicate body contract',f=>{f.selected.request.postData=()=> 'apiVersion=2&apiVersion=2&uploadId='+acceptedUpload;}],
-  ['another body upload',f=>{f.selected.request.postData=()=> 'apiVersion=2&uploadId='+acceptedRun;}],
-  ['duplicate body upload',f=>{f.selected.request.postData=()=> 'apiVersion=2&uploadId='+acceptedUpload+'&uploadId='+acceptedUpload;}],
+  ['wrong body contract',f=>{f.selected.request.postData=()=> 'apiVersion=2&uploadId='+acceptedUpload;}],
+  ['duplicate body contract',f=>{f.selected.request.postData=()=> 'apiVersion=3&apiVersion=3&uploadId='+acceptedUpload;}],
+  ['another body upload',f=>{f.selected.request.postData=()=> 'apiVersion=3&uploadId='+acceptedRun;}],
+  ['duplicate body upload',f=>{f.selected.request.postData=()=> 'apiVersion=3&uploadId='+acceptedUpload+'&uploadId='+acceptedUpload;}],
   ['oversized request body',f=>{f.selected.request.postData=()=> 'x'.repeat(16385);}],
   ['absent request body',f=>{f.selected.request.postData=()=>null;}],
   ['unretained raw response',f=>{f.fault.badResponse={...f.fault.badResponse};}],
@@ -407,7 +422,7 @@ test('ambiguous tag reuse cannot receive the expected HTTP exclusion',async()=>{
 });
 
 test('the originally observed route cannot be replaced by later request getters',async()=>{
-  const f=await expectedProxyFixture({requestChanges:{url:'http://localhost/carlos/form/cdsImportControl'}});
+  const f=await expectedProxyFixture({requestChanges:{url:'http://localhost/carlos/form/cdsImportCancel'}});
   f.selected.request.url=()=> 'http://localhost/carlos/form/cdsImportSubmit';f.fault.badResponse.url=f.selected.request.url();
   await assert.rejects(f.observer.qualifyPending(()=>proof(null),{expectedHttpFault:f.fault}),/EXPECTED_HTTP_FAULT_UNPROVEN/);
   assert.equal(isQualifiedCdsMetadataFailure(f.selected.entry),false);

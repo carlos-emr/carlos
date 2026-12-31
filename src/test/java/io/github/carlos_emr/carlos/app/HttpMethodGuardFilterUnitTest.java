@@ -395,8 +395,7 @@ class HttpMethodGuardFilterUnitTest {
         void shouldPassThrough_forGetToAddRelationAction() throws Exception {
             // AddRelation starts with "add" (a mutator prefix) but the "Add Relation" popup
             // (edit-view.jsp) opens it via GET with only `demo` to render the contact-search
-            // form. AddDemographicRelationshipController only persists when linkingDemo+relation
-            // are present, and rejects that case unless the request is POST.
+            // form. The relation is stored by demographic/AddRelationSave, which answers POST only.
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/demographic/AddRelation");
             when(request.getParameter("method")).thenReturn(null);
@@ -929,7 +928,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to rbtAddToGroup (RBTAddToGroupController)")
+        @DisplayName("should block GET to rbtAddToGroup (ReportTemplateGroupsController)")
         void shouldBlock_forGetToRbtAddToGroup() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/oscarReport/reportByTemplate/actions/rbtAddToGroup");
@@ -999,7 +998,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to remFromGroup (RBTRemoveFromGroupController)")
+        @DisplayName("should block GET to remFromGroup (ReportTemplateGroupsController)")
         void shouldBlock_forGetToRemFromGroup() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/oscarReport/reportByTemplate/actions/remFromGroup");
@@ -1027,21 +1026,6 @@ class HttpMethodGuardFilterUnitTest {
 
             verify(response).sendError(anyInt(), anyString());
             verify(chain, never()).doFilter(request, response);
-        }
-
-        @Test
-        @DisplayName("should pass through GET to the Report by Template download, a read of a kept result")
-        void shouldPassThrough_forGetToReportByTemplateDownload() throws Exception {
-            // GenerateOutFilesController only reads the result kept for the session (registered as a read gate in
-            // MutatorActionGetRejectionContractUnitTest); it answers 405 itself to methods other than GET/POST.
-            when(request.getMethod()).thenReturn("GET");
-            when(request.getRequestURI()).thenReturn("/carlos/oscarReport/reportByTemplate/generateOutFilesAction");
-            when(request.getParameter("method")).thenReturn(null);
-
-            filter.doFilter(request, response, chain);
-
-            verify(chain).doFilter(request, response);
-            verify(response, never()).sendError(anyInt(), anyString());
         }
 
         @Test
@@ -1339,23 +1323,6 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"numerator", "denominator", "numerator10"})
-        void shouldRequirePost_whenClinicalReportIsSelected(String parameter) throws Exception {
-            for (String method : java.util.List.of("GET", "HEAD")) {
-                var response = doFilter(method, "/RunClinicalReport", parameter, "measurementReport");
-                assertThat(response.getStatus()).isEqualTo(405);
-                assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            }
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @Test
-        void shouldAllowGet_whenOpeningTheClinicalReportForm() throws Exception {
-            assertThat(doFilter("GET", "/RunClinicalReport").getStatus()).isEqualTo(200);
-            verify(chain).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
         @CsvSource({
                 "/oscarMDS/ForwardingRules, operation, update",
                 "/oscarMDS/ForwardingRules, operation, clear",
@@ -1536,7 +1503,9 @@ class HttpMethodGuardFilterUnitTest {
                 "/eform/imageUpload",
                 "/eform/restoreEForm",
                 "/eform/unRemoveEForm",
-                "/admin/MergeRecords",
+                "/admin/MergePatientRecords",
+                "/admin/UnmergePatientRecords",
+                "/demographic/AddRelationSave",
                 "/lab/CA/ALL/UnlinkDemographic"
         })
         @DisplayName("should block newly enrolled unconditional mutator routes on GET and HEAD")

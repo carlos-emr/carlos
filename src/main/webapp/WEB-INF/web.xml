@@ -430,7 +430,7 @@
         <filter-class>io.github.carlos_emr.carlos.commn.printing.PrivacyStatementAppendingFilter</filter-class>
 		<init-param>
 			<param-name>exclusions</param-name>
-			<param-value>/messenger,/demographic/ViewDemographicEditDemographicJs,/demographic/ViewDemographicPrintDemographic,/demographic/DemographicPdfLabel,/provider/ViewSchedulePageJs,/form/native,/form/nativeHistory</param-value>
+			<param-value>/messenger,/demographic/DemographicExtensionScript,/demographic/ViewDemographicPrintDemographic,/demographic/DemographicPdfLabel,/provider/ViewSchedulePageJs,/form/native,/form/nativeHistory</param-value>
 		</init-param>
 	</filter>
 
@@ -709,12 +709,6 @@
 		<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormPDFServlet</servlet-class>
 		<load-on-startup>1</load-on-startup>
 	</servlet>
-	<!-- No address of its own: report/reportResult.jsp calls it by name once it has made the report. -->
-	<servlet>
-		<servlet-name>reportDownload</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.report.pageUtil.RptDownloadCSVServlet</servlet-class>
-		<load-on-startup>0</load-on-startup>
-	</servlet>
 	<servlet>
 		<servlet-name>OscarDownload</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.util.OscarDownload</servlet-class>
@@ -733,10 +727,6 @@
 	<servlet>
 		<servlet-name>ScatterPlotChartServlet</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.ScatterPlotChartServlet</servlet-class>
-	</servlet>
-	<servlet>
-		<servlet-name>PatientListByAppt</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.report.data.PatientListByAppt</servlet-class>
 	</servlet>
 	<servlet>
 		<servlet-name>ImageRenderingServlet</servlet-name>
@@ -833,10 +823,6 @@
 	<servlet-mapping>
 		<servlet-name>ScatterPlotChartServlet</servlet-name>
 		<url-pattern>/servlet/io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.ScatterPlotChartServlet</url-pattern>
-	</servlet-mapping>
-	<servlet-mapping>
-		<servlet-name>PatientListByAppt</servlet-name>
-		<url-pattern>/patientlistbyappt</url-pattern>
 	</servlet-mapping>
 	<servlet-mapping>
 		<servlet-name>ImageRenderingServlet</servlet-name>

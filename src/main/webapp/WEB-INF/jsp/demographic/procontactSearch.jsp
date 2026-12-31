@@ -33,7 +33,7 @@
     Search popup for professional contacts, opened by the Contacts editor
     (ManageContacts.jsp) and by the Health Care Team panel (manageHealthCareTeam.jsp).
     Features: name search over external professional contacts (or, with list=all,
-    professional specialists too), paging, and "Add/Edit Professional Contact".
+    professional specialists too) and "Add/Edit Professional Contact".
     Parameters: form, elementName and elementId name the opener's fields that a
     picked result fills (or the popUpData callback when the opener has one);
     keyword and contactRole prefill the add form; contactType is the kind of
@@ -65,11 +65,7 @@
 * <OSCAR TEAM>
 */
 -->
-<%@ page import="java.util.*" %>
-
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.service.ContactDirectoryService" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProfessionalContact" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Contact" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DemographicContact" %>
@@ -82,16 +78,6 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-    }
-    String strLimit1 = "0";
-    String strLimit2 = "10";
-    if (request.getParameter("limit1") != null) strLimit1 = request.getParameter("limit1");
-    if (request.getParameter("limit2") != null) strLimit2 = request.getParameter("limit2");
-
-    int nItems = 0;
-    Properties prop = null;
     String form = request.getParameter("form") == null ? "" : request.getParameter("form");
     String elementName = request.getParameter("elementName") == null ? "" : request.getParameter("elementName");
     String elementId = request.getParameter("elementId") == null ? "" : request.getParameter("elementId");
@@ -104,27 +90,6 @@
     String contactType = String.valueOf(DemographicContact.TYPE_CONTACT).equals(request.getParameter("contactType"))
             ? String.valueOf(DemographicContact.TYPE_CONTACT)
             : String.valueOf(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
-
-    // Every button here sends its label, which is translated: any submit is a request to search.
-    if (request.getParameter("submit") != null) {
-
-        String search_mode = request.getParameter("search_mode") == null ? "search_name" : request.getParameter("search_mode");
-        String orderBy = request.getParameter("orderby") == null ? "c.lastName,c.firstName" : request.getParameter("orderby");
-        String list = request.getParameter("list");
-        List<?> contacts;
-
-        if ("all".equalsIgnoreCase(list)) {
-            contacts = SpringUtils.getBean(ContactDirectoryService.class).searchAllContacts(search_mode, orderBy, keyword);
-            pageContext.setAttribute("toggleSearchTool", list);
-        } else {
-            contacts = SpringUtils.getBean(ContactDirectoryService.class).searchProContacts(search_mode, orderBy, keyword);
-        }
-
-        nItems = contacts.size();
-        pageContext.setAttribute("contacts", contacts);
-    }
-
-
 %>
 
 <html>
@@ -138,19 +103,9 @@
 
             //<!--
             function setfocus() {
-                var toggleSearchTool = "${carlos:forJavaScript(toggleSearchTool)}";
-                if (toggleSearchTool) {
-                    document.getElementById("procontactSearch_searchTools").style.display = "none";
-                }
-
                 this.focus();
                 document.forms[0].keyword.focus();
                 document.forms[0].keyword.select();
-            }
-
-            function check() {
-                document.forms[0].submit.value = "Search";
-                return true;
             }
 
             function selectResult(data1, data2) {
@@ -196,7 +151,7 @@
     </head>
     <body onload="setfocus()" class="BodyStyle">
 
-    <form method="post" name="titlesearch" action="<%= request.getContextPath() %>/demographic/ViewProContactSearch" onSubmit="return check();">
+    <form method="post" name="titlesearch" action="<%= request.getContextPath() %>/demographic/ViewProContactSearch">
 
         <table class="MainTable">
 
@@ -218,17 +173,12 @@
             <!--  tr>
                 <td class="searchTitle" colspan="4"><fmt:message key="demographic.contactSearch.titleProfessional"/></td>
             </tr-->
-            <tr id="procontactSearch_searchTools">
+            <tr id="procontactSearch_searchTools"${param.list eq 'all' ? ' hidden' : ''}>
                 <td class="blueText">
-                    <input type="radio" name="search_mode" value="search_name" checked="checked"> <label
-                        for="search_mode"><fmt:message key="demographic.contactSearch.searchByName"/></label>
+                    <label for="keyword"><fmt:message key="demographic.contactSearch.searchByName"/></label>
                 </td>
                 <td valign="middle" rowspan="2" align="left">
-                    <input type="text" name="keyword" value="" size="17" maxlength="100">
-                    <input type="hidden" name="orderby" value="c.lastName, c.firstName">
-                    <input type="hidden" name="limit1" value="0">
-                    <input type="hidden" name="limit2" value="10">
-                    <input type="hidden" name="submit" value='Search'>
+                    <input type="text" id="keyword" name="keyword" value="" size="17" maxlength="100">
                     <input type="submit" value='<fmt:message key="demographic.contactSearch.search"/>'>
                 </td>
             </tr>
@@ -244,7 +194,7 @@
         <input type='hidden' name='elementName' value="<carlos:encode value='<%= elementName %>' context="htmlAttribute"/>"/>
         <input type='hidden' name='elementId' value="<carlos:encode value='<%= elementId %>' context="htmlAttribute"/>"/>
         <input type='hidden' name='contactType' value="<carlos:encode value='<%= contactType %>' context="htmlAttribute"/>"/>
-        <c:if test="${not empty toggleSearchTool}"><input type='hidden' name='list' value="all"/></c:if>
+        <c:if test="${param.list eq 'all'}"><input type='hidden' name='list' value="all"/></c:if>
 
     </form>
 
@@ -282,39 +232,11 @@
             </tr>
         </c:forEach>
 
-        <%
-            int nLastPage = 0, nNextPage = 0;
-            nNextPage = Integer.parseInt(strLimit2) + Integer.parseInt(strLimit1);
-            nLastPage = Integer.parseInt(strLimit1) - Integer.parseInt(strLimit2);
-        %>
-        <%
-            if (nItems == 0 && nLastPage <= 0) {
-        %>
+        <c:if test="${contacts != null and empty contacts}">
         <tr>
             <td colspan="3"><fmt:message key="demographic.search.noResultsWereFound"/></td>
         </tr>
-        <% } %>
-
-        <tr>
-            <form method="post" name="nextform" action="<%= request.getContextPath() %>/demographic/ViewProContactSearch">
-                <%
-                    if (nLastPage >= 0) {
-                %>
-                <td><input type="submit" class="mbttn" name="submit"
-                           value="<fmt:message key="demographic.demographicsearch2apptresults.btnPrevPage"/>"
-                           onClick="last()"></td>
-                <%
-                    }
-                    if (nItems == Integer.parseInt(strLimit2)) {
-                %>
-                <td><input type="submit" class="mbttn" name="submit"
-                           value="<fmt:message key="demographic.demographicsearch2apptresults.btnNextPage"/>"
-                           onClick="next()"></td>
-                <%
-                    }
-                %>
-            </form>
-        </tr>
+        </c:if>
 
     </table>
     <table>
@@ -324,44 +246,11 @@
                 <a href="<%= request.getContextPath() %>/demographic/Contact?method=addProContact&keyword=<carlos:encode value='<%= StringUtils.noNull(keyword) %>' context="uriComponent"/>&contactRole=<carlos:encode value='<%= contactRole %>' context="uriComponent"/>&contactType=<carlos:encode value='<%= contactType %>' context="uriComponent"/>&parentForm=<carlos:encode value='<%= form %>' context="uriComponent"/>&parentElementName=<carlos:encode value='<%= elementName %>' context="uriComponent"/>&parentElementId=<carlos:encode value='<%= elementId %>' context="uriComponent"/>"
                    style="font:inherit;display:block;margin:10px;">
                     Add/Edit Professional Contact
-             <c:set var="__enc_1"><carlos:encode value='<%= form %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_2"><carlos:encode value='<%= elementName %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_3"><carlos:encode value='<%= elementId %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_4"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("keyword")) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_5"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("search_mode")) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_6"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("orderby")) %>' context="uriComponent"/></c:set>
                </a>
             </td>
         </tr>
     </table>
 
-
-    <script type="text/javascript">
-        //<!--
-        function last() {
-            <c:set var="__enc_1"><carlos:encode value='<%= form %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_2"><carlos:encode value='<%= elementName %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_3"><carlos:encode value='<%= elementId %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_4"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("keyword")) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_5"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("search_mode")) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_6"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("orderby")) %>' context="uriComponent"/></c:set>
-            document.nextform.action = "<%= request.getContextPath() %>/demographic/ViewProContactSearch?form=<carlos:encode value='${__enc_1}' context="javaScript"/>&elementName=<carlos:encode value='${__enc_2}' context="javaScript"/>&elementId=<carlos:encode value='${__enc_3}' context="javaScript"/>&keyword=<carlos:encode value='${__enc_4}' context="javaScript"/>&search_mode=<carlos:encode value='${__enc_5}' context="javaScript"/>&orderby=<carlos:encode value='${__enc_6}' context="javaScript"/>&contactType=<carlos:encode value='<%= contactType %>' context="javaScript"/>&limit1=<%=nLastPage%>&limit2=<carlos:encode value='<%= strLimit2 %>' context="javaScript"/><c:if test="${not empty toggleSearchTool}">&list=all</c:if>";
-            document.nextform.submit();
-        }
-
-        function next() {
-            <c:set var="__enc_7"><carlos:encode value='<%= form %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_8"><carlos:encode value='<%= elementName %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_9"><carlos:encode value='<%= elementId %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_10"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("keyword")) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_11"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("search_mode")) %>' context="uriComponent"/></c:set>
-            <c:set var="__enc_12"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("orderby")) %>' context="uriComponent"/></c:set>
-            document.nextform.action = "<%= request.getContextPath() %>/demographic/ViewProContactSearch?form=<carlos:encode value='${__enc_7}' context="javaScript"/>&elementName=<carlos:encode value='${__enc_8}' context="javaScript"/>&elementId=<carlos:encode value='${__enc_9}' context="javaScript"/>&keyword=<carlos:encode value='${__enc_10}' context="javaScript"/>&search_mode=<carlos:encode value='${__enc_11}' context="javaScript"/>&orderby=<carlos:encode value='${__enc_12}' context="javaScript"/>&contactType=<carlos:encode value='<%= contactType %>' context="javaScript"/>&limit1=<%=nNextPage%>&limit2=<carlos:encode value='<%= strLimit2 %>' context="javaScript"/><c:if test="${not empty toggleSearchTool}">&list=all</c:if>";
-            document.nextform.submit();
-        }
-
-        //-->
-    </script>
 
     </body>
 </html>

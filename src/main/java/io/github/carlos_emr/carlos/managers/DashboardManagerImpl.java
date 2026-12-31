@@ -62,6 +62,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -157,6 +158,23 @@ public class DashboardManagerImpl implements DashboardManager {
         return indicatorTemplates;
     }
 
+    @Override
+    public IndicatorTemplate findIndicatorOfMetricSet(LoggedInInfo loggedInInfo, String metricSetName, String metricLabel) {
+        boolean wholeChart = "null".equals(metricLabel);
+        List<IndicatorTemplate> library = getIndicatorLibrary(loggedInInfo, wholeChart);
+        if (library == null) {
+            throw new SecurityException("missing required sec object (_dashboardManager)");
+        }
+        for (IndicatorTemplate indicator : library) {
+            IndicatorTemplateHandler template = new IndicatorTemplateHandler(loggedInInfo, indicator.getTemplate().getBytes());
+            if (metricSetName.equals(template.getSharedMetricSetName())
+                    && (wholeChart || metricLabel.equals(template.getIndicatorTemplateXML().getMetricLabel()))) {
+                return indicator;
+            }
+        }
+        return null;
+    }
+
     /**
      * Returns ALL available Dashboards.
      */
@@ -190,11 +208,13 @@ public class DashboardManagerImpl implements DashboardManager {
      * Add a new Dashboard entry or edit an old one.
      */
     @Override
+    @Transactional
     public boolean addDashboard(LoggedInInfo loggedInInfo, Dashboard dashboard) {
         return addDashboard(loggedInInfo, dashboard, null);
     }
 
     @Override
+    @Transactional
     public boolean addDashboard(LoggedInInfo loggedInInfo, Dashboard dashboard, String revision) {
         boolean success = Boolean.FALSE;
 
@@ -503,9 +523,10 @@ public class DashboardManagerImpl implements DashboardManager {
         }
 
         IndicatorTemplate indicatorTemplate = getIndicatorTemplate(loggedInInfo, indicatorTemplateId);
-        IndicatorTemplateHandler templateHandler = new IndicatorTemplateHandler(loggedInInfo,
-                indicatorTemplate.getTemplate().getBytes());
-        indicatorTemplateXML = templateHandler.getIndicatorTemplateXML();
+        if (indicatorTemplate != null) {
+            indicatorTemplateXML = new IndicatorTemplateHandler(loggedInInfo, indicatorTemplate.getTemplate().getBytes())
+                    .getIndicatorTemplateXML();
+        }
 
         if (indicatorTemplateXML != null) {
             LogAction.addLog(loggedInInfo, "DashboardManager.getIndicatorTemplateXML", null, null, null,
@@ -542,9 +563,6 @@ public class DashboardManagerImpl implements DashboardManager {
         }
 
         IndicatorTemplate indicatorTemplate = getIndicatorTemplate(loggedInInfo, indicatorTemplateId);
-        IndicatorTemplateHandler templateHandler = new IndicatorTemplateHandler(loggedInInfo,
-                indicatorTemplate.getTemplate().getBytes());
-        IndicatorTemplateXML indicatorTemplateXML = templateHandler.getIndicatorTemplateXML();
 
         if (indicatorTemplate != null) {
             drilldownBeanFactory = new DrilldownBeanFactory(loggedInInfo, indicatorTemplate, providerNo, metricLabel);

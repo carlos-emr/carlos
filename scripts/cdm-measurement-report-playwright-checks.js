@@ -64,15 +64,15 @@ const SETUP_ROUTE = '/oscarReport/oscarMeasurements/SetupSelectCDMReport';
 const HOSTILE_INSTRUCTION = '"><img src=x onerror="window.__cdmInstructionXss=1">';
 
 /** Opens the CDM entry page, picks the fixture group and continues to one of the three screens. */
-async function openCdmScreen(session, group, forward, label) {
+async function openCdmScreen(session, group, screen, label) {
   const page = await session.context.newPage();
   await h.gotoApp(page, session.config.baseUrl, SETUP_ROUTE);
   await h.assertNotErrorPage(page, 'CDM report entry page');
   await page.locator('select[name="value(CDMgroup)"]').selectOption(group);
-  // Each Continue button sets the hidden "forward" field to its screen before submitting.
-  const button = page.locator(`input[type="button"][onclick*="set('${forward}')"]`);
+  // Each Continue button sends the group to the address of its own screen.
+  const button = page.locator(`input[type="submit"][formaction$="/oscarReport/oscarMeasurements/${screen}"]`);
   await Promise.all([
-    page.waitForURL(/\/oscarReport\/oscarMeasurements\/SelectCDMReport(?:$|[?#])/),
+    page.waitForURL((url) => url.pathname.endsWith(`/oscarReport/oscarMeasurements/${screen}`)),
     button.click(),
   ]);
   await page.waitForLoadState('domcontentloaded');
@@ -178,7 +178,7 @@ async function workflow(session) {
 
   for (const comparator of ['>', '<']) {
     await session.step(`numeric guideline ${comparator} 9 counts the latest afternoon reading of 10`, async () => {
-      const page = await openCdmScreen(session, group, 'patientWhoMetGuideline', 'numeric CDM guideline');
+      const page = await openCdmScreen(session, group, 'PatientsMetGuidelineCDMReport', 'numeric CDM guideline');
       const row = await aacpRow(page, 'measurementType', numericType);
       const choices = await instructionChoices(page, 'mInstrcsCheckbox', row);
       h.assert(choices.length === 1 && choices[0].value === numericInstruction,
@@ -202,7 +202,7 @@ async function workflow(session) {
   }
 
   await session.step('numeric range 9 to 11 includes the latest reading of 10', async () => {
-    const page = await openCdmScreen(session, group, 'patientInAbnormalRange', 'numeric CDM range');
+    const page = await openCdmScreen(session, group, 'PatientsInAbnormalRangeCDMReport', 'numeric CDM range');
     const row = await aacpRow(page, 'measurementTypeC', numericType);
     await page.locator(`input[name="abnormalCheckbox"][value="${row}"]`).check();
     await page.locator('input[name="lowerBound"]').nth(Number(row)).fill('9');
@@ -230,7 +230,7 @@ async function workflow(session) {
         comments, dateObserved, dateEntered)
       VALUES ('${numericType}', ${patient}, ${h.sqlString(provider)}, '7', ${h.sqlString(numericInstruction)}, '',
         '${day}', '${day} 14:30:12')`);
-    const page = await openCdmScreen(session, group, 'patientWhoMetGuideline', 'CDM patients-seen screen');
+    const page = await openCdmScreen(session, group, 'PatientsMetGuidelineCDMReport', 'CDM patients-seen screen');
     const row = await aacpRow(page, 'measurementType', numericType);
     await page.locator(`input[name="guidelineCheckbox"][value="${row}"]`).check();
     await page.locator('input[name="guidelineB"]').nth(Number(row)).fill('9');
@@ -249,7 +249,7 @@ async function workflow(session) {
   });
 
   await session.step('"patients who met guideline" offers the legacy instruction and counts a Provided reading', async () => {
-    const page = await openCdmScreen(session, group, 'patientWhoMetGuideline', 'CDM met-guideline screen');
+    const page = await openCdmScreen(session, group, 'PatientsMetGuidelineCDMReport', 'CDM met-guideline screen');
     const row = await aacpRow(page, 'measurementType');
     const choices = await instructionChoices(page, 'mInstrcsCheckbox', row);
     assertBothInstructions(choices, 'the met-guideline screen');
@@ -283,7 +283,7 @@ async function workflow(session) {
   });
 
   await session.step('"patients in abnormal range" offers the legacy instruction', async () => {
-    const page = await openCdmScreen(session, group, 'patientInAbnormalRange', 'CDM abnormal-range screen');
+    const page = await openCdmScreen(session, group, 'PatientsInAbnormalRangeCDMReport', 'CDM abnormal-range screen');
     const row = await aacpRow(page, 'measurementTypeC');
     assertBothInstructions(await instructionChoices(page, 'mInstrcsCheckboxC', row), 'the abnormal-range screen');
     await assertNoInjectedScript(page, 'the abnormal-range screen');
@@ -291,7 +291,7 @@ async function workflow(session) {
   });
 
   await session.step('"frequency of relevant tests" offers the legacy instruction', async () => {
-    const page = await openCdmScreen(session, group, 'freqencyOfReleventTests', 'CDM frequency screen');
+    const page = await openCdmScreen(session, group, 'FrequencyOfRelevantTestsCDMReport', 'CDM frequency screen');
     const row = await aacpRow(page, 'measurementTypeD');
     assertBothInstructions(await instructionChoices(page, 'mInstrcsCheckboxD', row), 'the frequency screen');
     await assertNoInjectedScript(page, 'the frequency screen');

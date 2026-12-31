@@ -18,6 +18,8 @@ const vm = require('node:vm');
 const h = require('./lib/playwright-harness');
 const MARKER = 'FAKE-PW0123456789abcdef';
 const INTENTS = ['Save Query', 'Run Query And Save to Patient Set'];
+const ADDRESSES = ['DemographicReportSaveQuery', 'DemographicReportSavePatientSet'].map(name => `https://localhost/carlos/report/${name}`);
+const MATRIX = ['GET', 'HEAD', 'POST'].flatMap(method => ADDRESSES.map(address => [method, address]));
 const filename = path.join(__dirname, 'demographic-report-favourites-playwright-checks.js');
 
 function nativeNoAgeValue() {
@@ -81,15 +83,15 @@ for (const method of ['GET', 'HEAD']) for (const [index, intent] of INTENTS.entr
     await api.assertReportMutationRefused(p.session, {method, intent, ...api.reportMutationNames(MARKER, `${method[0]}${index}`)});
     assert.equal(p.calls.length, 1); const call = p.calls[0];
     assert.equal(call.request.method, method); assert.equal(call.request.maxRedirects, 0);
-    assert.equal(call.request.params.query, intent); assert.equal(call.request.params.select, 'demographic_no');
+    assert.equal(call.url, ADDRESSES[index]); assert.equal(call.request.params.select, 'demographic_no');
     assert.equal(call.request.params.lastName, MARKER); assert.equal(call.request.params.sex, '1');
     assert.equal(call.request.form, undefined);
   });
 }
-for (const intent of INTENTS) test(`tokenless POST ${intent} requires application403 and no rows`, async () => {
+for (const [index, intent] of INTENTS.entries()) test(`tokenless POST ${intent} requires application403 and no rows`, async () => {
   const api = load(); const p = probeSession();
   await api.assertReportMutationRefused(p.session, {method: 'POST', intent, ...api.reportMutationNames(MARKER, 'P0')});
-  assert.equal(p.calls[0].request.form.query, intent);
+  assert.equal(p.calls[0].url, ADDRESSES[index]);
   assert.ok(!Object.keys(p.calls[0].request.form).some(name => /csrf/i.test(name)));
   assert.equal(p.calls[0].request.headers, undefined);
 });
@@ -111,12 +113,12 @@ test('owned set names are unique, use all marker entropy and fit the real VARCHA
 for (const [tokenIn, status] of [['body', 200], ['header', 200], ['missing', 200], ['body', 403]]) {
   test(`native POST proof: token=${tokenIn} response=${status}`, async () => {
     const api = load(); let posted = false;
-    const fields = new URLSearchParams({query: INTENTS[0], queryName: MARKER});
+    const fields = new URLSearchParams({queryName: MARKER});
     if (tokenIn === 'body') fields.set('CSRF-TOKEN', 'synthetic-noncredential-token');
-    const request = {method: () => 'POST', url: () => 'https://localhost/carlos/report/DemographicReport', postData: () => fields.toString(),
+    const request = {method: () => 'POST', url: () => ADDRESSES[0], postData: () => fields.toString(),
       headers: () => tokenIn === 'header' ? {'csrf-token': 'synthetic-noncredential-token'} : {}, response: async () => ({status: () => status})};
     const page = {waitForRequest(predicate) {assert.equal(predicate(request), true); return Promise.resolve(request);}};
-    const run = api.submitReportWrite(page, INTENTS[0], async () => {posted = true;}, request.url());
+    const run = api.submitReportWrite(page, INTENTS[0], async () => {posted = true;}, new URL('https://localhost/carlos'));
     if (tokenIn === 'missing' || status !== 200) await assert.rejects(run); else await run;
     assert.equal(posted, true);
   });
@@ -146,28 +148,29 @@ async function actualMatrixStep(source) {
     if (label.startsWith('both report write intents refuse')) await body();
   };
   await load({source, tool}).workflow(p.session);
-  return p.calls.map(({request}) => [request.method, (request.params || request.form).query]);
+  return p.calls.map(({url, request}) => [request.method, url]);
 }
 
 test('actual installed-case composition executes all four method probes and both tokenless probes', async () => {
   const calls = await actualMatrixStep();
-  assert.deepEqual(calls, [['GET', INTENTS[0]], ['GET', INTENTS[1]], ['HEAD', INTENTS[0]], ['HEAD', INTENTS[1]], ['POST', INTENTS[0]], ['POST', INTENTS[1]]]);
+  assert.deepEqual(calls, MATRIX);
 });
 
 for (const missing of ['HEAD', 'Run Query And Save to Patient Set']) test(`actual composition refuses a missing required matrix dimension: ${missing}`, async () => {
   let source = fs.readFileSync(filename, 'utf8');
   source = missing === 'HEAD' ? source.replace("for (const method of ['GET', 'HEAD'])", "for (const method of ['GET'])")
-    : source.replace("const WRITE_INTENTS = ['Save Query', 'Run Query And Save to Patient Set'];", "const WRITE_INTENTS = ['Save Query'];");
+    : source.replace("  ['Run Query And Save to Patient Set', '/report/DemographicReportSavePatientSet'],\n", '');
+  assert.notEqual(source, fs.readFileSync(filename, 'utf8'));
   const calls = await actualMatrixStep(source);
-  assert.notEqual(JSON.stringify(calls), JSON.stringify([['GET', INTENTS[0]], ['GET', INTENTS[1]], ['HEAD', INTENTS[0]], ['HEAD', INTENTS[1]], ['POST', INTENTS[0]], ['POST', INTENTS[1]]]));
+  assert.notEqual(JSON.stringify(calls), JSON.stringify(MATRIX));
 });
 
 for (const scenario of ['owned', 'foreign-result', 'silent-write']) test(`actual read-only GET composition: ${scenario}`, async () => {
   const p = probeSession(); const calls = []; let changed = false;
   const originalValue = p.session.sql.value;
   p.session.sql.value = query => query.startsWith('SELECT COUNT(*)') && changed ? '1' : originalValue(query);
-  p.session.context.request.get = async (_url, options) => {
-    calls.push(options);
+  p.session.context.request.get = async (url, options) => {
+    calls.push({url, ...options});
     const run = Boolean(options.params);
     if (run && scenario === 'silent-write') changed = true;
     const patient = scenario === 'foreign-result' ? '42' : '41';
@@ -181,26 +184,26 @@ for (const scenario of ['owned', 'foreign-result', 'silent-write']) test(`actual
   p.session.step = async (label, body) => {if (label.startsWith('read-only GET')) await body();};
   const run = load({tool}).workflow(p.session);
   if (scenario === 'owned') await run; else await assert.rejects(run);
-  assert.equal(calls.length, 2);
+  assert.deepEqual(calls.map(call => call.url), ['https://localhost/carlos/oscarReport/ViewReportDemographicReport', 'https://localhost/carlos/report/DemographicReportRun']);
   assert.deepEqual(JSON.parse(JSON.stringify(calls[1].params)), {
-    query: 'Run Query', select: 'demographic_no', lastName: MARKER, sex: '1', age: nativeNoAgeValue(),
+    select: 'demographic_no', lastName: MARKER, sex: '1', age: nativeNoAgeValue(),
   });
 });
 
-test('native POST capture excludes another route, intent and HTTP method', async () => {
+test('native POST capture excludes another route, the other write and another HTTP method', async () => {
   const api = load();
-  const base = {method: () => 'POST', url: () => 'https://localhost/carlos/report/DemographicReport',
-    postData: () => new URLSearchParams({query: INTENTS[0], 'CSRF-TOKEN': 'synthetic'}).toString(),
+  const base = {method: () => 'POST', url: () => ADDRESSES[0],
+    postData: () => new URLSearchParams({'CSRF-TOKEN': 'synthetic'}).toString(),
     headers: () => ({}), response: async () => ({status: () => 200})};
   const page = {waitForRequest(predicate) {
     assert.equal(predicate({...base, method: () => 'GET'}), false);
     assert.equal(predicate({...base, url: () => 'https://localhost/carlos/other'}), false);
-    assert.equal(predicate({...base, url: () => 'https://foreign.example/carlos/report/DemographicReport'}), false);
-    assert.equal(predicate({...base, postData: () => 'query=Run+Query'}), false);
+    assert.equal(predicate({...base, url: () => 'https://foreign.example/carlos/report/DemographicReportSaveQuery'}), false);
+    assert.equal(predicate({...base, url: () => ADDRESSES[1]}), false);
     assert.equal(predicate(base), true);
     return Promise.resolve(base);
   }};
-  await api.submitReportWrite(page, INTENTS[0], async () => {}, base.url());
+  await api.submitReportWrite(page, INTENTS[0], async () => {}, new URL('https://localhost/carlos'));
 });
 
 async function reverseCleanupComposition(scenario) {

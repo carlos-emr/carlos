@@ -110,8 +110,8 @@ for (const controlSucceeds of [true, false]) {
         const settle = () => new Promise(resolve => setImmediate(resolve));
         function answer(call, data, ok = true) {
             call.resolve({ok, headers: {get(name) {
-                return name === 'Content-Type' ? 'application/json' : '1';
-            }}, async json() { return {apiVersion: 1, ok, ...data}; }});
+                return name === 'Content-Type' ? 'application/json' : '2';
+            }}, async json() { return {apiVersion: 2, ok, ...data}; }});
         }
         initialize();
         answer(pending.shift(), {jobs: [], nextAfter: '', mayHaveMore: false});
@@ -123,7 +123,7 @@ for (const controlSucceeds of [true, false]) {
         const control = node('cancelExport').events.click();
         await settle();
         const command = pending.shift();
-        assert.match(command.url, /cdsExportControl/);
+        assert.match(command.url, /cdsExportCancel$/);
         answer(command, controlSucceeds ? {job: job({revision: 1, cancelRequested: true})}
             : {code: 'CDS_EXPORT_REQUEST_UNAVAILABLE'}, controlSucceeds);
         await settle();
@@ -246,8 +246,8 @@ function pageHarness(search) {
     });
     function answer(call, data, status = 200) {
         call.resolve({ok: status < 300, status, headers: {get(name) {
-            return name === 'Content-Type' ? 'application/json' : '1';
-        }}, async json() { return {apiVersion: 1, ok: status < 300, ...data}; }});
+            return name === 'Content-Type' ? 'application/json' : '2';
+        }}, async json() { return {apiVersion: 2, ok: status < 300, ...data}; }});
     }
     return {node, timers, pending, answer, window, submitted, initialize: () => initialize(),
         settle: () => new Promise(resolve => setImmediate(resolve))};
@@ -358,9 +358,9 @@ function clockHarness(hash = '', removed = []) {
         }
     });
     const settle = () => new Promise(resolve => setImmediate(resolve));
-    function response(data, status = 200, json = async () => ({apiVersion: 1, ok: status < 300, ...data})) {
+    function response(data, status = 200, json = async () => ({apiVersion: 2, ok: status < 300, ...data})) {
         return {ok: status < 300, status, headers: {get(name) {
-            return name === 'Content-Type' ? 'application/json' : '1';
+            return name === 'Content-Type' ? 'application/json' : '2';
         }}, json};
     }
     /** Moves the clock forward, firing every timer due by then in order. */
@@ -446,7 +446,7 @@ test('each part of an answer restarts the wait, so a slow reply is not abandoned
     post.resolve(page.response({}, 202, () => new Promise(resolve => { body = resolve; })));
     await page.settle();
     await page.advance(25000);
-    body({apiVersion: 1, ok: true, job: job()});
+    body({apiVersion: 2, ok: true, job: job()});
     await page.settle();
     assert.match(page.node('exportNotice').textContent, /^Export accepted\. Job /);
 });
@@ -556,7 +556,7 @@ for (const operation of ['cancel', 'resume']) {
         const control = page.node(operation === 'cancel' ? 'cancelExport' : 'resumeExport').events.click();
         await page.settle();
         const command = page.pending.shift();
-        assert.match(command.url, /cdsExportControl/);
+        assert.match(command.url, operation === 'cancel' ? /cdsExportCancel$/ : /cdsExportResume$/);
         page.answer(command, {job: operation === 'cancel'
             ? job({state: 'FAILED', waiting: false, epoch: 1, revision: 5, totalPatients: 6, cancelRequested: true,
                 keptCharts: 0, keptUntil: null, adoptedCharts: 0, builtCharts: 3})
@@ -601,7 +601,7 @@ function chartFromFragment(hash, sets = []) {
     page.node('selection').value = 'PHYSICIAN_ROSTER';
     page.initialize();
     assert.equal(page.pending.length, 1);
-    assert.equal(page.pending[0].url, '/form/cdsExportStatus?after=&limit=25&apiVersion=1');
+    assert.equal(page.pending[0].url, '/form/cdsExportHistory?after=&limit=25&apiVersion=2');
     assert.equal(page.pending[0].options.method, 'GET');
     return {node: page.node, checked: boxes.filter(box => box.checked).map(box => box.value)};
 }

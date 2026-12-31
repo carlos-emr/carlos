@@ -29,6 +29,7 @@
 
 --%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
@@ -50,9 +51,8 @@
 <%@ page import="java.nio.charset.StandardCharsets" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page
-        import="io.github.carlos_emr.carlos.demographic.data.*, java.util.*, io.github.carlos_emr.carlos.report.data.*, java.net.*" %>
+        import="io.github.carlos_emr.carlos.demographic.data.*, java.util.*, java.net.*" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString" %>
-<%@ page import="io.github.carlos_emr.carlos.report.data.ManageLetters" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -249,28 +249,15 @@
                 <% if (Boolean.TRUE.equals(request.getAttribute("letterSelectionIncomplete"))) { %>
                 <div id="letterSelectionIncomplete" class="alert alert-danger" role="alert"><fmt:message key="report.GenerateLetters.selectionIncomplete"/></div>
                 <% } %>
-                <%
-                    ManageLetters mLetter = new ManageLetters();
-                    ArrayList list = mLetter.getActiveReportList();
-                    ArrayList usableList = new ArrayList();
-                    for (int i = 0; i < list.size(); i++) {
-                        Hashtable candidate = (Hashtable) list.get(i);
-                        if (Boolean.TRUE.equals(candidate.get("usable"))) {
-                            usableList.add(candidate);
-                        }
-                    }
-
-                    if (usableList.size() > 0) {%>
+                <c:choose>
+                <c:when test="${not empty letterTemplates}">
 
 
                 <div><fmt:message key="report.GenerateLetters.selectLetter"/> <select name="reportLetter">
-                    <%
-                        for (int i = 0; i < usableList.size(); i++) {
-                            Hashtable h = (Hashtable) usableList.get(i);
-                    %>
-                    <option value="<carlos:encode value='<%= String.valueOf(h.get("ID")) %>' context="htmlAttribute"/>"><carlos:encode value='<%= String.valueOf(h.get("report_name")) %>' context="html"/>
+                    <c:forEach var="template" items="${letterTemplates}">
+                    <option value="${carlos:forHtmlAttribute(template.id)}"><carlos:encode value="${template.name}"/>
                     </option>
-                    <%}%>
+                    </c:forEach>
                 </select> <%
                     //MARK IN MEASUREMENTS????
                     String followUpType = request.getParameter("followupType");//"FLUF";
@@ -287,10 +274,12 @@
                 <input type="submit" value="<fmt:message key='report.GenerateLetters.btnGenerateLetters'/>"/>
 
 
-                <%} else {%>
+                </c:when>
+                <c:otherwise>
                 <div><fmt:message key="report.GenerateLetters.noReportsLoaded"/></div>
 
-                <%}%>
+                </c:otherwise>
+                </c:choose>
                 <input type="button" value="<fmt:message key='report.GenerateLetters.btnGenerateEnvelopes'/>"
                        onclick="javascript:genEnvelopes('listDemographic')"/>
 

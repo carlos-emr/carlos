@@ -57,6 +57,9 @@ function browserObserver(config, validateObject) {
   const NativeFetch = globalThis.fetch, NativeWritable = globalThis.WritableStream;
   const NativeDecoder = globalThis.TextDecoder, nativeParse = JSON.parse;
   const nativePipe = ReadableStream.prototype.pipeTo;
+  // Every metadata address of the import page; a page of rows is known by its address.
+  const PAGES = {cdsUploadList:'uploads',cdsUploadListChunks:'chunks',cdsImportListPatients:'patients',cdsImportListDiagnostics:'diagnostics'};
+  const ROUTE = /^\/(cdsImport(?:Status|ListPatients|ListDiagnostics|Diagnostic|Submit|Cancel|Resume|Review)|cdsUpload(?:Begin|Finish|Abandon|List|Status|ListChunks)?)(?:\.do|\.action)?$/;
   const bodies = new WeakMap(), sinks = new WeakMap(), decoders = new WeakMap(), traces = new Map();
   let currentWrite = null, candidate = null, counter = 0, retainedUnits = 0;
   function release(trace) { if (trace?.segments) { retainedUnits -= trace.units || 0; trace.segments = []; trace.units = 0; } }
@@ -85,7 +88,7 @@ function browserObserver(config, validateObject) {
       out.uploadIds = data.rows.map(row => { const id=token(row.id); if(!id)throw Error('METADATA_ID_INVALID'); return id; });
       if(new Set(out.uploadIds).size!==out.uploadIds.length)throw Error('METADATA_UPLOAD_PAGE_INVALID');
     }
-    if (/\/cdsImportStatus(?:\.do|\.action)?$/.test(trace.route) && ['uploads','patients','diagnostics','chunks'].includes(trace.section)) {
+    if (Object.values(PAGES).includes(trace.section)) {
       if(!Array.isArray(data.rows) || data.rows.length>trace.limit)throw Error('METADATA_PAGE_INVALID');
       const rows=data.rows.map(row=>{
         if(trace.section==='patients')return {patientKey:token(row.patientKey),copyKey:token(row.copyKey),state:token(row.state),held:boolean(row.held),targetDemographicNo:integer(row.targetDemographicNo,true)};
@@ -96,7 +99,7 @@ function browserObserver(config, validateObject) {
       out.page={section:trace.section,afterKey:trace.afterKey,afterId:trace.afterId,limit:trace.limit,rows,
         nextCursor:trace.section==='diagnostics'?integer(data.nextCursor,true):token(data.nextCursor)};
     }
-    if (/\/cdsImportStatus(?:\.do|\.action)?$/.test(trace.route) && trace.section==='job' && !job.id) throw Error('METADATA_RUN_MISSING');
+    if (trace.section==='job' && !job.id) throw Error('METADATA_RUN_MISSING');
     return out;
   }
   globalThis.TextDecoder = class extends NativeDecoder {
@@ -166,7 +169,7 @@ function browserObserver(config, validateObject) {
   globalThis.fetch = async function (input, options = {}) {
     if(options===null)options={};
     const supplied = typeof input === 'string' ? input : input.url || input.href;
-    const url = new URL(supplied, location.href), match = /^\/(?:cdsImportStatus|cdsUpload|cdsImportSubmit|cdsImportControl|cdsImportDiagnostic)(?:\.do|\.action)?$/.test(url.pathname.slice(config.form.length));
+    const url = new URL(supplied, location.href), match = ROUTE.exec(url.pathname.slice(config.form.length));
     if (url.origin !== config.origin || !url.pathname.startsWith(config.form) || !match) return NativeFetch.call(this, input, options);
     const method = String(options.method || input.method || 'GET').toUpperCase();
     if (!['GET', 'POST'].includes(method)) return NativeFetch.call(this, input, options);
@@ -174,7 +177,7 @@ function browserObserver(config, validateObject) {
     const tag = config.prefix + '-' + frame + '-' + (++counter); headers.set(config.header, tag);
     const params = options.body instanceof URLSearchParams ? options.body : url.searchParams;
     const signal=options.signal===undefined?input.signal:options.signal;
-    const trace = {tag, method, route: url.pathname, section: params.get('section') || 'job',
+    const trace = {tag, method, route: url.pathname, section: PAGES[match[1]] || (match[1] === 'cdsImportStatus' ? 'job' : match[1]),
       runId: null, uploadId: null, afterKey:'',afterId:0,limit:50, bytes: 0, eof: false, valid: false,
       owner: document.getElementById('cdsImport')?.dataset.owner || null, aborted: signal?.aborted === true, segments: [], units:0};
     try { trace.runId=token(params.get('runId')); trace.uploadId=token(params.get('uploadId')); trace.owner=token(trace.owner); trace.afterKey=token(params.get('afterKey') || null)||''; trace.afterId=integer(Number(params.get('afterId')||0));trace.limit=integer(Number(params.get('limit')||50));if(trace.limit<1 || trace.limit>100)throw Error('METADATA_PAGE_INVALID'); } catch (failure) { invalidate(trace, 'METADATA_ID_INVALID'); }
@@ -313,7 +316,7 @@ async function installObserver(page, recorder, options = {}) {
     const body=request.postData();
     if(typeof body!=='string' || body.length>16384 || Buffer.byteLength(body)>16384)fail();
     const params=new URLSearchParams(body);
-    if(params.getAll('apiVersion').length!==1 || params.get('apiVersion')!=='2'
+    if(params.getAll('apiVersion').length!==1 || params.get('apiVersion')!=='3'
         || params.getAll('uploadId').length!==1 || params.get('uploadId')!==fault.uploadId)fail();
     const raw=fault.badResponse;
     if(!raw || !Array.isArray(recorder.badResponses) || recorder.badResponses.filter(entry=>entry===raw).length!==1

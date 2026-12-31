@@ -10,7 +10,7 @@
  * counts computed by SQL for the owned scope, the drilldown table (DrilldownDisplay)
  * lists exactly the owned patients with their stored status, the Export
  * (ExportResults) downloads CSV bytes equal to the SQL rows, the drilldown bulk
- * actions (AssignTickler, BulkPatientAction) write tickler/dxresearch rows only for
+ * actions (AssignTicklerSave and the BulkPatient addresses) write tickler/dxresearch rows only for
  * the checked owned patients, and the mutators refuse GET. Checks each loading
  * spinner during refresh and the list after saving. The print overlap assertion
  * (#6932) runs last, separately from all other dashboard checks.
@@ -419,10 +419,10 @@ async function workflow(s) {
       await other.locator('#actionMenuLink').click();
       await other.locator('#excludePatientsChecked').click();
       await other.locator('#modalConfirmPatientExclusion').waitFor({ state: 'visible' });
-      const excluded = other.waitForResponse(response => /\/web\/dashboard\/display\/BulkPatientAction$/.test(new URL(response.url()).pathname)
+      const excluded = other.waitForResponse(response => /\/web\/dashboard\/display\/BulkPatientExclude$/.test(new URL(response.url()).pathname)
         && response.request().method() === 'POST');
       await other.locator('#confirmPatientExclusion').click();
-      h.assert((await excluded).status() === 200, 'The second window exclusion was refused');
+      h.assert((await excluded).status() === 204, 'The second window exclusion was refused');
       const identifier = `${marker} Patient status|${marker} Category|${marker} Owned patients`;
       const exclusion = `SELECT COUNT(*) FROM demographicExt WHERE demographic_no=${otherPatients[0]}
         AND key_val='excludeIndicator' AND value=${h.sqlString(identifier)}`;
@@ -447,11 +447,10 @@ async function workflow(s) {
         // This is the supported callback/bookmark from the external shared dashboard. All
         // metric templates, providers and patients belong to this run; the external service
         // is not contacted. Export and Dashboard use the page's real controls afterwards.
-        const params = new URLSearchParams({method: 'getDrilldownBySharedMetricSetName',
-          sharedMetricSetName: `${marker} Shared ${alias}`, providerNo: otherFixture.providerNo});
-        if (alias === '%') params.set('sharedMetricSetLable', `${marker} Shared ${alias}`);
+        const params = new URLSearchParams({sharedMetricSetName: `${marker} Shared ${alias}`, providerNo: otherFixture.providerNo});
+        if (alias === '%') params.set('sharedMetricSetLabel', `${marker} Shared ${alias}`);
         const response = await page.goto(h.appUrl(s.config.baseUrl,
-          '/web/dashboard/display/DrilldownDisplay?' + params), {waitUntil: 'domcontentloaded'});
+          '/web/dashboard/display/DrilldownDisplayBySharedMetricSet?' + params), {waitUntil: 'domcontentloaded'});
         h.assert(response.status() === 200, 'The owned shared drilldown was refused');
         await h.assertNotErrorPage(page, 'owned shared drilldown');
         h.assert(await page.locator('#dashboardProviderNo').inputValue() === otherFixture.providerNo,
@@ -592,8 +591,7 @@ async function workflow(s) {
       const timeInput = form.locator('input[name="serviceTime"]');
       const saveRequests = [];
       const trackSave = request => {
-        if (/\/web\/dashboard\/display\/AssignTickler$/.test(new URL(request.url()).pathname)
-            && new URLSearchParams(request.postData() || '').get('method') === 'saveTickler') saveRequests.push(request);
+        if (/\/web\/dashboard\/display\/AssignTicklerSave$/.test(new URL(request.url()).pathname)) saveRequests.push(request);
       };
       dashboard.on('request', trackSave);
       try {
@@ -635,11 +633,9 @@ async function workflow(s) {
       await timeInput.press('Tab');
       await form.locator('textarea[name="messageAppend"]').fill(`${marker} recall`);
       const invalid = await form.evaluate(element => Object.fromEntries(new FormData(element)));
-      // Match the save controller: DOMPurify removes the hidden name="method" field.
-      invalid.method = 'saveTickler';
       invalid.serviceDate = '02-30-2030';
       const csrf = await dashboard.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-      const rejected = await ctx.request.post(h.appUrl(s.config.baseUrl, '/web/dashboard/display/AssignTickler'),
+      const rejected = await ctx.request.post(h.appUrl(s.config.baseUrl, '/web/dashboard/display/AssignTicklerSave'),
         {form: invalid, headers: {'CSRF-TOKEN': csrf}, maxRedirects: 0});
       h.assert(rejected.status() === 400 && (await rejected.json()).success === 'false',
         `An impossible service date was not rejected before saving (HTTP ${rejected.status()})`);
@@ -648,7 +644,7 @@ async function workflow(s) {
         'An invalid submission wrote ticklers');
       // The valid form below reuses this same receipt after correcting the rejected field.
       const [response] = await Promise.all([
-        dashboard.waitForResponse(r => /\/web\/dashboard\/display\/AssignTickler$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST'),
+        dashboard.waitForResponse(r => /\/web\/dashboard\/display\/AssignTicklerSave$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST'),
         dashboard.locator('#saveTicklerBtn').click(),
       ]);
       const request = response.request();
@@ -706,7 +702,7 @@ async function workflow(s) {
       const stamp=`${marker} supported time ${index}`;
       await form.locator('textarea[name="messageAppend"]').fill(stamp);
       const [response]=await Promise.all([
-        dashboard.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/web/dashboard/display/AssignTickler')),
+        dashboard.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/web/dashboard/display/AssignTicklerSave')),
         dashboard.locator('#saveTicklerBtn').click(),
       ]);
       h.assert(response.status()===200&&(await response.json()).success==='true','A supported time did not receive a complete save acknowledgement');
@@ -740,7 +736,7 @@ async function workflow(s) {
     const initial=snapshot(),mark=failureMark(recorder);
     const dialogs=await h.withExpectedDialogs(dashboard,async()=>{
       const [response]=await Promise.all([
-        dashboard.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/web/dashboard/display/AssignTickler')),
+        dashboard.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/web/dashboard/display/AssignTicklerSave')),
         dashboard.locator('#saveTicklerBtn').click(),
       ]);
       const submitted=new URLSearchParams(response.request().postData());
@@ -751,10 +747,10 @@ async function workflow(s) {
     });
     h.assert(dialogs.length===1&&dialogs[0].type==='alert'&&/Nothing was saved.*daylight saving/i.test(dialogs[0].text),'DST refusal was not shown to the user');
     h.assert(await modal.isVisible()&&await form.locator('textarea[name="messageAppend"]').inputValue()===stamp&&await time.inputValue()==='2:30 AM'&&snapshot()===initial,'DST refusal changed tasks or discarded the draft');
-    consumeExpectedFailure(recorder,mark,{status:400,path:/\/web\/dashboard\/display\/AssignTickler$/});
+    consumeExpectedFailure(recorder,mark,{status:400,path:/\/web\/dashboard\/display\/AssignTicklerSave$/});
     await time.fill('03:30 AM');await time.press('Tab');await modal.locator('.modal-header').click();
     const [saved]=await Promise.all([
-      dashboard.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/web/dashboard/display/AssignTickler')),
+      dashboard.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/web/dashboard/display/AssignTicklerSave')),
       dashboard.locator('#saveTicklerBtn').click(),
     ]);
     h.assert(saved.status()===200&&(await saved.json()).success==='true','Correcting the refused time did not save');await modal.waitFor({state:'hidden'});
@@ -774,7 +770,7 @@ async function workflow(s) {
     h.assert((await modal.locator('#icd9description').innerText()).trim()
       === sql.value(`SELECT description FROM icd9 WHERE icd9='${DX_CODE}'`), 'The confirmation shows the wrong ICD9 description');
     const [registryRequest] = await Promise.all([
-      dashboard.waitForRequest(r => r.method() === 'POST' && /BulkPatientAction$/.test(new URL(r.url()).pathname)),
+      dashboard.waitForRequest(r => r.method() === 'POST' && /BulkPatientAddToDiseaseRegistry$/.test(new URL(r.url()).pathname)),
       modal.locator('#confirmAddToDiseaseRegistry').click(),
     ]);
     h.assert(Boolean((await registryRequest.allHeaders())['csrf-token']
@@ -795,10 +791,10 @@ async function workflow(s) {
     const token = await dashboard.locator('input[name="CSRF-TOKEN"]').first().inputValue();
     h.assert(token.length > 0, 'The drilldown has no CSRF token for the concurrency check');
     bulkToken = token;
-    const post = async form => {
-      const response = await ctx.request.post(h.appUrl(s.config.baseUrl, '/web/dashboard/display/BulkPatientAction'),
+    const post = async (address, form) => {
+      const response = await ctx.request.post(h.appUrl(s.config.baseUrl, `/web/dashboard/display/${address}`),
         {form: {'CSRF-TOKEN': token, ...form}, maxRedirects: 0});
-      h.assert(response.status() === 200, `Concurrent ${form.method} returned HTTP ${response.status()}`);
+      h.assert(response.status() === 204, `Concurrent ${address} returned HTTP ${response.status()}`);
       await response.dispose();
     };
     // Remove only the synthetic diagnosis created above, then race two fresh additions.
@@ -806,11 +802,11 @@ async function workflow(s) {
       AND coding_system='icd9' AND providerNo=${P}`);
     const audits = `SELECT COUNT(*) FROM log WHERE provider_no=${P} AND action='add' AND content='DX'`;
     const before = Number(sql.value(audits));
-    const diagnosis = {method: 'addToDiseaseRegistry', patientIds: `${missingPatient},${alpha}`, dxUpdateICD9Code: DX_CODE};
-    await Promise.all([post(diagnosis), post(diagnosis)]);
+    const register = () => post('BulkPatientAddToDiseaseRegistry', {patientIds: `${missingPatient},${alpha}`, dxUpdateICD9Code: DX_CODE});
+    await Promise.all([register(), register()]);
     h.assert(sql.value(dxRows(alpha)) === '1', 'Concurrent requests created duplicate active diagnoses');
     h.assert(await eventually(audits, String(before + 1)), 'The inserted diagnosis has no unique ADD audit entry');
-    await post(diagnosis);
+    await register();
     h.assert(sql.value(audits) === String(before + 1), 'Skipping an existing diagnosis created a false ADD audit entry');
     h.assert(sql.value(`SELECT COUNT(*) FROM log WHERE provider_no=${P} AND action='add' AND content='DX' AND contentId='null'`) === '0',
       'A skipped diagnosis was audited with a null content ID');
@@ -820,9 +816,9 @@ async function workflow(s) {
     const identifier = `${marker} Patient status|${marker} Category|${marker} Owned patients`;
     sql.execute(`INSERT INTO demographicExt (demographic_no,provider_no,key_val,value,date_time)
       VALUES (${alpha},${P},'excludeIndicator',${h.sqlString(identifier)},'2000-01-01 00:00:00')`);
-    const exclusion = {method: 'excludePatients', patientIds: `${missingPatient},${alpha}`, indicatorId};
-    await Promise.all([post(exclusion), post(exclusion)]);
-    await post(exclusion);
+    const exclude = () => post('BulkPatientExclude', {patientIds: `${missingPatient},${alpha}`, indicatorId});
+    await Promise.all([exclude(), exclude()]);
+    await exclude();
     const exclusions = `FROM demographicExt WHERE demographic_no=${alpha} AND provider_no=${P}
       AND key_val='excludeIndicator' AND value=${h.sqlString(identifier)}`;
     const current = sql.value(`SELECT COUNT(*) ${exclusions} AND date_time >= DATE_SUB(NOW(), INTERVAL 365 DAY)`);
@@ -846,8 +842,8 @@ async function workflow(s) {
     const before = Number(sql.value(audits(alpha)));
     const messages = `SELECT COUNT(*) FROM messagelisttbl WHERE provider_no=${P}`;
     const messagesBefore = Number(sql.value(messages));
-    const response = await ctx.request.post(h.appUrl(s.config.baseUrl, '/web/dashboard/display/BulkPatientAction'),
-      {form: {'CSRF-TOKEN': bulkToken, method: 'setPatientsInactive', patientIds: `${missingPatient},${alpha}`}, maxRedirects: 0});
+    const response = await ctx.request.post(h.appUrl(s.config.baseUrl, '/web/dashboard/display/BulkPatientSetInactive'),
+      {form: {'CSRF-TOKEN': bulkToken, patientIds: `${missingPatient},${alpha}`}, maxRedirects: 0});
     h.assert(response.status() === 400, `Partial inactive update answered HTTP ${response.status()}, expected 400`);
     await response.dispose();
     h.assert(sql.value(`SELECT patient_status FROM demographic WHERE demographic_no=${alpha}`) === 'IN',
@@ -857,11 +853,11 @@ async function workflow(s) {
     h.assert(sql.value(messages) === String(messagesBefore + 1), 'The successful subset was not notified once');
   });
 
-  await s.step('AssignTickler refuses a GET save with 405 and writes no tickler', async () => {
-    const response = await ctx.request.get(h.appUrl(s.config.baseUrl, `/web/dashboard/display/AssignTickler?method=saveTickler`
-      + `&demographics=${charlie}&ticklerCategoryId=1&taskAssignedTo=${fixture.providerNo}&priority=High&serviceDate=12-31-2030`
+  await s.step('AssignTicklerSave refuses GET with 405 and writes no tickler', async () => {
+    const response = await ctx.request.get(h.appUrl(s.config.baseUrl, `/web/dashboard/display/AssignTicklerSave`
+      + `?demographics=${charlie}&ticklerCategoryId=1&taskAssignedTo=${fixture.providerNo}&priority=High&serviceDate=12-31-2030`
       + `&serviceTime=10:30%20AM&message=&messageAppend=${encodeURIComponent(marker)}%20recall`), { maxRedirects: 0 });
-    h.assert(response.status() === 405, `GET AssignTickler saveTickler answered HTTP ${response.status()}, expected 405`);
+    h.assert(response.status() === 405, `GET AssignTicklerSave answered HTTP ${response.status()}, expected 405`);
     h.assert(sql.value(`SELECT COUNT(*) FROM tickler WHERE demographic_no=${charlie}`) === '0', 'A GET save created a tickler');
   });
 
@@ -872,28 +868,28 @@ async function workflow(s) {
       (SELECT COUNT(*) FROM demographicExt WHERE demographic_no IN (${patients.join(',')}))`)]);
     const before = snapshot();
     const requests = [
-      ['BulkPatientAction', {method: 'addToDiseaseRegistry', patientIds: charlie, dxUpdateICD9Code: DX_CODE}],
-      ['BulkPatientAction', {method: 'excludePatients', patientIds: charlie, indicatorId}],
-      ['BulkPatientAction', {method: 'setPatientsInactive', patientIds: alpha}],
-      ['AssignTickler', {method: 'saveTickler', demographics: charlie, ticklerCategoryId: '1',
+      ['BulkPatientAddToDiseaseRegistry', {patientIds: charlie, dxUpdateICD9Code: DX_CODE}],
+      ['BulkPatientExclude', {patientIds: charlie, indicatorId}],
+      ['BulkPatientSetInactive', {patientIds: alpha}],
+      ['AssignTicklerSave', {demographics: charlie, ticklerCategoryId: '1',
         taskAssignedTo: fixture.providerNo, priority: 'High', serviceDate: '12-31-2030',
         serviceTime: '10:30 AM', messageAppend: `${marker} recall`}],
     ];
     for (const [route, form] of requests) {
       const response = await ctx.request.post(h.appUrl(s.config.baseUrl, `/web/dashboard/display/${route}`),
         {form, maxRedirects: 0});
-      h.assert(response.status() === 403, `Missing-CSRF ${form.method} answered HTTP ${response.status()}`);
+      h.assert(response.status() === 403, `Missing-CSRF ${route} answered HTTP ${response.status()}`);
       await response.dispose();
-      h.assert(snapshot() === before, `Missing-CSRF ${form.method} changed owned patient data`);
+      h.assert(snapshot() === before, `Missing-CSRF ${route} changed owned patient data`);
     }
   });
 
-  await s.step('no deferred dashboard defect remains (plain-user drill down, GET-refusing BulkPatientAction)', async () => {
+  await s.step('no deferred dashboard defect remains (plain-user drill down, GET-refusing BulkPatientAddToDiseaseRegistry)', async () => {
     const dx = await ctx.request.get(h.appUrl(s.config.baseUrl,
-      `/web/dashboard/display/BulkPatientAction?method=addToDiseaseRegistry&dxUpdateICD9Code=${DX_CODE}&patientIds=${charlie}`), { maxRedirects: 0 });
+      `/web/dashboard/display/BulkPatientAddToDiseaseRegistry?dxUpdateICD9Code=${DX_CODE}&patientIds=${charlie}`), { maxRedirects: 0 });
     const written = sql.value(`SELECT COUNT(*) FROM dxresearch WHERE demographic_no=${charlie}`);
     if (dx.status() !== 405 || written !== '0') {
-      defects.push(`GET web/dashboard/display/BulkPatientAction?method=addToDiseaseRegistry answered HTTP ${dx.status()} and wrote ${written} dxresearch row(s); a mutator must refuse GET with 405 and write nothing`);
+      defects.push(`GET web/dashboard/display/BulkPatientAddToDiseaseRegistry answered HTTP ${dx.status()} and wrote ${written} dxresearch row(s); a mutator must refuse GET with 405 and write nothing`);
     }
     await dashboard.close();
     sql.execute(`DELETE FROM secObjPrivilege WHERE roleUserGroup=${P} AND objectName='_dashboardChgUser'`);

@@ -194,7 +194,7 @@ test('form.submit() on a script-built POST form adds the token before posting', 
 
 test('relative, upper-case-method and action-less POST forms all get the token', () => {
   const page = loadPage();
-  page.form({method: 'POST', action: 'addEditTemplatesAction'}).submit();
+  page.form({method: 'POST', action: 'deleteTemplate'}).submit();
   page.form({action: ''}).submit();
   page.form({}).submit();
   assert.deepEqual(page.submitted.map(tokensIn), [[TOKEN], [TOKEN], [TOKEN]]);

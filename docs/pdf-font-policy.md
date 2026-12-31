@@ -188,6 +188,6 @@ are covered by the tests above.
 | Footer promo text and wrapped confidentiality footer | **Fixed** |
 | Preventions (`PreventionPrintPdf`), labs-not-included page | Already used `addText` |
 | `PdfRecordPrinter` OpenPDF sections | **Not reachable:** only its Jasper invoice method has a caller |
-| Annotated documents (`AnnotatedDocumentComposer`), envelopes (`GenerateEnvelopesController`), REST Rx print (`RxWebService`) | **Refuse, not silent:** they reject text their single face cannot draw. Printing CJK there needs per-run font switching |
+| Annotated documents (`AnnotatedDocumentComposer`), envelopes (`PatientEnvelopePdfService`), REST Rx print (`RxWebService`) | **Refuse, not silent:** they reject text their single face cannot draw. Printing CJK there needs per-run font switching |
 | BPMH and Form14 clipping | In #5067 |
 | Browser-rendered eForm PDFs | Rendered by the eForm browser renderer, not covered here ([eform-browser-pdf-renderer.md](eform-browser-pdf-renderer.md)) |

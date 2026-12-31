@@ -500,7 +500,7 @@
         "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/SQLReporterCsvUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/BcCsvDownloadUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ReportEvaluatorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerUnitTest.java",
         "docs/testing/release-2026.08-main-release-browser-findings.json"
       ],
       "implementation": "Expand machine-readable contract fixtures and installed download checks, documenting intentional remittance/XLSX layout changes instead of silently accepting them as backward compatible.",
@@ -15660,10 +15660,10 @@
         "T17"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportController.java": {
       "reason": "Read privilege refusal and SUCCESS/request/session result contracts.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -18903,7 +18903,8 @@
     "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/ObecController.java": {
       "reason": "Ontario eligibility checks retain the session-issued output identity so a legitimate nonbilling download is authorized in a shared directory.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/ObecControllerMethodGuardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/ObecControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/service/ObecFileServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/util/OscarDownloadUnitTest.java"
       ],
       "checks": [
@@ -20380,7 +20381,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/service/ReportConfigurationService.java": {
-      "reason": "Pins report-field reordering: moving a field keeps its row, variant and every other order number, tied or legacy NULL orders resolve by id, overlapping moves recompute from the committed order, and rows from another report/variant are refused (#6230).",
+      "reason": "Pins report-field reordering: moving a field keeps its row, variant and every other order number, tied or legacy NULL orders resolve by id, overlapping moves recompute from the committed order, and rows from another report/variant are refused (#6230). Pins reordering configured report fields before a named target row without dropping fields, including tied and NULL legacy order numbers (#6230).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/ReportConfigurationDaoIntegrationTest.java"
       ],
@@ -20389,7 +20390,8 @@
         "java-native-generated"
       ],
       "workstreams": [
-        "T34"
+        "T34",
+        "T32"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEditController.java": {
@@ -20462,25 +20464,8 @@
         "T28"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayDashboardController.java": {
-      "reason": "Pins the dashboard keeping the template's own provider default until a provider is explicitly selected, and returning from a shared drilldown keeping the selected provider without switch permission (#6293).",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/dashboard/display/DashboardTemplateProviderDefaultUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/dashboard/display/SharedDashboardProviderContextUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/DashboardProviderContextUnitTest.java",
-        "scripts/dashboard-display-playwright-checks.js"
-      ],
-      "checks": [
-        "java-all",
-        "packaged-full"
-      ],
-      "workstreams": [
-        "T23",
-        "T28"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayDrilldownController.java": {
-      "reason": "Pins the drilldown and shared-outcomes drilldown scoping rows and export form to the selected provider, refusing a missing/unknown provider or one the actor may not switch to before any query runs (#6293).",
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DashboardController.java": {
+      "reason": "Pins the dashboard keeping the template's own provider default until a provider is explicitly selected, and returning from a shared drilldown keeping the selected provider without switch permission (#6293). Pins the drilldown and shared-outcomes drilldown scoping rows and export form to the selected provider, refusing a missing/unknown provider or one the actor may not switch to before any query runs (#6293).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/dashboard/display/DashboardTemplateProviderDefaultUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/dashboard/display/SharedDashboardProviderContextUnitTest.java",
@@ -21475,7 +21460,7 @@
     "src/main/java/io/github/carlos_emr/carlos/managers/RBTGroupManager.java": {
       "reason": "Pins Report by Template group name validation (required, length, control characters, duplicate) surfacing as user-visible errors on the groups page via the real manager, while unexpected persistence argument failures still propagate.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTGroupValidationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ReportTemplateGroupsControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/RBTGroupManagerUnitTest.java"
       ],
       "checks": [
@@ -21604,7 +21589,7 @@
       "reason": "Pins prevention report roster checks resolving the provider and roster period in force on the report date from archive snapshots, leaving ambiguous histories out, with fallback to the current roster (#5877, #6152).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/prevention/reports/PreventionReportUtilUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/data/RptDemographicQueryAsOfRosterUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/service/DemographicReportLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21664,7 +21649,7 @@
       "reason": "Pins ClinicalReportManager answering null for an unknown or missing numerator/denominator id while still returning listed reports, so a stale Clinical Reports page no longer throws (#6180).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportManagerUnknownIdUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerPostedValuesUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerPostedValuesUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21673,10 +21658,11 @@
         "T32"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RemoveClinicalReportFromHistoryController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportHistory.java": {
       "reason": "Pins Clinical Reports history removal by report key, POST-only with 405 for GET/HEAD, idempotent repeats, last-report list drop, clear=yes and the append-versus-remove race (#6180).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RemoveClinicalReportFromHistoryControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportHistoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java"
       ],
       "checks": [
@@ -21691,7 +21677,7 @@
       "reason": "Pins SQLDenominator logging an error with trace only for a real query failure and not for a configured report limit refusal, which the action logs once as a warning (#6236).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportSqlJdbcUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21704,7 +21690,7 @@
       "reason": "Pins SQLNumerator logging an error with trace only for a real query failure and not for a configured report limit refusal, which the action logs once as a warning (#6236).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportSqlJdbcUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21739,10 +21725,10 @@
         "T32"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/data/RptDemographicQuery2Builder.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/service/DemographicReportLoader.java": {
       "reason": "Pins as-of-roster demographic reports admitting archived-provider patients, checking roster history against any selected provider with a hidden patient-number column, and counting only kept rows against the limit (#5877).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/data/RptDemographicQueryAsOfRosterUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/service/DemographicReportLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21754,7 +21740,7 @@
     "src/main/java/io/github/carlos_emr/carlos/report/data/RptDemographicQueryBuilder.java": {
       "reason": "Pins as-of-roster demographic reports admitting archived-provider patients, checking roster history against any selected provider with a hidden patient-number column, and counting only kept rows against the limit (#5877).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/data/RptDemographicQueryAsOfRosterUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/service/DemographicReportLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21763,22 +21749,10 @@
         "T32"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/data/RptReportConfigData.java": {
-      "reason": "Pins reordering configured report fields before a named target row without dropping fields, including tied and NULL legacy order numbers (#6230).",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ReportConfigurationDaoIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T32"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/report/gate/ViewReportDaySheetController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportDaySheetController.java": {
       "reason": "Pins day-sheet acknowledgement requiring appointment write access while read-only previews, all-mode posts and filter posts need only the report read gate (#6294).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/gate/DaySheetAcknowledgementAuthorizationUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/gate/ReportDaySheetControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21787,11 +21761,11 @@
         "T23"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServlet.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/service/ConfiguredReportService.java": {
       "reason": "Pins the report CSV download refusing callers without report access, ignoring posted predicate SQL, answering 400 for unknown filters, formula-guarding cells and keeping patient extension values within a bounded read, with one warning per refused download (#5831, #5846, #6234, #6273).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServletTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVExtensionBudgetUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/gate/ConfiguredReportControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/data/ConfiguredReportQueryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptFormQueryTest.java"
       ],
       "checks": [
@@ -21806,7 +21780,8 @@
       "reason": "Pins configured-report filters resolved from stored definitions in stored order, ignoring request-supplied SQL, first definition winning on repeated order numbers, and refusing a ticked filter the report does not define (#5831).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptFormQueryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServletTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/gate/ConfiguredReportControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/data/ConfiguredReportQueryUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21828,10 +21803,10 @@
         "T32"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateOutFilesController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ReportTemplateRunController.java": {
       "reason": "Pins XLSX cells being restored to their raw text (no guard tab, still a string cell, not a formula) while CSV keeps its formula guard exactly and numeric detection keeps its legacy whitespace handling (#6250).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateOutFilesControllerTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ReportTemplateRunControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21840,22 +21815,10 @@
         "T17"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTAddGroupController.java": {
-      "reason": "Pins Add Group returning the groups page with a validation message for blank, duplicate, oversized or control-character names, and still propagating unexpected failures (#6232).",
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ReportTemplateGroupsController.java": {
+      "reason": "Pins Add Group returning the groups page with a validation message for blank, duplicate, oversized or control-character names, and still propagating unexpected failures (#6232). Pins adding templates to a group writing no membership when the group name is invalid or any selected id is malformed or not positive, and returning the validation message (#6232).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTGroupValidationUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T32"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTAddToGroupController.java": {
-      "reason": "Pins adding templates to a group writing no membership when the group name is invalid or any selected id is malformed or not positive, and returning the validation message (#6232).",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTGroupValidationUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ReportTemplateGroupsControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -22370,8 +22333,8 @@
     "src/main/webapp/WEB-INF/classes/struts-report.xml": {
       "reason": "Pins the Report by Template group validation routing (invalid names and memberships return INPUT and re-render the groups page with the message, no rows written, #6232) and that report/ViewReportdaysheet maps to the action requiring appointment write for acknowledgement (#6294).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/gate/DaySheetAcknowledgementAuthorizationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTGroupValidationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/gate/ReportDaySheetControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ReportTemplateGroupsControllerUnitTest.java",
         "scripts/report-by-template-groups-playwright-checks.js",
         "scripts/report-daysheet-selection-playwright-checks.js"
       ],
@@ -23699,8 +23662,9 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportsJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportsLinksJspRegressionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerPostedValuesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RemoveClinicalReportFromHistoryControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerPostedValuesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportHistoryUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -23711,18 +23675,16 @@
         "T32"
       ]
     },
-    "src/main/webapp/WEB-INF/jsp/report/reportExport.jsp": {
-      "reason": "Embedded-Tomcat render of reportExport.jsp pinning the UTF-8 CSV body, text/csv content type, attachment filename and the quoted, formula-guarded report-name cell (#6056).",
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportExportController.java": {
+      "reason": "The CSV download of a clinical report is a UTF-8 body with the content type text/csv, a file name as attachment and quoted, formula-guarded cells (#6056).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportExportJspIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportExportControllerUnitTest.java"
       ],
       "checks": [
-        "java-all",
-        "jsp-compile"
+        "java-all"
       ],
       "workstreams": [
-        "T17",
-        "T40"
+        "T17"
       ]
     },
     "src/main/webapp/WEB-INF/jsp/report/reportFormOrder.jsp": {
@@ -27244,7 +27206,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/data/DemographicReportColumnsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/AppointmentPhoneProjectionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/data/RptDemographicQueryAsOfRosterUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/service/DemographicReportLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"

@@ -41,7 +41,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Renders the Health Care Team pages of the Master Record for a FAKE patient who has a family member
- * and an outside professional, and the search popup its panel opens.
+ * and an outside professional.
  *
  * @since 2026-12-24
  */
@@ -50,7 +50,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 class HealthCareTeamPagesJspIntegrationTest {
     private static final String MANAGE = "/WEB-INF/jsp/demographic/manageHealthCareTeam.jsp";
     private static final String DISPLAY = "/WEB-INF/jsp/demographic/displayHealthCareTeam.jsp";
-    private static final String SEARCH = "/WEB-INF/jsp/demographic/procontactSearch.jsp";
     private static final int PATIENT = 1001;
 
     @TempDir
@@ -91,7 +90,7 @@ class HealthCareTeamPagesJspIntegrationTest {
         when(demographics.getClientByDemographicNo(anyInt())).thenReturn(patient);
 
         server = JspRenderServer.builder(directory)
-                .jsp(MANAGE, DISPLAY, SEARCH)
+                .jsp(MANAGE, DISPLAY)
                 .grantRole("doctor", "x")
                 .bean(ContactDirectoryService.class, new ContactDirectoryService(contacts, professionals, links, demographics,
                         mock(ProviderDao.class), specialists, mock(ContactSpecialtyDao.class)))
@@ -118,30 +117,6 @@ class HealthCareTeamPagesJspIntegrationTest {
         assertThat(team).doesNotContain("FAKE-Family").doesNotContain("Mother");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"Search", "Next Page", "Page suivante", "Derni\u00e8re page"})
-    void shouldSearchTheSpecialistDirectoryToo_whateverTheButtonIsCalled(String button) throws Exception {
-        // The popup's own buttons send their label, which is translated.
-        Document popup = open(server.request(SEARCH).parameter("list", "all").parameter("submit", button)
-                .parameter("keyword", "FAKE").header("Accept-Language", "fr-CA"));
-
-        assertThat(popup.body().text()).contains("FAKE-Professional", "FAKE-Specialist");
-    }
-
-    @Test
-    void shouldKeepSearchingTheDirectory_whenThePopupSearchesOrTurnsThePage() throws Exception {
-        Document panel = open(server.request(SEARCH).parameter("list", "all").parameter("submit", "Search")
-                .parameter("keyword", "FAKE"));
-        assertThat(panel.select("form[name=titlesearch] input[name=list]").eachAttr("value")).containsExactly("all");
-        assertThat(pageLinks(panel)).hasSize(2).allMatch(link -> link.contains("&list=all"));
-
-        // The Contacts editor asks for external professional contacts only.
-        Document editor = open(server.request(SEARCH).parameter("submit", "Search").parameter("keyword", "FAKE"));
-        assertThat(editor.body().text()).contains("FAKE-Professional").doesNotContain("FAKE-Specialist");
-        assertThat(editor.select("input[name=list]")).isEmpty();
-        assertThat(pageLinks(editor)).hasSize(2).noneMatch(link -> link.contains("list="));
-    }
-
     private static Document open(JspRenderServer.Request request) throws Exception {
         return request.render(call -> {
             call.getSession().setAttribute("user", "999998");
@@ -150,12 +125,6 @@ class HealthCareTeamPagesJspIntegrationTest {
             login.setLoggedInProvider(new Provider("999998"));
             LoggedInInfo.setLoggedInInfoIntoSession(call.getSession(), login);
         }).assertOk().document();
-    }
-
-    /** The addresses the previous and next page buttons post to. */
-    private static List<String> pageLinks(Document popup) {
-        return popup.select("script").stream().flatMap(script -> script.data().lines())
-                .filter(line -> line.contains("document.nextform.action")).toList();
     }
 
     private static DemographicContact link(int id, int contactId, String category, String role) {

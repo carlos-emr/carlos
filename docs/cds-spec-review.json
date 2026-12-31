@@ -4439,6 +4439,7 @@
     "Reviewed RxWriteScriptController after it was divided by operation. The change of a card stays in it; the check of the submitted cards, the end date of a favourite course included, is in RxSubmittedCardsValidator, and the copy of a drug whose mark for long-term medication changes is in RxSavedDrugService; both are named as readers. What is read from and written to a drug row is unchanged. CdsExportNativeMedicationMapper, UniqueMedicationList and RxStashSaveService changed in a comment, and RxStashSaveService holds the token of a submitted draft that the controller computed.",
     "RxSavedDrugService and DrugDaoImpl reviewed with the changes of one saved drug: hide_cpp and position are changed as single columns, the rows written by discontinue are the same",
     "DrugDaoImpl and RxStashSaveService reviewed with the reasons for a drug: one more read of a drug with a lock, and the name of a class in a comment",
+    "Reviewed ViewCdsSourceFieldsController in its Spring form. The address, the accepted parameters, the right for the patient and category in the assembler, the page and its headers are unchanged. A missing page position still means the first page.",
     "Reviewed EctDisplayRxController once more. Its handler now calls show of the base class of the boxes, which returns the page of the box itself. The medications it reads, their order, dates, dose text, dispensing footer and titles are unchanged."
   ],
   "reviewedImplementationSha256": {
@@ -4567,7 +4568,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceFieldService.java": "a8e1ab966c3be15ef44ec09ab2054a3c70237e76a6651f07881187a3fcb035a4",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTargetReceiptService.java": "8d0c1c05a86a0407e560d031a1a1cf0394afd7eee6effe2befdac9b0bfac6afb",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalReadService.java": "3dc80b0db1d520fbfa406b88f66093ca33c3b5b91bb4b415671212c5ece3b5c3",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java": "2d99b1bef9dee5fbd090c0140fa320687941f57ef34d72ff082852864d80c369",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java": "edbf91c486de5354debae9217c0bb1dd694dcbfbb72fcc48f76287a94f955ee9",
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java": "6bc2800d7e373f64ffd02e34052adb1ae3b0618f4afc5cfa03605d12193896b2",
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/ChartMedications.java": "ea25e896fd2543196e4a9d375c09691a100fdc3ab0f20e671646a449b71fdcc1",
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java": "3364e624a8b7a7cbd3d01322552a712dd63f83f06ae1b732dcdbdaaac61fcbae",

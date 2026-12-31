@@ -25,12 +25,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
-import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
-import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.CdmReportContexts;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer.RenderedPage;
@@ -105,9 +102,6 @@ class ErrorListPagesJspIntegrationTest {
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(EChartDao.class, mock(EChartDao.class))
-                .bean(LogLettersDao.class, mock(LogLettersDao.class))
-                .bean(ReportLettersDao.class, mock(ReportLettersDao.class))
-                .bean(PatientLetterTokenLoader.class, mock(PatientLetterTokenLoader.class))
                 .start();
     }
 

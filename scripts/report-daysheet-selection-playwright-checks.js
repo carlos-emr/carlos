@@ -80,9 +80,9 @@ async function workflow(s) {
       sql.execute('UPDATE appointment SET updatedatetime=DATE_ADD(updatedatetime,INTERVAL 5 SECOND) WHERE appointment_no=? AND demographic_no=?',
         [edited, Number(patient)]);
       editedBefore = state(edited); laterBefore = state(later);
-      const button = sheet.locator('form:has(input[name="acknowledge"][value="true"]) button[type="submit"]');
+      const button = sheet.locator('form[action$="/report/ReportDaySheetAcknowledge"] button[type="submit"]');
       h.assert(await button.count() === 1, 'The writer has no acknowledgment form');
-      captured = await captureRequest(sheet, url => url.pathname.endsWith('/report/ViewReportdaysheet'),
+      captured = await captureRequest(sheet, url => url.pathname.endsWith('/report/ReportDaySheetAcknowledge'),
         () => ui.clickAndAwaitReload(sheet, button, {label: 'acknowledge rendered appointments', timeout: 20000}));
       h.assert(captured.status === 200 && state(unchanged)[0][0] === 'T' && archives(unchanged) === 1,
         'The unchanged rendered appointment was not acknowledged and archived');

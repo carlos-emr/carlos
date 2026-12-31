@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -35,10 +34,10 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  *
  * <p>The report forms carry the type and instruction of every row as hidden
  * {@code value(measurementTypeN)} and {@code value(mInstrcsCheckboxNM)} fields. They are only
- * echoes of what {@link RptSelectCDMReportController} stored in the session as
+ * echoes of what {@link CdmReportContexts} keeps for this form as
  * {@code measurementTypes}, but a {@code _report} reader could alter the POST and have a report
  * run its patient-wide queries for any type or instruction. The controllers therefore accept a
- * row's selectors only when they match the session definitions for that row index and skip the
+ * row's selectors only when they match these definitions for that row index and skip the
  * row otherwise, as they already do for an unsupported above/below comparator.</p>
  *
  * <p>The row index itself ({@code guidelineCheckbox} and friends) and the per-row instruction
@@ -51,9 +50,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  */
 public final class CdmReportSelectionValidator {
 
-    /** Session attribute holding the {@link RptMeasurementTypesBeanHandler} of the selected group. */
-    static final String SESSION_MEASUREMENT_TYPES = CdmReportContexts.MEASUREMENT_TYPES;
-
     private final RptMeasurementTypesBeanHandler definitions;
     private boolean valid = true;
 
@@ -63,16 +59,10 @@ public final class CdmReportSelectionValidator {
         this.definitions = definitions;
     }
 
-    /**
-     * Builds a validator from the {@code measurementTypes} the CDM setup page stored in the
-     * session. Without a session or a stored handler no row can be accepted.
-     */
-    public static CdmReportSelectionValidator fromSession(HttpServletRequest request) {
-        HttpSession session = request == null ? null : request.getSession(false);
-        Object stored = request == null ? null : request.getAttribute(SESSION_MEASUREMENT_TYPES);
-        if (stored == null && session != null) stored = session.getAttribute(SESSION_MEASUREMENT_TYPES);
-        return new CdmReportSelectionValidator(
-                stored instanceof RptMeasurementTypesBeanHandler handler ? handler : null);
+    /** The rows of the form that {@link CdmReportContexts#bind} found for this request; without one, no row is accepted. */
+    static CdmReportSelectionValidator of(HttpServletRequest request) {
+        return new CdmReportSelectionValidator(request.getAttribute(CdmReportContexts.MEASUREMENT_TYPES)
+                instanceof RptMeasurementTypesBeanHandler rows ? rows : null);
     }
 
     /** The number of rows the server rendered for the selected group; 0 without definitions. */
@@ -97,8 +87,7 @@ public final class CdmReportSelectionValidator {
      * posted per-row array is long enough to be indexed by it.
      *
      * @param rawIndex the posted checkbox value, e.g. {@code "0"}
-     * @param arrayLengths the lengths of the per-row arrays the caller will index (see
-     *                     {@link #length(Object[])} and {@link #length(int[])})
+     * @param arrayLengths the lengths of the per-row arrays the caller will index
      * @return the index, or {@code -1} after a warning when it is not numeric, not a rendered
      *         row, or past the end of one of the arrays
      */
@@ -116,16 +105,6 @@ public final class CdmReportSelectionValidator {
         valid = false;
         MiscUtils.getLogger().warn("CDM report: rejected a row index that names no rendered row");
         return -1;
-    }
-
-    /** Length of a possibly unposted (null) per-row array. */
-    public static int length(Object[] array) {
-        return array == null ? 0 : array.length;
-    }
-
-    /** Length of a possibly unposted (null) per-row array. */
-    public static int length(int[] array) {
-        return array == null ? 0 : array.length;
     }
 
     private static int parseRow(String rawIndex) {
