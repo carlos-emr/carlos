@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/WsUtils.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 135,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "de3443ec33c249e378022e041413df2ead257c5e"
+    "executableLines": 128,
+    "sourceBlob": "4514aeeeaa5898e949eb2c024e4429e2f4f038ac"
   },
-  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
+  "evidenceSha256": "02bb2079ba93b74c67313043054f454f993102237553ac9664849ed041857d54"
 }

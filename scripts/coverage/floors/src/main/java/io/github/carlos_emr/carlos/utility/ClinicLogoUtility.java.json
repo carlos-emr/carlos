@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/ClinicLogoUtility.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 87,
     "lines": 93.1,
     "instructions": 95.02,
     "branches": 88.33,
-    "sourceBlob": "93ebb8357858169063cde15994903e13438a8ae6"
+    "executableLines": 16,
+    "sourceBlob": "68fb375b3f4eaa3d9f85874343f94cc0273856ce"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "02bb2079ba93b74c67313043054f454f993102237553ac9664849ed041857d54"
 }
