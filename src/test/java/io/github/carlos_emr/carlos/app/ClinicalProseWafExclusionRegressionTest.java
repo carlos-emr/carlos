@@ -276,7 +276,7 @@ class ClinicalProseWafExclusionRegressionTest {
                         "POST", List.of("comments")),
                 Arguments.of("1162", "/carlos/demographic/(?:ContactSave|ContactSaveProfessional)", "POST", List.of("note")),
                 Arguments.of("1163", "/carlos/billing/CA/BC/UpdateBilling", "POST", List.of("messageNotes")),
-                Arguments.of("1164", "/carlos/billing/CA/BC/formwcb", "POST",
+                Arguments.of("1164", "/carlos/billing/CA/BC/(?:formwcb|formwcbSaveAndClose|formwcbSaveAndBill)", "POST",
                         List.of("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason")),
                 Arguments.of("1165", "/carlos/billing/CA/BC/billingTeleplanCorrectionWCB", "POST",
                         List.of("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason")),

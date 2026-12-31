@@ -15,7 +15,7 @@
  *
  * User path: E-Chart ▸ Forms ▸ BC-WCB (billing/CA/BC/viewformwcb, opened here by its URL, as the
  * chart's form list opens it) ▸ fill in the report, ICD9, service code and second service code ▸
- * Save and Bill (POST billing/CA/BC/formwcb ▸ the bill form) ▸ choose the billing physician ▸
+ * Save and Bill (POST billing/CA/BC/formwcbSaveAndBill ▸ the bill form) ▸ choose the billing physician ▸
  * Continue (the review).
  *
  * Asserted, on the workflow's own FAKE patient made a BC patient:
@@ -95,7 +95,7 @@ async function workflow(s) {
     await page.goto(h.appUrl(s.config.baseUrl,
       `/billing/CA/BC/viewformwcb?demographic_no=${patient}&formId=0&provNo=${physician.providerNo}`), { timeout: 120000 });
     await h.assertNotErrorPage(page, 'WCB form');
-    h.assert(await page.locator('input[name="saveandbill"]').count() === 1, 'The WCB form offers no Save and Bill');
+    h.assert(await page.locator('#saveAndBill').count() === 1, 'The WCB form offers no Save and Bill');
     await page.locator('input[name="w_reporttype"][value="C"]').check();
     // 19937 needs the whole form at Continue (WCB.verifyEverythingOnForm), the worker's address and
     // city included; the harness patient has none for the form to fill them from.
@@ -116,8 +116,8 @@ async function workflow(s) {
     await page.locator('#w_doi').evaluate((input) => { input.value = new Date().toISOString().slice(0, 10); });
     const [posted] = await Promise.all([
       page.waitForResponse(r => r.request().method() === 'POST'
-        && new URL(r.url()).pathname.endsWith('/billing/CA/BC/formwcb'), { timeout: TIMEOUT }),
-      page.locator('input[name="saveandbill"]').click(),
+        && new URL(r.url()).pathname.endsWith('/billing/CA/BC/formwcbSaveAndBill'), { timeout: TIMEOUT }),
+      page.locator('#saveAndBill').click(),
     ]);
     h.assert(posted.status() === 200, `Save and Bill answered HTTP ${posted.status()}`);
     await page.locator('#bcBillingForm').waitFor({ state: 'attached', timeout: TIMEOUT });

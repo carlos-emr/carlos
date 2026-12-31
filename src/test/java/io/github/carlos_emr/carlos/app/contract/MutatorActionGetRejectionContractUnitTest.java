@@ -256,11 +256,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
                         "_billing",
                         "w"),
-                // The WCB form's save writes a wcb row (issue #4864 item 8).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController",
-                        "_billing",
-                        "w"),
                 // eForm restore: marks a deleted eForm current again; both deleted-list pages post
                 // it.
                 Arguments.of(

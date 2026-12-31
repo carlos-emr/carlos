@@ -155,7 +155,7 @@ establish MariaDB-native comparison, metadata or transaction behavior.
 | [dbExtract.java (historical)](https://github.com/carlos-emr/carlos/blob/be931c3fcb0ff9161c6a9a0b317fa5ac52fc81bb/src/main/java/io/github/carlos_emr/carlos/billings/MSP/dbExtract.java) | `openConnection` | #5546 |
 | [AccountReportComposer.java](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/AccountReportComposer.java) | `writePdf`, `writeCsv` | #5546 |
 | [MSPReconcile.java](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java) | `getBillsByType`, `getPayments`, `getPrivatePayments`, `getMSPRemittanceQuery`, `getAdjustmentsMSPRemittanceQuery`, `hasMatchingBillingRecord` | #5546 |
-| [ViewWCBController.java](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBController.java) | `execute` | #5546 |
+| [WcbReportLoader.java](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbReportLoader.java) | `fillPhysician` | #5546 |
 | [PatientEndYearStatementService.java](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/PatientEndYearStatementService.java) | `writePdfTo` | #5549 |
 | [ReferralLabelPdfService.java](../../src/main/java/io/github/carlos_emr/carlos/commn/service/ReferralLabelPdfService.java) | `label` | #5547 |
 | [LookupDaoImpl.java](../../src/main/java/io/github/carlos_emr/carlos/daos/LookupDaoImpl.java) | `runProcedure` | #5549 |

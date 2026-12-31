@@ -25,15 +25,19 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
 import io.github.carlos_emr.carlos.form.model.clinical.FormConsult;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormForm;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportController;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportForm;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportLoader;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportService;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDaoImpl;
@@ -64,6 +68,7 @@ import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2H
 import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.support.ClinicSettings;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -100,11 +105,10 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.bind.annotation.BindParam;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Everything outside of the engine that adds a row to the table of a form, with its own data access on the complete schema.
@@ -417,24 +421,28 @@ class OriginalWritersMariaDbIntegrationTest {
 
     /** The report of the original page, which posts every text field, also the empty ones. */
     private boolean report(int patient) throws Exception {
-        var request = new MockHttpServletRequest("POST", "/carlos/billing/CA/BC/formwcb");
-        var response = new MockHttpServletResponse();
-        request.getSession().setAttribute("user", PROVIDER);
-        request.setParameter("saveandbill", "FAKE");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
-        var action = newController(WcbFormController.class);
-        WcbFormForm form = new WcbFormForm();
-        for (var setter : WcbFormForm.class.getMethods()) {
-            if (setter.getName().startsWith("setW_") && setter.getParameterTypes()[0] == String.class) setter.invoke(form, "");
+        MockHttpServletRequest request;
+        boolean saved;
+        SecurityInfoManager everyRight = mock(SecurityInfoManager.class);
+        when(everyRight.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        try (ClinicSettings _ = new ClinicSettings().set("billregion", "BC");
+             PageServletFixture pages = PageServletFixture.with(everyRight, WcbReportController.class, () -> new WcbReportController(
+                     new WcbReportService(SpringUtils.getBean(OriginalFormTable.class), SpringUtils.getBean(BillingmasterDAO.class)),
+                     mock(WcbReportLoader.class)))) {
+            request = pages.signedIn("POST", "/billing/CA/BC/formwcbSaveAndBill");
+            for (var answer : WcbReportForm.class.getRecordComponents()) {
+                BindParam field = answer.getAccessor().getAnnotation(BindParam.class);
+                if (field != null) request.setParameter(field.value(), "");
+            }
+            request.setParameter("demographic_no", Integer.toString(patient));
+            request.setParameter("w_duration", "0");
+            request.setParameter("w_servicedate", "2026-11-01");
+            request.setParameter("w_doi", "2026-10-31");
+            request.setParameter("w_dob", "1980-01-01");
+            MockHttpServletResponse response = pages.send(request);
+            saved = response.getForwardedUrl() != null;
+            assertThat(response.getStatus()).isEqualTo(saved ? 200 : 409);
         }
-        form.setDemographic_no(Integer.toString(patient));
-        form.setW_duration("0");
-        form.setW_servicedate("2026-11-01");
-        form.setW_doi("2026-10-31");
-        form.setW_dob("1980-01-01");
-        String result = action.execute(request, response, form);
-        boolean saved = "newbill".equals(result);
-        assertThat(response.getStatus()).isEqualTo(saved ? 200 : 409);
         assertThat(request.getAttribute("WCBFormId") != null).as("a report for billing").isEqualTo(saved);
         return saved;
     }

@@ -2,16 +2,22 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController;
 import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbForm;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanFileController;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormForm;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportController;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportForm;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportLoader;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportService;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.test.support.ClinicSettings;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
@@ -38,6 +44,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.ui.ExtendedModelMap;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -413,9 +421,8 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     private void makeWcbSource() {
         jdbc.update("UPDATE billing SET billingtype='WCB',status='W' WHERE billing_no=?",BILL);
         jdbc.update("INSERT INTO billingservice (service_code,description,value,billingservice_date,region) VALUES ('19950','FAKE-Wcb-6097','12.34','2026-01-01','BC')");
-        var saved = postWcb("saveAndClose", "");
+        var saved = postWcb("SaveAndClose", "");
         assertThat(saved.response().getStatus()).isEqualTo(200);
-        assertThat(saved.result()).isEqualTo("saveAndClose");
         wcbId = ((Number) saved.request().getAttribute("WCBFormId")).intValue();
         // BillingSaveBillingController stores the link on the claim, never on the clinical form.
         jdbc.update("UPDATE billingmaster SET billing_code='19950',billingstatus='W',wcb_id=? WHERE billingmaster_no=?",wcbId,MASTER);
@@ -423,41 +430,41 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(jdbc.queryForObject("SELECT bill_amount FROM wcb WHERE id=?",String.class,wcbId)).isNull();
     }
 
-    private record WcbPost(String result, MockHttpServletRequest request, MockHttpServletResponse response) {}
+    private record WcbPost(MockHttpServletRequest request, MockHttpServletResponse response) {}
 
-    private WcbPost postWcb(String operation, String extraFee) {
-        var request = new MockHttpServletRequest("POST","/billing/CA/BC/formwcb");
-        var response = new MockHttpServletResponse();
-        request.getSession().setAttribute("user","BC60"); request.setParameter(operation,"true");
-        var login = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
-        io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
-        var action=newController(io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController.class);
-        WcbFormForm form = new WcbFormForm();
-        // A browser submits empty text controls too; leave none of the form's String
-        // fields null merely because this integration fixture binds without a browser.
-        for (var setter : WcbFormForm.class.getMethods()) {
-            if (setter.getName().startsWith("setW_") && java.util.Arrays.equals(setter.getParameterTypes(),new Class<?>[]{String.class})) {
-                org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> setter.invoke(form,""));
-            }
+    /** @param ending what the address of the button has after {@code formwcb} */
+    private WcbPost postWcb(String ending, String extraFee) {
+        var report = new java.util.HashMap<String, String>();
+        // A browser submits empty text controls too.
+        for (var answer : WcbReportForm.class.getRecordComponents()) {
+            var field = answer.getAccessor().getAnnotation(org.springframework.web.bind.annotation.BindParam.class);
+            if (field != null) report.put(field.value(), "");
         }
-        form.setDemographic_no("985560"); form.setW_duration("0"); form.setW_feeitem("19950");
-        form.setW_icd9("250"); form.setW_wcbno("123"); form.setW_lname("FAKE"); form.setW_fname("Worker");
-        form.setW_pracno("91234"); form.setW_payeeno("81234");
-        form.setW_dob("1980-01-02"); form.setW_servicedate("2026-11-01"); form.setW_doi("2026-10-31");
-        form.setW_extrafeeitem(extraFee);
-        return new WcbPost(org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> action.execute(request, response, form)), request, response);
+        report.putAll(java.util.Map.of("demographic_no", "985560", "w_duration", "0", "w_feeitem", "19950", "w_icd9", "250",
+                "w_wcbno", "123", "w_lname", "FAKE", "w_fname", "Worker", "w_pracno", "91234", "w_payeeno", "81234"));
+        report.putAll(java.util.Map.of("w_dob", "1980-01-02", "w_servicedate", "2026-11-01", "w_doi", "2026-10-31", "w_extrafeeitem", extraFee));
+        var everyRight = mock(SecurityInfoManager.class);
+        when(everyRight.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        try (var _ = new ClinicSettings().set("billregion", "BC");
+             var pages = PageServletFixture.with(everyRight, WcbReportController.class, () -> new WcbReportController(
+                     new WcbReportService(SpringUtils.getBean(OriginalFormTable.class), SpringUtils.getBean(BillingmasterDAO.class)),
+                     mock(WcbReportLoader.class)))) {
+            var request = pages.signedIn("POST", "/billing/CA/BC/formwcb" + ending);
+            report.forEach(request::setParameter);
+            return new WcbPost(request, org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> pages.send(request)));
+        }
     }
 
     @Test
     void shouldHandOffThePersistedLegacyReportAndBothFees_whenSavingAndBillingWithoutAPackage() {
-        var saved = postWcb("saveandbill", "19951");
+        var saved = postWcb("SaveAndBill", "19951");
         assertThat(saved.response().getStatus()).isEqualTo(200);
-        assertThat(saved.result()).isEqualTo("newbill");
+        assertThat(saved.response().getForwardedUrl()).startsWith("/billing?newWCBClaim=1&");
         var request = saved.request();
         assertThat(request.getAttribute("icd9")).isEqualTo("250");
         assertThat(request.getAttribute("serviceDate")).isEqualTo("2026-11-01");
         assertThat(request.getAttribute("billingcodes")).isEqualTo(java.util.List.of("19950", "19951"));
-        assertThat(jdbc.queryForObject("SELECT id FROM wcb WHERE demographic_no=985560 AND provider_no='BC60' "
+        assertThat(jdbc.queryForObject("SELECT id FROM wcb WHERE demographic_no=985560 AND provider_no='999998' "
                 + "AND w_feeitem='19950' AND w_extrafeeitem='19951' AND billing_no=0 AND bill_amount IS NULL",
                 Integer.class)).isEqualTo(request.getAttribute("WCBFormId"));
     }
@@ -478,8 +485,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
                         manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256, lastUpdateUser)
                     VALUES ('wcb', 985560, ?, 'bc-wcb', '1', ?, 'MOUNTED', 60, 'BC60', ?, 0, ?, 'BC60')
                     """, wcbId, manifest, java.util.UUID.randomUUID().toString(), manifest);
-            var refused = postWcb("saveandbill", "19951");
-            assertThat(refused.result()).isEqualTo(PageSupport.NONE);
+            var refused = postWcb("SaveAndBill", "19951");
             assertThat(refused.response().getStatus()).isEqualTo(409);
             assertThat(refused.request().getAttribute("WCBFormId")).isNull();
             assertThat(refused.request().getAttribute("billingcodes")).isNull();

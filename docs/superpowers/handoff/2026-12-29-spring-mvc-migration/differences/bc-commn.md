@@ -38,6 +38,12 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - bc-commn-5 The prices on the BC bill form after "Go Back" (`billing/CA/BC/billingBC.jsp`).
   - Where the clinic's own billing form is the private one, the form showed "Private" beside the prices of MSP. It shows the private prices. What is stored was right.
   - Test: `BcBillFormPricesJspIntegrationTest`.
+- bc-commn-6 The report to WorkSafeBC (`/billing/CA/BC/viewformwcb`, `/billing/CA/BC/formwcb`; new: `/billing/CA/BC/formwcbSaveAndClose`, `/billing/CA/BC/formwcbSaveAndBill`).
+  - `/viewformwcb` answers GET only and needs `_billing` w, which its page asked for already. A user who may only read gets the 403 page (before: a redirect to it).
+  - A post that names a saved report, no patient or a duration that is no number is answered with the 400 page (before: 400 with a line of text). Any other failure ends on the page with the incident number (500, as before).
+  - The provider of the bill form that "Save and Bill" opens is the one who is signed in, and its day is the one of the server; the page sends neither any more.
+  - Stored reports are the same; `FormWcbJspBindingRegressionTest` names every field.
+  - Tests: `WcbReportControllerUnitTest`, `FormWcbJspBindingRegressionTest`.
 
 ## Found, not changed
 

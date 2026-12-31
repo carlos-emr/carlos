@@ -1303,6 +1303,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/encounter/oscarConsultationRequest/ConsultationFormFaxCancel", ("comments",), ()),
         ("/carlos/billing/CA/BC/UpdateBilling", ("messageNotes",), ()),
         ("/carlos/billing/CA/BC/formwcb", ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
+        ("/carlos/billing/CA/BC/formwcbSaveAndClose", ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
+        ("/carlos/billing/CA/BC/formwcbSaveAndBill", ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
         ("/carlos/billing/CA/BC/billingTeleplanCorrectionWCB",
          ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
         ("/carlos/billing/CA/BC/CreateBilling", ("notes", "messageNotes"), ()),

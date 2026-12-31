@@ -446,7 +446,7 @@ renamed with their class. These classes have a name that the rule does not give:
 | `OneIdActionSupport` | `OneIdWebReplies` |
 | `TeleplanCorrectionActionWCB2Action` | `TeleplanCorrectionWcbController` |
 | `ViewPreferenceAction2Action` | `ViewPreferenceController` |
-| `WCBAction22Action` | `WcbFormController` |
+| `WCBAction22Action` | `WcbReportController` |
 
 Some old names stay, because something outside the code knows them:
 

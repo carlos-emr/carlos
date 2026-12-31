@@ -6,7 +6,7 @@
  * User path: the master record's Create Invoice (the BC bill form, billing ▸ billing/CA/BC/billingSetup) ▸ the
  * owned billing physician ▸ Billing Type WCB (the patient's WCB forms, billing/CA/BC/ViewWcbForms, load into the
  * form) ▸ New WCB Form (a popup: billing/CA/BC/viewformwcb ▸ formwcb.jsp) ▸ Save and Close (POST
- * billing/CA/BC/formwcb ▸ wcbClose.jsp, which reloads the bill form's list with the new form chosen and closes).
+ * billing/CA/BC/formwcbSaveAndClose ▸ wcbClose.jsp, which reloads the bill form's list with the new form chosen and closes).
  * Asserted:
  *   - New WCB Form opens the form for this patient and the chosen billing physician: the patient's name, PHN and
  *     birth date, no postal code (the patient has none), the physician's practitioner and payee numbers, the
@@ -144,9 +144,9 @@ async function workflow(s) {
       form.waitForResponse(r => new URL(r.url()).pathname.endsWith('/billing/CA/BC/ViewWcbForms')
         && new URL(r.url()).searchParams.has('wcbid'), { timeout: TIMEOUT }),
       wcb.waitForResponse(r => r.request().method() === 'POST'
-        && new URL(r.url()).pathname.endsWith('/billing/CA/BC/formwcb'), { timeout: TIMEOUT }),
+        && new URL(r.url()).pathname.endsWith('/billing/CA/BC/formwcbSaveAndClose'), { timeout: TIMEOUT }),
       wcb.waitForEvent('close', { timeout: TIMEOUT }),
-      wcb.locator('input[name="saveAndClose"]').click({ noWaitAfter: true }),
+      wcb.locator('#saveAndClose').click({ noWaitAfter: true }),
     ]);
     h.assert(posted.status() === 200, `Save and Close answered HTTP ${posted.status()}`);
     h.assert(replaced.status() === 200, `The bill form's WCB list reload answered HTTP ${replaced.status()}`);

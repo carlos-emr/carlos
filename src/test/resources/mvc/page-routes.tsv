@@ -375,7 +375,9 @@
 /billing/CA/BC/createBillingReportAction	GET,POST	io.github.carlos_emr.carlos.billings.ca.bc.MSP.AccountReportController#download	right:_billing:r only:BRITISH_COLUMBIA	-
 /billing/CA/BC/deleteServiceCodeAssoc	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ServiceCodeAssociationController#remove	right:_billing:w only:BRITISH_COLUMBIA	redirect:/billing/CA/BC/showServiceCodeAssocs
 /billing/CA/BC/editServiceCodeAssocAction	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ServiceCodeAssociationController#edit	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp
-/billing/CA/BC/formwcb	POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController#execute	right:_billing:w	newbill=forward:/billing?newWCBClaim=1 saveAndClose=view:/WEB-INF/jsp/billing/CA/BC/wcbClose.jsp
+/billing/CA/BC/formwcb	POST	io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportController#save	right:_billing:w only:BRITISH_COLUMBIA	redirect:/billing/CA/BC/viewformwcb
+/billing/CA/BC/formwcbSaveAndBill	POST	io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportController#saveAndBill	right:_billing:w only:BRITISH_COLUMBIA	forward:/billing
+/billing/CA/BC/formwcbSaveAndClose	POST	io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportController#saveAndClose	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/wcbClose.jsp
 /billing/CA/BC/privateBilling/PrintPreview	GET	io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.PrivateStatementController#privateBills	right:_billing:r only:BRITISH_COLUMBIA	redirect:/billing/CA/BC/reprocessBill
 /billing/CA/BC/privateBilling/StatementPreview	POST	io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.PrivateStatementController#preview	right:_billing:r only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/privateBilling/printPreview.jsp
 /billing/CA/BC/privateBilling/Statements	GET	io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.PrivateStatementController#list	right:_billing:r only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/privateBilling/viewStatement.jsp
@@ -395,7 +397,7 @@
 /billing/CA/BC/support/NatureInjury	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillFormWindowController#naturesOfInjury	right:_billing:r only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/support/natureinjury.jsp
 /billing/CA/BC/viewBillingPreferencesAction	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingPreferencesController#show	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/billingPreferences.jsp
 /billing/CA/BC/viewReceivePaymentAction	GET	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.PrivatePaymentController#open	right:_billing:r only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/receivePayment.jsp
-/billing/CA/BC/viewformwcb	GET,POST	io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewWCBController#execute	right:_billing:r	success=view:/WEB-INF/jsp/billing/CA/BC/formwcb.jsp
+/billing/CA/BC/viewformwcb	GET	io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportController#show	right:_billing:w only:BRITISH_COLUMBIA	view:/WEB-INF/jsp/billing/CA/BC/formwcb.jsp
 /billing/CA/ON/Add3rdPartyPayment	POST	io.github.carlos_emr.carlos.billings.ca.on.web.ThirdPartyInvoiceController#addPayment	right:_billing:w	view:/WEB-INF/jsp/billing/CA/ON/billingCorrectionSaved.jsp view:/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp view:/WEB-INF/jsp/common/formSubmissionRefused.jsp
 /billing/CA/ON/AddEditServiceCode	GET	io.github.carlos_emr.carlos.billings.ca.on.web.ServiceCodeController#openEditor	right:_admin.billing:w	view:/WEB-INF/jsp/billing/CA/ON/addEditServiceCode.jsp
 /billing/CA/ON/AddEditServiceCodeAdd	POST	io.github.carlos_emr.carlos.billings.ca.on.web.ServiceCodeController#addEntry	right:_admin.billing:w	view:/WEB-INF/jsp/billing/CA/ON/addEditServiceCode.jsp
