@@ -4,7 +4,7 @@ SPDX-License-Identifier: CC-BY-4.0
 -->
 # What is still to be done on #7678
 
-State of 31 December 2026, 22:00 UTC, code at 432b1b74b98. Written for somebody who was not here. **[HANDOVER.md](../HANDOVER.md) comes first**: it has the owner's rules, the way of working and the state of GitHub. This page says more about each step. The scope is [SCOPE.md](../SCOPE.md), the rules are in [rules.md](../rules.md), and [web-pages.md](../../../../web-pages.md) and [mvc.md](../../../../architecture/mvc.md) say how the code must look.
+Read the [continuation notes](CONTINUE.md) after HANDOVER.md for results through `aaa2ce5ee0` and the older inbox draft. The inventory below dates from 31 December 2026, 22:00 UTC, code at `432b1b74b98`. Written for somebody who was not here. **[HANDOVER.md](../HANDOVER.md) comes first**: it has the owner's rules, the way of working and the state of GitHub. This page says more about each step. The scope is [SCOPE.md](../SCOPE.md), the rules are in [rules.md](../rules.md), and [web-pages.md](../../../../web-pages.md) and [mvc.md](../../../../architecture/mvc.md) say how the code must look.
 
 **What you need to know first:** on the owner's word finished work is pushed first and checked afterwards. So the last parts were compiled and tested with their own classes and the tests over all pages, and not every part has been read a second time. [review.md](review.md) names what the readers found and what nobody has read. The complete Java suite runs on GitHub: read its result before you build on this.
 

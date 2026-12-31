@@ -4,14 +4,14 @@ SPDX-License-Identifier: CC-BY-4.0
 -->
 # Handover of pull request #7678, 31 December 2026, 22:00 UTC
 
-You take over the move of CARLOS EMR from Struts to modern Spring MVC. **Start with this page.** It is the newest text in this folder; where another page says something else, this one is right, then [remaining/README.md](remaining/README.md), then [SCOPE.md](SCOPE.md).
+You take over the move of CARLOS EMR from Struts to modern Spring MVC. **Start with this page.** For the latest checks and the unfinished document inbox, read [remaining/CONTINUE.md](remaining/CONTINUE.md) next. This handover sets the order of work. See [remaining/README.md](remaining/README.md) and [SCOPE.md](SCOPE.md) for the individual parts and their acceptance criteria.
 
 | | |
 |---|---|
 | Pull request | https://github.com/carlos-emr/carlos/pull/7678, a **draft**. Only the owner (GitHub `yingbull`) merges |
 | Branch to work on | `claude/fervent-wozniak-c3t9dk`, for the code and for these notes |
 | Target | `release/xray`, a branch that exists only for this change. Never `develop`, never `main` |
-| Code state described here | `87a57ca7f29` (the commits after it change only this folder) |
+| Original snapshot | `87a57ca7f29`. The [continuation notes](remaining/CONTINUE.md) cover later work through `aaa2ce5ee0`. |
 | Release inside | `release/2026.08` up to `34d7cf4b228`; `release/xray` stands there too |
 | Finished means | every row of [SCOPE.md](SCOPE.md) proven, GitHub green, then the owner is told. All of it in this one pull request |
 
