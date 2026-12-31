@@ -19,7 +19,7 @@
  * `HOME_DIR` containment plus province-specific billing authorization (`BillingOnFileAccessService` in ON,
  * `BcTeleplanAccessValidator` in BC). Since #7271 BackupDownload serves only the configured `backup_path`
  * (503 when it is not set); it no longer reads a session directory, so the MOH files page cannot point it at an
- * EDT folder. The MOH files page serves its own files instead (`billing/CA/ON/moveMOHFiles?folder=&download=`,
+ * EDT folder. The MOH files page serves its own files instead (`billing/CA/ON/MOHFilesDownload?folder=&download=`,
  * `_admin.billing` w, INBOX and ARCHIVE only).
  *
  * Asserted:
@@ -86,7 +86,7 @@ const LOG_DATE = '1999-12-31';
 const STEP = {
   setup: 'the roles hold the objects this check assumes and their logins sign in',
   seed: 'the marker files are seeded where the application serves them, and the rows that cannot be seeded are recorded as skipped',
-  mohBytes: 'billing/CA/ON/moveMOHFiles: the administrator is served the exact bytes of the MOH inbox marker file with its Content-Disposition, and BackupDownload, which serves only backup_path, does not serve it',
+  mohBytes: 'billing/CA/ON/MOHFilesDownload: the administrator is served the exact bytes of the MOH inbox marker file with its Content-Disposition, and BackupDownload, which serves only backup_path, does not serve it',
   backupPage: 'admin/ViewAdminBackupDownload: the administrator\'s page lists the marker file and its link serves the exact bytes (skipped when the service cannot see backup_path)',
   logPage: 'admin/ViewOscarLogging: the administrator reads the marker log HTML-encoded in the viewer (skipped when LOGGING_PATH is not set)',
   oscarBytes: 'OscarDownload: the administrator is served the exact bytes of the OBEC and OHIP marker files after opening their pages',
@@ -171,7 +171,7 @@ async function workflow(s) {
     oscar: (key, name) => `servlet/OscarDownload?homepath=${key}&filename=${name}`,
     log: (date, type) => `admin/ViewOscarLogging?reportDate=${date}&reportType=${type}`,
     moh: 'billing/CA/ON/moveMOHFiles?folder=INBOX',
-    mohDownload: name => `billing/CA/ON/moveMOHFiles?folder=INBOX&download=${name}`,
+    mohDownload: name => `billing/CA/ON/MOHFilesDownload?folder=INBOX&download=${name}`,
     backupPage: 'admin/ViewAdminBackupDownload',
   };
   const ownedRows = () => String(sql.value(`SELECT COUNT(*) FROM provider WHERE last_name=${h.sqlString(marker)}`));
@@ -206,8 +206,8 @@ async function workflow(s) {
   async function openMohListing() {
     const res = await get('admin', R.moh, 'MOH files folder');
     h.assert(res.status === 200 && /id="reportFolder"/.test(res.text), `The MOH files folder page did not render (HTTP ${res.status})`);
-    h.assert(res.text.includes(`billing/CA/ON/moveMOHFiles?folder=INBOX&amp;download=${seeds.moh.name}"`),
-      'The MOH files listing does not show the marker file with its moveMOHFiles download link');
+    h.assert(res.text.includes(`billing/CA/ON/MOHFilesDownload?folder=INBOX&amp;download=${seeds.moh.name}"`),
+      'The MOH files listing does not show the marker file with its MOHFilesDownload link');
     h.assert(!res.text.includes('servlet/BackupDownload'), 'The MOH files listing still links BackupDownload, which serves only backup_path');
   }
 
@@ -416,7 +416,7 @@ async function workflow(s) {
       // (x.jsp, x.war: it has no extension list beyond .sh) is its 404. Either way nothing is served.
       targets.push({
         name: 'MOH files download (INBOX)', arm: openMohListing, seed: seeds.moh, url: name => R.mohDownload(name),
-        bare: 'billing/CA/ON/moveMOHFiles?folder=INBOX&download=', statuses: [400, 404],
+        bare: 'billing/CA/ON/MOHFilesDownload?folder=INBOX&download=', statuses: [400, 404],
       });
     }
     for (const [key, spec] of Object.entries(KEYS)) {

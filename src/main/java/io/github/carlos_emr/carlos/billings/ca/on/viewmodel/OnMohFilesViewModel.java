@@ -38,7 +38,6 @@ import java.util.List;
  * @param files List&lt;MohFileEntryDto&gt; immutable file snapshot ordered newest-first
  * @param errorMessages List&lt;String&gt; immutable error flash messages popped from session
  * @param infoMessages List&lt;String&gt; immutable informational flash messages popped from session
- * @param unzipMessage String optional page-level unzip status message (never {@code null})
  * @since 2026-12-19
  */
 public record OnMohFilesViewModel(
@@ -51,8 +50,7 @@ public record OnMohFilesViewModel(
         boolean listed,
         List<MohFileEntryDto> files,
         List<String> errorMessages,
-        List<String> infoMessages,
-        String unzipMessage) {
+        List<String> infoMessages) {
 
     /**
      * Normalizes nullable values and defensively copies all collections.
@@ -62,7 +60,6 @@ public record OnMohFilesViewModel(
         files = files == null ? List.of() : List.copyOf(files);
         errorMessages = errorMessages == null ? List.of() : List.copyOf(errorMessages);
         infoMessages = infoMessages == null ? List.of() : List.copyOf(infoMessages);
-        unzipMessage = unzipMessage == null ? "" : unzipMessage;
     }
 
     /** @return String selected folder identifier for JSP EL */
@@ -113,11 +110,6 @@ public record OnMohFilesViewModel(
     /** @return List&lt;String&gt; immutable info messages */
     public List<String> getInfoMessages() {
         return infoMessages;
-    }
-
-    /** @return String non-null unzip status notice */
-    public String getUnzipMessage() {
-        return unzipMessage;
     }
 
     /**

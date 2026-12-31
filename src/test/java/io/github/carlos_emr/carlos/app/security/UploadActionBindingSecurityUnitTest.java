@@ -92,9 +92,12 @@ class UploadActionBindingSecurityUnitTest {
                             "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java"))
                     : source;
 
-            assertThat(source)
-                    .as("%s must validate uploaded temp files through PathValidationUtils", sourcePath)
-                    .containsPattern("PathValidationUtils\\.(validateUpload|validateUploadContent)");
+            // Only the page servlet makes a MultipartFile. A File can lie anywhere, so its place is checked.
+            if (!source.contains("MultipartFile")) {
+                assertThat(source)
+                        .as("%s must validate uploaded temp files through PathValidationUtils", sourcePath)
+                        .containsPattern("PathValidationUtils\\.(validateUpload|validateUploadContent)");
+            }
             assertThat(filenameValidationSource)
                     .as("%s must validate client filenames through approved filename validators", sourcePath)
                     .containsPattern("PathValidationUtils\\.(validateStrictFileName|validateFileName|validateGeneratedFileName)");

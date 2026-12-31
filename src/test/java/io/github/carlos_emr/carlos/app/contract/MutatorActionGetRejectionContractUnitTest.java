@@ -1091,10 +1091,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounterController",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
-                    // Ontario billing: dual-purpose pages reject GET only when mutation-intent
-                    // params exist.
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFilesController",
                     // BC Teleplan: default page view permits GET; method dispatches are POST-only.
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanController",
                     // Generate Teleplan File (#4439 D3): opening the page (menu, year archive)
@@ -1470,8 +1466,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCodeController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCodeController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFilesController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUploadController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdateController",
                     // Ontario Manage Billing Form add (#7154 D4), unconditional mutator above.

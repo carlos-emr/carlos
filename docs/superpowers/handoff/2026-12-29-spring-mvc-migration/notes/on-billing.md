@@ -37,6 +37,8 @@ The joined controllers (`group-1-simulation.patch`, `group-2-ontario-billing.pat
 3. Save and review are done: `BillingEntryController` has the four saves, `ReviewedBillService` their transaction and `ReplacedBillRemovalService` the deletion of the replaced bill
    (`BillingOnSaveTransactionIntegrationTest` shows the common rollback).
    The hospital bill has a controller of its own, `HospitalBillController`: it shares nothing with the other bills but the right.
+   The correction of a bill has a save for each of its two buttons (`BillingCorrectionController`); the older correction is `BillingCorrectionReviewController`.
+4. The files of the Ministry are done: `OnMohFilesController` (list, download, archive, unzip), `BillingDocumentErrorReportUploadController` (upload, open) and `OnMohLReportController`. `OnMohFileTransferService` does all the writing.
 
 Traps that cost time:
 - `AbstractDao` has `find(Object)` and `find(int)`. A stub in a test must use the same one as the code: with an `Integer` argument the code calls `find(Object)`, with an `int` the other. The wrong stub returns null without a word.

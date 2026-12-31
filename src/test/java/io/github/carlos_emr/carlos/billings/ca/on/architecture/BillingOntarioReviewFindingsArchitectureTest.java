@@ -30,9 +30,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTAController;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
@@ -43,6 +41,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReport
 import io.github.carlos_emr.carlos.billings.ca.on.web.OnMohLReportController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.DisplayName;
@@ -219,26 +218,35 @@ class BillingOntarioReviewFindingsArchitectureTest {
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/web.xml")))
                 .containsSubsequence("<servlet-mapping>", "<servlet-name>pages</servlet-name>", "<url-pattern>/</url-pattern>",
                         "</servlet-mapping>");
-        assertThat(PageRoutes.of("/oscarBilling/DocumentErrorReportUpload").outcomes())
-                .containsEntry("outside", "forward:/billing/CA/ON/billingLreport");
-        BillingDocumentErrorReportUploadController upload = mock(BillingDocumentErrorReportUploadController.class);
-        when(upload.execute(any(), any())).thenReturn("outside");
+        Path inbox = Files.createDirectory(directory.resolve("FAKE-inbox"));
+        Files.writeString(inbox.resolve("LEES0001.123"), "FAKE outside use report");
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
         OnMohLReportController report = mock(OnMohLReportController.class);
-        when(report.execute(any(), any())).thenAnswer(call -> {
-            call.<HttpServletResponse>getArgument(1).getWriter().write("FAKE report");
-            return PageSupport.NONE;
+        when(report.show(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            Object name = call.<HttpServletRequest>getArgument(3).getAttribute("filename");
+            call.<HttpServletResponse>getArgument(4).getWriter().write("The page for " + name);
+            return null;
         });
+        CarlosProperties properties = CarlosProperties.getInstance();
+        Object before = properties.setProperty("ONEDT_INBOX", inbox.toString());
 
         try (JspRenderServer server = JspRenderServer.builder(directory)
                 .bean(SecurityInfoManager.class, rights)
-                .controller(BillingDocumentErrorReportUploadController.class, () -> upload)
+                .controller(BillingDocumentErrorReportUploadController.class,
+                        () -> new BillingDocumentErrorReportUploadController(null, null, null, null, null))
                 .controller(OnMohLReportController.class, () -> report).start()) {
-            JspRenderServer.RenderedPage page = server.open("/oscarBilling/DocumentErrorReportUpload").post().render(request -> { });
+            JspRenderServer.RenderedPage page = server.open("/oscarBilling/DocumentErrorReportOpen").post()
+                    .parameter("filename", "LEES0001.123").render(request -> { });
 
             assertThat(page.status()).isEqualTo(200);
-            assertThat(page.body()).isEqualTo("FAKE report");
+            assertThat(page.body()).isEqualTo("The page for LEES0001.123");
+        } finally {
+            if (before == null) {
+                properties.remove("ONEDT_INBOX");
+            } else {
+                properties.setProperty("ONEDT_INBOX", (String) before);
+            }
         }
     }
 }

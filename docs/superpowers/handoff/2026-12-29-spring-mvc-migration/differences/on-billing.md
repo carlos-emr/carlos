@@ -54,6 +54,12 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   again" instead of closing the window. The amounts, the audit copies and the refusals are the same.
   Addresses: `/billing/CA/ON/UpdateBillingONCorrection`, `UpdateBillingONCorrectionCorrectAnother`. Test: `BillingCorrectionControllerUnitTest`, `BillingCorrectionService*Test`, `ClinicalProseWafExclusionRegressionTest`.
   Recordings: the correction page (its buttons and the two links that press "Save").
+- on-billing-11 `/billing/CA/ON/moveMOHFiles` (files of the Ministry). Archiving and unpacking answer with a redirect to the list, so a reload does not send them again; before, the POST answered with the list itself. An archive that
+  cannot be unpacked is reported with the other errors (red); before, in a box of its own (yellow). The texts are the same. A request to `moveMOHFiles` itself with `download`, `mohFile` or `unzipfile` is refused with 400, a GET
+  of the two writes with 405, as before. "View" of a stored report goes to an address of its own; a request without a file name there answers 400, before "No report file was uploaded", and one with a path instead of a name 403. The report upload checks the name of
+  the file before anything else and says which file is empty.
+  Addresses: `/billing/CA/ON/MOHFiles{Download,Archive,Unzip}`, `/oscarBilling/DocumentErrorReportOpen`. Test: `OnMohFilesWorkflowUnitTest`, `BillingDocumentErrorReportUploadControllerUnitTest`, `OnMohLReportWorkflowUnitTest`,
+  `BillingOntarioReviewFindingsArchitectureTest`. Recordings: the list (its links and forms).
 
 ## Nothing reaches it
 

@@ -22,58 +22,72 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.URLEncoder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
+import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
+
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
+import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimBatchAcknowledgementReportParser;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimsErrorReportImportService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimsErrorReportParser;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingEdtObecOutputSpecificationParser;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileImportException;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingObecOutputApplyService;
 import io.github.carlos_emr.carlos.commn.dao.BatchEligibilityDao;
-import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimBatchAcknowledgementReportParser;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimsErrorReportParser;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileImportException;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingEdtObecOutputSpecificationParser;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimsErrorReportImportService;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingObecOutputApplyService;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnErrorReportService;
 
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
-import java.net.URLEncoder;
-import java.util.List;
-import java.util.ArrayList;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
- * Routes operator-uploaded MOH return files to the right parser based on
- * the leading filename character: {@code B*} → batch acknowledgement, {@code
- * E*} → claims error report, {@code R*} → batch eligibility / OBEC report.
- * Each branch delegates to the matching parser
- * ({@link BillingClaimBatchAcknowledgementReportParser},
- * {@link BillingClaimsErrorReportImportService},
- * {@link BillingEdtObecOutputSpecificationParser}) and renders the
- * resulting summary HTML. Requires {@code _billing w}. This endpoint remains
- * available to billing-write users because it processes Ministry return files
- * that affect billing reconciliation; the upload gate page is narrower
- * ({@code _admin.billing w}) because it also exposes broader file-management
- * navigation.
+ * Shows a return file of the Ministry of Health, either one that is uploaded or one that lies in the MOH inbox or
+ * archive already. The first letter of its name says what it is: {@code B} a batch acknowledgement
+ * ({@link BillingClaimBatchAcknowledgementReportParser}), {@code E} and {@code F} a claims error report
+ * ({@link BillingClaimsErrorReportImportService}), {@code R} the answer about eligibility
+ * ({@link BillingEdtObecOutputSpecificationParser}), {@code X} a rejected claim file and {@code L} an outside use
+ * report, which has a page of its own.
+ *
+ * <p>Both ways can write, also the opening of a stored file: a report of the kind {@code E}, {@code F} or {@code R} is
+ * imported. The right is {@code _billing w}, less than for the pages that lead here ({@code _admin.billing w}, because
+ * they show other files too): those who bill reconcile with these reports.</p>
  */
-@PageController
-public class BillingDocumentErrorReportUploadController extends PageSupport implements UploadReceiver {
+@Controller
+@RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
+public class BillingDocumentErrorReportUploadController {
+
+    private static final Logger LOGGER = MiscUtils.getLogger();
+
+    private static final String REPORT = "billing/CA/ON/billingEAreport";
+    /** The form for another file, with the reason why this one is not shown. */
+    private static final String FORM = "billing/CA/ON/billingOBECEA";
+    private static final String OUTSIDE_USE_REPORT = "forward:/billing/CA/ON/billingLreport";
+
     private static final String CONFIG_ERROR_MESSAGE = "MOH report directory is not configured.";
     private static final String FILE_ACCESS_ERROR_MESSAGE = "MOH report file could not be read.";
     private static final String IMPORT_ERROR_MESSAGE = "MOH report import failed; no rows were saved.";
@@ -86,142 +100,121 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
     static final String INBOX_NAME_TAKEN_ATTRIBUTE = "reportInboxNameTaken";
 
     private final BatchEligibilityDao batchEligibilityDao;
-    private final DemographicCustDao demographicCustDao;
     private final DemographicManager demographicManager;
     private final ProviderDao providerDao;
-    private final BillingOnErrorReportService errorReportService;
     private final BillingClaimsErrorReportImportService claimsErrorReportImportService;
     private final BillingObecOutputApplyService obecOutputApplyService;
 
     public BillingDocumentErrorReportUploadController(DemographicManager demographicManager,
                                                    BatchEligibilityDao batchEligibilityDao,
-                                                   DemographicCustDao demographicCustDao,
                                                    ProviderDao providerDao,
-                                                   BillingOnErrorReportService errorReportService,
                                                    BillingClaimsErrorReportImportService claimsErrorReportImportService,
                                                    BillingObecOutputApplyService obecOutputApplyService) {
         this.demographicManager = demographicManager;
         this.batchEligibilityDao = batchEligibilityDao;
-        this.demographicCustDao = demographicCustDao;
         this.providerDao = providerDao;
-        this.errorReportService = errorReportService;
         this.claimsErrorReportImportService = claimsErrorReportImportService;
         this.obecOutputApplyService = obecOutputApplyService;
     }
-    @PostMapping("/oscarBilling/DocumentErrorReportUpload")
-    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "input", view = "/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp")
-    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingEAreport.jsp")
-    @Outcome(name = "outside", forward = "/billing/CA/ON/billingLreport")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        String filename = request.getParameter("filename");
-        if (requiresPost(filename) && !isPost(request)) {
-            return rejectNonPost(response);
+    /** Stores the uploaded report in the document directory and in the MOH inbox, and shows it. */
+    @PostMapping(value = "/oscarBilling/DocumentErrorReportUpload", params = "!filename")
+    public String upload(@RequestParam(name = "file1", required = false) MultipartFile report, LoggedInInfo user,
+            Model model, PageMessages messages) {
+        if (report == null || StringUtils.isBlank(report.getOriginalFilename())) {
+            return refuse("No report file was uploaded.", messages);
         }
-
-        if (StringUtils.isBlank(filename)) {
-            if (file1 == null || StringUtils.isBlank(file1FileName)) {
-                addActionError("No report file was uploaded.");
-                return ERROR;
-            }
-            // Only a supported report is written: an unsupported name used to be stored in
-            // DOCUMENT_DIR and the inbox before getData refused it. Case-sensitive, as getData is.
-            String uploadedName = org.apache.commons.io.FilenameUtils.getName(file1FileName);
-            if (StringUtils.isEmpty(uploadedName) || SUPPORTED_REPORT_PREFIXES.indexOf(uploadedName.charAt(0)) < 0) {
-                MiscUtils.getLogger().warn("Refused an MOH report upload with unsupported prefix: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                        LogSafe.sanitize(uploadedName));
-                addActionError(getText("errors.incorrectFileFormat"));
-                return ERROR;
-            }
-            SaveReportFileResult saveResult = saveFileDetailed(file1, file1FileName);
-            if (!saveResult.success()) {
-                addActionError(saveResult.operatorMessage());
-                return ERROR;
-            }
-            String storedName = saveResult.storedName();
-            if (saveResult.inboxCopy() == MohFileStore.InboxCopy.NAME_TAKEN) {
-                if (storedName.startsWith("L")) {
-                    // The billingLreport chain reads the inbox by this name and would show the other file.
-                    addActionError("This outside use report was not opened: the MOH inbox already holds a different file named "
-                            + storedName + ". Nothing was overwritten.");
-                    return ERROR;
-                }
-                request.setAttribute(INBOX_NAME_TAKEN_ATTRIBUTE, storedName);
-            }
-            MohReportReadResult readResult = getData(loggedInInfo, storedName, "DOCUMENT_DIR", request);
-            if (readResult.success()) {
-                // Ministry "L*" files are the outside-use report variant
-                // and keep their own JSP path for historical rendering.
-                return storedName.startsWith("L") ? "outside" : SUCCESS;
-            }
-            addActionError(readResult.operatorMessage());
-            return ERROR;
-        } else {
-            MohReportReadResult inboxResult = getData(loggedInInfo, filename, "ONEDT_INBOX", request);
-            if (inboxResult.success()) {
-                String baseName = org.apache.commons.io.FilenameUtils.getName(filename);
-                // Existing inbox/archive browsing uses the same filename-prefix
-                // convention as uploaded files, so keep the view dispatch rule
-                // in sync across both entry paths.
-                return (baseName != null && baseName.startsWith("L")) ? "outside" : SUCCESS;
-            }
-            // An OBEC report was found and refused. A different, same-named
-            // archive file must never replace it and update charts instead.
-            if (inboxResult.failureCategory() == ReadFailureCategory.OBEC_REJECTED) {
-                addActionError(inboxResult.operatorMessage());
-                return ERROR;
-            }
-            MohReportReadResult archiveResult = getData(loggedInInfo, filename, "ONEDT_ARCHIVE", request);
-            if (archiveResult.success()) {
-                String baseName = org.apache.commons.io.FilenameUtils.getName(filename);
-                return (baseName != null && baseName.startsWith("L")) ? "outside" : SUCCESS;
-            } else {
-                addActionError(preferredFailure(inboxResult, archiveResult).operatorMessage());
-                return ERROR;
-            }
+        // Only a supported report is written: an unsupported name used to be stored in
+        // DOCUMENT_DIR and the inbox before getData refused it. Case-sensitive, as getData is.
+        String uploadedName = FilenameUtils.getName(report.getOriginalFilename());
+        if (StringUtils.isEmpty(uploadedName) || SUPPORTED_REPORT_PREFIXES.indexOf(uploadedName.charAt(0)) < 0) {
+            LOGGER.warn("Refused an MOH report upload with unsupported prefix: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(uploadedName));
+            return refuse(messages.text("errors.incorrectFileFormat"), messages);
         }
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static boolean isPost(HttpServletRequest request) {
-        return "POST".equalsIgnoreCase(request.getMethod());
-    }
-
-    private static boolean requiresPost(String fileName) {
-        if (StringUtils.isBlank(fileName)) {
-            return true;
+        SaveReportFileResult saveResult = save(report);
+        if (!saveResult.success()) {
+            return refuse(saveResult.operatorMessage(), messages);
         }
-        String baseName = org.apache.commons.io.FilenameUtils.getName(fileName);
-        if (StringUtils.isBlank(baseName)) {
-            return true;
+        String storedName = saveResult.storedName();
+        if (saveResult.inboxCopy() == MohFileStore.InboxCopy.NAME_TAKEN) {
+            if (isOutsideUseReport(storedName)) {
+                // The billingLreport chain reads the inbox by this name and would show the other file.
+                return refuse("This outside use report was not opened: the MOH inbox already holds a different file named "
+                        + storedName + ". Nothing was overwritten.", messages);
+            }
+            model.addAttribute(INBOX_NAME_TAKEN_ATTRIBUTE, storedName);
         }
-        char prefix = Character.toUpperCase(baseName.charAt(0));
-        return prefix == 'E' || prefix == 'F' || prefix == 'R';
-    }
-
-    private static String rejectNonPost(HttpServletResponse response) throws IOException {
-        response.setHeader("Allow", "POST");
-        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        return NONE;
+        MohReportReadResult readResult = getData(user, storedName, "DOCUMENT_DIR", model, messages);
+        return readResult.success() ? page(storedName) : refuse(readResult.operatorMessage(), messages);
     }
 
     /**
-     * Save the uploaded report file under {@code DOCUMENT_DIR} and copy it to the MOH inbox,
-     * without overwriting a file in either folder.
+     * Shows a report of the MOH inbox or, if it is not there, of the archive.
      *
-     * @param file the uploaded file (validated upstream via PathValidationUtils)
-     * @param fileName the original filename used as the requested destination basename
-     * @return {@code true} when the file is stored and its inbox copy holds it (or the inbox name
-     *         holds a different file, which is left untouched); {@code false} on configuration or
-     *         IO failure (the failure is logged on the way out)
+     * @param filename the name of the file, never a path to one
      */
-    public static boolean saveFile(File file, String fileName) {
-        return saveFileDetailed(file, fileName).success();
+    @PostMapping("/oscarBilling/DocumentErrorReportOpen")
+    public String open(@RequestParam String filename, LoggedInInfo user, Model model, PageMessages messages) {
+        PathValidationUtils.validateStrictFileName(filename);
+        MohReportReadResult inboxResult = getData(user, filename, "ONEDT_INBOX", model, messages);
+        if (inboxResult.success()) {
+            return page(filename);
+        }
+        // An OBEC report was found and refused. A different, same-named
+        // archive file must never replace it and update charts instead.
+        if (inboxResult.failureCategory() == ReadFailureCategory.OBEC_REJECTED) {
+            return refuse(inboxResult.operatorMessage(), messages);
+        }
+        MohReportReadResult archiveResult = getData(user, filename, "ONEDT_ARCHIVE", model, messages);
+        return archiveResult.success() ? page(filename)
+                : refuse(preferredFailure(inboxResult, archiveResult).operatorMessage(), messages);
+    }
+
+    /** An empty file, or a form whose files cannot be used. */
+    @ExceptionHandler
+    public String refused(UploadRefusedException refused, PageMessages messages) {
+        messages.addErrors(refused);
+        return FORM;
+    }
+
+    private static String refuse(String reason, PageMessages messages) {
+        messages.addErrorText(reason);
+        return FORM;
+    }
+
+    private static String page(String reportName) {
+        return isOutsideUseReport(reportName) ? OUTSIDE_USE_REPORT : REPORT;
+    }
+
+    private static boolean isOutsideUseReport(String reportName) {
+        return reportName.startsWith("L");
+    }
+
+    /** Stores a copy of its own, because the uploaded file can only be read, not named. */
+    private static SaveReportFileResult save(MultipartFile report) {
+        Path copy = null;
+        try {
+            copy = Files.createTempFile("moh-report", ".tmp");
+            report.transferTo(copy);
+            return saveFileDetailed(copy.toFile(), report.getOriginalFilename());
+        } catch (IOException e) {
+            LOGGER.error("An uploaded MOH report could not be copied: {}", LogSafe.exceptionTrace(e));
+            return SaveReportFileResult.failure(FILE_ACCESS_ERROR_MESSAGE);
+        } finally {
+            delete(copy);
+        }
+    }
+
+    private static void delete(Path copy) {
+        if (copy == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(copy);
+        } catch (IOException e) {
+            LOGGER.warn("The copy of an uploaded MOH report could not be deleted: {}", LogSafe.exceptionTrace(e));
+        }
     }
 
     /**
@@ -240,13 +233,13 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
 
             String place = props.getProperty("DOCUMENT_DIR");
             if (place == null || place.trim().isEmpty()) {
-                MiscUtils.getLogger().error("DOCUMENT_DIR property is not configured for MOH report upload file {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                LOGGER.error("DOCUMENT_DIR property is not configured for MOH report upload file {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         LogSafe.sanitize(fileName));
                 return SaveReportFileResult.failure(CONFIG_ERROR_MESSAGE);
             }
             File placeDir = new File(place).getCanonicalFile();
             if (!placeDir.exists() || !placeDir.isDirectory()) {
-                MiscUtils.getLogger().error("DOCUMENT_DIR does not exist or is not a directory for MOH report upload file {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                LOGGER.error("DOCUMENT_DIR does not exist or is not a directory for MOH report upload file {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         LogSafe.sanitize(fileName), LogSafe.sanitize(place));
                 return SaveReportFileResult.failure(CONFIG_ERROR_MESSAGE);
             }
@@ -255,13 +248,13 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
             // upload had been written to DOCUMENT_DIR.
             String inboxDir = props.getProperty("ONEDT_INBOX");
             if (inboxDir == null || inboxDir.trim().isEmpty()) {
-                MiscUtils.getLogger().error("ONEDT_INBOX property is not configured for MOH report upload file {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                LOGGER.error("ONEDT_INBOX property is not configured for MOH report upload file {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         LogSafe.sanitize(fileName));
                 return SaveReportFileResult.failure(CONFIG_ERROR_MESSAGE);
             }
             File inboxDirFile = new File(inboxDir).getCanonicalFile();
             if (!inboxDirFile.exists() || !inboxDirFile.isDirectory()) {
-                MiscUtils.getLogger().error("ONEDT_INBOX does not exist or is not a directory for MOH report upload file {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                LOGGER.error("ONEDT_INBOX does not exist or is not a directory for MOH report upload file {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         LogSafe.sanitize(fileName), LogSafe.sanitize(inboxDir));
                 return SaveReportFileResult.failure(CONFIG_ERROR_MESSAGE);
             }
@@ -270,8 +263,8 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
             try {
                 requestedName = PathValidationUtils.validatePath(fileName, placeDir).getName();
             } catch (SecurityException e) {
-                MiscUtils.getLogger().error("Invalid MOH report upload filename provided: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                        LogSafe.sanitize(fileName), e);
+                LOGGER.error("Invalid MOH report upload filename provided: {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        LogSafe.sanitize(fileName), LogSafe.exceptionTrace(e));
                 return SaveReportFileResult.failure(FILE_ACCESS_ERROR_MESSAGE);
             }
 
@@ -283,31 +276,28 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
             }
             return SaveReportFileResult.ok(storedName, inboxCopy);
         } catch (IOException | SecurityException e) {
-            MiscUtils.getLogger().error("MOH report upload could not be stored for {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(fileName), e);
+            LOGGER.error("MOH report upload could not be stored for {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(fileName), LogSafe.exceptionTrace(e));
             return SaveReportFileResult.failure(FILE_ACCESS_ERROR_MESSAGE);
         }
     }
 
-
     /**
      * Read the uploaded MOH report file, dispatch to the right parser by
-     * filename prefix, and stash the parser result on the request for the
+     * filename prefix, and stash the parser result in the model for the
      * view JSP.
      *
      * @param loggedInInfo logged-in user (passed through to {@code generateReportR})
-     * @param fileName the validated source filename inside {@code pathDir}
+     * @param fileName the source filename inside {@code pathDir}
      * @param pathDir the {@code carlos.properties} key holding the base directory
-     * @param request the in-flight request used to expose parser results to the view
-     * @return {@code true} when the parser reports a clean read; {@code false}
+     * @param model receives what the page shows
+     * @return success when the parser reports a clean read; a failure
      *         on missing file, validation failure, or partial-read mid-parse
-     * @throws ServletException unused (kept for back-compat with caller signature)
-     * @throws IOException unused (kept for back-compat with caller signature)
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    private MohReportReadResult getData(LoggedInInfo loggedInInfo, String fileName, String pathDir, HttpServletRequest request)
-            throws ServletException, IOException {
+    private MohReportReadResult getData(LoggedInInfo loggedInInfo, String fileName, String pathDir, Model model,
+            PageMessages texts) {
         boolean isGot = false;
 
         try {
@@ -316,7 +306,7 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
             boolean bNewBilling = "true".equals(props.getProperty("isNewONbilling", ""));
 
             if (filepath == null || filepath.isBlank()) {
-                MiscUtils.getLogger().error("{} property is not configured for MOH report file {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                LOGGER.error("{} property is not configured for MOH report file {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         LogSafe.sanitize(pathDir), LogSafe.sanitize(fileName));
                 return MohReportReadResult.failure(ReadFailureCategory.CONFIGURATION, CONFIG_ERROR_MESSAGE);
             }
@@ -324,7 +314,7 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
             // Use PathValidationUtils to validate and get safe file path
             File safeDir = new File(filepath).getCanonicalFile();
             if (!safeDir.exists() || !safeDir.isDirectory()) {
-                MiscUtils.getLogger().error("{} does not exist or is not a directory for MOH report file {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                LOGGER.error("{} does not exist or is not a directory for MOH report file {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         LogSafe.sanitize(pathDir), LogSafe.sanitize(fileName),
                         LogSafe.sanitize(filepath));
                 return MohReportReadResult.failure(ReadFailureCategory.CONFIGURATION, CONFIG_ERROR_MESSAGE);
@@ -333,46 +323,45 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
             try {
                 inputFile = PathValidationUtils.validatePath(fileName, safeDir);
             } catch (SecurityException e) {
-                MiscUtils.getLogger().error("Invalid MOH report filename provided for {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                        LogSafe.sanitize(pathDir), LogSafe.sanitize(fileName), e);
+                LOGGER.error("Invalid MOH report filename provided for {}: {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                        LogSafe.sanitize(pathDir), LogSafe.sanitize(fileName), LogSafe.exceptionTrace(e));
                 return MohReportReadResult.failure(ReadFailureCategory.FILE_ACCESS, FILE_ACCESS_ERROR_MESSAGE);
             }
 
             // Get the sanitized filename from the validated path
             String sanitizedFileName = inputFile.getName();
             if (sanitizedFileName.isEmpty()) {
-                MiscUtils.getLogger().warn("MOH report filename empty after sanitization for {}", LogSafe.sanitize(fileName)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                LOGGER.warn("MOH report filename empty after sanitization for {}", LogSafe.sanitize(fileName)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                 return MohReportReadResult.failure(ReadFailureCategory.FILE_ACCESS, FILE_ACCESS_ERROR_MESSAGE);
             }
 
             String prefix = sanitizedFileName.substring(0, 1);
-            ArrayList<String> messages = new ArrayList<String>();
             String ReportName = "";
 
             // try-with-resources to close the FileInputStream on every exit path.
             try (FileInputStream file = new FileInputStream(inputFile)) {
-                MiscUtils.getLogger().debug("File path: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                LOGGER.debug("File path: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         LogSafe.sanitize(inputFile.getAbsolutePath()));
 
                 if (prefix.compareTo("E") == 0 || prefix.compareTo("F") == 0) {
                     ReportName = "Claims Error Report";
                     BillingClaimsErrorReportParser hd = generateReportE(file, bNewBilling, sanitizedFileName);
-                    request.setAttribute("claimsErrors", hd);
+                    model.addAttribute("claimsErrors", hd);
                     isGot = hd.isVerdict();
                 } else if (prefix.compareTo("B") == 0) {
                     ReportName = "Claim Batch Acknowledgement Report";
                     BillingClaimBatchAcknowledgementReportParser hd = generateReportB(file, sanitizedFileName);
-                    request.setAttribute("batchAcks", hd);
+                    model.addAttribute("batchAcks", hd);
                     isGot = hd.verdict;
                 } else if (prefix.compareTo("X") == 0) {
                     ReportName = "Claim File Rejection Report";
-                    messages = generateReportX(file);
-                    request.setAttribute("messages", messages);
-                    isGot = reportXIsGenerated;
+                    RejectedClaimFile rejected = generateReportX(file);
+                    model.addAttribute("messages", rejected.messages());
+                    isGot = rejected.complete();
                 } else if (prefix.compareTo("R") == 0) {
                     ReportName = "EDT OBEC Output Specification";
-                    BillingEdtObecOutputSpecificationParser hd = generateReportR(loggedInInfo, file, request, sanitizedFileName);
-                    request.setAttribute("outputSpecs", hd);
+                    BillingEdtObecOutputSpecificationParser hd = generateReportR(loggedInInfo, file, model, sanitizedFileName);
+                    model.addAttribute("outputSpecs", hd);
                     if (!hd.verdict) {
                         // The error route does not render the success JSP's apply summary.
                         String reason = hd.getFailureReason();
@@ -387,38 +376,37 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
                     isGot = true;
                 } else if (prefix.compareTo("L") == 0) {
                     ReportName = "OUTSIDE USE REPORT";
-                    request.setAttribute("backupfilepath", filepath);
-                    request.setAttribute("filename", sanitizedFileName);
+                    model.addAttribute("filename", sanitizedFileName);
                     isGot = true;
                 } else {
                     // Unrecognized prefix — supported set is E/F/B/X/R/L. The
                     // caller renders errors.incorrectFileFormat; without this
                     // log the operator can't see what prefix actually arrived.
-                    MiscUtils.getLogger().warn( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LOGGER.warn( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                             "Unrecognized MOH report prefix [{}] for file {} — supported prefixes are E/F/B/X/R/L",
                             LogSafe.sanitize(prefix),
                             LogSafe.sanitize(sanitizedFileName));
-                    return MohReportReadResult.failure(ReadFailureCategory.FORMAT, getText("errors.incorrectFileFormat"));
+                    return MohReportReadResult.failure(ReadFailureCategory.FORMAT, texts.text("errors.incorrectFileFormat"));
                 }
             }
 
-            request.setAttribute("ReportName", ReportName);
+            model.addAttribute("ReportName", ReportName);
             if (!isGot) {
-                MiscUtils.getLogger().warn("MOH report parser returned unsuccessful verdict for file {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                LOGGER.warn("MOH report parser returned unsuccessful verdict for file {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         LogSafe.sanitize(sanitizedFileName), LogSafe.sanitize(pathDir));
-                return MohReportReadResult.failure(ReadFailureCategory.FORMAT, getText("errors.incorrectFileFormat"));
+                return MohReportReadResult.failure(ReadFailureCategory.FORMAT, texts.text("errors.incorrectFileFormat"));
             }
         } catch (FileNotFoundException fnfe) {
-            MiscUtils.getLogger().error("MOH report upload - file not found at validated path for {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(pathDir), LogSafe.sanitize(fileName), fnfe);
+            LOGGER.error("MOH report upload - file not found at validated path for {}: {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(pathDir), LogSafe.sanitize(fileName), LogSafe.exceptionTrace(fnfe));
             return MohReportReadResult.failure(ReadFailureCategory.FILE_ACCESS, FILE_ACCESS_ERROR_MESSAGE);
         } catch (BillingFileImportException importFailure) {
-            MiscUtils.getLogger().error("MOH report import failed for {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(fileName), LogSafe.sanitize(pathDir), importFailure);
+            LOGGER.error("MOH report import failed for {} from {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(fileName), LogSafe.sanitize(pathDir), LogSafe.exceptionTrace(importFailure));
             return MohReportReadResult.failure(ReadFailureCategory.IMPORT, IMPORT_ERROR_MESSAGE);
         } catch (IOException ioe) {
-            MiscUtils.getLogger().error("MOH report upload - IO error reading {} from {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(fileName), LogSafe.sanitize(pathDir), ioe);
+            LOGGER.error("MOH report upload - IO error reading {} from {}: {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(fileName), LogSafe.sanitize(pathDir), LogSafe.exceptionTrace(ioe));
             return MohReportReadResult.failure(ReadFailureCategory.FILE_ACCESS, FILE_ACCESS_ERROR_MESSAGE);
         }
 
@@ -511,17 +499,18 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
         return hd;
     }
 
-    /** Flag indicating whether Report X generation succeeded. */
-    private boolean reportXIsGenerated = true;
+    /** @param complete {@code false} if the file could not be read to its end */
+    private record RejectedClaimFile(List<String> messages, boolean complete) {
+    }
 
     /**
      * Generate Claim File Rejection Report (X).
      *
      * @param file the file input stream to process
-     * @return list of message strings for the report
+     * @return the lines of the report
      */
-    private ArrayList<String> generateReportX(FileInputStream file) {
-        ArrayList<String> messages = new ArrayList<String>();
+    private static RejectedClaimFile generateReportX(FileInputStream file) {
+        List<String> messages = new ArrayList<>();
         messages.add("M01 | Message Reason         Length     Msg Type   Filler  Record Image");
         messages.add("M02 | File:    File Name    Date:   Mail Date   Time: Mail Time     Process Date");
         InputStreamReader reader = new InputStreamReader(file);
@@ -556,15 +545,14 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
             }
 
         } catch (IOException ioe) {
-            reportXIsGenerated = false;
-            MiscUtils.getLogger().error("I/O error parsing MOH X-report claim-rejection file", ioe);
+            LOGGER.error("I/O error parsing MOH X-report claim-rejection file: {}", LogSafe.exceptionTrace(ioe));
+            return new RejectedClaimFile(messages, false);
         } catch (StringIndexOutOfBoundsException ioe) {
-            reportXIsGenerated = false;
-            MiscUtils.getLogger().warn(
-                    "Malformed MOH X-report row (row={}, length={}, offsetFailure={})",
-                    rowNumber, nextline == null ? 0 : nextline.length(), ioe.getMessage(), ioe);
+            LOGGER.warn("Malformed MOH X-report row (row={}, length={}): {}",
+                    rowNumber, nextline == null ? 0 : nextline.length(), LogSafe.exceptionTrace(ioe));
+            return new RejectedClaimFile(messages, false);
         }
-        return messages;
+        return new RejectedClaimFile(messages, true);
     }
 
     /**
@@ -578,7 +566,7 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
      */
     private BillingEdtObecOutputSpecificationParser generateReportR(LoggedInInfo loggedInInfo,
                                                                     FileInputStream file,
-                                                                    HttpServletRequest request,
+                                                                    Model model,
                                                                     String filename) {
         BillingEdtObecOutputSpecificationParser hd =
                 new BillingEdtObecOutputSpecificationParser(loggedInInfo, file,
@@ -586,9 +574,9 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
 
         if (!hd.verdict) {
             // Never apply a prefix of a malformed eligibility file.
-            request.setAttribute("obecApplyResult",
+            model.addAttribute("obecApplyResult",
                     new BillingObecOutputApplyService.ApplyResult(
-                            0, hd.getAttemptedRecordCount(), java.util.List.of(hd.getFailureReason())));
+                            0, hd.getAttemptedRecordCount(), List.of(hd.getFailureReason())));
             return hd;
         }
 
@@ -599,72 +587,17 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
         try {
             BillingObecOutputApplyService.ApplyResult applyResult =
                     obecOutputApplyService.applyOutputSpec(loggedInInfo, hd.getEdtObecOutputSpecificationRecords());
-            request.setAttribute("obecApplyResult", applyResult);
+            model.addAttribute("obecApplyResult", applyResult);
         } catch (RuntimeException e) {
-            MiscUtils.getLogger().error("OBEC output-spec apply rolled back; demographic graph unchanged", e);
-            request.setAttribute("obecApplyResult",
+            LOGGER.error("OBEC output-spec apply rolled back; demographic graph unchanged: {}",
+                    LogSafe.exceptionTrace(e));
+            model.addAttribute("obecApplyResult",
                     new BillingObecOutputApplyService.ApplyResult(
                             0, hd.getAttemptedRecordCount(),
-                            java.util.List.of("Output specification apply rolled back; demographic graph unchanged")));
+                            List.of("Output specification apply rolled back; demographic graph unchanged")));
             hd.verdict = false;
         }
 
         return hd;
-    }
-    private File file1; // Uploaded file
-    private String file1FileName; // Name of the uploaded file
-    private String file1ContentType; // Content type of the uploaded file
-
-    private String filename; // Filename parameter from request
-
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    @Override
-    public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
-        if (uploadedFiles != null && !uploadedFiles.isEmpty()) {
-            UploadedFile uploaded = uploadedFiles.get(0);
-            this.file1 = PathValidationUtils.validateUpload(new File(uploaded.getAbsolutePath()));
-            this.file1ContentType = uploaded.getContentType();
-            this.file1FileName = uploaded.getOriginalName();
-        }
-    }
-
-    public File getFile1() {
-        return file1;
-    }
-
-    public void setFile1(File file1) {
-        this.file1 = file1 == null ? null : PathValidationUtils.validateUpload(file1);
-    }
-
-    public String getFile1FileName() {
-        return file1FileName;
-    }
-
-    public void setFile1FileName(String file1FileName) {
-        this.file1FileName = safeBasename(file1FileName);
-    }
-
-    public String getFile1ContentType() {
-        return file1ContentType;
-    }
-
-    public void setFile1ContentType(String file1ContentType) {
-        this.file1ContentType = file1ContentType;
-    }
-
-    public String getFilename() {
-        return filename;
-    }
-
-    public void setFilename(String filename) {
-        this.filename = safeBasename(filename);
-    }
-
-    private static String safeBasename(String value) {
-        if (value == null) {
-            return null;
-        }
-        return PathValidationUtils.validateStrictFileName(value);
     }
 }

@@ -87,7 +87,7 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                                     mock(io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator.class);
                             io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler assembler =
                                     mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.class);
-                            return harness(() -> PageRequests.answer(new OnMohLReportController(validator, assembler), "execute", security, mockRequest, mockResponse), validator, assembler);
+                            return harness(() -> PageRequests.answer(new OnMohLReportController(validator, assembler), "show", security, mockRequest, mockResponse), validator, assembler);
                         }),
                 Arguments.of("ViewBenefitScheduleUploadController", "_admin.billing",
                         (ActionHarnessFactory) security -> {

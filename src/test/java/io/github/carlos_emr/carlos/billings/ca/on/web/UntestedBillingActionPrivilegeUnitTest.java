@@ -115,11 +115,6 @@ class UntestedBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
     Stream<org.junit.jupiter.params.provider.Arguments> actionFactories() {
         return Stream.of(
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "OnMohLReportController",
-                        (Callable<String>) () -> PageRequests.answer(new OnMohLReportController(
-                                mock(io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator.class),
-                                mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.class)), "execute", mockSecurity, mockRequest, mockResponse)),
-                org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingLocationController",
                         (Callable<String>) () -> PageRequests.answer(new ManageBillingLocationController(
                                 mock(ClinicLocationDao.class)), "execute", mockSecurity, mockRequest, mockResponse)),

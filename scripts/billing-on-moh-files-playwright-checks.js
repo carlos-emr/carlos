@@ -30,15 +30,15 @@ async function workflow(s) {
   const iframe=admin.locator('#dynamic-content iframe').first();await iframe.waitFor();
   const page=await(await iframe.elementHandle()).contentFrame();h.assert(page,'MOH Files iframe is absent');await page.locator('#reportFolder').waitFor({state:'attached'});
   await s.step('an authenticated GET cannot archive the selected owned file',async()=>{
-    const response=await authenticatedProbe(s,h.appUrl(s.config.baseUrl,`/billing/CA/ON/moveMOHFiles?folder=inbox&mohFile=${encodeURIComponent(primary.name)}`));
+    const response=await authenticatedProbe(s,h.appUrl(s.config.baseUrl,`/billing/CA/ON/MOHFilesArchive?folder=inbox&mohFile=${encodeURIComponent(primary.name)}`));
     await h.assertRefused(s,{response,table:'provider',where:`provider_no=${h.sqlString(s.provider)}`,before:'1',label:'MOH file archive GET'});
     h.assert(fs.readFileSync(path.join(inbox,primary.name)).equals(primary.bytes)&&!entryExists(path.join(archive,primary.name)),'A GET moved or changed the owned file');
   });
   await s.step('Archive moves exactly the checked file, preserves its bytes and shows it in the archive list',async()=>{
     await page.locator(`input[name="mohFile"][value="${primary.name}"]`).check();
-    const [response]=await Promise.all([admin.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/billing/CA/ON/moveMOHFiles')),
+    const [response]=await Promise.all([admin.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/billing/CA/ON/MOHFilesArchive')),
       Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded',timeout:30000}),page.locator('input[type="submit"][value="Archive"]').first().click()])]);
-    h.assert(response.status()===200,'MOH archive failed');const sent=new URLSearchParams(response.request().postData()||'');
+    h.assert(response.status()===302,'MOH archive failed');const sent=new URLSearchParams(response.request().postData()||'');
     h.assert(JSON.stringify(sent.getAll('mohFile'))===JSON.stringify([primary.name]),'Archive submitted another selected file');
     h.assert(!entryExists(path.join(inbox,primary.name))&&fs.readFileSync(path.join(archive,primary.name)).equals(primary.bytes),'Archive did not move the original bytes');
     h.assert(sha(path.join(inbox,control.name))===controlSha&&!entryExists(path.join(archive,control.name)),'Archive changed the unchecked control file');

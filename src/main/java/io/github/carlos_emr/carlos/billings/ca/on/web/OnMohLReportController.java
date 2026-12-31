@@ -24,9 +24,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.AssemblyResult;
@@ -35,26 +32,25 @@ import io.github.carlos_emr.carlos.billings.ca.on.support.OnEdtFolder;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnMohLReportViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
-import java.util.Optional;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Struts 7 Pattern-2 prototype action serving {@code billing/CA/ON/billingLreport}.
- *
- * <p>Enforces {@code _admin.billing} write privilege before validating folder and filename inputs
- * and delegating XML loading to {@link OnMohLReportViewModelAssembler} and its transformation to
- * {@link BillingMohReportHtmlComposer}.</p>
+ * Shows an outside use report or an enrolment summary of the Ministry of Health, a file of the kind {@code L}. The
+ * list of the files opens it with the folder and the name of the file; the upload of a report forwards to it, with the
+ * name under which the file was stored in the inbox.
  *
  * @since 2026-12-19
  */
-@PageController
-public class OnMohLReportController extends PageSupport {
+@Controller
+public class OnMohLReportController {
 
     /** Request attribute storing the immutable {@code OnMohLReportViewModel}. */
     public static final String VIEW_MODEL_ATTR = "mohLReportViewModel";
@@ -74,15 +70,9 @@ public class OnMohLReportController extends PageSupport {
     private static final String INVALID_REQUEST_MESSAGE = "Invalid MOH report request.";
     private static final String STYLESHEET_FOLDER = "/billing/CA/ON/";
 
-    private final transient OnMohFilenameValidator filenameValidator;
-    private final transient OnMohLReportViewModelAssembler viewModelAssembler;
+    private final OnMohFilenameValidator filenameValidator;
+    private final OnMohLReportViewModelAssembler viewModelAssembler;
 
-    /**
-     * Creates the controller with its collaborators.
-     *
-     * @param filenameValidator OnMohFilenameValidator pure-Java MOH filename validator
-     * @param viewModelAssembler OnMohLReportViewModelAssembler report reader and view-model builder
-     */
     public OnMohLReportController(
             OnMohFilenameValidator filenameValidator,
             OnMohLReportViewModelAssembler viewModelAssembler) {
@@ -91,42 +81,30 @@ public class OnMohLReportController extends PageSupport {
     }
 
     /**
-     * Validates authorization, folder, and filename, populates the immutable view model, and
-     * renders {@code billingLreport.jsp}.
-     *
-     * @return String {@link #SUCCESS} on valid request, or {@link #NONE} after sending HTTP 400
-     * @throws IOException if sending an HTTP error response fails
+     * @param folder   the inbox, also if it is missing, or the archive; the other folders are not shown
+     * @param filename the name of the file; a name that a forward brings along goes first
      */
     @GetOrPostMapping("/billing/CA/ON/billingLreport")
     @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingLreport.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        OnEdtFolder targetFolder = resolveDirectlyAccessibleFolder(request.getParameter("folder"));
-        if (targetFolder == null) {
+    public String show(@RequestParam(required = false) String folder,
+            @RequestParam(required = false, defaultValue = "") String filename, Locale locale,
+            HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
+        OnEdtFolder source = resolveDirectlyAccessibleFolder(folder);
+        String name = request.getAttribute("filename") instanceof String stored ? stored : filename;
+        if (source == null || !name.isEmpty() && !filenameValidator.isValidLReportFilename(name)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, INVALID_REQUEST_MESSAGE);
-            return NONE;
+            return null;
         }
 
-        String fileName = resolveFileName(request);
-        if (!fileName.isEmpty() && !filenameValidator.isValidLReportFilename(fileName)) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, INVALID_REQUEST_MESSAGE);
-            return NONE;
-        }
-
-        AssemblyResult result = viewModelAssembler.assemble(targetFolder, fileName);
-        request.setAttribute(VIEW_MODEL_ATTR, result.viewModel());
+        AssemblyResult result = viewModelAssembler.assemble(source, name);
+        model.addAttribute(VIEW_MODEL_ATTR, result.viewModel());
+        model.addAttribute(PAGE_LANG_ATTR, locale.getLanguage());
         if (result.readErrorMessage() != null) {
-            request.setAttribute(ERROR_MESSAGE_ATTR, result.readErrorMessage());
-            request.removeAttribute(REPORT_HTML_ATTR);
+            model.addAttribute(ERROR_MESSAGE_ATTR, result.readErrorMessage());
         } else {
-            request.removeAttribute(ERROR_MESSAGE_ATTR);
-            request.setAttribute(REPORT_HTML_ATTR, composeHtml(request.getServletContext(), result.viewModel()));
+            model.addAttribute(REPORT_HTML_ATTR, composeHtml(request.getServletContext(), result.viewModel()));
         }
-
-        Locale locale = LocaleUtils.resolveBundleLocale(request);
-        request.setAttribute(PAGE_LANG_ATTR, locale.getLanguage());
-
-        return SUCCESS;
+        return "billing/CA/ON/billingLreport";
     }
 
     /** Applies the WAR's own {@code ES.xsl} or {@code OU.xsl}; {@code null} when there is no report to show. */
@@ -141,19 +119,6 @@ public class OnMohLReportController extends PageSupport {
         if (rawFolder == null || rawFolder.isBlank()) {
             return OnEdtFolder.INBOX;
         }
-        Optional<OnEdtFolder> parsed = OnEdtFolder.parse(rawFolder);
-        if (parsed.isEmpty() || !parsed.get().directAccessPermitted()) {
-            return null;
-        }
-        return parsed.get();
-    }
-
-    private static String resolveFileName(HttpServletRequest request) {
-        Object chainedAttr = request.getAttribute("filename");
-        if (chainedAttr != null) {
-            return chainedAttr.toString();
-        }
-        String param = request.getParameter("filename");
-        return param == null ? "" : param;
+        return OnEdtFolder.parse(rawFolder).filter(OnEdtFolder::directAccessPermitted).orElse(null);
     }
 }

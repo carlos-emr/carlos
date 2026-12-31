@@ -138,7 +138,7 @@
                         viewForm.action = contextPath + '/billing/CA/ON/billingLreport';
                     } else {
                         filenameInput.value = decoded;
-                        viewForm.action = contextPath + '/oscarBilling/DocumentErrorReportUpload';
+                        viewForm.action = contextPath + '/oscarBilling/DocumentErrorReportOpen';
                     }
                     reportFolderInput.value = folderSelect ? folderSelect.value : 'inbox';
                     await ensureFormCsrfToken(viewForm);
