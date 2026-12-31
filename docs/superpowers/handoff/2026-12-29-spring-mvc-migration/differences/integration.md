@@ -94,6 +94,15 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   key is 404. A key that was withdrawn before still gets the confirmation, so a double click does no harm. Tests: `SmartAdminControllerUnitTest`, `SmartAdminServiceIntegrationTest`.
 - integration-23 Settings (`/admin/smart/saveConfig`). Before: nothing on the page said that they were saved. Now: "Your change was saved." Test: `SmartAdminControllerUnitTest`.
 
+## Administration of ONE ID (`/admin/oneId/settings`, `/admin/oneId/recovery`, `/admin/oneId/uao`)
+
+- integration-24 Organisations of a clinician (UAO). Before: the assignment was read before its transaction began and written back whole. What a colleague had stored in between, for example another name, was lost without a word. Now: the row
+  is read and locked in the transaction that changes it. The parameter `active`, which no page sends, is gone: saving puts the assignment in force, and "Deactivate" ends it. Tests: `OneIdUaoAssignmentServiceUnitTest`, `OneIdAdminUaoIntegrationTest`.
+- integration-25 Requests made by hand. Outside Ontario the pages are 404 for everybody (before: 403 without the right). A link to a page that names an `operation` is 400 (before: 405); a link with other values of a form shows the page and
+  changes nothing (before: 405). A number that cannot be read is 400 (before: a sentence on the page). An unknown operation is 404; before, the settings page took it for "save the draft" and the UAO page for "save". Tests:
+  `OneIdAdminSettingsControllerUnitTest`, `OneIdAdminRecoveryControllerUnitTest`, `OneIdAdminUaoControllerUnitTest`.
+- integration-26 Settings without a stored draft. Before: a draft text of spaces was the page for unexpected errors. Now: the default draft, as with no text. Test: `OneIdAdminSettingsControllerUnitTest`.
+
 ## eReferral and eConsult
 
 - integration-31 Decision about a correction that waits beside the referral. Before: "use the correction" and "keep the values" were `/ereferral/reconcileCorrection` with `decision`. Now: they post to `/ereferral/decideOnCorrection`; the old

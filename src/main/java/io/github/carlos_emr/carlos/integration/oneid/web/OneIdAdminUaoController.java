@@ -22,323 +22,113 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
-import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
-import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
-import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdUaoAuthorityDao;
-import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
-import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
-import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
-import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoAssignmentService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoAssignmentService.Assignment;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoAssignmentService.Author;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoAssignmentService.Outcome;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
-import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
-
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Struts 2 action for managing local Under Authority Of (UAO) assignments
- * ({@code GET|POST /admin/oneId/uao}) gated by {@code _admin.oneid.config} ({@code r} for GET,
- * {@code w} for POST) (§6.4 / §8.1).
- *
- * <p>This page is where an administrator records which organisations a clinician may act under,
- * each with a friendly name (OntarioMD SSO03.01, SSO03.02). A clinician has at most one row for
- * an organisation: a save that names an organisation the clinician already has in ONE ID's
- * other notation is refused and names the existing entry. A save must name an existing provider,
- * and values the columns would cut short are refused: a cut number can be another clinician's.</p>
- *
- * <p>Each change and its audit record are stored together. The record names the clinician, the
- * administrator, the organisation, and the assignment before and after (OntarioMD SSO06.03).</p>
+ * The organisations under whose authority (UAO) the clinicians use the provincial services. Every change shows the
+ * list again with its outcome; the rules are those of {@link OneIdUaoAssignmentService}.
  *
  * @since 2026-12-05
  */
-@PageController
-public class OneIdAdminUaoController extends OneIdControllerSupport {
+@Controller
+@OnlyInProvince(Province.ONTARIO)
+public class OneIdAdminUaoController {
 
-    private static final long serialVersionUID = 1L;
+    private static final String ERROR = "oneIdUaoError";
     private static final String ERROR_KEY = "oneIdUaoErrorKey";
-    private static final String ERROR_TEXTS = "oneid.admin.uao.error.";
-    /** Length of {@code oneid_uao_authority.uao_upi_exact}, in bytes. */
-    private static final int MAX_UAO_UPI_BYTES = 128;
-    /** Length of {@code oneid_uao_authority.friendly_name}, in characters. */
-    private static final int MAX_FRIENDLY_NAME_LENGTH = 255;
-    /** Length of {@code oneid_security_audit.detail_summary}, in characters. */
-    private static final int MAX_AUDIT_DETAIL_LENGTH = 512;
+    private static final String VALUES_REQUIRED = "Provider number, UAO UPI, and friendly name are required.";
 
-    private final OneIdFeatureAvailability availability;
-    private final SecurityInfoManager securityInfoManager;
-    private final ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader;
-    private final ObjectProvider<OneIdUaoAuthorityDao> uaoAuthorityDao;
-    private final ObjectProvider<OneIdSecurityAuditService> auditService;
-    private final ObjectProvider<OneIdBrowserGrantDao> browserGrantDao;
-    private final ObjectProvider<OneIdTokenCleanupQueueDao> cleanupQueueDao;
-    private final ProviderDao providerDao;
-    private final SecurityDao securityDao;
-    private final ObjectProvider<SmartGrantRevocationCollaborator> smartGrantRevocationCollaborator;
-    private final PlatformTransactionManager transactionManager;
+    // The services need the key of the ONE ID store, so each is created with the first request that uses it.
+    private final ObjectProvider<OneIdProfileRuntimeLoader> profiles;
+    private final ObjectProvider<OneIdUaoAuthorityDao> assignments;
+    private final ObjectProvider<OneIdUaoAssignmentService> changes;
 
-    public OneIdAdminUaoController(
-            OneIdFeatureAvailability availability,
-            SecurityInfoManager securityInfoManager,
-            ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader,
-            ObjectProvider<OneIdUaoAuthorityDao> uaoAuthorityDao,
-            ObjectProvider<OneIdSecurityAuditService> auditService,
-            ObjectProvider<OneIdBrowserGrantDao> browserGrantDao,
-            ObjectProvider<OneIdTokenCleanupQueueDao> cleanupQueueDao,
-            ProviderDao providerDao,
-            SecurityDao securityDao,
-            ObjectProvider<SmartGrantRevocationCollaborator> smartGrantRevocationCollaborator,
-            PlatformTransactionManager transactionManager) {
-        this.availability = availability;
-        this.securityInfoManager = securityInfoManager;
-        this.runtimeLoader = runtimeLoader;
-        this.uaoAuthorityDao = uaoAuthorityDao;
-        this.auditService = auditService;
-        this.browserGrantDao = browserGrantDao;
-        this.cleanupQueueDao = cleanupQueueDao;
-        this.providerDao = providerDao;
-        this.securityDao = securityDao;
-        this.smartGrantRevocationCollaborator = smartGrantRevocationCollaborator;
-        this.transactionManager = transactionManager;
+    public OneIdAdminUaoController(ObjectProvider<OneIdProfileRuntimeLoader> profiles,
+            ObjectProvider<OneIdUaoAuthorityDao> assignments, ObjectProvider<OneIdUaoAssignmentService> changes) {
+        this.profiles = profiles;
+        this.assignments = assignments;
+        this.changes = changes;
     }
 
-    @GetOrPostMapping("/admin/oneId/uao")
-    @RequiresPrivilege("_admin.oneid.config")
-    @Outcome(view = "/WEB-INF/jsp/admin/oneid/uao.jsp")
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
-        String method = req.getMethod();
-        boolean isGet = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
-        boolean isPost = "POST".equalsIgnoreCase(method);
+    @GetMapping(value = "/admin/oneId/uao", params = "!operation")
+    @RequiresPrivilege(OneIdPrivileges.ADMIN_CONFIG)
+    public String show(Model model, HttpServletResponse response) {
+        return page(model, response);
+    }
 
-        LoggedInInfo info = requirePrivilege(securityInfoManager, req, OneIdPrivileges.ADMIN_CONFIG, isPost ? "w" : "r");
-
-        applySensitiveHeaders(resp);
-
-        if (isGet && (req.getParameter("operation") != null || req.getParameter("uaoUpi") != null)) {
-            resp.setHeader("Allow", "POST");
-            resp.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
+    @PostMapping("/admin/oneId/uaoSave")
+    @RequiresPrivilege(value = OneIdPrivileges.ADMIN_CONFIG, level = SecurityInfoManager.WRITE)
+    public String save(@RequestParam(defaultValue = "") String providerNo,
+            @RequestParam(defaultValue = "") String uaoUpi, @RequestParam(defaultValue = "") String friendlyName,
+            @RequestParam(defaultValue = "false") boolean defaultAuthority, LoggedInInfo user, Model model,
+            HttpServletRequest request, HttpServletResponse response) {
+        if (StringUtils.isAnyBlank(providerNo, uaoUpi, friendlyName)) {
+            model.addAttribute(ERROR, VALUES_REQUIRED);
+            return page(model, response);
         }
-        if (!availability.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, availability);
+        return page(changes.getObject().save(new Assignment(providerNo.trim(), uaoUpi.trim()), friendlyName.trim(),
+                defaultAuthority, author(user, request)), model, response);
+    }
+
+    /** Ends the clinician's ONE ID grants for the organisation too. */
+    @PostMapping("/admin/oneId/uaoDeactivate")
+    @RequiresPrivilege(value = OneIdPrivileges.ADMIN_CONFIG, level = SecurityInfoManager.WRITE)
+    public String deactivate(@RequestParam(defaultValue = "") String providerNo,
+            @RequestParam(defaultValue = "") String uaoUpi, LoggedInInfo user, Model model,
+            HttpServletRequest request, HttpServletResponse response) {
+        if (StringUtils.isAnyBlank(providerNo, uaoUpi)) {
+            model.addAttribute(ERROR, VALUES_REQUIRED);
+            return page(model, response);
         }
+        return page(changes.getObject().deactivate(new Assignment(providerNo.trim(), uaoUpi.trim()),
+                author(user, request)), model, response);
+    }
 
-        OneIdUaoAuthorityDao dao = uaoAuthorityDao.getObject();
-        OneIdProfileRuntimeLoader loader = runtimeLoader.getObject();
-        String deploymentId = loader.getTrustRoots().getDeploymentId();
-        byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
-        Integer actorSecNo = info.getLoggedInSecurity() != null ? info.getLoggedInSecurity().getSecurityNo() : null;
+    private Author author(LoggedInInfo user, HttpServletRequest request) {
+        return new Author(profiles.getObject().getTrustRoots().getDeploymentId(),
+                user.getLoggedInSecurity() == null ? null : user.getLoggedInSecurity().getSecurityNo(),
+                request.getRemoteAddr());
+    }
 
-        if (isPost) {
-            String op = req.getParameter("operation");
-            boolean deactivate = "deactivate".equals(op);
-            String providerNo = trimToNull(req.getParameter("providerNo"));
-            String uaoUpi = trimToNull(req.getParameter("uaoUpi"));
-            String friendlyName = trimToNull(req.getParameter("friendlyName"));
-            boolean defaultAuth = "true".equalsIgnoreCase(req.getParameter("defaultAuthority"));
-            boolean active = !"false".equalsIgnoreCase(req.getParameter("active"));
-
-            if (providerNo == null || uaoUpi == null || (!deactivate && friendlyName == null)) {
-                req.setAttribute("oneIdUaoError", "Provider number, UAO UPI, and friendly name are required.");
-            } else if (!deactivate && isRefused(req, providerNo, uaoUpi, friendlyName)) {
-                req.setAttribute("oneIdUaoList", dao.findAllOrdered());
-                return SUCCESS;
-            } else {
-                byte[] upiBytes = OneIdExactBytes.toUtf8Bytes(uaoUpi);
-                Optional<OneIdUaoAuthority> existingOpt = dao.findByProviderNoAndUaoUpi(providerNo, upiBytes);
-                Instant now = Instant.now();
-                // One organisation, one row for a clinician. ONE ID writes an organisation's
-                // identifier with and without its namespace, and CARLOS treats the two as the
-                // same organisation. A second row in the other notation would list it twice at
-                // the picker, and deactivating one row would leave the other in force.
-                Optional<OneIdUaoAuthority> otherNotation = existingOpt.isPresent()
-                        ? Optional.empty()
-                        : findInOtherNotation(dao, providerNo, uaoUpi);
-                if (otherNotation.isPresent()) {
-                    req.setAttribute("oneIdUaoError",
-                            "This provider already has this organization, entered as "
-                                    + otherNotation.get().getUaoUpiAsString()
-                                    + ". Update or deactivate that entry instead.");
-                    req.setAttribute("oneIdUaoList", dao.findAllOrdered());
-                    return SUCCESS;
-                }
-                if (deactivate && existingOpt.isEmpty()) {
-                    req.setAttribute(ERROR_KEY, ERROR_TEXTS + "assignmentNotFound");
-                    req.setAttribute("oneIdUaoList", dao.findAllOrdered());
-                    return SUCCESS;
-                }
-                AssignmentState before = existingOpt.map(AssignmentState::of).orElse(null);
-                Integer subjectSecNo = onlyLoginOf(providerNo);
-                OneIdSecurityAuditService aud = auditService.getObject();
-                String[] refBox = new String[1];
-                boolean[] deactivatedBox = {false};
-                Runnable persistAndRevoke = () -> {
-                    AssignmentState after;
-                    if (deactivate) {
-                        OneIdUaoAuthority row = existingOpt.get();
-                        row.setActive(false);
-                        row.setUpdatedBySecurityNo(actorSecNo);
-                        row.setUpdatedAt(now);
-                        dao.merge(row);
-                        after = AssignmentState.of(row);
-                        deactivatedBox[0] = true;
-                    } else if (existingOpt.isPresent()) {
-                        OneIdUaoAuthority row = existingOpt.get();
-                        boolean wasActive = row.isActive();
-                        row.setFriendlyName(friendlyName);
-                        row.setDefaultAuthority(defaultAuth);
-                        row.setActive(active);
-                        row.setUpdatedBySecurityNo(actorSecNo);
-                        row.setUpdatedAt(now);
-                        dao.merge(row);
-                        after = AssignmentState.of(row);
-                        deactivatedBox[0] = wasActive && !active;
-                    } else {
-                        OneIdUaoAuthority row = new OneIdUaoAuthority();
-                        row.setProviderNo(providerNo);
-                        row.setUaoUpiExact(upiBytes);
-                        row.setFriendlyName(friendlyName);
-                        row.setDefaultAuthority(defaultAuth);
-                        row.setActive(active);
-                        row.setUpdatedBySecurityNo(actorSecNo);
-                        row.setUpdatedAt(now);
-                        dao.persist(row);
-                        after = AssignmentState.of(row);
-                    }
-                    if (deactivatedBox[0]) {
-                        OneIdBrowserGrantDao gDao = browserGrantDao.getIfAvailable();
-                        OneIdTokenCleanupQueueDao qDao = cleanupQueueDao.getIfAvailable();
-                        SmartGrantRevocationCollaborator smartRevoke =
-                                smartGrantRevocationCollaborator.getIfAvailable();
-                        if (smartRevoke != null) {
-                            smartRevoke.revokeOnUaoDeactivation(gDao, qDao, deployBytes, providerNo, uaoUpi);
-                        } else {
-                            if (gDao != null) {
-                                // The assignment is this provider's alone: other providers who still
-                                // hold the organisation keep their sessions.
-                                gDao.revokeByDeploymentProviderAndUao(deployBytes, providerNo, uaoUpi, now);
-                            }
-                            if (qDao != null) {
-                                // Only the tokens of the grants just revoked are sent for revocation at
-                                // ONE ID. Queueing the deployment's would end every other user's
-                                // connection at their next gateway call.
-                                qDao.transitionHeldToPendingByRevokedProviderAndUao(deployBytes, providerNo, uaoUpi, now);
-                            }
-                        }
-                    }
-                    refBox[0] = aud.recordInTransaction(deploymentId, "ONEID_UAO_UPDATED", "SUCCESS",
-                            deactivate ? "deactivate" : "save", subjectSecNo, actorSecNo, null,
-                            req.getRemoteAddr(), null, describeChange(providerNo, uaoUpi, before, after));
-                };
-                runInTransaction(persistAndRevoke);
-                req.setAttribute("oneIdUaoSuccess", Boolean.TRUE);
-                req.setAttribute("oneIdSupportRef", refBox[0]);
+    private String page(Outcome outcome, Model model, HttpServletResponse response) {
+        switch (outcome.refusal()) {
+            case null -> {
+                model.addAttribute("oneIdUaoSuccess", Boolean.TRUE);
+                model.addAttribute("oneIdSupportRef", outcome.supportRef());
             }
+            case IN_OTHER_NOTATION -> model.addAttribute(ERROR, "This provider already has this organization, entered as "
+                    + outcome.existingEntry() + ". Update or deactivate that entry instead.");
+            case PROVIDER_UNKNOWN -> model.addAttribute(ERROR_KEY, "oneid.admin.uao.error.providerUnknown");
+            case UAO_UPI_TOO_LONG -> model.addAttribute(ERROR_KEY, "oneid.admin.uao.error.uaoUpiTooLong");
+            case FRIENDLY_NAME_TOO_LONG -> model.addAttribute(ERROR_KEY, "oneid.admin.uao.error.friendlyNameTooLong");
+            case ASSIGNMENT_NOT_FOUND -> model.addAttribute(ERROR_KEY, "oneid.admin.uao.error.assignmentNotFound");
         }
-
-        req.setAttribute("oneIdUaoList", dao.findAllOrdered());
-        return SUCCESS;
+        return page(model, response);
     }
 
-    /** Checks what an administrator typed for a save; the page names the first value it cannot store. */
-    private boolean isRefused(HttpServletRequest req, String providerNo, String uaoUpi, String friendlyName) {
-        String error;
-        if (providerDao.getProvider(providerNo) == null) {
-            error = "providerUnknown";
-        } else if (OneIdExactBytes.toUtf8Bytes(uaoUpi).length > MAX_UAO_UPI_BYTES) { // NOSONAR javabugs:S2259 - execute refuses a missing identifier before this
-            error = "uaoUpiTooLong";
-        } else if (friendlyName.length() > MAX_FRIENDLY_NAME_LENGTH) {
-            error = "friendlyNameTooLong";
-        } else {
-            return false;
-        }
-        req.setAttribute(ERROR_KEY, ERROR_TEXTS + error);
-        return true;
-    }
-
-    /**
-     * The account the audit files the change under. An assignment belongs to a provider, who may
-     * have several logins or none: the record then names the provider only.
-     */
-    private Integer onlyLoginOf(String providerNo) {
-        List<Security> logins = securityDao.findByProviderNo(providerNo);
-        return logins != null && logins.size() == 1 ? logins.get(0).getSecurityNo() : null;
-    }
-
-    /** What the audit says of a change; long names are shortened so that both states stay readable. */
-    private static String describeChange(
-            String providerNo, String uaoUpi, AssignmentState before, AssignmentState after) {
-        String start = "provider=" + providerNo + ";org=" + uaoUpi + ";before=";
-        int names = MAX_AUDIT_DETAIL_LENGTH
-                - (start + describe(before, 0) + ";after=" + describe(after, 0)).length();
-        int nameLength = before == null ? names : names / 2;
-        return start + describe(before, nameLength) + ";after=" + describe(after, nameLength);
-    }
-
-    private static String describe(AssignmentState state, int nameLength) {
-        return state == null ? "(none)" : "(active=" + state.active() + ",default=" + state.defaultAuthority()
-                + ",name=\"" + shorten(state.friendlyName(), nameLength) + "\")";
-    }
-
-    private static String shorten(String name, int maxLength) {
-        // A quotation mark in the name must not look like the end of it.
-        String text = name == null ? "" : name.replace('"', '\'');
-        if (text.length() <= maxLength) {
-            return text;
-        }
-        int end = Math.max(0, maxLength - 3);
-        if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) {
-            end--;
-        }
-        return end == 0 ? "" : text.substring(0, end) + "...";
-    }
-
-    /** An assignment at one moment; taken before the row is changed. */
-    private record AssignmentState(boolean active, boolean defaultAuthority, String friendlyName) {
-
-        private static AssignmentState of(OneIdUaoAuthority row) {
-            return new AssignmentState(row.isActive(), row.isDefaultAuthority(), row.getFriendlyName());
-        }
-    }
-
-    /**
-     * Finds a row of the same clinician that names the same organisation in the other of ONE
-     * ID's two notations. Called only when no row holds the identifier exactly as submitted.
-     */
-    private static Optional<OneIdUaoAuthority> findInOtherNotation(
-            OneIdUaoAuthorityDao dao, String providerNo, String uaoUpi) {
-        List<OneIdUaoAuthority> rows = dao.findAllOrdered();
-        if (rows == null) {
-            return Optional.empty();
-        }
-        return rows.stream()
-                .filter(row -> providerNo.equals(row.getProviderNo()))
-                .filter(row -> OneIdUaoIdentifier.same(row.getUaoUpiAsString(), uaoUpi))
-                .findFirst();
-    }
-
-    private void runInTransaction(Runnable work) {
-        new org.springframework.transaction.support.TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> work.run());
-    }
-
-    private static String trimToNull(String raw) {
-        return (raw == null || raw.isBlank()) ? null : raw.trim();
+    private String page(Model model, HttpServletResponse response) {
+        OneIdControllerSupport.applySensitiveHeaders(response);
+        model.addAttribute("oneIdUaoList", assignments.getObject().findAllOrdered());
+        return "admin/oneid/uao";
     }
 }

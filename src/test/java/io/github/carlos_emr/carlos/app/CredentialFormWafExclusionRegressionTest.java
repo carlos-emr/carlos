@@ -89,7 +89,7 @@ class CredentialFormWafExclusionRegressionTest {
     /** id, route, the page of the form, its password fields. */
     static Stream<Arguments> passwordForms() {
         return Stream.of(
-                Arguments.of("1322", "admin/oneId/settings", "admin/oneid/settings", List.of("signingKeystorePassword",
+                Arguments.of("1322", "admin/oneId/settingsSaveDraft", "admin/oneid/settings", List.of("signingKeystorePassword",
                         "decryptionKeystorePassword", "gatewayClientSecret", "gatewayMtlsKeystorePassword")),
                 Arguments.of("1323", "admin/ereferral/saveSettings", "integration/ereferral/adminSettings",
                         List.of("partnerCredential")),

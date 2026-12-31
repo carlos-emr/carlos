@@ -422,7 +422,7 @@ class TestOneIdBodyLimit(unittest.TestCase):
                 self.assertEqual(directives(route(path)[2], "client_max_body_size"), [["32k"]])
 
     def test_the_settings_page_with_its_keystores_keeps_the_ordinary_limit(self):
-        self.assertEqual(directives(route("/carlos/admin/oneId/settings")[2], "client_max_body_size"), [])
+        self.assertEqual(directives(route("/carlos/admin/oneId/settingsSaveDraft")[2], "client_max_body_size"), [])
 
 
 class TestUnknownHostCatchAll(unittest.TestCase):

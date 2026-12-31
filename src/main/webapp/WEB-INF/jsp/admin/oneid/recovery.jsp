@@ -104,8 +104,7 @@
                         </c:when>
                         <c:otherwise>
                             <c:set var="waitingId"><carlos:encode value="${waiting.attemptId}" context="htmlAttribute"/></c:set>
-                            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recovery" autocomplete="off">
-                                <input type="hidden" name="operation" value="confirmLink"/>
+                            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recoveryConfirmLink" autocomplete="off">
                                 <input type="hidden" name="attemptId" value="${waitingId}"/>
                                 <div class="row g-3">
                                     <div class="col-md-4">
@@ -156,8 +155,7 @@
                                     <td id="linkedAccount${linkedNo}"><carlos:encode value="${oneIdAccountNames[link.securityNo]}" context="html"/></td>
                                     <td><fmt:formatDate value="${Date.from(link.linkedAt)}" dateStyle="medium"/></td>
                                     <td>
-                                        <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recovery" class="d-flex gap-2">
-                                            <input type="hidden" name="operation" value="emergencyUnlink"/>
+                                        <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recoveryEmergencyUnlink" class="d-flex gap-2">
                                             <input type="hidden" name="targetSecurityNo" value="${linkedNo}"/>
                                             <label class="visually-hidden" for="unlinkReason${linkedNo}"><fmt:message key="oneid.admin.recovery.reasonLabel"/></label>
                                             <%-- No reason is chosen in advance, so that one click alone removes no link. --%>
@@ -210,8 +208,7 @@
                                         <c:if test="${notice.unconfirmed}">
                                             <strong class="d-block text-warning-emphasis"><fmt:message key="oneid.admin.recovery.notices.unconfirmed"/></strong>
                                         </c:if>
-                                        <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recovery">
-                                            <input type="hidden" name="operation" value="retryNotification"/>
+                                        <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recoveryRetryNotification">
                                             <input type="hidden" name="outboxId" value="<carlos:encode value='${notice.outboxId}' context='htmlAttribute'/>"/>
                                             <button type="submit" class="btn btn-primary btn-sm"><fmt:message key="oneid.admin.recovery.notices.sendButton"/></button>
                                         </form>
@@ -229,8 +226,7 @@
         <div class="card-header text-danger"><fmt:message key="oneid.admin.recovery.bulkReconcileHeading"/></div>
         <div class="card-body">
             <p class="small text-muted"><fmt:message key="oneid.admin.recovery.bulkReconcileNotice"/></p>
-            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recovery">
-                <input type="hidden" name="operation" value="disableAndReconcile"/>
+            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recoveryDisableAndReconcile">
                 <div class="mb-3">
                     <label class="form-label" for="reconcileReason"><fmt:message key="oneid.admin.recovery.reasonLabel"/></label>
                     <select id="reconcileReason" name="reason" class="form-select" required>

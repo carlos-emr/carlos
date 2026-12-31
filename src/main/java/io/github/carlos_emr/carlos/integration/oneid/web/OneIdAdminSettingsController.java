@@ -22,496 +22,146 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfileValidator;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdResponseMode;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService.ConfigActionOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Struts 2 action for {@code GET|POST /admin/oneId/settings} (§8.1): Draft -> Validate -> Activate
- * Ontario ONE ID &amp; ONE Access Provider Gateway administration workflow gated by
- * {@code _admin.oneid.config} ({@code r} for GET view, {@code w} for POST mutations).
+ * The settings of ONE ID and of the provincial gateway: an administrator writes a draft, has it checked and then
+ * makes it the settings in force. Every change shows the page again with its outcome.
  *
  * @since 2026-12-05
  */
-@PageController
-public class OneIdAdminSettingsController extends OneIdControllerSupport {
+@Controller
+@OnlyInProvince(Province.ONTARIO)
+public class OneIdAdminSettingsController {
 
-    private static final long serialVersionUID = 1L;
+    private final SecurityInfoManager rights;
+    /** Both need the key of the ONE ID store, so they are created with the first request that uses them. */
+    private final ObjectProvider<OneIdProfileConfigService> settings;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> profiles;
 
-    /** The fields of the page that hold a number of seconds, in the order of the page. */
-    private static final List<String> SECONDS_FIELDS =
-            List.of("maxIdleSeconds", "maxGrantLifetimeSeconds", "gatewayReadTimeoutSeconds");
-
-    private final OneIdFeatureAvailability availability;
-    private final SecurityInfoManager securityInfoManager;
-    private final ObjectProvider<OneIdProfileConfigService> configService;
-    private final ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader;
-
-    public OneIdAdminSettingsController(
-            OneIdFeatureAvailability availability,
-            SecurityInfoManager securityInfoManager,
-            ObjectProvider<OneIdProfileConfigService> configService,
-            ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader) {
-        this.availability = availability;
-        this.securityInfoManager = securityInfoManager;
-        this.configService = configService;
-        this.runtimeLoader = runtimeLoader;
+    public OneIdAdminSettingsController(SecurityInfoManager rights, ObjectProvider<OneIdProfileConfigService> settings,
+            ObjectProvider<OneIdProfileRuntimeLoader> profiles) {
+        this.rights = rights;
+        this.settings = settings;
+        this.profiles = profiles;
     }
 
-    @GetOrPostMapping("/admin/oneId/settings")
+    @GetMapping(value = "/admin/oneId/settings", params = "!operation")
     @RequiresPrivilege(OneIdPrivileges.ADMIN_CONFIG)
-    @Outcome(view = "/WEB-INF/jsp/admin/oneid/settings.jsp")
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
-        String method = req.getMethod();
-        boolean isGet = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
-        boolean isPost = "POST".equalsIgnoreCase(method);
-
-        LoggedInInfo info = requirePrivilege(securityInfoManager, req, OneIdPrivileges.ADMIN_CONFIG, isPost ? "w" : "r");
-
-        applySensitiveHeaders(resp);
-
-        if (isGet && hasMutationIntentParam(req)) {
-            resp.setHeader("Allow", "POST");
-            resp.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        if (!availability.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, availability);
-        }
-
-        OneIdProfileConfigService svc = configService.getObject();
-        OneIdProfileRuntimeLoader loader = runtimeLoader.getObject();
-        Integer actorSecNo = info.getLoggedInSecurity() != null ? info.getLoggedInSecurity().getSecurityNo() : null;
-
-        if (isPost) {
-            String op = req.getParameter("operation");
-            OneIdProfileConfigService.ConfigActionOutcome outcome;
-            if ("validate".equals(op)) {
-                boolean validateGateway = "true".equalsIgnoreCase(req.getParameter("validateGateway"));
-                outcome = svc.validateDraft(validateGateway, actorSecNo, req.getRemoteAddr());
-            } else if ("activate".equals(op)) {
-                boolean confirmMigration = "true".equalsIgnoreCase(req.getParameter("confirmIssuerMigration"));
-                outcome = svc.activateDraft(confirmMigration, actorSecNo, info.getLoggedInProviderNo(), req.getRemoteAddr());
-            } else if ("withdrawKey".equals(op)) {
-                outcome = svc.withdrawKey(
-                        req.getParameter("withdrawKeyAlias"),
-                        "true".equalsIgnoreCase(req.getParameter("confirmWithdrawKey")),
-                        actorSecNo,
-                        info.getLoggedInProviderNo(),
-                        req.getRemoteAddr());
-            } else if ("updateModes".equals(op)) {
-                outcome = svc.updateModeSwitches(
-                        "true".equalsIgnoreCase(req.getParameter("directLoginEnabled")),
-                        "true".equalsIgnoreCase(req.getParameter("stepUpEnabled")),
-                        "true".equalsIgnoreCase(req.getParameter("gatewayEnabled")),
-                        actorSecNo,
-                        info.getLoggedInProviderNo(),
-                        req.getRemoteAddr());
-            } else {
-                long expectedVersion = parseLongOrZero(req.getParameter("configVersion"));
-                OneIdProfileConfig existingCfg = svc.loadOrDefaultConfig();
-                String deploymentId = loader.getTrustRoots().getDeploymentId();
-                OneIdRegistrationProfile baseDraft = (existingCfg != null
-                        && existingCfg.getDraftProfileJson() != null
-                        && !existingCfg.getDraftProfileJson().isBlank())
-                        ? OneIdProfileRuntimeLoader.parseDraftProfileJson(existingCfg.getDraftProfileJson())
-                        : OneIdRegistrationProfile.defaultDraft(deploymentId, OneIdEnvironment.PST);
-                List<String> bindErrors = new ArrayList<>();
-                OneIdRegistrationProfile draft = bindDraftProfile(req, baseDraft, deploymentId, bindErrors);
-                if (!bindErrors.isEmpty()) {
-                    // What was submitted cannot be stored as it was meant (a product named twice
-                    // has no single version). Nothing is saved; the page says why.
-                    outcome = new OneIdProfileConfigService.ConfigActionOutcome(false, bindErrors, existingCfg, null);
-                } else {
-                    OneIdProfileRuntimeLoader.ProfileSecrets secrets = new OneIdProfileRuntimeLoader.ProfileSecrets(
-                            req.getParameter("signingKeystorePassword"),
-                            req.getParameter("signingKeyPassword"),
-                            req.getParameter("decryptionKeystorePassword"),
-                            req.getParameter("decryptionKeyPassword"),
-                            req.getParameter("oidcMtlsKeystorePassword"),
-                            req.getParameter("gatewayMtlsKeystorePassword"),
-                            // A browser can fill in the field on its own, so the box decides.
-                            "true".equalsIgnoreCase(req.getParameter("removeGatewayClientSecret"))
-                                    ? OneIdProfileConfigService.REMOVE_SECRET
-                                    : req.getParameter("gatewayClientSecret"));
-                    outcome = svc.saveDraft(
-                            expectedVersion, draft, secrets, actorSecNo, info.getLoggedInProviderNo(),
-                            req.getRemoteAddr());
-                }
-            }
-            req.setAttribute("oneIdActionSuccess", outcome.success());
-            req.setAttribute("oneIdErrors", outcome.errors());
-            req.setAttribute("oneIdSupportRef", outcome.supportRef());
-        }
-
-        OneIdProfileConfig cfg = svc.loadOrDefaultConfig();
-        OneIdRegistrationProfile draft = cfg.getDraftProfileJson() != null
-                ? OneIdProfileRuntimeLoader.parseDraftProfileJson(cfg.getDraftProfileJson())
-                : OneIdRegistrationProfile.defaultDraft(loader.getTrustRoots().getDeploymentId(), OneIdEnvironment.PST);
-
-        req.setAttribute("oneIdConfig", cfg);
-        req.setAttribute("oneIdDraft", draft);
-        req.setAttribute("oneIdSecretSentinel", OneIdProfileConfigService.MASKED_SECRET_SENTINEL);
-        req.setAttribute("oneIdGatewayClientSecretStored", svc.isGatewayClientSecretStored(cfg));
-        req.setAttribute("oneIdKeys", svc.listKeys(cfg));
-        req.setAttribute("oneIdWithdrawableKeys", svc.withdrawableKeys(cfg));
-        req.setAttribute("oneIdCanWrite",
-                securityInfoManager.hasPrivilege(info, OneIdPrivileges.ADMIN_CONFIG, "w", null));
-        return SUCCESS;
+    public String show(LoggedInInfo user, Model model, HttpServletResponse response) {
+        return page(user, model, response);
     }
 
-    private static boolean hasMutationIntentParam(HttpServletRequest req) {
-        return req.getParameter("operation") != null
-                || req.getParameter("directLoginEnabled") != null
-                || req.getParameter("stepUpEnabled") != null
-                || req.getParameter("gatewayEnabled") != null
-                || req.getParameter("clientId") != null;
+    /** Stores the draft with its passwords. The firewall leaves the passwords alone at this address only. */
+    @PostMapping("/admin/oneId/settingsSaveDraft")
+    @RequiresPrivilege(value = OneIdPrivileges.ADMIN_CONFIG, level = SecurityInfoManager.WRITE)
+    public String saveDraft(LoggedInInfo user, Model model, HttpServletRequest request, HttpServletResponse response) {
+        OneIdProfileConfig stored = settings.getObject().loadOrDefaultConfig();
+        OneIdRegistrationProfile draft = draftOf(stored);
+        draft.setDeploymentId(deploymentId());
+        OneIdDraftProfileParser form = new OneIdDraftProfileParser(request);
+        form.applyTo(draft);
+        List<String> errors = form.errors();
+        ConfigActionOutcome outcome = errors.isEmpty()
+                ? settings.getObject().saveDraft(form.expectedVersion(), draft, form.secrets(), securityNo(user),
+                        user.getLoggedInProviderNo(), request.getRemoteAddr())
+                : new ConfigActionOutcome(false, errors, stored, null);
+        return page(outcome, user, model, response);
     }
 
-    private static OneIdRegistrationProfile bindDraftProfile(
-            HttpServletRequest req, OneIdRegistrationProfile existingDraft, String deploymentId,
-            List<String> bindErrors) {
-        OneIdRegistrationProfile p = existingDraft != null
-                ? existingDraft
-                : OneIdRegistrationProfile.defaultDraft(deploymentId, OneIdEnvironment.PST);
-        p.setDeploymentId(deploymentId);
-
-        OneIdEnvironment environment = parseEnum(
-                req.getParameter("environment"), OneIdEnvironment.class, p.getEnvironment());
-        String shownIssuer = p.getIssuer();
-        String postedGatewayOrigin = req.getParameter("gatewayBaseOrigin");
-        // The second test corrects a draft that was stored with the addresses of another environment:
-        // the page has no field for most of them, so choosing the environment again must be enough.
-        boolean addressesReplaced = environment != p.getEnvironment()
-                || OneIdRegistrationProfileValidator.holdsAddressOfAnotherEnvironment(p);
-        if (addressesReplaced) {
-            if (postedGatewayOrigin != null && postedGatewayOrigin.trim().equals(p.getGatewayBaseOrigin())) {
-                // The page sends back the origin it showed. That is the old environment's, not a choice.
-                postedGatewayOrigin = null;
-            }
-            p.useEnvironment(environment);
-        }
-
-        // Every environment has its own issuer. The one posted with a new environment is still the
-        // old environment's, unless the administrator typed another over it.
-        String postedIssuer = req.getParameter("issuer");
-        boolean issuerFollowsEnvironment = addressesReplaced
-                && (postedIssuer == null || postedIssuer.isBlank() || postedIssuer.trim().equals(shownIssuer)
-                || OneIdEnvironment.isBareBrokerOrigin(postedIssuer.trim()));
-        if (!issuerFollowsEnvironment) {
-            setIfNonBlank(postedIssuer, p::setIssuer);
-        }
-        setIfNonBlank(req.getParameter("authorizeUrl"), p::setAuthorizeUrl);
-        setIfNonBlank(req.getParameter("tokenUrl"), p::setTokenUrl);
-        setIfNonBlank(req.getParameter("tokenAssertionAudience"), p::setCanonicalAssertionAudience);
-        setIfNonBlank(req.getParameter("revocationUrl"), p::setRevocationUrl);
-        setIfNonBlank(req.getParameter("revocationAssertionAudience"), p::setRevocationAssertionAudience);
-        setIfNonBlank(req.getParameter("endSessionUrl"), p::setEndSessionUrl);
-        setIfNonBlank(req.getParameter("jwksUrl"), p::setJwksUrl);
-        setIfNonBlank(req.getParameter("clientId"), p::setClientId);
-        setIfNonBlank(req.getParameter("callbackUri"), p::setCallbackUri);
-        setIfNonBlank(req.getParameter("postLogoutRedirectUri"), p::setPostLogoutRedirectUri);
-        setIfNonBlank(req.getParameter("signingKeystorePath"), p::setSigningKeystorePath);
-        setIfNonBlank(req.getParameter("activeSigningKeyAlias"), p::setActiveSigningKeyAlias);
-        setLinesIfSubmitted(req.getParameter("previousPublicKeyAliases"), p::setPreviousPublicKeyAliases);
-        setLinesIfSubmitted(req.getParameter("previousDecryptionKeyAliases"), p::setPreviousDecryptionKeyAliases);
-        setIfNonBlank(req.getParameter("decryptionKeystorePath"), p::setDecryptionKeystorePath);
-        setIfNonBlank(req.getParameter("activeDecryptionKeyAlias"), p::setActiveDecryptionKeyAlias);
-        String shownGatewayOrigin = p.getGatewayBaseOrigin();
-        // Capitals, the standard port or a closing slash are no different address, so none is stored.
-        setIfNonBlank(postedGatewayOrigin, typed -> p.setGatewayBaseOrigin(OneIdDeploymentTrustRoots.isHttpsOrigin(typed)
-                ? OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(typed) : typed));
-        p.setAllowedCoAudiences(withGatewayOrigin(p.getAllowedCoAudiences(), shownGatewayOrigin, p.getGatewayBaseOrigin()));
-        setIfNonBlank(req.getParameter("gatewayClientId"), p::setGatewayClientId);
-        setIfNonBlank(req.getParameter("gatewayMtlsKeystorePath"), p::setGatewayMtlsKeystorePath);
-        setIfNonBlank(req.getParameter("gatewayMtlsKeyAlias"), p::setGatewayMtlsKeyAlias);
-
-        String responseModeRaw = req.getParameter("responseMode");
-        if (responseModeRaw != null && !responseModeRaw.isBlank()) {
-            p.setResponseMode(parseEnum(responseModeRaw, OneIdResponseMode.class, p.getResponseMode()));
-        }
-        String jweModeRaw = req.getParameter("jweMode");
-        if (jweModeRaw != null && !jweModeRaw.isBlank()) {
-            p.setJweMode(parseEnum(jweModeRaw, OneIdJweMode.class, p.getJweMode()));
-        }
-        String authorityModeRaw = req.getParameter("authorityMode");
-        if (authorityModeRaw != null && !authorityModeRaw.isBlank()) {
-            p.setAuthorityMode(parseEnum(authorityModeRaw,
-                    io.github.carlos_emr.carlos.integration.oneid.config.OneIdAuthorityMode.class,
-                    p.getAuthorityMode()));
-        }
-        String uaoSourceRaw = req.getParameter("uaoSelectionSource");
-        if (uaoSourceRaw != null && !uaoSourceRaw.isBlank()) {
-            p.setUaoSelectionSource(parseEnum(uaoSourceRaw,
-                    io.github.carlos_emr.carlos.integration.oneid.config.OneIdUaoSelectionSource.class,
-                    p.getUaoSelectionSource()));
-        }
-        if (req.getParameter("inboundBackchannelLogoutEnabled") != null
-                || req.getParameter("inboundBackchannelLogoutSubmitted") != null) {
-            p.setInboundBackchannelLogoutEnabled(
-                    "true".equalsIgnoreCase(req.getParameter("inboundBackchannelLogoutEnabled")));
-        }
-
-        if (req.getParameter("authTimeTrusted") != null || req.getParameter("authTimeTrustedSubmitted") != null) {
-            p.setAuthTimeTrusted("true".equalsIgnoreCase(req.getParameter("authTimeTrusted")));
-        }
-        p.configureAssuranceValues(
-                parseWordsIfSubmitted(req.getParameter("permittedAcrValues")),
-                parseWordsIfSubmitted(req.getParameter("permittedAmrValues")));
-        bindSeconds(req, Map.of(
-                "maxIdleSeconds", p::setMaxIdleSeconds,
-                "maxGrantLifetimeSeconds", p::setMaxGrantLifetimeSeconds,
-                "gatewayReadTimeoutSeconds", p::setGatewayReadTimeoutSeconds), bindErrors);
-
-        String rawProvisional = req.getParameter("provisionalFields");
-        if (rawProvisional != null) {
-            Set<String> provisional = new LinkedHashSet<>();
-            for (String token : rawProvisional.split(",")) {
-                String trimmed = token.trim();
-                if (!trimmed.isEmpty()) {
-                    provisional.add(trimmed);
-                }
-            }
-            p.setProvisionalFields(provisional);
-        } else if ("true".equalsIgnoreCase(req.getParameter("confirmOnboardingFields"))) {
-            Set<String> remaining = new LinkedHashSet<>(p.getProvisionalFields());
-            clearIfPopulated(remaining, "clientId", p.getClientId());
-            clearIfPopulated(remaining, "issuer", p.getIssuer());
-            clearIfPopulated(remaining, "authorizeUrl", p.getAuthorizeUrl());
-            clearIfPopulated(remaining, "tokenUrl", p.getTokenUrl());
-            clearIfPopulated(remaining, "canonicalAssertionAudience", p.getCanonicalAssertionAudience());
-            clearIfPopulated(remaining, "revocationUrl", p.getRevocationUrl());
-            clearIfPopulated(remaining, "revocationAssertionAudience", p.getRevocationAssertionAudience());
-            clearIfPopulated(remaining, "endSessionUrl", p.getEndSessionUrl());
-            clearIfPopulated(remaining, "jwksUrl", p.getJwksUrl());
-            clearIfPopulated(remaining, "callbackUri", p.getCallbackUri());
-            clearIfPopulated(remaining, "postLogoutRedirectUri", p.getPostLogoutRedirectUri());
-            clearIfPopulated(remaining, "signingKeystorePath", p.getSigningKeystorePath());
-            clearIfPopulated(remaining, "activeSigningKeyAlias", p.getActiveSigningKeyAlias());
-            clearIfPopulated(remaining, "decryptionKeystorePath", p.getDecryptionKeystorePath());
-            clearIfPopulated(remaining, "activeDecryptionKeyAlias", p.getActiveDecryptionKeyAlias());
-            clearIfPopulated(remaining, "gatewayBaseOrigin", p.getGatewayBaseOrigin());
-            clearIfPopulated(remaining, "gatewayClientId", p.getGatewayClientId());
-            clearIfPopulated(remaining, "gatewayMtlsKeystorePath", p.getGatewayMtlsKeystorePath());
-            clearIfPopulated(remaining, "gatewayMtlsKeyAlias", p.getGatewayMtlsKeyAlias());
-            p.setProvisionalFields(remaining);
-        }
-
-        if (issuerFollowsEnvironment) {
-            // The page showed the old environment's issuer, so a tick beside it did not confirm this one.
-            Set<String> provisional = new LinkedHashSet<>(p.getProvisionalFields());
-            provisional.add("issuer");
-            p.setProvisionalFields(provisional);
-        }
-
-        String rawScopes = req.getParameter("registeredGatewayScopes");
-        if (rawScopes != null && !rawScopes.isBlank()) {
-            List<String> scopes = Arrays.stream(rawScopes.trim().split("[\\s,]+"))
-                    .filter(s -> !s.isBlank())
-                    .toList();
-            p.setApprovedGatewayScopes(scopes);
-        }
-
-        // A submitted empty value clears this list, unlike most fields, which are left as they were
-        // when submitted blank: going back to a release that does not know this field depends on
-        // being able to empty it here (the stored profile is read strictly).
-        setWordsIfSubmitted(req.getParameter("approvedResourceProfiles"), p::setApprovedResourceProfiles);
-
-        String rawProducts = req.getParameter("gatewaySubscribedProductVersions");
-        if (rawProducts != null && !rawProducts.isBlank()) {
-            p.setGatewaySubscribedProductVersions(parseProductVersions(rawProducts, bindErrors));
-        }
-        return p;
+    @PostMapping("/admin/oneId/settingsValidate")
+    @RequiresPrivilege(value = OneIdPrivileges.ADMIN_CONFIG, level = SecurityInfoManager.WRITE)
+    public String validate(@RequestParam(defaultValue = "false") boolean validateGateway, LoggedInInfo user,
+            Model model, HttpServletRequest request, HttpServletResponse response) {
+        return page(settings.getObject().validateDraft(validateGateway, securityNo(user), request.getRemoteAddr()),
+                user, model, response);
     }
 
-    /**
-     * The co-audiences with the names of the gateway among them in place of those of the earlier one,
-     * so that a token for a gateway the clinic no longer uses is not accepted.
-     */
-    private static List<String> withGatewayOrigin(List<String> coAudiences, String before, String now) {
-        Set<String> audiences = new LinkedHashSet<>(coAudiences);
-        audiences.remove(before);
-        OneIdEnvironment.gatewayNames(before).forEach(audiences::remove);
-        audiences.addAll(OneIdEnvironment.gatewayNames(now));
-        return new ArrayList<>(audiences);
+    /** Puts the checked draft in force. */
+    @PostMapping("/admin/oneId/settingsActivate")
+    @RequiresPrivilege(value = OneIdPrivileges.ADMIN_CONFIG, level = SecurityInfoManager.WRITE)
+    public String activate(@RequestParam(defaultValue = "false") boolean confirmIssuerMigration, LoggedInInfo user,
+            Model model, HttpServletRequest request, HttpServletResponse response) {
+        return page(settings.getObject().activateDraft(confirmIssuerMigration, securityNo(user),
+                user.getLoggedInProviderNo(), request.getRemoteAddr()), user, model, response);
     }
 
-    /**
-     * Reads the subscribed gateway products, one to a line or separated by commas, each as a
-     * product name and its four-part version ({@code DHDR=1.0.0.0}; a colon or a space also
-     * separates the two). A line with no version keeps its name with an empty version, so the
-     * validator names it instead of the line vanishing unnoticed. A product named twice is
-     * reported in {@code bindErrors}: one of the two versions would otherwise be dropped silently.
-     */
-    private static Map<String, String> parseProductVersions(String raw, List<String> bindErrors) {
-        Map<String, String> products = new LinkedHashMap<>();
-        boolean repeated = false;
-        for (String entry : raw.split("[\\r\\n,;]+")) {
-            String trimmed = entry.trim();
-            if (trimmed.isEmpty()) {
-                continue;
-            }
-            // The name ends at the first '=', ':' or space. Scanned by hand rather than split with
-            // a pattern: a pattern that tries "\s*[=:]\s*" at every space is quadratic on a long
-            // run of spaces, and this text is typed into the form.
-            int cut = 0;
-            while (cut < trimmed.length() && !isProductSeparator(trimmed.charAt(cut))) {
-                cut++;
-            }
-            String name = trimmed.substring(0, cut);
-            if (name.isEmpty()) {
-                // "=1.0.0.0": keep the line visible to the validator under a name it will refuse.
-                name = trimmed;
-            }
-            if (products.putIfAbsent(name, versionAfter(trimmed, cut)) != null) {
-                repeated = true;
-            }
-        }
-        if (repeated) {
-            // The name is not echoed: it is whatever was typed.
-            bindErrors.add("gatewaySubscribedProductVersions names a product more than once; nothing was saved");
-        }
-        return products;
+    /** Switches the three uses of ONE ID on or off; a box that is not ticked is not sent. */
+    @PostMapping("/admin/oneId/settingsUpdateModes")
+    @RequiresPrivilege(value = OneIdPrivileges.ADMIN_CONFIG, level = SecurityInfoManager.WRITE)
+    public String updateModes(@RequestParam(defaultValue = "false") boolean directLoginEnabled,
+            @RequestParam(defaultValue = "false") boolean stepUpEnabled,
+            @RequestParam(defaultValue = "false") boolean gatewayEnabled, LoggedInInfo user,
+            Model model, HttpServletRequest request, HttpServletResponse response) {
+        return page(settings.getObject().updateModeSwitches(directLoginEnabled, stepUpEnabled, gatewayEnabled,
+                securityNo(user), user.getLoggedInProviderNo(), request.getRemoteAddr()), user, model, response);
     }
 
-    private static boolean isProductSeparator(char c) {
-        return c == '=' || c == ':' || Character.isWhitespace(c);
+    /** Ends the trust in one key at once. */
+    @PostMapping("/admin/oneId/settingsWithdrawKey")
+    @RequiresPrivilege(value = OneIdPrivileges.ADMIN_CONFIG, level = SecurityInfoManager.WRITE)
+    public String withdrawKey(@RequestParam(required = false) String withdrawKeyAlias,
+            @RequestParam(defaultValue = "false") boolean confirmWithdrawKey, LoggedInInfo user,
+            Model model, HttpServletRequest request, HttpServletResponse response) {
+        return page(settings.getObject().withdrawKey(withdrawKeyAlias, confirmWithdrawKey, securityNo(user),
+                user.getLoggedInProviderNo(), request.getRemoteAddr()), user, model, response);
     }
 
-    /**
-     * The version after a product name: spaces, then at most one '=' or ':', then spaces, are
-     * skipped, and the rest is the version, trimmed ({@code "DHDR = 1.0.0.0"}, {@code "DHDR 1.0.0.0"}).
-     *
-     * @param entry String one trimmed product entry
-     * @param from  int where the name ended
-     * @return String the version, or empty when there is none
-     */
-    private static String versionAfter(String entry, int from) {
-        int at = from;
-        while (at < entry.length() && Character.isWhitespace(entry.charAt(at))) {
-            at++;
-        }
-        if (at < entry.length() && (entry.charAt(at) == '=' || entry.charAt(at) == ':')) {
-            at++;
-        }
-        return entry.substring(at).trim();
+    private String page(ConfigActionOutcome outcome, LoggedInInfo user, Model model, HttpServletResponse response) {
+        model.addAttribute("oneIdActionSuccess", outcome.success());
+        model.addAttribute("oneIdErrors", outcome.errors());
+        model.addAttribute("oneIdSupportRef", outcome.supportRef());
+        return page(user, model, response);
     }
 
-    private static void clearIfPopulated(Set<String> provisional, String fieldName, String value) {
-        if (value != null && !value.isBlank()) {
-            provisional.remove(fieldName);
-        }
+    private String page(LoggedInInfo user, Model model, HttpServletResponse response) {
+        OneIdControllerSupport.applySensitiveHeaders(response);
+        OneIdProfileConfigService service = settings.getObject();
+        OneIdProfileConfig config = service.loadOrDefaultConfig();
+        model.addAttribute("oneIdConfig", config);
+        model.addAttribute("oneIdDraft", draftOf(config));
+        model.addAttribute("oneIdSecretSentinel", OneIdProfileConfigService.MASKED_SECRET_SENTINEL);
+        model.addAttribute("oneIdGatewayClientSecretStored", service.isGatewayClientSecretStored(config));
+        model.addAttribute("oneIdKeys", service.listKeys(config));
+        model.addAttribute("oneIdWithdrawableKeys", service.withdrawableKeys(config));
+        model.addAttribute("oneIdCanWrite",
+                rights.hasPrivilege(user, OneIdPrivileges.ADMIN_CONFIG, SecurityInfoManager.WRITE, null));
+        return "admin/oneid/settings";
     }
 
-    /** Parses the words of a submitted field, each once; returns {@code null} when not submitted, or empty when cleared. */
-    private static List<String> parseWordsIfSubmitted(String value) {
-        return parsePartsIfSubmitted(value, "\\s+");
+    private OneIdRegistrationProfile draftOf(OneIdProfileConfig config) {
+        String stored = config.getDraftProfileJson();
+        return StringUtils.isBlank(stored)
+                ? OneIdRegistrationProfile.defaultDraft(deploymentId(), OneIdEnvironment.PST)
+                : OneIdProfileRuntimeLoader.parseDraftProfileJson(stored);
     }
 
-    /** Stores the words of a submitted field, each once; a field submitted empty clears the list. */
-    private static void setWordsIfSubmitted(String value, java.util.function.Consumer<List<String>> setter) {
-        setPartsIfSubmitted(value, "\\s+", setter);
+    private String deploymentId() {
+        return profiles.getObject().getTrustRoots().getDeploymentId();
     }
 
-    /** Stores the lines of a submitted field in the same way: a key alias can hold spaces. */
-    private static void setLinesIfSubmitted(String value, java.util.function.Consumer<List<String>> setter) {
-        setPartsIfSubmitted(value, "[\\r\\n]+", setter);
-    }
-
-    private static List<String> parsePartsIfSubmitted(String value, String separator) {
-        if (value == null) {
-            return null;
-        }
-        return Arrays.stream(value.split(separator))
-                .map(String::trim)
-                .filter(part -> !part.isEmpty())
-                .distinct()
-                .toList();
-    }
-
-    private static void setPartsIfSubmitted(
-            String value, String separator, java.util.function.Consumer<List<String>> setter) {
-        List<String> parts = parsePartsIfSubmitted(value, separator);
-        if (parts != null) {
-            setter.accept(parts);
-        }
-    }
-
-    /**
-     * Stores the submitted numbers of seconds. A field that holds no whole number is named, by its label
-     * on the page, in {@code bindErrors}, in the order of the page; what was typed is not repeated.
-     */
-    private static void bindSeconds(
-            HttpServletRequest req, Map<String, java.util.function.IntConsumer> setters, List<String> bindErrors) {
-        List<String> notANumber = new ArrayList<>();
-        for (String field : SECONDS_FIELDS) {
-            String typed = req.getParameter(field);
-            if (typed == null || typed.isBlank()) {
-                continue;
-            }
-            try {
-                setters.get(field).accept(Integer.parseInt(typed.trim()));
-            } catch (NumberFormatException e) {
-                notANumber.add("oneid.admin.settings." + field);
-            }
-        }
-        if (!notANumber.isEmpty()) {
-            bindErrors.add("oneid.admin.settings.error.notANumber");
-            bindErrors.addAll(notANumber);
-        }
-    }
-
-    private static void setIfNonBlank(String value, java.util.function.Consumer<String> setter) {
-        if (value != null && !value.isBlank()) {
-            setter.accept(value.trim());
-        }
-    }
-
-    private static long parseLongOrZero(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return 0L;
-        }
-        try {
-            return Long.parseLong(raw.trim());
-        } catch (NumberFormatException e) {
-            return -1L;
-        }
-    }
-
-    private static <E extends Enum<E>> E parseEnum(String raw, Class<E> type, E fallback) {
-        if (raw == null || raw.isBlank()) {
-            return fallback;
-        }
-        try {
-            return Enum.valueOf(type, raw.trim());
-        } catch (IllegalArgumentException e) {
-            return fallback;
-        }
+    private static Integer securityNo(LoggedInInfo user) {
+        return user.getLoggedInSecurity() == null ? null : user.getLoggedInSecurity().getSecurityNo();
     }
 }

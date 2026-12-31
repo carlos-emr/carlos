@@ -53,8 +53,7 @@
     <div class="card mb-3">
         <div class="card-header"><fmt:message key="oneid.admin.uao.addHeading"/></div>
         <div class="card-body">
-            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/uao">
-                <input type="hidden" name="operation" value="save"/>
+            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/uaoSave">
                 <%-- No maxlength on these fields: the browser would drop the extra digit without a
                      word, and the rest can be another clinician's number. The server refuses it. --%>
                 <div class="row g-3">
@@ -103,8 +102,7 @@
                         <td>
                             <%-- Deactivating ends the clinician's ONE ID grants for the organisation. --%>
                             <c:if test="${u.active}">
-                                <form method="post" action="${pageContext.request.contextPath}/admin/oneId/uao" class="d-inline">
-                                    <input type="hidden" name="operation" value="deactivate"/>
+                                <form method="post" action="${pageContext.request.contextPath}/admin/oneId/uaoDeactivate" class="d-inline">
                                     <input type="hidden" name="providerNo" value="${carlos:forHtmlAttribute(u.providerNo)}"/>
                                     <input type="hidden" name="uaoUpi" value="${carlos:forHtmlAttribute(u.uaoUpiAsString)}"/>
                                     <button type="submit" class="btn btn-outline-danger btn-sm">

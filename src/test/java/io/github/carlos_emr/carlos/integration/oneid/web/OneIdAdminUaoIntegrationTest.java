@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -37,6 +36,12 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityAudit;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoAssignmentService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoAuditService;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -50,6 +55,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,23 +65,30 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * The page on which an administrator assigns organisations (UAO) to clinicians, on the real tables:
  * what the audit keeps of each change (OntarioMD SSO06.03 asks who changed whose assignment, what
- * changed, and what it was before), and which assignments are refused. The page's own transaction
+ * changed, and what it was before), and which assignments are refused. The transaction of the change
  * is committed or rolled back, so the test runs outside one. FAKE data only.
  */
 @Tag("integration")
@@ -107,12 +120,7 @@ class OneIdAdminUaoIntegrationTest extends CarlosTestBase {
 
     @BeforeEach
     void createFakeUsers() {
-        // The context has no bean of this service; the proxy gives it the transactions it asks for.
-        ProxyFactory transactional = new ProxyFactory(new OneIdSecurityAuditService(auditDao, Clock.systemUTC()));
-        transactional.setProxyTargetClass(true);
-        transactional.addAdvice(new TransactionInterceptor(
-                transactionManager, new AnnotationTransactionAttributeSource()));
-        auditService = (OneIdSecurityAuditService) transactional.getProxy();
+        auditService = transactional(new OneIdSecurityAuditService(auditDao, Clock.systemUTC()));
         administrator = inTransaction(() -> persistUser("900200", "fakeuaoadmin"));
         clinician = inTransaction(() -> persistUser(CLINICIAN, "fakeuaoclinician"));
         inTransaction(() -> {
@@ -194,10 +202,12 @@ class OneIdAdminUaoIntegrationTest extends CarlosTestBase {
         doThrow(new IllegalStateException("synthetic audit failure")).when(failing).persist(any());
         auditService = new OneIdSecurityAuditService(failing, Clock.systemUTC());
 
-        assertThatThrownBy(() -> post("save", CLINICIAN, ORGANISATION, "FAKE Other", true))
-                .hasMessageContaining("synthetic audit failure");
-        assertThatThrownBy(() -> post("save", CLINICIAN, "100000000009", "FAKE New", false))
-                .hasMessageContaining("synthetic audit failure");
+        int renamed = answer(uaoDao, "save", CLINICIAN, ORGANISATION, "FAKE Other", true,
+                page -> page.response.getStatus());
+        int added = answer(uaoDao, "save", CLINICIAN, "100000000009", "FAKE New", false,
+                page -> page.response.getStatus());
+        assertThat(List.of(renamed, added)).containsOnly(500);
+        verify(failing, times(2)).persist(any());
 
         assertThat(assignments()).singleElement().satisfies(row -> {
             assertThat(row.getFriendlyName()).isEqualTo("FAKE Clinic");
@@ -271,31 +281,79 @@ class OneIdAdminUaoIntegrationTest extends CarlosTestBase {
         assertThat(assignments()).singleElement().satisfies(row -> assertThat(row.isActive()).isFalse());
     }
 
+    @Test
+    @DisplayName("should keep the name that a colleague stores while the assignment is being deactivated")
+    void shouldKeepTheNewName_whenAColleagueRenamesDuringTheDeactivation() throws Exception {
+        post("save", CLINICIAN, ORGANISATION, "FAKE Clinic", false);
+        OneIdUaoAuthorityDao afterTheColleague = mock(OneIdUaoAuthorityDao.class, delegatesTo(uaoDao));
+        doAnswer(call -> {
+            // The colleague is ready before this change gets hold of the row.
+            TransactionTemplate colleague = new TransactionTemplate(transactionManager);
+            colleague.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            colleague.executeWithoutResult(_ -> rename("FAKE Family Clinic"));
+            return uaoDao.findForUpdate(call.getArgument(0), call.getArgument(1));
+        }).when(afterTheColleague).findForUpdate(any(), any());
+
+        assertThat(post(afterTheColleague, "deactivate", CLINICIAN, ORGANISATION, null, false)).isNull();
+
+        assertThat(assignments()).singleElement().satisfies(row -> {
+            assertThat(row.isActive()).isFalse();
+            assertThat(row.getFriendlyName()).isEqualTo("FAKE Family Clinic");
+        });
+        assertThat(auditRows().getLast().getDetailSummary())
+                .contains(";before=(active=true,default=false,name=\"FAKE Family Clinic\")");
+    }
+
+    private void rename(String name) {
+        entityManager.createQuery("UPDATE OneIdUaoAuthority u SET u.friendlyName = :name")
+                .setParameter("name", name).executeUpdate();
+    }
+
     /** Posts the form as the administrator and returns the error key the page shows, if any. */
     private String post(String operation, String providerNo, String organisation, String name, boolean byDefault)
             throws Exception {
+        return post(uaoDao, operation, providerNo, organisation, name, byDefault);
+    }
+
+    private String post(OneIdUaoAuthorityDao assignments, String operation, String providerNo, String organisation,
+            String name, boolean byDefault) throws Exception {
+        return answer(assignments, operation, providerNo, organisation, name, byDefault, page -> {
+            assertThat(page.response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/oneid/uao.jsp");
+            String errorKey = (String) page.shown("oneIdUaoErrorKey");
+            assertThat(page.shown("oneIdUaoSuccess")).isEqualTo(errorKey == null ? Boolean.TRUE : null);
+            return errorKey;
+        });
+    }
+
+    private <T> T answer(OneIdUaoAuthorityDao assignments, String operation, String providerNo, String organisation,
+            String name, boolean byDefault, Function<OneIdAdminPages, T> wanted) throws Exception {
         OneIdDeploymentTrustRoots roots = mock(OneIdDeploymentTrustRoots.class);
         when(roots.getDeploymentId()).thenReturn(DEPLOYMENT);
         OneIdProfileRuntimeLoader loader = mock(OneIdProfileRuntimeLoader.class);
         when(loader.getTrustRoots()).thenReturn(roots);
-        try (OneIdActionScenario page = new OneIdActionScenario("POST")) {
+        OneIdUaoAssignmentService changes = transactional(new OneIdUaoAssignmentService(assignments, grantDao,
+                cleanupDao, new SmartGrantRevocationCollaborator(new SmartFeatureAvailability(() -> "ON"),
+                        mock(SmartAuthorizationDao.class), mock(SmartLaunchContextDao.class), Clock.systemUTC()),
+                new OneIdUaoAuditService(auditService, securityDao), providerDao, Clock.systemUTC()));
+        Map<String, String> form = new HashMap<>(Map.of("providerNo", providerNo, "uaoUpi", organisation,
+                "defaultAuthority", String.valueOf(byDefault)));
+        Optional.ofNullable(name).ifPresent(given -> form.put("friendlyName", given));
+        try (OneIdAdminPages page = new OneIdAdminPages(OneIdAdminUaoController.class,
+                _ -> new OneIdAdminUaoController(providerOf(loader), providerOf(uaoDao), providerOf(changes)))) {
             page.signInAs(administrator);
             page.grantOnly("_admin.oneid.config", "w");
-            page.request.setParameter("operation", operation);
-            page.request.setParameter("providerNo", providerNo);
-            page.request.setParameter("uaoUpi", organisation);
-            if (name != null) {
-                page.request.setParameter("friendlyName", name);
-            }
-            page.request.setParameter("defaultAuthority", String.valueOf(byDefault));
-            assertThat(newController(OneIdAdminUaoController.class, OneIdActionScenario.ontario(), page.securityInfoManager, loader,
-                    uaoDao, auditService, grantDao, cleanupDao, providerDao, securityDao).execute(page.request, page.response))
-                    .isEqualTo(PageSupport.SUCCESS);
-            String errorKey = (String) page.request.getAttribute("oneIdUaoErrorKey");
-            assertThat(page.request.getAttribute("oneIdUaoSuccess"))
-                    .isEqualTo(errorKey == null ? Boolean.TRUE : null);
-            return errorKey;
+            page.post("save".equals(operation) ? "/admin/oneId/uaoSave" : "/admin/oneId/uaoDeactivate", form);
+            return wanted.apply(page);
         }
+    }
+
+    /** The context has no bean of these services; the proxy gives them the transactions they ask for. */
+    @SuppressWarnings("unchecked") // The proxy is a subclass of the class of the service.
+    private <T> T transactional(T service) {
+        ProxyFactory proxy = new ProxyFactory(service);
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvice(new TransactionInterceptor(transactionManager, new AnnotationTransactionAttributeSource()));
+        return (T) proxy.getProxy();
     }
 
     private List<OneIdUaoAuthority> assignments() {
@@ -309,7 +367,7 @@ class OneIdAdminUaoIntegrationTest extends CarlosTestBase {
     }
 
     private <T> T inTransaction(Supplier<T> work) {
-        return new TransactionTemplate(transactionManager).execute(status -> work.get());
+        return new TransactionTemplate(transactionManager).execute(_ -> work.get());
     }
 
     private Security persistUser(String providerNo, String userName) {

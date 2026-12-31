@@ -127,12 +127,11 @@ class OneIdSupervisedLinkJspIntegrationTest {
                 new WaitingLink(9L, "fakedone", "FAKE-Done, FAKE", null, ENDS_AT, null, true))))
                 .assertOk().document();
 
-        List<Element> forms = html.select("form:has(input[value=confirmLink])");
+        List<Element> forms = html.select("form[action=/carlos/admin/oneId/recoveryConfirmLink]");
         assertThat(forms).extracting(form -> form.selectFirst("input[name=attemptId]").val())
                 .containsExactly("7", "8");
         assertThat(forms).allSatisfy(form -> {
             assertThat(form.attr("method")).isEqualTo("post");
-            assertThat(form.attr("action")).endsWith("/admin/oneId/recovery");
             assertThat(form.select("input[required]").eachAttr("name"))
                     .containsExactly("checkCode", "notificationEmail", "ownOneIdSeen");
             assertThat(form.selectFirst("input[name=checkCode]").val()).isEmpty();
@@ -155,7 +154,7 @@ class OneIdSupervisedLinkJspIntegrationTest {
                             "oneIdRecoveryErrorKey", "oneid.admin.recovery.linkRequest.wrongCode"))
                     .assertOk().document();
 
-            assertThat(html.select("form:has(input[value=confirmLink])")).as(language).isEmpty();
+            assertThat(html.select("form[action=/carlos/admin/oneId/recoveryConfirmLink]")).as(language).isEmpty();
             assertThat(html.selectFirst(".alert-danger").text()).as(language).isNotBlank().doesNotContain("???");
             assertThat(html.text()).as(language).doesNotContain("???");
         }
@@ -179,11 +178,10 @@ class OneIdSupervisedLinkJspIntegrationTest {
                 new UnsentNotice(72L, 4202, "SELF_UNLINKED", ENDS_AT, ENDS_AT, false))))
                 .assertOk().document();
 
-        List<Element> forms = html.select("form:has(input[value=retryNotification])");
+        List<Element> forms = html.select("form[action=/carlos/admin/oneId/recoveryRetryNotification]");
         assertThat(forms).extracting(form -> form.selectFirst("input[name=outboxId]").val()).containsExactly("71", "72");
         assertThat(forms).allSatisfy(form -> {
             assertThat(form.attr("method")).isEqualTo("post");
-            assertThat(form.attr("action")).endsWith("/admin/oneId/recovery");
             assertThat(form.select("button[type=submit]")).hasSize(1);
         });
         assertThat(forms.get(0).parent().text()).contains("Delivery unconfirmed", "before resending");
