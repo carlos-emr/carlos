@@ -1606,8 +1606,7 @@ class HttpMethodGuardFilterUnitTest {
                 "/eform/restoreEForm",
                 "/eform/unRemoveEForm",
                 "/admin/MergeRecords",
-                "/lab/CA/ALL/UnlinkDemographic",
-                "/ClientImage"
+                "/lab/CA/ALL/UnlinkDemographic"
         })
         @DisplayName("should block newly enrolled unconditional mutator routes on GET and HEAD")
         void shouldBlockNewlyEnrolledMutatorRoutes_onGetAndHead(String route) throws Exception {

@@ -836,10 +836,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController",
                         "_demographic",
                         "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.casemgmt.web.ClientImageController",
-                        "_demographic",
-                        "w"),
                 // --- eform (#3059, #4531) ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.EformLogErrorController",
@@ -1509,7 +1505,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController",
-                    "io.github.carlos_emr.carlos.casemgmt.web.ClientImageController",
                     "io.github.carlos_emr.carlos.eform.actions.AddEFormController",
                     "io.github.carlos_emr.carlos.eform.EFormAttachDocsController",
                     "io.github.carlos_emr.carlos.eform.actions.RestoreEFormController",

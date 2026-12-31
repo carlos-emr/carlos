@@ -1,4 +1,6 @@
 old address	parameter=value	new address	old address	firewall
+/ClientImage	method=deleteImage	/ClientImageDelete	-	-
+/ClientImage	method=saveImage	/ClientImageSave	-	-
 /PageMonitoringService	method=cancel	/PageMonitoringCancel	-	-
 /PageMonitoringService	method=update	/PageMonitoringUpdate	-	-
 /admin/Flowsheet	method=addMeasurement	/admin/FlowsheetAddMeasurement	-	-

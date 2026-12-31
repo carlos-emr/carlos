@@ -4,12 +4,12 @@
  * Patient photo upload, replace, refusal and clear, driven from the chart.
  * User path: Schedule > Search > Master Record > E-Chart > patient photo in the right column
  *   (rightColumn.jsp, popupUploadPage) > Client Image Manager popup (casemgmt/ViewUploadimage)
- *   > choose file > Upload (ClientImage, method=saveImage) / Clear Photo (method=deleteImage).
+ *   > choose file > Upload (ClientImageSave) / Clear Photo (ClientImageDelete).
  *   The Master Record renders no patient photo, so the chart header column is the only viewer.
  * Asserts: an owned JPEG is stored once in client_image (type jpeg, decoded bytes = uploaded),
  * the popup closes and reloads the chart, and the chart's photo request answers exactly the
- * uploaded bytes; a GIF replaces it in the same single row; ClientImage refuses GET for
- * deleteImage; a non-image upload is refused, keeps the manager open, leaves the stored photo
+ * uploaded bytes; a GIF replaces it in the same single row; ClientImageDelete refuses
+ * GET; a non-image upload is refused, keeps the manager open, leaves the stored photo
  * untouched and shows an error; Clear Photo (confirm) removes the row and the chart falls back
  * to the placeholder. (PNG is not accepted by design: the action allows GIF/JPEG only.)
  * Last (app-findings-log.md finding 156, fixed by #4546): with the photo managers of TWO patients
@@ -55,14 +55,16 @@ function markedGif(marker) {
 const CLEAR_STEP = 'Clear Photo in the first photo manager keeps the photo of the patient whose manager was opened second';
 const sha = bytes => require('node:crypto').createHash('sha256').update(bytes).digest('hex');
 const photo = chart => chart.locator('#rightNavBar img[title="Click to upload a new photo."]');
-const isClientImagePost = r => new URL(r.url()).pathname.endsWith('/ClientImage') && r.request().method() === 'POST';
+const SAVE = '/ClientImageSave';
+const DELETE = '/ClientImageDelete';
+const isPostTo = address => r => new URL(r.url()).pathname.endsWith(address) && r.request().method() === 'POST';
 /**
- * The patient a manager's form posts: the value of the one hidden demographicNo in the form carrying the given
- * method, or null when that form posts none (the page before #4546 posted no patient at all). The form is rendered
+ * The patient a manager's form posts: the value of the one hidden demographicNo in the form with the given
+ * address, or null when that form posts none (the page before #4546 posted no patient at all). The form is rendered
  * by the server, so it is complete once the manager has loaded; no wait is needed.
  */
-async function postedPatient(manager, method) {
-  const field = manager.locator(`form:has(input[name="method"][value="${method}"]) input[name="demographicNo"]`);
+async function postedPatient(manager, address) {
+  const field = manager.locator(`form[action$="${address}"] input[name="demographicNo"]`);
   return await field.count() === 1 ? field.inputValue() : null;
 }
 /** Accept every dialog on a page the strict recorder does not wire (a throwaway login's); returns their types. */
@@ -117,7 +119,7 @@ async function workflow(s) {
     await manager.locator('#clientImage').setInputFiles(file);
     const since = s.recorder.requestFailures.length;
     const [post, , , image] = await Promise.all([
-      manager.waitForResponse(r => new URL(r.url()).pathname.endsWith('/ClientImage') && r.request().method() === 'POST'),
+      manager.waitForResponse(isPostTo(SAVE)),
       manager.waitForEvent('close'),
       chart.waitForEvent('load'),
       chart.waitForResponse(isPhotoRequest(patient)),
@@ -167,7 +169,7 @@ async function workflow(s) {
     });
     const since = {responses: s.recorder.badResponses.length, console: s.recorder.consoleIssues.length};
     const [post] = await Promise.all([
-      manager.waitForResponse(r => new URL(r.url()).pathname.endsWith('/ClientImage') && r.request().method() === 'POST'),
+      manager.waitForResponse(isPostTo(SAVE)),
       manager.waitForEvent('load'),
       manager.locator('button[type="submit"]', { hasText: 'Upload' }).click(),
     ]);
@@ -181,14 +183,12 @@ async function workflow(s) {
   });
 
   await s.step('The refused upload explains the error and accepts a corrected image', async () => {
-    // The multipart interceptor rejects the part (logged "Content-Type not allowed") and lands
-    // on the "input" result; uploadimage.jsp promises to show that rejection.
     const error = refused.locator('.alert-danger');
     h.assert(await error.count() === 1 && (await error.innerText()).trim().length > 0,
       'The refused upload re-rendered the form with no error message');
     const message = await error.innerText();
-    h.assert(message.includes('Content-Type not allowed') && message.includes('notes<em>.txt'),
-      'The upload error did not explain which file type was rejected');
+    h.assert(message.includes('Only GIF and JPG image types are allowed for the client photo.'),
+      'The upload error did not explain which file types are allowed');
     h.assert(await error.locator('em').count() === 0, 'The rejected filename rendered as markup');
     const image = await upload({ name: 'corrected.jpg', mimeType: 'image/jpeg', buffer: jpeg }, refused);
     await expectValue(sql, `SELECT CONCAT(COUNT(*),'|',MAX(image_type),'|',MAX(SHA2(FROM_BASE64(contents),256)))
@@ -198,20 +198,20 @@ async function workflow(s) {
       'The chart did not render the corrected upload');
   });
 
-  await s.step('ClientImage refuses a GET deleteImage and keeps the stored photo', async () => {
-    // Clear Photo posts method=deleteImage with the manager's demographicNo; this GET names the
+  await s.step('ClientImageDelete refuses a GET and keeps the stored photo', async () => {
+    // Clear Photo posts the manager's demographicNo; this GET names the
     // owned patient the same way, so it targets exactly the photo the real form would delete.
     const manager = await openManager();
-    h.assert(await postedPatient(manager, 'deleteImage') === patient,
+    h.assert(await postedPatient(manager, DELETE) === patient,
       'Clear Photo does not post the patient the manager was opened for');
     await manager.locator('button.btn-secondary', { hasText: 'Cancel' }).click();
     if (!manager.isClosed()) await manager.waitForEvent('close');
-    const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, `/ClientImage?method=deleteImage&demographicNo=${patient}`), { maxRedirects: 0, failOnStatusCode: false });
+    const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, `${DELETE}?demographicNo=${patient}`), { maxRedirects: 0, failOnStatusCode: false });
     const status = response.status();
     await response.dispose();
     h.assert(sql.value(`SELECT COUNT(*) FROM client_image WHERE demographic_no=${patient}`) === '1',
-      'A GET request deleted the patient photo (ClientImage mutates on GET)');
-    h.assert(status === 405, `GET ClientImage deleteImage answered HTTP ${status}, expected 405`);
+      'A GET request deleted the patient photo (ClientImageDelete mutates on GET)');
+    h.assert(status === 405, `GET ClientImageDelete answered HTTP ${status}, expected 405`);
   });
 
   await s.step('Clear Photo asks to confirm, removes cached and legacy duplicate photos and restores the placeholder', async () => {
@@ -283,9 +283,9 @@ async function workflow(s) {
     h.assert(await managerA.locator('button[type="submit"]', { hasText: 'Clear Photo' }).count() === 1
       && new URL(managerA.url()).searchParams.get('demographicNo') === patient,
     'The first photo manager is not bound to the first patient');
-    for (const method of ['saveImage', 'deleteImage']) {
-      h.assert(await postedPatient(managerA, method) === patient && await postedPatient(managerB, method) === patientB,
-      `The ${method} form of each photo manager does not post its own patient`);
+    for (const address of [SAVE, DELETE]) {
+      h.assert(await postedPatient(managerA, address) === patient && await postedPatient(managerB, address) === patientB,
+      `The ${address} form of each photo manager does not post its own patient`);
     }
   });
 
@@ -324,7 +324,7 @@ async function workflow(s) {
   await s.step('Upload in the first photo manager stores the photo for the first patient and keeps the second', async () => {
     const manager = await openManager();
     await h.gotoApp(managerB, s.config.baseUrl, `/casemgmt/ViewUploadimage?demographicNo=${patientB}`);
-    h.assert(await postedPatient(managerB, 'saveImage') === patientB,
+    h.assert(await postedPatient(managerB, SAVE) === patientB,
       'The reopened second photo manager does not post the second patient');
     await upload({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: aPhoto }, manager);
     await expectValue(sql, `SELECT CONCAT(COUNT(*),'|',MAX(image_type),'|',MAX(SHA2(FROM_BASE64(contents),256)))
@@ -349,13 +349,13 @@ async function workflow(s) {
         for (const value of values) form.append('demographicNo', value);
         await route.continue({postData: form.toString()});
       };
-      await managerB.route('**/ClientImage', rewritePatient);
+      await managerB.route(`**${DELETE}`, rewritePatient);
       const since = {responses: s.recorder.badResponses.length, console: s.recorder.consoleIssues.length};
       let post;
       try {
         await h.withExpectedDialogs(managerB, async () => {
           [post] = await Promise.all([
-            managerB.waitForResponse(isClientImagePost),
+            managerB.waitForResponse(isPostTo(DELETE)),
             managerB.waitForEvent('load'),
             managerB.locator('button[type="submit"]', {hasText: 'Clear Photo'}).click(),
           ]);
@@ -371,7 +371,7 @@ async function workflow(s) {
         'An invalid Clear Photo POST changed a photo');
         consumeBadRequest(s.recorder, since, post.url());
       } finally {
-        await managerB.unroute('**/ClientImage', rewritePatient);
+        await managerB.unroute(`**${DELETE}`, rewritePatient);
       }
     }
     await managerB.close();
@@ -399,27 +399,27 @@ async function workflow(s) {
     // mutation boundary and used to misreport this as a missing fixture (#5378).
     const manager = await doctor.context.newPage();
     await h.gotoApp(manager, s.config.baseUrl, `/casemgmt/ViewUploadimage?demographicNo=${patient}`);
-    for (const method of ['deleteImage', 'saveImage']) {
-      h.assert(await postedPatient(manager, method) === patient,
+    for (const address of [DELETE, SAVE]) {
+      h.assert(await postedPatient(manager, address) === patient,
         'The allowed control manager must post its own patient');
-      if (method === 'saveImage') await manager.locator('#clientImage').setInputFiles({
+      if (address === SAVE) await manager.locator('#clientImage').setInputFiles({
         name: 'locked-patient-probe.jpg', mimeType: 'image/jpeg', buffer: markedJpeg(marker),
       });
       const [post] = await Promise.all([
-        manager.waitForResponse(isClientImagePost),
-        manager.evaluate(async ({method, patientB}) => { // nosemgrep: javascript.playwright.security.audit.page-evaluate -- intentional denied-target replay of the real permitted form
-          const form = [...document.forms].find(form => form.querySelector('input[name="method"]')?.value === method);
+        manager.waitForResponse(isPostTo(address)),
+        manager.evaluate(async ({address, patientB}) => { // nosemgrep: javascript.playwright.security.audit.page-evaluate -- intentional denied-target replay of the real permitted form
+          const form = [...document.forms].find(form => new URL(form.action).pathname.endsWith(address));
           if (!form) throw new Error('The permitted photo manager form is missing');
           const data = new FormData(form);
           data.set('demographicNo', patientB);
           const response = await fetch(form.action, {method: 'POST', credentials: 'same-origin', body: data});
           await response.arrayBuffer();
-        }, {method, patientB}),
+        }, {address, patientB}),
       ]);
       await h.assertRefused(s, {response: post, table: 'client_image', where: `demographic_no=${patientB}`, before,
-        label: `${method} by a login locked out of the patient`});
+        label: `${address} by a login locked out of the patient`});
       h.assert(JSON.stringify(storedFor(patientB)) === JSON.stringify([['jpeg', sha(bPhoto)]]),
-        `${method} by the locked doctor changed the patient's photo`);
+        `${address} by the locked doctor changed the patient's photo`);
     }
     await manager.close();
   });
@@ -431,7 +431,7 @@ async function workflow(s) {
     // control reads the answer and the table rather than waiting for the popup to close.
     acceptDialogs(manager);
     const [post] = await Promise.all([
-      manager.waitForResponse(isClientImagePost),
+      manager.waitForResponse(isPostTo(DELETE)),
       manager.locator('button[type="submit"]', { hasText: 'Clear Photo' }).click(),
     ]);
     h.assert(post.status() === 200, `Clear Photo by the unlocked doctor login answered HTTP ${post.status()}`);

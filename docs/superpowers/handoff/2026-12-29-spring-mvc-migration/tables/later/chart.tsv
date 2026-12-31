@@ -40,3 +40,4 @@ econsult	*	resumed	. && ^new 400 	Dnew-chart-14	the page after ONE ID has an add
 econsult	POST	*	. && ^new 405 	Dnew-chart-14	only links open eConsult
 encounter/decisionSupport/guidelineAction	*	*	. && ^status (?:200|500)->(?:400|404)$	Dnew-chart-15	a guideline or a patient that is missing, unreadable or unknown
 encounter/decisionSupport/guidelineAction	POST	*	. && ^new 405 	Dnew-chart-15	only links open the guidelines
+ClientImage	*	*	. && ^new 404 	Dnew-chart-16	saving and clearing a photo have an address each

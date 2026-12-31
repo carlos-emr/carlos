@@ -311,6 +311,9 @@ Dnew-chart-14. A window that comes back from ONE ID on its way to eConsult is se
 Dnew-chart-15. The guideline page answers 400 for a missing or unreadable guideline and an unreadable patient, and 404 for an unknown guideline or patient. It answered 200 with one English sentence, or 500. The published address `guidelineAction` takes `method=list` and `method=detail` by GET and nothing else; without a method it listed the guidelines.
 - `DSGuidelineControllerUnitTest`.
 
+Dnew-chart-16. The popup of the patient photo saves to `/ClientImageSave` and clears at `/ClientImageDelete`. The common address `/ClientImage` with `method` is gone (404); without a known `method` it saved the file. The right for the patient is checked before the file: whoever may not change the patient gets 403 also with a file of a wrong kind, which was 400.
+- `ClientImageControllerTest`, `ClientImageUploadJspIntegrationTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
