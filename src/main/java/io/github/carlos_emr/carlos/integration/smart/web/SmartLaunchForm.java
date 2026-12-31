@@ -23,30 +23,10 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 /**
- * The fields of a request to {@link CreateSmartLaunchController}.
+ * What the chart sends to open an application for its patient.
  *
+ * @param clientId the only application that may use the launch; without it, any that is registered
  * @since 2026-12-29
  */
-public class CreateSmartLaunchForm {
-
-    private Integer demographicNo = 0;
-    private String clientId;
-
-    public void setDemographicNo(Integer demographicNo) {
-        if (demographicNo != null) {
-            this.demographicNo = demographicNo;
-        }
-    }
-
-    public void setClientId(String clientId) {
-        this.clientId = clientId;
-    }
-
-    public String getClientId() {
-        return clientId;
-    }
-
-    public Integer getDemographicNo() {
-        return demographicNo;
-    }
+public record SmartLaunchForm(Integer demographicNo, String clientId) {
 }

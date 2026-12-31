@@ -22,11 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
-import java.io.IOException;
 import java.util.Locale;
 import java.util.Map;
 
-import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -38,19 +36,16 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.method.HandlerMethod;
 
 /**
  * Administration of the applications that open from a chart by SMART-on-FHIR: which are registered, the keys this
@@ -164,14 +159,6 @@ public class SmartAdminController {
     @RequiresPrivilege(value = SmartPrivileges.SMART_ADMIN, level = SecurityInfoManager.WRITE)
     public String revokeGrantsAll(LoggedInInfo user) {
         return revoked(user, "all", administration.getObject().revokeGrants(user, null, null, true));
-    }
-
-    /** The service says with the exception which status answers a request that it refuses. */
-    @ExceptionHandler
-    public void refused(SmartProtocolException refusal, HandlerMethod handler, HttpServletRequest request,
-            HttpServletResponse response) throws IOException {
-        IncidentLog.expected(refusal, handler, request);
-        response.sendError(refusal.getHttpStatus());
     }
 
     private static String revoked(LoggedInInfo user, String target, int grants) {

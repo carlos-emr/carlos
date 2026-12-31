@@ -72,7 +72,7 @@ class SmartAdminControllerUnitTest {
     private final SmartAdminService service = mock(SmartAdminService.class);
     private final ObjectProvider<SmartAdminService> administration = mock();
     private final PageServletFixture pages = PageServletFixture.with(rights, SmartAdminController.class,
-            () -> new SmartAdminController(rights, administration));
+            () -> new SmartAdminController(rights, administration), SmartFailures.class);
     private final LoggedInInfo administrator = new LoggedInInfo();
     private MockHttpServletRequest request;
 

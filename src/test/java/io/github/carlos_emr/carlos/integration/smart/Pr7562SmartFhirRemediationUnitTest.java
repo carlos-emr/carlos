@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
@@ -112,8 +111,6 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchServi
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
-import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController;
-import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchForm;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
 import io.github.carlos_emr.carlos.integration.smart.web.SmartBrowser;
@@ -162,7 +159,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * Adversarial multi-agent security remediation tests for PR #7562 covering SMART OAuth2,
@@ -668,7 +664,7 @@ class Pr7562SmartFhirRemediationUnitTest {
                 .isInstanceOfSatisfying(SmartProtocolException.class,
                         refused -> assertThat(refused.getHttpStatus()).isEqualTo(400));
 
-        // M-6: Blank clientId rejected with 400 in CreateSmartLaunchController & SmartEhrLaunchService, and valid clientId audited!
+        // M-6: Blank clientId rejected with 400 in SmartEhrLaunchService, and valid clientId audited!
         SmartPlatformConfig okCfg = new SmartPlatformConfig();
         okCfg.setSmartEnabled(true);
         okCfg.setFhirBaseUrl(BASE_FHIR_URL);
@@ -705,22 +701,6 @@ class Pr7562SmartFhirRemediationUnitTest {
             oos.writeObject(admin.getSession().getAttribute(sessionAttributes.getFirst()));
         }
         assertThat(baos.size()).isGreaterThan(0);
-
-        MockHttpServletRequest launchReq = new MockHttpServletRequest("POST", "/carlos/smart/createLaunch");
-        launchReq.setSecure(true);
-        var session = launchReq.getSession(true);
-        session.setAttribute(
-                io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin",
-                Integer.valueOf(42));
-        admin.setSession(session);
-        session.setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
-        MockHttpServletResponse launchResp = new MockHttpServletResponse();
-        CreateSmartLaunchController launchAction = new CreateSmartLaunchController(sec, providerOf(launchSvc));
-        CreateSmartLaunchForm launchActionForm = new CreateSmartLaunchForm();
-        launchActionForm.setDemographicNo(1001);
-        launchActionForm.setClientId("   ");
-        launchAction.execute(launchReq, launchResp, launchActionForm, PageRequests.noProblems(), PageRequests.messages());
-        assertThat(launchResp.getStatus()).isEqualTo(400);
     }
 
     @Test
@@ -1049,41 +1029,6 @@ class Pr7562SmartFhirRemediationUnitTest {
         assertThat(badUrlCfg.getFhirBaseUrl()).isNull();
         adminSvc.savePlatformConfig(admin, false, "https://" + "a".repeat(520) + "/fhir/r4");
         assertThat(badUrlCfg.getFhirBaseUrl()).isNull();
-
-        // CreateSmartLaunchController: missing patient privilege (SecurityException), blank issuer (503), protocol error (404).
-        MockHttpServletRequest launchReq = new MockHttpServletRequest("POST", "/carlos/smart/createLaunch");
-        launchReq.setSecure(true);
-        var sess = launchReq.getSession(true);
-        sess.setAttribute(
-                io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin",
-                Integer.valueOf(42));
-        admin.setSession(sess);
-        sess.setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
-
-        SmartEhrLaunchService mockLaunchSvc = mock(SmartEhrLaunchService.class);
-        when(mockLaunchSvc.createEhrLaunch(any(), eq(1001), isNull(), isNull(), isNull(), isNull(), isNull()))
-                .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-tok", NOW.plusSeconds(180), "  "))
-                .thenThrow(new SmartProtocolException(404, "not_found", "Disabled"));
-        when(sec.hasPrivilege(admin, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(false);
-        CreateSmartLaunchController deniedAct = new CreateSmartLaunchController(sec, providerOf(mockLaunchSvc));
-        CreateSmartLaunchForm form = new CreateSmartLaunchForm();
-        form.setDemographicNo(1001);
-        assertThatThrownBy(() -> deniedAct.execute(launchReq, new MockHttpServletResponse(), form, PageRequests.noProblems(), PageRequests.messages())).isInstanceOf(SecurityException.class);
-
-        when(sec.hasPrivilege(admin, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(true);
-        MockHttpServletResponse r503 = new MockHttpServletResponse();
-        CreateSmartLaunchController blankAct = new CreateSmartLaunchController(sec, providerOf(mockLaunchSvc));
-        CreateSmartLaunchForm blankActForm = new CreateSmartLaunchForm();
-        blankActForm.setDemographicNo(1001);
-        blankAct.execute(launchReq, r503, blankActForm, PageRequests.noProblems(), PageRequests.messages());
-        assertThat(r503.getStatus()).isEqualTo(503);
-
-        MockHttpServletResponse r404 = new MockHttpServletResponse();
-        CreateSmartLaunchController errAct = new CreateSmartLaunchController(sec, providerOf(mockLaunchSvc));
-        CreateSmartLaunchForm errActForm = new CreateSmartLaunchForm();
-        errActForm.setDemographicNo(1001);
-        errAct.execute(launchReq, r404, errActForm, PageRequests.noProblems(), PageRequests.messages());
-        assertThat(r404.getStatus()).isEqualTo(404);
 
         // FhirSmartProtocolFilter: POST /fhir/r4/Patient/_search with Transfer-Encoding -> 400; 410/415/500 FHIR error mapping.
         SmartAuthorizationService mockAuth = mock(SmartAuthorizationService.class);

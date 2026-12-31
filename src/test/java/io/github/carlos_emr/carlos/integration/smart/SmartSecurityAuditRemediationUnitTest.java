@@ -72,8 +72,6 @@ import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
@@ -129,8 +127,6 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchServi
 import io.github.carlos_emr.carlos.integration.smart.service.SmartExpiryService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService;
-import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController;
-import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchForm;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
@@ -196,7 +192,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * Security regression test suite pinning all 23 validated security audit defects remediated on
@@ -2130,35 +2125,7 @@ class SmartSecurityAuditRemediationUnitTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void shouldEnforcePrivilegeOrderInactivityAndRateLimits_onLaunchAndAuthorize() throws Exception {
-        // L-6: CreateSmartLaunchController checks _demographic r BEFORE MFA/HTTPS and rejects demographicNo <= 0 (400).
-        SecurityInfoManager sec = mock(SecurityInfoManager.class);
-        LoggedInInfo staff = fakeClinician(42, "999998");
-        SmartEhrLaunchService launchSvc = mock(SmartEhrLaunchService.class);
-
-        MockHttpServletRequest insecureReq = new MockHttpServletRequest("POST", "/carlos/smart/launch");
-        insecureReq.setSecure(false);
-        staff.setSession(insecureReq.getSession(true));
-        insecureReq.getSession().setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
-
-        // Missing global _demographic r throws SecurityException BEFORE HTTPS/MFA 403!
-        CreateSmartLaunchController action = new CreateSmartLaunchController(sec, providerOf(launchSvc));
-        CreateSmartLaunchForm form = new CreateSmartLaunchForm();
-        form.setDemographicNo(1001);
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", sec, insecureReq)).isInstanceOf(SecurityException.class);
-
-        // With global _demographic r + HTTPS + native MFA, demographicNo <= 0 returns 400!
-        when(sec.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", (String) null)).thenReturn(true);
-        insecureReq.setSecure(true);
-        insecureReq.getSession().setAttribute(
-                io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);
-        MockHttpServletResponse badDemoResp = new MockHttpServletResponse();
-        CreateSmartLaunchController zeroDemoAction = new CreateSmartLaunchController(sec, providerOf(launchSvc));
-        CreateSmartLaunchForm zeroDemoActionForm = new CreateSmartLaunchForm();
-        zeroDemoActionForm.setDemographicNo(0);
-        zeroDemoAction.execute(insecureReq, badDemoResp, zeroDemoActionForm, PageRequests.noProblems(), PageRequests.messages());
-        assertThat(badDemoResp.getStatus()).isEqualTo(400);
-
+    void shouldEnforceInactivityAndRateLimits_onAuthorize() throws Exception {
         // L-6 + MED-6: SmartJtiReplayDao uses atomic INSERT IGNORE (1=fresh, 0=replay) and propagates DB outages.
         SmartJtiReplayDao jtiDao = new SmartJtiReplayDao();
         EntityManager em = mock(EntityManager.class);
@@ -2197,7 +2164,8 @@ class SmartSecurityAuditRemediationUnitTest {
         staleReq.setSecure(true);
         staleReq.setContextPath("/carlos");
         staleReq.setServletPath("/fhir/r4/smart/authorize");
-        staleReq.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY, staff.getLoggedInSecurity());
+        staleReq.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY,
+                fakeClinician(42, "999998").getLoggedInSecurity());
         staleReq.getSession().setAttribute("user", "999998");
         staleReq.getSession().setAttribute("last_request_time", new Date(NOW.minusSeconds(3700).toEpochMilli()));
         MockHttpServletResponse staleResp = new MockHttpServletResponse();
