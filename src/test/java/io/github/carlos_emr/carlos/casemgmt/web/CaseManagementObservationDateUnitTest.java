@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
-import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
@@ -318,11 +317,9 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         else assertThat(form.getCaseNote()).isNull();
     }
 
-    /** Ticks a result of the issue search that the patient has already, and adds it. */
+    /** Ticks a result of the issue search, and adds it. */
     private String addIssue() throws Exception {
         stubPatientDisplay();
-        when(createAndRegisterMock(CaseManagementIssueDAO.class).getIssuebyId("101", "52"))
-                .thenReturn(new CaseManagementIssue());
         var found = new CheckIssueBoxBean();
         found.getIssue().setId(52L);
         action.setNewIssueCheckList(new CheckIssueBoxBean[]{found});
@@ -633,7 +630,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         action.setObservation_date("01-Jan-2099 10:00");
         assertThat(addIssue()).isEqualTo("windowCloseError");assertThat(response.getStatus()).isEqualTo(400);
         assertThat(note.getObservation_date()).isEqualTo(STORED_DATE);
-        verify(manager,never()).saveAndUpdateCaseIssues(any());
+        verify(manager,never()).addCaseIssues(any(), any());
     }
 
     @ParameterizedTest

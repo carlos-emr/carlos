@@ -92,7 +92,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.Serializable;
 import java.text.ParseException;
@@ -3406,7 +3405,12 @@ public class CaseManagementEntryController extends PageSupport {
         NoteTimes times = readNoteTimes(request, response);
         if (times == null) return NONE;
         if (request.getSession().getAttribute("userrole") == null) return "expired";
-        return addIssues(request, response, times, List.of(caseManagementMgr.getIssue(request.getParameter("newIssueId"))));
+        try {
+            return addIssues(request, response, times, List.of(caseManagementMgr.getIssue(request.getParameter("newIssueId"))));
+        } catch (PatientIssuesChangedException _) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
     }
 
     /** Adds the issues ticked on the search page, or puts the ticked one in the place of a diagnosis. */
@@ -3419,7 +3423,12 @@ public class CaseManagementEntryController extends PageSupport {
             return submitChangeDiagnosis(request, response, messages);
         }
         List<Issue> ticked = tickedIssues(request, response, messages);
-        return ticked.isEmpty() ? issueSearchPage(request) : addIssues(request, response, times, ticked);
+        if (ticked.isEmpty()) return issueSearchPage(request);
+        try {
+            return addIssues(request, response, times, ticked);
+        } catch (PatientIssuesChangedException _) {
+            return refuseChangedIssues(request, response, messages);
+        }
     }
 
     /** Nothing was stored. The search page says so, without the results: they can name issues that cannot be chosen any more. */
@@ -3482,76 +3491,55 @@ public class CaseManagementEntryController extends PageSupport {
         String sessionFrmName = ChartProgramContext.formKey(request, demono);
         CaseManagementEntryFormBean sessionFrm = (CaseManagementEntryFormBean) session.getAttribute(sessionFrmName); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session form bean keyed by validated demographic scope
 
-        if (sessionFrm != null) {
-            synchronized (sessionFrm) {
-                CaseManagementNote current = sessionFrm.getCaseNote();
-                if (current != null) {
-                    // IssueSearch.jsp sends no date. Preserve the encounter date unless a readable one was posted.
-                    try {
-                        Date posted = NoteObservationDate.parse(this.getObservation_date(), LocaleUtils.resolveBundleLocale(request));
-                        if (posted != null) current.setObservation_date(posted);
-                    } catch (ParseException _) {
-                        logger.debug("issueAdd kept the note's encounter date: the posted one could not be read");
-                    }
-                    if (this.getCaseNote() != null && this.getCaseNote().getEncounter_type() != null) {
-                        current.setEncounter_type(this.getCaseNote().getEncounter_type());
-                    }
-                    times.applyTo(current);
-                }
-            }
-        }
-
-        List<CheckBoxBean> oldList = sessionFrm.getIssueCheckList();
-        List<CheckBoxBean> caseIssueList = new ArrayList<>(oldList);
+        List<CheckBoxBean> caseIssueList = new ArrayList<>(sessionFrm.getIssueCheckList());
 
         String programIdStr = ChartProgramContext.resolve(request);
-        Integer programId = null;
-        if (programIdStr != null) programId = Integer.valueOf(programIdStr);
+        Integer programId = programIdStr == null ? null : Integer.valueOf(programIdStr);
 
-        Properties dxProps = new Properties();
-        try {
-            InputStream is = getClass().getResourceAsStream("/caisi_issues_dx.properties");
-            dxProps.load(is);
-        } catch (IOException e) {
-            logger.warn("Unable to load Dx properties file");
+        // First the chart, then the editor: when nothing can be stored, the editor stays as it is.
+        List<CaseManagementIssue> stored = caseManagementMgr.addCaseIssues(Integer.valueOf(demono),
+                chosen.stream().map(issue -> prepareCaseIssue(demono, issue, programId)).toList());
+
+        synchronized (sessionFrm) {
+            CaseManagementNote current = sessionFrm.getCaseNote();
+            if (current != null) {
+                // IssueSearch.jsp sends no date. Preserve the encounter date unless a readable one was posted.
+                try {
+                    Date posted = NoteObservationDate.parse(this.getObservation_date(), LocaleUtils.resolveBundleLocale(request));
+                    if (posted != null) current.setObservation_date(posted);
+                } catch (ParseException _) {
+                    logger.debug("issueAdd kept the note's encounter date: the posted one could not be read");
+                }
+                if (this.getCaseNote() != null && this.getCaseNote().getEncounter_type() != null) {
+                    current.setEncounter_type(this.getCaseNote().getEncounter_type());
+                }
+                times.applyTo(current);
+            }
         }
 
-        for (Issue issue : chosen) {
-            if (caseManagementIssueDao.getIssuebyId(demono, String.valueOf(issue.getId())) != null) {
-                //issue already added
-                for (int j = 0; j < oldList.size(); j++) {
-                    if (oldList.get(j).getIssue().getIssue_id() == issue.getId().longValue()) { //find old issue and check it
-                        caseIssueList.get(j).setChecked("on");
-                        caseIssueList.get(j).getIssue().setAcute(false);
-                        caseIssueList.get(j).getIssue().setCertain(false);
-                        caseIssueList.get(j).getIssue().setMajor(false);
-                        caseIssueList.get(j).getIssue().setResolved(false);
+        for (CaseManagementIssue issue : stored) {
+            CheckBoxBean entry = caseIssueList.stream().filter(listed -> issue.getId().equals(listed.getIssue().getId()))
+                    .findFirst().orElse(null);
+            if (entry != null && entry.getIssue().getIssue_id() == issue.getIssue_id()) {
+                entry.getIssue().setAcute(false);
+                entry.getIssue().setCertain(false);
+                entry.getIssue().setMajor(false);
+                entry.getIssue().setResolved(false);
 
-                        caseIssueList.get(j).getIssueDisplay().setAcute("chronic");
-                        caseIssueList.get(j).getIssueDisplay().setCertain("uncertain");
-                        caseIssueList.get(j).getIssueDisplay().setMajor("not major");
-                        caseIssueList.get(j).getIssueDisplay().setResolved("unresolved");
-                    }
-                }
+                entry.getIssueDisplay().setAcute("chronic");
+                entry.getIssueDisplay().setCertain("uncertain");
+                entry.getIssueDisplay().setMajor("not major");
+                entry.getIssueDisplay().setResolved("unresolved");
             } else {
-                CheckBoxBean newBean = new CheckBoxBean();
-                CaseManagementIssue cmi = newIssueToCIssue(sessionFrm, issue, programId);
-                newBean.setIssue(cmi);
-                newBean.setChecked("on");
-                IssueDisplay issueDisplay = issueListLoader.getIssueDisplay(LoggedInInfo.getLoggedInInfoFromSession(request), providerNo, programId, cmi);
-                newBean.setIssueDisplay(issueDisplay);
-
-                // should issue be automagically added to Dx? check config file
-                if (dxProps != null && dxProps.get(issue.getCode()) != null) {
-                    String codingSystem = dxProps.getProperty("coding_system");
-                    if (newBean.getIssue().isCertain()) {
-                        logger.debug("adding to Dx");
-                        this.caseManagementMgr.saveToDx(loggedInInfo, getDemographicNo(request), issue.getCode(), codingSystem, false);
-                        newBean.getIssue().setMajor(true);
-                    }
+                // New, or another clinician has added it, or put it in the place of a listed one, since this editor was opened.
+                if (entry == null) {
+                    entry = new CheckBoxBean();
+                    caseIssueList.add(entry);
                 }
-                caseIssueList.add(newBean);
+                entry.setIssue(issue);
+                entry.setIssueDisplay(issueListLoader.getIssueDisplay(loggedInInfo, providerNo, programId, issue));
             }
+            entry.setChecked("on");
         }
         this.setIssueCheckList(caseIssueList);
         sessionFrm.setIssueCheckList(caseIssueList);
@@ -4940,12 +4928,6 @@ public class CaseManagementEntryController extends PageSupport {
         return rt + "]\n";
     }
 
-    protected CaseManagementIssue newIssueToCIssue(String demographicNo, Issue iss, Integer programId) {
-        CaseManagementIssue cIssue = prepareCaseIssue(demographicNo, iss, programId);
-        caseManagementMgr.saveAndUpdateCaseIssues(List.of(cIssue));
-        return cIssue;
-    }
-
     /** Prepare a new issue for a caller that controls its persistence transaction. */
     private static CaseManagementIssue prepareCaseIssue(String demographicNo, Issue iss, Integer programId) {
         CaseManagementIssue cIssue = new CaseManagementIssue();
@@ -4962,13 +4944,6 @@ public class CaseManagementEntryController extends PageSupport {
         cIssue.setUpdate_date(new Date());
         cIssue.setProgram_id(programId);
         return cIssue;
-    }
-
-    /**
-     * @param programId is optional, can be null for none.
-     */
-    protected CaseManagementIssue newIssueToCIssue(CaseManagementEntryFormBean cform, Issue iss, Integer programId) {
-        return newIssueToCIssue(this.getDemographicNo(), iss, programId);
     }
 
     protected Map<Long, CaseManagementIssue> convertIssueListToMap(List<CaseManagementIssue> issueList) {

@@ -208,6 +208,16 @@ public interface CaseManagementManager {
     public void saveCaseIssue(CaseManagementIssue issue);
 
     /**
+     * Adds issues of the catalogue to those of a patient, all or none. An issue that the patient has already, because another
+     * clinician has just added it, is not stored a second time.
+     *
+     * @param added new issues of the patient, not stored yet
+     * @return the stored issues, in the same order
+     * @throws PatientIssuesChangedException if the catalogue has lost one of them. Nothing is stored then.
+     */
+    List<CaseManagementIssue> addCaseIssues(Integer demographicNo, List<CaseManagementIssue> added);
+
+    /**
      * Puts another diagnosis of the catalogue in the place of the one that an issue of a patient stands for.
      *
      * @param shown       the issue with the diagnosis that the user has seen and wants to replace

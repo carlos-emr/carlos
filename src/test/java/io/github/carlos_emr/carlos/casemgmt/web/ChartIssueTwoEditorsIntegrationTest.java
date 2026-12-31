@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -136,6 +137,10 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
             caseManagementIssueDAO.saveIssue(call.getArgument(0));
             return letTheOtherRequestStart();
         }).when(rows).saveIssue(any());
+        doAnswer(call -> {
+            caseManagementIssueDAO.saveAndUpdateCaseIssues(call.getArgument(0));
+            return letTheOtherRequestStart();
+        }).when(rows).saveAndUpdateCaseIssues(any());
         DemographicDao lockedPatients = mock(DemographicDao.class, delegatesTo(patients));
         Thread firstRequest = Thread.currentThread();
         doAnswer(call -> {
@@ -274,6 +279,71 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
         assertThat(second.issues()).containsExactly("FAKE asthma off");
     }
 
+    @Test
+    @DisplayName("should save none of the ticked issues, when the catalogue has lost one of them since the search")
+    void shouldSaveNoneOfTheIssues_whenTheCatalogueHasLostOne() {
+        storeForPatient(asthma);
+        Editor editor = open("999998");
+        editor.entry(asthma).getIssue().setAcute(true);
+        issueDAO.delete(croup.getId());
+
+        AtomicReference<Answer> answer = new AtomicReference<>();
+        Throwable failure = catchThrowable(() -> answer.set(add(editor, asthma, bronchitis, croup)));
+
+        assertThat(storedIssues()).containsExactly("FAKE asthma");
+        assertThat(editor.issues()).containsExactly("FAKE asthma acute off");
+        assertThat(failure).isNull();
+        assertRefused(answer.get(), false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should tick an issue for the note that another clinician has added since the editor was opened")
+    void shouldTickTheStoredIssue_whenAnotherClinicianHasJustAddedIt(boolean modernChart) {
+        Editor editor = open("999998");
+        storeForPatient(croup);
+        tx.executeWithoutResult(status -> entityManager.createQuery(
+                "update CaseManagementIssue i set i.acute = true where i.demographic_no = :patient")
+                .setParameter("patient", Integer.valueOf(patient)).executeUpdate());
+
+        Answer answer = modernChart
+                ? send(editor, "makeIssue", Map.of("newIssueId", croup.getId().toString(), "ajax", "true"))
+                : add(editor, croup);
+
+        assertThat(answer.status()).isEqualTo(200);
+        assertThat(storedIssues()).containsExactly("FAKE croup acute");
+        assertThat(editor.issues()).containsExactly("FAKE croup acute on");
+    }
+
+    @Test
+    @DisplayName("should show an added issue in the place of the one that another clinician has replaced by it")
+    void shouldTickTheIssueInItsPlace_whenAnotherClinicianHasReplacedAListedOneByIt() {
+        storeForPatient(asthma);
+        Editor first = open("999998");
+        Editor second = open("999997");
+        assertThat(change(false, first, shown(first, asthma), croup).status()).isEqualTo(200);
+
+        assertThat(add(second, croup).status()).isEqualTo(200);
+
+        assertThat(storedIssues()).containsExactly("FAKE croup");
+        assertThat(second.issues()).containsExactly("FAKE croup on");
+    }
+
+    @Test
+    @DisplayName("should store an issue once and tick it in both editors, when two clinicians add it at the same time")
+    void shouldStoreTheIssueOnce_whenBothAddItAtTheSameTime() {
+        Editor first = open("999998");
+        Editor second = open("999997");
+        CompletableFuture<Answer> other = meanwhile(() -> add(second, croup));
+
+        assertThat(add(first, croup).status()).isEqualTo(200);
+
+        assertThat(other.orTimeout(20, TimeUnit.SECONDS).join().status()).isEqualTo(200);
+        assertThat(storedIssues()).containsExactly("FAKE croup");
+        assertThat(first.issues()).containsExactly("FAKE croup on");
+        assertThat(second.issues()).containsExactly("FAKE croup on");
+    }
+
     /** Starts a request when the one that the test sends next has written, and lets that one end when the new one waits for it. */
     private CompletableFuture<Answer> meanwhile(Supplier<Answer> request) {
         CompletableFuture<Answer> answer = new CompletableFuture<>();
@@ -304,6 +374,13 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
         found(editor, replacement);
         return send(editor, "issueAdd",
                 Map.of("change_diagnosis", "true", "changeDiagnosisIssueId", shown, "issueId", replacement.getId().toString()));
+    }
+
+    /** The button "add checked issue" of the search page. */
+    private Answer add(Editor editor, Issue... ticked) {
+        found(editor, ticked);
+        return send(editor, "issueAdd", Map.of("issueId", Stream.of(ticked).map(issue -> issue.getId().toString())
+                .toArray(String[]::new)));
     }
 
     private static void found(Editor editor, Issue... issues) {

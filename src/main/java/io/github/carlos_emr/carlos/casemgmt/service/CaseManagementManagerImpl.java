@@ -728,6 +728,25 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public List<CaseManagementIssue> addCaseIssues(Integer demographicNo, List<CaseManagementIssue> added) {
+        lockIssuesOf(demographicNo);
+        List<CaseManagementIssue> stored = new ArrayList<>();
+        for (CaseManagementIssue issue : added) {
+            List<CaseManagementIssue> existing =
+                    caseManagementIssueDAO.findCandidatesByDemographicAndIssue(demographicNo, issue.getIssue_id());
+            if (!existing.isEmpty()) {
+                stored.add(caseManagementIssueDAO.findById(existing.getFirst().getId()));
+                continue;
+            }
+            if (issueDAO.getIssue(issue.getIssue_id()) == null) throw new PatientIssuesChangedException();
+            caseManagementIssueDAO.saveIssue(issue);
+            stored.add(issue);
+        }
+        return stored;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public CaseManagementIssue changeDiagnosis(CaseManagementIssue shown, Long newIssueId, boolean renameInCpp) {
         Integer patient = shown.getDemographic_no();
         lockIssuesOf(patient);
@@ -750,7 +769,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         return stored;
     }
 
-    /** No constraint keeps a diagnosis unique for a patient, so whoever replaces one does it while holding the patient's row. */
+    /** No constraint keeps a diagnosis unique for a patient, so whoever adds or replaces one does it while holding the patient's row. */
     private void lockIssuesOf(Integer patient) {
         if (!demographicDao.lockForMerge(patient)) throw new PatientIssuesChangedException();
     }

@@ -73,6 +73,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.io.IOException;
 import java.sql.Clob;
 import java.util.*;
+import java.util.stream.Stream;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.*;
@@ -916,6 +917,51 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertListedIssueWrite(before, start, linked, changed);
+    }
+
+    /** Another clinician has given the patient this issue since the editor was opened, so the editor does not list it. */
+    @Test
+    void shouldLinkTheIssueOnce_whenItWasAddedByAnotherClinicianMeanwhile() throws Exception {
+        Long addedByAnother = tx().execute(status -> {
+            Issue lookup = new Issue();
+            lookup.setCode("CMP" + UUID.randomUUID().toString().substring(0, 8));
+            lookup.setDescription("Issue of another clinician");
+            lookup.setRole("doctor");
+            lookup.setType("system");
+            entityManager.persist(lookup);
+            pendingLookupId = lookup.getId();
+            CaseManagementIssue issue = new CaseManagementIssue();
+            issue.setDemographic_no(1);
+            issue.setIssue_id(pendingLookupId);
+            issue.setProgram_id(8);
+            issue.setType("doctor");
+            issue.setUpdate_date(new Date());
+            entityManager.persist(issue);
+            return issue.getId();
+        });
+        DemographicDao patients = mock(DemographicDao.class);
+        when(patients.lockForMerge(1)).thenReturn(true);
+        target.setDemographicDao(patients);
+        target.setIssueDAO(issueDAO);
+        when(security.hasPrivilege(login, "_demographic", "r", "1")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.issues", "w", "1")).thenReturn(true);
+        request.setParameter("newIssueId", pendingLookupId.toString());
+        request.setParameter("ajax", "true");
+
+        assertThat(action.makeIssue(request, response)).isEqualTo("issueList_ajax");
+        List<CheckBoxBean> listed = form.getIssueCheckList();
+        request.setParameter("numIssues", Integer.toString(listed.size()));
+        request.setParameter("renderedIssueIdentity", Stream.concat(Stream.of(""),
+                listed.stream().map(CaseManagementCompactSaveTransactionIntegrationTest::renderedIdentity)).toArray(String[]::new));
+        if (listed.size() > 1) request.setParameter("issue1", listed.get(1).getChecked());
+        assertThat(action.ajaxsave(request, response)).isEqualTo("issueList_ajax");
+
+        tx().executeWithoutResult(status -> {
+            assertThat(caseManagementNoteDAO.getNote(form.getCaseNote().getId()).getIssues())
+                    .extracting(CaseManagementIssue::getId).containsExactlyInAnyOrder(caseIssueId, addedByAnother);
+            assertThat(caseManagementIssueDAO.findCandidatesByDemographicAndIssue(1, pendingLookupId))
+                    .extracting(CaseManagementIssue::getId).containsExactly(addedByAnother);
+        });
     }
 
     /** Finding 361: the full Save writes the listed issue only when the editor changed its flags. */

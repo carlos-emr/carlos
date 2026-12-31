@@ -40,7 +40,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -100,10 +99,14 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
         when(patientIssues.findById(91L)).thenReturn(patientIssue.getIssue());
         when(manager.canWriteIssue(eq(user), any(), anyInt())).thenReturn(true);
         LongStream.rangeClosed(51, 55).forEach(id -> when(manager.getIssue(String.valueOf(id))).thenReturn(issue(id)));
-        doAnswer(call -> {
-            call.<List<CaseManagementIssue>>getArgument(0).forEach(added -> saved.add(added.getIssue_id()));
-            return null;
-        }).when(manager).saveAndUpdateCaseIssues(any());
+        when(manager.addCaseIssues(eq(101), any())).thenAnswer(call -> {
+            List<CaseManagementIssue> added = call.getArgument(1);
+            added.forEach(issue -> {
+                saved.add(issue.getIssue_id());
+                issue.setId(100 + issue.getIssue_id());
+            });
+            return added;
+        });
         when(manager.changeDiagnosis(any(), any(), eq(true))).thenAnswer(call -> {
             saved.add(call.getArgument(1));
             return call.getArgument(0);

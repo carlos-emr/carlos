@@ -147,6 +147,7 @@ refer to the 1,284 of the old version.
 | Dnew-td-1 | When a report was moved to another chart just after somebody had acknowledged it, the audit log named the patient of that chart | It names the patient whose report was reviewed |
 | Dnew-td-2 | On the page of a document with several pages, Acknowledge did not work after a comment had been refused: it sent a comment, and the document stayed in the inbox | It acknowledges the document |
 | Dnew-td-3 | When two users, or two windows, replaced the diagnosis of the same issue in a chart, the later one won without a word. Two issues of a patient could also get the same diagnosis | The later change is refused, nothing is saved, and the page says so. The same holds for deleting an issue and changing its status if its diagnosis has been replaced since |
+| Dnew-td-4 | When one of several ticked issues could not be added to a chart, the others were added, but the open note did not list them. An issue that another user had just added was not ticked, and the note was saved without it | All are added or none. The issue of the other user is listed and ticked |
 
 ### Administrators and packagers
 
