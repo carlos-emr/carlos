@@ -27,6 +27,7 @@
 
 package io.github.carlos_emr.carlos.log;
 
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.utility.DbConnectionFilter;
 
@@ -35,13 +36,18 @@ import io.github.carlos_emr.carlos.utility.DbConnectionFilter;
  */
 class AddLogExecutorTask implements Runnable {
 
-    private OscarLog oscarLog;
+    private final Runnable task;
 
+    /** The task belongs to the request that creates it: what it logs has the number of that request. */
     public AddLogExecutorTask(OscarLog oscarLog) {
-        this.oscarLog = oscarLog;
+        task = RequestNumber.carry(() -> write(oscarLog));
     }
 
     public void run() {
+        task.run();
+    }
+
+    private static void write(OscarLog oscarLog) {
         try {
             LogAction.addLogSynchronous(oscarLog);
         } finally {

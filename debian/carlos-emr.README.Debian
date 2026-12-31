@@ -1339,6 +1339,17 @@ Which log holds what
                                        journal for carlos-emr.service; the same
                                        content is on disk under
                                        /var/log/carlos-emr/tomcat/.
+    /var/log/carlos-emr/tomcat/requests.log
+                                       how often each address was asked for in
+                                       an hour, how that ended (2xx, 4xx, 5xx)
+                                       and how long it took. It names no
+                                       patient and no user, so it can be sent
+                                       to support. With its older files,
+                                       requests-1.log.gz (the oldest) to
+                                       requests-7.log.gz, it goes back about a
+                                       year in a normal clinic (100 to 120
+                                       lines an hour while it is open), less in
+                                       a large one.
     journalctl -u carlos-emr-render-browser
                                        the browser that renders eForms to PDF.
                                        Separate service, separate journal — a
@@ -1470,9 +1481,12 @@ eForm print, fax or archive fails
   logging everywhere. A page that fails is logged at ERROR with its stack
   trace and an incident reference, and the error page the clinician sees shows
   that same reference (a refusal for a missing right is a WARN line and a 403,
-  with its reference). To find the entry behind a reference:
+  with its reference). The reference is the number of the request. It stands as
+  "[request <reference>]" at the end of the first line of everything that the
+  request wrote to the log. So this shows the failure and what led to it, each
+  with the lines below it, such as a stack trace:
 
-      carlos-ctl logs | grep '<reference>'
+      carlos-ctl logs | grep -A 40 '<reference>'
 
   The render browser ships inside carlos-emr. Only a development build made
   with SKIP_EFORM_RENDERER lacks it; the application then says so once at

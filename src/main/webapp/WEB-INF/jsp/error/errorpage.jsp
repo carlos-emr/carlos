@@ -224,8 +224,8 @@
     <div id="error-code">
         <h2><fmt:message key="error.msgException"/>:</h2>
         <p>CARLOS Error: ${carlos:forHtml(_responseStatus)}</p>
-        <%-- Set by PageExceptionResolver when a controller's uncaught exception was
-             mapped here. The same id appears on the server log entry with the trace. --%>
+        <%-- The number of the request, set by whoever logged the failure: PageExceptionResolver or
+             ErrorPageLogger above. It stands at the end of the first line of that log entry. --%>
         <c:if test="${not empty carlosIncidentId}">
             <p id="incident-reference"><fmt:message key="error.incidentReference"/>:
                 <code>${carlos:forHtml(carlosIncidentId)}</code><br/>

@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import jakarta.persistence.PersistenceException;
 import jakarta.servlet.FilterChain;
@@ -19,6 +20,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionException;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.filter.ServerHttpObservationFilter;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -27,7 +29,6 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Thin HTTP transport and error-envelope filter for CARLOS Mobile routes.
@@ -67,9 +68,13 @@ public class MobileProtocol extends OncePerRequestFilter {
             throws IOException {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
-        String id = UUID.randomUUID().toString();
+        String id = RequestNumber.current();
         response.setHeader("X-Correlation-ID", id);
         String path = ContainerRequestPath.of(request);
+        // No handler names an address for the times of these requests. Those of OAuth are three fixed ones; below the
+        // prefix a client can ask for anything, a patient number included, so all of that is one address.
+        ServerHttpObservationFilter.findObservationContext(request).ifPresent(timed ->
+                timed.setPathPattern(oauth.handles(path) ? path : MobileResourceEndpoint.PREFIX + "*"));
         var body = new ByteArrayOutputStream();
         try {
             var config = settings.read();

@@ -13,6 +13,7 @@ import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
@@ -20,6 +21,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.PersistenceException;
+import org.apache.logging.log4j.CloseableThreadContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,10 +29,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.http.server.observation.ServerRequestObservationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.web.filter.ServerHttpObservationFilter;
 import org.springframework.web.util.WebUtils;
 
 import java.sql.SQLException;
@@ -762,5 +766,30 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         var protocol = new MobileProtocol(settings, grants);
         protocol.setMaintenance(mock(CdsImportMaintenanceFilter.class));
         return protocol;
+    }
+
+    @Test
+    void shouldAnswerWithTheRequestNumber_asCorrelationId() throws Exception {
+        try (var _ = CloseableThreadContext.put(RequestNumber.KEY, "FAKE-number")) {
+            request.addHeader("X-Correlation-ID", "FAKE-sent");
+
+            assertThat(invoke("/mobile/v1/me").getHeader("X-Correlation-ID")).isEqualTo("FAKE-number");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "/mobile/v1/me, /mobile/v1/*",
+            "/mobile/v1/FAKE4711, /mobile/v1/*",
+            "/.well-known/oauth-authorization-server, /.well-known/oauth-authorization-server",
+            "/oauth2/authorize, /oauth2/authorize",
+            "/oauth2/token, /oauth2/token"})
+    void shouldNameAFixedAddress_forTheTimesOfTheRequests(String path, String address) throws Exception {
+        var timed = new ServerRequestObservationContext(request, new MockHttpServletResponse());
+        request.setAttribute(ServerHttpObservationFilter.CURRENT_OBSERVATION_CONTEXT_ATTRIBUTE, timed);
+
+        invoke(path);
+
+        assertThat(timed.getPathPattern()).isEqualTo(address);
     }
 }

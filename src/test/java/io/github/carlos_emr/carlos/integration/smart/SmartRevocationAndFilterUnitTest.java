@@ -34,6 +34,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
@@ -73,6 +74,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
+import org.apache.logging.log4j.CloseableThreadContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -123,13 +125,15 @@ class SmartRevocationAndFilterUnitTest {
         req.addHeader("Origin", "https://partner.example.test");
         MockHttpServletResponse res = new MockHttpServletResponse();
 
-        filter.doFilter(req, res, chain);
+        try (var _ = CloseableThreadContext.put(RequestNumber.KEY, "FAKE-number")) {
+            filter.doFilter(req, res, chain);
+        }
         verify(chain, never()).doFilter(any(), any());
         assertThat(res.getStatus()).isEqualTo(200);
         assertThat(res.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(res.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
         assertThat(res.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-        assertThat(res.getHeader("X-Correlation-ID")).isNotBlank();
+        assertThat(res.getHeader("X-Correlation-ID")).isEqualTo("FAKE-number");
         assertThat(res.getHeader("Access-Control-Allow-Origin")).isEqualTo("https://partner.example.test");
         assertThat(res.getContentAsString()).contains("authorization_endpoint").contains("private_key_jwt");
 
@@ -559,11 +563,13 @@ class SmartRevocationAndFilterUnitTest {
         when(guard.isEnabled()).thenReturn(true);
         when(guard.getLogicalSessionExtractor().extract(any()).getKey()).thenReturn("FAKE-session-key");
         when(guard.getTokenService().getMasterToken("FAKE-session-key")).thenReturn("FAKE-csrf-token");
-        try (var csrf = org.mockito.Mockito.mockStatic(org.owasp.csrfguard.CsrfGuard.class)) {
+        try (var csrf = org.mockito.Mockito.mockStatic(org.owasp.csrfguard.CsrfGuard.class);
+             var _ = CloseableThreadContext.put(RequestNumber.KEY, "FAKE-number")) {
             csrf.when(org.owasp.csrfguard.CsrfGuard::getInstance).thenReturn(guard);
             authFilter.doFilter(consentReq, consentRes, mock(FilterChain.class));
         }
 
+        assertThat(consentRes.getHeader("X-Correlation-ID")).isEqualTo("FAKE-number");
         assertThat(consentReq.getAttribute("smartDeniedReason")).isEqualTo("Paused");
         assertThat(consentRes.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/smart/denied.jsp");
         verify(authSvc).abandonPendingConsent(pending.handle());

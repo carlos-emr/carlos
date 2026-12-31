@@ -355,6 +355,14 @@ sudo carlos-ctl logs -f            # follow it live
 sudo journalctl -u carlos-emr-render-browser -n 50   # the eForm render browser
 sudo journalctl -u nginx -n 50     # TLS and the front door
 sudo tail -f /var/log/carlos-emr/modsec/modsec_audit.log   # the WAF
+sudo less /var/log/carlos-emr/tomcat/requests.log    # times and errors of each address, by the hour
+```
+
+An error page shows the user a reference. With it you find what the request wrote to the log. The reference is only on the
+first line of each message, so `-A 40` adds the lines below, such as a stack trace:
+
+```bash
+sudo carlos-ctl logs | grep -A 40 '<reference>'
 ```
 
 Two that catch people out:

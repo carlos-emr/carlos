@@ -645,12 +645,13 @@ it is drawn:
 | `ResponseStatusException`, for example with `HttpStatus.NOT_FOUND` for a record that does not exist | Its status |
 | Anything else | 500 with the error page, or with the page that the controller has for a `PageFault` |
 
-The refusal page and the error page show an incident number. The log has the same number with the type of the exception,
-the controller and the provider number. The text of an exception appears neither on the page nor in the log, because it
-can contain anything, a patient's name included. So write what you need for a diagnosis to the log yourself, through
-`LogSafe`. A handler that catches a failure, for example to show its own message, logs it with
-`LogSafe.exceptionTrace(failure)`: the types and the first places in the code (32 for each), without the texts. Never hand the exception
-itself to the logger, and do not log its type alone, because that does not show where a save failed:
+The refusal page and the error page show an incident number. It is the [number of the request](#following-a-request).
+The log has the same number with the type of the exception, the controller and the provider number. The text of an
+exception appears neither on the page nor in the log, because it can contain anything, a patient's name included. So
+write what you need for a diagnosis to the log yourself, through `LogSafe`. A handler that catches a failure, for example
+to show its own message, logs it with `LogSafe.exceptionTrace(failure)`: the types and the first places in the code (32
+for each), without the texts. Never hand the exception itself to the logger, and do not log its type alone, because that
+does not show where a save failed:
 
 ```java
 logger.error("Failed to add lot number record: {}", LogSafe.exceptionTrace(failure));
@@ -675,6 +676,40 @@ well. An `@ExceptionHandler` for another exception answers like any other handle
 the response and writes to it. It names the exceptions of its module. CARLOS does not start with one that takes
 `SecurityException`, `AccessDeniedException` or a type above or below them, such as `Exception`: it would answer a refusal
 as well.
+
+## Following a request
+
+Each request gets a number, a random UUID. It stands at the end of every line that the request writes to the log, and at
+the end of the first line if a message has several:
+
+```text
+2026-12-31 10:15:02,118 WARN  example.ExampleService (ExampleService.java:41) - No template found [request 1b9d6bcd-…]
+```
+
+The user sees the same number on a refusal or error page, and the answers for mobile and SMART apps carry it in
+`X-Correlation-ID`. `grep -A 40` with this number finds everything that CARLOS logged for that request, also in web
+services, with the lines below, such as a trace. There is nothing to do for this: log as usual, and leave the number out
+of the message.
+
+- To show a user or a program a reference, take `RequestNumber.current()`. Do not make up another number.
+- Work that the request leaves to the Spring executors `taskExecutor` and `applicationEventMulticaster` or to the audit
+  log keeps the number. For an executor of your own, submit `RequestNumber.carry(task)`, or set
+  `RequestNumberTaskDecorator` if it is one of Spring's.
+- A number that a client sends in a header is not used.
+
+`RequestTimingFilter` counts and times all requests. Every hour, and when the server stops, `logs/requests.log` gets one
+line for each address, HTTP method and class of answers:
+
+```text
+2026-12-31 11:00:00 GET /example/Examples 2xx count=120 mean=35ms max=812ms
+2026-12-31 11:00:00 GET /example/Examples 5xx count=1 mean=12ms max=12ms
+```
+
+The address is the one that the handler declares, such as `/ws/services/demographics/{id}`, and for a page that passes
+the request on it stays the first one. What no handler answers is counted under the pattern of the servlet, `/` or
+`*.js` for example. A filter that answers requests itself can give them a fixed address with
+`ServerHttpObservationFilter.findObservationContext(request)`, as `MobileProtocol` does with `/mobile/v1/*`. Never take
+the address of the request for this: it can contain a patient number.
 
 ## Language
 

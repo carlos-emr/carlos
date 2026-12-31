@@ -15,6 +15,7 @@ reads those mappings, including their dispatchers; it does not invent a new orde
 | Layer | Capture and completion owner | Dispatch contract |
 | --- | --- | --- |
 | ResponseSanitizationFilter | Owns writer capture and streams opened with an error status; inspects status/body after the downstream chain returns; replays or replaces the body | REQUEST and ERROR; deliberately surrounds every downstream failure |
+| RequestTimingFilter | Leaves the response alone, except that an exception on its way out sets status 500 | REQUEST; counts what the chain answered |
 | JavaMelody MonitoringFilter | In 2.9.0, forwards writer calls to the downstream writer and counts them; stream calls use its counting stream; drains its writer at forward completion | REQUEST and ASYNC; JSP/writer output reaches the sanitizer writer capture |
 | CsrfGuardScriptInjectionFilter | Captures HTML writer output, injects one CSRF script, replays on unwind | FORWARD; already-injected pages are replayed unchanged; a page past 512 Ki characters is injected in its prefix and streamed |
 | LogoutBroadcastFilter | Shields completion, defers entity length and adds heartbeat/logout script once for authenticated HTML writer responses | REQUEST and FORWARD; the request marker prevents nested injection |

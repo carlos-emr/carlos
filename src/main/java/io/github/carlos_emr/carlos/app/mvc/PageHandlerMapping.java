@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -23,11 +24,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.server.observation.ServerRequestObservationContext;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.ReflectionUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.filter.ServerHttpObservationFilter;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
@@ -171,6 +174,20 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
             return null;
         }
         return super.getMatchingMapping(info, request);
+    }
+
+    /**
+     * Spring notes the address of the handler for whoever times the request, again for each forward and
+     * include. The one that the browser asked for has to stay.
+     */
+    @Override
+    protected void handleMatch(RequestMappingInfo info, String lookupPath, HttpServletRequest request) {
+        Optional<ServerRequestObservationContext> timed = ServerHttpObservationFilter.findObservationContext(request);
+        String asked = timed.map(ServerRequestObservationContext::getPathPattern).orElse(null);
+        super.handleMatch(info, lookupPath, request);
+        if (asked != null) {
+            timed.get().setPathPattern(asked);
+        }
     }
 
     /**

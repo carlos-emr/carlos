@@ -54,6 +54,18 @@
         <dispatcher>ERROR</dispatcher>
     </filter-mapping>
 
+    <!-- Times every request and notes how it ended, for logs/requests.log. It stands before the guards, so that
+         what they refuse is counted too. REQUEST only: a forward belongs to the request it is part of. The class
+         is RequestTimingFilter. -->
+    <filter>
+        <filter-name>requestTimingFilter</filter-name>
+        <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>requestTimingFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+    </filter-mapping>
+
     <!-- One COOP policy for static pages, redirects, forwards and early filter errors.
          Keep the response sanitizer outermost; this header-only filter must precede
          monitoring, WAF and login so short-circuit responses carry the policy. -->
@@ -501,6 +513,10 @@
     <!-- Keep the same session lock across servlet request wrappers. -->
     <listener>
         <listener-class>org.springframework.web.util.HttpSessionMutexListener</listener-class>
+    </listener>
+    <!-- Gives each request its number for the log. Stands before every other listener that a request calls. -->
+    <listener>
+        <listener-class>io.github.carlos_emr.carlos.app.tracing.RequestNumberListener</listener-class>
     </listener>
     <listener>
         <listener-class>io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanRequestListener</listener-class>

@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.utility;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -57,6 +59,8 @@ public final class ErrorPageLogger {
      *   <li>If neither an exception nor any error attributes are present, this method is a
      *       no-op — safe to call in any context.</li>
      * </ul>
+     *
+     * <p>With each entry the page gets the number of the request to show, unless it has one already.</p>
      *
      * @param explicitException the exception bound to the JSP page-context
      *                          (i.e., {@code pageContext.exception}); may be {@code null}
@@ -126,6 +130,7 @@ public final class ErrorPageLogger {
                             + "— sendError() was called without propagating the exception",
                             method, uri, status,
                             displayError ? safeMessage : (message != null ? "[present — set DISPLAY_ERROR=true, response.sanitization.enabled=false to log]" : null));
+                    showNumber(request);
                 }
                 return;
             }
@@ -133,6 +138,7 @@ public final class ErrorPageLogger {
             MiscUtils.getLogger().error(
                     "errorpage.jsp captured exception (method={}, uri={}, status={})",
                     method, uri, status, t);
+            showNumber(request);
         } catch (Throwable suppressed) { // NOSONAR — error page must never throw
             // Last-ditch: this is the exception raised while trying to log the original error.
             // Log only its class; calling toString() can expose PHI from exception messages when
@@ -143,6 +149,12 @@ public final class ErrorPageLogger {
             } catch (Throwable ignored) {
                 // Last-ditch logging must never make the error page fail.
             }
+        }
+    }
+
+    private static void showNumber(ServletRequest request) {
+        if (request != null && request.getAttribute(IncidentLog.ATTRIBUTE) == null) {
+            request.setAttribute(IncidentLog.ATTRIBUTE, RequestNumber.current());
         }
     }
 

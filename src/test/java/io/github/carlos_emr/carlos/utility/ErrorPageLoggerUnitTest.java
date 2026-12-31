@@ -26,9 +26,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 
+import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
+import org.apache.logging.log4j.CloseableThreadContext;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.AfterEach;
@@ -84,6 +87,7 @@ class ErrorPageLoggerUnitTest extends CarlosUnitTestBase {
         assertThatCode(() -> ErrorPageLogger.logIfPresent(null, req))
                 .doesNotThrowAnyException();
         assertThat(logCapture.events()).isEmpty();
+        assertThat(req.getAttribute(IncidentLog.ATTRIBUTE)).isNull();
     }
 
     @Test
@@ -353,4 +357,42 @@ class ErrorPageLoggerUnitTest extends CarlosUnitTestBase {
         assertThat(output).doesNotContain("ABC123");
     }
 
+    @Test
+    void shouldGiveThePageTheRequestNumber_whenAnExceptionIsLogged() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+
+        try (var _ = CloseableThreadContext.put(RequestNumber.KEY, "FAKE-number")) {
+            ErrorPageLogger.logIfPresent(new IllegalStateException("FAKE"), req);
+        }
+
+        assertThat(logCapture.events()).hasSize(1);
+        assertThat(req.getAttribute(IncidentLog.ATTRIBUTE)).isEqualTo("FAKE-number");
+    }
+
+    @Test
+    void shouldGiveThePageTheNumberOfItsLine_whenThereIsNoException() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setAttribute("jakarta.servlet.error.status_code", 404);
+
+        try (var _ = CloseableThreadContext.put(RequestNumber.KEY, "FAKE-number")) {
+            ErrorPageLogger.logIfPresent(null, req);
+        }
+
+        assertThat(logCapture.events()).singleElement()
+                .extracting(line -> line.getContextData().<String>getValue(RequestNumber.KEY)).isEqualTo("FAKE-number");
+        assertThat(req.getAttribute(IncidentLog.ATTRIBUTE)).isEqualTo("FAKE-number");
+    }
+
+    @Test
+    void shouldKeepTheIncident_whenThePageHasOneAlready() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setAttribute("jakarta.servlet.error.status_code", 500);
+        req.setAttribute(IncidentLog.ATTRIBUTE, "FAKE-incident");
+
+        ErrorPageLogger.logIfPresent(new IllegalStateException("FAKE"), req);
+        ErrorPageLogger.logIfPresent(null, req);
+
+        assertThat(logCapture.events()).hasSize(2);
+        assertThat(req.getAttribute(IncidentLog.ATTRIBUTE)).isEqualTo("FAKE-incident");
+    }
 }

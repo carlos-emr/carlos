@@ -82,10 +82,12 @@ A file of any other type is not sent to browsers. `WebXmlServletMappingUnitTest`
 
 ### Filters
 
-The filters of `web.xml` run before the servlet, in the order of their mappings. Pages rely on these:
+The filters of `web.xml` run before the servlet, in the order of their mappings. Before the first of them, `RequestNumberListener` gives the request [its number for the log](../web-pages.md#following-a-request). Pages rely on these filters:
 
 | Filter | What it does for a page |
 | --- | --- |
+| `ResponseSanitizationFilter` | Replaces an error answer that contains a stack trace |
+| `requestTimingFilter` | Counts and times the request for `logs/requests.log`, together with what the filters behind it refuse |
 | `RateLimitFilter`, `CanonicalRequestPathFilter` | Refuse too many requests with 429, and with 400 an address written in a way that filters and servlet could understand differently |
 | `DbConnectionFilter` | Stands before everything that uses the database, so that it closes old JDBC connections after the controller and the JSP are done (#5305) |
 | `RootEntryRedirectFilter` | Answers the root of the application and `/index` with the login page |

@@ -26,6 +26,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
 import com.github.benmanes.caffeine.cache.Ticker;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -390,7 +391,7 @@ public final class RateLimitFilter implements Filter {
      * @return {@code true} when the request was refused and must not reach the chain
      * @throws IOException if sending the 429 fails
      */
-    // The JSON body below is two constants around a UUID this method generates; nothing from
+    // The JSON body below is two constants around the number of the request, a UUID; nothing from
     // the request reaches the writer, and the response is typed application/json. SpotBugs flags
     // any servlet writer fed a non-constant string, so the false positive is suppressed here.
     @SuppressFBWarnings(value = "XSS_SERVLET",
@@ -425,14 +426,14 @@ public final class RateLimitFilter implements Filter {
                     || path.startsWith("/fhir/r4/smart/")
                     || "/fhir/r4/.well-known/smart-configuration".equals(path)
                     || "/fhir/r4/.well-known/openid-configuration".equals(path)) {
-                String id = java.util.UUID.randomUUID().toString();
+                String id = RequestNumber.current();
                 response.setHeader("Cache-Control", "no-store");
                 response.setHeader("X-Correlation-ID", id);
                 response.setStatus(429);
                 response.setContentType("application/json");
                 response.getWriter().write("{\"error\":\"rate_limited\",\"correlationId\":\"" + id + "\"}");
             } else if (path.startsWith("/fhir/r4/")) {
-                String id = java.util.UUID.randomUUID().toString();
+                String id = RequestNumber.current();
                 response.setHeader("Cache-Control", "no-store");
                 response.setHeader("X-Correlation-ID", id);
                 response.setStatus(429);

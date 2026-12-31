@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.app.mvc;
 
-import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -32,11 +31,12 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.web.method.HandlerMethod;
 
 import io.github.carlos_emr.carlos.app.PublicExceptionDetails;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * Logs why a page request failed, once, under an id that the error page shows to the user.
+ * Logs why a page request failed, once, under the {@link RequestNumber} that the error page shows to the user.
  *
  * <p>Server logs are not a place for patient information. The message of an exception can be built
  * from anything, a file name or a value from the request, so it is never logged as it is.</p>
@@ -45,7 +45,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  */
 public final class IncidentLog {
 
-    /** Request attribute with the id of the log entry, for the error pages. */
+    /** Request attribute with the number that the log entry has, for the error pages. */
     public static final String ATTRIBUTE = "carlosIncidentId";
 
     private static final Logger LOGGER = LogManager.getLogger(IncidentLog.class);
@@ -60,10 +60,11 @@ public final class IncidentLog {
 
     /** A user without the right to do this. There is nothing a trace would add. */
     static String refusal(Throwable failure, String controller, HttpServletRequest request) {
-        String incident = newIncident();
+        String incident = RequestNumber.current();
         LOGGER.warn("Authorization refused [incident {}] {} in action {} ({}) provider={}: {}",
-                incident, failure.getClass().getName(), LogSafe.sanitize(controller),
-                LogSafe.sanitize(request.getMethod()), LogSafe.sanitize(providerNo(request)), refusalDetail(failure));
+                () -> incident, () -> failure.getClass().getName(), () -> LogSafe.sanitize(controller),
+                () -> LogSafe.sanitize(request.getMethod()), () -> LogSafe.sanitize(providerNo(request)),
+                () -> refusalDetail(failure));
         return incident;
     }
 
@@ -72,40 +73,32 @@ public final class IncidentLog {
      * type of the exception. The page finds the id, and under {@code exception} what may be shown.
      */
     public static void expected(Exception failure, HandlerMethod handler, HttpServletRequest request) {
-        String incident = newIncident();
+        String incident = RequestNumber.current();
         LOGGER.warn("Handled {} [incident {}] in action {} ({}) provider={}",
-                failure.getClass().getName(), incident, LogSafe.sanitize(handler.getBeanType().getName()),
-                LogSafe.sanitize(request.getMethod()), LogSafe.sanitize(providerNo(request)));
+                () -> failure.getClass().getName(), () -> incident,
+                () -> LogSafe.sanitize(handler.getBeanType().getName()),
+                () -> LogSafe.sanitize(request.getMethod()), () -> LogSafe.sanitize(providerNo(request)));
         request.setAttribute(ATTRIBUTE, incident);
         request.setAttribute("exception", PublicExceptionDetails.forView(failure));
     }
 
     /** Not a fault: others were using every report session, and the page asks the user to try again. */
     static String busy(String controller, HttpServletRequest request) {
-        String incident = newIncident();
+        String incident = RequestNumber.current();
         LOGGER.warn("Report refused [incident {}]: all report sessions are in use (setting db_report_max_active)"
-                + " in action {} ({}) provider={}", incident, LogSafe.sanitize(controller),
-                LogSafe.sanitize(request.getMethod()), LogSafe.sanitize(providerNo(request)));
+                + " in action {} ({}) provider={}", () -> incident, () -> LogSafe.sanitize(controller),
+                () -> LogSafe.sanitize(request.getMethod()), () -> LogSafe.sanitize(providerNo(request)));
         return incident;
     }
 
     /** A fault. The trace is logged without the messages of the exceptions in it. */
     static String fault(Throwable failure, String controller, HttpServletRequest request) {
-        String incident = newIncident();
+        String incident = RequestNumber.current();
         LOGGER.error("Unhandled {} [incident {}] in action {} ({}) provider={}{}",
-                failure.getClass().getName(), incident, LogSafe.sanitize(controller),
-                LogSafe.sanitize(request.getMethod()), LogSafe.sanitize(providerNo(request)),
-                LogSafe.exceptionTrace(failure));
+                () -> failure.getClass().getName(), () -> incident, () -> LogSafe.sanitize(controller),
+                () -> LogSafe.sanitize(request.getMethod()), () -> LogSafe.sanitize(providerNo(request)),
+                () -> LogSafe.exceptionTrace(failure));
         return incident;
-    }
-
-    /**
-     * A fresh, unguessable reference for one failure. It is not a secret, only a correlation key,
-     * so a random UUID is the right shape: unique across nodes and restarts without coordination,
-     * and free of anything derived from the request.
-     */
-    private static String newIncident() {
-        return UUID.randomUUID().toString();
     }
 
     /**
@@ -130,7 +123,7 @@ public final class IncidentLog {
             LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
             String providerNo = loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo();
             return providerNo == null ? "anonymous" : providerNo;
-        } catch (RuntimeException lookupFailure) {
+        } catch (RuntimeException _) {
             // Logging the failure must never become a second failure; the incident is what matters.
             return "unknown";
         }
