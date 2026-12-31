@@ -128,7 +128,7 @@ public class ManageInboxhubController extends PageSupport {
                         || (query.getLab() && patient.getLabCount() > 0)
                         || (query.getHrm() && patient.getHrmCount() > 0))
                 .skip((long) (page - 1) * PATIENT_PAGE_SIZE)
-                .limit(PATIENT_PAGE_SIZE + 1)
+                .limit(PATIENT_PAGE_SIZE + 1L)
                 .toList();
         request.setAttribute("patientPage", page);
         request.setAttribute("morePatients", results.size() > PATIENT_PAGE_SIZE);
