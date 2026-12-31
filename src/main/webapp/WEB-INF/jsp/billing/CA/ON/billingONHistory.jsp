@@ -70,7 +70,8 @@
                 // status whether it may still be unbilled (#4538), so no status is sent.
                 var popup = window.open('', 'unbill_popup', 'height=700,width=720,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes');
                 carlosPostForm('${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/ON/BillingDeleteNoAppt',
-                    {billing_no: billingNo, dboperation: 'delete_bill', hotclick: '0'},
+                    {billing_no: billingNo, demographic_no: '${carlos:forJavaScript(historyModel.demographicNo)}',
+                        dboperation: 'delete_bill', hotclick: '0'},
                     {target: 'unbill_popup', popup: popup});
             }
         }

@@ -640,23 +640,29 @@ class BillingOnSave2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo("addAnother");
         assertThat(mockRequest.getAttribute("addAnotherBill")).isEqualTo(Boolean.TRUE);
     }
-    @Test
-    void shouldRollbackAndRetry_whenCorrectedBillCleanupReturnsFalse() {
-        reviewFor("42");mockRequest.setParameter("billNo_old","9");mockRequest.setParameter("billStatus_old","O");
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRollbackAndRetry_whenCorrectedBillCleanupReturnsFalse(boolean newBilling) {
+        reviewFor("42");
+        mockRequest.setParameter("billNo_old", "9");
+        mockRequest.setParameter("billStatus_old", "O");
         when(mockSaveService.saveBillingWithExtAndPayee(any(BillingClaimSubmissionService.BillingClaimSubmission.class),
-                any(),anyString(),any())).thenReturn(new BillingClaimSubmissionService.SaveResult(true,4321));
-        when(mockCorrectionRecordService.getBillingNoStatusByBillNo("9")).thenReturn(java.util.List.of("9","O"));
-        when(mockCorrectionRecordService.unbillClaim(9,"999998")).thenReturn(
-                BillingCorrectionRecordService.UnbillOutcome.NOT_FOUND,BillingCorrectionRecordService.UnbillOutcome.DELETED);
-        var props=org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
-        when(props.getProperty("isNewONbilling","")).thenReturn("true");
-        try(var singleton=mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+                any(), anyString(), any())).thenReturn(new BillingClaimSubmissionService.SaveResult(true, 4321));
+        when(mockCorrectionRecordService.unbillClaimOfPatient(9, 42, "999998")).thenReturn(
+                BillingCorrectionRecordService.UnbillOutcome.NOT_FOUND, BillingCorrectionRecordService.UnbillOutcome.DELETED);
+        var props = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+        when(props.getProperty("isNewONbilling", "")).thenReturn(String.valueOf(newBilling));
+        try (var singleton = mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
             singleton.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(props);
-            assertThat(newAction().execute()).isEqualTo("failure");assertThat(transactions.rollbacks).isEqualTo(1);
-            repeatOf(mockRequest);assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(newAction().execute()).isEqualTo("failure");
+            assertThat(transactions.rollbacks).isEqualTo(1);
+
+            repeatOf(mockRequest);
+            assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
             assertThat(transactions.commits).isEqualTo(1);
-            verify(mockCorrectionRecordService,times(2)).unbillClaim(9,"999998");
+            verify(mockCorrectionRecordService, times(2)).unbillClaimOfPatient(9, 42, "999998");
+            verifyNoInteractions(mockBillingDao);
         }
     }
-
 }

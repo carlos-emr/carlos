@@ -152,6 +152,14 @@ class BillingOnPartialResultBannersJspIntegrationTest {
                 .build();
     }
 
+    @Test
+    void shouldPostTheDisplayedPatientWithTheInvoice_whenUnbillingFromHistory() throws Exception {
+        String page = server.render(PAGES + "billingONHistory.jsp",
+                request -> request.setAttribute("historyModel", history(false))).assertOk().body();
+
+        assertThat(page).contains("billing_no: billingNo, demographic_no: '1001'");
+    }
+
     private static BillingOnHistoryViewModel history(boolean partial) {
         return BillingOnHistoryViewModel.builder()
                 .demographicNo("1001")

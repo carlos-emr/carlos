@@ -112,7 +112,7 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billing_no", "123");
 
         String result = new BillingDeleteNoAppt2Action(
-                mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService).execute();
+                mockSecurityInfoManager, mockCorrectionRecordService).execute();
 
         assertMethodNotAllowed(result);
         verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
@@ -127,7 +127,8 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billStatus_old", "O");
 
         String result = new BillingDeleteWithBillNo2Action(
-                mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService).execute();
+                mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService,
+                new BillingOnSave2ActionUnitTest.RecordingTransactionManager()).execute();
 
         assertMethodNotAllowed(result);
         verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
@@ -153,22 +154,23 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.api.Test
-    void shouldSoftDeleteBillingNoAppt_onPostLegacyPath() {
+    void shouldUnbillTheClaim_whenLegacyModeHistoryPostsAnInvoice() {
         String previous = CarlosProperties.getInstance().getProperty("isNewONbilling");
         CarlosProperties.getInstance().setProperty("isNewONbilling", "false");
         try {
             mockRequest.setMethod("POST");
             mockRequest.setParameter("billCode", "A");
             mockRequest.setParameter("billing_no", "123");
-            Billing billing = new Billing();
-            when(mockBillingDao.find(123)).thenReturn(billing);
+            mockRequest.setParameter("demographic_no", "700052");
+            when(mockCorrectionRecordService.unbillClaimOfPatient(123, 700052, "999998"))
+                    .thenReturn(BillingCorrectionRecordService.UnbillOutcome.DELETED);
 
             String result = new BillingDeleteNoAppt2Action(
-                    mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService).execute();
+                    mockSecurityInfoManager, mockCorrectionRecordService).execute();
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(billing.getStatus()).isEqualTo("D");
-            verify(mockBillingDao).merge(billing);
+            verify(mockCorrectionRecordService).unbillClaimOfPatient(123, 700052, "999998");
+            verifyNoInteractions(mockBillingDao);
         } finally {
             restoreProperty("isNewONbilling", previous);
         }

@@ -22,9 +22,12 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONProcDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONProc;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BillingDeleteWithBillNo2Action;
+import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONEAReportDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
@@ -34,9 +37,12 @@ import io.github.carlos_emr.carlos.commn.dao.BillingOnTransactionDao;
 import io.github.carlos_emr.carlos.commn.dao.RaDetailDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -44,7 +50,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.annotation.Transactional;
+
+import javax.sql.DataSource;
 
 import java.math.BigDecimal;
 import java.util.Date;
@@ -52,16 +62,18 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 /**
- * Issue #4538 against the real persistence layer: {@code unbillClaim} decides from the status
+ * Issue #4538 against the real persistence layer: {@code unbillClaimOfPatient} decides from the status
  * stored on {@code billing_on_cheader1}, and a refusal leaves the header, its items and the
  * {@code billing_on_proc} audit trail exactly as they were.
  *
  * <p>The service is built over the real header, item and audit DAOs; the collaborators that the
  * unbill path never touches are mocks.</p>
  */
-@DisplayName("BillingCorrectionRecordService.unbillClaim and unbillAppointmentClaims (real persistence)")
+@DisplayName("BillingCorrectionRecordService.unbillClaimOfPatient and unbillAppointmentClaims (real persistence)")
 @Tag("integration")
 @Tag("billing")
 @Transactional
@@ -70,6 +82,8 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
     private static final String PROVIDER_NO = "999998";
     private static final int APPOINTMENT_NO = 880_041;
 
+    @Autowired private BillingDao billingDao;
+    @Autowired private DataSource dataSource;
     @Autowired private BillingONCHeader1Dao headerDao;
     @Autowired private BillingONItemDao itemDao;
     @Autowired private BillingONProcDao procDao;
@@ -93,12 +107,54 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
                 mock(BillingOnItemPaymentDao.class));
     }
 
+    @Test
+    void shouldReplaceOnlyTheClaim_whenAnotherPatientsLegacyBillHasTheSameNumber() {
+        int id = persistClaim("O", 1, APPOINTMENT_NO);
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        jdbc.update("INSERT INTO billing (billing_no, demographic_no, appointment_no, billing_date, status) "
+                + "VALUES (?, 700053, 0, CURRENT_DATE, 'O')", id);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/");
+        request.setParameter("demographic_no", "700052");
+        request.setParameter("appointment_no", String.valueOf(APPOINTMENT_NO));
+        request.setParameter("billNo_old", String.valueOf(id));
+        request.setParameter("billStatus_old", "O");
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(user, "_billing", "w", null)).thenReturn(true);
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("isNewONbilling", "")).thenReturn("false");
+
+        try (var singleton = mockStatic(CarlosProperties.class)) {
+            singleton.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(BillingDeleteWithBillNo2Action.deleteBillingByBillNo(request, user, security, billingDao, service))
+                    .isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        assertThat(storedHeaderStatus(id)).isEqualTo("D");
+        assertThat(storedItemStatuses(id)).containsExactly("D");
+        assertThat(auditActions(id)).containsExactlyInAnyOrder("updateBillingStatus", "updateBillingStatus-items");
+        assertThat(jdbc.queryForObject("SELECT status FROM billing WHERE billing_no = ?", String.class, id))
+                .isEqualTo("O");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"O", "B", "S", "D"})
+    void shouldLeaveClaimItemsAndAuditUntouched_whenClaimBelongsToAnotherPatient(String status) {
+        int id = persistClaim(status, 2);
+
+        assertThat(service.unbillClaimOfPatient(id, 700053, PROVIDER_NO)).isEqualTo(UnbillOutcome.NOT_FOUND);
+        assertThat(storedHeaderStatus(id)).isEqualTo(status);
+        assertThat(storedItemStatuses(id)).containsExactly(status, status);
+        assertThat(auditActions(id)).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"B", "S"})
     void shouldLeaveClaimItemsAndAuditTrailUntouched_whenStoredStatusIsBilledOrSettled(String storedStatus) {
         int id = persistClaim(storedStatus, 2);
 
-        UnbillOutcome outcome = service.unbillClaim(id, PROVIDER_NO);
+        UnbillOutcome outcome = service.unbillClaimOfPatient(id, 700052, PROVIDER_NO);
 
         assertThat(outcome).isEqualTo(UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
         assertThat(storedHeaderStatus(id)).isEqualTo(storedStatus);
@@ -111,7 +167,7 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
     void shouldMarkClaimAndItemsDeletedAndAuditIt_whenStoredStatusIsNotBilledOrSettled(String storedStatus) {
         int id = persistClaim(storedStatus, 2);
 
-        UnbillOutcome outcome = service.unbillClaim(id, PROVIDER_NO);
+        UnbillOutcome outcome = service.unbillClaimOfPatient(id, 700052, PROVIDER_NO);
 
         assertThat(outcome).isEqualTo(UnbillOutcome.DELETED);
         assertThat(storedHeaderStatus(id)).isEqualTo("D");
@@ -123,7 +179,7 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
     void shouldReportAlreadyDeletedAndWriteNoAuditRow_whenTheClaimIsAlreadyDeleted() {
         int id = persistClaim("D", 2);
 
-        UnbillOutcome outcome = service.unbillClaim(id, PROVIDER_NO);
+        UnbillOutcome outcome = service.unbillClaimOfPatient(id, 700052, PROVIDER_NO);
 
         assertThat(outcome).isEqualTo(UnbillOutcome.ALREADY_DELETED);
         assertThat(storedHeaderStatus(id)).isEqualTo("D");
@@ -133,7 +189,7 @@ class BillingCorrectionRecordServiceUnbillIntegrationTest extends CarlosTestBase
 
     @Test
     void shouldReportNotFoundAndWriteNothing_whenNoClaimHasTheId() {
-        UnbillOutcome outcome = service.unbillClaim(Integer.MAX_VALUE, PROVIDER_NO);
+        UnbillOutcome outcome = service.unbillClaimOfPatient(Integer.MAX_VALUE, 700052, PROVIDER_NO);
 
         assertThat(outcome).isEqualTo(UnbillOutcome.NOT_FOUND);
         assertThat(auditActions(Integer.MAX_VALUE)).isEmpty();
