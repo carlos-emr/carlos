@@ -242,14 +242,4 @@ public interface MessagingManager {
      * @return
      */
     public int getCurrentLocationId();
-    // HELPER METHODS.
-
-    /**
-     * remove duplicate values from any string array.
-     *
-     * @param strarray
-     * @return
-     */
-    public String[] removeDuplicates(String[] strarray);
-
 }

@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
+import jakarta.servlet.SessionTrackingMode;
 import jakarta.servlet.http.HttpServlet;
 
 import org.apache.catalina.Context;
@@ -73,11 +74,11 @@ class WebXmlServletMappingUnitTest {
 
     @TempDir
     private static Path directory;
+    private static final WebXml descriptor = new WebXml();
     private static Tomcat tomcat;
 
     @BeforeAll
     static void startTomcat() throws Exception {
-        WebXml descriptor = new WebXml();
         assertThat(new WebXmlParser(true, false, true)
                 .parseWebXml(WEBAPP.resolve("WEB-INF/web.xml").toUri().toURL(), descriptor, false)).isTrue();
         tomcat = new Tomcat();
@@ -112,6 +113,12 @@ class WebXmlServletMappingUnitTest {
             throw new IllegalStateException(impossible);
         }
         return found.wrapper == null ? "none" : found.wrapper.getName();
+    }
+
+    @Test
+    @DisplayName("should keep the session in a cookie only, never in an address")
+    void shouldUseCookieOnlySessionTracking_inDeploymentDescriptor() {
+        assertThat(descriptor.getSessionConfig().getSessionTrackingModes()).containsExactly(SessionTrackingMode.COOKIE);
     }
 
     @Test

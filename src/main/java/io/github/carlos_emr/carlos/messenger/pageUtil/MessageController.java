@@ -27,11 +27,13 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -48,6 +50,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
@@ -151,6 +154,35 @@ public class MessageController {
         return "redirect:" + LocalAddress.of(VIEW_ADDRESS)
                 .with("messageID", messageID)
                 .with("demographic_no", demographicNo);
+    }
+
+    /**
+     * Opens the chart of a patient with this message, to be taken over into a note.
+     *
+     * @param encounterType the kind of note, if one was chosen
+     */
+    @GetOrPostMapping("/messenger/WriteToEncounter")
+    @RequiresPrivilege("_msg")
+    public String writeToChart(@RequestParam(name = "demographic_no", defaultValue = "") String demographicNo,
+            @RequestParam(defaultValue = "") String msgId, @RequestParam(name = "encType", required = false) String encounterType,
+            HttpServletRequest request, LoggedInInfo user) {
+        LogAction.addLogSynchronous(user, "MsgWriteToEncounter2Action", "demographicNo=" + demographicNo);
+        HttpSession session = request.getSession();
+        LocalDate today = LocalDate.now();
+        LocalAddress chart = LocalAddress.of("/encounter/IncomingEncounter")
+                .with("providerNo", user.getLoggedInProviderNo())
+                .with("appointmentNo", null)
+                .with("demographicNo", demographicNo)
+                .with("curProviderNo", user.getLoggedInProviderNo())
+                .with("reason", "messenger")
+                .with("userName", Objects.toString(session.getAttribute("userfirstname"), "") + " "
+                        + Objects.toString(session.getAttribute("userlastname"), ""))
+                .with("curDate", today.getYear() + "-" + today.getMonthValue() + "-" + today.getDayOfMonth())
+                .with("appointmentDate", null)
+                .with("startTime", null)
+                .with("status", null)
+                .with("msgId", msgId);
+        return "redirect:" + (encounterType == null ? chart : chart.with("encType", encounterType));
     }
 
     @GetOrPostMapping("/messenger/ReplyToSender")

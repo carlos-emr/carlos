@@ -9352,7 +9352,7 @@
       "timeoutSec": 480,
       "env": [],
       "fixtures": "Marker-subject messages to the test login (already a messenger contact); cleanup deletes messagelisttbl/msgDemoMap/messagetbl rows with the run marker and asserts them gone. Changes no group membership.",
-      "notes": "Send Message delivers one message per rendered compose page: a double Enter, a re-click during a slow response and a POST replay (reload of the result page) are answered from the first send (FormSubmissionGuard scope MESSENGER_SEND in MsgCreateMessageController). Failed at its final assertion until that guard was added in 2026.08."
+      "notes": "Send Message delivers one message per rendered compose page: a double Enter, a re-click during a slow response and a POST replay (reload of the result page) are answered from the first send (FormSubmissionGuard scope MESSENGER_SEND in MessageComposeController). Failed at its final assertion until that guard was added in 2026.08."
     },
     {
       "name": "classic-note-editor-billing-link",

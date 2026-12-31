@@ -250,10 +250,8 @@ io.github.carlos_emr.carlos.mds.data.ProviderData
 io.github.carlos_emr.carlos.messenger.config.data.MsgMessengerGroupData
 io.github.carlos_emr.carlos.messenger.data.MsgAddressBook
 io.github.carlos_emr.carlos.messenger.data.MsgAddressBookMaker
-io.github.carlos_emr.carlos.messenger.data.MsgMessageData
 io.github.carlos_emr.carlos.messenger.docxfer.send.MsgGenerate
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachmentAccess
-io.github.carlos_emr.carlos.messenger.pageUtil.MsgBulkOperationHelper
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesBean
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgEncounterPdfComposer
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgSessionBean

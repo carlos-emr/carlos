@@ -275,10 +275,10 @@ io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController	ajaxcall:S
 io.github.carlos_emr.carlos.measurements.web.MeasurementDataController	appointmentNo:Integer dateObserved:String instruction:String measurementType:String type:String value:String	-
 io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController	group:int groupName:String member:String parentId:int	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController	attId:int attachId:int attachmentKey:String chartPatientNo:String fileId:int	-
-io.github.carlos_emr.carlos.messenger.pageUtil.MessageController	attachmentKey:String boxType:String chartPatientNo:String demographicNo:int demographic_no:String from:String messageID:Integer messageNo:Integer messagePosition:int orderBy:String	-
+io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController	archiveAfterSend:String archiveMessageId:List attachmentKey:String carlosFormSubmission:String demographic_no:String forwardMessage:String message:String provider:List subject:String	-
+io.github.carlos_emr.carlos.messenger.pageUtil.MessageController	attachmentKey:String boxType:String chartPatientNo:String demographicNo:int demographic_no:String encType:String from:String messageID:Integer messageNo:Integer messagePosition:int msgId:String orderBy:String	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController	demographic_no:String messageNo:List	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController	attachmentKey:String demographicNo:int demographic_no:Integer item:List previewItem:String	-
-io.github.carlos_emr.carlos.messenger.pageUtil.MsgCreateMessageController	attachmentKey:String demographic_no:String message:String provider:String[] subject:String	-
 io.github.carlos_emr.carlos.phone.review.PhoneReviewController	group:String history:String includeDeleted:String list:ListName page:Integer record:String seenToken:String table:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController	drugId:String favoriteName:String stashId:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController	ageOfOnset:String allergyId:int allergyToArchive:Integer atc:String atcCode:String demographicNo:int din:String formDemographicNo:Integer iD:String lifeStage:String name:String nonDrug:String onSetOfReaction:String reactionDescription:String saveToken:String searchString:String severityOfReaction:String startDate:String type1:boolean type2:boolean type3:boolean type4:boolean type:int	-

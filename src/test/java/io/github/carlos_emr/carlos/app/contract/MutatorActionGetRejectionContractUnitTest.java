@@ -450,15 +450,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 // POST.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.email.action.EmailSendController", "_email", "w"),
-                // --- messenger ---
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.messenger.pageUtil.MsgTransferPostItemsController",
-                        "_msg",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.messenger.pageUtil.MsgAdjustAttachmentsController",
-                        "_msg",
-                        "w"),
                 // --- tickler ---
                 // --- document manager ---
                 Arguments.of(

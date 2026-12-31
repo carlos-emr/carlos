@@ -13,6 +13,7 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
@@ -44,6 +46,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -122,9 +125,40 @@ class MessageControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"show", "linkToPatient", "replyToSender", "replyToAll", "forward", "showByPosition"})
+    @ValueSource(strings = {"show", "linkToPatient", "replyToSender", "replyToAll", "forward", "showByPosition", "writeToChart"})
     void shouldNeedTheRightOnMessages_forEachOperation(String handler) {
         DeclaredRights.assertNeeds(controller, handler, SecurityInfoManager.READ, "_msg");
+    }
+
+    @Nested
+    class WritingToTheChart {
+
+        private String chart(String... parameters) throws Exception {
+            request = pages.signedIn("GET", "/messenger/WriteToEncounter");
+            request.getSession().setAttribute("userfirstname", "FAKE");
+            request.getSession().setAttribute("userlastname", "Sender & Co");
+            return resend(parameters).getRedirectedUrl();
+        }
+
+        @Test
+        void shouldOpenTheChartWithTheMessage_andRecordIt() throws Exception {
+            LocalDate today = LocalDate.now();
+
+            assertThat(chart("demographic_no", "42", "msgId", "100", "encType", "face to face & more"))
+                    .isEqualTo("/carlos/encounter/IncomingEncounter?providerNo=999998&appointmentNo=&demographicNo=42"
+                            + "&curProviderNo=999998&reason=messenger&userName=FAKE+Sender+%26+Co&curDate=" + today.getYear() + "-"
+                            + today.getMonthValue() + "-" + today.getDayOfMonth()
+                            + "&appointmentDate=&startTime=&status=&msgId=100&encType=face+to+face+%26+more");
+
+            logActionMock.verify(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), eq("MsgWriteToEncounter2Action"),
+                    eq("demographicNo=42")));
+        }
+
+        @Test
+        void shouldLeaveTheKindOfNoteOut_whenNoneWasChosen() throws Exception {
+            assertThat(chart("demographic_no", "42")).endsWith("&msgId=");
+            assertThat(chart()).contains("&demographicNo=&");
+        }
     }
 
     @Nested

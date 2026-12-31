@@ -55,7 +55,7 @@ went back and changed the text) is refused as `UNCONFIRMED`. Forms of stored rec
 
 The Messenger compose page uses `MESSENGER_SEND` for every way a message is written: new,
 reply, reply all, forward, and a refused send shown again. `CreateMessage.jsp` issues the token
-itself, so each rendering has its own. `MsgCreateMessageController` claims it before it validates
+itself, so each rendering has its own. `MessageComposeController` claims it before it validates
 anything or takes the compose window's attachments, and stores the message and its delivery rows
 in the one observed transaction. What it records for a repeat is the message id, who the message
 was sent to, and a SHA-256 of what was submitted (recipients, subject, body, linked patient).

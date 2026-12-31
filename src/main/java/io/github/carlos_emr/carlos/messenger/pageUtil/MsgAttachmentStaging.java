@@ -116,6 +116,10 @@ public final class MsgAttachmentStaging {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    /** Why the documents of a chart were refused. The column that stores them limits what a message holds. */
+    static final String PDFS_TOO_LARGE = "The chosen chart documents are too large to send in one message."
+            + " Attach fewer of them to each message.";
+
     private MsgAttachmentStaging() {
     }
 

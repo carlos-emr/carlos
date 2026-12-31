@@ -23,14 +23,20 @@ package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Collections;
 
+import jakarta.servlet.http.HttpSession;
 
 import org.assertj.core.api.ThrowableAssert;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -39,17 +45,21 @@ import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
 import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.messenger.docxfer.util.MsgCommxml;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -207,8 +217,104 @@ class MessageAttachmentControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldNeedMessengerRead_forEachAttachment() {
-        for (String handler : new String[] {"showChartItems", "showPdfList", "sendPdf"}) {
+        for (String handler : new String[] {"showChartItems", "showPdfList", "sendPdf", "showChooser", "showChoices"}) {
             DeclaredRights.assertNeeds(controller, handler, "r", "_msg");
+        }
+        DeclaredRights.assertNeeds(controller, "saveChartItems", "w", "_msg");
+    }
+
+    /** Choosing what goes out with a message, with real requests. */
+    @Nested
+    class Choosing {
+
+        private static final String TWO_ITEMS = "<root><table><item itemId=\"1\" removable=\"true\">FAKE a</item>"
+                + "<item itemId=\"2\" removable=\"true\">FAKE b</item></table></root>";
+
+        private PageServletFixture pages;
+        private HttpSession session;
+
+        @BeforeEach
+        void openThePages() {
+            when(securityInfoManager.hasPrivilege(any(), eq("_msg"), anyString(), isNull())).thenReturn(true);
+            pages = PageServletFixture.with(securityInfoManager, MessageAttachmentController.class, () -> controller);
+            session = pages.signedIn("POST", "/messenger/AdjustAttachments").getSession();
+        }
+
+        @AfterEach
+        void closeThePages() {
+            pages.close();
+        }
+
+        private MockHttpServletResponse save(String forwardKey, String document, String... boxes) throws Exception {
+            MockHttpServletRequest save = pages.request("POST", "/messenger/AdjustAttachments");
+            save.setSession(session);
+            save.setParameter("id", "42");
+            if (forwardKey != null) {
+                save.setParameter(MsgAttachmentStaging.KEY_PARAMETER, forwardKey);
+            }
+            if (document != null) {
+                save.setParameter("xmlDoc", MsgCommxml.encode64(document));
+            }
+            for (String box : boxes) {
+                save.setParameter(box, "on");
+            }
+            return pages.send(save);
+        }
+
+        private void assertNothingSaved() {
+            assertThat(Collections.list(session.getAttributeNames()))
+                    .noneMatch(name -> name.startsWith(MsgAttachmentStaging.class.getName()));
+        }
+
+        @Test
+        void shouldSaveTheTickedItemsForEachMessage_whenTwoMessagesAreOpen() throws Exception {
+            String first = MsgAttachmentStaging.newKey();
+            String second = MsgAttachmentStaging.newKey();
+
+            assertThat(save(first, TWO_ITEMS, "item1", "itemfoo").getRedirectedUrl())
+                    .isEqualTo("/carlos/demographic/DemographicLinkMsg");
+            assertThat(save(second, TWO_ITEMS, "item2").getRedirectedUrl()).isEqualTo("/carlos/demographic/DemographicLinkMsg");
+
+            assertThat(MsgAttachmentStaging.peek(session, first).itemAttachment())
+                    .contains("itemId=\"1\"").doesNotContain("itemId=\"2\"");
+            assertThat(MsgAttachmentStaging.peek(session, first).pdfAttachment()).isNull();
+            assertThat(MsgAttachmentStaging.peek(session, second).itemAttachment())
+                    .contains("itemId=\"2\"").doesNotContain("itemId=\"1\"");
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"not-a-key", "0123456789abcdef0123456789abcdefx"})
+        void shouldAnswer400AndSaveNothing_whenNoMessageIsNamed(String forwardKey) throws Exception {
+            assertThat(save(forwardKey, TWO_ITEMS, "item1").getStatus()).isEqualTo(400);
+
+            assertNothingSaved();
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = "not xml")
+        void shouldAnswer400AndSaveNothing_whenThereIsNoReadableList(String document) throws Exception {
+            assertThat(save(MsgAttachmentStaging.newKey(), document).getStatus()).isEqualTo(400);
+
+            assertNothingSaved();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"POST, /messenger/attachmentFrameset, 'GET, HEAD'", "GET, /messenger/AdjustAttachments, POST"})
+        void shouldRefuseTheMethod_forEachAddressWithOneOnly(String method, String address, String allowed) throws Exception {
+            MockHttpServletResponse refused = pages.send(pages.signedIn(method, address));
+
+            assertThat(refused.getStatus()).isEqualTo(405);
+            assertThat(refused.getHeader("Allow").split(",\\s*")).containsExactlyInAnyOrder(allowed.split(", "));
+        }
+
+        @ParameterizedTest
+        @CsvSource({"GET, /messenger/attachmentFrameset, attachmentFrameset", "GET, /messenger/PreviewPDF, generatePreviewPDF",
+                "POST, /messenger/PreviewPDF, generatePreviewPDF"})
+        void shouldShowTheChooser_forEachAddress(String method, String address, String page) throws Exception {
+            assertThat(pages.send(pages.signedIn(method, address)).getForwardedUrl())
+                    .isEqualTo("/WEB-INF/jsp/messenger/" + page + ".jsp");
         }
     }
 

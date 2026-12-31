@@ -59,7 +59,7 @@ public class MessageTbl extends AbstractModel<Integer> {
     /**
      * Whether the chart PDF records of a message fit the {@code pdfattachment} column, measured as they are stored
      * (UTF-8). The Messenger quotes records before it stores them, so records that are only staged are judged with
-     * {@code MsgMessageData.pdfAttachmentFits} instead.
+     * {@code MessageDeliveryService.pdfRecordsFit} instead.
      *
      * @param pdfRecords the records as stored, or {@code null} when the message carries none
      * @return {@code true} for no records, or records of at most {@link #PDF_ATTACHMENT_MAX_BYTES} bytes

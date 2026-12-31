@@ -7,7 +7,7 @@
  *
  * WHY THIS CHECK EXISTS. Send and Archive does two things from one click on the compose page (CreateMessage.jsp
  * sendAndArchive): it submits the reply once with archiveAfterSend=1 and the server-supplied original message ID, and
- * the server archives that message only after the reply is sent (MsgCreateMessageController, #6042). The page used to
+ * the server archives that message only after the reply is sent (MessageComposeController, #6042). The page used to
  * archive it first with a background POST to messenger/DisplayMessages, so a refused reply left the message archived
  * with no reply, and a clinician who closed the window found it in the archive unanswered.
  *
@@ -88,7 +88,7 @@ async function workflow(s) {
   }
   const location = sql.value('SELECT locationId FROM oscarcommlocations WHERE current1=1 LIMIT 1');
   h.assert(/^\d+$/.test(location), 'No current messenger location is configured');
-  // Written the way MsgMessageData.sendMessage2 writes a local message to two recipients.
+  // Written the way MessageDeliveryService writes a local message to two recipients.
   const messageId = sql.value(`INSERT INTO messagetbl(thedate,theime,themessage,thesubject,sentby,sentto,sentbyNo,sentByLocation,type)
     VALUES(CURDATE(),CURTIME(),${h.sqlString(lines.join('\n'))},${h.sqlString(subject)},'FAKE-PW sender','FAKE-PW recipients',
       ${h.sqlString(SENDER)},${location},0); SELECT LAST_INSERT_ID()`);

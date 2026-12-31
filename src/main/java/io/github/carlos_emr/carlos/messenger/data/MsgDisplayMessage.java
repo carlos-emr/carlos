@@ -54,7 +54,6 @@ import io.github.carlos_emr.carlos.commn.model.MessageTbl;
  * 
  * @version 1.0
  * @since 2002
- * @see MsgMessageData
  * @see MsgProviderData
  */
 public class MsgDisplayMessage {

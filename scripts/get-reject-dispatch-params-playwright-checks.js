@@ -122,7 +122,7 @@ async function workflow(s) {
   if (!/^\d+$/.test(location || '')) throw new h.SkipCheck('No current messenger location is configured');
   const messages = {};
   for (const key of ['A', 'B']) {
-    // Written the way MsgMessageData.sendMessage2 writes a local message to one recipient.
+    // Written the way MessageDeliveryService writes a local message to one recipient.
     messages[key] = sql.value(`INSERT INTO messagetbl(thedate,theime,themessage,thesubject,sentby,sentto,sentbyNo,sentByLocation,type)
       VALUES(CURDATE(),CURTIME(),${q(`${marker} body ${key}`)},${q(`${marker} message ${key}`)},'FAKE-PW sender','FAKE-PW recipient',
         ${q(provider)},${location},0); SELECT LAST_INSERT_ID()`);

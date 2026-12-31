@@ -109,6 +109,18 @@ public class ContactIdentifier implements Serializable {
         setCompositeId(compositeId);
     }
 
+    /** The contact that a sent id names, or {@code null} if it is none, such as {@code 1-x} or {@code 5-}. */
+    public static ContactIdentifier read(String compositeId) {
+        if (compositeId == null) {
+            return null;
+        }
+        try {
+            return new ContactIdentifier(compositeId);
+        } catch (NumberFormatException | ArrayIndexOutOfBoundsException unreadable) {
+            return null;
+        }
+    }
+
     /**
      * Gets the primary contact identifier.
      * 
