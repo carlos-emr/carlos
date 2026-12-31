@@ -97,7 +97,8 @@ public class AppointmentCardController {
     /** The page stores the appointment itself, then opens the day sheet. */
     @PostMapping("/appointment/appointmentaddrecordprint")
     @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
-    public String addAndPrint() {
+    public String addAndPrint(@RequestParam(name = "demographic_no", required = false) String patientNo) {
+        AppointmentPatientNumber.require(patientNo);
         return "appointment/appointmentaddrecordprint";
     }
 }

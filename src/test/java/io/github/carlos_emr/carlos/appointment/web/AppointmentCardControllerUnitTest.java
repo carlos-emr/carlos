@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -105,6 +106,23 @@ class AppointmentCardControllerUnitTest {
     void shouldBookAndPrint_onlyByPost() throws Exception {
         assertThat(open("POST", PRINT, "demographic_no", "").getForwardedUrl()).isEqualTo(PRINT_PAGE);
         assertThat(open("GET", PRINT, "demographic_no", "").getStatus()).isEqualTo(405);
+    }
+
+    /** The right for appointments holds for every patient. */
+    @ParameterizedTest
+    @CsvSource(value = {"NULL", "''", "0", "42", "042"}, nullValues = "NULL")
+    void shouldBookAndPrint_forAnyPatientOrNone(String patient) throws Exception {
+        assertThat(open("POST", PRINT, "demographic_no", patient).getForwardedUrl()).isEqualTo(PRINT_PAGE);
+    }
+
+    /** The page books and prints: a refusal must come before it. */
+    @ParameterizedTest
+    @ValueSource(strings = {" ", " 42", "+42", "-42", "42a", "\u0664\u0662", "99999999999"})
+    void shouldBookNothing_whenThePatientIsNoPlainNumber(String patient) throws Exception {
+        MockHttpServletResponse response = open("POST", PRINT, "demographic_no", patient);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getForwardedUrl()).isNotEqualTo(PRINT_PAGE);
     }
 
     @ParameterizedTest
