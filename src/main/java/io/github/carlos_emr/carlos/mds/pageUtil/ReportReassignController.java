@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -154,7 +155,8 @@ public class ReportReassignController extends PageSupport {
             if (ajax) {
                 // The Inbox tells a missing right apart from an ended session by this JSON.
                 logger.warn("Lab forward refused: the user has no lab write access");
-                return refuse(response, true, HttpServletResponse.SC_FORBIDDEN);
+                refuse(response, true, HttpServletResponse.SC_FORBIDDEN);
+                return NONE;
             }
             throw new SecurityException("missing required sec object (_lab)");
         }
@@ -173,7 +175,8 @@ public class ReportReassignController extends PageSupport {
             newFavorites = favoritesList == null ? null : providerNumbers(favoritesList);
         } catch (InvalidSelection invalid) {
             logger.warn("Lab forward refused: {}", invalid.getMessage());
-            return refuse(response, ajax, HttpServletResponse.SC_BAD_REQUEST);
+            refuse(response, ajax, HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
         // A hospital report is forwarded under the HRM viewer's rules, decided for the whole
         // selection before anything is routed (issue #6990): _hrm write, and read access to every
@@ -187,7 +190,8 @@ public class ReportReassignController extends PageSupport {
             }
         } catch (SecurityException denied) {
             logger.warn("Lab forward refused: a hospital report in the selection is not this user's to forward");
-            return refuse(response, ajax, HttpServletResponse.SC_FORBIDDEN);
+            refuse(response, ajax, HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
         }
         logger.debug("Forwarding {} lab(s) to {} provider(s)", labs.size(), providers.length);
 
@@ -198,22 +202,26 @@ public class ReportReassignController extends PageSupport {
             // A hospital report was matched to another patient after the check above; access was
             // decided again with the report held, and nothing was routed.
             logger.warn("Lab forward refused: a hospital report in the selection is no longer this user's to forward");
-            return refuse(response, ajax, HttpServletResponse.SC_FORBIDDEN);
+            refuse(response, ajax, HttpServletResponse.SC_FORBIDDEN);
+            return NONE;
         } catch (CommonLabResultData.RoutingNotConfirmedException unconfirmed) {
             // The commit failed after every write was made: the selection may have been routed.
             // The Inbox says so ("accepted") and asks for a refresh rather than "not forwarded".
-            logger.error("Lab forward outcome is unconfirmed", unconfirmed);
+            logger.error("Lab forward outcome is unconfirmed: {}", LogSafe.exceptionTrace(unconfirmed));
             if (ajax) {
                 writeJson(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, false, true, null);
                 return NONE;
             }
-            return refuse(response, false, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            refuse(response, false, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return NONE;
         } catch (RuntimeException e) {
-            logger.error("exception in ReportReassignController", e);
-            return refuse(response, ajax, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            logger.error("The lab results could not be forwarded: {}", LogSafe.exceptionTrace(e));
+            refuse(response, ajax, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return NONE;
         }
         if (!success) {
-            return refuse(response, ajax, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            refuse(response, ajax, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return NONE;
         }
         // Routing has committed by now. The favourites are the sender's own preference, saved on their
         // own: a failure to save them must not report a forward that happened as one that did not.
@@ -379,18 +387,17 @@ public class ReportReassignController extends PageSupport {
     }
 
     /** Answer a refused or failed forward: JSON for the Inbox, an HTTP error for a page post. */
-    private String refuse(HttpServletResponse response, boolean ajax, int status) {
+    private void refuse(HttpServletResponse response, boolean ajax, int status) {
         if (ajax) {
             writeJson(response, status, false, false, null);
-            return NONE;
+            return;
         }
         try {
             response.sendError(status);
         } catch (IOException e) {
-            logger.error("Could not report the lab forward outcome", e);
+            logger.error("Could not report the lab forward outcome: {}", LogSafe.exceptionTrace(e));
             response.setStatus(status);
         }
-        return NONE;
     }
 
     // FindSecBugs XSS_SERVLET: the body is Jackson-serialized JSON (a boolean and validated "<id>:<TYPE>" strings), sent as application/json, never HTML.

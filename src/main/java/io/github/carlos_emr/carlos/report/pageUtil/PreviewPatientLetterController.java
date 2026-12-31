@@ -78,19 +78,17 @@ public class PreviewPatientLetterController extends PageSupport {
     /**
      * Validates template management privilege, HTTP method, and {@code reportID}, re-parses the
      * stored template, and streams an inline preview PDF.
-     *
-     * @return String {@link ActionSupport#NONE} on every code path
      */
     @GetMapping("/report/PreviewLetter")
     @RequiresPrivilege(value = {"_admin.reporting", "_admin"}, level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public void execute(HttpServletRequest request, HttpServletResponse response) {
         PatientLetterTemplateAccess.requireManage(
                 securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         String reportId = request.getParameter("reportID");
         if (reportId == null || !TEMPLATE_ID.matcher(reportId).matches()) {
             sendErrorSafely(response, HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+            return;
         }
 
         int id;
@@ -98,13 +96,13 @@ public class PreviewPatientLetterController extends PageSupport {
             id = Integer.parseInt(reportId);
         } catch (NumberFormatException _) {
             sendErrorSafely(response, HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+            return;
         }
 
         ReportLetters letter = reportLettersDao.find(id);
         if (letter == null || "1".equals(letter.getArchive()) || letter.getReportFile() == null) {
             sendErrorSafely(response, HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
+            return;
         }
 
         PatientLetterTemplateDto dto;
@@ -114,7 +112,7 @@ public class PreviewPatientLetterController extends PageSupport {
                     .parse(letter.getReportFile());
         } catch (PatientLetterTemplateException _) {
             sendErrorSafely(response, HttpServletResponse.SC_CONFLICT);
-            return NONE;
+            return;
         }
 
         byte[] pdf;
@@ -126,13 +124,13 @@ public class PreviewPatientLetterController extends PageSupport {
                     ? HttpServletResponse.SC_SERVICE_UNAVAILABLE
                     : HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
             sendErrorSafely(response, status);
-            return NONE;
+            return;
         }
 
         if (pdf == null || pdf.length < 4
                 || pdf[0] != '%' || pdf[1] != 'P' || pdf[2] != 'D' || pdf[3] != 'F') {
             sendErrorSafely(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            return NONE;
+            return;
         }
 
         response.setContentType("application/pdf");
@@ -152,7 +150,6 @@ public class PreviewPatientLetterController extends PageSupport {
                 sendErrorSafely(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             }
         }
-        return NONE;
     }
 
     private void sendErrorSafely(HttpServletResponse response, int status) {

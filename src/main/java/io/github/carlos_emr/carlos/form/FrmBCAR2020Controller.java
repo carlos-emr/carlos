@@ -72,7 +72,8 @@ public class FrmBCAR2020Controller extends PageSupport {
             return save(request, response);
         }
         if ("print".equals(request.getParameter("method"))) {
-            return print(request, response);
+            print(request, response);
+            return NONE;
         }
         String patient = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -148,14 +149,13 @@ public class FrmBCAR2020Controller extends PageSupport {
      * Says that the paper of this record is not installed. Its six pages are pictures that travel with the form's package,
      * and the package prints them; this action only answers when it is not installed.
      */
-    public String print(HttpServletRequest request, HttpServletResponse response) {
-        if (!acceptsPost(request, response)) return NONE;
+    public void print(HttpServletRequest request, HttpServletResponse response) {
+        if (!acceptsPost(request, response)) return;
         Integer demographicNo = Integer.parseInt(request.getParameter("demographicNo"));
         Integer formId = Integer.parseInt(request.getParameter("formId"));
         requirePatientRights(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo, "r");
         FrmBCAR2020Record.requireFormOfPatient(bcar2020Dao, formId, demographicNo);
         LegacyFormRefusal.withoutPrintedPage(request, response);
-        return NONE;
     }
 
     /**

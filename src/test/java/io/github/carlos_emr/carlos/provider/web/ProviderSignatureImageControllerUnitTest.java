@@ -9,7 +9,6 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -123,9 +122,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     void shouldServeOwnStamp_whenPreferenceReadGranted() throws Exception {
         Files.write(tempDir.resolve("consult_sig_999998.png"), new byte[] {1, 2, 3});
 
-        String result = action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentType()).isEqualTo("image/png");
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(1, 2, 3);
@@ -141,9 +139,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(4, 5, 6);
     }
@@ -156,9 +153,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(7, 8, 9);
     }
@@ -177,9 +173,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(4, 5, 6);
     }
@@ -194,9 +189,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_con"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(9, 8, 7);
     }
@@ -213,9 +207,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_con"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(6, 5, 4);
     }
@@ -233,9 +226,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        String result = action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
     }
@@ -278,9 +270,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_admin.eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(3, 2, 1);
     }
@@ -292,9 +283,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        String result = action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
         assertThat(mockResponse.getHeader("Cache-Control")).contains("no-store");
@@ -307,9 +297,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         Path configuredFile = Files.createTempFile(tempDir, "eform-images-", ".txt");
         when(mockProperties.getEformImageDirectory()).thenReturn(configuredFile.toString());
 
-        String result = action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
     }
@@ -326,9 +315,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
                             configuredDirectory, "EFORM_IMAGES_DIR"))
                     .thenThrow(new SecurityException("not allowed"));
 
-            String result = action.execute(mockRequest, mockResponse);
+            action.execute(mockRequest, mockResponse);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             assertThat(mockResponse.getContentAsByteArray()).isEmpty();
             pathValidationUtilsMock.verify(() -> PathValidationUtils.resolveConfiguredDirectory(
@@ -341,9 +329,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenLoggedInProviderNoIsInvalid() {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("provider-x");
 
-        String result = action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
     }
@@ -353,9 +340,8 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenRequestedProviderNoIsNotNumeric() {
         mockRequest.setParameter("providerNo", "abc123");
 
-        String result = action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
     }
@@ -410,7 +396,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
             }
         };
         try (LogCapture log = LogCapture.forLogger(ProviderSignatureImageController.class)) {
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+            action.execute(mockRequest, mockResponse);
 
             var errors = log.events().stream().filter(event -> event.getLevel() == Level.ERROR).toList();
             if (clientAbort) {

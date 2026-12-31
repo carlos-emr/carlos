@@ -81,24 +81,22 @@ public class DownloadPatientLettersController extends PageSupport {
     /**
      * Validates access and downloads either the starter HTML template (when {@code starter=true})
      * or the stored template identified by {@code reportID} as a sandboxed attachment.
-     *
-     * @return String {@link ActionSupport#NONE} on every code path
      */
     @GetOrPostMapping("/report/DownloadLetter")
     @RequiresPrivilege(value = {"_admin.reporting", "_admin"}, level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public void execute(HttpServletRequest request, HttpServletResponse response) {
         PatientLetterTemplateAccess.requireManage(
                 securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         if ("true".equals(request.getParameter("starter"))) {
             streamStarterTemplate(response);
-            return NONE;
+            return;
         }
 
         String reportId = request.getParameter("reportID");
         if (reportId == null || !TEMPLATE_ID.matcher(reportId).matches()) {
             sendErrorSafely(response, HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+            return;
         }
 
         int id;
@@ -106,19 +104,18 @@ public class DownloadPatientLettersController extends PageSupport {
             id = Integer.parseInt(reportId);
         } catch (NumberFormatException _) {
             sendErrorSafely(response, HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+            return;
         }
 
         ReportLetters letter = reportLettersDao.find(id);
         if (letter == null || "1".equals(letter.getArchive()) || letter.getReportFile() == null) {
             sendErrorSafely(response, HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
+            return;
         }
 
         byte[] content = letter.getReportFile();
         String extension = PatientLetterTemplateParser.looksLikeHtml(content) ? ".html" : ".jrxml";
         sendAttachment(response, "letter-template-" + id + extension, content);
-        return NONE;
     }
 
     private void streamStarterTemplate(HttpServletResponse response) {

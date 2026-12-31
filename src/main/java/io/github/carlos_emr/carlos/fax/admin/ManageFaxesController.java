@@ -125,15 +125,16 @@ public class ManageFaxesController extends FaxController {
             return NONE;
         }
         if ("CancelFax".equals(method)) {
-            return CancelFax(request, response);
+            CancelFax(request, response);
+            return NONE;
         } else if ("VerifyDelivery".equals(method)) {
-            return verifyDelivery(request, response);
+            verifyDelivery(request, response);
+            return NONE;
         } else if ("ResendFax".equals(method)) {
             return ResendFax(request, response);
         } else if ("viewFax".equals(method)) {
             viewFax(request, response);
-            // Direct-response paths return NONE so Struts never attempts result
-            // resolution after the response has been written (direct-response contract).
+            // The method has written the response: there is no page to show.
             return NONE;
         } else if ("fetchFaxStatus".equals(method)) {
             return fetchFaxStatus(request);
@@ -157,7 +158,7 @@ public class ManageFaxesController extends FaxController {
      * reflected back. A WAITING job that never reached the provider is cancelled locally.</p>
      */
     @SuppressWarnings("unused")
-    public String CancelFax(HttpServletRequest request, HttpServletResponse response) {
+    public void CancelFax(HttpServletRequest request, HttpServletResponse response) {
 
         requireFaxAdminPrivilege(request, "w");
 
@@ -175,7 +176,7 @@ public class ManageFaxesController extends FaxController {
         }
         if (faxJobRowId == null) {
             sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid jobId");
-            return NONE;
+            return;
         }
 
         String localOnly = request.getParameter("localOnly");
@@ -188,12 +189,12 @@ public class ManageFaxesController extends FaxController {
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitizeObject(faxJobRowId),
                     io.github.carlos_emr.carlos.utility.LogSafe.sanitizeObject(cancelled));
             JSONUtil.jsonResponse(response, result);
-            return NONE;
+            return;
         }
         FaxJob faxJob = faxJobDao.find(faxJobRowId);
         if (faxJob == null) {
             sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown fax job");
-            return NONE;
+            return;
         }
 
         FaxConfig faxConfig = faxConfigDao.getConfigByNumber(faxJob.getFax_line());
@@ -243,9 +244,6 @@ public class ManageFaxesController extends FaxController {
         }
 
         JSONUtil.jsonResponse(response, result);
-
-        return NONE;
-
     }
 
     /**
@@ -264,24 +262,23 @@ public class ManageFaxesController extends FaxController {
         }
     }
 
-    private String verifyDelivery(HttpServletRequest request, HttpServletResponse response) {
+    private void verifyDelivery(HttpServletRequest request, HttpServletResponse response) {
         requireFaxAdminPrivilege(request, "w");
         String outcome = request.getParameter("outcome");
         if (!"delivered".equals(outcome) && !"notDelivered".equals(outcome)) {
             sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Choose a verified fax outcome");
-            return NONE;
+            return;
         }
         int jobId;
         try {
             jobId = Integer.parseInt(request.getParameter("jobId"));
         } catch (NumberFormatException _) {
             sendErrorQuietly(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid jobId");
-            return NONE;
+            return;
         }
         boolean recorded = faxManager.verifyOutboundFax(LoggedInInfo.getLoggedInInfoFromSession(request),
                 jobId, "delivered".equals(outcome));
         JSONUtil.jsonResponse(response, objectMapper.createObjectNode().put("success", recorded));
-        return NONE;
     }
 
     @SuppressWarnings("unused")

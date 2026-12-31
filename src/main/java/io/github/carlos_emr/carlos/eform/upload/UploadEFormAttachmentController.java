@@ -49,11 +49,11 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 public class UploadEFormAttachmentController extends PageSupport {
     @GetOrPostMapping("/eform/eFormAttachmentForm")
     @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletResponse response, @ModelAttribute UploadEFormAttachmentForm form) {
+    public void execute(HttpServletResponse response, @ModelAttribute UploadEFormAttachmentForm form) {
 
         if (form.getUploadValidationError() != null) {
             writeError(response, "Invalid filename");
-            return NONE;
+            return;
         }
         // This action has NO uploaded-file binding, so the attachment bytes were never stored: the
         // previous implementation persisted Document/CtlDocument rows and reported "Uploaded
@@ -64,7 +64,6 @@ public class UploadEFormAttachmentController extends PageSupport {
         MiscUtils.getLogger().warn("eForm attachment upload invoked but is not implemented (no file storage); rejecting without persisting metadata");
         response.setStatus(HttpServletResponse.SC_NOT_IMPLEMENTED);
         writeError(response, "eForm attachment upload is not available.");
-        return NONE;
     }
 
     private void writeError(HttpServletResponse response, String message) {

@@ -80,21 +80,21 @@ public class ProviderSignatureImageController extends PageSupport {
     @GetOrPostMapping("/provider/providerSignatureImage")
     @RequiresSignIn("which right it needs depends on the request: _rx, _con, _eform, _pref or _admin.eform")
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public void execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = SignedInUser.require(request);
 
         String loggedInProviderNo = getNumericProviderNo(loggedInInfo.getLoggedInProviderNo(), response);
         if (loggedInProviderNo == null) {
-            return NONE;
+            return;
         }
 
         String providerNo = getRequestedProviderNo(request, loggedInProviderNo, response);
         if (providerNo == null) {
-            return NONE;
+            return;
         }
 
         if (!canAccessRequestedProvider(loggedInInfo, request, loggedInProviderNo, providerNo, response)) {
-            return NONE;
+            return;
         }
 
         // Absence is a normal state for providers who sign manually. It must not
@@ -106,11 +106,10 @@ public class ProviderSignatureImageController extends PageSupport {
                 UserProperty.CONSULT_SIGNATURE_PREFIX + providerNo + ".png", "signatureName");
         File sigFile = getValidatedSignatureFile(signatureName, response);
         if (sigFile == null) {
-            return NONE;
+            return;
         }
 
         streamSignature(response, sigFile, signatureName);
-        return NONE;
     }
 
     private String getNumericProviderNo(String providerNo, HttpServletResponse response) {

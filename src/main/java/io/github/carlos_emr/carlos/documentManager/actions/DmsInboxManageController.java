@@ -166,7 +166,10 @@ public class DmsInboxManageController extends PageSupport {
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         // This mutation has its own write authorization and typed outcome, including for callers
         // without read permission. Dispatch it before the legacy read-only view gate.
-        if ("updateDocStatusInQueue".equals(request.getParameter("method"))) return updateDocStatusInQueue(request, response);
+        if ("updateDocStatusInQueue".equals(request.getParameter("method"))) {
+            updateDocStatusInQueue(request, response);
+            return NONE;
+        }
         // addNewQueue inserts a queue and its _queue.<id> security object. It must be a POST (CSRFGuard
         // does not validate GET) and needs write access, so it also runs before the read-only gate (#4428).
         if ("addNewQueue".equals(request.getParameter("method"))) return addNewQueue(request, response);
@@ -936,17 +939,17 @@ public class DmsInboxManageController extends PageSupport {
         return null;
     }
 
-    public String updateDocStatusInQueue(HttpServletRequest request, HttpServletResponse response) {
+    public void updateDocStatusInQueue(HttpServletRequest request, HttpServletResponse response) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             writeQueueCompletion(response, 405, false, false, null);
-            return NONE;
+            return;
         }
         String[] selections = request.getParameterValues("docid");
         if (selections == null || selections.length != 1
                 || !IncomingDocumentCapacityResponse.positiveId(selections[0])) {
             writeQueueCompletion(response, 400, false, false, null);
-            return NONE;
+            return;
         }
         String documentId = selections[0];
         int number = Integer.parseInt(documentId);
@@ -988,11 +991,10 @@ public class DmsInboxManageController extends PageSupport {
             int status = accepted ? 500 : failure instanceof SecurityException ? 403 : 500;
             logger.warn("Document queue completion was not confirmed: {}", LogSafe.exceptionTrace(failure));
             writeQueueCompletion(response, status, false, accepted, number);
-            return NONE;
+            return;
         }
         // Keep response-writing errors outside the transaction catch: the commit already succeeded.
         writeQueueCompletion(response, 200, true, true, number);
-        return NONE;
     }
 
     private void writeQueueCompletion(HttpServletResponse response,

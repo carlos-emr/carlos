@@ -202,10 +202,12 @@ public class ManageDocumentController extends PageSupport {
 
     private static final Map<String, ActionHandler> ACTIONS = new HashMap<>();
 
-    // Method-based dispatch consolidates all document operations (view, update, refile,
-    // add, etc.) under a single action class, keeping struts.xml minimal.
+    // The parameter "method" names the document operation (view, update, refile, add, and so on).
     static {
-        ACTIONS.put("refileDocumentAjax", (ctx, request, response, _) -> ctx.refileDocumentAjax(request, response));
+        ACTIONS.put("refileDocumentAjax", (ctx, request, response, _) -> {
+            ctx.refileDocumentAjax(request, response);
+            return NONE;
+        });
         ACTIONS.put("viewDocPage", (ctx, request, response, _) -> ctx.directResponse(response, "viewDocPage",
                 () -> ctx.viewDocPage(request, response)));
         ACTIONS.put("display", (ctx, request, response, _) -> ctx.directResponse(response, "display",
@@ -696,12 +698,11 @@ public class ManageDocumentController extends PageSupport {
     }
 
     /**
-     * AJAX handler that refiles a document to a different queue.
+     * AJAX handler that refiles a document to a different queue and answers the request itself.
      *
-     * @return String null (no Struts2 result forwarding)
      * @throws SecurityException if the user lacks _edoc write privilege
      */
-    public String refileDocumentAjax(HttpServletRequest request, HttpServletResponse response) {
+    public void refileDocumentAjax(HttpServletRequest request, HttpServletResponse response) {
 
         String documentId = request.getParameter("documentId");
         String queueId = request.getParameter("queueId");
@@ -717,7 +718,7 @@ public class ManageDocumentController extends PageSupport {
             } catch (IOException e) {
                 log.error("Unable to send invalid refile method response: {}", LogSafe.exceptionTrace(e));
             }
-            return NONE;
+            return;
         }
 
         int parsedDocumentId = parsePositiveInteger(documentId);
@@ -728,7 +729,7 @@ public class ManageDocumentController extends PageSupport {
             } catch (IOException e) {
                 log.error("Unable to send invalid refile request response: {}", LogSafe.exceptionTrace(e));
             }
-            return NONE;
+            return;
         }
 
         IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager,
@@ -746,7 +747,7 @@ public class ManageDocumentController extends PageSupport {
             } catch (IOException e) {
                 log.error("Unable to send missing refile target response: {}", LogSafe.exceptionTrace(e));
             }
-            return NONE;
+            return;
         }
 
         try {
@@ -768,7 +769,6 @@ public class ManageDocumentController extends PageSupport {
                 }
             }
         }
-        return NONE;
     }
 
     private static int parsePositiveInteger(String value) {
@@ -1719,7 +1719,8 @@ public class ManageDocumentController extends PageSupport {
             io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision.requireMatch(sourceFile.toPath(), observedRevision);
             // The display name is shared by many filings (scan.pdf); the stored name is unique by
             // construction and keeps the display name recoverable for chart downloads.
-            String filingStamp = IncomingDocumentStorageName.stamp(java.time.LocalDateTime.now());
+            String filingStamp = IncomingDocumentStorageName.stamp(
+                    java.time.LocalDateTime.now(java.time.ZoneId.systemDefault()));
             for (int counter = 0; counter < MAX_INCOMING_DOCUMENT_MOVE_ATTEMPTS; counter++) {
                 String candidateFileName = IncomingDocumentStorageName.candidate(originalSanitized, filingStamp, counter);
                 destFile = PathValidationUtils.validatePath(candidateFileName, saveDir);
