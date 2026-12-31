@@ -1098,7 +1098,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.schedule.web.ScheduleEditTemplateController",
                     "io.github.carlos_emr.carlos.schedule.web.ScheduleHolidaySettingController",
                     "io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateApplyingController",
-                    "io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSettingController",
                     // Waitinglist: reject GET on Save/Delete submit values.
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController",
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLSetupDisplayWaitingListController",

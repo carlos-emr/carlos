@@ -179,7 +179,7 @@ async function workflow(s) {
       await form.locator('#color').fill(t.color);
       await form.locator('#bookinglimit').fill('1');
       await form.locator('input[name="confirm"][value="No"]').check();
-      await navigates(popup, () => form.locator(`input[type="button"][value="${CODE_SAVE}"]`).click());
+      await navigates(popup, () => form.locator(`input[type="submit"][value="${CODE_SAVE}"]`).click());
     }
     await popup.close();
     h.assert(JSON.stringify(sql.rows(`SELECT code,description,duration,color FROM scheduletemplatecode

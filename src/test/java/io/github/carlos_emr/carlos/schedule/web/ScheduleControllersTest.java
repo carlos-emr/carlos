@@ -14,8 +14,6 @@ package io.github.carlos_emr.carlos.schedule.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequestContext;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
-import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -157,71 +155,6 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             addRequestParameter("dboperation", "Edit");
             assertThat(executeAction(newController(ScheduleEditTemplateController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
-        }
-    }
-
-    @Nested
-    @DisplayName("ScheduleTemplateCodeSettingController (_admin.schedule w, POST for Save/Delete)")
-    class TemplateCodeSetting {
-        @Test
-        void shouldThrow_whenNoPrivilege() throws Exception {
-            denyAll();
-            var action = newController(ScheduleTemplateCodeSettingController.class);
-            assertThatThrownBy(() -> executeAction(action))
-                    .isInstanceOf(SecurityException.class);
-        }
-
-        @Test
-        void shouldReturn405_whenDeleteOnGet() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod("GET");
-            addRequestParameter("dboperation", "Delete");
-            String result = executeAction(newController(ScheduleTemplateCodeSettingController.class));
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        }
-
-        @Test
-        void shouldAllowEditOnGet() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod("GET");
-            addRequestParameter("dboperation", "Edit");
-            assertThat(executeAction(newController(ScheduleTemplateCodeSettingController.class)))
-                    .isEqualTo(PageSupport.SUCCESS);
-        }
-
-        @Test
-        void shouldSucceed_whenSaveOnPost() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            var dao = mock(ScheduleTemplateCodeDao.class);
-            replaceSpringUtilsBean(ScheduleTemplateCodeDao.class, dao);
-            mockRequest.setMethod("POST");
-            addRequestParameter("dboperation", "Save");
-            addRequestParameter("code", "A");
-            addRequestParameter("duration", "15");
-            addRequestParameter("color", "#00aaCC");
-            addRequestParameter("bookinglimit", "2");
-            assertThat(executeAction(newController(ScheduleTemplateCodeSettingController.class)))
-                    .isEqualTo(PageSupport.SUCCESS);
-            var saved = ArgumentCaptor.forClass(ScheduleTemplateCode.class);
-            verify(dao).persist(saved.capture());
-            assertThat(saved.getValue().getCode()).isEqualTo('A');
-            assertThat(saved.getValue().getDuration()).isEqualTo("15");
-            assertThat(saved.getValue().getColor()).isEqualTo("#00aaCC");
-            assertThat(saved.getValue().getBookinglimit()).isEqualTo(2);
-        }
-
-        @Test
-        void shouldReturn400WithoutWriting_whenSaveOmitsCode() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            var dao = mock(ScheduleTemplateCodeDao.class);
-            replaceSpringUtilsBean(ScheduleTemplateCodeDao.class, dao);
-            mockRequest.setMethod("POST");
-            addRequestParameter("dboperation", "Save");
-            assertThat(executeAction(newController(ScheduleTemplateCodeSettingController.class)))
-                    .isEqualTo(PageSupport.NONE);
-            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-            org.mockito.Mockito.verifyNoInteractions(dao);
         }
     }
 

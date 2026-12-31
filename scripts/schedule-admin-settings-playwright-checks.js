@@ -237,7 +237,7 @@ async function workflow(s) {
     await popup.locator('form[name="deletetemplatecode"] select[name="code"]').selectOption(value);
     await navigates(popup, () => popup.locator(`form[name="deletetemplatecode"] input[type="submit"][value="${LABEL.codeEdit}"]`).click());
   }
-  const saveCode = popup => popup.locator(`form[name="addtemplatecode"] input[type="button"][value="${LABEL.codeSave}"]`);
+  const saveCode = popup => popup.locator(`form[name="addtemplatecode"] input[type="submit"][value="${LABEL.codeSave}"]`);
 
   await s.step('Template Code Setting refuses a non-numeric booking limit, saves the owned code and reloads it for Edit', async () => {
     const popup = await codePopup();
@@ -533,7 +533,7 @@ async function workflow(s) {
   await s.step('GET cannot save a holiday, template code, date, status or appointment type', async () => {
     const probes = [
       `/schedule/HolidaySetting?dboperation=${LABEL.save}&holiday_name=x&sdate_1_1=${holidayDate}`,
-      `/schedule/TemplateCodeSetting?dboperation=${LABEL.codeSave}&code=${code}&description=x&bookinglimit=1`,
+      `/schedule/TemplateCodeSettingSave?code=${code}&description=x&bookinglimit=1`,
       `/schedule/DateSave?provider_no=${owner}&date=${holidayDate}&Submit=${LABEL.dateSave}&available=1&hour=${templateName}`,
       `/appointment/apptStatusSettingSave?id=${statusId}&apptDesc=x&apptColor=%23000000`,
       `/appointment/appointmentTypeSave?name=${encodeURIComponent(typeName)}&duration=15`,
