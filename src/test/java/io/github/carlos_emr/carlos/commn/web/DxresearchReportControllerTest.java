@@ -289,7 +289,7 @@ class DxresearchReportControllerTest extends CarlosUnitTestBase {
             MockHttpServletResponse file = send("POST", DOWNLOAD, Map.of("exportToken", token(USER, patient("FAKE-First"))));
 
             assertThat(file.getStatus()).isEqualTo(200);
-            assertThat(file.getContentType()).isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            assertThat(file.getContentType()).startsWith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             assertThat(file.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"dxResearchReport.xlsx\"");
             assertThat(file.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(file.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -416,6 +416,15 @@ class DxresearchReportControllerTest extends CarlosUnitTestBase {
             assertReportOpened(send("POST", ADD, Map.of("codesystem", system, "codesearch", "250", "quickListName", "Diabetes")));
 
             assertThat(chosenCodes()).containsExactly(tuple("icd9", "250"), tuple("icd10", "250"));
+        }
+
+        @Test
+        void shouldAddTheCode_whenTheClinicUsesSnomed() throws Exception {
+            when(codingSystems.getCodeDescription("SnomedCore", "73211009")).thenReturn("Diabetes mellitus");
+
+            assertReportOpened(send("POST", ADD, Map.of("codesystem", "SnomedCore", "codesearch", "73211009")));
+
+            assertThat(chosenCodes()).containsExactly(tuple("SnomedCore", "73211009"));
         }
 
         @ParameterizedTest

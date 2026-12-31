@@ -168,6 +168,7 @@ refer to the 1,284 of the old version.
 | Dnew-bc-commn-20 | The clinic page stayed blank if the clinic of the link, or of the form, was not the one in use | The error page comes, and nothing is saved |
 | Dnew-bc-commn-22 | The default billing form of a provider group could be changed but never taken away: a removed tick changed nothing, and the page said "Preference has been saved" | Without its tick, the group has no default form any more |
 | Dnew-bc-commn-24 | In the report on the disease registry, a Search after "Download Excel" downloaded the file again until the page was opened anew | Search always searches |
+| Dnew-bc-commn-26 | A clinic that uses SNOMED could not add a code of it to the report on the disease registry: the code was dropped without a word | It is added |
 | Dnew-bc-commn-27 | A reload after a change in the flowsheet editor sent the change again: a measurement was added twice | The editor is opened anew after a change, so a reload only shows it |
 | Dnew-bc-commn-29 | A person could be saved in the directory of contacts without a last or a first name | The page says which name is missing, and nothing is saved |
 | Dnew-bc-commn-30 | In the search for a contact person, the buttons for the next and the last page found nobody, unless the page was in English | They work in every language |

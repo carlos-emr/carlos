@@ -19,6 +19,7 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from DxresearchReport2Action.java.
  */
 
 /*
@@ -37,6 +38,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.EnumUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -127,12 +129,11 @@ public class DiseaseRegistryReportService {
             if (!CODE.matcher(code).matches()) {
                 throw new IllegalArgumentException("not a diagnostic code");
             }
-            String system = Objects.toString(codingSystem, "").toLowerCase(Locale.ROOT).trim();
-            String description = EnumUtils.isValidEnum(AbstractCodeSystemDao.codingSystem.class, system)
-                    ? codingSystems.getCodeDescription(system, code) : null;
-            if (description != null && !description.isEmpty()) {
+            var system = EnumUtils.getEnumIgnoreCase(AbstractCodeSystemDao.codingSystem.class, StringUtils.trim(codingSystem));
+            String description = system == null ? null : codingSystems.getCodeDescription(system.name(), code);
+            if (StringUtils.isNotEmpty(description)) {
                 dxCodeSearchBean added = new dxCodeSearchBean(description, code);
-                added.setType(system);
+                added.setType(system.name());
                 all.add(added);
             }
         }
