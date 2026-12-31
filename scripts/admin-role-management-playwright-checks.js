@@ -40,8 +40,10 @@ async function openAdmin(schedule, context, recorder, label) {
 async function openItem(admin, route, ready) {
   const link = admin.locator(`#adminNav a[rel$="/admin/${route}"]`).first();
   await revealAuditLink(admin, link, TIMEOUT);
+  // The shell puts a new iframe in place of the old one some time after the click. The old one is not the answer.
+  await admin.locator('#dynamic-content iframe').evaluateAll(frames => frames.forEach(frame => { frame.dataset.before = 'true'; }));
   await link.click();
-  const iframe = admin.locator('#dynamic-content iframe').first();
+  const iframe = admin.locator('#dynamic-content iframe:not([data-before])').first();
   await iframe.waitFor();
   const frame = await (await iframe.elementHandle()).contentFrame();
   h.assert(frame, `The ${route} iframe did not load`);

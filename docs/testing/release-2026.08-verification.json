@@ -21490,7 +21490,7 @@
     "src/main/java/io/github/carlos_emr/carlos/messenger/data/MsgMessageData.java": {
       "reason": "Pins the Messenger PDF attachment size check counting stored (quoted, UTF-8) bytes, accepting exactly the maximum and refusing one byte over (#6161).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/messenger/data/MsgMessageDataUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/messenger/service/MessageDeliveryServiceUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21519,7 +21519,7 @@
     "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessageController.java": {
       "reason": "Pins Send and Archive archiving only the provider's own copy after a successful send, leaving the message in the inbox when the reply is refused, and showing every after-send failure (patient link, attachment cleanup, archive) including on a repeated submission (#6153).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessageControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MessageComposeControllerUnitTest.java",
         "scripts/messenger-send-archive.test.js",
         "scripts/messenger-reply-send-archive-playwright-checks.js"
       ],
@@ -23352,7 +23352,7 @@
       "reason": "The rendered Messenger sent page shows exactly the patient-link, attachment-cleanup or archive-failed warning (role=alert, bundle text in English and French) that MsgCreateMessageController reports, none when every after-send step succeeded or the flags are false, and keeps the recipient list HTML-encoded in the confirmation.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/SentMessageJspIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessageControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/messenger/pageUtil/MessageComposeControllerUnitTest.java",
         "scripts/messenger-reply-send-archive-playwright-checks.js"
       ],
       "checks": [
@@ -26261,7 +26261,7 @@
     "src/main/java/io/github/carlos_emr/carlos/managers/ProviderManager2.java": {
       "reason": "Check provider contact preference submission and contact property persistence. Concurrent duplicate-setting edits require additional manager-level verification.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceSaveUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/model/PropertyPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOIntegrationTest.java"
       ],
@@ -27109,7 +27109,7 @@
     "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPhoneProperties.java": {
       "reason": "Check both provider preference submissions and appointment card contact overrides.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceSaveUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27123,7 +27123,7 @@
     "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyAction.java": {
       "reason": "Check both provider preference submissions and appointment card contact overrides.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceSaveUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27150,7 +27150,7 @@
     "src/main/java/io/github/carlos_emr/carlos/providers/data/ProviderFaxUpdater.java": {
       "reason": "The Preferences page stores the prescription fax and keeps its equal copies in step; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceSaveUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27163,7 +27163,7 @@
     "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumController.java": {
       "reason": "The Preferences page checks and stores the prescription fax; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceSaveUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27176,7 +27176,7 @@
     "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNumController.java": {
       "reason": "The Preferences page checks and stores the prescription phone; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceSaveUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -28172,7 +28172,7 @@
     "src/main/webapp/WEB-INF/jsp/provider/providerFax.jsp": {
       "reason": "The Preferences page has the box for the prescription fax; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceSaveUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28187,7 +28187,7 @@
     "src/main/webapp/WEB-INF/jsp/provider/providerPhone.jsp": {
       "reason": "The Preferences page has the box for the prescription phone; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceSaveUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28202,7 +28202,7 @@
     "src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp": {
       "reason": "Check provider preference controls, validation and writer registration.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceSaveUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
@@ -28218,7 +28218,7 @@
     "src/main/webapp/WEB-INF/jsp/provider/providerupdatepreference.jsp": {
       "reason": "Check provider preference controls, validation and writer registration.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceSaveUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
@@ -28234,7 +28234,7 @@
     "src/main/webapp/WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp": {
       "reason": "The Preferences page has the contact values of the appointment card; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceSaveUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/appointment/AppointmentCardContactUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
