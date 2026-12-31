@@ -65,6 +65,16 @@ class PageRouteTableUnitTest {
     /** Addresses of other servlets and filters that a page hands over to. */
     private static final Set<String> OTHER_SERVLETS = Set.of("/", "/index", "/form/createpdf", "/eform/createpdf");
 
+    /**
+     * Answers of the form pages that this test cannot follow, and the closed list each of them is taken from. No request
+     * can add to those lists: {@code FormViewRoutes} knows the files of the form folder, the catalogue knows the forms.
+     */
+    private static final Map<String, String> CHOSEN_FROM_A_LIST = Map.of(
+            "/form/* -> computed:Optional.orElse", "FormViewRoutes.pageOf",
+            "/form/SetupForm -> view:/WEB-INF/jsp/form/form*.jsp", "SetupFormNameResolver",
+            "/form/forwardshortcutname -> redirect:*", "FormShortcutRouteResolver.resolve",
+            "/form/native -> redirect:*", "HistoryEntry.url");
+
     private static GenericWebApplicationContext pages;
     private static List<String> rows;
 
@@ -140,7 +150,7 @@ class PageRouteTableUnitTest {
     @Test
     @DisplayName("should lead to pages and addresses that exist")
     void shouldLeadSomewhere_withEveryAnswer() {
-        assertThat(deadEnds(rows)).isEmpty();
+        assertThat(deadEnds(rows)).containsExactlyInAnyOrderElementsOf(CHOSEN_FROM_A_LIST.keySet());
     }
 
     @Test

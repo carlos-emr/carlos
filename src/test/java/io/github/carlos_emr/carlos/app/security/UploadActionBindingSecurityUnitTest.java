@@ -126,6 +126,7 @@ class UploadActionBindingSecurityUnitTest {
                 "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/eform/upload/HtmlUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/eform/upload/ImageUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/InsideLabUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabUploadController.java",
