@@ -64,4 +64,10 @@ public class TicklerTextSuggestDaoImpl extends AbstractDaoImpl<TicklerTextSugges
         List<TicklerTextSuggest> results = query.getResultList();
         return results;
     }
+
+    @Override
+    public boolean setActive(Integer id, boolean active) {
+        return entityManager.createQuery("UPDATE TicklerTextSuggest text SET text.active = :active WHERE text.id = :id")
+                .setParameter("active", active).setParameter("id", id).executeUpdate() > 0;
+    }
 }

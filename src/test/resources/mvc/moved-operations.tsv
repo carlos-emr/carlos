@@ -70,3 +70,7 @@ old address	parameter=value	new address	old address	firewall
 /rx/updateDrugrefDB	method=status	/rx/drugrefUpdateStatus	-	-
 /rx/updateDrugrefDB	method=updateDB	/rx/startDrugrefUpdate	-	-
 /rx/updateDrugrefDB	method=verify	/rx/drugrefVersion	-	-
+/tickler/DbTicklerDemoMain	submit_form=Complete	/tickler/CompletePatientTicklers	-	-
+/tickler/DbTicklerDemoMain	submit_form=Delete	/tickler/DeletePatientTicklers	-	-
+/tickler/DbTicklerMain	submit_form=Complete	/tickler/CompleteTicklers	-	-
+/tickler/DbTicklerMain	submit_form=Delete	/tickler/DeleteTicklers	-	-

@@ -660,28 +660,9 @@ class MutatorActionGetRejectionContractUnitTest {
                         "w"),
                 // --- tickler ---
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController",
-                        "_tickler",
-                        "u"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerAddController",
                         "_tickler",
                         "w"),
-                // Both dispatches (editTickler, suggested-text maintenance) mutate; the verb is
-                // checked before authorization, so a GET rejects with no hasPrivilege call and the
-                // tuple below is the POST-path bar (#3984).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController",
-                        "_tickler",
-                        "u"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerMainController",
-                        "_tickler",
-                        "u"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerDemoMainController",
-                        "_tickler",
-                        "u"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.form.pageUtil.FrmFormRHPreventionController",
                         "_form",
@@ -1639,18 +1620,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 "w",
                 httpMethod,
                 Map.of("method", "addIncomingDocument"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("EditTicklerController should reject unsafe methods for the edit dispatch")
-    void shouldRejectUnsafeMethod_forTicklerEditDispatch(String httpMethod) throws Exception {
-        assertRejectsUnsafeMethod(
-                "io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController",
-                "_tickler",
-                "u",
-                httpMethod,
-                Map.of("method", "editTickler"));
     }
 
     @ParameterizedTest

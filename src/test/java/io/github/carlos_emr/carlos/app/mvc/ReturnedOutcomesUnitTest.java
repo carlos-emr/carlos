@@ -67,7 +67,6 @@ class ReturnedOutcomesUnitTest {
             appointment.gate.ViewAppointmentSelfPostController#appointmenteditrepeatbooking groupSaved, submissionRefused
             appointment.gate.ViewAppointmentSelfPostController#appointmentrepeatbooking groupSaved, submissionRefused
             providers.gate.ViewStoreApptInSessionController#viewStoreApptInSession success
-            tickler.pageUtil.EditTicklerTextSuggestController#editTicklerTextSuggest attachmentsRefused, staleRefused
             """;
 
     /** Names that the code of a controller does not show, by where they come from. */

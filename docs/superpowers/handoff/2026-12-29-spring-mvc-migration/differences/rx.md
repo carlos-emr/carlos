@@ -57,7 +57,15 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - `allergies.flat_results=true` shows the allergens found as one list in the order of their names. The page asked a variable that nothing sets, so the setting did nothing. As in OSCAR 19, the
     list has one entry for each name; the groups by kind stay the default. Tests: `RxAllergyControllerUnitTest`, `RxPageOutputEncodingJspIntegrationTest`.
 
-## Found, not changed
+- rx-7 Ticklers: the lists and the two windows that change ticklers.
+  - Complete and Delete have addresses of their own: `/tickler/CompleteTicklers`, `/tickler/DeleteTicklers` for the list of a provider, `/tickler/CompletePatientTicklers`, `/tickler/DeletePatientTicklers` for the list of a patient.
+  - `/tickler/EditTickler` locks the tickler in the database before it reads it, for every form; before, only for a form that says which state it showed. So two forms that arrive together no longer write over each other half by half.
+  - `/tickler/EditTickler` and `/tickler/EditTicklerTextSuggest` answer a form with a missing or unreadable field with 400; before, the page of the refusal came with 200. The same for a tickler that does not exist or whose record is incomplete.
+  - A failure while storing shows the page for errors with its incident number (500) and is logged there; before, a page without a reason (200).
+  - The two lists of ready texts are stored together or not at all; before, the texts up to the failure stayed. For a stored text only the column `active` is written.
+  - The parameter `method` is not read any more. A number of a tickler, a status or a priority that cannot be read is refused before the right for the patient is asked.
+  Tests: `TicklerStatusControllerUnitTest`, `TicklerRenderedStatusUnitTest`, `EditTicklerControllerUnitTest`, `EditTicklerTextSuggestControllerUnitTest`, `TicklerEditServiceIntegrationTest`, `TicklerTextSuggestServiceIntegrationTest`,
+  `TicklerTextSuggestDaoIntegrationTest`, `scripts/tickler-confirmation.test.js`, `scripts/tickler-delete-confirmation.test.js`. Recordings: the stories that press Complete or Delete send the old forms, which find no address.
 
 
 ## Nothing reaches it
@@ -77,3 +85,6 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 | `/rx/updateDrugrefDB`, `/carlosrx/updateDrugrefDB` | all questions about the drug database | the administration page and every prescribing page | `startDrugrefUpdate`, `drugrefUpdateStatus`, `drugrefVersion` | a page left open during the update shows no version until it is loaded again |
 | `/messenger/HandleMessages` | reply, reply to all, forward or delete, chosen by the button | the page of a message | `ReplyToSender`, `ReplyToAll`, `ForwardMessage`, `DeleteMessage` | a message left open during the update answers its buttons with "not found" until it is loaded again |
 | `/messenger/ImportDemographic` | wrote a line to the log and showed a message | no page | nothing | none known |
+| `/tickler/DbTicklerMain` | completed or deleted the ticked ticklers, chosen by the first letter of `submit_form` | the list of ticklers | `CompleteTicklers`, `DeleteTicklers` | a list left open during the update answers its buttons with "not found" until it is loaded again; no tickler is changed |
+| `/tickler/DbTicklerDemoMain` | the same for the list of a patient | the list of ticklers of a patient | `CompletePatientTicklers`, `DeletePatientTicklers` | the same |
+| `submit_form=Erase Completely` of both | did the same as Delete | no page | nothing | none known |

@@ -20,3 +20,6 @@ messenger/DisplayDemographicMessages	*	*	. && ^new (?:400 GET|405 POST)$	rx-4	un
 *	*	body	formaction="[^"]*/messenger/|name="(?:btnDelete|btnRead|btnUnread|btnUnarchive|reply|replyAll|forward|delete)"|LinkMessageToDemographic|UnlinkDemographicMessages|linkMsgDemo|composeUrl\.searchParams\.set|name="messageNo" id="messageNo"	rx-4	the pages name the addresses of the operations
 messenger/Doc2PDF	*	*	. && ^new 400 POST$	rx-5	the preview of an item has an address of its own
 *	*	body	PreviewChartItem|isPreview|form\.action = 	rx-5	the page that chooses the items names the address of the operation
+tickler/DbTicklerMain|tickler/DbTicklerDemoMain	*	*	. && ^new 404 POST$	rx-7	the buttons have addresses of their own
+tickler/EditTickler|tickler/EditTicklerTextSuggest	*	*	. && ^status 200->400$	rx-7	a form that is refused is answered with 400
+*	*	body	(?:Complete|Delete)(?:Patient)?Ticklers|submit_form|name="method" value="(?:editTickler|updateTextSuggest)"	rx-7	the pages name the addresses of the operations

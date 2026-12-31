@@ -3,13 +3,17 @@
  * The native confirmation the task list raises before Delete (#5683, finding 337).
  *
  * Delete changes the status of every ticked task, so ticklerMain.jsp and ticklerDemoMain.jsp ask first
- * (`confirmDeleteSelected()`); Complete and the legacy erase submission ask nothing. A check that clicks
+ * (`confirmDeleteSelected()`); Complete asks nothing. A check that clicks
  * Delete must answer that dialog or the strict harness dismisses it and the click changes nothing, and a
  * check that clicks anything else must not meet one. This helper runs the click, answers the prompt the
  * way the clinician would, and counts what was raised, so a Delete that stops asking (or asks twice, or
  * shows a missing-key `???tickler...???` placeholder) fails the step instead of passing unnoticed.
  */
 const h = require('./playwright-harness');
+const { authenticatedProbe } = require('./authenticated-probe');
+
+/** The addresses that change the ticked tasks of a list. */
+const TICKED_TASKS_ROUTE = /\/tickler\/(?:Complete|Delete)(?:Patient)?Ticklers$/;
 
 /**
  * Runs `body` on `page`, answering any native dialog it raises, then asserts exactly `expected` real
@@ -42,14 +46,14 @@ async function withTicklerConfirmations(page, expected, body, options = {}) {
 async function dismissTicklerDelete(page, body) {
   const snapshot = () => page.locator('form[name="ticklerform"]').evaluate(form => ({
     selected: Array.from(form.elements).filter(e => e.name === 'checkbox' && e.checked).map(e => e.value),
-    action: form.elements.namedItem('submit_form').value,
+    action: form.getAttribute('action'),
   }));
   const before = await snapshot();
   h.assert(before.selected.length > 0, 'The cancellation check needs a selected task');
   const posts = [];
   const navigations = [];
   const onRequest = request => {
-    if (request.method() === 'POST' && /\/tickler\/DbTickler(?:Demo)?Main$/.test(h.pathOnly(request.url()))) posts.push(request.url());
+    if (request.method() === 'POST' && TICKED_TASKS_ROUTE.test(h.pathOnly(request.url()))) posts.push(request.url());
   };
   const onNavigation = frame => { if (frame === page.mainFrame()) navigations.push(frame.url()); };
   page.on('request', onRequest);
@@ -67,4 +71,23 @@ async function dismissTicklerDelete(page, body) {
   }
 }
 
-module.exports = { withTicklerConfirmations, dismissTicklerDelete };
+/**
+ * Sends the form of the erase button that old pages had. Deleted tasks remain part of the clinical record,
+ * so its address must not exist. Storage assertions remain with the caller.
+ *
+ * @param {object} s the workflow session
+ * @param {'DbTicklerMain'|'DbTicklerDemoMain'} route the address that the old list used
+ * @param {string[]} selected the ticked tasks
+ */
+async function assertEraseHasNoAddress(s, route, selected) {
+  const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, `/tickler/${route}`), {
+    method: 'POST', allowPost: true, mutatingPost: true, maxRedirects: 0,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    data: new URLSearchParams([...selected.map(id => ['checkbox', id]), ['submit_form', 'Erase Completely']]).toString(),
+  });
+  try {
+    h.assert(response.status() === 404, `The old erase form answered HTTP ${response.status()}`);
+  } finally { await response.dispose(); }
+}
+
+module.exports = { withTicklerConfirmations, dismissTicklerDelete, assertEraseHasNoAddress, TICKED_TASKS_ROUTE };

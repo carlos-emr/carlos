@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
-package io.github.carlos_emr.carlos.tickler.pageUtil;
+package io.github.carlos_emr.carlos.tickler.service;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -15,11 +15,11 @@ import io.github.carlos_emr.carlos.commn.model.Tickler;
 /**
  * The version of a tickler the Edit Tickler form was rendered from.
  *
- * <p>The edit popup posts the status, priority, assignee and service date it showed, and
- * {@code EditTicklerController} wrote every one that differed from the stored row. A popup opened
- * before another user completed or deleted the task therefore put it back to Active when it only
- * meant to change the priority. The form now carries this version as {@value #PARAMETER}; the
- * action locks the row, computes the version again and refuses a form that no longer matches.</p>
+ * <p>The edit popup posts the status, priority, assignee and service date it showed, and every one
+ * that differs from the stored row is written. A popup opened before another user completed or
+ * deleted the task would put it back to Active when it only means to change the priority. So the
+ * form carries this version as {@value #PARAMETER}; {@link TicklerEditService} locks the row,
+ * computes the version again and refuses a form that does not match.</p>
  *
  * <p>The version is a SHA-256 over the fields the form writes, the row's update time and the
  * number of comments. The update time alone is not enough: the column is stored to the second, so
