@@ -63,7 +63,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 
-import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -506,11 +505,27 @@ class MutatorActionGetRejectionContractUnitTest {
                         "w"),
                 // --- waitinglist ---
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLAdd2WaitingListController",
+                        "io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListController#add",
                         "_demographic",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLRemoveFromWaitingListController",
+                        "io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListController#remove",
+                        "_demographic",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListController#saveRow",
+                        "_demographic",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListNameController#create",
+                        "_demographic",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListNameController#rename",
+                        "_demographic",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListNameController#remove",
                         "_demographic",
                         "w"),
                 // --- eform ---
@@ -678,9 +693,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
                     // Document manager: read methods permit GET; addIncomingDocument is POST-only.
                     "io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController",
-                    // Waitinglist: reject GET on Save/Delete submit values.
-                    "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController",
-                    "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLSetupDisplayWaitingListController",
                     // Prescription: reprint/reprint2 (audit writes), staging (represcribe,
                     // represcribe2, saveReRxDrugIdToStash,
                     // repcbAllLongTerm, represcribeMultiple) and saveDigitalSignature are

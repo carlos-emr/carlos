@@ -116,7 +116,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
+import io.github.carlos_emr.carlos.waitinglist.service.WaitingListService;
 
 
 /**
@@ -189,6 +189,9 @@ public class DemographicService extends AbstractServiceImpl {
 
     @Autowired
     private WaitingListNameDao waitingListNameDao;
+
+    @Autowired
+    private WaitingListService waitingListService;
 
     @Autowired
     private NoteManager noteManager;
@@ -781,10 +784,9 @@ public class DemographicService extends AbstractServiceImpl {
         return data.getWaitingListID() != null && data.getWaitingListID() != 0;
     }
 
-    private static boolean updateWaitingListNote(DemographicTo1 data) {
+    private boolean updateWaitingListNote(DemographicTo1 data) {
         try {
-            return WLWaitingListUtil.updateCurrentWaitingListRecord(data.getWaitingListID().toString(),
-                    data.getWaitingListNote(), data.getDemographicNo().toString(), null);
+            return waitingListService.change(data.getWaitingListID(), data.getDemographicNo(), data.getWaitingListNote(), null);
         } catch (RuntimeException failure) {
             if (DemographicWriteConflict.isConflict(failure)) {
                 throw staleRequest("WAITING_LIST_CHANGED", "The waiting list changed; reload before retrying.");

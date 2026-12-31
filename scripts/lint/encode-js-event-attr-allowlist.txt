@@ -20,6 +20,4 @@ src/main/webapp/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp
 src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
 src/main/webapp/WEB-INF/jsp/provider/providerdisplaymygroup.jsp
 src/main/webapp/WEB-INF/jsp/rx/FavoriteGroups.jsp
-src/main/webapp/WEB-INF/jsp/waitinglist/DisplayPatientWaitingList.jsp
-src/main/webapp/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp
 src/main/webapp/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp

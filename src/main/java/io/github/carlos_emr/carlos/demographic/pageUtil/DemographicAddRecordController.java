@@ -52,7 +52,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
-import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
+import io.github.carlos_emr.carlos.waitinglist.service.WaitingListService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
@@ -102,6 +102,7 @@ public class DemographicAddRecordController extends PageSupport {
     private final DemographicExtArchiveDao demographicExtArchiveDao;
 
     private final WaitingListAvailabilityService waitingListAvailabilityService;
+    private final WaitingListService waitingLists;
     private final PatientConsentManager patientConsentManager;
     private final PlatformTransactionManager platformTransactionManager;
     private final DemographicMergeResolver mergedCharts;
@@ -109,14 +110,15 @@ public class DemographicAddRecordController extends PageSupport {
     public DemographicAddRecordController(DemographicDao demographicDao,
             DemographicCustDao demographicCustDao, DemographicExtDao demographicExtDao,
             DemographicArchiveDao demographicArchiveDao, DemographicExtArchiveDao demographicExtArchiveDao,
-            WaitingListAvailabilityService waitingListAvailabilityService, PatientConsentManager patientConsentManager,
-            PlatformTransactionManager platformTransactionManager, DemographicMergeResolver mergedCharts) {
+            WaitingListAvailabilityService waitingListAvailabilityService, WaitingListService waitingLists,
+            PatientConsentManager patientConsentManager, PlatformTransactionManager platformTransactionManager, DemographicMergeResolver mergedCharts) {
         this.demographicDao = demographicDao;
         this.demographicCustDao = demographicCustDao;
         this.demographicExtDao = demographicExtDao;
         this.demographicArchiveDao = demographicArchiveDao;
         this.demographicExtArchiveDao = demographicExtArchiveDao;
         this.waitingListAvailabilityService = waitingListAvailabilityService;
+        this.waitingLists = waitingLists;
         this.patientConsentManager = patientConsentManager;
         this.platformTransactionManager = platformTransactionManager;
         this.mergedCharts = mergedCharts;
@@ -336,7 +338,7 @@ public class DemographicAddRecordController extends PageSupport {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return refuse(request, "validationError");
         }
-        if (waitingListChosen && WLWaitingListUtil.isInvalidOnListSince(request.getParameter("waiting_list_referral_date"))) {
+        if (waitingListChosen && !WaitingListService.isUsableDate(request.getParameter("waiting_list_referral_date"))) {
             logger.warn("DemographicAddRecordController: refused an unreadable waiting-list date");
             request.setAttribute("invalidWaitingListDate", Boolean.TRUE);
             request.setAttribute("fieldLengthValidationErrors",
@@ -383,7 +385,7 @@ public class DemographicAddRecordController extends PageSupport {
 
         // The patient row commits in a transaction the claim observes: a save that rolled back
         // leaves the form submittable, and one whose commit could not be confirmed never does.
-        Runnable register = () -> new TransactionTemplate(platformTransactionManager).executeWithoutResult(status -> {
+        new TransactionTemplate(platformTransactionManager).executeWithoutResult(status -> {
             if (claim != null) {
                 claim.storageStarted();
             }
@@ -398,11 +400,6 @@ public class DemographicAddRecordController extends PageSupport {
                     phones, demographicExtDao);
             saveRelatedRows(request, demographic, demographicCust, proNo, waitingListId);
         });
-        if (waitingListId > 0) {
-            WLWaitingListUtil.withMutationLock(register);
-        } else {
-            register.run();
-        }
 
         String dem = demographic.getDemographicNo().toString();
         if (claim != null) {
@@ -465,10 +462,7 @@ public class DemographicAddRecordController extends PageSupport {
 
         // --- Waiting list ---
         if (waitingListId > 0) {
-            WLWaitingListUtil.add2WaitingList(
-                    String.valueOf(waitingListId),
-                    request.getParameter("waiting_list_note"),
-                    dem,
+            waitingLists.add(waitingListId, demographic.getDemographicNo(), request.getParameter("waiting_list_note"),
                     request.getParameter("waiting_list_referral_date"));
         }
     }

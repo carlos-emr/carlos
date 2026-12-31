@@ -54,7 +54,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.waitinglist.WaitingList;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
-import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
+import io.github.carlos_emr.carlos.waitinglist.service.WaitingListService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -375,11 +375,12 @@ class DemographicUpdateControllerStaleFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("waiting_list_note", "Follow up");
         request.setParameter("waiting_list_referral_date", "2026-01-02");
 
-        try (var lists = mockStatic(WLWaitingListUtil.class)) {
-            assertThat(newController(DemographicUpdateController.class).execute(request, response, PageRequests.messages())).isEqualTo("success");
-            lists.verify(() -> WLWaitingListUtil.updateWaitingListRecord("12", "Follow up",
-                    Integer.toString(PATIENT), "2026-01-02"));
-        }
+        var lists = mock(WaitingListService.class);
+        registerMock(WaitingListService.class, lists);
+
+        assertThat(newController(DemographicUpdateController.class).execute(request, response, PageRequests.messages())).isEqualTo("success");
+
+        verify(lists).changeOrPutBack(12, PATIENT, "Follow up", "2026-01-02");
         assertThat(request.getAttribute("addToWl")).isEqualTo(true);
         assertThat(request.getAttribute("wlNote")).isEqualTo("Follow up");
         assertThat(request.getAttribute("wlReferralDate")).isEqualTo("2026-01-02");

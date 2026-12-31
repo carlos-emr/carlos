@@ -74,7 +74,7 @@ class ClinicalProseWafExclusionRegressionTest {
      */
     private static final List<String> PER_ROW_PROSE_ROUTES = List.of(
             "encounter/Measurements", "oscarMDS/SaveManualLab", "demographic/ContactSaveList",
-            "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument",
+            "waitinglist/WaitingListEntryUpdate", "documentManager/SaveAnnotatedDocument",
             "rx/writeScriptSaveAllDrugs", "carlosrx/writeScriptSaveAllDrugs",
             "form/nativeSave", "form/nativeDraft", "form/nativeReport", "form/nativeInvoke");
     /**

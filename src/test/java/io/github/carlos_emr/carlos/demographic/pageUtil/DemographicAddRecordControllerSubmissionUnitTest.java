@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
+import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
@@ -78,6 +79,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -140,6 +142,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         registerMock(DemographicArchiveDao.class, mock(DemographicArchiveDao.class));
         registerMock(DemographicExtArchiveDao.class, mock(DemographicExtArchiveDao.class));
         registerMock(WaitingListDao.class, mock(WaitingListDao.class));
+        registerMock(WaitingListNameDao.class, mock(WaitingListNameDao.class));
         registerMock(PatientConsentManager.class, consents);
         registerMock(ProgramDao.class, programs);
         registerMock(AdmissionDao.class, mock(AdmissionDao.class));
@@ -563,17 +566,14 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         assertThat(response.getStatus()).isEqualTo(409);
         verify(waitingListAvailability).isSelectable(isNull(), eq(-1));
         verify(demographics, never()).save(any(Demographic.class));
-        verify(waitingListRows, never()).getMaxPosition(anyInt());
-        verify(waitingListRows, never()).persist(any());
+        verifyNoInteractions(waitingListRows);
     }
 
     @Test
-    void shouldDelegateWaitingListInsertionToUtil_whenListIsSelectable() {
+    void shouldPutTheNewPatientOnTheList_whenTheListIsOffered() {
         WaitingListDao waitingListRows = mock(WaitingListDao.class);
         registerMock(WaitingListDao.class, waitingListRows);
         when(waitingListAvailability.isSelectable(isNull(), eq(12))).thenReturn(true);
-        when(waitingListRows.getMaxPosition(12)).thenReturn(3);
-        when(waitingListRows.findByWaitingListId(12)).thenReturn(List.of());
         waitingListId = "12";
         fields.put("waiting_list_referral_date", "2026-03-15");
 
@@ -584,8 +584,8 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         verify(waitingListRows).persist(persisted.capture());
         assertThat(persisted.getValue().getListId()).isEqualTo(12);
         assertThat(persisted.getValue().getDemographicNo()).isEqualTo(321);
-        assertThat(persisted.getValue().getPosition()).isEqualTo(4L);
-        verify(waitingListRows).findByWaitingListId(12);
+        assertThat(persisted.getValue().getOnListSince()).isEqualTo("2026-03-15");
+        verify(waitingListRows).findByWaitingListIdForUpdate(12);
     }
 
     @Test

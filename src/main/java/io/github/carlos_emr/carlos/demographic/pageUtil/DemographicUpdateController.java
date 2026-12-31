@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
@@ -62,7 +61,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
-import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
+import io.github.carlos_emr.carlos.waitinglist.service.WaitingListService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.math.NumberUtils;
@@ -144,7 +143,7 @@ public class DemographicUpdateController extends PageSupport {
     private final DemographicCustDao demographicCustDao;
     private final DemographicExtDao demographicExtDao;
     private final DemographicExtArchiveDao demographicExtArchiveDao;
-    private final WaitingListDao waitingListDao;
+    private final WaitingListService waitingLists;
     private final OscarAppointmentDao appointmentDao;
     private final DemographicMergeResolver demographicMergeResolver;
     private final PlatformTransactionManager platformTransactionManager;
@@ -155,7 +154,7 @@ public class DemographicUpdateController extends PageSupport {
             WaitingListAvailabilityService waitingListAvailabilityService, DemographicDao demographicDao,
             DemographicArchiveDao demographicArchiveDao, DemographicCustDao demographicCustDao,
             DemographicExtDao demographicExtDao, DemographicExtArchiveDao demographicExtArchiveDao,
-            WaitingListDao waitingListDao, OscarAppointmentDao appointmentDao,
+            WaitingListService waitingLists, OscarAppointmentDao appointmentDao,
             DemographicMergeResolver demographicMergeResolver, PlatformTransactionManager platformTransactionManager,
             PreventionManager preventionManager, PatientConsentManager patientConsentManager) {
         this.securityInfoManager = securityInfoManager;
@@ -165,7 +164,7 @@ public class DemographicUpdateController extends PageSupport {
         this.demographicCustDao = demographicCustDao;
         this.demographicExtDao = demographicExtDao;
         this.demographicExtArchiveDao = demographicExtArchiveDao;
-        this.waitingListDao = waitingListDao;
+        this.waitingLists = waitingLists;
         this.appointmentDao = appointmentDao;
         this.demographicMergeResolver = demographicMergeResolver;
         this.platformTransactionManager = platformTransactionManager;
@@ -274,7 +273,7 @@ public class DemographicUpdateController extends PageSupport {
             return refuseTooLong(request, response, fieldLengthValidationErrors);
         }
         // The list entry is written after the patient row; its date is checked before either.
-        if (waitingListChosen && WLWaitingListUtil.isInvalidOnListSince(request.getParameter(WAITING_LIST_DATE))) {
+        if (waitingListChosen && !WaitingListService.isUsableDate(request.getParameter(WAITING_LIST_DATE))) {
             logger.warn("DemographicUpdateController: refused an unreadable waiting-list date");
             request.setAttribute("invalidWaitingListDate", Boolean.TRUE);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -484,19 +483,13 @@ public class DemographicUpdateController extends PageSupport {
                 demoNo, request.getRemoteAddr(), demoNo);
 
         if (waitingListChosen) {
-            String listId = String.valueOf(waitingListId);
-            // Records a new note/date row when the patient is already on the list; a
-            // no-op otherwise, in which case the result page confirms and posts the add.
-            WLWaitingListUtil.updateWaitingListRecord(listId, request.getParameter(WAITING_LIST_NOTE),
-                    demoNo, request.getParameter(WAITING_LIST_DATE));
-
-            List<WaitingList> waitingListList = waitingListDao.findByWaitingListIdAndDemographicId(
-                    waitingListId, demographicNo);
-            if (waitingListList.isEmpty()) {
+            // A patient who has never been on the list is not added here: the result page confirms and posts the add.
+            if (!waitingLists.changeOrPutBack(waitingListId, demographicNo, request.getParameter(WAITING_LIST_NOTE),
+                    request.getParameter(WAITING_LIST_DATE))) {
                 List<Appointment> apptList = appointmentDao.findNonCancelledFutureAppointments(demographicNo);
                 request.setAttribute(DEMO_NUMBER_ATTRIBUTE, demoNo);
                 request.setAttribute("wlDemoNo", demoNo);
-                request.setAttribute("wlListId", listId);
+                request.setAttribute("wlListId", String.valueOf(waitingListId));
                 request.setAttribute("wlNote", StringUtils.noNull(request.getParameter(WAITING_LIST_NOTE)));
                 request.setAttribute("wlReferralDate", StringUtils.noNull(request.getParameter(WAITING_LIST_DATE)));
                 request.setAttribute("addToWl", Boolean.TRUE);

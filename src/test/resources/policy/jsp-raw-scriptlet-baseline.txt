@@ -578,8 +578,7 @@
 16	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerMain.jsp
 3	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerStaleSelection.jspf
 4	0	src/main/webapp/WEB-INF/jsp/tickler/ticklerSuggestedText.jsp
-2	0	src/main/webapp/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp
-3	0	src/main/webapp/WEB-INF/jsp/waitinglist/EditWaitingListName.jsp
+1	0	src/main/webapp/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp
 2	0	src/main/webapp/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp
 13	0	src/main/webapp/WEB-INF/jspf/administration-menu-gate.jspf
 23	0	src/main/webapp/WEB-INF/jspf/demographic-field-length-limits.jspf

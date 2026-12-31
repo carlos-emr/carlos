@@ -3,13 +3,13 @@
 /*
  * Waiting list workflow, entered the way clinic staff enter it:
  *   Report ▸ Waiting List (waitinglist/SetupDisplayWaitingList) ▸ Create List
- *   (waitinglist/WLEditWaitingListNameAction) creates the list for the login's group;
+ *   (waitinglist/WLEditWaitingListNameAction ▸ WaitingListNameCreate) creates the list for the login's group;
  *   Schedule ▸ Search ▸ Master Record ▸ Edit ▸ Waiting List section ▸ Update Record
  *   (adds the patient; the update page auto-posts waitinglist/Add2WaitingList)
  *   Master Record ▸ Waiting List (waitinglist/SetupDisplayPatientWaitingList) ▸ remove
  *   (confirm() ▸ POST waitinglist/RemoveFromWaitingList in a self-closing popup that
  *   reloads the opener), and the note edited again from the Master Record
- *   (DemographicUpdate ▸ WLWaitingListUtil.updateWaitingListRecord).
+ *   (DemographicUpdate ▸ WaitingListService.changeOrPutBack).
  * Asserts, after every step, the `waitingListName` / `waitingList` rows that reached
  * MariaDB (one current row per edit, the previous one marked history, the removal
  * marking all of them history), the Master Record offering the list with an editable
@@ -339,7 +339,8 @@ async function workflow(s) {
       [method === 'get' ? 'params' : 'form']: { listId, demographicNo: patient, waitingListNote: 'must not save' },
       maxRedirects: 0,
     });
-    for (const route of ['/waitinglist/RemoveFromWaitingList', '/waitinglist/Add2WaitingList']) {
+    for (const route of ['/waitinglist/RemoveFromWaitingList', '/waitinglist/Add2WaitingList', '/waitinglist/WaitingListEntryUpdate',
+      '/waitinglist/WaitingListNameCreate', '/waitinglist/WaitingListNameRename', '/waitinglist/WaitingListNameRemove']) {
       h.assert((await probe(route, 'get')).status() === 405, `${route} accepted GET`);
       h.assert((await probe(route, 'post')).status() === 403, `${route} accepted a POST without a CSRF token`);
     }

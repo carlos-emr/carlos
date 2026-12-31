@@ -20,51 +20,32 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
+ * Modifications by CARLOS Contributors, 2026: rewritten from WLWaitingListBeanHandler.java and WLPatientWaitingListBean.java.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
+package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 
+import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 
-package io.github.carlos_emr.carlos.waitinglist.bean;
+import jakarta.servlet.http.HttpServletRequest;
 
+/**
+ * The schedule group that the signed-in user works with: waiting lists belong to a group.
+ *
+ * @since 2026-12-31
+ */
+final class ScheduleGroup {
 
-public class WLWaitingListNameBean {
+    private ScheduleGroup() { }
 
-    String waitingListName;
-    String ID;
-    String groupNo;
-    String providerNo;
-    String createdDate;
-
-    public WLWaitingListNameBean(String nameId, String waitingListName, String groupNo,
-                                 String providerNo, String createdDate) {
-        this.waitingListName = waitingListName;
-        this.ID = nameId;
-        this.groupNo = groupNo;
-        this.providerNo = providerNo;
-        this.createdDate = createdDate;
-    }
-
-    public String getWaitingListName() {
-        return waitingListName;
-    }
-
-    public String getId() {
-        return ID;
-    }
-
-    public String getGroupNo() {
-        return groupNo;
-    }
-
-    public String getProviderNo() {
-        return providerNo;
-    }
-
-    public String getCreatedDate() {
-        return createdDate;
+    /** @return its name, or an empty text if the user has none */
+    static String of(HttpServletRequest request) {
+        ProviderPreference preference = (ProviderPreference) request.getSession()
+                .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
+        return preference == null || preference.getMyGroupNo() == null ? "" : preference.getMyGroupNo();
     }
 }

@@ -355,6 +355,7 @@ io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController	ac
 io.github.carlos_emr.carlos.tickler.pageUtil.TicklerListController	assignee:String client:String demographicNo:String draw:Integer endDate:String length:Integer mrp:String priority:String programId:String provider:String start:Integer startDate:String status:String	-
 io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController	checkbox:List demoview:String parentAjaxId:String scheduleNav:String sort_column:String sort_order:String ticklerRendered:String updateParent:String	-
 io.github.carlos_emr.carlos.tickler.pageUtil.TicklerWindowController	demographic_no:String demoview:List docId:String docType:String number:int	-
-io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController	message:String selectedWL2:String selectedWL:String wlChangedName:String wlNewName:String	-
+io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListController	demographicNo:Integer listId:Integer onListSince:String waitingListId:Integer waitingListNote:String	-
+io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListNameController	done:Done name:String waitingListId:Integer	-
 io.github.carlos_emr.carlos.www.ClinicMessageController	carlosFormSubmission:String done:String expiryDate:String expiryTime:String id:Integer message:String siteId:Integer	-
 io.github.carlos_emr.carlos.www.IssueAdminController	carlosFormSubmission:String code:String description:String id:Long role:String saved:boolean	-
