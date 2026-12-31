@@ -494,6 +494,9 @@ every cell, so assert on phrases and glyph positions (`TestPdfs.glyphs`), not on
   application still refuses what does not fit (a 413 when attaching, the compose page again when sending) instead of
   letting MariaDB cut the text off, judging it as it is stored (`MsgMessageData.pdfAttachmentFits`: the send doubles
   each backslash of a title). The migration copies `messagetbl` once, so it takes as long as the table is large.
+- **`:where(…)` in a style sheet** is not known to the engine, which leaves out the whole rule. `/css/carlosPage.css` is the
+  one exception: `LocalOnlyUserAgent` gives it to the engine with plain classes, see
+  [The PDF of a page](architecture/pages.md#the-pdf-of-a-page).
 - **Stylesheet-defined `position: fixed`** still repeats on every page; an inline one is rewritten.
 - **A table with both `<thead>` and row spans** prints its header once.
 - **Top margins at the start of a page** are dropped only for the body and its direct first child (as

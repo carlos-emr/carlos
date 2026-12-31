@@ -30,6 +30,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.xhtmlrenderer.css.parser.CSSParser;
+import org.xhtmlrenderer.css.sheet.Stylesheet;
+import org.xhtmlrenderer.css.sheet.StylesheetInfo;
 import org.xhtmlrenderer.extend.FSImage;
 import org.xhtmlrenderer.pdf.ITextFSImage;
 import org.xhtmlrenderer.pdf.ITextFontResolver;
@@ -42,15 +45,19 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
  * Unit tests for {@link LocalOnlyUserAgent} — the SSRF-prevention layer
@@ -133,6 +140,24 @@ class LocalOnlyUserAgentUnitTest {
             assertThat(stream).isNotNull();
             assertThat(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(css);
         }
+    }
+
+    @Test
+    @DisplayName("should give the engine each rule of the style sheet for the look of a page")
+    void shouldGiveTheEngineEachRule_ofTheStyleSheetForTheLook() throws Exception {
+        Path webapp = Path.of(System.getProperty("basedir", "."), "src/main/webapp").toRealPath();
+        Path look = webapp.resolve("css/carlosPage.css");
+        List<String> skipped = new ArrayList<>();
+        Stylesheet known;
+
+        try (InputStream stream = invokeResolveAndOpenStream(createAgent(webapp), look.toUri().toString())) {
+            known = new CSSParser((uri, message) -> skipped.add(message)).parseStylesheet(look.toUri().toString(),
+                    StylesheetInfo.Origin.AUTHOR, new InputStreamReader(stream, StandardCharsets.UTF_8));
+        }
+
+        // The second value of text-align is for browsers. The engine keeps the first one.
+        assertThat(skipped).allMatch(message -> message.matches("Value -(?:moz|webkit)-(?:left|right|center) .*Skipping declaration\\."));
+        assertThat(known.getContents()).hasSize((int) Files.readString(look).chars().filter(character -> character == '{').count());
     }
 
     /** Tests for the resolveAndOpenStream method — the SSRF chokepoint. */
@@ -260,8 +285,7 @@ class LocalOnlyUserAgentUnitTest {
             // Empty string has no scheme (no colon), so it is treated as a relative path
             // and delegated to the parent — it must NOT be blocked as a dangerous scheme.
             // Parent may return a non-null stream even for empty input.
-            invokeResolveAndOpenStream(agent,"");
-            // The key assertion: no exception thrown — empty string is handled gracefully.
+            assertThatCode(() -> invokeResolveAndOpenStream(agent, "")).doesNotThrowAnyException();
         }
 
         @Test

@@ -132,6 +132,30 @@ class ConvertToEdocRenderIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should print the look that a page has from the classes of css/carlosPage.css")
+    void shouldPrintTheLookOfAPage_fromItsClasses() throws Exception {
+        Path webapp = Files.createDirectories(directory.resolve("webapp"));
+        Files.copy(Path.of(System.getProperty("basedir", "."), "src/main/webapp/css/carlosPage.css"),
+                Files.createDirectories(webapp.resolve("css")).resolve("carlosPage.css"));
+        FormTransportContainer form = mock(FormTransportContainer.class);
+        when(form.getHTML()).thenReturn("<html><head><link rel=\"stylesheet\" href=\"css/carlosPage.css?v=0123456789\"></head><body>"
+                + "<p>FAKE-Left</p><p class=\"align-right\">FAKE-Right</p>"
+                + "<table class=\"cell-padding-0\"><tr><td>FAKE-Narrow</td></tr></table>"
+                + "<table class=\"cell-padding-5\"><tr><td>FAKE-Wide</td></tr></table></body></html>");
+        when(form.getRealPath()).thenReturn(webapp.toString());
+        when(form.getFormName()).thenReturn("FAKE-form");
+        when(form.getDemographicNo()).thenReturn("1");
+
+        Path pdf = ConvertToEdoc.saveAsTempPDF(form);
+
+        List<TextPosition> glyphs = TestPdfs.glyphs(Files.readAllBytes(pdf));
+        assertThat(leftOf(glyphs, "FAKE-Right")).isGreaterThan(leftOf(glyphs, "FAKE-Left") + 100);
+        // 5 px on the left: 0.75 pt a pixel, at the page zoom of 0.8.
+        assertThat(leftOf(glyphs, "FAKE-Wide") - leftOf(glyphs, "FAKE-Narrow")).isCloseTo(5f * 0.75f * 0.8f, within(0.1f));
+        Files.deleteIfExists(pdf);
+    }
+
+    @Test
     @DisplayName("should print the images report as the service prints it, boxing only the images the service cannot draw")
     void shouldBoxOnlyWhatTheServiceCannotDraw_whenTheImagesReportIsTidiedFirst() throws Exception {
         Path webapp = Files.createDirectories(directory.resolve("deployed webapp"));
@@ -190,12 +214,20 @@ class ConvertToEdocRenderIntegrationTest extends CarlosTestBase {
     }
 
     private static float sizeOf(List<TextPosition> glyphs, String phrase) {
+        return TestPdfs.sizeOnPage(first(glyphs, phrase));
+    }
+
+    private static float leftOf(List<TextPosition> glyphs, String phrase) {
+        return first(glyphs, phrase).getXDirAdj();
+    }
+
+    private static TextPosition first(List<TextPosition> glyphs, String phrase) {
         StringBuilder all = new StringBuilder();
         for (TextPosition glyph : glyphs) {
             all.append(glyph.getUnicode());
         }
         int at = all.indexOf(phrase);
         assertThat(at).as(phrase).isGreaterThanOrEqualTo(0);
-        return TestPdfs.sizeOnPage(glyphs.get(at));
+        return glyphs.get(at);
     }
 }

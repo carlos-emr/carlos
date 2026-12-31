@@ -600,6 +600,21 @@ numbers differ in every run. Give them to the assembler with a `Clock`, or have 
 The comparison does not run scripts. Run the browser checks of the page, or write one:
 [Clinical workflow browser checks](../ui-tests/clinical-workflow-browser-checks.md).
 
+### The PDF of a page
+
+The server makes a PDF of a few pages itself, [without a browser](../html-pdf-rendering.md):
+
+- the Annual forms (`form/formannual*.jsp`), when they are attached to a consultation, an email or a fax,
+- `demographic/demographicpdflabel.jsp`, `encounter/echarthistoryprint.jsp` and `rx/PrintDrugProfile2.jsp`, when they are attached
+  to a message.
+
+No picture shows that. Its engine knows CSS 2.1 and little more, and it runs no script. So these pages show everything without a
+script, and you look at the PDF before and after as well: attach the page and open the attachment.
+
+One thing is different there. The classes of `/css/carlosPage.css` are weaker than every other rule in a browser. The engine does
+not know the `:where(…)` that makes them so, and gets them as plain classes. If the page has a rule for an element, such as
+`td { text-align: left }`, a class like `align-right` wins over it in the PDF.
+
 ## The mechanical part
 
 `scripts/finish-page.js` rewrites what is written in a usual way and leaves everything else as it is. It says how much is
