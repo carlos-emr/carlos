@@ -5,9 +5,9 @@
   "title": "Where answers are kept",
   "description": "A new form uses the generic backend and needs nothing else. The mapped backend describes how answers correspond to existing columns of a source that the site has granted. It never names a table.",
   "type": "object",
-  "required": ["format", "backend"],
+  "required": ["format"],
   "oneOf": [
-    {"additionalProperties": false, "properties": {"format": {"const": 1}, "backend": {"const": "generic"}}},
+    {"additionalProperties": false, "properties": {"format": {"const": 1}, "backend": {"const": "generic", "description": "The default if omitted."}}},
     {"$ref": "#/$defs/mapped"}
   ],
   "$defs": {

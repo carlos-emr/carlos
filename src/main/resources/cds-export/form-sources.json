@@ -1,0 +1,236 @@
+{
+  "format": 1,
+  "pinnedRoot": "formRourke2009",
+  "roots": [
+    "form2MinWalk",
+    "formAdfV2",
+    "formAlpha",
+    "formAnnual",
+    "formAnnualV2",
+    "formBCAR",
+    "formBCAR2007",
+    "formBCAR2012",
+    "formBCAR2020",
+    "formBCBirthSumMo",
+    "formBCBirthSumMo2008",
+    "formBCClientChartChecklist",
+    "formBCHP",
+    "formBCINR",
+    "formBCNewBorn",
+    "formBCNewBorn2008",
+    "formBPMH",
+    "formCaregiver",
+    "formCESD",
+    "formchf",
+    "formConsult",
+    "formCostQuestionnaire",
+    "formCounseling",
+    "formDischargeSummary",
+    "formFalls",
+    "formGripStrength",
+    "formGrowth0_36",
+    "formGrowthChart",
+    "formHomeFalls",
+    "formImmunAllergy",
+    "formIntakeInfo",
+    "formInternetAccess",
+    "formInvoice",
+    "formLabReq",
+    "formLabReq07",
+    "formLabReq10",
+    "formLateLifeFDIDisability",
+    "formLateLifeFDIFunction",
+    "formMentalHealth",
+    "formMentalHealthForm1",
+    "formMentalHealthForm14",
+    "formMentalHealthForm42",
+    "formMMSE",
+    "formPalliativeCare",
+    "formPeriMenopausal",
+    "formPositionHazard",
+    "formreceptionassessment",
+    "formRhImmuneGlobulin",
+    "formRourke",
+    "formRourke2006",
+    "formRourke2009",
+    "formRourke2017",
+    "formRourke2020",
+    "formSatisfactionScale",
+    "formSelfAdministered",
+    "formSelfAssessment",
+    "formSelfEfficacy",
+    "formSelfManagement",
+    "formSF36",
+    "formSF36Caregiver",
+    "formTreatmentPref",
+    "formVTForm",
+    "wcb"
+  ],
+  "children": [
+    {
+      "table": "form_boolean_value",
+      "links": [
+        {
+          "parent": "formRourke2017",
+          "childColumns": [
+            "form_id"
+          ],
+          "parentColumns": [
+            "ID"
+          ],
+          "constantColumn": "form_name",
+          "discriminator": "formRourke2017"
+        },
+        {
+          "parent": "formRourke2020",
+          "childColumns": [
+            "form_id"
+          ],
+          "parentColumns": [
+            "ID"
+          ],
+          "constantColumn": "form_name",
+          "discriminator": "formRourke2020"
+        }
+      ],
+      "owner": "demographic_no"
+    },
+    {
+      "table": "native_form_note",
+      "links": [
+        {
+          "parent": "formRourke2017",
+          "childColumns": [
+            "demographic_no",
+            "form_id"
+          ],
+          "parentColumns": [
+            "demographic_no",
+            "ID"
+          ],
+          "constantColumn": "form_class",
+          "discriminator": "Rourke2017"
+        }
+      ]
+    },
+    {
+      "table": "formBCAR2020Data",
+      "links": [
+        {
+          "parent": "formBCAR2020",
+          "childColumns": [
+            "form_id"
+          ],
+          "parentColumns": [
+            "id"
+          ]
+        }
+      ],
+      "date": "field_edited",
+      "time": null,
+      "owner": "demographic_no"
+    },
+    {
+      "table": "formBCAR2020Text",
+      "links": [
+        {
+          "parent": "formBCAR2020",
+          "childColumns": [
+            "form_id"
+          ],
+          "parentColumns": [
+            "id"
+          ]
+        }
+      ],
+      "date": "field_edited",
+      "time": null,
+      "owner": "demographic_no"
+    },
+    {
+      "table": "desannualreviewplan",
+      "links": [
+        {
+          "parent": "formAnnual",
+          "childColumns": [
+            "form_no"
+          ],
+          "parentColumns": [
+            "ID"
+          ]
+        },
+        {
+          "parent": "formAnnualV2",
+          "childColumns": [
+            "form_no"
+          ],
+          "parentColumns": [
+            "ID"
+          ]
+        },
+        {
+          "parent": "formAdfV2",
+          "childColumns": [
+            "form_no"
+          ],
+          "parentColumns": [
+            "ID"
+          ]
+        }
+      ],
+      "date": "des_date",
+      "time": "des_time"
+    },
+    {
+      "table": "desaprisk",
+      "links": [
+        {
+          "parent": "formBCAR",
+          "childColumns": [
+            "form_no"
+          ],
+          "parentColumns": [
+            "ID"
+          ]
+        },
+        {
+          "parent": "formBCAR2007",
+          "childColumns": [
+            "form_no"
+          ],
+          "parentColumns": [
+            "ID"
+          ]
+        },
+        {
+          "parent": "formBCAR2012",
+          "childColumns": [
+            "form_no"
+          ],
+          "parentColumns": [
+            "ID"
+          ]
+        }
+      ],
+      "date": "desaprisk_date",
+      "time": "desaprisk_time"
+    }
+  ],
+  "uniqueKeys": {
+    "formBCAR2020": [
+      "id"
+    ],
+    "formBCAR2020Data": [
+      "form_id",
+      "page_no",
+      "field"
+    ],
+    "formBCAR2020Text": [
+      "form_id",
+      "page_no",
+      "field"
+    ]
+  },
+  "created": "formCreated",
+  "edited": "formEdited"
+}

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsFormSources;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryRegistry;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportListedSourceDto;
@@ -59,7 +60,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>A table of the other province's profile that this database does not have reads as absent
  * (zero rows); the source catalogue check in the same capture proves the installed profile. The
- * non-transactional {@code formRourke2009} is read only under the pinned source read lock.
+ * non-transactional historical table is read only under the pinned source read lock.
  *
  * @since 2026-11-13
  */
@@ -74,17 +75,11 @@ public class CdsExportDataSummaryReadDao {
     private static final int COLUMN_GROUP = 512;
 
     /**
-     * Reviewed row identity of the data-summary tables that have no primary key: the NOT NULL
-     * unique key {@code id} of the BC antenatal record 2020 and {@code form_data} of its pages
-     * (V1.0.1__bc_schema.sql).
+     * Reviewed non-null unique keys of form tables without a primary key.
      * Uniqueness is still proven at read time: the capture refuses a page sequence whose row count
      * differs from the independent count.
      */
-    private static final Map<String, List<String>> UNIQUE_KEYS =
-            Map.of(
-                    "formBCAR2020", List.of("id"),
-                    "formBCAR2020Data", List.of("form_id", "page_no", "field"),
-                    "formBCAR2020Text", List.of("form_id", "page_no", "field"));
+    private static final Map<String, List<String>> UNIQUE_KEYS = CdsFormSources.reviewed().uniqueKeys();
 
     /**
      * Reviewed data-summary tables with no key at all: the segments of a legacy MDS lab report,
@@ -165,7 +160,7 @@ public class CdsExportDataSummaryReadDao {
             throw new IllegalArgumentException("CDS_EXPORT_DATA_SUMMARY_TABLE_UNKNOWN");
         var first = catalogue.physical(table).orElseThrow(CdsExportDataSummaryReadDao::invalid);
         var schema = requiredColumns == null ? first : null;
-        // The locked Rourke 2009 table has additional historical answers in BC.
+        // The pinned table has additional historical answers in BC.
         // Both profiles must agree on every shared field and the complete row key.
         for (var profile : catalogue.profiles()) {
             var other = profile.tables().get(table);

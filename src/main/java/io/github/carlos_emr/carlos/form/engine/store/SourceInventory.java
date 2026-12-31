@@ -23,6 +23,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Access;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Listing;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Relation;
@@ -101,6 +102,23 @@ public class SourceInventory {
         Refused(String message) {
             super(message);
         }
+    }
+
+    /** Resolve only approved, uncontested plans. CLI capture consumes the durable decisions without writing. */
+    public Map<String, WriterBindings.Decision> writers(List<FormPlan> plans, JsonNode inventory, List<String> refused, boolean readOnly) {
+        var bindings = new WriterBindings(persistence, tables, this);
+        if (readOnly) return persistence.read(bindings::saved);
+        var decisions = new LinkedHashMap<>(bindings.saved());
+        for (var plan : plans) {
+            try {
+                decisions.put(plan.id(), own.execute(status -> persistence.write(() -> bindings.activate(plan, inventory, refused))));
+            } catch (StoreRefusal unavailable) {
+                var prior = decisions.get(plan.id());
+                decisions.put(plan.id(), new WriterBindings.Decision(prior != null && prior.generic(),
+                        "Cannot inspect " + plan.registration().historySources() + ". Check database access and reconcile before activation."));
+            }
+        }
+        return Map.copyOf(decisions);
     }
 
     List<HistorySource> all() {

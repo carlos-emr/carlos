@@ -290,6 +290,10 @@ public class InstalledForms implements FormCatalog {
         } else {
             refused = checkInventory(generation);
         }
+        if (compiled != Generation.NONE) {
+            var active = compiled.installations().stream().filter(Installation::canStart).map(Installation::plan).toList();
+            compiled.bind(sources.writers(active, generation.inventory(), refused.stream().map(HandlerProblem::label).toList(), readOnly));
+        }
         return Loaded.of(compiled, refused);
     }
 

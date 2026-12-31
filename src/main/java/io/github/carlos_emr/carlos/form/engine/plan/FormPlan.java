@@ -56,7 +56,25 @@ public record FormPlan(String id, String edition, String release, String specifi
                        Map<String, Expression> layoutExpressions, Registration registration, Behaviour behaviour, Storage storage,
                        Reports reports, Map<String, Map<String, String>> locales, Map<String, FormPlan> alternates,
                        Set<String> operations, Set<String> settings, Map<String, Asset> assets, String alternate,
+                       Map<String, ExportFormat> exports, FormPlan historical) {
+
+    public FormPlan(String id, String edition, String release, String specification, String title, String language, String region,
+                       String manifest, Map<String, Question> questions, Map<String, Group> groups, List<Page> pages, JsonNode layout,
+                       Map<String, Expression> layoutExpressions, Registration registration, Behaviour behaviour, Storage storage,
+                       Reports reports, Map<String, Map<String, String>> locales, Map<String, FormPlan> alternates,
+                       Set<String> operations, Set<String> settings, Map<String, Asset> assets, String alternate,
                        Map<String, ExportFormat> exports) {
+        this(id, edition, release, specification, title, language, region, manifest, questions, groups, pages, layout, layoutExpressions,
+                registration, behaviour, storage, reports, locales, alternates, operations, settings, assets, alternate, exports, null);
+    }
+
+    /** Use shared revisions for new records. The approved mapping remains a reader under its original source key. */
+    public FormPlan genericWriter() {
+        if (storage.backend() == Storage.Backend.GENERIC) return this;
+        var generic = new Storage(Storage.Backend.GENERIC, null, null, Map.of(), Map.of(), Map.of(), List.of(), false);
+        return new FormPlan(id, edition, release, specification, title, language, region, manifest, questions, groups, pages, layout,
+                layoutExpressions, registration, behaviour, generic, reports, locales, alternates, operations, settings, assets, alternate, exports, this);
+    }
 
     public FormPlan(String id, String edition, String release, String specification, String title, String language, String region,
                     String manifest, Map<String, Question> questions, Map<String, Group> groups, List<Page> pages, JsonNode layout,
@@ -141,6 +159,7 @@ public record FormPlan(String id, String edition, String release, String specifi
      */
     public static FormPlan readerFor(FormPlan base, String source) {
         if (base == null || source == null || source.equals(base.numbering())) return base;
+        if (base.historical() != null && source.equals(base.historical().numbering())) return base.historical();
         Map<String, FormPlan> alts = base.alternates();
         if (alts == null || alts.isEmpty()) return base;
         return alts.values().stream().filter(alt -> source.equals(alt.numbering())).findFirst().orElse(base);
