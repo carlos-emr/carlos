@@ -245,12 +245,35 @@ function formValues(source, variable) {
   }
 }
 
+/** The place after the ">" of the tag whose name ends at `from`, past values of the server and texts in quotes; -1 without one. */
+function endOfTag(source, from) {
+  let at = from;
+  while (at < source.length && source[at] !== '>') {
+    const inQuotes = source[at] === '"' || source[at] === "'";
+    const closing = source.startsWith('<%', at) ? '%>' : source[at];
+    if (closing === '%>' || inQuotes) {
+      at = source.indexOf(closing, at + closing.length);
+      if (at < 0) return -1;
+    }
+    at += closing.length;
+  }
+  return at < source.length ? at + 1 : -1;
+}
+
 /** The script blocks of a page; `text` is what is between the tags. */
 function blocks(source) {
   const comments = [...source.matchAll(/<%--[\s\S]*?--%>/g)].map((c) => [c.index, c.index + c[0].length]);
-  return [...source.matchAll(/<script\b((?:<%[\s\S]*?%>|"[^"]*"|'[^']*'|[^>"'])*)>([\s\S]*?)<\/script>/gi)]
+  const found = [];
+  let after = 0;
+  for (const {index, 0: name} of source.matchAll(/<script\b/gi)) {
+    const start = index < after ? -1 : endOfTag(source, index + name.length);
+    const length = start < 0 ? -1 : source.slice(start).search(/<\/script[^>]*>/i);
+    if (length < 0) continue;
+    after = source.indexOf('>', start + length) + 1;
+    found.push({index, length: after - index, attributes: source.slice(index + name.length, start - 1), text: source.slice(start, start + length)});
+  }
+  return found
     .filter((block) => !comments.some(([from, to]) => block.index >= from && block.index < to))
-    .map((block) => ({index: block.index, length: block[0].length, attributes: block[1], text: block[2]}))
     .filter((block) => block.text.trim());
 }
 

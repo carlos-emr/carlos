@@ -186,6 +186,16 @@ ${TAGLIB}<script>var a = '<%= a %>';</script>
   assert.equal(moved.script, "/*\n  Copyright (c) 2001 Somebody\n */\nfunction f() {\n    return 'x';\n}\n");
 });
 
+test('a script tag ends at its own sign, and a page that never ends one takes no time', () => {
+  const {script} = moveScript('<script type="text/javascript"  >\nlet a = 1 > 0;\n</script ><p>"</p>', 'js/a.js');
+  assert.equal(script, 'let a = 1 > 0;\n');
+  // A value of the server and a text in quotes may hold the sign that ends the tag, so this block has attributes to look at.
+  assert.throws(() => moveScript('<script data-a="b>c" <%= 1 > 0 %>>let a;</script>', 'js/a.js'), /No script block/);
+  const begun = Date.now();
+  assert.throws(() => moveScript('<script' + '<%%>'.repeat(5000), 'js/a.js'), /No script block/);
+  assert.ok(Date.now() - begun < 2000);
+});
+
 test('a block with something of the server, or with another meaning, is not moved', () => {
   for (const block of ["<script>f('${page.x}')</script>", '<script>f(<%= x %>)</script>', "<script>f('<fmt:message key=\"x\"/>')</script>",
     '<script type="application/json">{}</script>', '<script nonce="${cspNonce}">f()</script>', '<script src="x.js"></script>',
