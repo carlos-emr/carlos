@@ -135,12 +135,10 @@ io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailControl
 io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController	after:String demographicNo:String includeClosed:boolean	-
 io.github.carlos_emr.carlos.integration.mcedt.ResourceController	pageNo:Integer resourceType:String serviceId:String status:ResourceStatus	-
 io.github.carlos_emr.carlos.integration.mcedt.UpdateController	content:MultipartFile	-
-io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadController	pageNo:Integer resourceType:String serviceId:String status:String	-
-io.github.carlos_emr.carlos.integration.mcedt.mailbox.InfoController	pageNo:Integer resourceType:String serviceIdSent:String status:String	-
-io.github.carlos_emr.carlos.integration.mcedt.mailbox.ReSubmitController	pageNo:Integer resourceType:String serviceIdSent:String status:String	-
-io.github.carlos_emr.carlos.integration.mcedt.mailbox.ResourceController	pageNo:Integer resourceType:String serviceIdSent:String status:String	-
-io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController	description:String resourceId:BigInteger resourceType:String	resourceType
-io.github.carlos_emr.carlos.integration.mcedt.mailbox.UserController	confirmPassword:String newPassword:String oldPassword:String password:String pin:String propname:String username:String	-
+io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadController	pageNo:Integer serviceId:String	-
+io.github.carlos_emr.carlos.integration.mcedt.mailbox.PasswordController	conPassword:String password:String	-
+io.github.carlos_emr.carlos.integration.mcedt.mailbox.SentFilesController	pageNo:Integer resourceType:String serviceId:String status:ResourceStatus	-
+io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController	addUploadFile:MultipartFile fileName:String resourceType:String	-
 io.github.carlos_emr.carlos.integration.mchcv.ValidateSwipeCardController	magneticStripe:String	-
 io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackContinueController	ct:String	-
 io.github.carlos_emr.carlos.integration.oneid.web.OneIdConnectController	returnDestination:String uao:String	-

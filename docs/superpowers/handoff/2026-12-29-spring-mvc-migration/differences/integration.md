@@ -26,17 +26,17 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
     sentence. `method=cancelUpload` ("Return", "Done") is a plain link to the menu.
   - Tests: `AutomaticUploadControllerUnitTest`, `MailboxPagesIntegrationTest`.
 - integration-5 Automatic download (`/mcedt/kaiautodl`, `/mcedt/kaiautodlDownload`).
-  - What was wrong: after the last file the page said "No new documents to download." and dropped the list. Two windows, or a reload, could fetch a file twice. A step after the end of the session failed (500).
-  - What is right now: the list stays with what became of each file, one step runs at a time, and a run whose session has ended says so.
+  - What was wrong: the page dropped the list after the last file, so nobody saw what became of each file. Two windows, or a reload, could fetch a file twice. A step after the end of the session failed (500).
+  - What is right now: the list stays above the numbers of saved and remaining files (#7799), one step runs at a time, and a run whose session has ended says so.
   - Tests: `AutomaticDownloadControllerUnitTest`, `MailboxPagesIntegrationTest`.
 - integration-6 Password for MCEDT (`/mcedt/kaichpass`, `/mcedt/kaichpassChangePassword`; findings 220 and 221, #4581, #4582).
   - What was wrong: the server stored a blank password and one whose confirmation differed. The page showed the user name "null" without a configured one. Enter in the form pressed "Cancel".
   - What is right now: the server refuses both with the texts of the login record pages and keeps the old password. Enter changes the password.
   - Tests: `PasswordControllerUnitTest`, `MailboxPagesIntegrationTest`.
 - integration-7 Upload form of the older interface (`/mcedt/uploads?method=addNew`, `/mcedt/addUpload`).
-  - What was wrong: its form posted to the address of the mailbox without an operation, and the chosen file was lost without a word.
-  - What is right now (answer 2): the older interface shows the upload form of the mailbox. The file lies in the outbox and stands on the Upload tab. Nothing new talks to the Ministry.
-  - Tests: `UploadControllerUnitTest`.
+  - What was wrong: the older interface had a form of its own for the same work. It asked for a type and a description that nothing used, because the file goes to the outbox of the mailbox.
+  - What is right now (answer 2): "Add File" opens the upload form of the mailbox. The file lies in the outbox and stands on the Upload tab, which "Cancel" shows as well. Nothing new talks to the Ministry.
+  - Tests: `McedtOlderUploadJspIntegrationTest`, `UploadControllerUnitTest`.
 
 ## Pages of one province
 

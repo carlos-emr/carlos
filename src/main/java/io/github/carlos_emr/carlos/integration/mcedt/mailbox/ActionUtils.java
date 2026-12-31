@@ -37,7 +37,6 @@ import java.io.FileFilter;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -48,130 +47,20 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
-import jakarta.servlet.http.HttpServletRequest;
-
 import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
-import io.github.carlos_emr.carlos.integration.mcedt.ResourceForm;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import io.github.carlos_emr.CarlosProperties;
-import ca.ontario.health.edt.Detail;
-import ca.ontario.health.edt.DetailData;
-import ca.ontario.health.edt.EDTDelegate;
-import ca.ontario.health.edt.ResponseResult;
-import ca.ontario.health.edt.TypeListData;
-import ca.ontario.health.edt.TypeListResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
- * Defines utility methods for action classes.
+ * The outbox (ONEDT_OUTBOX) with the claim and OBEC files for the Ministry, and the billing numbers they belong to.
  */
 public class ActionUtils {
     private static Logger logger = MiscUtils.getLogger();
     private static final Object OUTBOX_STAGING_LOCK = new Object();
-
-    static Detail getDetails(HttpServletRequest request) {
-        Detail result = (Detail) request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST);
-        return result;
-    }
-
-    static void removeDetails(HttpServletRequest request) {
-        request.getSession().removeAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST);
-    }
-
-    static List<DetailDataCustom> getResourceList(HttpServletRequest request) {
-        List<DetailDataCustom> result = (List<DetailDataCustom>) request.getSession().getAttribute(McedtConstants.SESSION_KEY_CUSTOM_RESOURCE_LIST);
-        return result;
-    }
-
-    static void removeResourceList(HttpServletRequest request) {
-        request.getSession().removeAttribute(McedtConstants.SESSION_KEY_CUSTOM_RESOURCE_LIST);
-    }
-
-    static List<BigInteger> getResourceIds(HttpServletRequest request) {
-        return io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResourceIds(request);
-    }
-
-    static TypeListResult getTypeList(HttpServletRequest request) {
-        return (TypeListResult) request.getSession().getAttribute(McedtConstants.SESSION_KEY_TYPE_LIST);
-    }
-
-    static String getServiceId(HttpServletRequest request) {
-        return request.getParameter(McedtConstants.REQUEST_ATTR_KEY_SERVICE_ID);
-    }
-
-    static void setTypeList(HttpServletRequest request, TypeListResult result) {
-        request.getSession().setAttribute(McedtConstants.SESSION_KEY_TYPE_LIST, result); // nosemgrep: tainted-session-from-http-request -- MCEDT type list from EDT service response
-    }
-
-    /*KAI FUNCTIONS*/
-
-    static void setUploadResourceId(HttpServletRequest request, BigInteger result) {
-        request.getSession().setAttribute(McedtConstants.SESSION_KEY_UPLOAD_RESOURCE_ID, result); // nosemgrep: tainted-session-from-http-request -- resource ID from EDT service response object
-    }
-
-    static void removeUploadResourceId(HttpServletRequest request) {
-        request.getSession().removeAttribute(McedtConstants.SESSION_KEY_UPLOAD_RESOURCE_ID);
-    }
-
-    static void setUploadedFileName(HttpServletRequest request, String result) {
-        request.getSession().setAttribute(McedtConstants.SESSION_KEY_UPLOAD_FILENAME, result); // nosemgrep: tainted-session-from-http-request -- upload detail from validated MCEDT submission
-    }
-
-    static void removeUploadFileName(HttpServletRequest request) {
-        request.getSession().removeAttribute(McedtConstants.SESSION_KEY_UPLOAD_FILENAME);
-    }
-
-    @SuppressWarnings("unchecked")
-    static List<File> getSuccessfulUploads(HttpServletRequest request) {
-        return (List<File>) request.getSession().getAttribute(McedtConstants.SESSION_SUCCESSFUL_UPLOADS);
-    }
-
-    static void setSuccessfulUploads(HttpServletRequest request, File result) {
-        List<File> files = ActionUtils.getSuccessfulUploads(request);
-        if (files == null) files = new ArrayList<File>();
-        files.add(result);
-        request.getSession().setAttribute(McedtConstants.SESSION_SUCCESSFUL_UPLOADS, files); // nosemgrep: tainted-session-from-http-request -- upload detail from validated MCEDT submission
-    }
-
-    static void removeSuccessfulUploads(HttpServletRequest request) {
-        request.getSession().removeAttribute(McedtConstants.SESSION_SUCCESSFUL_UPLOADS);
-    }
-
-    @SuppressWarnings("unchecked")
-    static List<ResponseResult> getUploadResponseResults(HttpServletRequest request) {
-        return (List<ResponseResult>) request.getSession().getAttribute(McedtConstants.SESSION_KEY_UPLOAD_RESPONSE_RESULT);
-    }
-
-    static void setUploadResponseResults(HttpServletRequest request, ResponseResult result) {
-        List<ResponseResult> results = ActionUtils.getUploadResponseResults(request);
-        if (results == null) results = new ArrayList<ResponseResult>();
-        results.add(result);
-        request.getSession().setAttribute(McedtConstants.SESSION_KEY_UPLOAD_RESPONSE_RESULT, results); // nosemgrep: tainted-session-from-http-request -- upload detail from validated MCEDT submission
-    }
-
-    static void removeUploadResponseResults(HttpServletRequest request) {
-        request.getSession().removeAttribute(McedtConstants.SESSION_KEY_UPLOAD_RESPONSE_RESULT);
-    }
-
-    @SuppressWarnings("unchecked")
-    static List<ResponseResult> getSubmitResponseResults(HttpServletRequest request) {
-        return (List<ResponseResult>) request.getSession().getAttribute(McedtConstants.SESSION_KEY_SUBMIT_RESPONSE_RESULT);
-    }
-
-    static void setSubmitResponseResults(HttpServletRequest request, ResponseResult result) {
-        List<ResponseResult> results = ActionUtils.getSubmitResponseResults(request);
-        if (results == null) results = new ArrayList<ResponseResult>();
-        results.add(result);
-        request.getSession().setAttribute(McedtConstants.SESSION_KEY_SUBMIT_RESPONSE_RESULT, results); // nosemgrep: tainted-session-from-http-request -- upload detail from validated MCEDT submission
-    }
-
-    static void removeSubmitResponseResults(HttpServletRequest request) {
-        request.getSession().removeAttribute(McedtConstants.SESSION_KEY_SUBMIT_RESPONSE_RESULT);
-    }
 
     public static List<File> getUploadList() {
         List<File> edtUploadList = new ArrayList<File>();
@@ -314,39 +203,6 @@ public class ActionUtils {
     /** A listed claim file and its modification time, read once. */
     private record ClaimFile(File file, long modified) { }
 
-    /*
-	 * The method ActionUtils.moveObecToOutBox is slow with many files in 'OscarDocument/oscar/document/'.
-	 * To optimize, we will move OBEC files during generation rather than during MCEDT mailbox opening.
-	 * See ObecData.writeFile() for details on the updated process.
-	 */
-    public static void moveObecToOutBox(Date startDate, Date endDate) {
-        try {
-            CarlosProperties props = CarlosProperties.getInstance();
-            File generatedFiles = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("DOCUMENT_DIR", ""), "DOCUMENT_DIR");
-            File outbox = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
-            FileFilter fileFilter = new FileFilter() {
-                public boolean accept(File file) {
-                    return (file.isFile() && !file.isHidden() && ActionUtils.isOBECFile(file.getName()));
-                }
-            };
-            File[] toOutbox = generatedFiles.listFiles(fileFilter);
-            if (toOutbox != null) {
-                Arrays.sort(toOutbox, new Comparator<File>() {
-                    public int compare(File f1, File f2) {
-                        return Long.valueOf(f1.lastModified()).compareTo(f2.lastModified());
-                    }
-                });
-                for (File file : toOutbox) {
-                    if (new Date(file.lastModified()).after(startDate) && new Date(file.lastModified()).before(endDate))
-                        copyFileToDirectory(file, outbox, false, true);
-                }
-            }
-
-        } catch (Exception e) {
-            logger.error("Unable to copy OBEC files to outbox: {}", LogSafe.exceptionTrace(e));
-        }
-    }
-
     public static void createOnEDTOutboxDir() {
         CarlosProperties props = CarlosProperties.getInstance();
         String outboxPath = props.getProperty("ONEDT_OUTBOX", "");
@@ -443,52 +299,6 @@ public class ActionUtils {
         return PathValidationUtils.validateGeneratedChildPath(".timestamp", dateDir);
     }
 
-
-    static TypeListResult getTypeList(HttpServletRequest request, EDTDelegate delegate) {
-
-        TypeListResult result = getTypeList(request);
-        if (result == null) {
-            try {
-                result = delegate.getTypeList();
-                setTypeList(request, result);
-            } catch (Exception e) {
-                logger.error("Unable to load type list: {}", LogSafe.exceptionTrace(e));
-
-                //saveErrors(request, ActionUtils.addMessage("resourceAction.getTypeList.fault", McedtMessageCreator.exceptionToString(e)));
-            }
-        }
-        return result;
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    static String getTypeDescription(ResourceForm form, String typeCode) {
-
-        String typeDesc = "";
-        for (TypeListData typeListData : form.getTypeListResult().getData()) {
-            if (typeListData.getResourceType().trim().equalsIgnoreCase(typeCode.trim())) {
-                typeDesc = typeListData.getDescriptionEn();
-                break;
-            }
-        }
-        return typeDesc;
-    }
-
-    static DetailDataCustom mapDetailData(ResourceForm form, DetailDataCustom detailDataK, DetailData detailData) {
-
-        detailDataK.setCreateTimestamp(detailData.getCreateTimestamp());
-        detailDataK.setDescription(detailData.getDescription());
-        detailDataK.setModifyTimestamp(detailData.getModifyTimestamp());
-        detailDataK.setResourceID(detailData.getResourceID());
-
-        detailDataK.setResourceType(getTypeDescription(form, detailData.getResourceType()));
-
-        detailDataK.setResult(detailData.getResult());
-        detailDataK.setStatus(detailData.getStatus());
-        detailDataK.setServiceId(form.getServiceIdSent());
-        return detailDataK;
-    }
-
     public static void moveFileToDirectory(File srcFile, File destDir, boolean createDestDir, boolean override) throws IOException {
         if (override) {
             File checkFile = PathValidationUtils.validateGeneratedChildPath(srcFile.getName(), destDir);
@@ -532,11 +342,5 @@ public class ActionUtils {
             }
         }
         return new ArrayList<>(serviceIds);
-    }
-
-    public static String getDefaultServiceId() {
-        CarlosProperties props = CarlosProperties.getInstance();
-        String serviceId = props.getProperty("mcedt.service.id");
-        return serviceId;
     }
 }

@@ -28,74 +28,42 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
+import java.io.Serializable;
 import java.math.BigInteger;
-import ca.ontario.health.edt.*;
+import java.util.Date;
+
+import ca.ontario.health.edt.DetailData;
+import ca.ontario.health.edt.ResourceStatus;
+import ca.ontario.health.edt.TypeListData;
+import ca.ontario.health.edt.TypeListResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.integration.mcedt.Functions;
 
 /**
- * The fields of a request to {@link InfoController}.
+ * A file that the Ministry keeps, as the lists of the mailbox show it.
  *
- * @since 2026-12-29
+ * @param serviceId the billing number whose file it is, or {@code null} for that of the clinic
+ * @param type      the name of the file type, or its code if the name is not known
  */
-public class InfoForm {
+public record MailboxFile(BigInteger id, String serviceId, String name, String type, ResourceStatus status,
+        Date created) implements Serializable {
 
-    private String resourceType;
-    private String status;
-    private Integer pageNo;
-    private String serviceIdSent;
-
-    public String getResourceType() {
-        return resourceType;
-    }
-
-    public void setResourceType(String resourceType) {
-        this.resourceType = resourceType;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public Integer getPageNo() {
-        return pageNo;
-    }
-
-    public void setPageNo(Integer pageNo) {
-        this.pageNo = pageNo;
+    /** @param types the file types of the Ministry, or {@code null} if it did not send them */
+    static MailboxFile of(DetailData file, TypeListResult types, String serviceId) {
+        return new MailboxFile(file.getResourceID(), serviceId, file.getDescription(),
+                typeName(types, file.getResourceType()), file.getStatus(), Functions.toDate(file.getCreateTimestamp()));
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public ResourceStatus getStatusAsResourceStatus() {
-        if (getStatus() == null) {
-            return null;
-        }
-
-        for (ResourceStatus r : ResourceStatus.values()) {
-            if (r.name().equalsIgnoreCase(getStatus())) {
-                return r;
+    private static String typeName(TypeListResult types, String code) {
+        if (types != null && code != null) {
+            for (TypeListData type : types.getData()) {
+                if (type.getResourceType().trim().equalsIgnoreCase(code.trim())) {
+                    return type.getDescriptionEn();
+                }
             }
         }
-
-        return null;
-    }
-
-    public BigInteger getPageNoAsBigInt() {
-        if (getPageNo() == null) {
-            return null;
-        }
-        return BigInteger.valueOf(getPageNo().longValue());
-    }
-
-    public String getServiceIdSent() {
-        return serviceIdSent;
-    }
-
-    public void setServiceIdSent(String serviceId) {
-        this.serviceIdSent = serviceId;
+        return code;
     }
 }

@@ -68,8 +68,6 @@ ERROR mvc.IncidentLog (IncidentLog.java:80) :: org.apache.jasper.JasperException
 ERROR actions.ManageDocumentController (ManageDocumentController.java:985) @IncomingDocumentMutationLock.acquire :: java.nio.file.NoSuchFileException
 ERROR actions.DmsInboxManageController (DmsInboxManageController.java:676) @QueueDaoImpl$$SpringCGLIB$$0.addNewQueue :: org.springframework.transaction.UnexpectedRollbackException
 ERROR ON.labValuesGraph_jsp (labValuesGraph_jsp.java:524)
-# Added with scripts/mcedt-mailbox-outbox-playwright-checks.js: printed by the audit on the same alpha19 install when that check refuses a Delete Selected list with a path in it.
-ERROR mailbox.UploadController (UploadController.java:351) @PathValidationUtils.validateStrictFileName :: io.github.carlos_emr.carlos.utility.FileValidationException
 # Issue #3512 Ubuntu 26.04 installed-package validation: deliberate Send without a sender account.
 ERROR pageUtil.EctConsultationFormFax2Action (EctConsultationFormFax2Action.java:235)
 # Added with demographic-rest-create-extras (#5119): deliberate colliding extension key on POST /ws/rs/demographics.
@@ -95,7 +93,6 @@ ERROR utility.DbConnectionFilter (DbConnectionFilter.java:87) @carlostest5794.Er
 ERROR action.EmailComposeController (EmailComposeController.java:314) @EmailComposeManager.patientAttachmentIds :: io.github.carlos_emr.carlos.utility.PDFGenerationException
 ERROR pageUtil.FrmXmlUploadController (FrmXmlUploadController.java:200)
 ERROR managers.EmailManager (EmailManager.java:157) @SMTPEmailSender.send :: io.github.carlos_emr.carlos.utility.EmailSendingException org.springframework.mail.MailSendException
-ERROR mailbox.UploadController (UploadController.java:371) @UploadController.deleteUpload :: java.lang.IllegalArgumentException
 ERROR upload.PhsStarHandler (PhsStarHandler.java:103) @Hl7XmlMessageValidator.requireNoDocumentType :: ca.uhn.hl7v2.HL7Exception org.xml.sax.SAXParseException
 ERROR pageUtil.InsideLabUploadController (InsideLabUploadController.java:212) @PhsStarHandler.parse :: java.lang.RuntimeException ca.uhn.hl7v2.HL7Exception org.xml.sax.SAXParseException
 ERROR hospitalReportManager.PrintHRMReportController (PrintHRMReportController.java:153) @HRMPDFCreator.printPdf :: io.github.carlos_emr.carlos.utility.PDFGenerationException java.io.IOException

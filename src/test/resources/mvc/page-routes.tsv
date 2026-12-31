@@ -953,28 +953,37 @@
 /logout	POST	io.github.carlos_emr.carlos.login.LogoutController#execute	public	brokerLogoutDeferred=view:/WEB-INF/jsp/login/logout.jsp success=redirect:/index
 /logoutPage	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#logoutPage	public	success=view:/WEB-INF/jsp/login/logout.jsp
 /lookupListManagerAction	GET,POST	io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController#execute	right:_admin:w	success=view:/WEB-INF/jsp/admin/lookUpLists/index.jsp
-/mcedt/addUpload	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#mcedtAddUpload	right:_admin.billing:w uploads	cancel=forward:/mcedt/kaimcedt failure=view:/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp input=view:/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp success=view:/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload
-/mcedt/autoUpload	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#autoUpload	right:_admin.billing:r uploads	cancel=forward:/mcedt/kaimcedt failure=view:/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp?connection=failed input=view:/WEB-INF/jsp/common/uploadRejected.jsp success=view:/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp
-/mcedt/download	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadController#mcedtDownload	right:_admin.billing:r	error=view:/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download success=view:/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download
+/mcedt/addUploadFile	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#add	right:_admin.billing:w uploads	view:/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
+/mcedt/autoUpload	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticUploadController#start	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp
+/mcedt/autoUploadSubmitToMcedt	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticUploadController#submitUploaded	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp
+/mcedt/autoUploadToMcedt	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticUploadController#uploadNext	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp
+/mcedt/downloadList	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadController#list	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
+/mcedt/downloadSelected	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadController#download	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
 /mcedt/info	GET	io.github.carlos_emr.carlos.integration.mcedt.ResourceController#showDetails	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/info.jsp
-/mcedt/kaiautodl	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadController#kaiautodl	right:_admin.billing:r	cancel=forward:/mcedt/kaimcedt error=view:/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp success=view:/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp
-/mcedt/kaichpass	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UserController#execute	right:_admin.billing:r	cancel=forward:/mcedt/kaimcedt success=view:/WEB-INF/jsp/mcedt/mailbox/changepass.jsp
-/mcedt/kaimcedt	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.ResourceController#kaimcedt	right:_admin.billing:r	success=view:/WEB-INF/jsp/mcedt/mailbox/index.jsp successUserDownload=view:/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download successUserSent=view:/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent
+/mcedt/kaiautodl	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticDownloadController#start	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp
+/mcedt/kaiautodlDownload	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticDownloadController#fetchNext	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp
+/mcedt/kaichpass	GET	io.github.carlos_emr.carlos.integration.mcedt.mailbox.PasswordController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/changepass.jsp
+/mcedt/kaichpassChangePassword	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.PasswordController#change	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/changepass.jsp
+/mcedt/kaimcedt	GET	io.github.carlos_emr.carlos.integration.mcedt.mailbox.MailboxController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
 /mcedt/mcedt	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.ResourceController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/index.jsp
 /mcedt/mcedtChangeDisplay	POST	io.github.carlos_emr.carlos.integration.mcedt.ResourceController#reload	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/index.jsp
 /mcedt/mcedtDelete	POST	io.github.carlos_emr.carlos.integration.mcedt.ResourceController#delete	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/index.jsp
 /mcedt/mcedtDownload	POST	io.github.carlos_emr.carlos.integration.mcedt.ResourceController#download	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/index.jsp
 /mcedt/mcedtSubmit	POST	io.github.carlos_emr.carlos.integration.mcedt.ResourceController#submit	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/index.jsp
-/mcedt/openAddUploadMailbox	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.gate.ViewMcedtFormController#openAddUploadMailbox	right:_admin.billing:r	success=view:/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp
-/mcedt/openAutoUpload	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.ResourceController#openAutoUpload	right:_admin.billing:r	success=view:/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp
+/mcedt/openAddUploadMailbox	GET	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#showAddPage	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp
+/mcedt/openAutoUpload	GET	io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticUploadController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp
 /mcedt/openUpdateUpload	GET	io.github.carlos_emr.carlos.integration.mcedt.UpdateController#showUploadForm	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/updateUpload.jsp
-/mcedt/reSubmit	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.ReSubmitController#execute	right:_admin.billing:w	success=view:/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent
-/mcedt/resourceInfo	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.InfoController#execute	right:_admin.billing:r	success=view:/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent
+/mcedt/reSubmit	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.SentFilesController#submit	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
+/mcedt/resourceInfo	GET	io.github.carlos_emr.carlos.integration.mcedt.mailbox.SentFilesController#showDetails	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
+/mcedt/sentDelete	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.SentFilesController#delete	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
+/mcedt/sentList	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.SentFilesController#list	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
 /mcedt/update	GET	io.github.carlos_emr.carlos.integration.mcedt.UpdateController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/update.jsp
 /mcedt/updateAddRequest	POST	io.github.carlos_emr.carlos.integration.mcedt.UpdateController#add	right:_admin.billing:w uploads	view:/WEB-INF/jsp/mcedt/update.jsp
 /mcedt/updateCancel	POST	io.github.carlos_emr.carlos.integration.mcedt.UpdateController#cancel	right:_admin.billing:w	forward:/mcedt/mcedt
 /mcedt/updateSend	POST	io.github.carlos_emr.carlos.integration.mcedt.UpdateController#send	right:_admin.billing:w	forward:/mcedt/mcedt
-/mcedt/upload	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#upload	right:_admin.billing:r uploads	cancel=forward:/mcedt/kaimcedt failure=view:/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload input=view:/WEB-INF/jsp/common/uploadRejected.jsp success=view:/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload
+/mcedt/upload	GET	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
+/mcedt/uploadAndSubmitToMcedt	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#send	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
+/mcedt/uploadDelete	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#delete	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
 /mcedt/uploads	GET	io.github.carlos_emr.carlos.integration.mcedt.UploadController#show	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/uploads.jsp
 /mcedt/uploadsCancel	POST	io.github.carlos_emr.carlos.integration.mcedt.UploadController#cancel	right:_admin.billing:w	forward:/mcedt/mcedt
 /mcedt/uploadsRemoveSelected	POST	io.github.carlos_emr.carlos.integration.mcedt.UploadController#removeSelected	right:_admin.billing:w	view:/WEB-INF/jsp/mcedt/uploads.jsp

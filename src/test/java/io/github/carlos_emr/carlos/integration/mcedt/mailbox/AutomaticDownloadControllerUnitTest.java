@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ca.ontario.health.edt.CommonResult;
@@ -22,19 +24,20 @@ import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
-import java.util.function.BiConsumer;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,13 +48,13 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 
 /**
- * Drives the automatic MCEDT download the way its page does: open it, then post the file the page
- * names until it names none. The ministry service is a stand-in; the inbox is a real folder.
+ * Drives the automatic MCEDT download the way its page does: open it, then ask for one file after the other until
+ * the page names none. The ministry service is a stand-in; the inbox is a real folder.
  */
 @DisplayName("MCEDT automatic download")
 @Tag("unit")
 @Tag("mcedt")
-class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
+class AutomaticDownloadControllerUnitTest extends CarlosUnitTestBase {
     private static final String FIRST_NUMBER = "111111";
     private static final String SECOND_NUMBER = "222222";
     private static final String CHECKPOINT = ".LastDownloadedID";
@@ -60,7 +63,6 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
     Path inbox;
     private final Map<String, Object> savedSettings = new HashMap<>();
     private final Map<String, Mailbox> mailboxes = new HashMap<>();
-    private final Properties texts = new Properties();
     private MockHttpSession session;
 
     @BeforeEach
@@ -70,9 +72,6 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
         configure("mcedt.last.downloadedID.file", CHECKPOINT);
         configure("mcedt.service.id", FIRST_NUMBER);
         configure("mcedt.service.designated.ids", SECOND_NUMBER);
-        try (var bundle = getClass().getResourceAsStream("/MessageResources_mcedt.properties")) {
-            texts.load(bundle);
-        }
         for (String number : List.of(FIRST_NUMBER, SECOND_NUMBER)) {
             mailboxes.put(number, new Mailbox());
         }
@@ -91,59 +90,42 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldCountOnlyThisRun_whenDownloadingNewFilesInTheSameSession() throws Exception {
-        assertThat(openAndDownloadAll().saved()).isNull();
+    void shouldCountOnlyThisRun_whenNewFilesArriveInTheSameSession() throws Exception {
         mailboxes.get(FIRST_NUMBER).holds(1);
-        assertThat(openAndDownloadAll().saved()).isEqualTo(1L);
+        assertThat(openAndDownloadAll()).extracting(Page::saved, Page::listed).containsExactly(1, 1);
 
         mailboxes.get(FIRST_NUMBER).holds(3, 2);
-        Page first = post(open().next());
-        assertThat(first.next()).isEqualTo("3");
-        assertThat(first.saved()).isNull();
-        Page last = post(first.next());
-        assertThat(last.saved()).isEqualTo(2L);
-        assertThat(last.remaining()).isZero();
-        assertThat(last.next()).isNull();
+        assertThat(openAndDownloadAll()).extracting(Page::saved, Page::listed).containsExactly(2, 2);
+
         assertThat(inboxFiles()).containsExactly("FAKE1.txt", "FAKE2.txt", "FAKE3.txt");
-        assertThat(openAndDownloadAll().saved()).isNull();
+        assertThat(openAndDownloadAll()).extracting(Page::saved, Page::listed).containsExactly(0, 0);
     }
 
     @Test
-    void shouldReportSavedAndOutstandingFiles_whenTheSecondDownloadFailsThenIsRetried() throws Exception {
-        mailboxes.get(FIRST_NUMBER).holds(2, 1).withoutContent(2);
-
-        Page failed = openAndDownloadAll();
-
-        assertThat(failed.errors()).isNotEmpty();
-        assertThat(failed.saved()).isEqualTo(1L);
-        assertThat(failed.remaining()).isEqualTo(1L);
-        assertThat(inboxFiles()).containsExactly("FAKE1.txt");
-        assertThat(Files.readAllLines(inbox.resolve(CHECKPOINT))).containsExactly(FIRST_NUMBER + "=1");
-
-        mailboxes.get(FIRST_NUMBER).withoutContent(0);
-        Page retry = open();
-        assertThat(retry.next()).isEqualTo("2");
-        Page last = post(retry.next());
-        assertThat(last.errors()).isEmpty();
-        assertThat(last.saved()).isEqualTo(1L);
-        assertThat(last.remaining()).isZero();
-        assertThat(inboxFiles()).containsExactly("FAKE1.txt", "FAKE2.txt");
-        assertThat(Files.readAllLines(inbox.resolve(CHECKPOINT))).containsExactly(FIRST_NUMBER + "=2");
-    }
-
-    @Test
-    void shouldCountTheFileButKeepTheError_whenItsCheckpointCannotBeWritten() throws Exception {
+    void shouldCountTheFileButStop_whenItsCheckpointCannotBeWritten() throws Exception {
         mailboxes.get(FIRST_NUMBER).holds(2, 1);
-        Page first = open();
+        open();
         Files.createDirectory(inbox.resolve(CHECKPOINT));
 
-        Page failed = post(first.next());
+        Page stopped = next();
 
-        assertThat(failed.errors()).isNotEmpty();
-        assertThat(failed.next()).isNull();
-        assertThat(failed.saved()).isEqualTo(1L);
-        assertThat(failed.remaining()).isEqualTo(1L);
+        assertThat(stopped.errors()).isNotEmpty();
+        assertThat(stopped.next()).isNull();
+        assertThat(stopped).extracting(Page::saved, Page::listed).containsExactly(1, 2);
         assertThat(inboxFiles()).containsExactly("FAKE1.txt");
+    }
+
+    @Test
+    void shouldSaveOnlyTheFileThatWasAskedFor_whenTheAnswerHasAnother() throws Exception {
+        Mailbox mailbox = mailboxes.get(FIRST_NUMBER).holds(1);
+        DownloadResult both = mailbox.download(List.of(BigInteger.TWO, BigInteger.ONE));
+        when(mailbox.delegate.download(List.of(BigInteger.ONE))).thenReturn(both);
+
+        Page last = openAndDownloadAll();
+
+        assertThat(last).extracting(Page::saved, Page::listed).containsExactly(1, 1);
+        assertThat(inboxFiles()).containsExactly("FAKE1.txt");
+        assertThat(Files.readAllLines(inbox.resolve(CHECKPOINT))).containsExactly(FIRST_NUMBER + "=1");
     }
 
     @Test
@@ -154,7 +136,6 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
         Page last = openAndDownloadAll();
 
         assertThat(inboxFiles()).containsExactly("FAKE100.txt");
-        assertThat(last.saved()).isEqualTo(1L);
         // The page of each step is replaced at once by the next, so the last one still has to say it.
         assertThat(last.errors()).singleElement().asString().contains(SECOND_NUMBER, "FAKE service failure");
 
@@ -213,88 +194,51 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectMultipleIdsBeforeSaving_whenAnAutomaticStepPostsSeveralFiles() throws Exception {
-        mailboxes.get(FIRST_NUMBER).holds(3, 2, 1);
-        post(open().next());
-
-        Page failed = submit(Map.of("method", "download", "resourceId", "2"),
-                (request, form) -> request.addParameter("resourceId", "3"));
-
-        assertThat(failed.errors()).containsExactly(texts.getProperty("resourceAction.download.listEnded"));
-        assertThat(failed.next()).isNull();
-        assertThat(failed.saved()).isEqualTo(1L);
-        assertThat(failed.remaining()).isEqualTo(2L);
-        assertThat(inboxFiles()).containsExactly("FAKE1.txt");
-        assertThat(Files.readAllLines(inbox.resolve(CHECKPOINT))).containsExactly(FIRST_NUMBER + "=1");
-        assertThat(openAndDownloadAll().saved()).isEqualTo(2L);
-    }
-
-    @Test
-    void shouldSaveOnlyTheRequestedFile_whenTheReplyIncludesAnUnexpectedDocument() throws Exception {
-        Mailbox mailbox = mailboxes.get(FIRST_NUMBER).holds(1);
-        when(mailbox.delegate.download(List.of(BigInteger.ONE)))
-                .thenReturn(mailbox.download(List.of(BigInteger.TWO, BigInteger.ONE)));
-
-        Page last = openAndDownloadAll();
-
-        assertThat(last.saved()).isEqualTo(1L);
-        assertThat(inboxFiles()).containsExactly("FAKE1.txt");
-        assertThat(Files.readAllLines(inbox.resolve(CHECKPOINT))).containsExactly(FIRST_NUMBER + "=1");
-    }
-
-    @Test
-    void shouldAllowMultipleIds_whenTheUserSelectsSeveralFilesManually() throws Exception {
-        mailboxes.get(FIRST_NUMBER).holds(2, 1);
-
-        Page last = submit(Map.of("method", "userDownload", "resourceId", "1"),
-                (request, form) -> request.addParameter("resourceId", "2"));
-
-        assertThat(last.errors()).isEmpty();
-        assertThat(last.saved()).isNull();
-        assertThat(inboxFiles()).containsExactly("FAKE1.txt", "FAKE2.txt");
-    }
-
-    @Test
-    void shouldStillDownloadTheNextFile_whenAPageIsSentTwice() throws Exception {
+    void shouldFetchNothingTwice_whenTwoWindowsAskForTheNextFileTogether() throws Exception {
         mailboxes.get(FIRST_NUMBER).holds(3, 2, 1);
         open();
-        post("1");
 
-        Page repeated = post("1");
-        assertThat(repeated.next()).isEqualTo("2");
-        Page second = post(repeated.next());
-        assertThat(second.next()).isEqualTo("3");
-        Page last = post(second.next());
-        assertThat(last.saved()).isEqualTo(3L);
+        Callable<Page> window = this::next;
+
+        try (var windows = Executors.newFixedThreadPool(2)) {
+            for (Future<Page> page : windows.invokeAll(Collections.nCopies(3, window))) {
+                assertThat(page.get().errors()).isEmpty();
+            }
+        }
 
         assertThat(inboxFiles()).containsExactly("FAKE1.txt", "FAKE2.txt", "FAKE3.txt");
+        verify(mailboxes.get(FIRST_NUMBER).delegate, times(3)).download(any());
+    }
+
+    @Test
+    void shouldSayThatTheListIsGone_whenTheSessionHasEnded() throws Exception {
+        assertThat(next().errors()).singleElement().asString().startsWith("This download has ended.");
+    }
+
+    @Test
+    void shouldSayThatTheBillingNumberIsMissing_whenNoneIsConfigured() throws Exception {
+        CarlosProperties.getInstance().remove("mcedt.service.id");
+        CarlosProperties.getInstance().remove("mcedt.service.designated.ids");
+
+        assertThat(open().errors()).singleElement().asString().endsWith("MCEDT service ID is missing");
     }
 
     @Test
     void shouldOfferAFileAgain_whenTheMinistrySentNoContentForIt() throws Exception {
         mailboxes.get(FIRST_NUMBER).holds(2, 1).withoutContent(1);
 
-        Page page = open();
-        page = post(page.next());
+        open();
+        Page page = next();
 
-        assertThat(page.errors()).isNotEmpty();
+        assertThat(page.errors()).singleElement().asString().contains("FAKE1.txt");
         assertThat(page.next()).isNull();
-        assertThat(page.saved()).isZero();
-        assertThat(page.remaining()).isEqualTo(2L);
+        assertThat(page).extracting(Page::saved, Page::listed).containsExactly(0, 2);
+        assertThat(next().errors()).as("the file is not asked for again").hasSameSizeAs(page.errors());
+        assertThat(inboxFiles()).isEmpty();
 
         mailboxes.get(FIRST_NUMBER).withoutContent(0);
         openAndDownloadAll();
         assertThat(inboxFiles()).containsExactly("FAKE1.txt", "FAKE2.txt");
-    }
-
-    @Test
-    void shouldAskTheMinistry_whenAnotherPageListedFilesEarlierInTheSession() throws Exception {
-        session.setAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST, new Detail());
-        mailboxes.get(FIRST_NUMBER).holds(1);
-
-        openAndDownloadAll();
-
-        assertThat(inboxFiles()).containsExactly("FAKE1.txt");
     }
 
     /** Ministry names have a month but no year, so a name can come back. */
@@ -316,86 +260,43 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
         assertThat(openAndDownloadAll().messages()).isEmpty();
     }
 
-    @Test
-    void shouldKeepTheInboxFile_whenAChosenFileHasItsName() throws Exception {
-        Files.writeString(inbox.resolve("PL999999.001"), "FAKE report of last year");
-        mailboxes.get(FIRST_NUMBER).holds(200).named("PL999999.001");
-        Map<String, String> chosen = Map.of("method", "userDownload", "resourceId", "200");
-
-        Page first = submit(chosen);
-        // The same file again is no other file: it keeps the name it was given.
-        submit(chosen);
-
-        assertThat(first.errors()).isEmpty();
-        assertThat(String.join("\n", first.messages())).contains("PL999999.001-2");
-        assertThat(inboxFiles()).containsExactly("PL999999.001", "PL999999.001-2");
-        assertThat(inbox.resolve("PL999999.001")).hasContent("FAKE report of last year");
-        assertThat(inbox.resolve("PL999999.001-2")).hasContent("FAKE content of 200");
-    }
-
-    @Test
-    void shouldIgnoreResourceTypeFilter_whenFetchingFilesForAutomaticDownload() throws Exception {
-        mailboxes.get(FIRST_NUMBER).holds(10);
-
-        submit(Map.of(), (request, form) -> form.setResourceType("ER"));
-
-        org.mockito.Mockito.verify(mailboxes.get(FIRST_NUMBER).delegate)
-                .list(org.mockito.ArgumentMatchers.isNull(), eq(ResourceStatus.DOWNLOADABLE), eq(BigInteger.ONE));
-    }
-
-    @Test
-    void shouldSkipDownloadDataWithNullContent_duringUserDownload() throws Exception {
-        mailboxes.get(FIRST_NUMBER).holds(300).withNullContent(300);
-
-        Page page = submit(Map.of("method", "userDownload", "resourceId", "300"));
-
-        assertThat(page.errors()).isEmpty();
-        assertThat(inboxFiles()).isEmpty();
-    }
-
-    /** What one answer of the action put on the page, and the file the page will ask for next. */
-    private record Page(List<String> errors, List<String> messages, String next, Long saved, Long remaining) { }
+    /** What one answer has on its page, the file that the page asks for next, and how many of the listed files are saved. */
+    private record Page(List<String> errors, List<String> messages, BigInteger next, int saved, int listed) { }
 
     private Page openAndDownloadAll() throws Exception {
         Page page = open();
         for (int step = 0; page.next() != null; step++) {
             assertThat(step).as("steps of one automatic download").isLessThan(20);
-            page = post(page.next());
+            page = next();
         }
         return page;
     }
 
     private Page open() throws Exception {
-        return submit(Map.of());
+        return ask(AutomaticDownloadController::start);
     }
 
-    private Page post(String resourceId) throws Exception {
-        return submit(Map.of("method", "download", "resourceId", resourceId));
+    private Page next() throws Exception {
+        return ask(AutomaticDownloadController::fetchNext);
     }
 
-    private Page submit(Map<String, String> parameters) throws Exception {
-        return submit(parameters, (request, form) -> { });
+    private interface Handler {
+        String answer(AutomaticDownloadController controller, HttpServletRequest request, PageMessages messages);
     }
 
-    private Page submit(Map<String, String> parameters,
-            BiConsumer<MockHttpServletRequest, DownloadForm> prepare) throws Exception {
-        var request = new MockHttpServletRequest("POST", "/mcedt/kaiautodl");
+    private Page ask(Handler handler) throws Exception {
+        var request = new MockHttpServletRequest();
         request.setSession(session);
-        parameters.forEach(request::setParameter);
-        try (var factory = mockStatic(DelegateFactory.class);
-             var security = mockStatic(McedtSecurity.class)) {
-            factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(mailboxes.get(FIRST_NUMBER).delegate);
+        try (var factory = mockStatic(DelegateFactory.class)) {
             factory.when(() -> DelegateFactory.getEDTDelegateInstance(anyString()))
                     .thenAnswer(call -> mailboxes.get(call.<String>getArgument(0)).delegate);
-            var action = new DownloadController();
             PageMessages messages = PageRequests.messages();
-            DownloadForm form = new DownloadForm();
-            prepare.accept(request, form);
-            action.execute(request, form, messages);
-            Object next = session.getAttribute("resourceID");
-            return new Page(List.copyOf(messages.errors()), List.copyOf(messages.notes()),
-                    next == null || BigInteger.ZERO.equals(next) ? null : next.toString(),
-                    (Long) request.getAttribute("mcedtSavedCount"), (Long) request.getAttribute("mcedtRemainingCount"));
+            assertThat(handler.answer(new AutomaticDownloadController(), request, messages))
+                    .isEqualTo("mcedt/mailbox/autoDownload");
+            var download = (AutomaticDownload) session.getAttribute("mcedtAutomaticDownload");
+            return new Page(messages.errors(), messages.notes(),
+                    download == null || download.getCurrent() == null ? null : download.getCurrent().id(),
+                    download == null ? 0 : download.getFetched(), download == null ? 0 : download.getFiles().size());
         }
     }
 
@@ -417,7 +318,6 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
         private final List<Integer> files = new ArrayList<>();
         private int failingPage;
         private int fileWithoutContent;
-        private int fileWithNullContent;
         private String refusal;
         private String name = "FAKE%d.txt";
 
@@ -443,11 +343,6 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
             return this;
         }
 
-        Mailbox withNullContent(int id) {
-            fileWithNullContent = id;
-            return this;
-        }
-
         void named(String onlyName) {
             name = onlyName;
         }
@@ -456,21 +351,26 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
             refusal = reason;
         }
 
+        private Detail refused() {
+            var result = new CommonResult();
+            result.setCode("EEDTS0056");
+            result.setMsg(refusal);
+            var row = new DetailData();
+            row.setResult(result);
+            var reply = new Detail();
+            reply.getData().add(row);
+            return reply;
+        }
+
         private Detail list(BigInteger requested) {
             int page = requested == null ? 1 : requested.intValueExact();
             if (page == failingPage) {
                 throw new IllegalStateException("FAKE service failure");
             }
-            var reply = new Detail();
             if (refusal != null) {
-                var result = new CommonResult();
-                result.setCode("EEDTS0056");
-                result.setMsg(refusal);
-                var row = new DetailData();
-                row.setResult(result);
-                reply.getData().add(row);
-                return reply;
+                return refused();
             }
+            var reply = new Detail();
             reply.setResultSize(BigInteger.valueOf((files.size() + PAGE_SIZE - 1) / PAGE_SIZE));
             files.stream().skip((page - 1L) * PAGE_SIZE).limit(PAGE_SIZE).forEach(id -> {
                 var row = new DetailData();
@@ -492,9 +392,7 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
                 var file = new DownloadData();
                 file.setResourceID(id);
                 file.setDescription(name.formatted(id));
-                if (id.intValueExact() != fileWithNullContent) {
-                    file.setContent(("FAKE content of " + id).getBytes(StandardCharsets.UTF_8));
-                }
+                file.setContent(("FAKE content of " + id).getBytes(StandardCharsets.UTF_8));
                 reply.getData().add(file);
             }
             return reply;

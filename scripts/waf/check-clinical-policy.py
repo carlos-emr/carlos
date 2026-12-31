@@ -456,7 +456,7 @@ PASSWORD_FORMS = (
     ("oneid-link", "/carlos/oneId/linkStart", ("localPassword",), "comment"),
     ("oneid-unlink", "/carlos/oneId/unlink", ("localPassword",), "comment"),
     ("app-sign-in", "/carlos/ws/oauth/authorize", ("localPassword",), "comment"),
-    ("mcedt", "/carlos/mcedt/kaichpass", ("password", "conPassword"), "comment"),
+    ("mcedt", "/carlos/mcedt/kaichpassChangePassword", ("password", "conPassword"), "comment"),
     ("teleplan", "/carlos/billing/CA/BC/ManageTeleplan", ("pass", "newpass", "confpass"), "user"),
     ("ontariomd", "/carlos/setProviderStaleDate", ("dateProperty2.value",), "dateProperty.value"),
     ("email", "/carlos/email/emailSendAction", ("emailPDFPassword",), "senderAccountId"),

@@ -28,594 +28,152 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
-import io.github.carlos_emr.carlos.utility.LogSafe;
-
-import ca.ontario.health.edt.*;
-import org.apache.logging.log4j.Logger;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.bind.annotation.PostMapping;
-import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.FileValidationException;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.CarlosProperties;
-
-import jakarta.servlet.http.HttpServletRequest;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.math.BigInteger;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Date;
 import java.util.List;
 
-@PageController
+import ca.ontario.health.edt.Faultexception;
+import ca.ontario.health.edt.ResponseResult;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
+import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
+import io.github.carlos_emr.carlos.integration.mcedt.McedtNoticeException;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
+
+import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.isAccepted;
+
+/** The Upload tab of the mailbox: the files of the outbox, of which the user picks those to send or to delete. */
+@Controller
 @RequiresPrivilege("_admin.billing")
-public class UploadController extends PageSupport implements UploadReceiver {
-    private static Logger logger = MiscUtils.getLogger();
+public class UploadController {
 
-    @GetOrPostMapping("/mcedt/autoUpload")
-    // Not the page of this address: it reports a finished upload.
-    @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
-    @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp")
-    @Outcome(name = "failure", view = "/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp?connection=failed")
-    @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
-    public String autoUpload(HttpServletRequest request) throws Exception {
-        return execute(request);
-    }
+    private static final String ADD_PAGE = "mcedt/mailbox/addUpload";
 
-    @GetOrPostMapping("/mcedt/upload")
-    @Outcome(name = "input", view = "/WEB-INF/jsp/common/uploadRejected.jsp")
-    @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload")
-    @Outcome(name = "failure", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload")
-    @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
-    public String upload(HttpServletRequest request) throws Exception {
-        return execute(request);
-    }
-
-    @PostMapping("/mcedt/addUpload")
-    @RequiresPrivilege(value = McedtSecurity.PRIVILEGE, level = SecurityInfoManager.WRITE)
-    @Outcome(name = "input", view = "/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp")
-    @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload")
-    @Outcome(name = "failure", view = "/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp")
-    @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
-    public String mcedtAddUpload(HttpServletRequest request) throws Exception {
-        if (!"addUpload".equals(request.getParameter("method"))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        }
-        return execute(request);
-    }
-
-    public String execute(HttpServletRequest request) throws Exception {
-        String[] operations = request.getParameterValues("method");
-        if (operations != null && operations.length != 1) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        }
-        String method = request.getParameter("method");
-        if ("cancelUpload".equals(method) || "removeSelected".equals(method) || "uploadToMcedt".equals(method)
-                || "submitToMcedt".equals(method) || "uploadSubmitToMcedt".equals(method)
-                || "deleteUpload".equals(method) || "addUpload".equals(method)) {
-            McedtSecurity.requireWrite(request);
-            McedtSecurity.requirePost(request);
-        }
-        if ("cancelUpload".equals(method)) {
-            return cancelUpload(request);
-        } else if ("removeSelected".equals(method)) {
-            return removeSelected();
-        } else if ("uploadToMcedt".equals(method)) {
-            return uploadToMcedt(request);
-        } else if ("submitToMcedt".equals(method)) {
-            return submitToMcedt(request);
-        } else if ("uploadSubmitToMcedt".equals(method)) {
-            return uploadSubmitToMcedt(request);
-        } else if ("deleteUpload".equals(method)) {
-            return deleteUpload(request);
-        } else if ("addUpload".equals(method)) {
-            return addUpload();
-        } else if (method != null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        }
-
-        ActionUtils.removeSuccessfulUploads(request);
-        ActionUtils.removeUploadResponseResults(request);
-        ActionUtils.removeSubmitResponseResults(request);
+    @GetMapping(value = "/mcedt/upload", params = "!method")
+    public String show(Model model, PageMessages messages) {
         // Copies the claim files generated since the last open into the outbox; a file that
         // fails to copy is retried on the next open. The failure itself is only in the server
         // log, so the tab says when the list may be missing a file.
         if (!ActionUtils.stageGeneratedClaimFiles()) {
-            addActionError(getText("uploadAction.stage.failure"));
+            messages.addError("uploadAction.stage.failure");
         }
-        /*
-         * The method ActionUtils.moveObecToOutBox is slow with many files in 'OscarDocument/oscar/document/'.
-         * To optimize, we will move OBEC files during generation rather than during MCEDT mailbox opening.
-         * See ObecData.writeFile() for details on the updated process.
-         */
-        ActionUtils.setUploadResourceId(request, new BigInteger("-1"));
-
-        return SUCCESS;
+        return tab(model);
     }
 
-    public String cancelUpload(HttpServletRequest request) throws Exception {
-        ActionUtils.removeUploadResourceId(request);
-        ActionUtils.removeUploadFileName(request);
-        List<File> files = ActionUtils.getSuccessfulUploads(request);
-        CarlosProperties props = CarlosProperties.getInstance();
-        // ONEDT_SENT may be unconfigured (blank); resolveConfiguredDirectory rejects a blank path
-        // with a SecurityException, so skip archiving rather than letting that escape cancelUpload().
-        String sentDir = props.getProperty("ONEDT_SENT", "");
-        if (sentDir.trim().isEmpty()) {
-            logger.warn("ONEDT_SENT is not configured; cancelled uploads were not moved to the sent directory");
-        } else {
-            File sent = PathValidationUtils.resolveConfiguredDirectory(sentDir, "ONEDT_SENT");
-            if (!sent.exists())
-                Files.createDirectories(sent.toPath());
-
-            try {
-                if (files != null && files.size() > 0) {
-                    for (File file : files) {
-                        ActionUtils.moveFileToDirectory(file, sent, false, true);
-                    }
-                }
-            } catch (IOException e) {
-                logger.error("A exception has occured while moving files at " + new Date());
-
-                String errorMessage = McedtMessageCreator.exceptionToString(e);
-                addActionError(getText("uploadAction.upload.faultException", new String[]{errorMessage}));
-                return "failure";
-            }
-        }
-        ActionUtils.removeSuccessfulUploads(request);
-        ActionUtils.removeUploadResponseResults(request);
-        ActionUtils.removeSubmitResponseResults(request);
-
-        return "cancel";
+    @GetMapping("/mcedt/openAddUploadMailbox")
+    public String showAddPage() {
+        return ADD_PAGE;
     }
 
-    public String removeSelected() throws Exception {
-        return SUCCESS;
-    }
-
-    public String uploadToMcedt(HttpServletRequest request) {
-        if (this.getResourceId().equals(new BigInteger("-1"))) {
-            List<UploadData> uploads = new ArrayList<UploadData>();
-
-            try {
-                // toUpload() resolves ONEDT_OUTBOX and can throw (blank/misconfigured outbox →
-                // SecurityException, or unreadable file → RuntimeException). Build it inside the try so
-                // the outer catch returns a graceful "failure" instead of escaping as an unhandled 500.
-                uploads.add(toUpload(request));
-                EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(ActionUtils.getServiceId(this.getDescription()));
-                ResourceResult result;
-
-                try {
-                    result = delegate.upload(uploads);
-                } catch (Faultexception e) {
-                    logger.error("A fault exception has occured while auto uploading MCEDT files at " + new Date());
-
-                    String errorMessage = McedtMessageCreator.exceptionToString(e);
-                    addActionError(getText("uploadAction.upload.failure", new String[]{errorMessage}));
-                    return "failure";
-                }
-
-                String submittedFileName = validatedStrictOutboxName(resolveOutboxFileName(request));
-                if (result.getResponse().get(0).getResult().getCode().equals("IEDTS0001")) {
-                    ActionUtils.setUploadResourceId(request, result.getResponse().get(0).getResourceID());
-
-                } else {
-                    ActionUtils.setUploadResourceId(request, new BigInteger("-2"));
-                    result.getResponse().get(0).setDescription(submittedFileName); //this is done because error response has null description
-                    ActionUtils.setSubmitResponseResults(request, result.getResponse().get(0)); // if upload fails, submission is also assumed failed
-
-                }
-                ActionUtils.setUploadedFileName(request, submittedFileName);
-                ActionUtils.setUploadResponseResults(request, result.getResponse().get(0));
-
-                return SUCCESS;
-
-            } catch (Exception e) {
-                logger.error("Unable to upload to MCEDT: {}", LogSafe.exceptionTrace(e));
-
-                String errorMessage = McedtMessageCreator.exceptionToString(e);
-                addActionError(getText("uploadAction.upload.failure", new String[]{errorMessage}));
-                return "failure";
-            }
-
+    @PostMapping("/mcedt/addUploadFile")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String add(@RequestParam(required = false) MultipartFile addUploadFile, Model model, PageMessages messages) {
+        if (addUploadFile == null) {
+            messages.addErrorText(PathValidationUtils.INVALID_FILENAME_MESSAGE);
+            return ADD_PAGE;
         }
-        return SUCCESS;
-    }
-
-    public String submitToMcedt(HttpServletRequest request) {
-        if (!this.getResourceId().equals(new BigInteger("-2"))) {
-            List<BigInteger> ids = new ArrayList<BigInteger>();
-            ids.add(this.getResourceId());
-            try {
-                String submittedFileName = validatedStrictOutboxName(resolveOutboxFileName(request));
-                EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(ActionUtils.getServiceId(submittedFileName));
-                ResourceResult result;
-
-                try {
-                    result = delegate.submit(ids);
-                } catch (Faultexception e) {
-                    logger.error("A fault exception has occured while auto submitting MCEDT files at " + new Date());
-
-                    String errorMessage = McedtMessageCreator.exceptionToString(e);
-                    addActionError(getText("uploadAction.submit.failure", new String[]{errorMessage}));
-                    return "failure";
-                }
-
-                ResponseResult receipt = requireSingleReceipt(result, getResourceId());
-                if ("IEDTS0001".equals(receipt.getResult().getCode())) {
-                    File outbox = PathValidationUtils.resolveConfiguredDirectory(
-                            CarlosProperties.getInstance().getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
-                    ActionUtils.setSuccessfulUploads(request, validatedOutboxFile(submittedFileName, outbox));
-                } else {
-                    receipt.setDescription(submittedFileName);
-                }
-                ActionUtils.setSubmitResponseResults(request, result.getResponse().get(0));
-                ActionUtils.setUploadResourceId(request, new BigInteger("-1"));
-                return SUCCESS;
-            } catch (Exception e) {
-                logger.error("Unable to submit: {}", LogSafe.exceptionTrace(e));
-
-                String errorMessage = McedtMessageCreator.exceptionToString(e);
-                addActionError(getText("uploadAction.submit.failure", new String[]{errorMessage}));
-                return "failure";
-            }
-
-        } else {//if file has failed at upload level, no need to try submit
-            ActionUtils.setUploadResourceId(request, new BigInteger("-1"));
-            return SUCCESS;
-        }
-    }
-
-    /** A sent file needs a single Ministry disposition for the exact resource submitted. */
-    private static ResponseResult requireSingleReceipt(ResourceResult result, BigInteger resourceId) {
-        if (result == null || result.getResponse().size() != 1 || resourceId == null) {
-            throw new IllegalStateException("MCEDT returned an incomplete submission receipt");
-        }
-        ResponseResult receipt = result.getResponse().get(0);
-        if (receipt == null || !resourceId.equals(receipt.getResourceID()) || receipt.getResult() == null) {
-            throw new IllegalStateException("MCEDT did not confirm the submitted resource ID");
-        }
-        return receipt;
-    }
-
-    public String uploadSubmitToMcedt(HttpServletRequest request) {
         try {
-            List<String> successUploads = new ArrayList<String>();
-            List<String> failUploads = new ArrayList<String>();
-            List<String> successSubmits = new ArrayList<String>();
-            List<String> failSubmits = new ArrayList<String>();
-            List<UploadData> uploads = toUploadMultipe(request);
-            for (UploadData upload : uploads) {
-                List<UploadData> uploadData = new ArrayList<UploadData>();
-                uploadData.add(upload);
-                EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(ActionUtils.getServiceId(upload.getDescription()));
-                ResourceResult result;
-
-                try {
-                    result = delegate.upload(uploadData);
-                } catch (Faultexception e) {
-                    logger.error("A fault exception has occured while manually uploading MCEDT files at " + new Date());
-
-                    String errorMessage = McedtMessageCreator.exceptionToString(e);
-                    addActionError(getText("uploadAction.submit.failure", new String[]{errorMessage}));
-                    return "failure";
-                }
-
-                List<BigInteger> ids = new ArrayList<BigInteger>();
-                CarlosProperties props = CarlosProperties.getInstance();
-                File sent = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_SENT", ""), "ONEDT_SENT");
-                if (!sent.exists())
-                    Files.createDirectories(sent.toPath());
-                for (ResponseResult edtResponse : result.getResponse()) {
-                    if (edtResponse.getResult().getCode().equals("IEDTS0001")) {
-                        ids.add(edtResponse.getResourceID());
-                        successUploads.add(McedtMessageCreator.resourceResultToString(result));
-                    } else {
-                        edtResponse.setDescription(upload.getDescription());
-                        failUploads.add(edtResponse.getDescription() + ": " + edtResponse.getResult().getMsg());
-                    }
-                }
-                if (!ids.isEmpty()) {
-                    if (ids.size() != 1 || ids.get(0) == null) {
-                        throw new IllegalStateException("MCEDT returned an incomplete upload receipt");
-                    }
-
-                    try {
-                        result = delegate.submit(ids);
-                    } catch (Faultexception e) {
-                        logger.error("A fault exception has occured while manually submitting MCEDT files at " + new Date());
-
-                        String errorMessage = McedtMessageCreator.exceptionToString(e);
-                        addActionError(getText("uploadAction.submit.failure", new String[]{errorMessage}));
-                        return "failure";
-                    }
-
-                    ResponseResult receipt = requireSingleReceipt(result, ids.get(0));
-                    if ("IEDTS0001".equals(receipt.getResult().getCode())) {
-                        File outbox = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
-                        File file = validatedOutboxFile(upload.getDescription(), outbox);
-                        ActionUtils.moveFileToDirectory(file, sent, false, false);
-                        successSubmits.add(McedtMessageCreator.resourceResultToString(result));
-                    } else {
-                        failSubmits.add(upload.getDescription() + ": " + receipt.getResult().getMsg());
-                    }
-                }
-            }
-            // Finally save all the messages/errors
-            // we don't need to find out if upload is successful, we rather get info about submit status of that file
-            //if ( successUploads!=null && successUploads.size()>0 ) messages = ActionUtils.addMoreMessage(messages, "uploadAction.upload.success", McedtMessageCreator.stringListToString(successUploads));
-            if (successSubmits != null && successSubmits.size() > 0) {
-                addActionMessage(getText("uploadAction.submit.success", new String[]{McedtMessageCreator.stringListToString(successSubmits)}));
-            }
-
-            String key = "";
-            String val = "";
-            if (failUploads != null && failUploads.size() > 0)
-                addActionError(getText("uploadAction.upload.failure", new String[]{McedtMessageCreator.stringListToString(failUploads)}));
-            if (failSubmits != null && failSubmits.size() > 0)
-                addActionError(getText("uploadAction.submit.failure", new String[]{McedtMessageCreator.stringListToString(failSubmits)}));
-
-        } catch (IOException e) {
-            logger.error("I/O failure moving files to the sent folder: {}", LogSafe.exceptionTrace(e));
-
-            String errorMessage = McedtMessageCreator.exceptionToString(e);
-            addActionError(getText("uploadAction.upload.submit.failure", new String[]{errorMessage}));
+            String name = OutboxFile.add(addUploadFile).name();
+            messages.addNote("uploadAction.upload.add.success", name + " is succesfully added to the uploads list!");
+            return tab(model);
         } catch (Exception e) {
-            logger.error("Unable to Upload/Submit file: {}", LogSafe.exceptionTrace(e));
-
-            String errorMessage = McedtMessageCreator.exceptionToString(e);
-            addActionError(getText("uploadAction.upload.submit.failure", new String[]{errorMessage}));
+            McedtMessageCreator.addFailure(messages, "uploadAction.upload.add.failure", e);
+            return ADD_PAGE;
         }
-        return SUCCESS;
     }
 
-    public String deleteUpload(HttpServletRequest request) {
+    @ExceptionHandler
+    public String refused(UploadRefusedException refused, PageMessages messages) {
+        messages.addErrors(refused);
+        return ADD_PAGE;
+    }
+
+    /**
+     * Sends the picked files one after the other. The first failure ends it, and the messages tell which files were
+     * sent before.
+     *
+     * @param fileName     the names of the files, divided by commas
+     * @param resourceType the type of each of the files, in the same order
+     */
+    @PostMapping("/mcedt/uploadAndSubmitToMcedt")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String send(@RequestParam(required = false) String fileName,
+            @RequestParam(required = false) String resourceType, Model model, PageMessages messages) {
         try {
-            String submittedFileName = resolveOutboxFileName(request);
-            if (submittedFileName == null || submittedFileName.isBlank()) {
-                throw new IllegalArgumentException(PathValidationUtils.INVALID_FILENAME_MESSAGE);
+            send(OutboxFile.named(fileName), StringUtils.defaultString(resourceType).split(","), messages);
+        } catch (Exception e) {
+            McedtMessageCreator.addFailure(messages, "uploadAction.upload.submit.failure", e);
+        }
+        return tab(model);
+    }
+
+    private static void send(List<OutboxFile> files, String[] resourceTypes, PageMessages messages)
+            throws IOException, Faultexception {
+        if (resourceTypes.length != files.size() || Arrays.stream(resourceTypes).anyMatch(String::isBlank)) {
+            throw new McedtNoticeException("Every file needs a type");
+        }
+        for (int i = 0; i < resourceTypes.length; i++) {
+            if (!send(files.get(i), resourceTypes[i], messages)) {
+                return;
             }
-            List<String> fileNames = Arrays.asList(submittedFileName.trim().split(","));
-            CarlosProperties props = CarlosProperties.getInstance();
-            File outboxDir = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
-            List<String> notDeleted = new ArrayList<>();
-            for (String fileName : fileNames) {
-                File file = validatedOutboxFile(fileName, outboxDir);
-                // A file that is gone already, as after a second click, is no failure.
-                if (!file.delete() && file.exists()) {
-                    notDeleted.add(file.getName());
+        }
+    }
+
+    /** @return {@code false} if the file was sent but could not be moved out of the outbox */
+    private static boolean send(OutboxFile file, String resourceType, PageMessages messages)
+            throws IOException, Faultexception {
+        ResponseResult receipt = file.upload(resourceType);
+        if (!isAccepted(receipt)) {
+            messages.addError("uploadAction.upload.failure", refusal(receipt));
+            return true;
+        }
+        receipt = file.submit(receipt.getResourceID());
+        if (!isAccepted(receipt)) {
+            messages.addError("uploadAction.submit.failure", refusal(receipt));
+            return true;
+        }
+        messages.addNote("uploadAction.submit.success", McedtMessageCreator.responseResultToString(receipt));
+        return file.archive(false, messages);
+    }
+
+    private static String refusal(ResponseResult receipt) {
+        return receipt.getDescription() + ": " + receipt.getResult().getMsg();
+    }
+
+    /** @param fileName the names of the files, divided by commas */
+    @PostMapping("/mcedt/uploadDelete")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String delete(@RequestParam(required = false) String fileName, Model model, PageMessages messages) {
+        List<String> notDeleted = new ArrayList<>();
+        try {
+            for (OutboxFile file : OutboxFile.named(fileName)) {
+                if (!file.delete()) {
+                    notDeleted.add(file.name());
                 }
             }
-            if (!notDeleted.isEmpty()) {
-                throw new IOException("Could not delete " + String.join(", ", notDeleted));
-            }
-
-        } catch (Exception e) {
-            logger.error("Unable to Delete file: {}", LogSafe.exceptionTrace(e));
-
-            String errorMessage = McedtMessageCreator.exceptionToString(e);
-            addActionError(getText("uploadAction.upload.submit.failure", new String[]{errorMessage}));
+        } catch (RuntimeException e) {
+            McedtMessageCreator.addFailure(messages, "resourceAction.delete.fault", e);
         }
-        return SUCCESS;
-    }
-
-    public String addUpload() {
-        if (addUploadValidationError != null) {
-            addActionError(addUploadValidationError);
-            return "failure";
+        if (!notDeleted.isEmpty()) {
+            messages.addError("resourceAction.delete.fault", String.join(", ", notDeleted));
         }
-        String uploadedName = this.getAddUploadFileFileName();
-        if (this.getAddUploadFile() == null || uploadedName == null || uploadedName.isBlank()) {
-            addActionError(PathValidationUtils.INVALID_FILENAME_MESSAGE);
-            return "failure";
-        }
-        if (!ActionUtils.isOBECFile(uploadedName) && !ActionUtils.isOHIPFile(uploadedName)) {
-            addActionError(getText("uploadAction.upload.add.failure", new String[]{uploadedName + " is not a supported file Name. Please upload only claim/OBEC files"}));
-            return "failure";
-        } else {
-            CarlosProperties props = CarlosProperties.getInstance();
-            String outboxPath = props.getProperty("ONEDT_OUTBOX", "");
-            if (outboxPath.trim().isEmpty()) {
-                // ONEDT_OUTBOX must be configured to stage an upload; resolveConfiguredDirectory rejects a
-                // blank path with an unchecked SecurityException, which would otherwise escape addUpload().
-                // Fail gracefully with the standard add-failure result instead.
-                logger.warn("ONEDT_OUTBOX is not configured; cannot add upload");
-                addActionError(getText("uploadAction.upload.add.failure", new String[]{"ONEDT_OUTBOX is not configured"}));
-                return "failure";
-            }
-            File outboxDir = PathValidationUtils.resolveConfiguredDirectory(outboxPath, "ONEDT_OUTBOX");
-            File myFile = validatedOutboxFile(uploadedName, outboxDir);
-            try (FileOutputStream outputStream = new FileOutputStream(myFile)) {
-                outputStream.write(Files.readAllBytes(this.getAddUploadFile().toPath()));
-                outputStream.close();
-                addActionMessage(getText("uploadAction.upload.add.success", new String[]{uploadedName + " is succesfully added to the uploads list!"}));
-            } catch (IOException e) {
-                logger.error("An error has occured with the addUpload file at  {}" + new Date(), LogSafe.exceptionTrace(e));
-
-                String errorMessage = McedtMessageCreator.exceptionToString(e);
-                addActionError(getText("uploadAction.upload.add.failure", new String[]{errorMessage}));
-                return "failure";
-            } catch (Exception e) {
-                logger.error("Unable to Add file upload: {}", LogSafe.exceptionTrace(e));
-
-                String errorMessage = McedtMessageCreator.exceptionToString(e);
-                addActionError(getText("uploadAction.upload.add.failure", new String[]{errorMessage}));
-                return "failure";
-            }
-        }
-
-        return SUCCESS;
-
+        return tab(model);
     }
 
-    public UploadData toUpload(HttpServletRequest request) {
-        UploadData result = new UploadData();
-        result.setDescription(this.getDescription());
-        result.setResourceType(this.getResourceType());
-        CarlosProperties props = CarlosProperties.getInstance();
-        File outboxDir = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
-        File file = validatedOutboxFile(resolveOutboxFileName(request), outboxDir);
-        try (FileInputStream fis = new FileInputStream(file)) {
-            // available() is only an estimate and one read may stop short; an MCEDT upload must
-            // carry the whole outbox file (#3027).
-            byte[] data = fis.readAllBytes();
-            result.setContent(data);
-        } catch (Exception e) {
-            logger.error("Unable to read upload file: {}", LogSafe.exceptionTrace(e));
-
-            throw new RuntimeException("Unable to read upload file", e);
-        }
-        return result;
-    }
-
-    public List<UploadData> toUploadMultipe(HttpServletRequest request) {
-        List<UploadData> results = new ArrayList<UploadData>();
-        String rawFileNames = resolveOutboxFileName(request);
-        String rawResourceTypes = this.getResourceType();
-        if (rawFileNames == null || rawFileNames.isBlank() || rawResourceTypes == null || rawResourceTypes.isBlank()) {
-            throw new IllegalArgumentException(PathValidationUtils.INVALID_FILENAME_MESSAGE);
-        }
-        List<String> fileNames = Arrays.asList(rawFileNames.trim().split(","));
-        List<String> resourceTypes = Arrays.asList(rawResourceTypes.trim().split(","));
-        if (fileNames.size() == resourceTypes.size()) {
-            CarlosProperties props = CarlosProperties.getInstance();
-            File outboxDir = PathValidationUtils.resolveConfiguredDirectory(props.getProperty("ONEDT_OUTBOX", ""), "ONEDT_OUTBOX");
-            for (int i = 0; i < fileNames.size(); i++) {
-                UploadData result = new UploadData();
-                String safeName = validatedStrictOutboxName(fileNames.get(i));
-                result.setDescription(safeName);
-                result.setResourceType(resourceTypes.get(i));
-                File file = PathValidationUtils.validatePath(safeName, outboxDir);
-                try (FileInputStream fis = new FileInputStream(file);) {
-                    // Whole file, not an available()-sized single read (#3027).
-                    byte[] data = fis.readAllBytes();
-                    result.setContent(data);
-                    results.add(result);
-                } catch (Exception e) {
-                    logger.error("Unable to read upload file: {}", LogSafe.exceptionTrace(e));
-
-                    throw new RuntimeException("Unable to read upload file", e);
-                }
-            }
-        }
-        return results;
-    }
-
-    private String validatedStrictOutboxName(String rawFileName) {
-        return PathValidationUtils.validateStrictFileName(rawFileName == null ? null : rawFileName.trim());
-    }
-
-    private File validatedOutboxFile(String rawFileName, File outboxDir) {
-        String safeFileName = validatedStrictOutboxName(rawFileName);
-        return PathValidationUtils.validatePath(safeFileName, outboxDir);
-    }
-
-    @FormField
-    private String description;
-    @FormField
-    private String resourceType;
-    private String fileName;
-    @FormField
-    private BigInteger resourceId;
-    private File addUploadFile;
-    private String addUploadFileFileName;
-    private String addUploadFileContentType;
-    private String addUploadValidationError;
-
-    @Override
-    public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
-        if (uploadedFiles != null && !uploadedFiles.isEmpty()) {
-            UploadedFile uploaded = uploadedFiles.get(0);
-            this.addUploadFile = PathValidationUtils.validateUploadContent(uploaded.getContent());
-            this.addUploadFileContentType = uploaded.getContentType();
-            try {
-                this.addUploadFileFileName = PathValidationUtils.validateStrictFileName(uploaded.getOriginalName());
-            } catch (FileValidationException e) {
-                this.addUploadValidationError = PathValidationUtils.INVALID_FILENAME_MESSAGE;
-                this.addUploadFileFileName = null;
-            }
-            // Replicate side effects from the original setters
-            this.setFileName(this.addUploadFileFileName);
-            this.setResourceType(uploaded.getContentType());
-        }
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
-    @PageAttribute
-    public String getResourceType() {
-        return resourceType;
-    }
-
-    public void setResourceType(String resourceType) {
-        this.resourceType = resourceType;
-    }
-
-    private String resolveOutboxFileName(HttpServletRequest request) {
-        return this.fileName != null ? this.fileName : request.getParameter("fileName");
-    }
-
-    public String getFileName() {
-        return fileName;
-    }
-
-    public void setFileName(String fileName) {
-        this.fileName = fileName;
-    }
-
-    public BigInteger getResourceId() {
-        return resourceId;
-    }
-
-    public void setResourceId(BigInteger resourceId) {
-        this.resourceId = resourceId;
-    }
-
-    public File getAddUploadFile() {
-        return addUploadFile;
-    }
-
-    public void setAddUploadFile(File addUploadFile) {
-        this.addUploadFile = addUploadFile;
-    }
-
-    public String getAddUploadFileFileName() {
-        return addUploadFileFileName;
-    }
-    public void setAddUploadFileFileName(String addUploadFileFileName) {
-        this.addUploadFileFileName = addUploadFileFileName;
-        this.setFileName(addUploadFileFileName); // set the file name to the upload file name
-    }
-
-    public String getAddUploadFileContentType() {
-        return addUploadFileContentType;
-    }
-    public void setAddUploadFileContentType(String addUploadFileContentType) {
-        this.addUploadFileContentType = addUploadFileContentType;
-        this.setResourceType(addUploadFileContentType); // set the resource type to the upload file content type
+    private static String tab(Model model) {
+        model.addAttribute("tab", "upload");
+        model.addAttribute("files", ActionUtils.getUploadList());
+        return "mcedt/mailbox/index";
     }
 }

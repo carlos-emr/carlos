@@ -21250,7 +21250,7 @@
     "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java": {
       "reason": "Pins the MCEDT mailbox upload carrying every byte of a large outbox file, for single and multiple uploads, and failing rather than sending an empty upload when the file is missing.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadControllerOutboxReadUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadControllerUnitTest.java"
       ],
       "checks": [
         "java-all"

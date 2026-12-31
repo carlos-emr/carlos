@@ -28,165 +28,70 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
-
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
-<%@ taglib uri="http://www.oscar-emr.com/tags/integration" prefix="i" %>
-
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<jsp:include page="/WEB-INF/jsp/mcedt/messages.jsp"/>
+<form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/mcedt/downloadList" method="post"
+      onsubmit="ShowSpin(true);">
+    Billing Number:
+    <select name="serviceId">
+        <c:forEach var="id" items="${serviceIds}">
+            <option value="${carlos:forHtmlAttribute(id)}" ${id eq downloadPage.filter.serviceId ? 'selected' : ''}>
+                ${carlos:forHtml(id)}
+            </option>
+        </c:forEach>
+    </select>
 
-<%@ page
-        import="java.util.*" %>
-
-<html>
-<head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-
-    <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js" type="application/javascript"></script>
-    <script src="${pageContext.request.contextPath}/library/jquery/jquery-compat.js"></script>
-    <script language="javascript">
-        $(window).on('load', function () {
-            $('input[type="checkbox"]').click(function () {
-                var pass = 5; //5 files at a time
-                var numOfFiles = $('input[type="checkbox"]:checked').length;
-                if (numOfFiles == pass) {
-                    $('input[type="checkbox"]').not(':checked').prop('disabled', true);
-                } else {
-                    $('input[type="checkbox"]').not(':checked').prop('disabled', false);
-                }
-                if (numOfFiles > 0) {
-                    $("#unSelDL").prop('disabled', false);
-                    $("#userDL").prop('disabled', false);
-                } else {
-                    $("#unSelDL").prop('disabled', true);
-                    $("#userDL").prop('disabled', true);
-                }
-            })
-
-            $("#unSelDL").click(function () {
-                $('input[type="checkbox"]').filter(':checked').prop('checked', false);
-                $('input[type="checkbox"]').filter(':disabled').prop('disabled', false);
-                $("#unSelDL").prop('disabled', true);
-                $("#userDL").prop('disabled', true);
-            })
-        });
-
-        function changeDisplayDL(control) {
-            //submitFormSent("changeDisplay", control);
-            var method = jQuery("#methodDownload");
-            method.val('changeDisplay');
-
-            var form = jQuery("#formDownload");
-            form.submit();
-            return true;
-        }
-
-        function downloadSelected(control) {
-            return submitFormDownload('userDownload', control);
-        }
-
-        function submitFormDownload(methodType, control) {
-            if (control) {
-                control.disabled = true;
-            }
-
-            var method = jQuery("#methodDownload");
-            method.val(methodType);
-
-            var form = jQuery("#formDownload");
-            form.submit();
-            return true;
-        }
-
-    </script>
-    <title>Download</title>
-</head>
-<body>
-<c:set var="resourceListDL" value="${sessionScope.resourceListDL}"/>
-<c:set var="resultSize" value="${sessionScope.resultSize}"/>
-
-<form action="${pageContext.request.contextPath}/mcedt/download" method="post" id="formDownload">
-    <jsp:include page="/WEB-INF/jsp/mcedt/messages.jsp"/>
-    <input id="methodDownload" name="method" type="hidden" value=""/>
-    <div>
-        <div>
-            Billing Number:
-            <select name="serviceId" id="serviceId" class="serviceId">
-                <c:forEach var="r" items="${serviceIds}">
-                    <option value="${r}" <c:if test="${r == serviceId}">selected</c:if>>
-                        ${carlos:forHtml(r)}
-                    </option>
-                </c:forEach>
-            </select>
-
-            Page #:
-            <select name="pageNo" id="pageNo">
-                <c:forEach var="i" begin="1" end="${resultSize}">
-                    <option value="${i}" <c:if test="${i == pageNo}">selected</c:if>>
-                        ${carlos:forHtml(i)}
-                    </option>
-                </c:forEach>
-            </select>
-            <button class="noBorder blackBox flatLink font12 small" onclick="ShowSpin(true); return changeDisplayDL();">
-                Load Page
-            </button>
-        </div>
-        * You may select a maximum of 5 files at a time to download from MC-EDT
-        <br/>** to process downloads, click <a href="<%= request.getContextPath() %>/billing/CA/ON/moveMOHFiles">here
-        to view MOH files</a>
-        <c:choose>
-            <c:when test="${not empty resourceListDL}">
-                <table class="table scrollable whiteBox" width="100%" border="0" cellspacing="0" cellpadding="5"
-                       style="margin:5px 0 15px;">
-                    <thead>
-                    <tr class="greenBox">
-                        <th>Select</th>
-                        <th>ID</th>
-                        <th>Date</th>
-                        <th>Type</th>
-                        <!-- <th>Result</th>
-                        <th>Status</th> -->
-                        <th>File Name</th>
-                        <th>Status</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    <c:forEach var="r" items="${resourceListDL}" varStatus="loopStatus">
-                        <tr bgcolor="${loopStatus.index % 2 == 0 ? '#FFF' : '#EEE'}">
-                            <td><input type="checkbox" value="${r.resourceID}" name="resourceId"/></td>
-                            <td>${carlos:forHtml(r.resourceID)}</td>
-                            <td>
-                                <fmt:formatDate value="${i:toDate(r.createTimestamp)}" pattern="MM/dd/yyyy hh:mm"/>
-                            </td>
-                            <td>${carlos:forHtml(r.resourceType)}</td>
-                            <td>${carlos:forHtml(r.description)}</td>
-                            <td>${carlos:forHtml(r.status)}</td>
-                        </tr>
-                    </c:forEach>
-                    </tbody>
-                </table>
-            </c:when>
-            <c:otherwise>
-                <h3>No new documents to download.</h3>
-            </c:otherwise>
-        </c:choose>
-    </div>
-    <div>
-        <button type="button" id="unSelDL" class="noBorder blackBox flatLink font12 rightMargin5" disabled="true">
-            Un-Select All
-        </button>
-        <button type="button" id="userDL" class="noBorder blackBox flatLink font12" disabled="true"
-                onclick="ShowSpin(true);return downloadSelected();">Download
-        </button>
-    </div>
-
+    Page #:
+    <select name="pageNo">
+        <c:forEach var="number" begin="1" end="${downloadPage.pages}">
+            <option value="${number}" ${number eq downloadPage.filter.pageNo ? 'selected' : ''}>${number}</option>
+        </c:forEach>
+    </select>
+    <button type="submit" class="noBorder blackBox flatLink font12 small">Load Page</button>
 </form>
-</body>
-</html>
+<form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/mcedt/downloadSelected" method="post"
+      onsubmit="ShowSpin(true);">
+    <%-- The billing number of the files below, whatever is picked above in the meantime. --%>
+    <input type="hidden" name="serviceId" value="${carlos:forHtmlAttribute(downloadPage.filter.serviceId)}"/>
+    * You may select a maximum of 5 files at a time to download from MC-EDT
+    <br/>** to process downloads, click
+    <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/moveMOHFiles">here to view MOH files</a>
+    <c:choose>
+        <c:when test="${not empty downloadPage.files}">
+            <table class="table scrollable whiteBox" width="100%" border="0" cellspacing="0" cellpadding="5"
+                   style="margin:5px 0 15px;">
+                <thead>
+                <tr class="greenBox">
+                    <th>Select</th>
+                    <th>ID</th>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>File Name</th>
+                    <th>Status</th>
+                </tr>
+                </thead>
+                <tbody>
+                <c:forEach var="file" items="${downloadPage.files}" varStatus="row">
+                    <tr bgcolor="${row.index % 2 == 0 ? '#FFF' : '#EEE'}">
+                        <td><input type="checkbox" value="${carlos:forHtmlAttribute(file.id)}" name="resourceId"/></td>
+                        <td>${carlos:forHtml(file.id)}</td>
+                        <td><fmt:formatDate value="${file.created}" pattern="MM/dd/yyyy hh:mm"/></td>
+                        <td>${carlos:forHtml(file.type)}</td>
+                        <td>${carlos:forHtml(file.name)}</td>
+                        <td>${carlos:forHtml(file.status)}</td>
+                    </tr>
+                </c:forEach>
+                </tbody>
+            </table>
+        </c:when>
+        <c:otherwise>
+            <h3>No new documents to download.</h3>
+        </c:otherwise>
+    </c:choose>
+    <button type="button" id="unselect" class="noBorder blackBox flatLink font12 rightMargin5 needsFile" disabled>
+        Un-Select All
+    </button>
+    <button type="submit" class="noBorder blackBox flatLink font12 needsFile" disabled>Download</button>
+</form>

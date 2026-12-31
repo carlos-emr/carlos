@@ -49,7 +49,9 @@ class UploadActionBindingSecurityUnitTest {
     /** The class that checks the file name of an upload, where the controller leaves that to another one. */
     private static final Map<String, String> NAME_CHECKED_IN = Map.of(
             "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUploadController.java",
-            "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java");
+            "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java",
+            "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java",
+            "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/OutboxFile.java");
 
     @Test
     @DisplayName("should not fill what an upload brings from an ordinary field of the request")
@@ -133,6 +135,8 @@ class UploadActionBindingSecurityUnitTest {
                 "src/main/java/io/github/carlos_emr/carlos/signature/action/SaveSignatureUploadController.java",
                 // Sends files that were uploaded before; the upload itself is in the mailbox package.
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/UploadController.java",
+                // Sends the files of the outbox to the Ministry; it receives none.
+                "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/AutomaticUploadController.java",
                 // View gates that render upload forms but do not receive multipart files.
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBenefitScheduleUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnUploadController.java",
@@ -159,10 +163,6 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController", "setFile1", File.class),
                 binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController", "setFile1ContentType", String.class),
                 binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController", "setFile1FileName", String.class),
-                binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController", "setAddUploadFile", File.class),
-                binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController", "setAddUploadFileContentType", String.class),
-                binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController", "setAddUploadFileFileName", String.class),
-                binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController", "setFileName", String.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFiles", List.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFilesContentType", List.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFilesFileName", List.class),

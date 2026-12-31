@@ -90,15 +90,13 @@ class McedtResourceIdUnitTest extends CarlosUnitTestBase {
                 .hasNoCause();
     }
 
-    @ParameterizedTest(name = "{0} {1} {2}")
-    @CsvSource({"POST, /mcedt/mcedtDelete, ", "POST, /mcedt/mcedtSubmit, ", "POST, /mcedt/mcedtDownload, ",
-            "GET, /mcedt/info, ", "GET, /mcedt/update, ", "POST, /mcedt/resourceInfo, ",
-            "POST, /mcedt/resourceInfo, deleteFiles", "POST, /mcedt/download, download",
-            "POST, /mcedt/download, userDownload", "POST, /mcedt/kaiautodl, download",
-            "POST, /mcedt/kaiautodl, userDownload", "POST, /mcedt/reSubmit, "})
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({"POST, /mcedt/mcedtDelete", "POST, /mcedt/mcedtSubmit", "POST, /mcedt/mcedtDownload",
+            "GET, /mcedt/info", "GET, /mcedt/update", "GET, /mcedt/resourceInfo", "POST, /mcedt/sentDelete",
+            "POST, /mcedt/reSubmit", "POST, /mcedt/downloadSelected"})
     @DisplayName("should answer 400 without a page, and log only the exception type")
-    void shouldAnswerBadRequest_whenAPostedIdIsNotAWholeNumber(String httpMethod, String address,
-            String method) throws Exception {
+    void shouldAnswerBadRequest_whenAPostedIdIsNotAWholeNumber(String httpMethod, String address)
+            throws Exception {
         SecurityInfoManager security = authorizeEndpoint("r", "_admin.billing");
         grantEndpointPrivileges(security, "w", "_admin.billing");
 
@@ -107,9 +105,6 @@ class McedtResourceIdUnitTest extends CarlosUnitTestBase {
              LogCapture log = LogCapture.forLogger(IncidentLog.class)) {
             MockHttpServletRequest request = pages.signedIn(httpMethod, address);
             request.setParameter("resourceId", "secret-looking-value");
-            if (method != null) {
-                request.setParameter("method", method);
-            }
 
             MockHttpServletResponse response = pages.send(request);
 

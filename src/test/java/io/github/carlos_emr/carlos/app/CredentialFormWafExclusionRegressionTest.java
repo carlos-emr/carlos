@@ -111,7 +111,8 @@ class CredentialFormWafExclusionRegressionTest {
                 Arguments.of("1333", "oneId/linkStart", "provider/oneIdAccount", List.of("localPassword")),
                 Arguments.of("1334", "oneId/unlink", "provider/oneIdAccount", List.of("localPassword")),
                 Arguments.of("1335", "ws/oauth/authorize", "login/3rdpartyLogin", List.of("localPassword")),
-                Arguments.of("1336", "mcedt/kaichpass", "mcedt/mailbox/changepass", List.of("password", "conPassword")),
+                Arguments.of("1336", "mcedt/kaichpassChangePassword", "mcedt/mailbox/changepass",
+                        List.of("password", "conPassword")),
                 Arguments.of("1337", "billing/CA/BC/ManageTeleplan", "billing/CA/BC/teleplan/ManageTeleplan",
                         List.of("pass", "newpass", "confpass")),
                 Arguments.of("1338", "setProviderStaleDate", "provider/setGenProperty", List.of("dateProperty2.value")));

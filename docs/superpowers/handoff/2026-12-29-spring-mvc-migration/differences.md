@@ -125,7 +125,7 @@ D20, D25. Cancel discards only the attachments prepared in the current window. P
 
 ## MCEDT uploads and downloads
 
-D144. The older upload form now submits its selected file once using the mailbox add operation. Cancel returns to the upload list without submitting. Choosing an operation on the wrong mailbox page could cause a server error or clear the state of an automatic download. The affected pages reject those requests before changing the mailbox. `McedtAddUploadFormUnitTest` and `MailboxOperationUnitTest` cover the controls and routing.
+D144. Adding a file from the older upload list now submits it once, with the form of the mailbox. Cancel leaves the form without submitting. Choosing an operation on the wrong mailbox page could cause a server error or clear the state of an automatic download. Each operation has an address of its own now, and a page refuses a request that names one in a parameter before anything changes. `McedtOlderUploadJspIntegrationTest` and `MailboxOperationUnitTest` cover the form and the addresses.
 
 ## MCEDT file details
 

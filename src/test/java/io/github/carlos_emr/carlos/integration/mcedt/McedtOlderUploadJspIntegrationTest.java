@@ -17,7 +17,6 @@ import static org.mockito.Mockito.when;
 import ca.ontario.health.edt.EDTDelegate;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.integration.mcedt.gate.ViewMcedtFormController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.ServletException;
@@ -42,8 +41,8 @@ import org.junit.jupiter.api.io.TempDir;
 class McedtOlderUploadJspIntegrationTest {
     private static final String LIST = "/mcedt/uploads";
     private static final String FORM = "/mcedt/openAddUploadMailbox";
-    private static final String ADD = "/mcedt/addUpload";
-    private static final String MENU = "/mcedt/kaimcedt";
+    private static final String ADD = "/mcedt/addUploadFile";
+    private static final String OUTBOX = "/mcedt/upload";
     private static final String OFFLINE = "/fake-mailbox";
     private static final String DELEGATE = McedtOlderUploadJspIntegrationTest.class.getName() + ".delegate";
     private static final String SETTINGS = McedtOlderUploadJspIntegrationTest.class.getName() + ".settings";
@@ -63,11 +62,8 @@ class McedtOlderUploadJspIntegrationTest {
                 .bean(SecurityInfoManager.class, rights)
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
                 .controller(UploadController.class, UploadController::new)
-                .controller(ViewMcedtFormController.class, ViewMcedtFormController::new)
                 .controller(io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController.class,
                         io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController::new)
-                .controller(io.github.carlos_emr.carlos.integration.mcedt.mailbox.ResourceController.class,
-                        io.github.carlos_emr.carlos.integration.mcedt.mailbox.ResourceController::new)
                 .servlet(OFFLINE + "/*", new OfflineMailbox())
                 .start();
     }
@@ -91,7 +87,7 @@ class McedtOlderUploadJspIntegrationTest {
                     case LIST -> request.getRequestDispatcher(LIST).forward(request, response);
                     case FORM -> request.getRequestDispatcher(FORM).forward(request, response);
                     case ADD -> request.getRequestDispatcher(ADD).forward(request, response);
-                    case MENU -> request.getRequestDispatcher(MENU).forward(request, response);
+                    case OUTBOX -> request.getRequestDispatcher(OUTBOX).forward(request, response);
                     default -> throw new ServletException("Unexpected mailbox address");
                 }
                 factory.verifyNoInteractions();
@@ -125,12 +121,12 @@ class McedtOlderUploadJspIntegrationTest {
         return form;
     }
 
-    /** Sends the file under the name of the form's own field, with the operation that the script of the page fills in. */
+    /** Sends the file under the name of the form's own field. */
     private Document create(String name) throws Exception {
         FormElement form = addForm();
-        assertThat(form.formData()).extracting(control -> control.key()).containsExactly("method", "addUploadFile");
-        return render(server.open(OFFLINE + ADD).parameter("method", "addUpload")
-                .file("addUploadFile", name, "application/octet-stream", CONTENT));
+        assertThat(form.formData()).as("the file is all that the form sends").extracting(control -> control.key())
+                .containsExactly("addUploadFile");
+        return render(server.open(OFFLINE + ADD).file("addUploadFile", name, "application/octet-stream", CONTENT));
     }
 
     @Test
@@ -148,12 +144,12 @@ class McedtOlderUploadJspIntegrationTest {
 
     @Test
     void shouldShowTheOutboxWithoutPosting_whenCancelled() throws Exception {
-        var cancel = addForm().select("button").last();
+        var cancel = addForm().expectFirst("button[type=button]");
         assertThat(cancel.text()).isEqualTo("Cancel");
-        assertThat(cancel.attr("onclick")).isEqualTo("return cancel();");
+        assertThat(cancel.attr("onclick")).isEqualTo("window.location.href = '" + CONTEXT_PATH + OUTBOX + "';");
         assertThat(outbox).isEmptyDirectory();
 
-        Document result = render(server.open(OFFLINE + MENU).parameter("tab", "upload"));
+        Document result = render(server.open(OFFLINE + OUTBOX));
 
         assertThat(result.select("ul.tabNavigation a.selected").eachText()).containsExactly("Upload");
         assertThat(result.select("#upload input.fileNames")).isEmpty();

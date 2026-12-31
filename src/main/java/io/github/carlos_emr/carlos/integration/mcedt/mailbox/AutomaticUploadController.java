@@ -1,0 +1,136 @@
+/**
+ * Copyright (c) 2014-2015. KAI Innovations Inc. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ 
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
+
+import java.util.List;
+
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
+import io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticUpload.State;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+
+/**
+ * Sends every file of the outbox to the Ministry. The page shows the progress: it asks for one step after the other,
+ * the upload or the submission of one file.
+ *
+ * @since 2026-12-29
+ */
+@Controller
+@RequiresPrivilege("_admin.billing")
+public class AutomaticUploadController {
+
+    private static final String SESSION_KEY = "mcedtAutomaticUpload";
+
+    @PostMapping(value = "/mcedt/autoUpload", params = "!method")
+    public String start(HttpServletRequest request, PageMessages messages) {
+        boolean complete = ActionUtils.stageGeneratedClaimFiles();
+        AutomaticUpload upload = new AutomaticUpload(ActionUtils.getUploadList(), complete);
+        request.getSession().setAttribute(SESSION_KEY, upload);
+        return page(upload, messages);
+    }
+
+    @GetMapping(value = "/mcedt/openAutoUpload", params = "!method")
+    public String show(HttpServletRequest request, PageMessages messages) {
+        return page(shown(request), messages);
+    }
+
+    @PostMapping("/mcedt/autoUploadToMcedt")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String uploadNext(HttpServletRequest request, PageMessages messages) {
+        AutomaticUpload upload = shown(request);
+        // A page that is reloaded while its step runs asks for the step again, and a file must not be sent twice.
+        synchronized (upload) {
+            if (upload.isDue(State.WAITING)) {
+                uploadCurrent(upload, messages);
+            }
+        }
+        return page(upload, messages);
+    }
+
+    private static void uploadCurrent(AutomaticUpload upload, PageMessages messages) {
+        AutomaticUpload.Entry current = upload.getCurrent();
+        try {
+            current.uploaded(new OutboxFile(current.getName()).upload(resourceType(current.getName())));
+        } catch (Exception e) {
+            upload.stop();
+            McedtMessageCreator.addFailure(messages, "uploadAction.upload.failure", e);
+        }
+    }
+
+    @PostMapping("/mcedt/autoUploadSubmitToMcedt")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String submitUploaded(HttpServletRequest request, PageMessages messages) {
+        AutomaticUpload upload = shown(request);
+        synchronized (upload) {
+            if (upload.isDue(State.UPLOADED)) {
+                submitCurrent(upload, messages);
+            }
+        }
+        return page(upload, messages);
+    }
+
+    private static void submitCurrent(AutomaticUpload upload, PageMessages messages) {
+        AutomaticUpload.Entry current = upload.getCurrent();
+        try {
+            OutboxFile file = new OutboxFile(current.getName());
+            current.submitted(file.submit(current.uploadId()));
+            if (current.getState() == State.SUBMITTED && !file.archive(true, messages)) {
+                upload.stop();
+            }
+        } catch (Exception e) {
+            upload.stop();
+            McedtMessageCreator.addFailure(messages, "uploadAction.submit.failure", e);
+        }
+    }
+
+    private static AutomaticUpload shown(HttpServletRequest request) {
+        AutomaticUpload upload = (AutomaticUpload) request.getSession().getAttribute(SESSION_KEY);
+        return upload == null ? new AutomaticUpload(List.of(), true) : upload;
+    }
+
+    /** The warning comes with every page, because each page but the last is replaced at once. */
+    private static String page(AutomaticUpload upload, PageMessages messages) {
+        if (!upload.isComplete()) {
+            messages.addError("uploadAction.stage.failure");
+        }
+        return "mcedt/mailbox/autoUpload";
+    }
+
+    private static String resourceType(String fileName) {
+        if (fileName.startsWith("OBEC")) {
+            return "OB";
+        }
+        return fileName.startsWith("H") ? "CL" : "";
+    }
+}

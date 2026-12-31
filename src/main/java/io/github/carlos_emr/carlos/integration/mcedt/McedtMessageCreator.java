@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
-import java.util.List;
 import ca.ontario.health.ebs.EbsFault;
 import ca.ontario.health.edt.CommonResult;
 import ca.ontario.health.edt.DownloadData;
@@ -141,14 +140,6 @@ public class McedtMessageCreator {
         Appender app = new Appender("\n");
         for (DownloadData r : result.getData()) {
             app.append(downloadDataToString(r));
-        }
-        return app.toString();
-    }
-
-    public static String stringListToString(List<String> list) {
-        Appender app = new Appender("\n");
-        for (String r : list) {
-            app.append(r);
         }
         return app.toString();
     }
