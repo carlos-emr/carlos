@@ -50,9 +50,10 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         request.setParameter("caseIssueId", "91");
         // Stop at the first attempted write so unrelated rendering cannot hide a missing gate.
         doThrow(new SecurityException("Synthetic unauthorized storage access"))
-                .when(manager).saveAndUpdateCaseIssues(any());
+                .when(manager).saveIssueStatus(any());
 
         assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+        verify(manager, never()).saveIssueStatus(any());
         verify(manager, never()).saveAndUpdateCaseIssues(any());
     }
     @org.junit.jupiter.params.ParameterizedTest
@@ -83,7 +84,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     void shouldPersistIssueChange_whenCallerHasWriteAndPatientAccess() throws Exception {
         var fixture=issueFixture(true);
         org.assertj.core.api.Assertions.assertThat(fixture.action.issueChange(request, response)).isEqualTo("view");
-        verify(fixture.manager).saveAndUpdateCaseIssues(any());
+        verify(fixture.manager).saveIssueStatus(any());
         org.assertj.core.api.Assertions.assertThat(fixture.form.getIssueCheckList().get(0).getIssue().isResolved()).isTrue();
     }
 
@@ -105,7 +106,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
 
         if ("issueChange".equals(operation)) {
             assertThat(fixture.action.issueChange(request, response)).isEqualTo("view");
-            verify(fixture.manager).saveAndUpdateCaseIssues(List.of(target.getIssue()));
+            verify(fixture.manager).saveIssueStatus(target.getIssue());
             assertThat(fixture.form.getIssueCheckList()).containsExactly(other, target);
             assertThat(target.getIssue().isResolved()).isTrue();
             assertThat(target.getIssue().isMajor()).isTrue();
@@ -113,7 +114,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
             assertThat(other.getIssue().isResolved()).isFalse();
         } else {
             assertThat(fixture.action.issueDelete(request, response)).isEqualTo("view");
-            verify(fixture.manager).deleteIssueById(target.getIssue());
+            verify(fixture.manager).deleteUnusedIssue(target.getIssue());
             assertThat(fixture.form.getIssueCheckList()).containsExactly(other);
         }
     }
@@ -198,7 +199,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         }
 
         assertThat(response.getStatus()).isEqualTo(200);
-        verify(fixture.manager).deleteIssueById(issue);
+        verify(fixture.manager).deleteUnusedIssue(issue);
         assertThat(fixture.form.getIssueCheckList()).isEmpty();
         assertThat(note.getNote()).isEqualTo("Unsaved editor text");
         verify(fixture.manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
@@ -690,6 +691,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThat(box.getIssue().isMajor()).isTrue();
         assertThat(box.getIssueDisplay().getAcute()).isEqualTo("acute");
         assertThat(box.getIssueDisplay().getMajor()).isEqualTo("major");
-        verify(fixture.manager).saveAndUpdateCaseIssues(List.of(box.getIssue()));
+        verify(fixture.manager).saveIssueStatus(box.getIssue());
     }
 }

@@ -421,13 +421,12 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
                 assertThat(form.getIssueCheckList()).containsExactly(entry);
                 assertThat(entry.getIssue().isCertain()).isTrue();
                 assertThat(entry.getIssueDisplay().getCertain()).isEqualTo("certain");
-                verify(manager).saveAndUpdateCaseIssues(argThat(issues -> issues.size() == 1
-                        && issues.get(0) == entry.getIssue()));
-                verify(manager, never()).deleteIssueById(any());
+                verify(manager).saveIssueStatus(same(entry.getIssue()));
+                verify(manager, never()).deleteUnusedIssue(any());
             } else {
-                verify(manager).deleteIssueById(entry.getIssue());
+                verify(manager).deleteUnusedIssue(entry.getIssue());
                 assertThat(form.getIssueCheckList()).isEmpty();
-                verify(manager, never()).saveAndUpdateCaseIssues(any());
+                verify(manager, never()).saveIssueStatus(any());
             }
             verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                     any(), any(), any(), any(), any(), any(), any());
@@ -649,6 +648,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
 
         assertRefusedWithoutChange("Edited FAKE note");
         assertThat(form.getIssueCheckList()).containsExactly(entry);
+        verify(manager, never()).deleteUnusedIssue(any());
         verify(manager, never()).deleteIssueById(any());
         verify(manager, never()).removeIssueFromCPP(any(), any());
         verify(manager, never()).saveAndUpdateCaseIssues(any());
@@ -675,7 +675,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
             assertThat(action.issueDelete(request, response)).isEqualTo("view");
 
             assertThat(response.getStatus()).isEqualTo(200);
-            verify(manager).deleteIssueById(issue);
+            verify(manager).deleteUnusedIssue(issue);
             assertThat(form.getIssueCheckList()).isEmpty();
         }
     }

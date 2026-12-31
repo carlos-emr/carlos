@@ -1,6 +1,23 @@
-/*
- * SPDX-FileCopyrightText: 2026 CARLOS Contributors
- * SPDX-License-Identifier: AGPL-3.0-or-later
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
@@ -25,6 +42,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -64,6 +82,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -87,6 +106,7 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
     @Autowired @Qualifier("CaseManagementCPPDAO") private CaseManagementCPPDAO cpps;
 
     private final CompletableFuture<Void> waiting = new CompletableFuture<>();
+    private final AtomicReference<Runnable> beforeTheFirstWrite = new AtomicReference<>();
     private final AtomicReference<Runnable> afterTheFirstWrite = new AtomicReference<>();
     private final List<Long> catalogue = new ArrayList<>();
     private final SecurityInfoManager permissions = mock(SecurityInfoManager.class);
@@ -112,7 +132,8 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
         }
     }
 
-    private record Answer(String outcome, int status, List<String> errors) { }
+    /** @param issuesChanged the header that tells the chart script to say so and to load the issues again */
+    private record Answer(String outcome, int status, List<String> errors, String issuesChanged) { }
 
     @BeforeEach
     void storeChart() {
@@ -134,13 +155,20 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
 
         rows = mock(CaseManagementIssueDAO.class, delegatesTo(caseManagementIssueDAO));
         doAnswer(call -> {
+            letTheOtherRequestStart(beforeTheFirstWrite);
             caseManagementIssueDAO.saveIssue(call.getArgument(0));
-            return letTheOtherRequestStart();
+            return letTheOtherRequestStart(afterTheFirstWrite);
         }).when(rows).saveIssue(any());
         doAnswer(call -> {
+            letTheOtherRequestStart(beforeTheFirstWrite);
             caseManagementIssueDAO.saveAndUpdateCaseIssues(call.getArgument(0));
-            return letTheOtherRequestStart();
+            return letTheOtherRequestStart(afterTheFirstWrite);
         }).when(rows).saveAndUpdateCaseIssues(any());
+        doAnswer(call -> {
+            letTheOtherRequestStart(beforeTheFirstWrite);
+            caseManagementIssueDAO.deleteIssueById(call.getArgument(0));
+            return letTheOtherRequestStart(afterTheFirstWrite);
+        }).when(rows).deleteIssueById(any());
         DemographicDao lockedPatients = mock(DemographicDao.class, delegatesTo(patients));
         Thread firstRequest = Thread.currentThread();
         doAnswer(call -> {
@@ -219,7 +247,7 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
         storeForPatient(asthma);
         Editor first = open("999998");
         Editor second = open("999997");
-        CompletableFuture<Answer> other = meanwhile(() -> change(false, second, shown(second, asthma), croup));
+        CompletableFuture<Answer> other = meanwhile(afterTheFirstWrite, () -> change(false, second, shown(second, asthma), croup));
 
         assertThat(change(false, first, shown(first, asthma), bronchitis).status()).isEqualTo(200);
 
@@ -253,7 +281,8 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
         storeForPatient(bronchitis);
         Editor first = open("999998");
         Editor second = open("999997");
-        CompletableFuture<Answer> other = meanwhile(() -> change(false, second, shown(second, bronchitis), croup));
+        CompletableFuture<Answer> other = meanwhile(afterTheFirstWrite,
+                () -> change(false, second, shown(second, bronchitis), croup));
 
         assertThat(change(false, first, shown(first, asthma), croup).status()).isEqualTo(200);
 
@@ -275,8 +304,86 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
 
         assertThat(storedIssues()).containsExactly("FAKE bronchitis");
         // The page of a refused deletion gives the text of the note back.
-        assertThat(answer).isEqualTo(new Answer("issueDelete".equals(operation) ? "windowCloseError" : "none", 409, List.of()));
+        assertThat(answer).isEqualTo(new Answer("issueDelete".equals(operation) ? "windowCloseError" : "none", 409, List.of(), "true"));
         assertThat(second.issues()).containsExactly("FAKE asthma off");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should show the new diagnosis in the editor that has replaced the old one")
+    void shouldListTheNewDiagnosis_whenTheChangeIsStored(boolean modernChart) {
+        storeForPatient(asthma);
+        Editor editor = open("999998");
+
+        assertThat(change(modernChart, editor, shown(editor, asthma), bronchitis).status()).isEqualTo(200);
+
+        assertThat(storedIssues()).containsExactly("FAKE bronchitis");
+        assertThat(editor.issues()).containsExactly("FAKE bronchitis off");
+    }
+
+    @Test
+    @DisplayName("should let a replacement wait for the status that is being stored, and keep both")
+    void shouldKeepStatusAndReplacement_whenBothAreStoredAtTheSameTime() {
+        storeForPatient(asthma);
+        Editor first = open("999998");
+        Editor second = open("999997");
+        CompletableFuture<Answer> replacement = meanwhile(beforeTheFirstWrite,
+                () -> change(false, second, shown(second, asthma), bronchitis));
+
+        Answer status = send(first, "issueChange", Map.of("caseIssueId", shown(first, asthma), "issueAcute", "true"));
+
+        assertThat(replacement.orTimeout(20, TimeUnit.SECONDS).join().status()).isEqualTo(200);
+        assertThat(status.status()).isEqualTo(200);
+        assertThat(storedIssues()).containsExactly("FAKE bronchitis acute");
+        assertThat(ongoingConcerns()).isEqualTo("FAKE bronchitis\nFAKE unrelated line");
+    }
+
+    @Test
+    @DisplayName("should refuse the replacement of an issue that is being deleted")
+    void shouldRefuseTheReplacement_whenTheIssueIsDeletedAtTheSameTime() {
+        storeForPatient(asthma);
+        Editor first = open("999998");
+        Editor second = open("999997");
+        String shown = shown(second, asthma);
+        CompletableFuture<Answer> replacement = meanwhile(beforeTheFirstWrite, () -> change(false, second, shown, bronchitis));
+
+        Answer deletion = send(first, "issueDelete", Map.of("caseIssueId", shown(first, asthma)));
+
+        assertRefused(replacement.orTimeout(20, TimeUnit.SECONDS).join(), false);
+        assertThat(deletion.status()).isEqualTo(200);
+        assertThat(storedIssues()).isEmpty();
+        assertThat(ongoingConcerns()).isEqualTo("FAKE asthma\nFAKE unrelated line");
+        assertThat(first.issues()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should refuse a replacement whose lock the database has given to another transaction")
+    void shouldRefuseTheChange_whenItsLockIsLost(boolean modernChart) {
+        storeForPatient(asthma);
+        Editor editor = open("999998");
+        doThrow(new CannotAcquireLockException("FAKE deadlock")).when(rows).saveIssue(any());
+
+        Answer answer = change(modernChart, editor, shown(editor, asthma), bronchitis);
+
+        assertRefused(answer, modernChart);
+        assertThat(storedIssues()).containsExactly("FAKE asthma");
+        assertThat(ongoingConcerns()).isEqualTo("FAKE asthma\nFAKE unrelated line");
+        assertThat(editor.issues()).containsExactly("FAKE asthma off");
+    }
+
+    @Test
+    @DisplayName("should keep the typed text of the note while another diagnosis is chosen")
+    void shouldKeepTheTypedText_whileAnotherDiagnosisIsChosen() {
+        storeForPatient(asthma);
+        Editor editor = open("999998");
+        editor.form().setCaseNote_note("FAKE saved text");
+
+        Answer answer = send(editor, "changeDiagnosis",
+                Map.of("changeDiagnosisIssueId", shown(editor, asthma), "caseNote_note", "FAKE saved text, and more"));
+
+        assertThat(answer.outcome()).isEqualTo("IssueSearch");
+        assertThat(editor.form().getCaseNote_note()).isEqualTo("FAKE saved text, and more");
     }
 
     @Test
@@ -334,7 +441,7 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
     void shouldStoreTheIssueOnce_whenBothAddItAtTheSameTime() {
         Editor first = open("999998");
         Editor second = open("999997");
-        CompletableFuture<Answer> other = meanwhile(() -> add(second, croup));
+        CompletableFuture<Answer> other = meanwhile(afterTheFirstWrite, () -> add(second, croup));
 
         assertThat(add(first, croup).status()).isEqualTo(200);
 
@@ -344,18 +451,18 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
         assertThat(second.issues()).containsExactly("FAKE croup on");
     }
 
-    /** Starts a request when the one that the test sends next has written, and lets that one end when the new one waits for it. */
-    private CompletableFuture<Answer> meanwhile(Supplier<Answer> request) {
+    /** Starts a request at a moment of the one that the test sends next, which goes on when the new one waits for it or has ended. */
+    private CompletableFuture<Answer> meanwhile(AtomicReference<Runnable> moment, Supplier<Answer> request) {
         CompletableFuture<Answer> answer = new CompletableFuture<>();
-        afterTheFirstWrite.set(() -> {
+        moment.set(() -> {
             answer.completeAsync(request, task -> new Thread(task, "second-request").start());
             CompletableFuture.anyOf(waiting, answer).orTimeout(20, TimeUnit.SECONDS).join();
         });
         return answer;
     }
 
-    private Object letTheOtherRequestStart() {
-        Runnable other = afterTheFirstWrite.getAndSet(null);
+    private static Object letTheOtherRequestStart(AtomicReference<Runnable> moment) {
+        Runnable other = moment.getAndSet(null);
         if (other != null) other.run();
         return null;
     }
@@ -403,7 +510,7 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
                 caseManagementIssueDAO, issueDAO, new CaseManagementIssueListLoader(manager, issueDAO, caseManagementNoteDAO));
         try {
             String outcome = PageRequests.call(controller, "execute", request, response, messages);
-            return new Answer(outcome, response.getStatus(), messages.errors());
+            return new Answer(outcome, response.getStatus(), messages.errors(), response.getHeader("X-Carlos-Issues-Changed"));
         } catch (RuntimeException failure) {
             throw failure;
         } catch (Exception failure) {
@@ -433,10 +540,10 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
         return new Editor(session, form);
     }
 
-    /** The classic page comes back with the reason. The chart script shows its own text for the status. */
+    /** The classic page comes back with the reason. The chart script has a text of its own for the header. */
     private static void assertRefused(Answer answer, boolean modernChart) {
-        assertThat(answer).isEqualTo(modernChart ? new Answer("none", 409, List.of())
-                : new Answer("IssueSearch", 409, List.of(ISSUES_CHANGED)));
+        assertThat(answer).isEqualTo(modernChart ? new Answer("none", 409, List.of(), "true")
+                : new Answer("IssueSearch", 409, List.of(ISSUES_CHANGED), null));
     }
 
     private Issue storeInCatalogue(String name) {

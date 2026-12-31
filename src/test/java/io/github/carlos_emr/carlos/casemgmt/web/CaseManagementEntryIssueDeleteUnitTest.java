@@ -172,7 +172,7 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.issueDelete(request, response)).isEqualTo("issueList_ajax");
 
-        verify(manager).deleteIssueById(issue);
+        verify(manager).deleteUnusedIssue(issue);
         verify(manager, never()).saveWithOwnedNoteLock(any(), any(), any());
         assertThat(request.getAttribute("ajaxsave")).isNull();
         assertThat(request.getAttribute("origNoteId")).isNull();

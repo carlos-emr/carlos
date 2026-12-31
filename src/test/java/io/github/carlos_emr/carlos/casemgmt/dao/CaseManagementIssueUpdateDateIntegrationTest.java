@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -108,6 +109,27 @@ class CaseManagementIssueUpdateDateIntegrationTest extends CaseManagementNoteDao
         assertThat(resolved(issueA)).isTrue();
         assertThat(storedDate(issueB)).isEqualTo(STORED.getTime());
         assertThat(resolved(issueB)).isFalse();
+    }
+
+    /** A note save does not lock the rows that it lists, so another clinician's replacement can be committed after it has read them. */
+    @Test
+    void shouldKeepTheNewDiagnosis_whenItIsCommittedBetweenReadingAndWritingTheRow() {
+        CaseManagementIssue copy = editorCopy(issueA, "stored");
+        copy.setResolved(true);
+        TransactionTemplate other = new TransactionTemplate(transactionManager);
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        tx().executeWithoutResult(status -> {
+            assertThat(caseManagementIssueDAO.findById(issueA).getIssue_id()).isEqualTo(catalogueA);
+            other.executeWithoutResult(replacement -> entityManager.createQuery(
+                            "update CaseManagementIssue i set i.issue_id = :new where i.id = :id")
+                    .setParameter("new", catalogueB).setParameter("id", issueA).executeUpdate());
+            caseManagementIssueDAO.saveAndUpdateCaseIssues(List.of(copy));
+        });
+
+        assertThat(resolved(issueA)).isTrue();
+        Long diagnosis = tx().execute(status -> caseManagementIssueDAO.findById(issueA).getIssue_id());
+        assertThat(diagnosis).isEqualTo(catalogueB);
     }
 
     @ParameterizedTest

@@ -459,8 +459,8 @@ class ChartIssueIdentityJspIntegrationTest {
         assertThat(page.status()).isEqualTo(409);
         Document html = page.document();
         assertThat(html.select("ul.errorMessage > li").eachText()).containsExactly("This patient\u2019s issues, or the issues you "
-                + "can choose from, have changed since you opened this page. Nothing was saved. Go back to the chart and open the "
-                + "note again to see the current issues, then repeat the change if it is still needed.");
+                + "can choose from, have changed since you opened this page. Nothing was saved. Go back to the notes, save your "
+                + "note and open it again to see the current issues, then repeat the change if it is still needed.");
         assertThat(html.select(CHOICE)).isEmpty();
         assertThat(html.select("input[type=submit][value='back to notes']")).hasSize(1);
         assertThat(editor.getIssueCheckList().getFirst().getIssue().getIssue_id()).isEqualTo(41L);

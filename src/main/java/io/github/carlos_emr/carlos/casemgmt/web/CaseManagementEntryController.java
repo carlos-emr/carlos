@@ -2288,11 +2288,11 @@ public class CaseManagementEntryController extends PageSupport {
         // System.out.println("Checkedlist from sessionFrm: " + Arrays.toString(checkedlist));
         // this gets attached to the CaseManagementNote object
         Set<CaseManagementIssue> issueset = new HashSet<CaseManagementIssue>();
-        Set<CaseManagementNote> noteSet = new HashSet<CaseManagementNote>();
+        Map<CheckBoxBean, CaseManagementIssue> listed = new LinkedHashMap<>();
         String ongoing = "";
         note.setIssues(issueset);
         if (checkedlist != null) {
-            ongoing = prepareCheckedIssues(request, demo, issuelist, checkedlist, issueset, noteSet, ongoing, removedIssue);
+            ongoing = prepareCheckedIssues(request, demo, issuelist, checkedlist, issueset, listed, ongoing, removedIssue);
         }
 
         if (removedIssue != null) checkedlist.removeIf(checkbox -> removedIssue.getId().equals(checkbox.getIssue().getId()));
@@ -2400,23 +2400,19 @@ public class CaseManagementEntryController extends PageSupport {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return -1;
         } catch (RuntimeException e) {
-            if (!StaleNoteRevisionException.isConflict(e)) throw e;
+            if (!isIssuesConflict(e)) throw e;
+            if (e instanceof PatientIssuesChangedException) markIssuesChanged(response);
             sessionFrm.retainFailedSaveText(opened, selectedDraft, note.getNote());
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return -1;
         }
         if (claim != null) claim.saved(ChartNoteSubmission.of(request, note.getId()).result());
         // Publish generated issue identities only after the note transaction commits.
-        if (checkedlist != null) {
-            for (CheckBoxBean checkbox : checkedlist) {
-                for (CaseManagementIssue savedIssue : issuelist) {
-                    if (checkbox.getIssue().getIssue_id() == savedIssue.getIssue_id()) {
-                        checkbox.setIssue(savedIssue);
-                        break;
-                    }
-                }
-            }
-        }
+        listed.forEach((entry, saved) -> {
+            if (saved == null) checkedlist.remove(entry);
+            else showStored(request, entry, saved);
+        });
+        if (checkedlist != null) removeRepeatedIssues(checkedlist);
         caseManagementMgr.getEditors(note);
         this.setCaseNote(note);
         sessionFrm.advanceIfSelected(opened, selectedDraft, note);
@@ -2484,8 +2480,17 @@ public class CaseManagementEntryController extends PageSupport {
         return true;
     }
 
+    /**
+     * Collects the issues of the editor's list for the save of its note.
+     *
+     * @param issuelist to be written
+     * @param issueset  ticked, to be linked to the note
+     * @param listed    what each entry of the list stands for; null for one that another clinician has deleted meanwhile and
+     *                  that is left out
+     */
     private String prepareCheckedIssues(HttpServletRequest request, String demo, List<CaseManagementIssue> issuelist,
-                                        List<CheckBoxBean> checkedlist, Set issueset, Set noteSet, String ongoing,
+                                        List<CheckBoxBean> checkedlist, Set issueset,
+                                        Map<CheckBoxBean, CaseManagementIssue> listed, String ongoing,
                                         CaseManagementIssue removedIssue) {
         Map<CheckBoxBean, Long> uncheckedLocalIssues = new LinkedHashMap<>();
 
@@ -2493,14 +2498,35 @@ public class CaseManagementEntryController extends PageSupport {
             CheckBoxBean checkBoxBean = checkedlist.get(i);
             if (removedIssue != null && removedIssue.getId().equals(checkBoxBean.getIssue().getId())) continue;
             IssueDisplay issueDisplay = checkBoxBean.getIssueDisplay();
+            Long row = checkBoxBean.getIssue().getId();
+            boolean hasRow = row != null && row > 0;
+            // The legacy form has additive existing selections and omits the checked
+            // attribute. Keep those links while modern enabled controls can deselect.
+            boolean legacy = !Boolean.parseBoolean((String) request.getSession().getAttribute("newCaseManagement"));
+            boolean isChecked = WebUtils.isChecked(request, "issueCheckList[" + i + "].checked")
+                    || (legacy && hasRow && "on".equalsIgnoreCase(checkBoxBean.getChecked()));
+            // An issue that has a row is that row, whatever diagnosis another clinician has given it since it was listed.
+            CaseManagementIssue stored = hasRow ? caseManagementIssueDao.findById(row) : null;
+            if (hasRow && (stored == null || !Integer.valueOf(demo).equals(stored.getDemographic_no()))) {
+                CaseManagementIssue replacement = isChecked ? replaceDeletedIssue(request, demo, checkBoxBean, issuelist) : null;
+                listed.put(checkBoxBean, replacement);
+                if (replacement != null) {
+                    checkBoxBean.setChecked("on");
+                    checkBoxBean.setUsed(true);
+                    issueset.add(replacement);
+                    if (!containsIssue(issuelist, replacement)) issuelist.add(replacement);
+                }
+                continue;
+            }
 
             if (!issueDisplay.isWriteAccess()) {
                 // Disabled controls are omitted from Form.serialize. Retain only the
                 // server-selected association, without rewriting this issue's flags or date.
-                CaseManagementIssue existing = caseManagementIssueDao.getIssuebyId(demo,
+                CaseManagementIssue existing = hasRow ? stored : caseManagementIssueDao.getIssuebyId(demo,
                         String.valueOf(checkBoxBean.getIssue().getIssue_id()));
                 if (existing != null) {
-                    if ("on".equalsIgnoreCase(checkBoxBean.getChecked())) issueset.add(copyIssueForRevision(existing));
+                    listed.put(checkBoxBean, copyIssueForRevision(existing));
+                    if ("on".equalsIgnoreCase(checkBoxBean.getChecked())) issueset.add(listed.get(checkBoxBean));
                     if (!existing.isResolved()) ongoing += issueDisplay.getDescription() + "\n";
                 }
                 continue;
@@ -2510,23 +2536,20 @@ public class CaseManagementEntryController extends PageSupport {
                 ongoing = ongoing + issueDisplay.getDescription() + "\n";
             }
 
-            // The legacy form has additive existing selections and omits the checked
-            // attribute. Keep those links while modern enabled controls can deselect.
-            boolean legacy = !Boolean.parseBoolean((String) request.getSession().getAttribute("newCaseManagement"));
-            boolean isChecked = WebUtils.isChecked(request, "issueCheckList[" + i + "].checked")
-                    || (legacy && checkBoxBean.getIssue().getId() != null && checkBoxBean.getIssue().getId() > 0
-                        && "on".equalsIgnoreCase(checkBoxBean.getChecked()));
-
-            CaseManagementIssue caseManagementIssue = findCheckedIssue(request,
-                    demo, issueDisplay, isChecked, issuelist);
+            CaseManagementIssue caseManagementIssue = hasRow ? copyIssueForRevision(checkBoxBean.getIssue())
+                    : findCheckedIssue(request, demo, issueDisplay, isChecked, issuelist);
 
             if (caseManagementIssue == null) continue;
             copyIssueDisplayToCaseManagementIssue(caseManagementIssue, issueDisplay);
+            if (hasRow) {
+                caseManagementIssue.takeOver(stored);
+                caseManagementIssue.setIssue(stored.getIssue());
+                caseManagementIssue.setProgram_id(stored.getProgram_id());
+            }
 
             if (isChecked) {
                 checkBoxBean.setChecked("on");
                 checkBoxBean.setUsed(true);
-                caseManagementIssue.setNotes(noteSet);
 
                 issueset.add(caseManagementIssue);
             } else {
@@ -2540,12 +2563,72 @@ public class CaseManagementEntryController extends PageSupport {
             }
 
             if (!containsIssue(issuelist, caseManagementIssue)) issuelist.add(caseManagementIssue);
+            listed.put(checkBoxBean, caseManagementIssue);
         }
         if (!uncheckedLocalIssues.isEmpty()) {
             Set<Long> used = caseManagementNoteDao.findUsedIssueIds(Integer.valueOf(demo), uncheckedLocalIssues.values());
             uncheckedLocalIssues.forEach((checkbox, id) -> checkbox.setUsed(used.contains(id)));
         }
         return ongoing;
+    }
+
+    /**
+     * What the note gets for a ticked issue that another clinician has deleted meanwhile. The user has chosen its diagnosis for this
+     * note, so it is stored again, unless the chart has an issue with that diagnosis, which then keeps its own status.
+     *
+     * @return null if the user may not write the issue, or the catalogue does not have the diagnosis any more
+     */
+    private CaseManagementIssue replaceDeletedIssue(HttpServletRequest request, String demo, CheckBoxBean entry,
+            List<CaseManagementIssue> pending) {
+        if (!entry.getIssueDisplay().isWriteAccess()) return null;
+        // By the catalogue id: another diagnosis can have the same code.
+        long diagnosis = entry.getIssue().getIssue_id();
+        for (CaseManagementIssue present : caseManagementIssueDao.getIssuesByDemographic(demo)) {
+            if (present.getIssue_id() == diagnosis) return copyIssueForRevision(present);
+        }
+        Issue known = issueDao.getIssue(diagnosis);
+        if (known == null) return null;
+        CaseManagementIssue issue = prepareCheckedIssue(request, demo, known, pending);
+        copyIssueDisplayToCaseManagementIssue(issue, entry.getIssueDisplay());
+        return issue;
+    }
+
+    /** Leaves one entry for each issue. The replacement of a deleted one can be an issue that the list has already. */
+    private static void removeRepeatedIssues(List<CheckBoxBean> entries) {
+        Map<Long, CheckBoxBean> rows = new HashMap<>();
+        entries.removeIf(entry -> {
+            Long row = entry.getIssue().getId();
+            CheckBoxBean first = row == null ? null : rows.putIfAbsent(row, entry);
+            if (first == null) return false;
+            if ("on".equals(entry.getChecked())) first.setChecked("on");
+            first.setUsed(first.isUsed() || entry.isUsed());
+            return true;
+        });
+    }
+
+    /** Shows an entry of the editor's list as its issue is stored now. Another clinician can have changed it since it was listed. */
+    private void showStored(HttpServletRequest request, CheckBoxBean entry, CaseManagementIssue stored) {
+        if (stored.getId().equals(entry.getIssue().getId()) && stored.getIssue_id() != entry.getIssue().getIssue_id()) {
+            LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+            entry.setIssueDisplay(issueListLoader.getIssueDisplay(user, user.getLoggedInProviderNo(),
+                    currentIssueProgram(request, user), stored));
+        } else {
+            showStatus(entry.getIssueDisplay(), stored);
+        }
+        entry.setIssue(stored);
+    }
+
+    private static void showStatus(IssueDisplay display, CaseManagementIssue issue) {
+        display.setAcute(issue.isAcute() ? "acute" : "chronic");
+        display.setCertain(issue.isCertain() ? "certain" : "uncertain");
+        display.setMajor(issue.isMajor() ? "major" : "not major");
+        display.setResolved(issue.isResolved() ? "resolved" : "unresolved");
+    }
+
+    private static void showDiagnosis(IssueDisplay display, Issue diagnosis) {
+        display.setCode(diagnosis.getCode());
+        display.setCodeType(diagnosis.getType());
+        display.setDescription(diagnosis.getDescription());
     }
 
     private CaseManagementIssue findCheckedIssue(HttpServletRequest request,
@@ -2821,11 +2904,14 @@ public class CaseManagementEntryController extends PageSupport {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 return null;
             }
-            CaseManagementIssue issue = new CaseManagementIssue(originalIssue);
-            issue.setId(originalIssue.getId());
-            issue.setProgram_id(originalIssue.getProgram_id());
-            issue.setNotes(new HashSet<>());
             boolean checked = "on".equalsIgnoreCase(request.getParameter("issue" + i));
+            CaseManagementIssue issue = copyIssueForRevision(originalIssue);
+            Long row = originalIssue.getId();
+            if (checked && row != null && row > 0 && caseManagementIssueDao.findById(row) == null) {
+                CaseManagementIssue replacement = replaceDeletedIssue(request, demo, original, issues);
+                if (replacement != null) issue = replacement;
+                else checked = false; // The manager leaves out a deleted issue that is not selected.
+            }
             if (checked) selectedIssues.add(issue);
             issues.add(issue);
             CheckBoxBean checkbox = new CheckBoxBean();
@@ -2862,7 +2948,13 @@ public class CaseManagementEntryController extends PageSupport {
             return null;
         }
         note = saved.note();
-        for (int i = 0; i < numIssues; i++) stagedCheckboxes.get(i).setIssue(saved.issues().get(i));
+        for (int i = 0; i < numIssues; i++) {
+            CaseManagementIssue issue = saved.issues().get(i);
+            if (issue == null) stagedCheckboxes.set(i, null);
+            else showStored(request, stagedCheckboxes.get(i), issue);
+        }
+        stagedCheckboxes.removeIf(Objects::isNull);
+        removeRepeatedIssues(stagedCheckboxes);
         caseManagementMgr.getEditors(note);
         sessionFrm.setCaseNote(note);
         sessionFrm.setIssueCheckList(stagedCheckboxes);
@@ -3407,7 +3499,9 @@ public class CaseManagementEntryController extends PageSupport {
         if (request.getSession().getAttribute("userrole") == null) return "expired";
         try {
             return addIssues(request, response, times, List.of(caseManagementMgr.getIssue(request.getParameter("newIssueId"))));
-        } catch (PatientIssuesChangedException _) {
+        } catch (RuntimeException failure) {
+            if (!isIssuesConflict(failure)) throw failure;
+            markIssuesChanged(response);
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
@@ -3426,9 +3520,20 @@ public class CaseManagementEntryController extends PageSupport {
         if (ticked.isEmpty()) return issueSearchPage(request);
         try {
             return addIssues(request, response, times, ticked);
-        } catch (PatientIssuesChangedException _) {
+        } catch (RuntimeException failure) {
+            if (!isIssuesConflict(failure)) throw failure;
             return refuseChangedIssues(request, response, messages);
         }
+    }
+
+    /** The issues are not as the page shows them, or the database has given a lock to another transaction that changes them. */
+    private static boolean isIssuesConflict(RuntimeException failure) {
+        return failure instanceof PatientIssuesChangedException || StaleNoteRevisionException.isConflict(failure);
+    }
+
+    /** With this header, the chart script says that the issues have changed, and loads those of the open note again. */
+    private static void markIssuesChanged(HttpServletResponse response) {
+        response.setHeader("X-Carlos-Issues-Changed", "true");
     }
 
     /** Nothing was stored. The search page says so, without the results: they can name issues that cannot be chosen any more. */
@@ -3518,26 +3623,17 @@ public class CaseManagementEntryController extends PageSupport {
         }
 
         for (CaseManagementIssue issue : stored) {
+            // Whoever assigns an issue works on it again. The next save of the note stores that.
+            issue.setResolved(false);
             CheckBoxBean entry = caseIssueList.stream().filter(listed -> issue.getId().equals(listed.getIssue().getId()))
                     .findFirst().orElse(null);
-            if (entry != null && entry.getIssue().getIssue_id() == issue.getIssue_id()) {
-                entry.getIssue().setAcute(false);
-                entry.getIssue().setCertain(false);
-                entry.getIssue().setMajor(false);
-                entry.getIssue().setResolved(false);
-
-                entry.getIssueDisplay().setAcute("chronic");
-                entry.getIssueDisplay().setCertain("uncertain");
-                entry.getIssueDisplay().setMajor("not major");
-                entry.getIssueDisplay().setResolved("unresolved");
-            } else {
-                // New, or another clinician has added it, or put it in the place of a listed one, since this editor was opened.
-                if (entry == null) {
-                    entry = new CheckBoxBean();
-                    caseIssueList.add(entry);
-                }
+            if (entry == null) {
+                entry = new CheckBoxBean();
                 entry.setIssue(issue);
                 entry.setIssueDisplay(issueListLoader.getIssueDisplay(loggedInInfo, providerNo, programId, issue));
+                caseIssueList.add(entry);
+            } else {
+                showStored(request, entry, issue);
             }
             entry.setChecked("on");
         }
@@ -3561,6 +3657,11 @@ public class CaseManagementEntryController extends PageSupport {
         request.setAttribute("from", sanitizeFromParam(request.getParameter("from")));
         request.setAttribute("change_diagnosis", Boolean.valueOf(true));
         request.setAttribute(CHANGE_DIAGNOSIS_ISSUE_ID, request.getParameter(CHANGE_DIAGNOSIS_ISSUE_ID));
+        // The way back from the search page shows the editor from the session, and with it the text that is not saved yet.
+        CaseManagementEntryFormBean sessionFrm = (CaseManagementEntryFormBean) request.getSession()
+                .getAttribute(ChartProgramContext.formKey(request, demono)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session form bean keyed by validated demographic scope
+        String typed = request.getParameter("caseNote_note");
+        if (sessionFrm != null && typed != null) sessionFrm.setCaseNote_note(StringUtils.trimToNull(typed));
         this.setShowList("false");
         this.setSearString("");
         return "IssueSearch";
@@ -3606,12 +3707,12 @@ public class CaseManagementEntryController extends PageSupport {
         requireReplacementIssueWriteAccess(request, currentIssue, newIssue);
         try {
             selected.setIssue(caseManagementMgr.changeDiagnosis(currentIssue, newIssueId, true));
-        } catch (PatientIssuesChangedException _) {
+        } catch (RuntimeException failure) {
+            if (!isIssuesConflict(failure)) throw failure;
             return refuseChangedIssues(request, response, messages);
         }
-        selected.getIssueDisplay().setCode(newIssue.getCode());
-        selected.getIssueDisplay().setCodeType(newIssue.getType());
-        selected.getIssueDisplay().setDescription(newIssue.getDescription());
+        showDiagnosis(selected.getIssueDisplay(), newIssue);
+        showStatus(selected.getIssueDisplay(), selected.getIssue());
 
         this.setIssueCheckList(oldList);
         return "view";
@@ -3639,6 +3740,7 @@ public class CaseManagementEntryController extends PageSupport {
         CaseManagementIssue currentIssue = requireCurrentIssueWriteAccess(request,
                 selected.getIssue(), getDemographicNo(request));
         if (!issueIdentity(currentIssue).equals(request.getParameter(CHANGE_DIAGNOSIS_ISSUE_ID))) {
+            markIssuesChanged(response);
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
@@ -3653,10 +3755,14 @@ public class CaseManagementEntryController extends PageSupport {
             requireReplacementIssueWriteAccess(request, currentIssue, iss);
             try {
                 selected.setIssue(caseManagementMgr.changeDiagnosis(currentIssue, iss.getId(), false));
-            } catch (PatientIssuesChangedException _) {
+            } catch (RuntimeException failure) {
+                if (!isIssuesConflict(failure)) throw failure;
+                markIssuesChanged(response);
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }
+            showDiagnosis(selected.getIssueDisplay(), iss);
+            showStatus(selected.getIssueDisplay(), selected.getIssue());
 
             // update form with new issue list
             Set<CaseManagementIssue> issueset = new HashSet<CaseManagementIssue>();
@@ -3738,9 +3844,7 @@ public class CaseManagementEntryController extends PageSupport {
         }
         CaseManagementIssue removedIssue = requireCurrentIssueWriteAccess(request, selected.getIssue(), demono);
         if (!issueIdentity(removedIssue).equals(request.getParameter("caseIssueId"))) {
-            response.setStatus(HttpServletResponse.SC_CONFLICT);
-            return Boolean.parseBoolean(request.getParameter("ajax")) ? NONE
-                    : rejectedFullFormSave(request, response, request.getParameter("caseNote_note"), "view");
+            return refuseIssueDeletion(request, response);
         }
         if (savesNote) {
             CaseManagementEntryFormBean staged = new CaseManagementEntryFormBean();
@@ -3770,7 +3874,12 @@ public class CaseManagementEntryController extends PageSupport {
             sessionFrm = staged;
         } else {
             // An issue-only editor has no note revision to save and retains its own grants.
-            caseManagementMgr.deleteIssueById(removedIssue);
+            try {
+                caseManagementMgr.deleteUnusedIssue(removedIssue);
+            } catch (RuntimeException failure) {
+                if (!isIssuesConflict(failure)) throw failure;
+                return refuseIssueDeletion(request, response);
+            }
             List<CheckBoxBean> remaining = new ArrayList<>(oldList);
             remaining.remove(selected);
             sessionFrm.setIssueCheckList(remaining);
@@ -3798,6 +3907,14 @@ public class CaseManagementEntryController extends PageSupport {
             }
             return ISSUE_LIST_AJAX_RESULT;
         } else return "view";
+    }
+
+    /** Nothing was stored. The page of the classic form gives the text of the note back. */
+    private String refuseIssueDeletion(HttpServletRequest request, HttpServletResponse response) {
+        markIssuesChanged(response);
+        response.setStatus(HttpServletResponse.SC_CONFLICT);
+        return Boolean.parseBoolean(request.getParameter("ajax")) ? NONE
+                : rejectedFullFormSave(request, response, request.getParameter("caseNote_note"), "view");
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -3835,6 +3952,7 @@ public class CaseManagementEntryController extends PageSupport {
         // IssueDisplay and the session's issue may predate a permission change.
         CaseManagementIssue currentIssue = requireCurrentIssueWriteAccess(request, selected.getIssue(), demono);
         if (!issueIdentity(currentIssue).equals(request.getParameter("caseIssueId"))) {
+            markIssuesChanged(response);
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
@@ -3851,15 +3969,17 @@ public class CaseManagementEntryController extends PageSupport {
         if (certain != null) currentIssue.setCertain(Boolean.parseBoolean(certain));
         if (major != null) currentIssue.setMajor(Boolean.parseBoolean(major));
         if (resolved != null) currentIssue.setResolved(Boolean.parseBoolean(resolved));
-        currentIssue.setUpdate_date(new Date());
-        caseManagementMgr.saveAndUpdateCaseIssues(List.of(currentIssue));
+        try {
+            caseManagementMgr.saveIssueStatus(currentIssue);
+        } catch (RuntimeException failure) {
+            if (!isIssuesConflict(failure)) throw failure;
+            markIssuesChanged(response);
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
 
         selected.setIssue(currentIssue);
-        IssueDisplay display = selected.getIssueDisplay();
-        display.setAcute(currentIssue.isAcute() ? "acute" : "chronic");
-        display.setCertain(currentIssue.isCertain() ? "certain" : "uncertain");
-        display.setMajor(currentIssue.isMajor() ? "major" : "not major");
-        display.setResolved(currentIssue.isResolved() ? "resolved" : "unresolved");
+        showStatus(selected.getIssueDisplay(), currentIssue);
 
         String ajax = request.getParameter("ajax");
         if (ajax != null && ajax.equalsIgnoreCase("true")) {

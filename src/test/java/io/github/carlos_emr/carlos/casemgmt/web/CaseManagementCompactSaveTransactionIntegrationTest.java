@@ -73,6 +73,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.io.IOException;
 import java.sql.Clob;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -105,6 +108,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     private String submittedText;
     private Long lookupId;
     private Long pendingLookupId;
+    private Long ownedCppId;
+    private final List<Long> otherLookupIds = new ArrayList<>();
     private Long originalId;
     private Long caseIssueId;
     private CaseManagementNote original;
@@ -319,6 +324,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                     .setParameter("id", id.toString()).executeUpdate();
             if (!draftIds.isEmpty()) entityManager.createQuery("delete CaseManagementTmpSave d where d.id in :ids")
                     .setParameter("ids", draftIds).executeUpdate();
+            if (ownedCppId != null) entityManager.createQuery("delete CaseManagementCPP c where c.id = :id")
+                    .setParameter("id", ownedCppId).executeUpdate();
             List<CaseManagementNote> notes = entityManager.createQuery("from CaseManagementNote n where n.note like :marker", CaseManagementNote.class)
                     .setParameter("marker", marker + "%").getResultList();
             for (CaseManagementNote note : notes) {
@@ -329,12 +336,15 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 entityManager.remove(note);
             }
             entityManager.flush();
-            if (pendingLookupId != null) {
+            List<Long> lookups = new ArrayList<>(otherLookupIds);
+            lookups.addAll(java.util.Arrays.asList(pendingLookupId, lookupId));
+            for (Long lookup : lookups) {
+                if (lookup == null) continue;
                 // Eager note loading has materialized these owned issues. Remove the
                 // entities too, so none remains managed when its catalog row is removed.
                 for (CaseManagementIssue issue : entityManager.createQuery(
                         "from CaseManagementIssue i where i.issue_id=:lookup", CaseManagementIssue.class)
-                        .setParameter("lookup", pendingLookupId).getResultList()) {
+                        .setParameter("lookup", lookup).getResultList()) {
                     entityManager.remove(issue);
                 }
             }
@@ -343,8 +353,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 if (remaining != null) entityManager.remove(remaining);
             }
             entityManager.flush();
-            if (pendingLookupId != null) entityManager.remove(entityManager.find(Issue.class, pendingLookupId));
-            if (lookupId != null) entityManager.remove(entityManager.find(Issue.class, lookupId));
+            for (Long lookup : lookups) {
+                if (lookup != null) entityManager.remove(entityManager.find(Issue.class, lookup));
+            }
             entityManager.flush();
             if (createdProvider) {
                 Provider owned = entityManager.find(Provider.class, "999998");
@@ -917,6 +928,476 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertListedIssueWrite(before, start, linked, changed);
+    }
+
+    @ParameterizedTest(name = "full form {0}, ticked {1}, may not write the issue {2}")
+    @CsvSource({"false,false,false", "false,true,false", "true,false,false", "true,true,false", "true,true,true"})
+    void shouldLeaveTheNewDiagnosisInPlace_whenTheEditorStillListsTheReplacedOne(boolean fullForm, boolean ticked,
+            boolean readOnly) throws Exception {
+        CheckBoxBean listed = openEditor(fullForm, ticked);
+        listed.getIssueDisplay().setWriteAccess(!readOnly);
+        if (readOnly) {
+            listed.setChecked("on");
+            request.removeParameter("issueCheckList[0].checked"); // A disabled native checkbox is not serialized.
+        }
+        request.setParameter("includeIssue", "on");
+        replaceTheDiagnosisMeanwhile();
+
+        saveTheNote(fullForm);
+
+        tx().executeWithoutResult(status -> {
+            assertThat(storedIssuesOfThePatient()).containsExactly(caseIssueId + ":" + pendingLookupId);
+            assertThat(cpps.getCPP("1").getOngoingConcerns()).isEqualTo("FAKE replacement\nFAKE unrelated line");
+            CaseManagementNote saved = caseManagementNoteDAO.getNote(form.getCaseNote().getId());
+            assertThat(saved.getId()).isNotEqualTo(originalId);
+            assertThat(saved.getNote()).startsWith(submittedText).doesNotContain("Compact transaction issue");
+            if (fullForm && ticked) assertThat(saved.getNote()).contains("FAKE replacement");
+            assertThat(saved.getIssues()).extracting(CaseManagementIssue::getId)
+                    .containsExactlyElementsOf(ticked ? List.of(caseIssueId) : List.of());
+        });
+        assertThat(form.getIssueCheckList()).singleElement().satisfies(entry -> {
+            assertThat(renderedIdentity(entry)).isEqualTo(caseIssueId + ":" + pendingLookupId);
+            assertThat(entry.getIssueDisplay().getDescription()).isEqualTo("FAKE replacement");
+            assertThat(entry.getChecked()).isEqualTo(ticked ? "on" : "off");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldWriteOnlyTheStatusThatThisEditorHasChanged_whenAnotherClinicianHasChangedMore(boolean fullForm) throws Exception {
+        CheckBoxBean listed = openEditor(fullForm, true);
+        listed.getIssue().setResolved(true);
+        listed.getIssueDisplay().setResolved("resolved");
+        setStatusMeanwhile("i.acute = true, i.type = 'nurse'");
+
+        saveTheNote(fullForm);
+
+        assertThat(storedStatus()).containsExactly("nurse", true, false, false, true);
+        assertThat(form.getIssueCheckList()).singleElement().satisfies(entry -> {
+            assertThat(entry.getIssueDisplay().getAcute()).isEqualTo("acute");
+            assertThat(entry.getIssueDisplay().getResolved()).isEqualTo("resolved");
+        });
+
+        // What the first save has stored is no change of this editor any more.
+        setStatusMeanwhile("i.resolved = false");
+        // Two saves with this text do not fit into the history column of the test database.
+        form.getCaseNote().setHistory("");
+        tx().executeWithoutResult(status -> entityManager.createQuery("update CaseManagementNote n set n.history = '' where n.id = :id")
+                .setParameter("id", form.getCaseNote().getId()).executeUpdate());
+        request.setParameter("nId", form.getCaseNote().getId().toString());
+        request.setParameter("noteId", form.getCaseNote().getId().toString());
+        saveTheNote(fullForm);
+
+        assertThat(storedStatus()).containsExactly("nurse", true, false, false, false);
+    }
+
+    /** The user has not chosen the deleted issue for this note, or may not write it. */
+    @ParameterizedTest(name = "full form {0}, ticked {1}, may not write the issue {2}")
+    @CsvSource({"false,false,false", "true,false,false", "false,true,true", "true,true,true"})
+    void shouldSaveTheNoteWithoutTheIssue_whenAnotherClinicianHasDeletedIt(boolean fullForm, boolean ticked,
+            boolean readOnly) throws Exception {
+        unlinkTheIssue();
+        Long alsoTicked = giveThePatient("FAKE second issue").getId();
+        Long notTicked = giveThePatient("FAKE third issue").getId();
+        List<CheckBoxBean> entries = openList(fullForm, ticked ? List.of(caseIssueId, alsoTicked) : List.of(alsoTicked));
+        CheckBoxBean deleted = entries.getFirst();
+        deleted.getIssueDisplay().setWriteAccess(!readOnly);
+        if (readOnly) deleted.setChecked("on");
+        deleteTheIssueMeanwhile();
+
+        saveTheNote(fullForm);
+
+        assertThat(linkedIssues()).containsExactly(alsoTicked);
+        assertThat(storedIssues()).extracting(row -> row.split(":")[0])
+                .containsExactly(alsoTicked.toString(), notTicked.toString());
+        assertThat(form.getIssueCheckList()).extracting(entry -> entry.getIssueDisplay().getDescription() + " " + entry.getChecked())
+                .containsExactly("FAKE second issue on", "FAKE third issue off");
+    }
+
+    /** The user has chosen this diagnosis for this note, so the note does not lose it without a word. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreTheTickedIssueAgain_whenAnotherClinicianHasDeletedIt(boolean fullForm) throws Exception {
+        unlinkTheIssue();
+        setStatusMeanwhile("i.acute = true, i.major = true");
+        Long notTicked = giveThePatient("FAKE second issue").getId();
+        Long alsoTicked = giveThePatient("FAKE third issue").getId();
+        openList(fullForm, List.of(caseIssueId, alsoTicked));
+        deleteTheIssueMeanwhile();
+
+        saveTheNote(fullForm);
+
+        Long again = tx().execute(status -> caseManagementIssueDAO.findCandidatesByDemographicAndIssue(1, lookupId))
+                .getFirst().getId();
+        assertThat(again).isNotEqualTo(caseIssueId);
+        assertThat(linkedIssues()).containsExactlyInAnyOrder(again, alsoTicked);
+        assertThat(storedStatus(again)).containsExactly("doctor", true, false, true, false);
+        assertThat(storedIssues()).extracting(row -> Long.valueOf(row.split(":")[0]))
+                .containsExactly(notTicked, alsoTicked, again);
+        assertThat(form.getIssueCheckList()).extracting(entry -> entry.getIssue().getId() + " " + entry.getChecked())
+                .containsExactly(again + " on", notTicked + " off", alsoTicked + " on");
+    }
+
+    /** The chart can have the deleted diagnosis again: added anew, or in the place of another one that this editor lists. */
+    @ParameterizedTest(name = "full form {0}, in the place of a listed one {1}")
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void shouldLinkTheIssueThatHasTheDiagnosisNow_whenTheTickedOneIsDeleted(boolean fullForm, boolean listed) throws Exception {
+        unlinkTheIssue();
+        CaseManagementIssue second = giveThePatient("FAKE second issue");
+        openList(fullForm, List.of(caseIssueId));
+        deleteTheIssueMeanwhile();
+        Long now = tx().execute(status -> {
+            CaseManagementIssue row = listed ? entityManager.find(CaseManagementIssue.class, second.getId())
+                    : issueOfThePatient(entityManager.find(Issue.class, lookupId));
+            row.setIssue_id(lookupId);
+            row.setIssue(entityManager.find(Issue.class, lookupId));
+            row.setResolved(true);
+            entityManager.persist(row);
+            return row.getId();
+        });
+
+        saveTheNote(fullForm);
+
+        assertThat(linkedIssues()).containsExactly(now);
+        assertThat(storedStatus(now)).containsExactly("doctor", false, false, false, true);
+        List<String> stored = storedIssues();
+        assertThat(stored).hasSize(listed ? 1 : 2).contains(now + ":" + lookupId);
+        assertThat(form.getIssueCheckList()).hasSize(listed ? 1 : 2).first().satisfies(entry -> {
+            assertThat(renderedIdentity(entry)).isEqualTo(now + ":" + lookupId);
+            assertThat(entry.getChecked()).isEqualTo("on");
+            assertThat(entry.getIssueDisplay().getResolved()).isEqualTo("resolved");
+        });
+    }
+
+    /** A code does not name a diagnosis for good: another one can have the same code, and a code can be edited. */
+    @ParameterizedTest(name = "full form {0}, code edited {1}")
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void shouldStoreTheSameDiagnosisAgain_whenItsCodeLeadsElsewhere(boolean fullForm, boolean edited) throws Exception {
+        unlinkTheIssue();
+        CaseManagementIssue other = giveThePatient("FAKE diagnosis of another system");
+        openList(fullForm, List.of(caseIssueId));
+        tx().executeWithoutResult(status -> {
+            Issue ticked = entityManager.find(Issue.class, lookupId);
+            if (edited) ticked.setCode("CMPEDITED");
+            else entityManager.find(Issue.class, other.getIssue_id()).setCode(ticked.getCode());
+        });
+        deleteTheIssueMeanwhile();
+
+        saveTheNote(fullForm);
+
+        assertThat(linkedIssues()).singleElement().satisfies(row ->
+                assertThat(storedIssues()).containsExactly(other.getId() + ":" + other.getIssue_id(), row + ":" + lookupId));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldLinkOneOfThem_whenThePatientStillHasTheDeletedDiagnosisTwice(boolean fullForm) throws Exception {
+        unlinkTheIssue();
+        openEditor(fullForm, true);
+        List<Long> twice = Stream.of(1, 2).map(copy -> tx().execute(status -> {
+            CaseManagementIssue row = issueOfThePatient(entityManager.find(Issue.class, lookupId));
+            entityManager.persist(row);
+            return row.getId();
+        })).toList();
+        deleteTheIssueMeanwhile();
+
+        saveTheNote(fullForm);
+
+        assertThat(storedIssues()).containsExactly(twice.getFirst() + ":" + lookupId, twice.getLast() + ":" + lookupId);
+        assertThat(linkedIssues()).singleElement().isIn(twice);
+    }
+
+    /** The next try finds the issue deleted and stores it again. */
+    @Test
+    void shouldRefuseTheCompactSave_whenItsTickedIssueIsDeletedAtTheSameMoment() throws Exception {
+        unlinkTheIssue();
+        openEditor(false, true);
+        List<CheckBoxBean> entries = form.getIssueCheckList();
+        doAnswer(call -> {
+            separateTx().executeWithoutResult(status -> entityManager.remove(entityManager.find(CaseManagementIssue.class, caseIssueId)));
+            return call.callRealMethod();
+        }).doCallRealMethod().when(target).saveCompactNoteRevision(any(), any(), anyList(), any());
+
+        assertThat(action.ajaxsave(request, response)).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(form.getCaseNote()).isSameAs(original);
+        assertThat(form.getIssueCheckList()).isSameAs(entries).hasSize(1);
+        assertThat(storedIssues()).isEmpty();
+
+        response = new MockHttpServletResponse();
+        saveTheNote(false);
+
+        assertThat(linkedIssues()).hasSize(1).doesNotContain(caseIssueId);
+    }
+
+    @ParameterizedTest(name = "full form {0}, chosen in the modern chart {1}")
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void shouldKeepTheStatusOfAnotherClinician_whenThisOneReplacesTheDiagnosis(boolean fullForm, boolean modernChart)
+            throws Exception {
+        CheckBoxBean listed = openEditor(fullForm, true);
+        setStatusMeanwhile("i.acute = true, i.certain = true, i.major = true, i.resolved = true");
+        Issue replacement = storeReplacement();
+
+        sendFromTheSameWindow(modernChart
+                ? Map.of("method", "ajaxChangeDiagnosis", "newIssueId", replacement.getId().toString(), "ajax", "true",
+                        "changeDiagnosisIssueId", caseIssueId + ":" + lookupId)
+                : Map.of("method", "issueAdd", "change_diagnosis", "true", "issueId", replacement.getId().toString(),
+                        "changeDiagnosisIssueId", caseIssueId + ":" + lookupId));
+
+        List<String> shown = shownStatus(listed);
+        request.setParameter("renderedIssueIdentity", "", renderedIdentity(listed));
+        saveTheNote(fullForm);
+
+        assertThat(storedIssues()).containsExactly(caseIssueId + ":" + pendingLookupId);
+        assertThat(storedStatus()).containsExactly(modernChart ? "doctor" : "system", true, true, true, true);
+        assertThat(shown).containsExactly("acute", "certain", "major", "resolved");
+    }
+
+    /** The list has the issue, or another clinician has added it since the editor was opened. */
+    @ParameterizedTest(name = "full form {0}, assigned in the modern chart {1}, listed {2}")
+    @CsvSource({"false,false,true", "false,true,true", "true,false,true", "true,true,true",
+            "false,false,false", "false,true,false", "true,false,false", "true,true,false"})
+    void shouldOpenAResolvedIssueWithItsOtherMarks_whenItIsAssigned(boolean fullForm, boolean modernChart, boolean listed)
+            throws Exception {
+        setStatusMeanwhile("i.acute = true, i.certain = true, i.major = true, i.resolved = true");
+        openEditor(fullForm, true);
+        if (!listed) form.getIssueCheckList().clear();
+        allowIssueChanges();
+        form.setNewIssueCheckList(searchResult(tx().execute(status -> entityManager.find(Issue.class, lookupId))));
+
+        sendFromTheSameWindow(modernChart
+                ? Map.of("method", "makeIssue", "newIssueId", lookupId.toString(), "ajax", "true")
+                : Map.of("method", "issueAdd", "issueId", lookupId.toString()));
+
+        assertThat(form.getIssueCheckList()).singleElement()
+                .satisfies(entry -> assertThat(entry.getChecked()).isEqualTo("on"));
+        List<String> shown = shownStatus(form.getIssueCheckList().getFirst());
+        saveTheNote(fullForm);
+
+        assertThat(storedStatus()).containsExactly("doctor", true, true, true, false);
+        assertThat(shown).containsExactly("acute", "certain", "major", "unresolved");
+        assertThat(shownStatus(form.getIssueCheckList().getFirst())).isEqualTo(shown);
+    }
+
+    /** One transaction holds the row of the issue, and the other request waits for it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotDeleteTheReplacement_whenAnIssueIsReplacedWhileItIsDeletedWithTheNote(boolean replacedFirst) throws Exception {
+        prepareIssueDeletion();
+        CaseManagementIssue shown = tx().execute(status -> caseManagementIssueDAO.findById(caseIssueId));
+        storeReplacement();
+        CompletableFuture<Void> replaced = new CompletableFuture<>();
+        Runnable replacement = () -> tx().executeWithoutResult(status -> {
+            manager.changeDiagnosis(shown, pendingLookupId, true);
+            entityManager.flush();
+            replaced.complete(null);
+            if (replacedFirst) waitUntilARequestIsBlockedOr(() -> false);
+        });
+        AtomicReference<CompletableFuture<Void>> other = new AtomicReference<>();
+        Runnable start = () -> other.set(CompletableFuture.runAsync(replacement, task -> new Thread(task, "other-chart").start()));
+        if (replacedFirst) {
+            start.run();
+            replaced.orTimeout(20, TimeUnit.SECONDS).join();
+        } else {
+            doAnswer(call -> {
+                start.run();
+                waitUntilARequestIsBlockedOr(() -> other.get().isDone());
+                return call.callRealMethod();
+            }).when(target).deleteIssueById(any());
+        }
+
+        action.issueDelete(request, response);
+
+        Throwable refused = catchThrowable(() -> other.get().orTimeout(20, TimeUnit.SECONDS).join());
+        List<String> stored = storedIssues();
+        String ongoing = tx().execute(status -> cpps.getCPP("1").getOngoingConcerns());
+        if (replacedFirst) {
+            assertThat(stored).containsExactly(caseIssueId + ":" + pendingLookupId);
+            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(refused).isNull();
+            assertThat(ongoing).startsWith("FAKE replacement\n");
+        } else {
+            assertThat(refused).as("the replacement").isNotNull();
+            assertThat(stored).isEmpty();
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(ongoing).startsWith("Compact transaction issue\n");
+        }
+    }
+
+    /** The editor as a chart opens it: its list holds the issue as it is stored at this moment. */
+    private CheckBoxBean openEditor(boolean fullForm, boolean ticked) {
+        List<CheckBoxBean> entries = openList(fullForm, ticked ? List.of(caseIssueId) : List.of());
+        assertThat(entries).singleElement()
+                .satisfies(entry -> assertThat(renderedIdentity(entry)).isEqualTo(caseIssueId + ":" + lookupId));
+        return entries.getFirst();
+    }
+
+    private List<CheckBoxBean> openList(boolean fullForm, List<Long> ticked) {
+        target.setIssueDAO(issueDAO);
+        CaseManagementIssueListLoader loader = new CaseManagementIssueListLoader(manager, issueDAO, caseManagementNoteDAO);
+        action = editor(locks, loader);
+        if (fullForm) prepareFullSave(submittedText);
+        List<CheckBoxBean> entries = new ArrayList<>();
+        loader.addLocalIssues(login, "999998", entries, 1, false, 7);
+        form.setIssueCheckList(entries);
+        request.setParameter("numIssues", Integer.toString(entries.size()));
+        request.setParameter("renderedIssueIdentity", Stream.concat(Stream.of(""),
+                entries.stream().map(CaseManagementCompactSaveTransactionIntegrationTest::renderedIdentity)).toArray(String[]::new));
+        for (int i = 0; i < entries.size(); i++) {
+            request.removeParameter("issue" + i);
+            if (ticked.contains(entries.get(i).getIssue().getId())) {
+                request.setParameter(fullForm ? "issueCheckList[" + i + "].checked" : "issue" + i, "on");
+            }
+        }
+        return entries;
+    }
+
+    private void saveTheNote(boolean fullForm) throws Exception {
+        String outcome = fullForm ? action.save(request, response) : action.ajaxsave(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(outcome).isEqualTo(fullForm ? "view" : "issueList_ajax");
+    }
+
+    /** What another clinician does in a chart of their own. */
+    private void replaceTheDiagnosisMeanwhile() {
+        CaseManagementIssue shown = tx().execute(status -> caseManagementIssueDAO.findById(caseIssueId));
+        storeReplacement();
+        manager.changeDiagnosis(shown, pendingLookupId, true);
+    }
+
+    /** Something to replace the diagnosis by, and the ongoing concerns that name the present one. */
+    private Issue storeReplacement() {
+        allowIssueChanges();
+        Issue stored = tx().execute(status -> {
+            Issue replacement = storeInCatalogue("FAKE replacement");
+            pendingLookupId = replacement.getId();
+            CaseManagementCPP cpp = new CaseManagementCPP();
+            cpp.setDemographic_no("1");
+            cpp.setProviderNo("999997");
+            cpp.setOngoingConcerns("Compact transaction issue\nFAKE unrelated line");
+            entityManager.persist(cpp);
+            ownedCppId = cpp.getId();
+            return replacement;
+        });
+        form.setNewIssueCheckList(searchResult(stored));
+        return stored;
+    }
+
+    /** What adding or replacing an issue needs besides the tables of this test. */
+    private void allowIssueChanges() {
+        target.setIssueDAO(issueDAO);
+        DemographicDao patients = mock(DemographicDao.class);
+        when(patients.lockForMerge(1)).thenReturn(true);
+        target.setDemographicDao(patients);
+    }
+
+    private Issue storeInCatalogue(String description) {
+        Issue lookup = new Issue();
+        lookup.setCode("CMP" + UUID.randomUUID().toString().substring(0, 8));
+        lookup.setDescription(description);
+        lookup.setRole("doctor");
+        lookup.setType("system");
+        entityManager.persist(lookup);
+        return lookup;
+    }
+
+    private static CheckIssueBoxBean[] searchResult(Issue found) {
+        CheckIssueBoxBean row = new CheckIssueBoxBean();
+        row.setIssue(found);
+        return new CheckIssueBoxBean[]{row};
+    }
+
+    private CaseManagementIssue giveThePatient(String description) {
+        return tx().execute(status -> {
+            Issue lookup = storeInCatalogue(description);
+            otherLookupIds.add(lookup.getId());
+            CaseManagementIssue issue = issueOfThePatient(lookup);
+            entityManager.persist(issue);
+            return issue;
+        });
+    }
+
+    private static CaseManagementIssue issueOfThePatient(Issue lookup) {
+        CaseManagementIssue issue = new CaseManagementIssue();
+        issue.setDemographic_no(1);
+        issue.setIssue_id(lookup.getId());
+        issue.setIssue(lookup);
+        issue.setProgram_id(8);
+        issue.setType("doctor");
+        issue.setUpdate_date(new Date());
+        return issue;
+    }
+
+    /** Only an issue that no saved note has can be deleted. */
+    private void unlinkTheIssue() {
+        tx().executeWithoutResult(status -> entityManager.find(CaseManagementNote.class, originalId).getIssues().clear());
+        original.getIssues().clear();
+    }
+
+    private void deleteTheIssueMeanwhile() {
+        tx().executeWithoutResult(status -> entityManager.remove(entityManager.find(CaseManagementIssue.class, caseIssueId)));
+    }
+
+    private List<Long> linkedIssues() {
+        return tx().execute(status -> caseManagementNoteDAO.getNote(form.getCaseNote().getId()).getIssues().stream()
+                .map(CaseManagementIssue::getId).toList());
+    }
+
+    private static List<String> shownStatus(CheckBoxBean entry) {
+        IssueDisplay display = entry.getIssueDisplay();
+        return List.of(display.getAcute(), display.getCertain(), display.getMajor(), display.getResolved());
+    }
+
+    private void sendFromTheSameWindow(Map<String, String> fields) throws Exception {
+        when(security.hasPrivilege(login, "_demographic", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_demographic", "r", "1")).thenReturn(true);
+        when(security.hasPrivilege(login, "_casemgmt.issues", "w", "1")).thenReturn(true);
+        MockHttpServletRequest sent = new MockHttpServletRequest("POST", "/CaseManagementEntry");
+        sent.setSession(request.getSession());
+        sent.setParameter("demographicNo", "1");
+        sent.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        fields.forEach(sent::setParameter);
+        MockHttpServletResponse answer = new MockHttpServletResponse();
+        PageRequests.call(editor(locks, new CaseManagementIssueListLoader(manager, issueDAO, caseManagementNoteDAO)), "execute",
+                sent, answer, PageRequests.messageKeys());
+        assertThat(answer.getStatus()).isEqualTo(200);
+    }
+
+    /** Returns when the database makes a transaction wait for another one, or when the condition holds. */
+    private void waitUntilARequestIsBlockedOr(java.util.function.BooleanSupplier condition) {
+        TransactionTemplate look = separateTx();
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!condition.getAsBoolean()) {
+            Number blocked = look.execute(status -> (Number) entityManager.createNativeQuery(
+                    "select count(*) from information_schema.sessions where blocker_id is not null").getSingleResult());
+            if (blocked.intValue() > 0) return;
+            assertThat(System.nanoTime()).as("neither blocked nor finished").isLessThan(end);
+            Thread.onSpinWait();
+        }
+    }
+
+    private void setStatusMeanwhile(String values) {
+        tx().executeWithoutResult(status -> entityManager.createQuery("update CaseManagementIssue i set " + values + " where i.id = :id")
+                .setParameter("id", caseIssueId).executeUpdate());
+    }
+
+    private Object[] storedStatus() {
+        return storedStatus(caseIssueId);
+    }
+
+    private Object[] storedStatus(Long row) {
+        return tx().execute(status -> entityManager.createQuery("select i.type, i.acute, i.certain, i.major, i.resolved"
+                + " from CaseManagementIssue i where i.id = :id", Object[].class).setParameter("id", row).getSingleResult());
+    }
+
+    private List<String> storedIssues() {
+        return tx().execute(status -> storedIssuesOfThePatient());
+    }
+
+    private List<String> storedIssuesOfThePatient() {
+        return entityManager.createQuery("select i.id, i.issue_id from CaseManagementIssue i where i.demographic_no = 1 order by i.id",
+                Object[].class).getResultList().stream().map(row -> row[0] + ":" + row[1]).toList();
     }
 
     /** Another clinician has given the patient this issue since the editor was opened, so the editor does not list it. */
@@ -2530,6 +3011,12 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     }
 
     private TransactionTemplate tx() { return new TransactionTemplate(transactionManager); }
+
+    private TransactionTemplate separateTx() {
+        TransactionTemplate separate = tx();
+        separate.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return separate;
+    }
 
     private Snapshot snapshot() {
         return tx().execute(status -> new Snapshot(

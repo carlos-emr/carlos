@@ -749,11 +749,9 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public CaseManagementIssue changeDiagnosis(CaseManagementIssue shown, Long newIssueId, boolean renameInCpp) {
         Integer patient = shown.getDemographic_no();
-        lockIssuesOf(patient);
-        CaseManagementIssue stored = caseManagementIssueDAO.findById(shown.getId());
+        CaseManagementIssue stored = lockShownIssue(shown);
         Issue replacement = issueDAO.getIssue(newIssueId);
-        if (stored == null || !patient.equals(stored.getDemographic_no()) || stored.getIssue_id() != shown.getIssue_id()
-                || replacement == null
+        if (replacement == null
                 || caseManagementIssueDAO.findCandidatesByDemographicAndIssue(patient, newIssueId).stream()
                         .anyMatch(other -> !other.getId().equals(stored.getId()))) {
             throw new PatientIssuesChangedException();
@@ -765,6 +763,32 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         caseManagementIssueDAO.saveIssue(stored);
         if (renameInCpp && replaced.getDescription() != null) {
             changeIssueInCPP(patient.toString(), replaced.getDescription(), replacement.getDescription());
+        }
+        return stored;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public void saveIssueStatus(CaseManagementIssue issue) {
+        lockShownIssue(issue);
+        saveAndUpdateCaseIssues(List.of(issue));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public void deleteUnusedIssue(CaseManagementIssue shown) {
+        CaseManagementIssue stored = lockShownIssue(shown);
+        if (!stored.getNotes().isEmpty()) throw new PatientIssuesChangedException();
+        deleteIssueById(stored);
+    }
+
+    /** The row of an issue, which nobody can replace until the transaction ends. */
+    private CaseManagementIssue lockShownIssue(CaseManagementIssue shown) {
+        lockIssuesOf(shown.getDemographic_no());
+        CaseManagementIssue stored = caseManagementIssueDAO.findById(shown.getId());
+        if (stored == null || !shown.getDemographic_no().equals(stored.getDemographic_no())
+                || stored.getIssue_id() != shown.getIssue_id()) {
+            throw new PatientIssuesChangedException();
         }
         return stored;
     }
@@ -2203,8 +2227,17 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             if (!Objects.equals(String.valueOf(source.getDemographic_no()), note.getDemographic_no())) {
                 throw new SecurityException("Issue belongs to a different demographic");
             }
+            boolean stored = source.getId() != null && source.getId() > 0;
+            if (stored && caseManagementIssueDAO.findById(source.getId()) == null
+                    && submitted.getIssues().stream().noneMatch(selected -> selected == source)) {
+                // Another clinician has deleted it since the editor listed it. That must not keep the text from being saved.
+                // A selected one is a conflict: the note must not lose it without a word.
+                copies.put(source, null);
+                issues.add(null);
+                continue;
+            }
             CaseManagementIssue copy = new CaseManagementIssue(source);
-            copy.setId(source.getId() != null && source.getId() > 0 ? source.getId() : null);
+            copy.setId(stored ? source.getId() : null);
             copy.setProgram_id(source.getProgram_id());
             copy.setNotes(new HashSet<>());
             copies.put(source, copy);
@@ -2212,16 +2245,15 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         }
         List<CaseManagementIssue> selected = new ArrayList<>();
         for (CaseManagementIssue source : submitted.getIssues()) {
-            CaseManagementIssue copy = copies.get(source);
-            if (copy == null) throw new IllegalArgumentException("Selected issue is missing from the compact form");
-            selected.add(copy);
+            if (!copies.containsKey(source)) throw new IllegalArgumentException("Selected issue is missing from the compact form");
+            if (copies.get(source) != null) selected.add(copies.get(source));
         }
-        saveAndUpdateCaseIssues(issues);
+        saveAndUpdateCaseIssues(issues.stream().filter(Objects::nonNull).toList());
         // New issue IDs affect hashing; assemble the selected set after persistence.
         note.setIssues(new LinkedHashSet<>(selected));
         note = saveNoteRevisionSimple(note);
         removeDrafts(capturedDrafts);
-        return new CompactSaveResult(note, List.copyOf(issues));
+        return new CompactSaveResult(note, Collections.unmodifiableList(issues));
     }
 
     private CaseManagementNote previousRevision(CaseManagementNote note) {
@@ -2927,15 +2959,16 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     private void removeUnusedIssue(CaseManagementNote note, CaseManagementIssue removedIssue) {
         // Lock the source revision before removing its issue. All later failures roll it back.
-        CaseManagementIssue storedIssue = caseManagementIssueDAO.findById(removedIssue.getId());
+        // Whoever replaces the diagnosis writes the same row, and so waits for this transaction or is waited for.
+        CaseManagementIssue storedIssue = caseManagementIssueDAO.findForUpdate(removedIssue.getId());
         if (storedIssue == null
                 || !Objects.equals(note.getDemographic_no(), String.valueOf(storedIssue.getDemographic_no()))
                 || removedIssue.getIssue_id() != storedIssue.getIssue_id()) {
-            throw new StaleNoteRevisionException();
+            throw new PatientIssuesChangedException();
         }
         // The native editor offers Delete only for unused issues. Recheck the
         // stored links: a stale form must never delete historical note associations.
-        if (!storedIssue.getNotes().isEmpty()) throw new StaleNoteRevisionException();
+        if (!storedIssue.getNotes().isEmpty()) throw new PatientIssuesChangedException();
         deleteIssueById(storedIssue);
     }
 
