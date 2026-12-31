@@ -134,8 +134,6 @@ no transaction: encounter.oscarMeasurements.pageUtil.MeasurementEntryController.
 no transaction: encounter.oscarMeasurements.pageUtil.MeasurementMapController.map MeasurementMapConfig.mapMeasurement
 no transaction: encounter.oscarMeasurements.pageUtil.MeasurementMapController.remove MeasurementMapConfig.removeMapping
 no transaction: encounter.oscarMeasurements.pageUtil.MeasurementMapController.replace MeasurementMapConfig.removeMapping
-no transaction: fax.admin.ManageFaxesController.CancelFax FaxJobDao.merge
-no transaction: fax.admin.ManageFaxesController.SetCompleted FaxJobDao.merge
 no transaction: flowsheet.FlowsheetController.add FlowSheetUserCreatedDao.persist
 no transaction: flowsheet.FlowsheetController.delete FlowSheetUserCreatedDao.remove
 no transaction: form.FrmController.saveRecord FrmRecord.saveFormRecord

@@ -34,6 +34,10 @@ Everything is read in the source and not run, unless an entry says so. Line numb
 - documents-12 Configure Fax, "Restart Scheduler". When the server answers that the restart failed, the page says so (DEF-093); before, it waited three seconds and showed the old state. Test: `configure-fax-scheduler.test.js`. Recordings: none.
 - documents-13 Configure Fax, addresses. Five instead of `/admin/ManageFax`; the state of the scheduler and the list of the received faxes are asked with GET. The page has only script files and declares it. The firewall leaves the
   password alone at the two addresses that get it. Recordings: the addresses in the page, the header `Content-Security-Policy`.
+- documents-14 Manage Faxes, addresses. Eight instead of `/admin/ManageFaxes` with `method`; the local cancellation has its own (`ManageFaxesCancelLocally`), so that no value of a field decides whether the provider is asked. The table and the page only
+  draw and have no program text in them; `faxStatusResults.jspf` is `faxStatusResults.jsp`, so the build compiles it. Verifying a delivery sends `outcome=DELIVERED` or `NOT_DELIVERED`; anything else is a 400, as before. Recordings: every request to `/admin/ManageFaxes`.
+- documents-15 Manage Faxes, "cancel" and "resolve". Only the status and the words of the provider are written, on the row as it is then, under a lock. Before, the whole row as it was read before the provider was asked was written back, over anything
+  the scheduler had stored meanwhile. Test: `FaxJobPersisterIntegrationTest`. Recordings: none.
 
 ## Found, not changed
 
@@ -120,7 +124,7 @@ cannot be seen from here; most of them answered nothing sensible without their p
 | `/documentManager/SplitDocument` | always 400 | each operation has its own address | `SplitDocumentPages`, `RotateDocument`, `RemoveFirstDocumentPage` |
 | `/previewDocs` | the choice for a consultation | each operation has its own address | three `/choose…Attachments`, six `/preview…` |
 | `/fax/faxAction` | POST cancels a fax, GET 405 | each operation has its own address | six `/fax/…` |
-| `/admin/ManageFaxes` | the same code: cancels | each operation has its own address | seven `/admin/ManageFaxes…` |
+| `/admin/ManageFaxes` | the same code: cancels | each operation has its own address | eight `/admin/ManageFaxes…` |
 | `/admin/ManageFax` | empty page | each operation has its own address | `ConfigureFax`, `TestFaxConnection`, `RestartFaxScheduler`, `FaxSchedulerStatus`, `PendingIncomingFaxes` |
 | `/admin/ForwardingRules` | copy of the page `/admin/labForwardingRules` | copy; the menu leads to the other one | that page and three `/admin/ForwardingRules…` |
 | `/form/formname` | stores the form, then shows an error | each button has its own address | `SaveForm`, `SaveFormAndClose`, `SaveFormAndPrint` |

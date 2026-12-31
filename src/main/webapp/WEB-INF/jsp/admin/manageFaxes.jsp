@@ -28,54 +28,33 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ page
-        import="io.github.carlos_emr.carlos.commn.dao.FaxConfigDao, io.github.carlos_emr.carlos.commn.model.FaxConfig, io.github.carlos_emr.carlos.commn.model.FaxJob" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao, io.github.carlos_emr.carlos.commn.model.ProviderData" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="java.util.List, java.util.Collections" %>
-<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%--
+    The search for sent and received faxes. The script of the page puts the table that is found (faxStatusResults.jsp)
+    below the form, shows the pages of a fax, and sends what the user does with it. See ManageFaxesController.
+    The page draws a ManageFaxesViewModel.
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.fax" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.fax");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
-%>
-
-
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
 
     <title><fmt:message key="admin.manageFaxes.title"/></title>
     <meta name="viewport" content="width=device-width,initial-scale=1.0">
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css"/>
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css" type="text/css"/>
-    <link href="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.css" rel="stylesheet" type="text/css"/>
-    <link rel="stylesheet"
-          href="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.css"/>
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
+    <carlos:stylesheet href="/library/flatpickr/flatpickr.min.css"/>
+    <carlos:stylesheet href="/library/jquery/jquery-ui-1.14.2.min.css"/>
 
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" integrity="sha384-S6UozSaJNgQ3D6xkw7/BaHA8K8HtFnBVZZTHl7/szX4B0hR+NL+oxT2aUWIHRvWY"></script>
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
-    <script type="text/javascript" src="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.js" integrity="sha384-0DtMdCQCFL8O5lXJYl4eGBuRsCtqCfnkUr/L//e5gjGSBLG5U2ITNQ4YJq1pD1mE"></script>
+    <carlos:script src="/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-ui-1.14.2.min.js" defer="defer"/>
+    <carlos:script src="/library/flatpickr/flatpickr.min.js" defer="defer"/>
 
     <fmt:message key="admin.manageFaxes.searchFailed" var="manageFaxesSearchFailedText"/>
     <fmt:message key="admin.manageFaxes.resendPrompt" var="manageFaxesResendPromptText"/>
@@ -93,24 +72,24 @@
     <fmt:message key="admin.manageFaxes.status.RESENT" var="manageFaxesResentStatusLabelText"/>
     <fmt:message key="admin.manageFaxes.status.CANCELLED" var="manageFaxesCancelledStatusLabelText"/>
     <fmt:message key="admin.manageFaxes.status.RESOLVED" var="manageFaxesResolvedStatusLabelText"/>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/manageFaxes.js" integrity="sha384-wyxIWCzPvSNbrjzQK60GqASyUsxTQ6x1CfX0Gngv642Z3rbC9yVOzUgwvdMnpUle"
-            data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
-            data-search-failed="${carlos:forHtmlAttribute(manageFaxesSearchFailedText)}"
-            data-extension-notice="${carlos:forHtmlAttribute(manageFaxesExtensionText)}"
-            data-resend-prompt="${carlos:forHtmlAttribute(manageFaxesResendPromptText)}"
-            data-resend-failed="${carlos:forHtmlAttribute(manageFaxesResendFailedText)}"
-            data-resend-unconfirmed="${carlos:forHtmlAttribute(manageFaxesResendUnconfirmedText)}"
-            data-fax-numbers-invalid="${carlos:forHtmlAttribute(manageFaxesFaxNumbersInvalidText)}"
-            data-cancel-confirm="${carlos:forHtmlAttribute(manageFaxesCancelConfirmText)}"
-            data-local-cancel-confirm="${carlos:forHtmlAttribute(manageFaxesLocalCancelConfirmText)}"
-            data-cancel-failed="${carlos:forHtmlAttribute(manageFaxesCancelFailedText)}"
-            data-complete-confirm="${carlos:forHtmlAttribute(manageFaxesCompleteConfirmText)}"
-            data-complete-unconfirmed="${carlos:forHtmlAttribute(manageFaxesCompleteUnconfirmedText)}"
-            data-resent-label="${carlos:forHtmlAttribute(manageFaxesResentLabelText)}"
-            data-error-label="${carlos:forHtmlAttribute(manageFaxesErrorLabelText)}"
-            data-resent-status-label="${carlos:forHtmlAttribute(manageFaxesResentStatusLabelText)}"
-            data-cancelled-status-label="${carlos:forHtmlAttribute(manageFaxesCancelledStatusLabelText)}"
-            data-resolved-status-label="${carlos:forHtmlAttribute(manageFaxesResolvedStatusLabelText)}"></script>
+    <carlos:script src="/js/manageFaxes.js" defer="defer"
+            data-context-path="${pageContext.request.contextPath}"
+            data-search-failed="${manageFaxesSearchFailedText}"
+            data-extension-notice="${manageFaxesExtensionText}"
+            data-resend-prompt="${manageFaxesResendPromptText}"
+            data-resend-failed="${manageFaxesResendFailedText}"
+            data-resend-unconfirmed="${manageFaxesResendUnconfirmedText}"
+            data-fax-numbers-invalid="${manageFaxesFaxNumbersInvalidText}"
+            data-cancel-confirm="${manageFaxesCancelConfirmText}"
+            data-local-cancel-confirm="${manageFaxesLocalCancelConfirmText}"
+            data-cancel-failed="${manageFaxesCancelFailedText}"
+            data-complete-confirm="${manageFaxesCompleteConfirmText}"
+            data-complete-unconfirmed="${manageFaxesCompleteUnconfirmedText}"
+            data-resent-label="${manageFaxesResentLabelText}"
+            data-error-label="${manageFaxesErrorLabelText}"
+            data-resent-status-label="${manageFaxesResentStatusLabelText}"
+            data-cancelled-status-label="${manageFaxesCancelledStatusLabelText}"
+            data-resolved-status-label="${manageFaxesResolvedStatusLabelText}"/>
     <style type="text/css">
         form {
             border: none;
@@ -128,9 +107,7 @@
 <div id="bodyrow" class="container-fluid">
     <div id="bodycolumn">
 
-        <form id="reportForm" action="<%=request.getContextPath()%>/admin/ManageFaxes">
-
-            <input type="hidden" name="method" value="fetchFaxStatus"/>
+        <form id="reportForm" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageFaxesSearch" method="post">
 
             <div class="row">
                 <legend><fmt:message key="admin.manageFaxes.searchLegend"/></legend>
@@ -162,51 +139,26 @@
                 <div class="col-md-5">
                     <select class="form-select" name="oscarUser">
                         <option value="-1"><fmt:message key="admin.manageFaxes.provider"/></option>
-
-                        <%
-                            ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
-                            List<ProviderData> providerDataList = providerDataDao.findAll(false);
-                            Collections.sort(providerDataList, ProviderData.LastNameComparator);
-
-                            for (ProviderData providerData : providerDataList) {
-                        %>
-                        <option value="<carlos:encode value='<%= providerData.getId() %>' context="htmlAttribute"/>"><carlos:encode value='<%= providerData.getLastName() + ", " + providerData.getFirstName() %>'/>
-                        </option>
-
-                        <%
-                            }
-                        %>
+                        <c:forEach items="${page.providers}" var="provider">
+                            <option value="${carlos:forHtmlAttribute(provider.number)}"><carlos:encode value="${provider.name}"/></option>
+                        </c:forEach>
                     </select>
                 </div>
                 <div class="col-md-5">
                     <select class="form-select" name="team">
                         <option value="-1"><fmt:message key="admin.manageFaxes.team"/></option>
-                        <%
-                            FaxConfigDao faxConfigDao = SpringUtils.getBean(FaxConfigDao.class);
-                            List<FaxConfig> faxConfigList = faxConfigDao.findAll(null, null);
-
-                            for (FaxConfig faxConfig : faxConfigList) {
-                        %>
-                        <option value="<carlos:encode value='<%= faxConfig.getFaxUser() %>' context="htmlAttribute"/>"><carlos:encode value='<%= faxConfig.getFaxUser() %>' context="html"/>
-                        </option>
-                        <%
-                            }
-                        %>
+                        <c:forEach items="${page.accounts}" var="account">
+                            <option value="${carlos:forHtmlAttribute(account)}"><carlos:encode value="${account}"/></option>
+                        </c:forEach>
                     </select>
                 </div>
                 <div class="col-md-2">
                     <select class="form-select" name="status">
                         <option value="-1"><fmt:message key="admin.manageFaxes.statusLabel"/></option>
-
-                        <%
-                            for (FaxJob.STATUS status : FaxJob.STATUS.values()) {
-                                String statusLabel = bundle.getString("admin.manageFaxes.status." + status.name());
-                        %>
-                        <option value="<carlos:encode value='<%= status.name() %>' context="htmlAttribute"/>"><carlos:encode value='<%= statusLabel %>' context="html"/>
-                        </option>
-                        <%
-                            }
-                        %>
+                        <c:forEach items="${page.statuses}" var="status">
+                            <fmt:message key="admin.manageFaxes.status.${status}" var="statusLabel"/>
+                            <option value="${carlos:forHtmlAttribute(status)}"><carlos:encode value="${statusLabel}"/></option>
+                        </c:forEach>
                     </select>
                 </div>
             </div>

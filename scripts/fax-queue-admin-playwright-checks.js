@@ -3,7 +3,7 @@
 /*
  * Manage Faxes queue. User path: Schedule ▸ Administration ▸ Faxes ▸ Manage Faxes (the
  * /administration shell loads admin/ViewManageFaxes into #myFrame; Fetch Faxes posts
- * method=fetchFaxStatus to admin/ManageFaxes and injects the table into #results).
+ * to admin/ManageFaxesSearch and injects the table into #results).
  * No fax provider is configured and nothing is transmitted: the check stages its own SRFax-typed
  * fax_config row (rx-fax-account-fixture, fake account, polling off) because cancel and resend
  * only act on a fax line that has an active account, keeps it INACTIVE except around the three
@@ -114,8 +114,8 @@ async function workflow(s) {
   h.assert(queue, 'The Manage Faxes frame did not load');
   await queue.locator('#reportForm').waitFor({timeout: TIMEOUT});
 
-  const isMutation = method => response => new URL(response.url()).pathname.endsWith('/admin/ManageFaxes')
-    && response.request().method() === 'POST' && (response.request().postData() || '').includes(`method=${method}`);
+  const isAnswerOf = operation => response => new URL(response.url()).pathname.endsWith(`/admin/ManageFaxes${operation}`)
+    && response.request().method() === 'POST';
   async function fetchQueue({begin = day(30), end = today, status = '-1', oscarUser = '-1', team = '-1'} = {}) {
     // The pickers allow typing; Tab commits the typed value through flatpickr's blur handler
     // and closes the calendar it opened on focus, which otherwise overlays the buttons.
@@ -135,7 +135,7 @@ async function workflow(s) {
       `The search form would not submit (${validity.messages.join(' / ') || 'date values were rewritten'})`);
     await queue.locator('#results table').evaluateAll(tables => tables.forEach(table => table.setAttribute('data-stale', '1')));
     const [response] = await Promise.all([
-      admin.waitForResponse(isMutation('fetchFaxStatus'), {timeout: TIMEOUT}),
+      admin.waitForResponse(isAnswerOf('Search'), {timeout: TIMEOUT}),
       queue.locator('#reportForm input[type="submit"]').click(),
     ]);
     h.assert(response.status() === 200, `Fetch Faxes answered HTTP ${response.status()}`);
@@ -231,7 +231,7 @@ async function workflow(s) {
       h.assert((await button.innerText()).trim() === 'Cancel locally', 'Missing local cancellation label in queue results');
       let response;
       const dialogs = await h.withExpectedDialogs(admin, async () => {
-        [response] = await Promise.all([admin.waitForResponse(isMutation('CancelFax'), {timeout: TIMEOUT}), button.click()]);
+        [response] = await Promise.all([admin.waitForResponse(isAnswerOf('CancelLocally'), {timeout: TIMEOUT}), button.click()]);
       });
       h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Local cancellation omitted confirmation');
       h.assert(response.status() === 200 && (await response.json()).success === true, 'Local cancellation failed');
@@ -255,7 +255,7 @@ async function workflow(s) {
     const cancel = table.locator(`#cancel_${waiting.id}`);
     h.assert(await table.locator(`#resend_${byKey('error1').id}`).count() === 1, 'An active fax account did not reveal the resend control on the ERROR row');
     let posts = 0;
-    const record = request => { if (request.method() === 'POST' && (request.postData() || '').includes('method=CancelFax')) posts++; };
+    const record = request => { if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/admin/ManageFaxesCancel')) posts++; };
     context.on('request', record);
     let dismissed;
     try {
@@ -268,10 +268,10 @@ async function workflow(s) {
     h.assert(posts === 0 && stored(waiting.id) === `WAITING|${marker} seed waiting|1`, 'A dismissed cancel still posted or changed the row');
     let response;
     const accepted = await h.withExpectedDialogs(admin, async () => {
-      [response] = await Promise.all([admin.waitForResponse(isMutation('CancelFax'), {timeout: TIMEOUT}), cancel.click()]);
+      [response] = await Promise.all([admin.waitForResponse(isAnswerOf('Cancel'), {timeout: TIMEOUT}), cancel.click()]);
     });
     h.assert(accepted.length === 1 && accepted[0].type === 'confirm', 'The accepted cancel did not raise exactly one confirm');
-    h.assert(response.status() === 200 && (await response.json()).success === true, 'CancelFax did not acknowledge success');
+    h.assert(response.status() === 200 && (await response.json()).success === true, 'Cancel did not acknowledge success');
     await cancel.waitFor({state: 'detached', timeout: TIMEOUT});
     h.assert((await table.locator(`tr:has(#patientName_${waiting.id}) td`).nth(4).innerText()).trim() === 'CANCELLED', 'The row did not show CANCELLED');
     h.assert(stored(waiting.id) === 'CANCELLED|Cancelled before transmission|1', 'The cancel did not reach the database as a local cancellation');
@@ -283,10 +283,10 @@ async function workflow(s) {
     const resend = table.locator(`#resend_${error.id}`);
     let response;
     const dialogs = await h.withExpectedDialogs(admin, async () => {
-      [response] = await Promise.all([admin.waitForResponse(isMutation('ResendFax'), {timeout: TIMEOUT}), resend.click()]);
+      [response] = await Promise.all([admin.waitForResponse(isAnswerOf('Resend'), {timeout: TIMEOUT}), resend.click()]);
     }, {promptText: DESTINATION});
     h.assert(dialogs.length === 1 && dialogs[0].type === 'prompt', 'Resend did not prompt for the destination exactly once');
-    h.assert(response.status() === 200 && (await response.json()).success === true, 'ResendFax did not acknowledge success');
+    h.assert(response.status() === 200 && (await response.json()).success === true, 'Resend did not acknowledge success');
     await resend.filter({hasText: 're-sent'}).waitFor({timeout: TIMEOUT});
     h.assert(await resend.isDisabled() && await table.locator(`#complete_${error.id}`).count() === 0, 'The resent row still offers its old controls');
     h.assert((await table.locator(`tr:has(#patientName_${error.id}) td`).nth(4).innerText()).trim() === 'RE-SENT', 'The row did not show RE-SENT');
@@ -306,10 +306,10 @@ async function workflow(s) {
     const resolve = table.locator(`#complete_${error.id}`);
     let response;
     const dialogs = await h.withExpectedDialogs(admin, async () => {
-      [response] = await Promise.all([admin.waitForResponse(isMutation('SetCompleted'), {timeout: TIMEOUT}), resolve.click()]);
+      [response] = await Promise.all([admin.waitForResponse(isAnswerOf('Resolve'), {timeout: TIMEOUT}), resolve.click()]);
     });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Resolve did not ask for confirmation exactly once');
-    h.assert(response.status() === 200, `SetCompleted answered HTTP ${response.status()}`);
+    h.assert(response.status() === 200, `Resolve answered HTTP ${response.status()}`);
     await resolve.waitFor({state: 'detached', timeout: TIMEOUT});
     h.assert((await table.locator(`tr:has(#patientName_${error.id}) td`).nth(4).innerText()).trim() === 'RESOLVED', 'The row did not show RESOLVED');
     h.assert(stored(error.id) === `RESOLVED|${marker} seed error2|1`, 'The resolve did not reach the database');
@@ -326,7 +326,7 @@ async function workflow(s) {
       h.assert(dismissed.length === 1 && stored(id) === before, 'Dismissing verification changed the fax');
       let response;
       const accepted = await h.withExpectedDialogs(admin, async () => {
-        [response] = await Promise.all([admin.waitForResponse(isMutation('VerifyDelivery'), {timeout: TIMEOUT}), verify.click()]);
+        [response] = await Promise.all([admin.waitForResponse(isAnswerOf('VerifyDelivery'), {timeout: TIMEOUT}), verify.click()]);
       });
       h.assert(accepted.length === 1 && accepted[0].type === 'confirm', 'Delivery verification needs explicit confirmation');
       h.assert(response.status() === 200 && (await response.json()).success === true, 'The verified outcome was not recorded');
@@ -362,13 +362,15 @@ async function workflow(s) {
     const verified = byKey('notDelivered');
     const snapshot = () => [stored(sent.id), stored(complete.id), stored(verified.id)].join(';');
     const before = snapshot();
-    for (const [method, jobId] of [['CancelFax', sent.id], ['ResendFax', complete.id], ['SetCompleted', sent.id], ['VerifyDelivery', verified.id]]) {
-      const response = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/ManageFaxes'), {params: {method, jobId, faxNumber: DESTINATION}, maxRedirects: 0});
-      h.assert(response.status() === 405 && response.headers().allow === 'POST', `GET ${method} was not rejected with Allow: POST`);
+    for (const [operation, jobId] of [['Cancel', sent.id], ['CancelLocally', sent.id], ['Resend', complete.id], ['Resolve', sent.id],
+      ['VerifyDelivery', verified.id]]) {
+      const response = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, `/admin/ManageFaxes${operation}`),
+        {params: {jobId, faxNumber: DESTINATION, outcome: 'DELIVERED'}, maxRedirects: 0});
+      h.assert(response.status() === 405 && response.headers().allow === 'POST', `GET ${operation} was not rejected with Allow: POST`);
     }
     // The verified non-delivery is an eligible ERROR even while the account is inactive.
-    const tokenless = await context.request.post(h.appUrl(config.baseUrl, '/admin/ManageFaxes'),
-      {form: {method: 'SetCompleted', jobId: verified.id}, maxRedirects: 0});
+    const tokenless = await context.request.post(h.appUrl(config.baseUrl, '/admin/ManageFaxesResolve'),
+      {form: {jobId: verified.id}, maxRedirects: 0});
     await tokenless.dispose();
     h.assert(snapshot() === before, 'A POST without a CSRF token changed a fax row');
     h.assert(ownedCount(`id>${maxSeeded}`) === '1', 'A refused request queued a fax');

@@ -130,7 +130,7 @@ public class FaxJob extends AbstractModel<Integer> implements Comparable<FaxJob>
     private String senderEmail;
 
     // Persisted so the queue view can distinguish inbound from outbound faxes reliably instead
-    // of guessing the transaction type from filename substrings (see manageFaxes.jsp / faxStatusResults.jspf).
+    // of guessing the transaction type from filename substrings (see FaxQueueViewModelAssembler).
     @Enumerated(EnumType.STRING)
     @Column(name = "direction", length = 3)
     private Direction direction;

@@ -401,6 +401,7 @@ normal clinic.
 | Dnew-bc-commn-76 | `POST /tickler/AddTickler` and the other ways to make a tickler | A tickler for several patients is stored for all of them or for none. An unreadable day or patient is 400. If the save fails, the general page with an incident number appears |
 | Dnew-documents-2 | `/email/emailSendAction` with three values of `method` and `/admin/ManageEmails` with `fetchEmails`, `resendEmail` and `setResolved`. The browser said which kind of email it was | `POST /email/SendEmail`, `/email/CancelEmail`, `/admin/ManageEmailsSearch`, `…Resend` and `…Resolve`. The server knows the kind from the window it opened. A status or a patient of the search that cannot be read is a 400, before it was an empty list |
 | Dnew-documents-4 | `/admin/ManageFax` with `configure`, `testConnection`, `restartFaxScheduler`, `getFaxSchedularStatus` and `getPendingIncomingFaxes`. A failure while several accounts were saved left the first ones changed | `POST /admin/ConfigureFax`, `/admin/TestFaxConnection`, `/admin/RestartFaxScheduler`, `GET /admin/FaxSchedulerStatus`, `/admin/PendingIncomingFaxes`. All accounts of a form are saved or none |
+| Dnew-documents-5 | `/admin/ManageFaxes` with `fetchFaxStatus`, `viewFax`, `getPageCount`, `CancelFax`, `ResendFax`, `SetCompleted` and `VerifyDelivery` | `POST /admin/ManageFaxesSearch`, `GET /admin/ManageFaxesView`, `GET /admin/ManageFaxesPageCount`, `POST /admin/ManageFaxesCancel`, `…CancelLocally` (a fax on the line of a retired account), `…Resend`, `…Resolve` and `…VerifyDelivery` |
 
 ## Where things are now
 

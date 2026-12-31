@@ -119,7 +119,14 @@
 /admin/ManageEmailsResend	POST	io.github.carlos_emr.carlos.email.action.EmailComposeController#composeCopy	right:_admin.email:w	view:/WEB-INF/jsp/email/emailCompose.jsp
 /admin/ManageEmailsResolve	POST	io.github.carlos_emr.carlos.email.admin.ManageEmailsController#resolve	right:_admin.email:w	-
 /admin/ManageEmailsSearch	POST	io.github.carlos_emr.carlos.email.admin.ManageEmailsController#search	right:_admin.email:r	view:/WEB-INF/jsp/admin/emailStatusResults.jsp
-/admin/ManageFaxes	GET,POST	io.github.carlos_emr.carlos.fax.admin.ManageFaxesController#execute	sign-in	faxstatus=view:/WEB-INF/jsp/admin/faxStatusResults.jspf
+/admin/ManageFaxesCancel	POST	io.github.carlos_emr.carlos.fax.admin.ManageFaxesController#cancel	right:_admin.fax,_admin:w	-
+/admin/ManageFaxesCancelLocally	POST	io.github.carlos_emr.carlos.fax.admin.ManageFaxesController#cancelLocally	right:_admin.fax,_admin:w	-
+/admin/ManageFaxesPageCount	GET	io.github.carlos_emr.carlos.fax.admin.ManageFaxesController#pageCount	right:_fax:r	-
+/admin/ManageFaxesResend	POST	io.github.carlos_emr.carlos.fax.admin.ManageFaxesController#resend	right:_admin.fax,_admin:w	-
+/admin/ManageFaxesResolve	POST	io.github.carlos_emr.carlos.fax.admin.ManageFaxesController#resolve	right:_admin.fax,_admin:w	-
+/admin/ManageFaxesSearch	POST	io.github.carlos_emr.carlos.fax.admin.ManageFaxesController#search	right:_admin.fax,_admin:r	view:/WEB-INF/jsp/admin/faxStatusResults.jsp
+/admin/ManageFaxesVerifyDelivery	POST	io.github.carlos_emr.carlos.fax.admin.ManageFaxesController#verifyDelivery	right:_admin.fax,_admin:w	-
+/admin/ManageFaxesView	GET	io.github.carlos_emr.carlos.fax.admin.ManageFaxesController#picture	right:_edoc:r	-
 /admin/ManageFlowsheets	GET	io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController#show	right:_admin,_admin.misc,_admin.flowsheet:r	view:/WEB-INF/jsp/admin/manageFlowsheets.jsp
 /admin/ManageFlowsheetsDisable	POST	io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController#disable	right:_admin,_admin.misc,_admin.flowsheet:w	redirect:/admin/ManageFlowsheets
 /admin/ManageFlowsheetsEnable	POST	io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController#enable	right:_admin,_admin.misc,_admin.flowsheet:w	redirect:/admin/ManageFlowsheets
@@ -193,7 +200,7 @@
 /admin/ViewLotNrAddRecordHtm	GET	io.github.carlos_emr.carlos.admin.web.VaccineLotController#showAddForm	right:_admin:w	view:/WEB-INF/jsp/admin/lotnraddrecordhtm.jsp
 /admin/ViewLotNrDeleteRecordHtm	GET	io.github.carlos_emr.carlos.admin.web.VaccineLotController#showDeleteForm	right:_admin:w	view:/WEB-INF/jsp/admin/lotnrdeleterecordhtm.jsp
 /admin/ViewLotNrSearchRecordsHtm	GET	io.github.carlos_emr.carlos.admin.web.VaccineLotController#showSearch	right:_admin:w	view:/WEB-INF/jsp/admin/lotnrsearchrecordshtm.jsp
-/admin/ViewManageFaxes	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewManageFaxesController#execute	right:_admin,_admin.fax:r	success=view:/WEB-INF/jsp/admin/manageFaxes.jsp
+/admin/ViewManageFaxes	GET	io.github.carlos_emr.carlos.fax.admin.ManageFaxesController#show	right:_admin,_admin.fax:r	view:/WEB-INF/jsp/admin/manageFaxes.jsp
 /admin/ViewOscarLogging	GET	io.github.carlos_emr.carlos.admin.web.LogReportController#showServerLog	right:_admin,_admin.reporting:r	view:/WEB-INF/jsp/admin/oscarLogging.jsp
 /admin/ViewProviderAddARecordHtm	GET	io.github.carlos_emr.carlos.admin.web.ProviderRecordController#showAddForm	right:_admin,_admin.userAdmin:r	view:/WEB-INF/jsp/admin/provideraddarecordhtm.jsp
 /admin/ViewProviderSearchRecordsHtm	GET	io.github.carlos_emr.carlos.admin.web.ProviderRecordController#showSearch	right:_admin,_admin.userAdmin:r	view:/WEB-INF/jsp/admin/providersearchrecordshtm.jsp

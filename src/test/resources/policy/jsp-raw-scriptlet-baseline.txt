@@ -9,7 +9,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/admin/configureEmail.jsp
 13	0	src/main/webapp/WEB-INF/jsp/admin/demographicmergerecord.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/eformReportTool/eformReportTool.jsp
-12	0	src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jspf
 2	0	src/main/webapp/WEB-INF/jsp/admin/groupPreferences.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/jobTypes.jsp
 7	0	src/main/webapp/WEB-INF/jsp/admin/jobs.jsp
@@ -24,7 +23,6 @@
 13	0	src/main/webapp/WEB-INF/jsp/admin/lotnrsearchresults.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/manageCSSStyles.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/manageEmails.jsp
-2	0	src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/providerAddRole.jsp
 19	3	src/main/webapp/WEB-INF/jsp/admin/providerPrivilege.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/providerRole.jsp

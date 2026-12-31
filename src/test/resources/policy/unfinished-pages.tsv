@@ -21,7 +21,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 0	0	0	0	0	0	1	1	WEB-INF/jsp/admin/echartDisplaySettings.jsp
 21	1	2	0	3	0	11	1	WEB-INF/jsp/admin/eformReportTool/eformReportTool.jsp
 0	0	0	2	0	0	0	0	WEB-INF/jsp/admin/emailStatusResults.jsp
-44	2	0	0	0	0	0	0	WEB-INF/jsp/admin/faxStatusResults.jspf
 0	0	0	0	0	0	0	1	WEB-INF/jsp/admin/fixRolesOnNotes.jsp
 6	1	0	1	0	0	3	1	WEB-INF/jsp/admin/groupPreferences.jsp
 0	0	0	2	0	0	1	1	WEB-INF/jsp/admin/groupnoacl.jsp
@@ -47,7 +46,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 43	1	1	3	0	0	2	1	WEB-INF/jsp/admin/lotnrsearchresults.jsp
 11	1	1	15	0	0	3	1	WEB-INF/jsp/admin/manageCSSStyles.jsp
 6	1	2	2	0	0	9	1	WEB-INF/jsp/admin/manageEmails.jsp
-33	1	0	0	0	0	4	1	WEB-INF/jsp/admin/manageFaxes.jsp
 0	0	0	0	1	0	8	1	WEB-INF/jsp/admin/manageFlowsheets.jsp
 0	4	0	0	0	0	1	1	WEB-INF/jsp/admin/messages/clinicMessageForm.jsp
 0	6	0	1	0	0	1	1	WEB-INF/jsp/admin/messages/clinicMessageList.jsp

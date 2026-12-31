@@ -10,17 +10,17 @@ const start = script.indexOf('function resend(');
 const end = script.indexOf('function cancel(', start);
 assert.ok(start >= 0 && end > start);
 test('stored fax destinations use encoded data attributes for delegated resends', () => {
-  const fragment = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jspf'), 'utf8');
+  const fragment = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jsp'), 'utf8');
   assert.doesNotMatch(fragment, /\sonclick=/);
-  assert.match(fragment, /data-destination="<carlos:encode value='<%= faxJob\.getDestination\(\) %>' context="htmlAttribute"/);
+  assert.match(fragment, /data-destination="\$\{carlos:forHtmlAttribute\(fax\.destination\)\}"/);
 });
 function run(answer, loaded = true) {
   const requests = [], alerts = [];
   const answers = Array.isArray(answer) ? [...answer] : [answer];
-  const element = { attr: () => '/admin/ManageFaxes.do', prop: () => element };
+  const element = { prop: () => element };
   const jquery = () => element;
   jquery.ajax = (request) => requests.push(request);
-  const context = vm.createContext({ $: jquery, prompt: () => answers.length ? answers.shift() : null,
+  const context = vm.createContext({ $: jquery, config: {contextPath: '/carlos'}, prompt: () => answers.length ? answers.shift() : null,
     carlosPhoneInput: {...require('../src/main/webapp/share/javascript/carlosPhoneInput'),
       messageText: reading => reading.messageKey}, manageFaxesExtensionNotice: 'Extension is not dialled',
     alert: (message) => alerts.push(message), manageFaxesResendPrompt: 'Resend',
@@ -40,6 +40,7 @@ for (const [input, normalized] of [
     assert.equal(alerts.length, 0);
     assert.equal(requests.length, 1);
     assert.equal(requests[0].method, 'POST');
+    assert.equal(requests[0].url, '/carlos/admin/ManageFaxesResend');
     assert.equal(typeof requests[0].data, 'object');
     assert.equal(requests[0].data.faxNumber, normalized);
     assert.equal(new URLSearchParams(requests[0].data).get('faxNumber'), normalized);
@@ -77,7 +78,7 @@ test('resend without the phone script preserves the exact replacement and the lo
 });
 
 function verifyFromRow(outcome, accepted, response) {
-  const fragment = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jspf'), 'utf8');
+  const fragment = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/faxStatusResults.jsp'), 'utf8');
   assert.ok(fragment.includes('data-fax-action="' + outcome + '"'));
   let click;
   const prompts = [], requests = [], alerts = [], disabled = [], refresh = [];
@@ -86,7 +87,6 @@ function verifyFromRow(outcome, accepted, response) {
     on(event, target, fn) {
       if (selector === '#results' && event === 'click' && target === 'button[data-fax-action]') click = fn;
     },
-    attr() { return '/admin/ManageFaxes.do'; },
     prop(name, value) { assert.equal(name, 'disabled'); disabled.push(value); return this; },
     trigger(event) { refresh.push([selector, event]); },
   });
@@ -98,7 +98,7 @@ function verifyFromRow(outcome, accepted, response) {
       always(fn) { fn(); },
     };
   };
-  vm.runInNewContext(script, {$, document: {currentScript: {dataset: {}}}, flatpickr() {},
+  vm.runInNewContext(script, {$, document: {currentScript: {dataset: {contextPath: '/carlos'}}}, flatpickr() {},
     confirm(message) { prompts.push(message); return accepted; },
     alert(message) { alerts.push(message); }});
   click.call({dataset: {faxAction: outcome}, closest(selector) {
@@ -117,7 +117,8 @@ for (const outcome of ['delivered', 'notDelivered']) {
 
   test('confirming ' + outcome + ' records only that decision for the selected row and reloads the queue', () => {
     const state = verifyFromRow(outcome, true, {success: true});
-    assert.deepEqual(state.requests, [{url: '/admin/ManageFaxes.do', method: 'VerifyDelivery', jobId: '42', outcome}]);
+    assert.deepEqual(state.requests, [{url: '/carlos/admin/ManageFaxesVerifyDelivery', jobId: '42',
+      outcome: outcome === 'delivered' ? 'DELIVERED' : 'NOT_DELIVERED'}]);
     assert.deepEqual(state.disabled, [true, false]);
     assert.deepEqual(state.alerts, []);
     assert.deepEqual(state.refresh, [['#reportForm', 'submit']]);
@@ -144,7 +145,7 @@ test('cancel failure alerts the server message when present and falls back to th
   ]) {
     const alerts = [];
     const element = {
-      attr: () => '/admin/ManageFaxes.do',
+      attr: () => 'false',
       prop() { return this; },
       css() { return this; },
       text() { return this; },
@@ -154,6 +155,7 @@ test('cancel failure alerts the server message when present and falls back to th
     jquery.ajax = (request) => request.success(payload);
     const context = vm.createContext({
       $: jquery,
+      config: {contextPath: '/carlos'},
       confirm: () => true,
       alert: (message) => alerts.push(message),
       manageFaxesCancelConfirm: 'Confirm?',
@@ -167,3 +169,19 @@ test('cancel failure alerts the server message when present and falls back to th
     assert.deepEqual(alerts, [expected]);
   }
 });
+
+for (const [localOnly, address] of [['true', '/carlos/admin/ManageFaxesCancelLocally'], ['false', '/carlos/admin/ManageFaxesCancel'],
+  [undefined, '/carlos/admin/ManageFaxesCancel']]) {
+  test(`a fax marked local-only=${localOnly} is cancelled at ${address}`, () => {
+    const requests = [];
+    const element = { attr: name => name === 'data-local-only' ? localOnly : undefined, prop() { return this; } };
+    const jquery = () => element;
+    jquery.ajax = request => requests.push(request);
+    const context = vm.createContext({ $: jquery, config: {contextPath: '/carlos'}, confirm: () => true,
+      manageFaxesCancelConfirm: '', manageFaxesLocalCancelConfirm: '' });
+    vm.runInContext(script.slice(script.indexOf('function cancel('), script.indexOf('function verifyDelivery(')), context);
+    context.cancel(42, 'status42');
+    assert.deepEqual(requests.map(({url, method, data}) => ({url, method, data: {...data}})),
+      [{url: address, method: 'POST', data: {jobId: 42}}]);
+  });
+}
