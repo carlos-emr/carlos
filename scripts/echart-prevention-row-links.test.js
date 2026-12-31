@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { inlineScripts } = require('./lib/jsp-inline-scripts');
 const { HANDLER, decodeJsString, recordNeedle } = require('./echart-prevention-row-links-playwright-checks');
 
 // Rendered by LeftNavBarDisplay.jsp: trackWindowString's reloadWindows prefix, then the
@@ -35,8 +36,20 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const page = name => fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/prevention', name), 'utf8');
-const closeSource = page('close.jsp').match(/function closeWin\(\)[\s\S]*?(?=<\/script>)/)[0];
-const completionSource = page('flowsheetCompletion.jspf').match(/<script [^>]*>([\s\S]*?)<\/script>/)[1];
+function inlineSource(name) {
+  const scripts = inlineScripts(page(name));
+  assert.equal(scripts.length, 1, `expected one inline script in ${name}`);
+  return scripts[0];
+}
+
+const closeSource = inlineSource('close.jsp');
+const completionSource = inlineSource('flowsheetCompletion.jspf');
+
+test('inline scripts follow HTML tag boundaries and exclude external scripts', () => {
+  const source = '<script src="global.js"></script><div><script data-title="a > b">first();</script >'
+    + '<SCRIPT>second();</SCRIPT></div>';
+  assert.deepEqual(inlineScripts(source), ['first();', 'second();']);
+});
 
 function showResult(opener, name = 'prevention42', dataset = {}, register = () => {}, result = 'close.jsp') {
   const calls = [];
