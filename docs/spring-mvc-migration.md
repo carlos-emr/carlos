@@ -157,6 +157,19 @@ refer to the 1,284 of the old version.
 | Dnew-bc-commn-4 | After a contact was saved, reloading the page saved it again, as a second contact | Reloading only shows the contact |
 | Dnew-bc-commn-5 | When somebody else had removed a contact in the meantime, saving it gave an empty page and the typed values were lost | The form comes back with the typed values and says so |
 | Dnew-bc-commn-6 | When the lists of a patient's contacts could not be saved, the window was empty | The error page comes, with an incident number |
+| Dnew-bc-commn-8 | On the Teleplan page, one line of the fee list that could not be read ended the update in the middle. Some service codes had their new price, the others the old one | Nothing is saved, and the page says so |
+| Dnew-bc-commn-9 | The update of the diagnostic codes from Teleplan also stored lines of the list that are no diagnoses, for example its closing line | They are left out. What an earlier update stored stays |
+| Dnew-bc-commn-10 | After an update of billing codes or diagnostic codes the Teleplan page came back without a word, also when no code was chosen | The page says how many codes are new and how many prices changed, or that nothing was chosen |
+| Dnew-bc-commn-11 | Without a data centre number of five characters, "Fetch sequence number" did nothing and did not say why | The page says that the number is missing and who can set it |
+| Dnew-bc-commn-12 | A sign such as `<` or `&` in Teleplan's fee list could spoil the page on which the codes are chosen, and the text that was saved | The page shows and saves the text as Teleplan sent it |
+| Dnew-bc-commn-16 | Whoever saved a pregnancy on the page for episodes erased its notes, without a word | The notes stay as they are |
+| Dnew-bc-commn-18 | A changed address or city of a site was not saved: the stored one came back | What was typed is saved |
+| Dnew-bc-commn-19 | A reload after saving the clinic or a site sent the save again | The page is opened anew after a save, so a reload only shows it |
+| Dnew-bc-commn-20 | The clinic page stayed blank if the clinic of the link, or of the form, was not the one in use | The error page comes, and nothing is saved |
+| Dnew-bc-commn-22 | The default billing form of a provider group could be changed but never taken away: a removed tick changed nothing, and the page said "Preference has been saved" | Without its tick, the group has no default form any more |
+| Dnew-bc-commn-24 | In the report on the disease registry, a Search after "Download Excel" downloaded the file again until the page was opened anew | Search always searches |
+| Dnew-bc-commn-27 | A reload after a change in the flowsheet editor sent the change again: a measurement was added twice | The editor is opened anew after a change, so a reload only shows it |
+| Dnew-bc-commn-29 | A person could be saved in the directory of contacts without a last or a first name | The page says which name is missing, and nothing is saved |
 
 ### Administrators and packagers
 

@@ -25,12 +25,14 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from Contact2Action.java.
  */
 package io.github.carlos_emr.carlos.commn.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -58,6 +60,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  */
 @Controller
 public class PersonalContactController {
+    private static final String CONTACT = "contact";
 
     private static final String EDITOR = "demographic/addEditContact";
 
@@ -74,21 +77,21 @@ public class PersonalContactController {
     public String addContact(Model model) {
         Contact person = new Contact();
         person.setProvince(CarlosProperties.getInstance().getProperty("billregion"));
-        model.addAttribute("contact", person);
+        model.addAttribute(CONTACT, person);
         return EDITOR;
     }
 
     @GetMapping("/demographic/ContactEdit")
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     public String editContact(@RequestParam int id, Model model) {
-        model.addAttribute("contact", found(contactDao.find(id)));
+        model.addAttribute(CONTACT, found(contactDao.find(id)));
         return EDITOR;
     }
 
     @GetMapping("/demographic/ContactView")
     @RequiresPrivilege("_demographic")
     public String viewContact(@RequestParam int id, Model model) {
-        model.addAttribute("contact", found(contactDao.find(id)));
+        model.addAttribute(CONTACT, found(contactDao.find(id)));
         return "demographic/viewContact";
     }
 
@@ -98,13 +101,20 @@ public class PersonalContactController {
     public String saveContact(@ModelAttribute ContactForm form, HttpServletRequest request,
                               HttpServletResponse response, Model model, PageMessages messages) {
         Contact entered = form.toPerson();
+        if (StringUtils.isAnyBlank(entered.getLastName(), entered.getFirstName())) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            messages.addError(StringUtils.isBlank(entered.getLastName()) ? "demographic.contactForm.msgLastNameRequired"
+                    : "demographic.contactForm.msgFirstNameRequired");
+            model.addAttribute(CONTACT, entered);
+            return EDITOR;
+        }
         try {
             Contact saved = persister.savePerson(entered, request);
             return "redirect:" + LocalAddress.of("/demographic/ContactEdit").with("id", saved.getId());
-        } catch (OptimisticLockingFailureException removed) {
+        } catch (OptimisticLockingFailureException _) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             messages.addError("contact.directory.unavailable");
-            model.addAttribute("contact", entered);
+            model.addAttribute(CONTACT, entered);
             return EDITOR;
         }
     }

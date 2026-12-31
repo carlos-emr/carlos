@@ -48,6 +48,32 @@ for (const locale of ['en', 'es', 'fr', 'pl', 'pt_BR']) {
   });
 }
 
+test('contact editor sends no person without a last and a first name', () => {
+  for (const field of ['last', 'first']) {
+    const s = setup('en');
+    s[field].value = '  ';
+    assert.equal(s.context.onSave(), false);
+    assert.equal(s.events.length, 1);
+  }
+});
+
+test('contact editor keeps the form when a name is missing, and leaves the professional editor to submit itself', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/demographic/record-actions.js'), 'utf8');
+  for (const [answer, stopped] of [[false, true], [true, false], [undefined, false]]) {
+    let click;
+    const save = { addEventListener(name, listener) { if (name === 'click') click = listener; } };
+    const document = {
+      body: {},
+      querySelectorAll: selector => selector === '[data-record-click="on-save"]' ? [save] : [],
+      getElementById: () => null,
+    };
+    vm.runInNewContext(source, { window: { addEventListener() {} }, document, onSave: () => answer });
+    let prevented = false;
+    click.call(save, { preventDefault() { prevented = true; } });
+    assert.equal(prevented, stopped);
+  }
+});
+
 test('contact focus tolerates an unavailable last-name control', () => {
   const s = setup('en', false);
   assert.doesNotThrow(() => s.context.setfocus());

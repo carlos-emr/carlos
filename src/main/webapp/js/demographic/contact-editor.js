@@ -11,15 +11,15 @@ function setfocus() {
 }
 
 function onSave() {
-    return true;
+    return checkAllFields();
 }
 
 function checkAllFields() {
     var b = true;
-    if (document.forms[0].elements['lastName'].value.length <= 0) {
+    if (document.forms[0].elements['lastName'].value.trim() === '') {
         b = false;
         alert(contactEditorData.contactLastNameRequired);
-    } else if (document.forms[0].elements['firstName'].value.length <= 0) {
+    } else if (document.forms[0].elements['firstName'].value.trim() === '') {
         b = false;
         alert(contactEditorData.contactFirstNameRequired);
     }

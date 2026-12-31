@@ -1,4 +1,26 @@
-/* Copyright (c) 2026 CARLOS Contributors. Licensed under AGPL-3.0-or-later. */
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ * Modifications by CARLOS Contributors, 2026: rewritten from Contact2ActionUnitTest.java.
+ */
+
 package io.github.carlos_emr.carlos.commn.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -168,8 +190,8 @@ class PersonalContactControllerUnitTest {
         Contact stored = person("FAKE-Before");
         when(contacts.findForUpdate(Contact.class, 37)).thenReturn(stored);
 
-        assertThat(pages.send(request("POST", "/demographic/ContactSave", Map.of("id", "37", "lastName", "Updated")))
-                .getRedirectedUrl()).isEqualTo("/carlos/demographic/ContactEdit?id=37");
+        assertThat(pages.send(request("POST", "/demographic/ContactSave", Map.of("id", "37", "lastName", "Updated",
+                "firstName", "Person"))).getRedirectedUrl()).isEqualTo("/carlos/demographic/ContactEdit?id=37");
 
         assertThat(stored.getLastName()).isEqualTo("Updated");
         verify(contacts).mergeActive(stored);
@@ -187,7 +209,7 @@ class PersonalContactControllerUnitTest {
             else doThrow(new OptimisticLockingFailureException("removed")).when(contacts).mergeActive(stored);
         }
         MockHttpServletRequest request = request("POST", "/demographic/ContactSave",
-                Map.of("id", "37", "lastName", "FAKE-Draft"));
+                Map.of("id", "37", "lastName", "FAKE-Draft", "firstName", "Person"));
 
         MockHttpServletResponse answer = pages.send(request);
 
@@ -199,11 +221,27 @@ class PersonalContactControllerUnitTest {
         verify(contacts, never()).persist(any());
     }
 
+    @ParameterizedTest
+    @CsvSource({"'', FAKE-Person, Last Name", "FAKE-Person, ' ', First Name"})
+    void shouldShowWhatWasTyped_whenANameIsMissing(String lastName, String firstName, String field) throws Exception {
+        grant("w");
+        MockHttpServletRequest request = request("POST", "/demographic/ContactSave",
+                Map.of("lastName", lastName, "firstName", firstName, "city", "Faketown"));
+
+        MockHttpServletResponse answer = pages.send(request);
+
+        assertThat(answer.getStatus()).isEqualTo(400);
+        assertThat(answer.getForwardedUrl()).isEqualTo(EDITOR);
+        assertThat(request.getAttribute("contact")).extracting("city").isEqualTo("Faketown");
+        assertThat(request.getAttribute("actionErrors").toString()).contains(field);
+        verifyNoInteractions(contacts);
+    }
+
     @Test
     void shouldNameTheField_whenANumberCannotBeStored() throws Exception {
         grant("w");
         MockHttpServletRequest request = request("POST", "/demographic/ContactSave",
-                Map.of("lastName", "FAKE-Posted", "fax", "604-555-0100 (mom)"));
+                Map.of("lastName", "FAKE-Posted", "firstName", "Given", "fax", "604-555-0100 (mom)"));
 
         MockHttpServletResponse answer = pages.send(request);
 
