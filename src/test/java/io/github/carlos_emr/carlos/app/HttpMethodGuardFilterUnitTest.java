@@ -830,13 +830,6 @@ class HttpMethodGuardFilterUnitTest {
             verify(chain, never()).doFilter(request, response);
         }
 
-        // Note: the former appointmentcontrol dispatcher route has been removed.
-        // Edit/add appointment flows now target their final action endpoints directly.
-        // (ViewAppointmentController gate). The public JSP path returns 404 at the
-        // servlet layer before this filter ever sees it, so the prior test was
-        // exercising a dead URL. End-to-end coverage of the gated action path lives in
-        // ViewAppointmentControllerTest.
-
         @Test
         @DisplayName("should block GET to PreventionManager.jsp with formAction=update")
         void shouldBlock_forGetToPreventionManagerWithUpdate() throws Exception {

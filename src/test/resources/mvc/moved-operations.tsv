@@ -24,6 +24,7 @@ old address	parameter=value	new address	old address	firewall
 /appointment/appointmentrepeatbooking	groupappt=Group Cancel	/appointment/appointmenteditrepeatbookingCancel	-	rule 1157
 /appointment/appointmentrepeatbooking	groupappt=Group Delete	/appointment/appointmenteditrepeatbookingDelete	-	rule 1157
 /appointment/appointmentrepeatbooking	groupappt=Group Update	/appointment/appointmenteditrepeatbookingUpdate	-	rule 1157
+/appointment/appointmentsearch	method=search	/appointment/appointmentsearchResults	-	-
 /appointment/apptStatusSetting	dispatch=changestatus	/appointment/apptStatusSettingSetActive	-	-
 /appointment/apptStatusSetting	dispatch=modify	/appointment/apptStatusSettingEdit	-	-
 /appointment/apptStatusSetting	dispatch=reset	/appointment/apptStatusSettingReset	-	-

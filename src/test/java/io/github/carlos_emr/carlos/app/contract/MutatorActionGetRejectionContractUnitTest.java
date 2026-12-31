@@ -134,7 +134,7 @@ import static org.mockito.Mockito.when;
  *       mutation-intent GET-rejection path — see e.g.
  *       {@code WLMutationControllersTest}, {@code ViewAppointmentSelfPostControllerTest}.</li>
  *   <li>{@link #NON_MUTATOR_GATES} — read-scope gates (e.g.
- *       {@code ViewAppointmentController}) that happen to include a
+ *       {@code ViewAppointmentWriteController}) that happen to include a
  *       {@code SC_METHOD_NOT_ALLOWED} branch for truly unsupported methods
  *       but permit GET as part of their normal operation.</li>
  * </ul>
@@ -1254,7 +1254,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportReportController",
                     "io.github.carlos_emr.carlos.encounter.pageUtil.FormExistsController",
                     // Read-scope gates — permit GET, only 405 truly unsupported methods.
-                    "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentController",
                     "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWriteController",
                     // Opens the annotation viewer. Requires _edoc write because reaching it is the
                     // first step of authoring a new document, but it only renders a page; the
