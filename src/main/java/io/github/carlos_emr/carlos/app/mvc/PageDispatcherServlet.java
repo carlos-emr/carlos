@@ -128,10 +128,9 @@ public final class PageDispatcherServlet extends DispatcherServlet {
         // The user's own choice, if there is one; the request can still bring another.
         response.setLocale(languages.resolveLocale(request));
         boolean included = PagePath.isIncluded(request);
-        HttpServletResponse answer = included ? new IncludedResponse(request, response) : response;
         Map<String, Object> outerValues = included ? PageAttributes.remember(request) : Map.of();
-        try (PageRequestContext _ = PageRequestContext.open(request, answer, getServletContext())) {
-            super.doService(request, answer);
+        try (PageRequestContext _ = PageRequestContext.open(request, response, getServletContext())) {
+            super.doService(request, response);
         } finally {
             if (included) {
                 PageAttributes.restore(request, outerValues);

@@ -196,7 +196,7 @@ class PageServletTomcatIntegrationTest {
         }
     }
 
-    /** Stands for a page that includes the address in its parameter, which can be the whole answer. */
+    /** Stands for a page that includes the address in its parameter. */
     static class OuterPage extends HttpServlet {
         private static final long serialVersionUID = 1L;
 
@@ -211,9 +211,6 @@ class PageServletTomcatIntegrationTest {
             response.getWriter().write(" after " + request.getAttribute("text"));
             if (request.getAttribute("sharedByPanel") != null) {
                 response.getWriter().write(" " + request.getAttribute("address") + " " + request.getAttribute("sharedByPanel"));
-            }
-            if (request.getParameter("whole") != null) {
-                IncludedResponse.repeatRefusal(request, response);
             }
         }
     }
@@ -302,24 +299,12 @@ class PageServletTomcatIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({"GET, /nowhere, 404", "POST, /standard/panel, 405", "GET, /standard/refused, 403",
-            "GET, /standard/refusedByPage, 409"})
-    @DisplayName("should keep the page around a refused address, or refuse as well when there is nothing else")
-    void shouldRefuse_whenIncludeIsWholeAnswer(String method, String included, int status) throws Exception {
+            "GET, /standard/refusedByPage, 409", "GET, /moved, 302", "GET, /standard/signedOut, 302"})
+    @DisplayName("should keep the page around an address that refuses or sends the user on")
+    void shouldKeepOuterPage_whenIncludeAnswersOtherwise(String method, String included, int status) throws Exception {
+        assertThat(send(method, included)).startsWith("HTTP/1.1 " + status);
         assertThat(send(method, "/around?include=" + included))
                 .startsWith("HTTP/1.1 200").endsWith("before outer value  after outer value");
-        assertThat(send(method, "/around?whole=1&include=" + included))
-                .startsWith("HTTP/1.1 " + status).doesNotContain("outer value");
-    }
-
-    @ParameterizedTest
-    @CsvSource({"/moved, /panel", "/standard/signedOut, /index"})
-    @DisplayName("should send the user where an included address does, when there is nothing else")
-    void shouldRedirect_whenIncludeIsWholeAnswer(String included, String target) throws Exception {
-        assertThat(get("/around?include=" + included, "JSESSIONID=FAKE"))
-                .startsWith("HTTP/1.1 200").endsWith("before outer value  after outer value");
-        assertThat(get("/around?whole=1&include=" + included, "JSESSIONID=FAKE"))
-                .startsWith("HTTP/1.1 302").containsPattern("(?m)^Location: \\S*/carlos" + target + "\\r?$")
-                .doesNotContain("outer value");
     }
 
     @Test
@@ -332,13 +317,6 @@ class PageServletTomcatIntegrationTest {
                 .containsOnlyOnce("Content-Security-Policy-Report-Only: ");
         assertThat(get("/standard/showsItself")).contains("Cross-Origin-Embedder-Policy-Report-Only: require-corp")
                 .doesNotContain("Content-Security-Policy-Report-Only");
-    }
-
-    @Test
-    @DisplayName("should keep the error page of an included address and its status")
-    void shouldKeepErrorPage_whenIncludeIsWholeAnswer() throws Exception {
-        assertThat(get("/around?whole=1&include=/brokenPanel")).startsWith("HTTP/1.1 500")
-                .endsWith("[half a panel]{error page, incident true} after outer value");
     }
 
     /** This server would put the session id into the address, because the browser has not sent the cookie back yet. */
