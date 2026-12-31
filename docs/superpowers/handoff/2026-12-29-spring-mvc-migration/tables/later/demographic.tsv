@@ -33,3 +33,7 @@ demographic/AddRelation|demographic/DeleteRelation	*	*	. && ^status \d+->(?:400|
 demographic/AddRelation	*	body	.	demographic-8	the form names the address that stores the relation
 admin/MergeRecords|demographic/ViewDemographicEditDemographicJs	*	*	. && ^new 404 	demographic-8	each operation has an address of its own
 admin/DemographicMergeRecord|demographic/DemographicEdit	*	body	.	demographic-8	the pages name the new addresses
+# demographic-9, import and export of patient records
+form/(?:cdsUpload|cdsImportStatus|cdsExportStatus)	*	*	. && ^status \d+->(?:400|409)$	demographic-9	an address for each operation; the number of the contract is 3 (import) and 2 (export)
+form/(?:cdsImportControl|cdsExportControl)	*	*	. && ^new 404 	demographic-9	each operation has an address of its own
+form/(?:importUpload|cdsExport|cdsExportSettings|exportForms|cdsUpload|cdsImportSubmit|cdsImportStatus|cdsImportDiagnostic|cdsExportSubmit|cdsExportStatus)	*	body	.	demographic-9	the number of the contract, the addresses in the scripts

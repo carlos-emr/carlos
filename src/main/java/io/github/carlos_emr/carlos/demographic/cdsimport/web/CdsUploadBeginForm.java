@@ -22,30 +22,14 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
 /**
- * The fields of a request to {@link CdsImportDiagnosticController}.
+ * The file an upload is begun for.
  *
- * @since 2026-12-29
+ * @param fileName String the name of the file on the operator's computer
+ * @param expectedBytes Long the size of the file, zero if the request names none
+ * @since 2026-12-31
  */
-public class CdsImportDiagnosticForm {
-
-    private String runId;
-    private Long diagnosticId = 0L;
-
-    public void setRunId(String value) {
-        runId = value;
-    }
-
-    public void setDiagnosticId(Long value) {
-        if (value != null) {
-            diagnosticId = value;
-        }
-    }
-
-    public Long getDiagnosticId() {
-        return diagnosticId;
-    }
-
-    public String getRunId() {
-        return runId;
+public record CdsUploadBeginForm(String fileName, Long expectedBytes) {
+    public CdsUploadBeginForm {
+        expectedBytes = expectedBytes == null ? 0L : expectedBytes;
     }
 }

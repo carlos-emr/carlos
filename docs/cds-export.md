@@ -2174,7 +2174,7 @@ listed in `docs/cds-import.md`.
 | Row | Bound | Where | Class | Why |
 | --- | --- | --- | --- | --- |
 | E1 | 120,000 characters a request field | `CdsExportWebService.parameters` | removed | refused about 15,000 listed patients; ModSecurity's 16 MiB form body (W5) is the packaged limit |
-| E2 | history page of 1 to 100 jobs | `CdsExportStatusController`, `CdsExportLedgerService.history` | A | the page asks for 25 |
+| E2 | history page of 1 to 100 jobs | `CdsExportRunController`, `CdsExportLedgerService.history` | A | the page asks for 25 |
 | E3 | 100 physicians, 500 rows, 500 ids a statement | `DemographicDaoImpl`, `CdsExportSelectionService` | A | callers split their work into statements |
 | E4 | provider number 16, operator name 64 characters | `CdsExportSelectionService`, `CdsExportCohortService`, `CdsExportConfigurationService` | B | `provider_no` is VARCHAR(6) |
 | E5 | 512 KiB single-line cohort manifest, 8 KiB write batch | `CdsExportCohortService` | A | a longer manifest is stored on two lines |

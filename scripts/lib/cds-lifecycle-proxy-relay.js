@@ -53,7 +53,7 @@ function createRelay({target,controlRoot,attempt,contextPath='/carlos',fallbackM
         native.once('end',() => {
           try {
             const bytes=Buffer.concat(parts,size), value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-            if (native.headers['x-carlos-cds-api-version'] !== '2' || value.apiVersion !== 2 || value.ok !== true
+            if (native.headers['x-carlos-cds-api-version'] !== '3' || value.apiVersion !== 3 || value.ok !== true
               || value.accepted !== true || !UUID.test(value.job?.id || '')) throw Error('RELAY_ACK_CONTRACT_INVALID');
             publish(selected('accepted'),{version:1,attempt,uploadId:armed.uploadId,runId:value.job.id,status:202,
               bodySha256:armed.bodySha256,ackSha256:digest(bytes),acceptedAt:Date.now(),withheld:true});
@@ -75,7 +75,7 @@ function createRelay({target,controlRoot,attempt,contextPath='/carlos',fallbackM
       try {
         const arm=privateJson(selected('arm')), body=Buffer.concat(parts,size), form=new URLSearchParams(new TextDecoder('utf-8',{fatal:true}).decode(body));
         if (arm.attempt !== attempt || arm.bodySha256 !== digest(body) || !UUID.test(arm.uploadId || '')
-          || arm.uploadId !== form.get('uploadId') || form.get('apiVersion') !== '2') throw Error('RELAY_ARM_MISMATCH');
+          || arm.uploadId !== form.get('uploadId') || form.get('apiVersion') !== '3') throw Error('RELAY_ARM_MISMATCH');
         publish(selected('forwarded'),{version:1,attempt,uploadId:arm.uploadId,bodySha256:arm.bodySha256,forwardedAt:Date.now()});
         forward(body,arm);
       } catch (_) {fail(409);}

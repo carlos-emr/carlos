@@ -39,6 +39,12 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   relations of the patient 0. Merging is `/admin/MergePatientRecords`, undoing it `/admin/UnmergePatientRecords`; the old address is gone. The script of the clinic for the patient record is
   `/demographic/DemographicExtensionScript`; the old address, which without a parameter sent an unused script, is gone. Test: `DemographicRelationshipControllerUnitTest`, `DemographicRelationshipDeletionUnitTest`,
   `DemographicMergeRecordControllerMergeUnitTest`, `DemographicWebUnmergeIntegrationTest`, `MasterRecordScriptsUnitTest`.
+- demographic-9 `/form/{cdsUpload,cdsImportStatus,cdsImportControl,cdsExportStatus,cdsExportControl}` (import and export of patient records). Each operation of the JSON protocol has its own address: `cdsUploadBegin`,
+  `cdsUploadFinish`, `cdsUploadAbandon`, `cdsUploadList`, `cdsUploadStatus`, `cdsUploadListChunks`, `cdsImportListPatients`, `cdsImportListDiagnostics`, `cdsImportCancel`, `cdsImportResume`, `cdsImportReview`,
+  `cdsExportHistory`, `cdsExportCancel`, `cdsExportResume`; `cdsUpload` takes only the pieces of a file, with `operation=chunk`, as the firewall asks. The contract with the page is number 3 (import) and 2 (export).
+  A page loaded before the update is told to load again: 409 `IMPORT_CLIENT_REFRESH_REQUIRED` or `CDS_EXPORT_CLIENT_REFRESH_REQUIRED` where the address still exists, 404 for the two `Control` addresses, which are gone.
+  The page itself reads a 404 of a server that does not know its address in the same way. A failure without a code of its own is written into the log, as types and places in the code.
+  Test: `CdsImportWebActionsUnitTest`, `CdsWebContractUnitTest`, `CdsImportActionPrivilegesUnitTest`, `CdsExportWebActionsUnitTest`, `scripts/cds-*.test.js`.
 - demographic-31 `/web/dashboard/display/AssignTicklerSave`, `…/BulkPatientExclude`, `…/BulkPatientAddToDiseaseRegistry`, `…/BulkPatientSetInactive` (what is done with the ticked patients of a drill-down). The ticklers of one form are
   saved for all patients or for none: before, a patient who was refused left the ticklers of those before. A patient who is left out of an indicator gets an entry in the audit log; before, only the server log named patient and
   indicator. A changed status and a new diagnosis are stored together with their audit entry, one patient after the other. Test: `DrilldownPatientsServiceIntegrationTest`, `DrilldownPatientsControllerUnitTest`,

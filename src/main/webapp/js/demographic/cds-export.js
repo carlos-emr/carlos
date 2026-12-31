@@ -5,7 +5,7 @@
     const fragment = global.document && global.location?.hash;
     if (fragment) global.history.replaceState(null, '', global.location.pathname + global.location.search);
 
-    const API_VERSION = 1;
+    const API_VERSION = 2;
     const API_HEADER = 'X-CARLOS-CDS-Export-API-Version';
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
     const FINAL = new Set(['READY', 'REVIEW_REQUIRED', 'FAILED', 'CANCELLED', 'EXPIRED']);
@@ -418,7 +418,7 @@
         async function history(next = false) {
             const generation = ++historyGeneration;
             try {
-                const data = await request('cdsExportStatus', {after: next ? cursor : '', limit: '25'});
+                const data = await request('cdsExportHistory', {after: next ? cursor : '', limit: '25'});
                 if (generation !== historyGeneration) return;
                 const entries = data.jobs.map(checkedJob), nodes = entries.map(job => {
                     const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-outline-secondary';
@@ -472,7 +472,8 @@
             const keptBefore = kept(current), stoppedBefore = FINAL.has(current.state);
             clearTimeout(timer); busy = true; controls();
             try {
-                const data = await request('cdsExportControl', {runId: id, operation, expectedRevision: String(revision)}, true);
+                const data = await request(operation === 'cancel' ? 'cdsExportCancel' : 'cdsExportResume',
+                    {runId: id, expectedRevision: String(revision)}, true);
                 if (generation !== view) return; render(data.job);
                 notice(operation === 'cancel'
                     ? text(keptBefore > 0 && stoppedBefore ? 'cancelErased' : 'cancelRecorded')

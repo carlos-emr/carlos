@@ -46,7 +46,7 @@
     <c:if test="${not empty plans}"><p><fmt:message key="forms.intro"/></p></c:if>
     <c:if test="${empty plans}"><p role="status" class="alert alert-info"><fmt:message key="forms.empty"/></p></c:if>
     <form class="card card-body p-4" method="post" action="${carlos:forHtmlAttribute(ctx)}/form/exportForms">
-        <input type="hidden" name="apiVersion" value="1">
+        <input type="hidden" name="apiVersion" value="2">
         <c:if test="${not empty plans}">
             <label for="choice" class="form-label fw-semibold"><fmt:message key="forms.format"/></label>
             <select id="choice" name="choice" class="form-select mb-4" required>

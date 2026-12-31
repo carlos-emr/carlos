@@ -225,15 +225,35 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormWindowController", "_form", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormReportController", "_form", "r"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController",
+                        "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController#begin",
                         "_demographic",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.demographic.cdsimport.web.SubmitCdsImportController",
+                        "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController#append",
                         "_demographic",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportControlController",
+                        "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController#finish",
+                        "_demographic",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController#abandon",
+                        "_demographic",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportRunController#submit",
+                        "_demographic",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportRunController#cancel",
+                        "_demographic",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportRunController#resume",
+                        "_demographic",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportRunController#review",
                         "_demographic",
                         "w"),
                 Arguments.of(
@@ -241,7 +261,11 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_demographic",
                         "r"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportControlController",
+                        "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportRunController#cancel",
+                        "_demographic",
+                        "r"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportRunController#resume",
                         "_demographic",
                         "r"),
                 Arguments.of(
@@ -1306,18 +1330,10 @@ class MutatorActionGetRejectionContractUnitTest {
     private static final Set<String> NON_MUTATOR_GATES =
             Set.of(
                     "io.github.carlos_emr.carlos.decision.gate.AnnualReviewEditorController",
-                    // CDS reads retain GET/HEAD; only the three upload/control/submission actions
-                    // mutate.
-                    "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportReportController",
-                    "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportDiagnosticController",
-                    "io.github.carlos_emr.carlos.demographic.cdsimport.web.ViewCdsImportController",
-                    "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportStatusController",
-                    "io.github.carlos_emr.carlos.demographic.cdsimport.web.LegacyCdsImportLogController",
+                    // CDS reads retain GET/HEAD.
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsSourceFieldContentController",
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.ViewCdsSourceFieldsController",
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.ViewCdsExportController",
-                    "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportStatusController",
-                    "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportReportController",
                     "io.github.carlos_emr.carlos.encounter.pageUtil.FormExistsController",
                     // Read-scope gates — permit GET, only 405 truly unsupported methods.
                     "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentController",

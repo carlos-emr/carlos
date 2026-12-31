@@ -21,92 +21,134 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsUploadService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsUploadException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.CdsImportKeys;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
+import java.io.IOException;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.stereotype.Controller;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-/** CSRF-protected POST ingress; raw chunks bypass the multipart replay buffer, not security filters. */
-@PageController
-public class CdsUploadController extends PageSupport {
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient CdsWebService web;
-    private final transient CdsUploadService uploads;
+/**
+ * The uploads of a CDS import: one is begun, takes the pieces of its file, and is finished or given
+ * up. The operator can list the unfinished ones and read how far one has come.
+ *
+ * <p>Each address answers JSON of the import contract and names the parameters it accepts
+ * ({@link CdsWebService#answer}). Raw pieces bypass the replay buffer for multipart requests, not the
+ * security filters.</p>
+ *
+ * @since 2026-10-30
+ */
+@Controller
+@RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
+public class CdsUploadController {
+    private final CdsWebService web;
+    private final CdsUploadService uploads;
+    private final SecurityInfoManager security;
 
-    public CdsUploadController(
-            CdsWebService web, CdsUploadService uploads, SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
+    public CdsUploadController(CdsWebService web, CdsUploadService uploads, SecurityInfoManager security) {
         this.web = web;
         this.uploads = uploads;
+        this.security = security;
     }
 
+    @PostMapping("/form/cdsUploadBegin")
+    public void begin(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+            @ModelAttribute CdsUploadBeginForm form, BindingResult problems) throws IOException {
+        CdsWebService.requireImportRight(user, security);
+        web.answer(request, response, Set.of("fileName", "expectedBytes"), problems, actor ->
+                receipt(uploads.begin(web.operator(actor), form.fileName(), form.expectedBytes())));
+    }
+
+    /**
+     * Takes one piece of a file as the body of the request.
+     *
+     * <p>The parameters stand in the query, {@code operation=chunk} among them: the packaged firewall
+     * lets {@code application/octet-stream} through to this address only, and only with that word
+     * (rules 10131 to 10133). So the address takes pieces and nothing else, and refuses every other
+     * operation. Nothing may read the body before {@link CdsUploadService#append}.</p>
+     */
     @PostMapping("/form/cdsUpload")
-    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsUploadForm form, BindingResult problems, PageMessages messages) throws Exception {
-        if (problems.hasErrors()) {
-            messages.addErrors(problems);
-            return INPUT;
-        }
-        LoggedInInfo loggedInInfo =
-                request.getSession(false) == null
-                        ? null
-                        : LoggedInInfo.getLoggedInInfoFromSession(request.getSession(false));
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", (String) null)
-                && !securityInfoManager.hasPrivilege(
-                        loggedInInfo, "_cds_import", "w", (String) null)) {
-            throw new SecurityException("missing required sec object (_cds_import)");
-        }
-        try {
-            String operator = web.operator(web.authorize(request));
-            web.parameters(
-                    request,
-                    Set.of(
-                            "operation",
-                            "uploadId",
-                            "fileName",
-                            "expectedBytes",
-                            "offset",
-                            "bytes",
-                            "sha256"));
-            Object receipt;
-            if ("begin".equals(form.getOperation()))
-                receipt = uploads.begin(operator, form.getFileName(), form.getExpectedBytes());
-            else if ("chunk".equals(form.getOperation())) {
-                if (!declaresRawBody(request)) {
-                    throw new CdsUploadException("UPLOAD_RAW_BODY_REQUIRED", 415);
-                }
-                if (request.getContentLengthLong() > uploads.chunkBytes())
-                    throw new CdsUploadException("UPLOAD_CHUNK_TOO_LARGE", 413);
-                receipt =
-                        uploads.append(
-                                operator,
-                                form.getUploadId(),
-                                form.getOffset(),
-                                form.getBytes(),
-                                form.getSha256(),
-                                request.getInputStream());
-            } else if ("finish".equals(form.getOperation())) receipt = uploads.finish(operator, form.getUploadId());
-            else if ("abandon".equals(form.getOperation())) receipt = uploads.abandon(operator, form.getUploadId());
-            else throw new CdsUploadException("UPLOAD_OPERATION_INVALID", 400);
-            web.json(response, 200, Map.of("ok", true, "upload", receipt));
-        } catch (Exception failure) {
-            web.failure(response, failure);
-        }
-        return NONE;
+    public void append(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+            @ModelAttribute CdsUploadPieceForm form, BindingResult problems) throws IOException {
+        CdsWebService.requireImportRight(user, security);
+        web.answer(request, response, Set.of("operation", "uploadId", "offset", "bytes", "sha256"), problems, actor -> {
+            if (!"chunk".equals(form.operation())) {
+                throw new CdsUploadException("UPLOAD_OPERATION_INVALID", 400);
+            }
+            if (!declaresRawBody(request)) {
+                throw new CdsUploadException("UPLOAD_RAW_BODY_REQUIRED", 415);
+            }
+            if (request.getContentLengthLong() > uploads.chunkBytes()) {
+                throw new CdsUploadException("UPLOAD_CHUNK_TOO_LARGE", 413);
+            }
+            return receipt(uploads.append(web.operator(actor), form.uploadId(), form.offset(), form.bytes(),
+                    form.sha256(), request.getInputStream()));
+        });
+    }
+
+    @PostMapping("/form/cdsUploadFinish")
+    public void finish(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+            @RequestParam(required = false) String uploadId) throws IOException {
+        CdsWebService.requireImportRight(user, security);
+        web.answer(request, response, Set.of("uploadId"), actor ->
+                receipt(uploads.finish(web.operator(actor), uploadId)));
+    }
+
+    @PostMapping("/form/cdsUploadAbandon")
+    public void abandon(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+            @RequestParam(required = false) String uploadId) throws IOException {
+        CdsWebService.requireImportRight(user, security);
+        web.answer(request, response, Set.of("uploadId"), actor ->
+                receipt(uploads.abandon(web.operator(actor), uploadId)));
+    }
+
+    /** The unfinished uploads of this account. */
+    @GetMapping("/form/cdsUploadList")
+    public void list(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+            @ModelAttribute CdsImportPageForm page, BindingResult problems) throws IOException {
+        CdsWebService.requireImportRight(user, security);
+        web.answer(request, response, Set.of("afterKey", "limit"), problems, actor -> {
+            page.requireBounds();
+            return Map.of("ok", true, "rows", uploads.pending(web.operator(actor), page.afterKey(), page.limit()));
+        });
+    }
+
+    @GetMapping("/form/cdsUploadStatus")
+    public void showStatus(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+            @RequestParam(required = false) String uploadId) throws IOException {
+        CdsWebService.requireImportRight(user, security);
+        web.answer(request, response, Set.of("uploadId"), actor ->
+                receipt(uploads.status(web.operator(actor), uploadId)));
+    }
+
+    /** The receipts of the pieces of one upload, so that the page can compare them with its file. */
+    @GetMapping("/form/cdsUploadListChunks")
+    public void listChunks(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+            @ModelAttribute CdsImportPageForm page, BindingResult problems) throws IOException {
+        CdsWebService.requireImportRight(user, security);
+        web.answer(request, response, Set.of("uploadId", "afterId", "limit"), problems, actor -> {
+            page.requireBounds();
+            return Map.of("ok", true, "rows",
+                    uploads.chunks(web.operator(actor), page.uploadId(), page.afterId(), page.limit()));
+        });
+    }
+
+    private static Map<String, Object> receipt(Object upload) {
+        return Map.of("ok", true, "upload", upload);
     }
 
     /**
@@ -118,8 +160,6 @@ public class CdsUploadController extends PageSupport {
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "SERVLET_CONTENT_TYPE", justification = "the client's Content-Type is only compared with application/octet-stream to refuse any other body; it is never trusted for anything else, stored or echoed")
     private static boolean declaresRawBody(HttpServletRequest request) {
         String type = request.getContentType();
-        return type != null
-                && io.github.carlos_emr.carlos.utility.CdsImportKeys.asciiKeyword(
-                        "application/octet-stream", type.split(";", 2)[0]);
+        return type != null && CdsImportKeys.asciiKeyword("application/octet-stream", type.split(";", 2)[0]);
     }
 }

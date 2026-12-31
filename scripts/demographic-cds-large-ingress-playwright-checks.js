@@ -102,7 +102,7 @@ async function rawPost(url, headers, body, {chunked = false, length = body.lengt
 }
 
 function assertMetadataVersion(response) {
-  h.assert(response.apiVersionHeader==='2' && response.json?.apiVersion===2
+  h.assert(response.apiVersionHeader==='3' && response.json?.apiVersion===3
     && /^application\/json(?:\s*;|$)/i.test(response.contentType || ''),
   'Raw metadata response does not prove the supported CDS API contract');
 }
@@ -251,7 +251,7 @@ async function run(env = process.env,{cancellation}={}) {
       const csrfHeaders={'X-Requested-With':'XMLHttpRequest','Accept':'application/json',
         'User-Agent':headers['User-Agent'],'Origin':headers.Origin,'Referer':headers.Referer};
       if(kind==='invalid')csrfHeaders['CSRF-TOKEN']='synthetic-invalid-csrf-token';
-      const denied=await context.request.post(url.href,{form:{apiVersion:'2',operation:'begin',fileName:'synthetic-csrf.xml',expectedBytes:'1'},
+      const denied=await context.request.post(h.appUrl(config.baseUrl,'/form/cdsUploadBegin'),{form:{apiVersion:'3',fileName:'synthetic-csrf.xml',expectedBytes:'1'},
         headers:csrfHeaders,maxRedirects:0,timeout:30000});
       const status=denied.status();await denied.dispose();
       h.assert(status===403 && reservationCounts()===beforeCsrf,'Invalid CSRF was not refused before durable upload reservation');
@@ -269,7 +269,7 @@ async function run(env = process.env,{cancellation}={}) {
     for (const chunked of [false,true]) {
       cancellation?.throwIfCancelled();
       const start = performance.now();
-      const begin = await importApi(page,'cdsUpload',{operation:'begin',fileName:'synthetic-large.xml',expectedBytes:report.source.bytes},'POST');
+      const begin = await importApi(page,'cdsUploadBegin',{fileName:'synthetic-large.xml',expectedBytes:report.source.bytes},'POST');
       h.assert(begin.status === 200 && begin.body?.ok === true && begin.body.upload?.state === 'OPEN','Large upload reservation failed');
       const upload = begin.body.upload;const ownership={uploadId:upload.id,phase:'RESERVED',framing:chunked?'chunked':'content-length'};
       report.ownedUploads.push(ownership);save();
@@ -283,12 +283,12 @@ async function run(env = process.env,{cancellation}={}) {
           const expected = Math.min(buffer.length, report.source.bytes-offset);
           const count = fs.readSync(fd,buffer,0,expected,offset); h.assert(count === expected,'Synthetic source shortened');
           const body = buffer.subarray(0,count); const sha256 = createHash('sha256').update(body).digest('hex');
-          const endpoint = new URL(url); for (const [key,value] of Object.entries({apiVersion:2,operation:'chunk',uploadId:upload.id,offset,bytes:count,sha256})) endpoint.searchParams.set(key,String(value));
+          const endpoint = new URL(url); for (const [key,value] of Object.entries({apiVersion:3,operation:'chunk',uploadId:upload.id,offset,bytes:count,sha256})) endpoint.searchParams.set(key,String(value));
           if(!chunked && index===0) {
             ownership.phase='INTERRUPTION_STARTED';save();
             report.interruption={uploadId:upload.id,...await interruptPost(endpoint,headers,body.subarray(0,65536),count)};save();
             cancellation?.throwIfCancelled();
-            const current=await importApi(page,'cdsImportStatus',{section:'upload',uploadId:upload.id});
+            const current=await importApi(page,'cdsUploadStatus',{uploadId:upload.id});
             cancellation?.throwIfCancelled();
             h.assert(current.body?.upload?.receivedBytes===0 && current.body?.upload?.committedChunks===0
               && current.body?.upload?.runId===null,'An incomplete transport body advanced its durable checkpoint');
@@ -308,7 +308,7 @@ async function run(env = process.env,{cancellation}={}) {
           digest.update(journalRow(index,offset,count,sha256)); index++; offset += count;
         }
       } finally { fs.closeSync(fd); }
-      const done = await importApi(page,'cdsUpload',{operation:'finish',uploadId:upload.id},'POST');
+      const done = await importApi(page,'cdsUploadFinish',{uploadId:upload.id},'POST');
       const manifest = digest.digest('hex');
       h.assert(done.status === 200 && done.body?.ok === true && done.body.upload?.state === 'COMPLETE'
         && done.body.upload?.manifestSha256 === manifest && done.body.upload?.committedChunks === index
@@ -319,12 +319,12 @@ async function run(env = process.env,{cancellation}={}) {
       report.transfers.push({uploadId:upload.id,framing:chunked?'chunked':'content-length',bytes:offset,chunks:index,
         manifestSha256:manifest,actualBody,elapsedMs:Math.round(performance.now()-start)}); save();
       // This is an explicitly unaccepted transfer; supported abandon owns its cleanup.
-      const abandon = await importApi(page,'cdsUpload',{operation:'abandon',uploadId:upload.id},'POST');
+      const abandon = await importApi(page,'cdsUploadAbandon',{uploadId:upload.id},'POST');
       h.assert(abandon.status === 200 && abandon.body?.upload?.state === 'ABANDONED','Supported unaccepted transfer retirement failed');
       ownership.phase='ABANDONED';save();
     }
     cancellation?.throwIfCancelled();
-    const begin = await importApi(page,'cdsUpload',{operation:'begin',fileName:'synthetic-limit.xml',expectedBytes:8*MiB},'POST');
+    const begin = await importApi(page,'cdsUploadBegin',{fileName:'synthetic-limit.xml',expectedBytes:8*MiB},'POST');
     h.assert(begin.status === 200 && begin.body?.upload?.id,'Oversize probe reservation failed');
     const probe = begin.body.upload;const probeOwnership={uploadId:probe.id,phase:'RESERVED',purpose:'OVERSIZE_REFUSAL'};
     report.ownedUploads.push(probeOwnership);report.refusals=[];save();
@@ -333,17 +333,17 @@ async function run(env = process.env,{cancellation}={}) {
     for (const chunked of [false,true]) {
       cancellation?.throwIfCancelled();
       const body = Buffer.alloc(probe.chunkBytes+1,65); const endpoint = new URL(url);
-      for (const [key,value] of Object.entries({apiVersion:2,operation:'chunk',uploadId:probe.id,offset:0,bytes:probe.chunkBytes,
+      for (const [key,value] of Object.entries({apiVersion:3,operation:'chunk',uploadId:probe.id,offset:0,bytes:probe.chunkBytes,
         sha256:createHash('sha256').update(body.subarray(0,probe.chunkBytes)).digest('hex')})) endpoint.searchParams.set(key,String(value));
       const response = await rawPost(endpoint,headers,body,{chunked});
       assertMetadataVersion(response);
       h.assert([400,413].includes(response.status) && response.json?.ok === false,'Oversized actual request was not refused');
-      const current = await importApi(page,'cdsImportStatus',{section:'upload',uploadId:probe.id});
+      const current = await importApi(page,'cdsUploadStatus',{uploadId:probe.id});
       h.assert(current.body?.upload?.receivedBytes === 0 && current.body?.upload?.committedChunks === 0
         && current.body?.upload?.runId === null,'Oversize refusal committed bytes or accepted clinical work');
       report.refusals.push({framing:chunked?'chunked':'content-length',status:response.status,sentBytes:response.sentBytes});
     }
-    h.assert((await importApi(page,'cdsUpload',{operation:'abandon',uploadId:probe.id},'POST')).status === 200,'Probe retirement failed');
+    h.assert((await importApi(page,'cdsUploadAbandon',{uploadId:probe.id},'POST')).status === 200,'Probe retirement failed');
     probeOwnership.phase='ABANDONED';save();
     report.after = clinicalCounts(); h.assert(report.after === before,'Ingress gate changed clinical jobs, checkpoints, native rows or holds');
     sample(); h.assert(!metricsFailure && report.memory.samples >= 2,'Required stable-process resident-memory measurements failed');

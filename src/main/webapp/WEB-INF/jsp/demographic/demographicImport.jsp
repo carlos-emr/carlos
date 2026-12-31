@@ -202,7 +202,7 @@
             <pre id="diagnosticEvidence" class="text-wrap text-break"></pre>
         </details>
     </section>
-    <form id="cdsReviewForm" method="POST" action="${pageContext.request.contextPath}/form/cdsImportControl" class="border rounded p-3" hidden>
+    <form id="cdsReviewForm" method="POST" action="${pageContext.request.contextPath}/form/cdsImportReview" class="border rounded p-3" hidden>
         <h2 class="h5"><fmt:message key="review" bundle="${cds}"/></h2>
         <p><fmt:message key="reviewHelp" bundle="${cds}"/></p>
         <p class="form-text"><fmt:message key="revisionHelp" bundle="${cds}"/></p>

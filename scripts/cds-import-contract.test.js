@@ -3,20 +3,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const client = require('../src/main/webapp/js/demographic/cds-import.js');
 
-function response(value, header = '2') {
+function response(value, header = '3') {
   const headers = {'Content-Type': 'application/json'};
   if (header !== undefined) headers[client.API_VERSION_HEADER] = header;
   return new Response(JSON.stringify(value), {headers});
 }
 
-test('browser contract2 requires agreeing response header and numeric envelope before typed use', async () => {
-  assert.equal(client.API_VERSION, 2);
-  const value = {apiVersion: 2, ok: true, summary: {resumeRequested: false}};
+test('browser contract3 requires agreeing response header and numeric envelope before typed use', async () => {
+  assert.equal(client.API_VERSION, 3);
+  const value = {apiVersion: 3, ok: true, summary: {resumeRequested: false}};
   assert.deepEqual(await client.apiResponse(response(value)), value);
-  for (const changed of [1, '2', null, undefined]) {
+  for (const changed of [2, '3', null, undefined]) {
     await assert.rejects(client.apiResponse(response({...value, apiVersion: changed})), /IMPORT_CLIENT_REFRESH_REQUIRED/);
   }
-  for (const header of ['1', '2, 2', '']) {
+  for (const header of ['2', '3, 3', '']) {
     await assert.rejects(client.apiResponse(response(value, header)), /IMPORT_CLIENT_REFRESH_REQUIRED/);
   }
   await assert.rejects(client.apiResponse(response([value])), /IMPORT_CLIENT_REFRESH_REQUIRED/);

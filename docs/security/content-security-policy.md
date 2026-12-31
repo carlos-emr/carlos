@@ -43,7 +43,7 @@ Views that render untrusted attachments, clinic-authored documents, or modernize
 | Headless eForm PDF render bridge | `EFormBrowserRenderPageServlet` | Legacy: `script-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'none'`; browser-render: loopback-only `connect-src` to `EFormApCacheForPdfGenerationServlet` with `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'none'` |
 | Embedded HL7 lab PDFs | `AbstractEmbeddedLabDocumentController` | `default-src 'none'; frame-ancestors 'self'; sandbox` |
 | Patient letter downloads | `DownloadPatientLettersController` | `sandbox; default-src 'none'` |
-| Raw image / CDS downloads | `DisplayImageController`, `EFormImageViewForPdfGenerationServlet`, `CdsSourceFieldContentController`, `CdsImportReportController` | `sandbox` (intersected with `ResponseDefaultsFilter` baseline) |
+| Raw image / CDS downloads | `DisplayImageController`, `EFormImageViewForPdfGenerationServlet`, `CdsSourceFieldContentController`, `CdsImportRunController` | `sandbox` (intersected with `ResponseDefaultsFilter` baseline) |
 
 ## 3. Staged Transition to Enforcing Nonce-Based `script-src`
 

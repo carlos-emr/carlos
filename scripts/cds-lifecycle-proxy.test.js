@@ -26,7 +26,7 @@ async function fixture(response) {
     request.on('end',() => response(reply,{runId,request,body:Buffer.concat(parts).toString()}));});
   const target=await listen(upstream);
   const relay=createRelay({target:'http://127.0.0.1:' + target,controlRoot:directory,attempt,fallbackMillis:1000});
-  const port=await listen(relay),body=new URLSearchParams({apiVersion:'2',uploadId,providerNo:'owned'}).toString();
+  const port=await listen(relay),body=new URLSearchParams({apiVersion:'3',uploadId,providerNo:'owned'}).toString();
   publish(path.join(directory,attempt + '.arm.json'),{attempt,uploadId,bodySha256:hash(body)});
   return {directory,attempt,uploadId,runId,port,body,calls:() => calls,
     async cleanup(){await close(relay);await close(upstream);fs.rmSync(directory,{recursive:true,force:true});}};
@@ -43,8 +43,8 @@ test('only an exact armed contract2 submit is forwarded once and its genuine acc
     assert.equal(request.headers.cookie,'JSESSIONID=private-unit-cookie');assert.equal(body,f.body);
     // Acceptance can take longer than the client's withholding observation window.
     setTimeout(() => {
-      reply.writeHead(202,{'X-CARLOS-CDS-API-Version':'2','Content-Type':'application/json'});
-      reply.end(JSON.stringify({apiVersion:2,ok:true,accepted:true,job:{id:runId}}));
+      reply.writeHead(202,{'X-CARLOS-CDS-API-Version':'3','Content-Type':'application/json'});
+      reply.end(JSON.stringify({apiVersion:3,ok:true,accepted:true,job:{id:runId}}));
     },150);});
   try {
     await new Promise((resolve,reject) => {
@@ -87,7 +87,7 @@ test('wrong upload/body identity never reaches the native server',async () => {
 
 test('unversioned or oversized accepted bodies fail closed without a fabricated timeout receipt',async () => {
   for (const oversized of [false,true]) {
-    const f=await fixture(reply => {reply.writeHead(202,{'X-CARLOS-CDS-API-Version':oversized ? '2' : '1'});
+    const f=await fixture(reply => {reply.writeHead(202,{'X-CARLOS-CDS-API-Version':oversized ? '3' : '2'});
       reply.end(oversized ? 'x'.repeat(2*1024*1024+1) : '{}');});
     try {assert.equal((await get(f.port,'/carlos/form/cdsImportSubmit',f.body)).status,502);
       assert.equal(fs.existsSync(path.join(f.directory,f.attempt + '.accepted.json')),false);}

@@ -36,8 +36,17 @@ test('old-server proof requires its exact unknown-parameter code, not a disabled
   const good={status:400,headers:new Headers(),value:{ok:false,code:'IMPORT_PARAMETERS_INVALID'}};
   gate.oldRefusal(good);
   for(const result of [{...good,status:503},{...good,value:{ok:false,code:'IMPORT_DISABLED'}},
-    {...good,status:200},{...good,headers:new Headers({'X-CARLOS-CDS-API-Version':'2'})}]) {
+    {...good,status:200},{...good,headers:new Headers({'X-CARLOS-CDS-API-Version':'3'})}]) {
     assert.throws(()=>gate.oldRefusal(result));
+  }
+});
+
+test('an address the old server does not know is proven by its error page, not by an API answer',()=>{
+  const good={status:404,headers:new Headers(),value:null};
+  gate.unknownAddress(good);
+  for(const result of [{...good,status:400},{...good,status:200},{...good,value:{ok:false,code:'IMPORT_NOT_FOUND'}},
+    {...good,headers:new Headers({'X-CARLOS-CDS-API-Version':'3'})}]) {
+    assert.throws(()=>gate.unknownAddress(result));
   }
 });
 
@@ -64,6 +73,10 @@ test('expected negative evidence excludes only its actual request; competing sam
   assert.throws(()=>gate.qualifyContractRefusal(competing,expected,'IMPORT_CLIENT_REFRESH_REQUIRED'));
   assert.equal(competing.badResponses.length,1);
   assert.throws(()=>gate.qualifyContractRefusal(recorder([recorded(request,url,409)]),expected,'OTHER_ERROR'));
+  const unknown={request,url,status:404};
+  assert.equal(gate.qualifyContractRefusal(recorder([recorded(request,url,404)]),unknown,'UNKNOWN_ADDRESS').length,1);
+  assert.throws(()=>gate.qualifyContractRefusal(recorder([recorded(other,url,404)]),unknown,'UNKNOWN_ADDRESS'));
+  assert.throws(()=>gate.qualifyContractRefusal(recorder([recorded(request,url,404)]),unknown,'IMPORT_PARAMETERS_INVALID'));
 });
 
 

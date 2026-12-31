@@ -22,48 +22,20 @@
 package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
 /**
- * The fields of a request to {@link CdsExportStatusController}.
+ * One page of the list of runs.
  *
- * @since 2026-12-29
+ * @param after String the last run the caller has, empty for the first page
+ * @param limit Integer the number of runs, 25 if the request names none
+ * @since 2026-12-31
  */
-public class CdsExportStatusForm {
-
-    private String runId;
-    private String submissionKey;
-    private String after;
-    private Integer limit = 25;
-
-    public void setRunId(String value) {
-        runId = value;
+public record CdsExportHistoryForm(String after, Integer limit) {
+    public CdsExportHistoryForm {
+        limit = limit == null ? 25 : limit;
     }
 
-    public void setSubmissionKey(String value) {
-        submissionKey = value;
-    }
-
-    public void setAfter(String value) {
-        after = value;
-    }
-
-    public void setLimit(Integer value) {
-        if (value != null) {
-            limit = value;
+    void requireBounds() {
+        if (limit < 1 || limit > 100) {
+            throw new IllegalArgumentException("CDS_EXPORT_PARAMETERS_INVALID");
         }
-    }
-
-    public String getAfter() {
-        return after;
-    }
-
-    public Integer getLimit() {
-        return limit;
-    }
-
-    public String getRunId() {
-        return runId;
-    }
-
-    public String getSubmissionKey() {
-        return submissionKey;
     }
 }

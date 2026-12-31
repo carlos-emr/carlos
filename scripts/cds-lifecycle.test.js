@@ -51,13 +51,13 @@ test('clinical options fingerprint binds all mutable clinical choices while excl
   assert.equal(gate.optionsDigest({...options,sourceNamespace:'another-source',dryRun:true}),expected);
 });
 
-test('all JSON protocol probes send contract2 and independently require both response markers', async () => {
+test('all JSON protocol probes send contract3 and independently require both response markers', async () => {
   let sent;
-  const call = async (_frame,_route,params) => {sent=params;return {apiVersion:'2',body:{apiVersion:2}};};
+  const call = async (_frame,_route,params) => {sent=params;return {apiVersion:'3',body:{apiVersion:3}};};
   await gate.contractApi(null,'cdsImportStatus',{runId:'accepted'},'GET',call);
-  assert.equal(sent.apiVersion,2);
-  for (const result of [{apiVersion:'1',body:{apiVersion:2}},{apiVersion:'2',body:{apiVersion:1}},{body:{ok:true}}])
-    await assert.rejects(gate.contractApi(null,'cdsImportStatus',{},'GET',async () => result),/contract2/);
+  assert.equal(sent.apiVersion,3);
+  for (const result of [{apiVersion:'2',body:{apiVersion:3}},{apiVersion:'3',body:{apiVersion:2}},{body:{ok:true}}])
+    await assert.rejects(gate.contractApi(null,'cdsImportStatus',{},'GET',async () => result),/contract3/);
   await gate.contractApi(null,'cdsImportReport',{type:'receipt'},'GET',call);
   assert.equal(sent.apiVersion,undefined);
 });
@@ -103,7 +103,7 @@ test('completion rejects accepted-only, pending cleanup/reports, resumed work an
 
 test('sanitized web job ownership comes from its real owner route and an independent durable scalar', () => {
   const options=gate.optionsFrom(ordinary()),runId=randomUUID(),fingerprint=gate.optionsDigest(options);
-  const response={status:200,body:{apiVersion:2,job:{id:runId,sourceNamespace:options.sourceNamespace,
+  const response={status:200,body:{apiVersion:3,job:{id:runId,sourceNamespace:options.sourceNamespace,
     profile:options.sourceProfile,optionsDigest:fingerprint}}};
   const expected={runId,options,optionsDigest:fingerprint,owner:'web-130'};
   gate.assertAcceptance(response,expected,'web-130');
@@ -663,8 +663,8 @@ function intentionalCloseFixture({auxiliaryLogin=false,retainedLoginClosed=false
   const fail=(request,errorText='net::ERR_ABORTED')=>{
     pending.delete(request);recorder.requestFailures.push({errorText,requestRef:new WeakRef(request)});page.emit('requestfailed',request);
   };
-  const request=(changes={})=>{
-    const selected={url:()=> 'http://localhost/carlos/form/cdsImportStatus?apiVersion=2&runId='+runId,
+  const request=(changes={},route='cdsImportStatus')=>{
+    const selected={url:()=> 'http://localhost/carlos/form/'+route+'?apiVersion=3&runId='+runId,
       method:()=> 'GET',resourceType:()=> 'fetch',frame:()=>frame,...changes};pending.add(selected);page.emit('request',selected);return selected;
   };
   // eslint-disable-next-line unicorn/no-useless-spread -- Each failure mutates pending; requests created by callbacks belong to the subsequent closure boundary.
@@ -674,8 +674,9 @@ function intentionalCloseFixture({auxiliaryLogin=false,retainedLoginClosed=false
   return{page,recorder,runId,request,fail,closer,setAction(value){action=value;},markClosed(){closed=true;page.emit('close');}};
 }
 
-test('intentional close permits only exact new read cancellations and preserves their unqualified raw evidence',async()=>{
-  const f=intentionalCloseFixture(),request=f.request();
+for(const route of ['cdsImportStatus','cdsImportListPatients','cdsImportListDiagnostics','cdsImportInspect'])
+test('intentional close permits only exact new read cancellations of '+route+' and preserves their unqualified raw evidence',async()=>{
+  const f=intentionalCloseFixture(),request=f.request({},route);
   const closed=await f.closer.close({runId:f.runId});assert.equal(closed.evidence.cancellations,1);
   assert.equal(f.recorder.requestFailures[0].requestRef.deref(),request);assert.equal(f.recorder.requestFailures.length,1);
   assert.throws(()=>h.assertStrictPage(f.recorder),/request failed/);assert.deepEqual(closed.audit(),closed.evidence);
@@ -690,10 +691,10 @@ test('intentional close captures a queued eligible request only until the actual
 });
 
 for(const [name,change] of [
-  ['POST request',f=>({method:()=> 'POST'})],['other origin',f=>({url:()=> 'http://example.invalid/carlos/form/cdsImportStatus?apiVersion=2&runId='+f.runId})],
-  ['other route',f=>({url:()=> 'http://localhost/carlos/form/cdsImportSubmit?apiVersion=2&runId='+f.runId})],
-  ['other run',()=>({url:()=> 'http://localhost/carlos/form/cdsImportStatus?apiVersion=2&runId='+randomUUID()})],
-  ['duplicate protocol',f=>({url:()=> 'http://localhost/carlos/form/cdsImportStatus?apiVersion=2&apiVersion=2&runId='+f.runId})],
+  ['POST request',f=>({method:()=> 'POST'})],['other origin',f=>({url:()=> 'http://example.invalid/carlos/form/cdsImportStatus?apiVersion=3&runId='+f.runId})],
+  ['other route',f=>({url:()=> 'http://localhost/carlos/form/cdsImportSubmit?apiVersion=3&runId='+f.runId})],
+  ['other run',()=>({url:()=> 'http://localhost/carlos/form/cdsImportStatus?apiVersion=3&runId='+randomUUID()})],
+  ['duplicate protocol',f=>({url:()=> 'http://localhost/carlos/form/cdsImportStatus?apiVersion=3&apiVersion=3&runId='+f.runId})],
   ['other frame',f=>({frame:()=>({page:()=>f.page})})]
 ])test('intentional close refuses cancellation of '+name,async()=>{
   const f=intentionalCloseFixture();f.request(change(f));await assert.rejects(f.closer.close({runId:f.runId}),/request failed/);

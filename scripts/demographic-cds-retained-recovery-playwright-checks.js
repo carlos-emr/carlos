@@ -190,8 +190,8 @@ async function run(env = process.env) {
       await page.locator('#reviewReason').fill('Synthetic release gate: reviewed identical retained source bytes, same namespace and frozen command context; authorize current-code replacement only after server zero-write and historical provenance proof.');
       const acknowledgement = page.waitForResponse(response => {
         const request = response.request();
-        return new URL(response.url()).pathname.endsWith('/form/cdsImportControl')
-          && request.method() === 'POST' && request.postData()?.includes('operation=review')
+        return new URL(response.url()).pathname.endsWith('/form/cdsImportReview')
+          && request.method() === 'POST'
           && request.postData()?.includes('runId=' + id);
       }, {timeout:30000});
       acknowledgement.catch(() => {});

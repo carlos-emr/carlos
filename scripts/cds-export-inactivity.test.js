@@ -37,8 +37,8 @@ function browser() {
                     processedPatients: 0, blockedPatients: 0, cancelRequested: false, workerOwned: false,
                     artifactAvailable: false, complete: false, heldBack: false, waiting: true, safeCode: null}}
                 : {jobs: [], nextAfter: '', mayHaveMore: false};
-            return new Response(JSON.stringify({ok: true, apiVersion: 1, ...result}), {
-                headers: {'Content-Type': 'application/json', 'X-CARLOS-CDS-Export-API-Version': '1'}});
+            return new Response(JSON.stringify({ok: true, apiVersion: 2, ...result}), {
+                headers: {'Content-Type': 'application/json', 'X-CARLOS-CDS-Export-API-Version': '2'}});
         }
     });
     vm.runInContext(source, sandbox); document.ready();
