@@ -31,8 +31,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -54,8 +52,6 @@ class PatientLetterTemplateAccessUnitTest {
         when(security.hasPrivilege(info, object, "w", null)).thenReturn(true);
 
         assertThat(PatientLetterTemplateAccess.canManage(security, info)).isTrue();
-        assertThatCode(() -> PatientLetterTemplateAccess.requireManage(security, info))
-                .doesNotThrowAnyException();
     }
 
     @Test
@@ -68,9 +64,6 @@ class PatientLetterTemplateAccessUnitTest {
         when(security.hasPrivilege(info, "_admin.reporting", "r", null)).thenReturn(true);
 
         assertThat(PatientLetterTemplateAccess.canManage(security, info)).isFalse();
-        assertThatThrownBy(() -> PatientLetterTemplateAccess.requireManage(security, info))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage(PatientLetterTemplateAccess.DENIED_MESSAGE);
     }
 
     @Test
@@ -80,8 +73,5 @@ class PatientLetterTemplateAccessUnitTest {
 
         assertThat(PatientLetterTemplateAccess.canManage(null, info)).isFalse();
         assertThat(PatientLetterTemplateAccess.canManage(security, null)).isFalse();
-        assertThatThrownBy(() -> PatientLetterTemplateAccess.requireManage(security, null))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage(PatientLetterTemplateAccess.DENIED_MESSAGE);
     }
 }

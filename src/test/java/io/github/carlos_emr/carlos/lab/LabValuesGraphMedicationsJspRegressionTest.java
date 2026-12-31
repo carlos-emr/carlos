@@ -28,7 +28,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import io.github.carlos_emr.carlos.lab.gate.ViewLabValuesGraphController;
+import io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -36,7 +36,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * #6325 review: the lab graph page lists the patient's prescriptions, which needs the prescription read
- * right on that patient. The view gate decides ({@code ViewLabValuesGraphController.MEDICATIONS_ALLOWED}); the page
+ * right on that patient. The controller decides ({@code LabValuesController.MEDICATIONS_ALLOWED}); the page
  * must keep the prescription query, the picker and the drugs on the graph image inside that decision.
  * A source-pattern guard, because the repository has no JSP render test for this page.
  */
@@ -58,7 +58,7 @@ class LabValuesGraphMedicationsJspRegressionTest {
     void shouldReadTheGatesDecision_fromTheRequestAttribute() throws IOException {
         String page = page();
 
-        assertThat(page).contains("request.getAttribute(\"" + ViewLabValuesGraphController.MEDICATIONS_ALLOWED + "\")");
+        assertThat(page).contains("request.getAttribute(\"" + LabValuesController.MEDICATIONS_ALLOWED + "\")");
         assertThat(page).contains("boolean medicationsAllowed");
     }
 

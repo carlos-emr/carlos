@@ -23,7 +23,7 @@
     Ontario DHDR: one patient's drug and pharmacy service history (issue #3983)
 
     Purpose:
-    The page ViewDhdrHistoryController forwards to. It shows the CARLOS side of the patient's
+    The page DhdrPageController forwards to. It shows the CARLOS side of the patient's
     identity, the search period controls, the mandated disclaimer, and the regions the page's
     scripts fill from a search: notices, the DHDR side of the identity, and the five views
     (drug summary and comparative, pharmacy service summary and comparative, and the in-place

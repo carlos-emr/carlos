@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.cleanroom;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -64,8 +65,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Pure black-box characterization tests for Track 2 Batch 9b external contracts:
@@ -130,37 +133,6 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldReturn410Gone_forGetConfidentialityStatement() throws Exception {
-            request.setMethod("GET");
-            request.setParameter("method", "getConfidentialityStatement");
-            answer(HRM_ACTION);
-            assertThat(response.getStatus()).isEqualTo(410);
-        }
-
-        @Test
-        void shouldReturn405OnGetAnd410OnPost_forSaveConfidentialityStatement() throws Exception {
-            request.setMethod("GET");
-            request.setParameter("method", "saveConfidentialityStatement");
-            answer(HRM_ACTION);
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).contains("POST");
-
-            response = new MockHttpServletResponse();
-            request.setMethod("POST");
-            answer(HRM_ACTION);
-            assertThat(response.getStatus()).isEqualTo(410);
-        }
-
-        @Test
-        void shouldRejectGet_forSaveCategoryMutation() throws Exception {
-            request.setMethod("GET");
-            request.setParameter("method", "saveCategory");
-            answer(HRM_ACTION);
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).contains("POST");
-        }
-
-        @Test
         void shouldReturnCategoriesJson_forSearchCategoryWithPrivilege() throws Exception {
             when(securityInfoManager.hasPrivilege(any(), eq("_hrm"), eq("r"), nullable(String.class)))
                     .thenReturn(true);
@@ -171,9 +143,8 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
             when(hrmCategoryDao.search("FAKE")).thenReturn(List.of(cat));
 
             request.setMethod("GET");
-            request.setParameter("method", "searchCategory");
             request.setParameter("query", "FAKE");
-            answer(HRM_ACTION);
+            answer("hospitalReportManager/hrmSearchCategory");
 
             assertThat(response.getStatus()).isEqualTo(200);
             JsonNode root = JSON.readTree(response.getContentAsString());
@@ -182,21 +153,11 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldRejectNonNumericDrawAndHandleUnmappedOrderColumn_withoutThrowing() throws Exception {
+        void shouldListTheReports_whenTheOrderColumnIsUnknown() throws Exception {
             when(securityInfoManager.hasPrivilege(any(), eq("_hrm"), eq("r"), nullable(String.class)))
                     .thenReturn(true);
 
             request.setMethod("GET");
-            request.setParameter("start", "0");
-            request.setParameter("length", "10");
-            request.setParameter("draw", "not-a-number");
-            answer(HRM_ACTION);
-            assertThat(response.getStatus()).isEqualTo(400);
-
-            response = new MockHttpServletResponse();
-            request = new MockHttpServletRequest();
-            request.setMethod("GET");
-            request.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
             request.setParameter("start", "0");
             request.setParameter("length", "10");
             request.setParameter("draw", "2");
@@ -232,15 +193,17 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(any(), eq("_hrm"), eq("r"), nullable(String.class)))
                     .thenReturn(true);
 
-            answer(HRM_DOWNLOAD_ACTION);
-            assertThat(response.getStatus()).isEqualTo(400);
+            assertRefused(HttpStatus.BAD_REQUEST);
 
-            response = new MockHttpServletResponse();
             request.setParameter("hash", "deadbeef000000000000000000000000");
             when(hrmDocumentDao.findByHash("deadbeef000000000000000000000000")).thenReturn(List.of());
 
-            answer(HRM_DOWNLOAD_ACTION);
-            assertThat(response.getStatus()).isEqualTo(404);
+            assertRefused(HttpStatus.NOT_FOUND);
+        }
+
+        private void assertRefused(HttpStatus status) {
+            assertThatThrownBy(() -> answer(HRM_DOWNLOAD_ACTION)).isInstanceOfSatisfying(ResponseStatusException.class,
+                    refusal -> assertThat(refusal.getStatusCode()).isEqualTo(status));
         }
 
         @Test

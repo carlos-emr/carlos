@@ -27,8 +27,8 @@ import io.github.carlos_emr.carlos.www.ClinicMessageSiteLoader;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.ConsultationManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTAddGroupController;
-import io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTDeleteGroupController;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
+import io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateGroupsController;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -156,37 +156,37 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
     @Test
     void shouldPreserveRbtGroupRows_onGetAndHeadWhileMutatingOnPost() throws Exception {
         String groupName = "FAKE-RBT-3059";
-        request.setParameter("groupName", groupName);
+        ReportTemplateGroupsController groups =
+                newController(ReportTemplateGroupsController.class, permissiveSecurity, mock(ReportManager.class));
         for (String verb : List.of("GET", "HEAD")) {
-            response = new MockHttpServletResponse();
-            request.setMethod(verb);
-            RBTAddGroupController add = newController(RBTAddGroupController.class);
-            DeclaredMethods.refuse(add, "execute", request, response);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            hibernateTemplate.flush();
+            refuseRbtGroupChange(groups, "create", verb, groupName);
             assertThat(rbtGroupDao.getByGroupName(groupName)).isEmpty();
         }
 
-        response = new MockHttpServletResponse();
-        request.setMethod("POST");
-        RBTAddGroupController addPost = newController(RBTAddGroupController.class);
-        assertThat(addPost.execute(request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(groups.create(groupName, loggedInInfo, new ExtendedModelMap()))
+                .isEqualTo("oscarReport/reportByTemplate/templateGroups");
         hibernateTemplate.flush();
         assertThat(rbtGroupDao.getByGroupName(groupName)).hasSize(1);
 
-        request.setMethod("GET");
-        RBTDeleteGroupController delGet = newController(RBTDeleteGroupController.class);
-        response = new MockHttpServletResponse();
-        DeclaredMethods.refuse(delGet, "execute", request, response);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        hibernateTemplate.flush();
-        assertThat(rbtGroupDao.getByGroupName(groupName)).hasSize(1);
+        for (String verb : List.of("GET", "HEAD")) {
+            refuseRbtGroupChange(groups, "delete", verb, groupName);
+            assertThat(rbtGroupDao.getByGroupName(groupName)).hasSize(1);
+        }
 
-        request.setMethod("POST");
-        RBTDeleteGroupController delPost = newController(RBTDeleteGroupController.class);
-        assertThat(delPost.execute(request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(groups.delete(groupName, loggedInInfo, new ExtendedModelMap()))
+                .isEqualTo("oscarReport/reportByTemplate/templateGroups");
         hibernateTemplate.flush();
         assertThat(rbtGroupDao.getByGroupName(groupName)).isEmpty();
+    }
+
+    private void refuseRbtGroupChange(ReportTemplateGroupsController groups, String handler, String verb, String groupName)
+            throws Exception {
+        response = new MockHttpServletResponse();
+        request.setMethod(verb);
+        request.setParameter("groupName", groupName);
+        DeclaredMethods.refuse(groups, handler, request, response);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        hibernateTemplate.flush();
     }
 
     @Test

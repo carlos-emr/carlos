@@ -136,12 +136,12 @@ async function workflow(s) {
         FROM reportTemplates WHERE ${own} ORDER BY templateid`);
       const before = snapshot();
       const xmltext = template(titles.valid, 'SELECT 2');
-      for (const action of ['add', 'edit', 'delete', 'upload']) {
-        const request = {action: action === 'upload' ? 'add' : action, templateid: validId, 'CSRF-TOKEN': token};
-        const url = h.appUrl(config.baseUrl, `${route}/${action === 'upload' ? 'uploadTemplates' : 'addEditTemplatesAction'}`);
-        const data = action === 'upload' ? {multipart: {...request,
+      for (const action of ['addTemplate', 'updateTemplate', 'deleteTemplate', 'uploadNewTemplate', 'uploadChangedTemplate']) {
+        const request = {templateid: validId, 'CSRF-TOKEN': token};
+        const url = h.appUrl(config.baseUrl, `${route}/${action}`);
+        const data = action.startsWith('upload') ? {multipart: {...request,
           templateFile: {name: 'report.xml', mimeType: 'text/xml', buffer: Buffer.from(xmltext)}}}
-          : {form: action === 'delete' ? request : {...request, xmltext}};
+          : {form: action === 'deleteTemplate' ? request : {...request, xmltext}};
         const response = await context.request.post(url, {...data, maxRedirects: 0});
         try {
           await h.assertRefused(s, {response, table: 'reportTemplates', where: own, before: before.length, label: action});

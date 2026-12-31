@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -68,7 +69,6 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Struts2 action that processes a new patient demographic record creation.
@@ -188,7 +188,7 @@ public class DemographicAddRecordController extends PageSupport {
         // A chosen waiting list must still be offered to this provider now, before any write.
         String submittedListId = StringUtils.trimToNull(request.getParameter("list_id"));
         boolean waitingListChosen = submittedListId != null && !"0".equals(submittedListId);
-        int waitingListId = waitingListChosen ? DemographicUpdateController.parseListId(submittedListId) : 0;
+        int waitingListId = waitingListChosen ? NumberUtils.toInt(submittedListId, -1) : 0;
         if (waitingListChosen) {
             ProviderPreference providerPreference = (ProviderPreference) request.getSession() // NOSONAR javabugs:S2259 - getSession() never returns null
                     .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE); // NOSONAR javabugs:S2259 - getSession() never returns null
@@ -205,7 +205,7 @@ public class DemographicAddRecordController extends PageSupport {
         Demographic demographic = new Demographic();
         demographic.setLastName(StringUtils.trimToEmpty(request.getParameter("last_name")));
         demographic.setFirstName(StringUtils.trimToEmpty(request.getParameter("first_name")));
-        demographic.setMiddleNames(normalizeOptionalMiddleNames(request.getParameter("middleNames")));
+        demographic.setMiddleNames(DemographicFormInput.middleNames(request.getParameter("middleNames")));
         demographic.setAlias(request.getParameter("nameUsed"));
         // Name Used is kept whole in the alias; pref_name holds only what fits its column (#5128).
         demographic.setPrefName(Demographic.prefNameForNameUsed(request.getParameter("nameUsed")));
@@ -250,7 +250,7 @@ public class DemographicAddRecordController extends PageSupport {
         demographic.setRosterEnrolledTo(request.getParameter("roster_enrolled_to"));
         demographic.setPatientStatus(request.getParameter("patient_status"));
         List<String> dateValidationErrors = new ArrayList<>();
-        demographic.setDateJoined(DemographicUpdateController.parseStrictThreeBoxDate(
+        demographic.setDateJoined(DemographicFormInput.date(
                 request.getParameter("date_joined_year"),
                 request.getParameter("date_joined_month"),
                 request.getParameter("date_joined_date"),
@@ -261,13 +261,13 @@ public class DemographicAddRecordController extends PageSupport {
         demographic.setPronoun(request.getParameter("pronouns"));
         demographic.setGender(request.getParameter("gender"));
 
-        demographic.setEndDate(DemographicUpdateController.parseStrictThreeBoxDate(
+        demographic.setEndDate(DemographicFormInput.date(
                 request.getParameter("end_date_year"),
                 request.getParameter("end_date_month"),
                 request.getParameter("end_date_date"),
                 "End Date", dateValidationErrors));
 
-        demographic.setEffDate(DemographicUpdateController.parseStrictThreeBoxDate(
+        demographic.setEffDate(DemographicFormInput.date(
                 request.getParameter("eff_date_year"),
                 request.getParameter("eff_date_month"),
                 request.getParameter("eff_date_date"),
@@ -276,13 +276,13 @@ public class DemographicAddRecordController extends PageSupport {
         demographic.setPcnIndicator(request.getParameter("pcn_indicator"));
         demographic.setHcType(request.getParameter("hc_type"));
 
-        demographic.setRosterDate(DemographicUpdateController.parseStrictThreeBoxDate(
+        demographic.setRosterDate(DemographicFormInput.date(
                 request.getParameter("roster_date_year"),
                 request.getParameter("roster_date_month"),
                 request.getParameter("roster_date_date"),
                 "Roster Date", dateValidationErrors));
 
-        demographic.setHcRenewDate(DemographicUpdateController.parseStrictThreeBoxDate(
+        demographic.setHcRenewDate(DemographicFormInput.date(
                 request.getParameter("hc_renew_date_year"),
                 request.getParameter("hc_renew_date_month"),
                 request.getParameter("hc_renew_date_date"),
@@ -518,12 +518,5 @@ public class DemographicAddRecordController extends PageSupport {
         request.setAttribute("remarks", request.getParameter("remarks"));
 
         return SUCCESS;
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    static String normalizeOptionalMiddleNames(String rawMiddleNames) {
-        String middleNames = StringUtils.trimToEmpty(rawMiddleNames);
-        return "null".equalsIgnoreCase(middleNames) ? "" : middleNames;
     }
 }

@@ -31,7 +31,6 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.Icd10;
 import org.springframework.stereotype.Repository;
 
@@ -66,15 +65,6 @@ public class Icd10DaoImpl extends AbstractDaoImpl<Icd10> implements Icd10Dao {
     public Icd10 findByCode(String code) {
         Query query = entityManager.createQuery("select i from Icd10 i where i.icd10=?1");
         query.setParameter(1, code);
-
-        return getSingleResultOrNull(query);
-    }
-
-    @Override
-    public AbstractCodeSystemModel<?> findByCodingSystem(String codingSystem) {
-        Query query = entityManager.createQuery("FROM Icd10 i WHERE i.icd10 like ?1");
-        query.setParameter(1, codingSystem);
-        query.setMaxResults(1);
 
         return getSingleResultOrNull(query);
     }

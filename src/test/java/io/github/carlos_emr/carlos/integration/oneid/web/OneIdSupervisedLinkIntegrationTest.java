@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -81,6 +80,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -89,7 +89,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
@@ -165,7 +164,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
 
         attemptId = persistStagedSignIn(clinician);
         cliniciansSession.setAttribute(OneIdAuthorizationFlowService.SESSION_STAGED_LINK_ATTEMPT_ID, attemptId);
-        cliniciansSession.setAttribute(OneIdLinkStartController.SESSION_LOCAL_REAUTH_AT, NOW.minusSeconds(60));
+        cliniciansSession.setAttribute(OneIdLinkController.SESSION_LOCAL_REAUTH_AT, NOW.minusSeconds(60));
     }
 
     @Test
@@ -176,7 +175,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             assertThat(page.request.getAttribute("oneIdLinkCheckCode")).isEqualTo("A1B2-C3D4");
         }
 
-        try (OneIdActionScenario page = recoveryPage(operator, "GET")) {
+        try (OneIdAdminPages page = recoveryPage(operator)) {
             assertThat(waitingLinks(page)).singleElement().satisfies(waiting -> {
                 assertThat(waiting.attemptId()).isEqualTo(attemptId);
                 assertThat(waiting.userName()).isEqualTo("fakeclinician");
@@ -185,7 +184,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
                 assertThat(waiting.confirmed()).isFalse();
             });
         }
-        try (OneIdActionScenario page = confirmAs(operator, "a1b2 c3d4", "fake.clinician@example.invalid")) {
+        try (OneIdAdminPages page = confirmAs(operator, "a1b2 c3d4", "fake.clinician@example.invalid")) {
             assertThat(page.request.getAttribute("oneIdLinkRequestConfirmed")).isEqualTo(Boolean.TRUE);
             assertThat(waitingLinks(page)).singleElement()
                     .satisfies(waiting -> assertThat(waiting.confirmed()).isTrue());
@@ -257,10 +256,10 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
     @Test
     @DisplayName("should not let a person with the recovery right confirm the link of their own account")
     void shouldRefuseTheConfirmation_forTheOperatorsOwnAccount() throws Exception {
-        try (OneIdActionScenario page = recoveryPage(clinician, "GET")) {
+        try (OneIdAdminPages page = recoveryPage(clinician)) {
             assertThat(waitingLinks(page)).isEmpty();
         }
-        try (OneIdActionScenario page = confirmAs(clinician, "A1B2-C3D4", "fake.clinician@example.invalid")) {
+        try (OneIdAdminPages page = confirmAs(clinician, "A1B2-C3D4", "fake.clinician@example.invalid")) {
             assertThat(page.request.getAttribute("oneIdRecoveryErrorKey"))
                     .isEqualTo("oneid.admin.recovery.linkRequest.ownRequest");
         }
@@ -272,7 +271,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
     @DisplayName("should refuse a check code that is not the one on the clinician's screen, and record nothing")
     void shouldRefuseTheConfirmation_whenTheCheckCodeIsAnother() throws Exception {
         for (String code : new String[] {null, "", "A1B2", "A1B2-C3D5"}) {
-            try (OneIdActionScenario page = confirmAs(operator, code, "fake.clinician@example.invalid")) {
+            try (OneIdAdminPages page = confirmAs(operator, code, "fake.clinician@example.invalid")) {
                 assertThat(page.request.getAttribute("oneIdRecoveryErrorKey"))
                         .isEqualTo("oneid.admin.recovery.linkRequest.wrongCode");
                 assertThat(waitingLinks(page)).singleElement()
@@ -287,7 +286,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
     void shouldAskForTheAddress_onlyWhenTheAccountHasNone() throws Exception {
         for (String address : new String[] {null, " ", "not-an-address", "a".repeat(64) + "@"
                 + "b".repeat(186) + ".invalid"}) {
-            try (OneIdActionScenario page = confirmAs(operator, "A1B2-C3D4", address)) {
+            try (OneIdAdminPages page = confirmAs(operator, "A1B2-C3D4", address)) {
                 assertThat(page.request.getAttribute("oneIdRecoveryErrorKey"))
                         .isEqualTo("oneid.admin.recovery.linkRequest.addressRequired");
             }
@@ -295,7 +294,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
         linkService.recordVerifiedNotificationContact(
                 clinician.getSecurityNo(), "fake.recorded@example.invalid", null, "ONEID-TEST");
 
-        try (OneIdActionScenario page = confirmAs(operator, "A1B2-C3D4", " ")) {
+        try (OneIdAdminPages page = confirmAs(operator, "A1B2-C3D4", " ")) {
             assertThat(page.request.getAttribute("oneIdLinkRequestConfirmed")).isEqualTo(Boolean.TRUE);
         }
 
@@ -310,13 +309,13 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         entityManager.clear();
 
-        try (OneIdActionScenario page = confirmAs(operator, "A1B2-C3D4", "fake.clinician@example.invalid")) {
+        try (OneIdAdminPages page = confirmAs(operator, "A1B2-C3D4", "fake.clinician@example.invalid")) {
             assertThat(page.request.getAttribute("oneIdRecoveryErrorKey"))
                     .isEqualTo("oneid.admin.recovery.linkRequest.ended");
             assertThat(waitingLinks(page)).isEmpty();
         }
         OneIdAuthAttempt late = attemptDao.find(persistStagedSignIn(clinician, "6", NOW.minusSeconds(300)));
-        try (OneIdActionScenario page = recoveryPage(operator, "GET")) {
+        try (OneIdAdminPages page = recoveryPage(operator)) {
             assertThat(late.getExpiresAt()).isAfter(NOW);
             assertThat(waitingLinks(page)).as("the password was entered five minutes ago").isEmpty();
         }
@@ -328,7 +327,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
     void shouldCutTheLink_forEveryReasonThePageOffers(String reason) throws Exception {
         persistLink(clinician);
 
-        try (OneIdActionScenario page = unlinkAs(operator, reason)) {
+        try (OneIdAdminPages page = unlinkAs(operator, reason)) {
             assertThat(page.request.getAttribute("oneIdRecoverySuccess")).isEqualTo(Boolean.TRUE);
             assertThat((String) page.request.getAttribute("oneIdSupportRef")).startsWith("ONEID-");
             assertThat(page.request.getAttribute("oneIdRecoveryErrorKey")).isNull();
@@ -348,7 +347,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
     void shouldNameTheLinkedAccounts_forTheRecoveryPage() throws Exception {
         persistLink(clinician);
 
-        try (OneIdActionScenario page = recoveryPage(operator, "GET")) {
+        try (OneIdAdminPages page = recoveryPage(operator)) {
             assertThat(page.request.getAttribute("oneIdAccountNames"))
                     .isEqualTo(Map.of(clinician.getSecurityNo(), "FAKE-Clinician, FAKE (fakeclinician)"));
         }
@@ -357,7 +356,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
     @Test
     @DisplayName("should say on the page that the account has no link when there is none to cut")
     void shouldSayThatThereIsNoLink_whenTheAccountHasNone() throws Exception {
-        try (OneIdActionScenario page = unlinkAs(operator, "CREDENTIAL_LOST")) {
+        try (OneIdAdminPages page = unlinkAs(operator, "CREDENTIAL_LOST")) {
             assertThat(page.request.getAttribute("oneIdRecoveryErrorKey"))
                     .isEqualTo("oneid.admin.recovery.unlink.noLink");
             assertThat(page.request.getAttribute("oneIdRecoverySuccess")).isNull();
@@ -392,8 +391,8 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<OneIdSupervisedLinkService.WaitingLink> waitingLinks(OneIdActionScenario page) {
-        return (List<OneIdSupervisedLinkService.WaitingLink>) page.request.getAttribute("oneIdWaitingLinks");
+    private static List<OneIdSupervisedLinkService.WaitingLink> waitingLinks(OneIdAdminPages page) {
+        return (List<OneIdSupervisedLinkService.WaitingLink>) page.shown("oneIdWaitingLinks");
     }
 
     private OneIdActionScenario openConfirmPage() throws Exception {
@@ -402,7 +401,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             page.signInAs(clinician);
             page.grantOnly("_oneid.use", "w");
             page.request.setSession(cliniciansSession);
-            assertThat(confirmAction(page).execute(page.request, page.response, null)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(send(page)).isEqualTo("/WEB-INF/jsp/provider/oneIdLinkConfirm.jsp");
             return page;
         } catch (Exception | AssertionError failure) {
             page.close();
@@ -416,56 +415,58 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             page.grantOnly("_oneid.use", "w");
             page.request.setSession(cliniciansSession);
             page.request.setParameter(FormSubmissionGuard.PARAMETER, token);
-            OneIdLinkConfirmController action = confirmAction(page);
-            assertThat(action.execute(page.request, page.response, "confirm")).isEqualTo(PageSupport.NONE);
+            send(page);
             assertThat(page.response.getStatus()).isEqualTo(303);
             return page.response.getHeader("Location");
         }
     }
 
-    private OneIdLinkConfirmController confirmAction(OneIdActionScenario page) {
-        return new OneIdLinkConfirmController(
-                page.securityInfoManager, OneIdActionScenario.ontario(), providerOf(loader), providerOf(flowService), providerOf(linkService),
-                providerOf(auditService));
+    /** @return the page that is shown, or {@code null} */
+    private String send(OneIdActionScenario page) throws Exception {
+        return page.send(OneIdLinkController.class, () -> new OneIdLinkController(OneIdActionScenario.ontario(),
+                securityDao, null, Clock.fixed(NOW, ZoneOffset.UTC), providerOf(loader), providerOf(flowService),
+                providerOf(linkService), providerOf(auditService)), "/oneId/linkConfirm");
     }
 
-    private OneIdActionScenario confirmAs(Security user, String checkCode, String address) throws Exception {
-        OneIdActionScenario page = new OneIdActionScenario("POST");
-        page.request.setParameter("operation", "confirmLink");
-        page.request.setParameter("attemptId", String.valueOf(attemptId));
-        page.request.setParameter("ownOneIdSeen", "true");
+    private OneIdAdminPages confirmAs(Security user, String checkCode, String address) throws Exception {
+        Map<String, String> form = new HashMap<>(
+                Map.of("attemptId", String.valueOf(attemptId), "ownOneIdSeen", "true"));
         if (checkCode != null) {
-            page.request.setParameter("checkCode", checkCode);
+            form.put("checkCode", checkCode);
         }
         if (address != null) {
-            page.request.setParameter("notificationEmail", address);
+            form.put("notificationEmail", address);
         }
-        return run(page, user);
+        return recoveryPage(user, "POST", "ConfirmLink", form);
     }
 
-    private OneIdActionScenario unlinkAs(Security user, String reason) throws Exception {
-        OneIdActionScenario page = new OneIdActionScenario("POST");
-        page.request.setParameter("operation", "emergencyUnlink");
-        page.request.setParameter("reason", reason);
-        page.request.setParameter("targetSecurityNo", String.valueOf(clinician.getSecurityNo()));
-        return run(page, user);
+    private OneIdAdminPages unlinkAs(Security user, String reason) throws Exception {
+        return recoveryPage(user, "POST", "EmergencyUnlink",
+                Map.of("reason", reason, "targetSecurityNo", String.valueOf(clinician.getSecurityNo())));
     }
 
-    private OneIdActionScenario recoveryPage(Security user, String method) throws Exception {
-        return run(new OneIdActionScenario(method), user);
+    private OneIdAdminPages recoveryPage(Security user) throws Exception {
+        return recoveryPage(user, "GET", "", Map.of());
     }
 
-    private OneIdActionScenario run(OneIdActionScenario page, Security user) throws Exception {
+    private OneIdAdminPages recoveryPage(Security user, String method, String operation, Map<String, String> form)
+            throws Exception {
+        OneIdAdminPages page = new OneIdAdminPages(OneIdAdminRecoveryController.class, _ ->
+                new OneIdAdminRecoveryController(providerOf(loader), providerOf(linkService),
+                        providerOf(mock(OneIdLifecycleInvalidationService.class)), providerOf(supervisedLinkService),
+                        providerOf(mock(OneIdNotificationOutboxService.class)),
+                        providerOf(mock(OneIdSecurityAuditService.class)),
+                        providerOf(new OneIdRecoveryPageLoader(linkDao,
+                                new OneIdAccountNameResolver(securityDao, providerDao),
+                                providerOf(supervisedLinkService),
+                                providerOf(mock(OneIdNotificationOutboxService.class))))));
         try {
             page.signInAs(user);
             page.grantOnly("_admin.oneid.recovery", "w");
-            assertThat(newController(OneIdAdminRecoveryController.class, OneIdActionScenario.ontario(), page.securityInfoManager, loader,
-                    linkDao, linkService, mock(OneIdLifecycleInvalidationService.class), supervisedLinkService,
-                    new OneIdAccountNameResolver(securityDao, providerDao))
-                    .execute(page.request, page.response)).isEqualTo(PageSupport.SUCCESS);
+            page.send(method, "/admin/oneId/recovery" + operation, form);
+            assertThat(page.response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/oneid/recovery.jsp");
             return page;
         } catch (Exception | AssertionError failure) {
-            // The static mocks left open would fail every later test of the thread.
             page.close();
             throw failure;
         }

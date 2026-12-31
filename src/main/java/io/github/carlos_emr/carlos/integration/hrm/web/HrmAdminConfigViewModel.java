@@ -23,33 +23,29 @@
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmVaultStatus;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun.RunStatus;
 import java.util.List;
 
 /**
- * Immutable non-secret ViewModel rendered by
- * {@code /WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp}.
+ * What {@code adminHrmConfig.jsp} shows. It holds no secret, neither readable nor encrypted, only whether one is stored.
  *
- * <p>Carries only non-secret vault configuration flags, poll-run operational audit summaries,
- * and active outage/failure alerts. Plaintext or encrypted cryptographic keys are NEVER
- * included in this ViewModel.</p>
- *
- * @param canWrite       boolean whether the caller holds write privilege for HRM admin forms
- * @param schemaReadable boolean whether HRM transport tables were readable
- * @param outcomeCode    String allowlisted PRG banner outcome token (or {@code ""})
- * @param pollStatusCode String allowlisted manual poll result status token (or {@code ""})
- * @param errors         List of safe validation or operational error messages
- * @param vaultStatus    HrmVaultStatus non-secret SFTP transport and credential vault snapshot
- * @param recentRuns     List of recent poll run summaries
- * @param openAlerts     List of unacknowledged operational alerts on the shown page
- * @param openAlertCount long number of unacknowledged alerts on all pages
- * @param alertsPage     int the shown page of the alerts, from 1
+ * @param canWrite       whether the user may change the settings
+ * @param schemaReadable whether the HRM tables could be read; without them the page says so and shows nothing else
+ * @param outcome        what the user has just done, or {@code null}
+ * @param pollStatus     how the poll ended that he has just started, or {@code null}
+ * @param errors         why the settings were not saved
+ * @param vaultStatus    the stored settings, or {@code null} if they could not be read
+ * @param recentRuns     the last polls, newest first
+ * @param openAlerts     the alerts of the shown page that nobody has dealt with
+ * @param openAlertCount the number of such alerts on all pages
+ * @param alertsPage     the shown page of the alerts, from 1
  * @since 2026-12-20
  */
 public record HrmAdminConfigViewModel(
         boolean canWrite,
         boolean schemaReadable,
-        String outcomeCode,
-        String pollStatusCode,
+        Outcome outcome,
+        RunStatus pollStatus,
         List<String> errors,
         HrmVaultStatus vaultStatus,
         List<PollRunSummary> recentRuns,
@@ -60,12 +56,12 @@ public record HrmAdminConfigViewModel(
     /** How many alerts one page of the list shows. */
     static final int ALERTS_PER_PAGE = 50;
 
-    public HrmAdminConfigViewModel {
-        outcomeCode = outcomeCode == null ? "" : outcomeCode;
-        pollStatusCode = pollStatusCode == null ? "" : pollStatusCode;
-        errors = errors == null ? List.of() : List.copyOf(errors);
-        recentRuns = recentRuns == null ? List.of() : List.copyOf(recentRuns);
-        openAlerts = openAlerts == null ? List.of() : List.copyOf(openAlerts);
+    /** What the administrator can have done before the page is shown again. */
+    public enum Outcome {
+        SAVED,
+        POLL_COMPLETED,
+        ALERT_ACKED,
+        ALERT_NOT_FOUND
     }
 
     /** @return long number of the first alert shown, counted from 1 */
@@ -78,15 +74,11 @@ public record HrmAdminConfigViewModel(
         return firstAlertShown() + openAlerts.size() - 1;
     }
 
-    /**
-     * Immutable summary of one {@code hrm_poll_run} execution audit row.
-     */
+    /** One poll; the times are in UTC. */
     public record PollRunSummary(
             long id,
             String triggerType,
-            String triggeredByProvider,
             String startedAtDisplay,
-            String completedAtDisplay,
             String status,
             int filesDiscovered,
             int filesIngested,
@@ -95,9 +87,7 @@ public record HrmAdminConfigViewModel(
             String errorCategory) {
     }
 
-    /**
-     * Immutable summary of one unacknowledged {@code hrm_alert_event} operational alert.
-     */
+    /** One alert that nobody has dealt with; the time is in UTC. */
     public record AlertSummary(
             long id,
             String alertType,

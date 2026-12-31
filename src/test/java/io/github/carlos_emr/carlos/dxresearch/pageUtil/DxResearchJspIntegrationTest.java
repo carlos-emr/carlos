@@ -6,12 +6,19 @@ package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
+import io.github.carlos_emr.carlos.dxresearch.service.DxQuickListService;
+import io.github.carlos_emr.carlos.dxresearch.service.DxRegistryService;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -32,10 +39,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
- * Renders a patient's Disease Registry, the view of
- * {@code oscarResearch/oscarDxResearch/setupDxResearch}, and reads each diagnosis under the heading
- * a clinician reads it under. The diagnoses are maps with the properties of {@code dxResearchBean}:
- * that class keeps a DAO in a static field, which a test must not fill for the rest of the JVM.
+ * Renders a patient's Disease Registry and reads each diagnosis under the heading a clinician reads
+ * it under. The diagnoses are maps with the properties of {@code dxResearchBean}: that class keeps a
+ * DAO in a static field, which a test must not fill for the rest of the JVM.
  */
 @Tag("integration")
 @Tag("dxresearch")
@@ -53,9 +59,18 @@ class DxResearchJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), nullable(String.class))).thenReturn(true);
         when(security.hasPrivilege(same(READ_ONLY_USER), any(), eq(SecurityInfoManager.WRITE), nullable(String.class)))
                 .thenReturn(false);
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        QuickListDao quickLists = mock(QuickListDao.class);
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
+                .controller(DxResearchController.class,
+                        () -> new DxResearchController(security, mock(DxRegistryService.class),
+                                mock(DxQuickListService.class), quickLists))
                 .grantRole("doctor", "x", security)
+                .bean(DxresearchDAO.class, mock(DxresearchDAO.class))
+                .bean(QuickListDao.class, quickLists)
+                .bean(DemographicManager.class, mock(DemographicManager.class))
+                .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .start();
     }
 
@@ -113,6 +128,21 @@ class DxResearchJspIntegrationTest {
         Document page = render("en", READ_ONLY_USER);
         assertThat(page.select("#displayDxCodeTable")).isNotEmpty();
         assertThat(page.select("#dxCodeQuicklist, #dxQuickListOpen, #dxQuickListDialog")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should name a code that does not exist on the registry page of the same patient")
+    void shouldNameTheCodeOnThePatientsPage_whenItDoesNotExist() throws Exception {
+        Document page = server.open("/oscarResearch/oscarDxResearch/dxResearch").post()
+                .parameter("demographicNo", "12345").parameter("selectedCodingSystem", "icd9")
+                .parameter("forward", "").parameter("xml_research1", "NO-SUCH-CODE")
+                .render(request -> {
+                    request.getSession().setAttribute("userrole", "doctor");
+                    request.getSession().setAttribute("user", "999998");
+                }).assertOk().document();
+
+        assertThat(page.select(".action-errors").text()).isEqualTo("NO-SUCH-CODE is an invalid icd9 code");
+        assertThat(page.select("input[name=demographicNo]").eachAttr("value")).startsWith("12345");
     }
 
     private static Document render(String locale, LoggedInInfo user, Map<?, ?>... diagnoses) throws Exception {

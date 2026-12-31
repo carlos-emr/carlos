@@ -25,45 +25,35 @@ package io.github.carlos_emr.carlos.integration.hrm.web;
 import java.util.List;
 
 /**
- * Immutable ViewModel rendered by
- * {@code /WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp} for HRM category
- * administration and facility/report-type subclass preference mapping.
+ * What {@code adminHrmCategories.jsp} shows.
  *
- * @param canWrite        boolean whether the caller holds HRM admin write privilege
- * @param outcomeCode     String allowlisted PRG outcome token (or {@code ""})
- * @param errors          List of safe validation error messages
- * @param categories      List of configured HRM categories
- * @param subClassRules   List of configured facility/wildcard subclass classification rules
- * @param standardClasses List of OntarioMD HRM v4.3 standard report class names
+ * @param canWrite      whether the user may change the categories and the mappings
+ * @param outcome       what the user has just done, or {@code null}
+ * @param errors        why a category or a mapping was not saved
+ * @param categories    the categories
+ * @param subClassRules the mappings of reports to these categories
  * @since 2026-12-20
  */
 public record HrmAdminCategoriesViewModel(
         boolean canWrite,
-        String outcomeCode,
+        Outcome outcome,
         List<String> errors,
         List<CategoryRow> categories,
-        List<SubClassRuleRow> subClassRules,
-        List<String> standardClasses) {
+        List<SubClassRuleRow> subClassRules) {
 
-    /** OntarioMD HRM 1.1.2 / v4.3 clinical report classes. */
-    public static final List<String> ONTARIOMD_REPORT_CLASSES = List.of(
-            "Medical Records Report",
-            "Diagnostic Imaging Report",
-            "Cardio Respiratory Report");
-
-    public HrmAdminCategoriesViewModel {
-        outcomeCode = outcomeCode == null ? "" : outcomeCode;
-        errors = errors == null ? List.of() : List.copyOf(errors);
-        categories = categories == null ? List.of() : List.copyOf(categories);
-        subClassRules = subClassRules == null ? List.of() : List.copyOf(subClassRules);
-        standardClasses = standardClasses == null || standardClasses.isEmpty()
-                ? ONTARIOMD_REPORT_CLASSES
-                : List.copyOf(standardClasses);
+    /** What the administrator can have done before the page is shown again. */
+    public enum Outcome {
+        CATEGORY_SAVED,
+        MAPPING_SAVED,
+        MAPPING_DELETED,
+        MAPPING_NOT_FOUND
     }
 
-    /**
-     * Immutable view of one {@code HRMCategory} record.
-     */
+    /** The report classes of OntarioMD's HRM 1.1.2 and 4.3, one of which a new mapping names. */
+    public List<String> standardClasses() {
+        return List.of("Medical Records Report", "Diagnostic Imaging Report", "Cardio Respiratory Report");
+    }
+
     public record CategoryRow(
             int id,
             String categoryName,
@@ -71,9 +61,7 @@ public record HrmAdminCategoriesViewModel(
             String sendingFacilityId) {
     }
 
-    /**
-     * Immutable view of one {@code HRMSubClass} facility/wildcard mapping rule.
-     */
+    /** @param categoryName empty if the mapping has no category */
     public record SubClassRuleRow(
             int id,
             String sendingFacilityId,
@@ -81,7 +69,6 @@ public record HrmAdminCategoriesViewModel(
             String subClassName,
             String subClassMnemonic,
             String subClassDescription,
-            Integer categoryId,
             String categoryName) {
     }
 }

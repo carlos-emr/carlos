@@ -28,137 +28,28 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
-    boolean authed = true;
-    boolean canAcknowledge = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_report,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_report&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_appointment" rights="w" reverse="<%=true%>">
-    <%canAcknowledge = false;%>
-</security:oscarSec>
-<%@ page import="java.util.*, io.github.carlos_emr.*" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.MyGroup" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.MyGroupDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="org.apache.commons.lang3.StringUtils" %>
+<%@ page import="io.github.carlos_emr.Misc" %>
+<%@ page import="io.github.carlos_emr.SxmlMisc" %>
+<%@ page import="io.github.carlos_emr.carlos.appointment.service.DaySheetQuery" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.AppointmentDaySheetRow" %>
-<%@ page import="io.github.carlos_emr.carlos.appointment.service.AppointmentDaySheetService" %>
-<%@ page import="io.github.carlos_emr.carlos.appointment.service.DaySheetSelection" %>
 <%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
-<jsp:useBean id="myGroupBean" class="java.util.Properties" scope="page"/>
-
+<%@ page import="io.github.carlos_emr.carlos.report.gate.DaySheetViewModel" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <%
-    String curProvider_no = (String) session.getAttribute("user");
-    String orderby = request.getParameter("orderby") != null ? request.getParameter("orderby") : ("start_time");
-    // Sort keys become SQL identifiers; only the report's own column choices are valid.
-    if (!Set.of("start_time", "name", "phone", "sex", "hin", "ver", "chart_no", "roster_status").contains(orderby)) {
-        orderby = "start_time";
-    }
-    boolean nonRosteredOnly = "true".equals(request.getParameter("rosteredStatus"));
-
-    java.util.Properties oscarVariables = io.github.carlos_emr.CarlosProperties.getInstance();
-
-    int count = 0;
+    DaySheetViewModel daySheet = (DaySheetViewModel) request.getAttribute("daySheet");
+    DaySheetQuery query = daySheet.query();
+    boolean bDob = daySheet.withBirthDate();
     ProviderNameResolver recordedNames = ProviderNameResolver.forPage(request);
-
-    AppointmentDaySheetService daySheetService = SpringUtils.getBean(AppointmentDaySheetService.class);
-    OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
-    MyGroupDao myGroupDao = SpringUtils.getBean(MyGroupDao.class);
-    ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
-
-    boolean isSiteAccessPrivacy = false;
-    boolean isTeamAccessPrivacy = false;
-%>
-<security:oscarSec objectName="_site_access_privacy" roleName="<%=roleName$%>" rights="r" reverse="false"><%isSiteAccessPrivacy = IsPropertiesOn.isMultisitesEnable(); %></security:oscarSec>
-<security:oscarSec objectName="_team_access_privacy" roleName="<%=roleName$%>" rights="r" reverse="false"><%isTeamAccessPrivacy = true;%></security:oscarSec>
-<%
-    List<ProviderData> pdList = null;
-    HashMap<String, String> providerMap = new HashMap<String, String>();
-
-//multisites function
-    if (isSiteAccessPrivacy || isTeamAccessPrivacy) {
-
-        if (isSiteAccessPrivacy)
-            pdList = providerDataDao.findByProviderSite(curProvider_no);
-
-        if (isTeamAccessPrivacy)
-            pdList = providerDataDao.findByProviderTeam(curProvider_no);
-
-        for (ProviderData providerData : pdList) {
-            providerMap.put(providerData.getId(), "true");
-        }
-    }
-        boolean bDob = oscarVariables.getProperty("daysheet_dob", "").equalsIgnoreCase("true") ? true : false;
-
-        GregorianCalendar now = new GregorianCalendar();
-        String createtime = now.get(Calendar.YEAR) + "-" + (now.get(Calendar.MONTH) + 1) + "-" + now.get(Calendar.DAY_OF_MONTH) + " " + now.get(Calendar.HOUR_OF_DAY) + ":" + now.get(Calendar.MINUTE);
-        now.add(now.DATE, 1);
-        int curYear = now.get(Calendar.YEAR);
-        int curMonth = (now.get(Calendar.MONTH) + 1);
-        int curDay = now.get(Calendar.DAY_OF_MONTH);
-
-        String sdate = request.getParameter("sdate") != null ? request.getParameter("sdate") : (curYear + "-" + curMonth + "-" + curDay);
-        String edate = request.getParameter("edate") != null ? request.getParameter("edate") : "";
-        String sTime = request.getParameter("sTime") != null ? (request.getParameter("sTime") + ":00:00") : "00:00:00";
-        String eTime = request.getParameter("eTime") != null ? (request.getParameter("eTime") + ":00:00") : "24:00:00";
-        String provider_no = request.getParameter("provider_no") != null ? request.getParameter("provider_no") : "175";
-        List<AppointmentDaySheetRow> daySheetRows = List.of();
-
-        //initial myGroupBean if neccessary
-        if (provider_no.startsWith("_grp_")) {
-            List<MyGroup> myGroups = myGroupDao.getGroupByGroupNo(provider_no.substring(5));
-            for (MyGroup myGroup : myGroups) {
-                myGroupBean.setProperty(myGroup.getId().getProviderNo(), "true");
-            }
-        }
-
-        boolean bFistL = true; //first line in a table for TH
-        String strTemp = "";
-        String dateTemp = "";
-        boolean newOnly = !"all".equals(request.getParameter("dsmode"));
-        String selectedProvider = provider_no.equals("*") || provider_no.startsWith("_grp_") ? null : provider_no;
-        daySheetRows = appointmentDao.findDaySheet(sdate, edate, sTime, eTime, selectedProvider, newOnly, orderby);
-        // GET/HEAD and sort links are read-only. CSRFGuard validates this route's POST before dispatch.
-        boolean acknowledge = newOnly && "POST".equals(request.getMethod())
-                && "true".equals(request.getParameter("acknowledge"));
-        Set<String> groupProviders = provider_no.startsWith("_grp_") ? myGroupBean.stringPropertyNames() : null;
-        Set<String> permittedProviders = isSiteAccessPrivacy || isTeamAccessPrivacy ? providerMap.keySet() : null;
-        int skippedAppointments = 0;
-        if (acknowledge) {
-            DaySheetSelection selection;
-            try {
-                selection = DaySheetSelection.fromParameters(request.getParameterValues("displayedAppointment"),
-                        request.getParameter("displayedAppointmentCount"));
-            } catch (IllegalArgumentException invalidSelection) {
-                response.sendError(400);
-                return;
-            }
-            daySheetRows = daySheetService.acknowledge(selection.matching(daySheetRows),
-                    groupProviders, permittedProviders, nonRosteredOnly, curProvider_no);
-            skippedAppointments = selection.size() - daySheetRows.size();
-        } else {
-            daySheetRows = daySheetService.prepare(daySheetRows,
-                    groupProviders, permittedProviders, nonRosteredOnly);
-        }
+    int count = 0;
+    boolean bFistL = true; //first line in a table for TH
+    String strTemp = "";
+    String dateTemp = "";
 %>
 <html>
     <head>
@@ -196,7 +87,7 @@
                 <fmt:message key="report.reportdaysheet.msgSelfBookedCheck"/>
             </span>
             <span style="float:right;">
-                <span style="margin-right:10px; font-size:12px; color:#888;"><%=createtime%></span>
+                <span style="margin-right:10px; font-size:12px; color:#888;"><%=daySheet.printedAt()%></span>
                 <input type="button" class="btn btn-sm btn-secondary" value="<fmt:message key="report.reportdaysheet.btnPrint"/>" onClick="window.print()">
                 <input type="button" class="btn btn-sm btn-secondary" value="<fmt:message key="global.btnExit"/>" onClick="window.close()">
             </span>
@@ -204,40 +95,38 @@
 
     </div>
 
-    <% if (acknowledge) { %>
+    <% if (daySheet.acknowledged()) { %>
     <div role="status" class="alert alert-info searchBox">
         <fmt:message key="report.reportdaysheet.msgAcknowledged">
-            <fmt:param value="<%=daySheetRows.size()%>"/>
-            <fmt:param value="<%=skippedAppointments%>"/>
+            <fmt:param value="<%=daySheet.rows().size()%>"/>
+            <fmt:param value="<%=daySheet.skipped()%>"/>
         </fmt:message>
     </div>
     <% } %>
     <%
-        if (newOnly && canAcknowledge && !acknowledge && !daySheetRows.isEmpty()) {
+        if (daySheet.offersAcknowledgement()) {
     %>
-    <form method="post" action="${ctx}/report/ViewReportdaysheet" class="searchBox">
-        <input type="hidden" name="acknowledge" value="true"/>
-        <input type="hidden" name="dsmode" value="new"/>
-        <input type="hidden" name="provider_no" value="<%=SafeEncode.forHtmlAttribute(provider_no)%>"/>
-        <input type="hidden" name="sdate" value="<%=SafeEncode.forHtmlAttribute(sdate)%>"/>
-        <input type="hidden" name="edate" value="<%=SafeEncode.forHtmlAttribute(edate)%>"/>
-        <input type="hidden" name="orderby" value="<%=SafeEncode.forHtmlAttribute(orderby)%>"/>
-        <input type="hidden" name="rosteredStatus" value="<%=nonRosteredOnly%>"/>
-        <c:if test="${not empty param.sTime}">
-            <input type="hidden" name="sTime" value="${carlos:forHtmlAttribute(param.sTime)}"/>
+    <form method="post" action="${ctx}/report/ReportDaySheetAcknowledge" class="searchBox">
+        <input type="hidden" name="provider_no" value="<%=SafeEncode.forHtmlAttribute(query.provider())%>"/>
+        <input type="hidden" name="sdate" value="<%=SafeEncode.forHtmlAttribute(query.start())%>"/>
+        <input type="hidden" name="edate" value="<%=SafeEncode.forHtmlAttribute(query.end())%>"/>
+        <input type="hidden" name="orderby" value="<%=SafeEncode.forHtmlAttribute(query.sort())%>"/>
+        <input type="hidden" name="rosteredStatus" value="<%=query.nonRosteredOnly()%>"/>
+        <c:if test="${not empty daySheet.query.fromHour}">
+            <input type="hidden" name="sTime" value="${carlos:forHtmlAttribute(daySheet.query.fromHour)}"/>
         </c:if>
-        <c:if test="${not empty param.eTime}">
-            <input type="hidden" name="eTime" value="${carlos:forHtmlAttribute(param.eTime)}"/>
+        <c:if test="${not empty daySheet.query.untilHour}">
+            <input type="hidden" name="eTime" value="${carlos:forHtmlAttribute(daySheet.query.untilHour)}"/>
         </c:if>
-        <input type="hidden" name="displayedAppointmentCount" value="<%=daySheetRows.size()%>"/>
-        <% for (AppointmentDaySheetRow displayedRow : daySheetRows) { %>
+        <input type="hidden" name="displayedAppointmentCount" value="<%=daySheet.rows().size()%>"/>
+        <% for (AppointmentDaySheetRow displayedRow : daySheet.rows()) { %>
         <input type="hidden" name="displayedAppointment" value="<%=SafeEncode.forHtmlAttribute(displayedRow.appointmentNo() + ":" + displayedRow.editVersion())%>"/>
         <% } %>
         <button type="submit" class="btn btn-sm btn-primary"><fmt:message key="report.reportdaysheet.btnAcknowledge"/></button>
     </form>
     <%
         }
-        for (AppointmentDaySheetRow appointmentRow : daySheetRows) {
+        for (AppointmentDaySheetRow appointmentRow : daySheet.rows()) {
             if (!strTemp.equals(appointmentRow.providerNo()) || !dateTemp.equals(appointmentRow.date())) { //new providers for a new table
                 strTemp = appointmentRow.providerNo();
                 dateTemp = appointmentRow.date();
@@ -246,17 +135,17 @@
             }
             if (bFistL) {
                 bFistL = false;
-                String encodedProviderNo = SafeEncode.forUriComponent(provider_no);
-                String encodedSdate = SafeEncode.forUriComponent(sdate);
-                String encodedEdate = SafeEncode.forUriComponent(edate);
-                String encodedDsmode = request.getParameter("dsmode") != null ? "&dsmode=" + SafeEncode.forUriComponent(request.getParameter("dsmode")) : "";
+                String encodedProviderNo = SafeEncode.forUriComponent(query.provider());
+                String encodedSdate = SafeEncode.forUriComponent(query.start());
+                String encodedEdate = SafeEncode.forUriComponent(query.end());
+                String encodedDsmode = query.newOnly() ? "&dsmode=new" : "&dsmode=all";
                 String sortBaseUrl = request.getContextPath() + "/report/ViewReportdaysheet?provider_no=" + encodedProviderNo + "&sdate=" + encodedSdate + "&edate=" + encodedEdate;
-                if (request.getParameter("sTime") != null) sortBaseUrl += "&sTime=" + SafeEncode.forUriComponent(request.getParameter("sTime"));
-                if (request.getParameter("eTime") != null) sortBaseUrl += "&eTime=" + SafeEncode.forUriComponent(request.getParameter("eTime"));
-                if (nonRosteredOnly) sortBaseUrl += "&rosteredStatus=true";
+                if (query.fromHour() != null) sortBaseUrl += "&sTime=" + SafeEncode.forUriComponent(query.fromHour());
+                if (query.untilHour() != null) sortBaseUrl += "&eTime=" + SafeEncode.forUriComponent(query.untilHour());
+                if (query.nonRosteredOnly()) sortBaseUrl += "&rosteredStatus=true";
     %>
     <div class="section-header" style="font-weight:bold; font-size:14px; padding:6px 10px; background:#eee; border-bottom:1px solid #ddd; margin:15px 0 0 0;">
-        <carlos:encode value='<%= recordedNames.label(appointmentRow.providerNo()) + " - " + dateTemp + (request.getParameter("sTime") != null ? (" " + sTime + "-" + eTime) : "") %>' context="html"/>
+        <carlos:encode value='<%= recordedNames.label(appointmentRow.providerNo()) + " - " + dateTemp + (query.fromHour() != null ? (" " + query.fromTime() + "-" + query.untilTime()) : "") %>' context="html"/>
     </div>
     <table class="table table-sm table-bordered table-striped" style="font-size:13px; margin-bottom:0;">
         <thead>
@@ -305,18 +194,18 @@
                 <%}%>
             </td>
             <td>
-                <% if (appointmentRow.doctorNo() != null && !org.apache.commons.lang3.StringUtils.trimToEmpty(appointmentRow.doctorNo()).equals("") && !org.apache.commons.lang3.StringUtils.trimToEmpty(appointmentRow.doctorNo()).equals(org.apache.commons.lang3.StringUtils.trimToEmpty(appointmentRow.providerNo()))) {
-                    String doc_first_name = org.apache.commons.lang3.StringUtils.trimToEmpty(appointmentRow.doctorFirstName());
+                <% if (appointmentRow.doctorNo() != null && !StringUtils.trimToEmpty(appointmentRow.doctorNo()).equals("") && !StringUtils.trimToEmpty(appointmentRow.doctorNo()).equals(StringUtils.trimToEmpty(appointmentRow.providerNo()))) {
+                    String doc_first_name = StringUtils.trimToEmpty(appointmentRow.doctorFirstName());
                     char initial = 0x20;
                     if (doc_first_name.length() > 0) {
                         initial = doc_first_name.charAt(0);
                     }
                 %>
-                [<carlos:encode value='<%= org.apache.commons.lang3.StringUtils.trimToEmpty(appointmentRow.doctorLastName()) %>' context="html"/>, <carlos:encode value='<%= String.valueOf(initial) %>' context="html"/>]
-                &nbsp; <% } %> <% if (bDob && org.apache.commons.lang3.StringUtils.trimToEmpty(appointmentRow.familyDoctor()) != null) {
-                String rd = SxmlMisc.getXmlContent(org.apache.commons.lang3.StringUtils.trimToEmpty(appointmentRow.familyDoctor()), "rd");
+                [<carlos:encode value='<%= StringUtils.trimToEmpty(appointmentRow.doctorLastName()) %>' context="html"/>, <carlos:encode value='<%= String.valueOf(initial) %>' context="html"/>]
+                &nbsp; <% } %> <% if (bDob && StringUtils.trimToEmpty(appointmentRow.familyDoctor()) != null) {
+                String rd = SxmlMisc.getXmlContent(StringUtils.trimToEmpty(appointmentRow.familyDoctor()), "rd");
                 rd = rd != null ? rd : "";
-            %> [<carlos:encode value='<%= rd %>' context="html"/>]&nbsp; <% } %> <carlos:encode value='<%= org.apache.commons.lang3.StringUtils.trimToEmpty(appointmentRow.reason()) %>' context="html"/>&nbsp;
+            %> [<carlos:encode value='<%= rd %>' context="html"/>]&nbsp; <% } %> <carlos:encode value='<%= StringUtils.trimToEmpty(appointmentRow.reason()) %>' context="html"/>&nbsp;
             </td>
         </tr>
         <%

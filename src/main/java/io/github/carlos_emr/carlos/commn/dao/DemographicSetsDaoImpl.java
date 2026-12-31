@@ -130,7 +130,7 @@ public class DemographicSetsDaoImpl extends AbstractDaoImpl<DemographicSets> imp
 
     @Override
     public List<String> findSetNamesByDemographicNo(Integer demographicNo) {
-        String sql = "select distinct(x.name) from DemographicSets x where x.archive = ?1 and x.demographicNo=?2";
+        String sql = "select distinct(x.name) from DemographicSets x where x.archive != ?1 and x.demographicNo=?2";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, "1");
         query.setParameter(2, demographicNo);
@@ -155,5 +155,27 @@ public class DemographicSetsDaoImpl extends AbstractDaoImpl<DemographicSets> imp
         @SuppressWarnings("unchecked")
         List<DemographicSets> results = query.getResultList();
         return results;
+    }
+
+    @Override
+    public void markNotEligible(String setName, Collection<Integer> demographicNos) {
+        updateMembers("update DemographicSets x set x.eligibility = '1' where x.name = :name and x.demographicNo in :ids",
+                setName, demographicNos);
+    }
+
+    @Override
+    public void archiveMembers(String setName, Collection<Integer> demographicNos) {
+        updateMembers("update DemographicSets x set x.archive = '1' where x.name = :name and x.demographicNo in :ids",
+                setName, demographicNos);
+    }
+
+    /** One column by a statement: storing the whole rows would undo what somebody else has changed in the others. */
+    private void updateMembers(String statement, String setName, Collection<Integer> demographicNos) {
+        var ordered = List.copyOf(new TreeSet<>(demographicNos));
+        for (int start = 0; start < ordered.size(); start += LOCK_BATCH_SIZE) {
+            entityManager.createQuery(statement).setParameter("name", setName)
+                    .setParameter("ids", ordered.subList(start, Math.min(start + LOCK_BATCH_SIZE, ordered.size())))
+                    .executeUpdate();
+        }
     }
 }

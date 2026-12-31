@@ -6,6 +6,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.pageUtil.PrintAppointmentReceiptController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -40,12 +41,14 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_lab", "r", "42")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true, false);
         var response = new MockHttpServletResponse();
-        PageSupport action = "demographic_no".equals(parameter) ? newController(ViewCumulativeLabValuesController.class)
-                : newController(ViewDisplayLabValueController.class);
-        assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response)).isInstanceOf(SecurityException.class);
+        Object action = new LabValuesController(security);
+        boolean allValues = "demographic_no".equals(parameter);
+        String handler = allValues ? "showCumulative" : "showCumulativeRow";
+        assertThat(PageRequests.call(action, handler, request, response))
+                .isEqualTo(allValues ? "lab/CumulativeLabValues" : "lab/DisplayLabValue");
+        assertThatThrownBy(() -> PageRequests.call(action, handler, request, response)).isInstanceOf(SecurityException.class);
         request.setParameter(parameter, "43");
-        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.call(action, handler, request, response)).isInstanceOf(SecurityException.class);
     }
 
     @Test

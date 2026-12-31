@@ -105,7 +105,7 @@ async function workflow(s) {
       await h.assertNotErrorPage(sheet, 'reader day-sheet preview');
       const bodyText = await sheet.locator('tbody').innerText();
       h.assert(bodyText.includes(reason), 'Reader Day Sheet preview omitted the owned appointment');
-      h.assert(await sheet.locator('form:has(input[name="acknowledge"][value="true"])').count() === 0,
+      h.assert(await sheet.locator('form[action$="/report/ReportDaySheetAcknowledge"]').count() === 0,
         'Read-only user was offered the Day Sheet acknowledgment form');
       h.assert(apptState()[0][0] === 't' && archiveCount() === 0, 'Preview mutated the appointment or archive');
       previewUrl = preview;
@@ -133,7 +133,7 @@ async function workflow(s) {
       writerPreview.searchParams.set('dsmode', 'new');
       const writerPreviewResp = await writerSheet.goto(writerPreview.href, { waitUntil: 'domcontentloaded' });
       h.assert(writerPreviewResp.status() === 200, `Writer Day Sheet preview returned HTTP ${writerPreviewResp.status()}`);
-      const tokenInputs = writerSheet.locator('form:has(input[name="acknowledge"][value="true"]) input[name="displayedAppointment"]');
+      const tokenInputs = writerSheet.locator('form[action$="/report/ReportDaySheetAcknowledge"] input[name="displayedAppointment"]');
       const renderedTokens = await tokenInputs.evaluateAll(nodes => nodes.map(n => n.value));
       renderedDisplayedAppointment = renderedTokens.find(val => val.startsWith(`${apptId}:`));
       h.assert(renderedDisplayedAppointment,
@@ -142,18 +142,16 @@ async function workflow(s) {
       const before = apptState();
       const token = await sessionToken(readerSession.page, s.config.baseUrl);
       const form = new URLSearchParams({
-        dsmode: 'new',
         provider_no: apptOwner,
         sdate: today,
         edate: today,
         sTime: '8',
         eTime: '20',
-        acknowledge: 'true',
         displayedAppointmentCount: '1',
         displayedAppointment: renderedDisplayedAppointment,
       });
       const response = await readerSession.context.request.post(
-        h.appUrl(s.config.baseUrl, '/report/ViewReportdaysheet'),
+        h.appUrl(s.config.baseUrl, '/report/ReportDaySheetAcknowledge'),
         {
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
@@ -177,7 +175,7 @@ async function workflow(s) {
     });
 
     await s.step('user with _appointment write acknowledges the rendered Day Sheet appointment', async () => {
-      const ackButton = writerSheet.locator('form:has(input[name="acknowledge"][value="true"]) button[type="submit"]');
+      const ackButton = writerSheet.locator('form[action$="/report/ReportDaySheetAcknowledge"] button[type="submit"]');
       h.assert(await ackButton.count() === 1, 'Authorized writer has no Day Sheet acknowledgment button');
       await ui.clickAndAwaitReload(writerSheet, ackButton, { label: 'writer acknowledge day sheet', timeout: 20000 });
       h.assert(apptState()[0][0] === 'T' && archiveCount() === 1,

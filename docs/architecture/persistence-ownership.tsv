@@ -154,18 +154,18 @@ dashboard	Dashboard	2		-
 dataexport	DataExport	2		-
 default_issue		0		-
 default_role_access	DefaultRoleAccess	8		-
-demographic	Demographic	106	commn/dao/DemographicDaoImpl#lockForMerge commn/dao/DemographicSetsDaoImpl#addActiveMembers commn/dao/EFormDataDaoImpl#lockPatientForRevision commn/dao/EFormDataDaoImpl#lockPatientForSave commn/dao/EmailLogDaoImpl#persistForCurrentRecipients commn/dao/forms/FormBCAR2020Dao#lockLatestRevision commn/dao/forms/FormVersionEdits#lockAndFindEditsSince commn/web/PregnancyController#inPatientTransaction encounter/pageUtil/EChartRevisionPersister#lockPatient form/LegacyRourkeRevision#lockLatest form/Rourke2009ChoiceHistory#retained form/engine/store/FormLedgerDao#lockPatient	-
+demographic	Demographic	99	commn/dao/DemographicDaoImpl#lockForMerge commn/dao/DemographicSetsDaoImpl#addActiveMembers commn/dao/EFormDataDaoImpl#lockPatientForRevision commn/dao/EFormDataDaoImpl#lockPatientForSave commn/dao/EmailLogDaoImpl#persistForCurrentRecipients commn/dao/forms/FormBCAR2020Dao#lockLatestRevision commn/dao/forms/FormVersionEdits#lockAndFindEditsSince commn/web/PregnancyController#inPatientTransaction encounter/pageUtil/EChartRevisionPersister#lockPatient form/LegacyRourkeRevision#lockLatest form/Rourke2009ChoiceHistory#retained form/engine/store/FormLedgerDao#lockPatient	-
 demographic_merged	DemographicMerged	11		-
 demographicaccessory	DemographicAccessory	1		-
 demographicarchive	DemographicArchive	4		-
 demographiccontact	DemographicContact	3		-
 demographiccust	DemographicCust	5		-
 demographiccustarchive	DemographicCustArchive	0		-
-demographicext	DemographicExt	14		-
+demographicext	DemographicExt	12		-
 demographicextarchive	DemographicExtArchive	4		-
 demographicpharmacy	DemographicPharmacy	5		-
 demographicqueryfavourites	DemographicQueryFavourite	1		-
-demographicsets	DemographicSets	8		-
+demographicsets	DemographicSets	8		sql:update:commn/dao/DemographicSetsDaoImpl#archiveMembers sql:update:commn/dao/DemographicSetsDaoImpl#markNotEligible
 demographicstudy		0		-
 department	Department	0		-
 desannualreviewplan	DesAnnualReviewPlan	1		-
@@ -175,7 +175,7 @@ dhdr_consent_override	DhdrConsentOverride	5		-
 dhdr_transaction_log	DhdrTransactionLog	3		-
 dhdr_viewlet_attempt	DhdrViewletAttempt	3		-
 dhirsubmissionlog	DHIRSubmissionLog	4		-
-diagnosticcode	DiagnosticCode	11		-
+diagnosticcode	DiagnosticCode	10		-
 digitalsignature	DigitalSignature	1		-
 diseases	Diseases	2		-
 document	Document	34		bulk:update:commn/dao/DocumentDaoImpl#updatePageCount
@@ -230,7 +230,7 @@ fhir_smart_client	SmartClient	3		bulk:update:integration/smart/dao/SmartClientDa
 fhir_smart_config	SmartPlatformConfig	0		-
 fhir_smart_jti_replay	SmartJtiReplay	1		bulk:delete:integration/smart/dao/SmartJtiReplayDao#deleteExpiredBefore bulk:delete:integration/smart/dao/SmartJtiReplayDao#deleteExpiredBeforeBatch sql:insert:integration/smart/dao/SmartJtiReplayDao#recordIfFresh
 fhir_smart_launch_context	SmartLaunchContext	2		bulk:delete:integration/smart/dao/SmartLaunchContextDao#deleteExpiredBefore bulk:delete:integration/smart/dao/SmartLaunchContextDao#deleteExpiredBeforeBatch bulk:update:integration/smart/dao/SmartLaunchContextDao#consumeAtomically bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateAll bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateAllOneIdBacked bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateByClientId bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateByDemographicNo bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateByOneIdBrowserGrantId bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateByProviderNos bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateBySecurityNo bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateByTokenHashes bulk:update:integration/smart/dao/SmartLaunchContextDao#invalidateOneIdBackedByProviderNo
-fhir_smart_signing_key	SmartSigningKey	3		bulk:update:integration/smart/dao/SmartSigningKeyDao#deactivateByKid bulk:update:integration/smart/dao/SmartSigningKeyDao#deactivateRetiredBefore bulk:update:integration/smart/dao/SmartSigningKeyDao#markRetiredExcept bulk:update:integration/smart/dao/SmartSigningKeyDao#retire bulk:update:integration/smart/dao/SmartSigningKeyDao#retireOthers bulk:update:integration/smart/dao/SmartSigningKeyDao#withdraw
+fhir_smart_signing_key	SmartSigningKey	3		bulk:update:integration/smart/dao/SmartSigningKeyDao#deactivateRetiredBefore bulk:update:integration/smart/dao/SmartSigningKeyDao#markRetiredExcept bulk:update:integration/smart/dao/SmartSigningKeyDao#retire bulk:update:integration/smart/dao/SmartSigningKeyDao#retireOthers bulk:update:integration/smart/dao/SmartSigningKeyDao#withdraw
 fileuploadcheck	FileUploadCheck	0		-
 flowsheet	Flowsheet	2		-
 flowsheet_customization	FlowSheetCustomization	3		-
@@ -251,7 +251,7 @@ formbcar2012		3		-
 formbcar2020	FormBCAR2020	1	commn/dao/forms/FormBCAR2020Dao#lockLatestRevision	-
 formbcar2020data	FormBCAR2020Data	3		sql:insert:commn/dao/forms/FormBCAR2020Dao#copyUndatedField
 formbcar2020text	FormBCAR2020Text	3		sql:insert:commn/dao/forms/FormBCAR2020Dao#copyUndatedField
-formbcbirthsummo		4		-
+formbcbirthsummo		3		-
 formbcbirthsummo2008		3		-
 formbcclientchartchecklist	FormBCClientChartChecklist	0		-
 formbchp	FormBCHP	0		-
@@ -334,21 +334,21 @@ hrm_poll_item	HrmPollItem	7		-
 hrm_poll_lock	HrmPollLock	0		bulk:update:integration/hrm/dao/HrmPollLockDao#releaseLease bulk:update:integration/hrm/dao/HrmPollLockDao#renewLease
 hrm_poll_run	HrmPollRun	5		-
 hrm_sftp_config	HrmSftpConfig	0		-
-hrmcategory	HRMCategory	4		-
+hrmcategory	HRMCategory	5		-
 hrmdocument	HRMDocument	15	hospitalReportManager/dao/HRMDocumentDao#findForUpdate	-
 hrmdocumentcomment	HRMDocumentComment	1		-
 hrmdocumentsubclass	HRMDocumentSubClass	2		bulk:update:hospitalReportManager/dao/HrmReportSubClassAssignmentRepository#deactivateAllForDocument
 hrmdocumenttodemographic	HRMDocumentToDemographic	8		bulk:delete:hospitalReportManager/dao/HRMDocumentToDemographicDao#deleteByHrmDocumentId
-hrmdocumenttoprovider	HRMDocumentToProvider	7		bulk:delete:hospitalReportManager/dao/HRMDocumentToProviderDao#deleteAutomaticRouting bulk:delete:hospitalReportManager/dao/HRMDocumentToProviderDao#deleteByHrmDocumentIdAndProviderNo bulk:delete:hospitalReportManager/dao/HRMDocumentToProviderDao#deleteByRoutingId
+hrmdocumenttoprovider	HRMDocumentToProvider	7		bulk:delete:hospitalReportManager/dao/HRMDocumentToProviderDao#deleteAutomaticRouting bulk:delete:hospitalReportManager/dao/HRMDocumentToProviderDao#deleteByHrmDocumentIdAndProviderNo bulk:delete:hospitalReportManager/dao/HRMDocumentToProviderDao#deleteByRoutingId bulk:update:hospitalReportManager/dao/HRMDocumentToProviderDao#markViewed
 hrmproviderconfidentialitystatement		0		-
 hrmsubclass	HrmFacilitySubClassRule	3		-
 hsfo2_patient		0		-
 hsfo2_system		0		-
 hsfo_recommit_schedule		0		-
-icd10	Icd10	3		-
-icd9	Icd9	4		-
+icd10	Icd10	2		-
+icd9	Icd9	3		-
 icd9synonym	Icd9Synonym	2		-
-ichppccode	Ichppccode	4		-
+ichppccode	Ichppccode	3		-
 immunizations	Immunizations	2		-
 inboxitem	InboxItem	0		-
 inboxitemdemographiccount	InboxItemDemographicCount	0		-
@@ -399,7 +399,7 @@ measurementcsslocation	MeasurementCSSLocation	1		-
 measurementgroup	MeasurementGroup	4		-
 measurementgroupstyle	MeasurementGroupStyle	2		-
 measurementmap	MeasurementMap	12		-
-measurements	Measurement	47		bulk:update:commn/dao/MeasurementDaoImpl#reassignLabPatient
+measurements	Measurement	46		bulk:update:commn/dao/MeasurementDaoImpl#reassignLabPatient
 measurementsdeleted	MeasurementsDeleted	4		-
 measurementsext	MeasurementsExt	11		-
 measurementtype	MeasurementType	12		-
@@ -506,7 +506,7 @@ quicklist	QuickList	4		-
 quicklistuser	QuickListUser	1		-
 radetail	RaDetail	15		-
 raheader	RaHeader	7		-
-rbt_groups	RBTGroup	2		bulk:delete:commn/dao/RBTGroupDaoImpl#deleteByNameAndTemplateId
+rbt_groups	RBTGroup	3		bulk:delete:commn/dao/RBTGroupDaoImpl#deleteByNameAndTemplateId bulk:delete:commn/dao/RBTGroupDaoImpl#deleteByTemplateId
 recyclebin	RecycleBin	0		-
 rehabstudy2004	RehabStudyEnrolment	1		-
 relationships	Relationships	5		-
@@ -519,9 +519,9 @@ report_letters	ReportLetters	1		-
 reportagesex	ReportAgeSex	2		bulk:delete:commn/dao/ReportAgeSexDaoImpl#rebuild sql:delete:commn/dao/ReportAgeSexDaoImpl#deleteAllByDate sql:insert:commn/dao/ReportAgeSexDaoImpl#rebuild
 reportbyexamples	ReportByExamples	1		-
 reportbyexamplesfavorite	ReportByExamplesFavorite	0		-
-reportconfig	ReportConfig	8		-
+reportconfig	ReportConfig	7		-
 reportfilter	ReportFilter	1		-
-reportitem	ReportItem	1		-
+reportitem	ReportItem	1		bulk:update:commn/dao/ReportItemDaoImpl#updateStatus
 reportprovider	ReportProvider	3		-
 reporttablefieldcaption	ReportTableFieldCaption	2		-
 reporttemp	ReportTemp	2		-
@@ -551,7 +551,7 @@ serviceoauthnonce	ServiceOAuthNonce	0		bulk:delete:commn/dao/ServiceOAuthNonceDa
 servicerequesttoken	ServiceRequestToken	3		bulk:delete:commn/dao/ServiceRequestTokenDaoImpl#deleteByClientId bulk:delete:commn/dao/ServiceRequestTokenDaoImpl#deleteByProviderNo bulk:delete:commn/dao/ServiceRequestTokenDaoImpl#deleteByTokenId bulk:update:commn/dao/ServiceRequestTokenDaoImpl#setVerifierIfUnset bulk:update:commn/dao/ServiceRequestTokenDaoImpl#setVerifierIfUnset
 servicespecialists	ServiceSpecialists	4		-
 site	Site	9		-
-snomedcore	SnomedCore	3		-
+snomedcore	SnomedCore	2		-
 specialistsjavascript		0		-
 specialty	Specialty	0		-
 study		1		-

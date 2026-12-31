@@ -98,14 +98,6 @@ class ClinicalRoutesTest {
         assertThat(isViewGate(PageRoutes.of(address))).isTrue();
     }
 
-    @Test
-    @DisplayName("should show the disease registry again after a code that does not exist")
-    void shouldShowRegistryAgain_afterInvalidCode() {
-        assertThat(PageRoutes.of("/oscarResearch/oscarDxResearch/dxResearch").page())
-                .as("a redirect to setupDxResearch would lose the message")
-                .isEqualTo("/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp");
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"success", "error"})
     @DisplayName("should stay in the flowsheet editor, which shows the message of a refused change")

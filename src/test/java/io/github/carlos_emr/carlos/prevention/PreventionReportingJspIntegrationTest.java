@@ -5,12 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
-import io.github.carlos_emr.carlos.commn.dao.DemographicQueryFavouritesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportDisplay;
+import io.github.carlos_emr.carlos.report.service.DemographicReportFavouriteService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
@@ -29,7 +29,7 @@ class PreventionReportingJspIntegrationTest {
     @Test
     void shouldShowPendingBesideStatus_whenOnlyOnePapResultIsOutstanding(@TempDir Path directory) throws Exception {
         try (var server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "r")
-                .bean(DemographicQueryFavouritesDao.class, mock(DemographicQueryFavouritesDao.class))
+                .bean(DemographicReportFavouriteService.class, mock(DemographicReportFavouriteService.class))
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(AppointmentManager.class, mock(AppointmentManager.class))

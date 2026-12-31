@@ -130,9 +130,9 @@ class WebXmlServletMappingUnitTest {
             /administration/,                              pages
             /loginResourceAdmin,                           pages
             /admin/loginResource,                          pages
-            /loginResource/clinicLogo.png,                 LoginResourceAction
-            /loginResource/clinicLogo.webp,                LoginResourceAction
-            /loginResource/supportLogo,                    LoginResourceAction
+            /loginResource/clinicLogo.png,                 pages
+            /loginResource/clinicLogo.webp,                pages
+            /loginResource/supportLogo,                    pages
             /billing/CA/ON/ES.xsl,                         default
             /billing/CA/ON/OU.xsl,                         default
             /billing/CA/ON/unlisted.xsl,                   pages
@@ -148,7 +148,6 @@ class WebXmlServletMappingUnitTest {
             /form/createcustomedpdf,                       pdfCustomedCreator
             /carlosrx/createcustomedpdf,                   pdfCustomedCreator
             /eform/createpdf,                              pdfCreatorEform
-            /patientlistbyappt,                            PatientListByAppt
             /servlet/OscarDownload,                        OscarDownload
             /servlet/BackupDownload,                       pages
             /servlet/unknown,                              pages

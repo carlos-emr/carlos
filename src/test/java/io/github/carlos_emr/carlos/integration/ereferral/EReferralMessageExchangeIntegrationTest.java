@@ -4,11 +4,11 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
@@ -32,7 +32,6 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
@@ -55,12 +54,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrec
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionForm;
-import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
@@ -69,7 +63,6 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService.SmartPrincipal;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -78,7 +71,6 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -88,6 +80,7 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.apache.commons.lang3.ArrayUtils;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
@@ -126,8 +119,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * Lets a partner system and a clinician work on the same referral, with the messages stored in real tables: what a
@@ -434,7 +425,7 @@ class EReferralMessageExchangeIntegrationTest {
                 .contains("FAKE-STRANGER, PAT", "1960-06-06", UNKNOWN_HCN).doesNotContain("FAKE-DOE", HCN);
 
         // Accepted once, the same person is just as much a reason to look at the next message.
-        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(302);
         send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-3", referralOfJane(), jane(HCN),
                 stranger(), answersOfStranger("fake-qr-3"));
         assertThat(otherPatientsShown()).singleElement().asString().contains("FAKE-STRANGER, PAT");
@@ -526,7 +517,7 @@ class EReferralMessageExchangeIntegrationTest {
         receiveCorrection();
         long messages = messageLogDao.findRecent(100).size();
 
-        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(302);
 
         assertThat(stored().getPayloadJson()).contains("FAKE corrected reason", UNKNOWN_HCN);
         assertThat(stored().getPendingCorrectionJson()).isNull();
@@ -546,7 +537,7 @@ class EReferralMessageExchangeIntegrationTest {
         report("mh-task", Task.TaskStatus.COMPLETED);
 
         assertThat(statusShownAsChange()).isEmpty();
-        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(302);
 
         assertThat(stored().getPayloadJson()).contains("FAKE second reason");
         assertThat(stored().getTaskStatus()).isEqualTo("completed");
@@ -564,7 +555,7 @@ class EReferralMessageExchangeIntegrationTest {
 
         assertThat(statusShownAsChange()).extracting(ChangedValue::current, ChangedValue::proposed)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("active", "on-hold"));
-        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(302);
 
         assertThat(stored().getStatus()).isEqualTo("on-hold");
     }
@@ -588,7 +579,7 @@ class EReferralMessageExchangeIntegrationTest {
         receiveReferral();
         receiveCorrection();
 
-        assertThat(decide("keep", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+        assertThat(decide("keep", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(302);
 
         assertThat(stored().getPayloadJson()).contains("FAKE first reason", HCN).doesNotContain(UNKNOWN_HCN);
         assertThat(stored().getPendingCorrectionAt()).isNull();
@@ -651,7 +642,7 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(shown.newerContent()).as("on the clinic's clock").isEqualTo(DateTimeFormatter
                 .ofPattern("yyyy-MM-dd HH:mm z", Locale.CANADA).format(now.atZone(ZoneId.systemDefault())));
         assertThat(decide("accept", stored().getPendingCorrectionAt(), stored().getContentAppliedAt()).getStatus())
-                .as("the clinician saw both").isEqualTo(303);
+                .as("the clinician saw both").isEqualTo(302);
         assertThat(stored().getPayloadJson()).contains("FAKE corrected reason");
     }
 
@@ -702,7 +693,7 @@ class EReferralMessageExchangeIntegrationTest {
         requestDao.merge(before);
 
         assertThat(((WaitingCorrection) openDetails().getAttribute("ereferralCorrection")).newerContent()).isNull();
-        assertThat(decide("accept", stored().getPendingCorrectionAt(), null).getStatus()).isEqualTo(303);
+        assertThat(decide("accept", stored().getPendingCorrectionAt(), null).getStatus()).isEqualTo(302);
 
         assertThat(stored().getPayloadJson()).contains("FAKE corrected reason");
         assertThat(stored().getContentAppliedAt())
@@ -790,7 +781,7 @@ class EReferralMessageExchangeIntegrationTest {
     void shouldKeepNoticeForAdministrator_whenMessagingIsOffAtRevocation() throws Exception {
         receiveReferral();
         config.setDirectMessagingEnabled(false);
-        String pageThatSaysSo = "/ereferral/viewDetail?serviceRequestId=" + SR;
+        String pageThatSaysSo = "/carlos/ereferral/viewDetail?serviceRequestId=" + SR;
 
         assertThat(revokeOnPage()).isEqualTo(pageThatSaysSo);
         assertThat(revokeOnPage()).as("a second tab").isEqualTo(pageThatSaysSo);
@@ -810,7 +801,7 @@ class EReferralMessageExchangeIntegrationTest {
     @Test
     void shouldNeverSendNoticeElsewhere_whenPartnerAddressChanges() throws Exception {
         receiveReferral();
-        assertThat(revokeOnPage()).as("it can be sent").isEqualTo("/ereferral/viewWorkqueue");
+        assertThat(revokeOnPage()).as("it can be sent").isEqualTo("/carlos/ereferral/viewWorkqueue");
         assertThat(messageLogDao.findOutbound(notices().getFirst().getMessageHeaderId())).isPresent();
         assertThat(openDetails().getAttribute("ereferralPartnerNotTold")).isEqualTo(false);
 
@@ -831,7 +822,7 @@ class EReferralMessageExchangeIntegrationTest {
     void shouldSendNoticeWhereAdministratorDecides_whenNoAddressWasKnown() throws Exception {
         receiveReferral();
         config.setPccgEndpointUrl(null);
-        assertThat(revokeOnPage()).startsWith("/ereferral/viewDetail");
+        assertThat(revokeOnPage()).startsWith("/carlos/ereferral/viewDetail");
         assertThat(requeueNotice()).as("there is still nowhere to send it").isFalse();
 
         config.setPccgEndpointUrl(PARTNER);
@@ -2299,7 +2290,7 @@ class EReferralMessageExchangeIntegrationTest {
 
         assertThat(statusShownAsChange()).extracting(ChangedValue::current, ChangedValue::proposed)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("active", "on-hold"));
-        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(302);
 
         assertThat(stored().getPayloadJson()).contains("FAKE second reason");
         assertThat(stored().getStatus()).as("the one who asked paused the request").isEqualTo("on-hold");
@@ -2536,7 +2527,7 @@ class EReferralMessageExchangeIntegrationTest {
         now = now.plus(Duration.ofHours(1));
 
         assertThat(statusShownAsChange()).isEmpty();
-        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(302);
 
         assertThat(stored().getPayloadJson()).contains("FAKE corrected reason");
         assertThat(stored().getStatus()).isEqualTo("completed");
@@ -2562,7 +2553,7 @@ class EReferralMessageExchangeIntegrationTest {
 
         assertThat(statusShownAsChange()).extracting(ChangedValue::current, ChangedValue::proposed)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("active", "completed"));
-        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(302);
 
         assertThat(stored().getStatus()).isEqualTo("completed");
         assertThat(workqueue(!arrivedBefore)).as("completed before somebody has to act: still open").containsExactly(SR);
@@ -3029,26 +3020,17 @@ class EReferralMessageExchangeIntegrationTest {
 
     private MockHttpServletResponse decide(
             String decision, LocalDateTime correctionReceived, Object contentApplied) throws Exception {
-        var action = new ReconcileEReferralCorrectionController(
-                security, availability, providerOf(requestDao), providerOf(messaging), providerOf(audit), providerOf(mock(EReferralWorkflowService.class)), programsWithEveryPatient());
-        Map<String, Object> form = new HashMap<>();
-        form.put("serviceRequestId", SR);
-        form.put("decision", decision);
-        form.put("correctionReceived", correctionReceived.toString());
-        form.put("contentApplied", Objects.toString(contentApplied, ""));
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        run(action, new MockHttpServletRequest("POST", "/ereferral/reconcileCorrection"), response,
-                Forms.of(ReconcileEReferralCorrectionForm.class, form));
-        return response;
+        return pages(EReferralWorkflowController.class, messaging).post("/ereferral/decideOnCorrection",
+                "serviceRequestId", SR, "decision", decision, "correctionReceived", correctionReceived.toString(),
+                "contentApplied", Objects.toString(contentApplied, ""));
     }
 
     private MockHttpServletRequest openDetails() throws Exception {
-        var action = newController(ViewEReferralDetailController.class,
-                security, availability, requestDao, communicationDao, qrDao, messageLogDao, demographicDao,
-                configDao, new SdcQuestionnaireService(), programsWithEveryPatient());
-        MockHttpServletRequest request = request("GET", "/ereferral/viewDetail");
-        assertThat(run(action, request, new MockHttpServletResponse())).isEqualTo("success");
-        return request;
+        IntegrationPages details = pages(EReferralController.class, communicationDao, qrDao, messageLogDao,
+                demographicDao, configDao, new SdcQuestionnaireService());
+        details.get("/ereferral/viewDetail", "serviceRequestId", SR);
+        assertThat(details.page()).isEqualTo("integration/ereferral/detail");
+        return details.request();
     }
 
     /** Whom the page names beside the patient of the referral when a message waits. */
@@ -3068,9 +3050,8 @@ class EReferralMessageExchangeIntegrationTest {
 
     /** Presses Revoke and returns the page that follows. */
     private String revokeOnPage() throws Exception {
-        var action = new RevokeEReferralRequestController(security, availability, providerOf(requestDao), providerOf(revocation), programsWithEveryPatient());
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        run(action, request("POST", "/ereferral/revokeRequest"), response);
+        MockHttpServletResponse response = pages(EReferralWorkflowController.class, revocation)
+                .post("/ereferral/revokeRequest", "serviceRequestId", SR);
         session.flush();
         session.clear();
         return response.getHeader("Location");
@@ -3078,9 +3059,8 @@ class EReferralMessageExchangeIntegrationTest {
 
     /** Presses "Convert to eReferral". */
     private void convertOnPage() throws Exception {
-        var action = new ConvertEConsultToReferralController(security, availability, providerOf(requestDao),
-                providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, audit, clock)), programsWithEveryPatient());
-        run(action, request("POST", "/ereferral/convertToReferral"), new MockHttpServletResponse());
+        pages(EReferralWorkflowController.class, new EReferralWorkflowService(requestDao, configDao, messageLogDao, audit, clock))
+                .post("/ereferral/convertToReferral", "serviceRequestId", SR);
         assertThat(stored().getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
     }
 
@@ -3160,18 +3140,9 @@ class EReferralMessageExchangeIntegrationTest {
         return programs;
     }
 
-    /** A request that names the referral. */
-    private static MockHttpServletRequest request(String method, String path) {
-        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
-        request.setParameter("serviceRequestId", SR);
-        return request;
-    }
-
-    private static String run(PageSupport action, MockHttpServletRequest request, MockHttpServletResponse response,
-                              Object... form) throws Exception {
-        LoggedInInfo clinician = new LoggedInInfo();
-        clinician.setLoggedInProvider(new Provider("999998"));
-        request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        return PageRequests.call(action, "execute", request, response, form);
+    /** A controller with the referrals of this test and the given services. */
+    private IntegrationPages pages(Class<?> controller, Object... services) {
+        return IntegrationPages.of(controller, security,
+                ArrayUtils.addAll(services, requestDao, programsWithEveryPatient()));
     }
 }

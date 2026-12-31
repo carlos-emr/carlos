@@ -34,7 +34,6 @@
     'use strict';
 
     var state = {
-        lastFormat: '',
         lastResultHandle: '',
         overrideApplied: false,
         lastBlockType: '',
@@ -954,7 +953,6 @@
                     return;
                 }
 
-                state.lastFormat = data.format || (data.transport === 'HL7_SOAP' ? 'HL7' : 'FHIR');
                 state.overrideApplied = !!overrideApplied;
                 state.lastTransactionLogId = data.transactionLogId ? String(data.transactionLogId) : '';
                 renderReports(reports, incomplete);
@@ -1232,7 +1230,6 @@
                 }
                 el('olisPdfDemographicNo').value = el('olisDemographicNo') ? el('olisDemographicNo').value : '';
                 el('olisPdfResultHandle').value = state.lastResultHandle;
-                el('olisPdfFormat').value = state.lastFormat;
                 pdfForm.submit();
             });
         }

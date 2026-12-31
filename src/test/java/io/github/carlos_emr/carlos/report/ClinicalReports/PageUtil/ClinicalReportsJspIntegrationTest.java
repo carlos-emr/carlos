@@ -48,9 +48,9 @@ import org.junit.jupiter.params.provider.ValueSource;
  * Renders the Clinical Reports page, the result of both {@code RunClinicalReport} and
  * {@code report/RemoveClinicalReport}, with the session history and request attributes those
  * addresses leave. f7e9151f5ba4 (#6180) changed three things the page shows: "Clear" and each
- * report's "Del" are POST forms to {@code report/RemoveClinicalReport} (Clear sends
- * {@code clear=yes}; Del names its report by the HTML-attribute-encoded {@link ReportEvaluator#getKey()}
- * instead of a list position); the page no longer empties the history itself when it is opened
+ * report's "Del" are POST forms (Clear to {@code report/RemoveAllClinicalReports}; Del to
+ * {@code report/RemoveClinicalReport}, naming its report by the HTML-attribute-encoded
+ * {@link ReportEvaluator#getKey()} instead of a list position); the page no longer empties the history itself when it is opened
  * with {@code ?clear=yes}; and a report id that is not in the report file gets a
  * {@code role="alert"} message above the report form. Before #6336 only the JSP source was read
  * ({@code ClinicalReportsLinksJspRegressionTest}) and the controller tests stopped at the session and
@@ -66,6 +66,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ClinicalReportsJspIntegrationTest {
     private static final String PAGE = "/WEB-INF/jsp/report/ClinicalReports.jsp";
     private static final String REMOVE_ACTION = JspRenderServer.CONTEXT_PATH + "/report/RemoveClinicalReport";
+    private static final String REMOVE_ALL_ACTION = JspRenderServer.CONTEXT_PATH + "/report/RemoveAllClinicalReports";
     private static final String RUN_ACTION = JspRenderServer.CONTEXT_PATH + "/RunClinicalReport";
     /** Keys are random UUIDs in production; these hold every character an HTML attribute must escape. */
     private static final String FIRST_KEY = "FAKE-key-1\"&<b>x</b>'";
@@ -125,7 +126,6 @@ class ClinicalReportsJspIntegrationTest {
         assertThat(removals).hasSize(3);
         for (Element form : removals) {
             assertThat(form.attr("method")).isEqualTo("post");
-            assertThat(form.select("input")).hasSize(1);
             assertThat(form.select("input[name=id]")).isEmpty();
             Element submit = form.selectFirst("a");
             assertThat(submit.attr("href")).isEqualTo("javascript:void(0);");
@@ -133,14 +133,14 @@ class ClinicalReportsJspIntegrationTest {
         }
 
         Element clear = removals.get(0);
-        Element clearInput = clear.selectFirst("input");
-        assertThat(clearInput.attr("type")).isEqualTo("hidden");
-        assertThat(clearInput.attr("name")).isEqualTo("clear");
-        assertThat(clearInput.val()).isEqualTo("yes");
+        assertThat(clear.attr("action")).isEqualTo(REMOVE_ALL_ACTION);
+        assertThat(clear.select("input")).isEmpty();
         assertThat(clear.selectFirst("a").text()).isEqualTo(bundle.getString("report.ClinicalReports.msgClear"));
 
         for (int i = 0; i < history.size(); i++) {
             Element delete = removals.get(i + 1);
+            assertThat(delete.attr("action")).isEqualTo(REMOVE_ACTION);
+            assertThat(delete.select("input")).hasSize(1);
             Element keyInput = delete.selectFirst("input");
             assertThat(keyInput.attr("type")).isEqualTo("hidden");
             assertThat(keyInput.attr("name")).isEqualTo("key");
@@ -187,7 +187,7 @@ class ClinicalReportsJspIntegrationTest {
                 .assertOk()
                 .document();
 
-        // Only a POST of the Clear form to report/RemoveClinicalReport empties the history now.
+        // Only a POST of the Clear form empties the history.
         assertThat(session.get().getAttribute("ClinicalReports")).isSameAs(history);
         List<Element> removals = removalForms(html);
         assertThat(removals).hasSize(3);
@@ -256,7 +256,12 @@ class ClinicalReportsJspIntegrationTest {
         assertThat(notice.text()).isEqualTo(ResourceBundle.getBundle("oscarResources", Locale.ENGLISH)
                 .getString("report.msgRestrictedPatientsOmitted"));
         // The page is complete and still offers the export, which leaves the same patient out.
-        Element token = html.selectFirst("form[action$=/report/ViewClinicalExport] input[name=exportToken]");
+        Element export = html.selectFirst("form[action$=/report/ClinicalReportExportCsv]");
+        assertThat(export.attr("method")).isEqualTo("post");
+        assertThat(export.selectFirst("input[name=getCSV]").attr("formaction")).isEmpty();
+        assertThat(export.selectFirst("input[name=getXLS]").attr("formaction"))
+                .isEqualTo(JspRenderServer.CONTEXT_PATH + "/report/ClinicalReportExportSpreadsheet");
+        Element token = export.selectFirst("input[name=exportToken]");
         assertThat(token).isNotNull();
         assertThat(ScopedExportDrafts.getClinicalCsv(session.get(), "999998", token.val()).orElseThrow().lines())
                 .hasSize(3)
@@ -358,7 +363,8 @@ class ClinicalReportsJspIntegrationTest {
     }
 
     private static List<Element> removalForms(Document html) {
-        return html.select("form").stream().filter(form -> REMOVE_ACTION.equals(form.attr("action"))).toList();
+        return html.select("form").stream()
+                .filter(form -> List.of(REMOVE_ACTION, REMOVE_ALL_ACTION).contains(form.attr("action"))).toList();
     }
 
     private static Element runForm(Document html) {

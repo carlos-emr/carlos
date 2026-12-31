@@ -150,7 +150,7 @@ Files: .github/workflows/secret-scan.yml
        src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplayControllerUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportControllerUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/OntarioTestContracts.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollingDaoUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClientFactoryUnitTest.java

@@ -153,7 +153,7 @@ async function workflow(s) {
   }
   async function deleteFromConfiguration(id, ownedTitle) {
     const posted = admin.waitForResponse(r => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/oscarReport/reportByTemplate/addEditTemplatesAction'), {timeout: 20000});
+      && new URL(r.url()).pathname.endsWith('/oscarReport/reportByTemplate/deleteTemplate'), {timeout: 20000});
     posted.catch(() => {});
     const dialogs = await h.withExpectedDialogs(admin, async () => {
       const navigated = admin.waitForEvent('framenavigated', {predicate: f => f === frame, timeout: 20000});
@@ -326,7 +326,7 @@ async function workflow(s) {
   const RESULT_GONE = 'This report result is no longer available to download.';
   async function exportExpectingRunAgain(label) {
     const since = {responses: s.recorder.badResponses.length, console: s.recorder.consoleIssues.length};
-    const isExport = url => new URL(url).pathname.endsWith('/oscarReport/reportByTemplate/generateOutFilesAction');
+    const isExport = url => new URL(url).pathname.endsWith('/oscarReport/reportByTemplate/ReportResultExportCsv');
     const answered = admin.waitForResponse(r => r.request().method() === 'POST' && isExport(r.url()), {timeout: 20000});
     answered.catch(() => {});
     let downloads = 0;

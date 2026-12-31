@@ -23,43 +23,63 @@
 package io.github.carlos_emr.carlos.login;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.MockedStatic;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.support.StaticMessageSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionSystemException;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @DisplayName("UploadLoginTextController")
 @Tag("unit")
@@ -67,17 +87,26 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("login")
 class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
 
+    private static final String PAGE = "admin/uploadEntryText";
+    private static final String ADDRESS = "/admin/uploadEntryText";
+
+    /** What the page sends when the administrator changes nothing in the choices. */
+    private static final LoginAgreementForm ONE_YEAR = new LoginAgreementForm("1", "year", null, "");
+
     @TempDir
     private Path documentDir;
 
-    @TempDir
-    private Path uploadDir;
-
     private String originalDocumentDir;
+
+    private final PropertyDao properties = mock(PropertyDao.class);
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+    private final UploadLoginTextController controller =
+            new UploadLoginTextController(new LoginAgreementService(properties, transactions));
+    private final PageMessages messages = new PageMessages(new StaticMessageSource(), Locale.ENGLISH);
+    private final ExtendedModelMap model = new ExtendedModelMap();
 
     @BeforeEach
     void setUpDocumentDir() {
-        getMockRequest().setMethod("POST");
         originalDocumentDir = CarlosProperties.getInstance().getProperty("BASE_DOCUMENT_DIR");
         CarlosProperties.getInstance().setProperty("BASE_DOCUMENT_DIR", documentDir.toString());
         AcceptableUseAgreementManager.invalidateCache();
@@ -95,32 +124,23 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
 
     @Test
     @DisplayName("should return success when upload file is missing")
-    void shouldReturnSuccess_whenUploadFileIsMissing() throws Exception {
-        addValidDurationParameters();
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        action.setImportFile(null);
+    void shouldReturnSuccess_whenUploadFileIsMissing() {
+        save(null);
 
-        String result = executeAction(action);
-
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(getMockRequest().getAttribute("error")).isEqualTo(false);
+        assertThat(model.get("error")).isEqualTo(false);
         assertThat(documentDir.resolve("login/AcceptableUseAgreement.txt")).doesNotExist();
+        assertThat(storedValidity()).isEqualTo("aua_valid_duration=1 year");
     }
 
     @Test
     @DisplayName("should write login text when upload file is present")
     void shouldWriteLoginText_whenUploadFileIsPresent() throws Exception {
-        addValidDurationParameters();
-        Path uploadFile = Files.createTempFile(uploadDir, "login-text-", ".txt");
-        Files.writeString(uploadFile, "updated login text", StandardCharsets.UTF_8);
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        action.setImportFile(uploadFile.toFile());
+        MultipartFile upload = file("updated login text");
 
         assertThat(AcceptableUseAgreementManager.getAUAText()).isNull(); // cache the missing-file result
-        String result = executeAction(action);
+        save(upload);
 
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(getMockRequest().getAttribute("error")).isEqualTo(false);
+        assertThat(model.get("error")).isEqualTo(false);
         assertThat(documentDir.resolve("login/AcceptableUseAgreement.txt"))
                 .hasContent("updated login text");
         assertThat(AcceptableUseAgreementManager.getAUAText()).isEqualTo("updated login text");
@@ -130,39 +150,33 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should set error when configured document directory is invalid")
     void shouldSetError_whenDocumentDirectoryIsInvalid() throws Exception {
-        addValidDurationParameters();
         Path invalidDocumentDir = Files.createTempFile(documentDir, "not-a-dir-", ".txt");
         Files.writeString(invalidDocumentDir, "not a directory", StandardCharsets.UTF_8);
         CarlosProperties.getInstance().setProperty("BASE_DOCUMENT_DIR", invalidDocumentDir.toString());
-        Path uploadFile = Files.createTempFile(uploadDir, "login-text-", ".txt");
-        Files.writeString(uploadFile, "updated login text", StandardCharsets.UTF_8);
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        action.setImportFile(uploadFile.toFile());
+        MultipartFile upload = file("updated login text");
 
-        String result = executeAction(action);
+        save(upload);
 
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(getMockRequest().getAttribute("error")).isEqualTo(true);
+        assertThat(model.get("error")).isEqualTo(true);
         assertThat(invalidDocumentDir).hasContent("not a directory");
     }
 
     @Test
     @DisplayName("should preserve existing login text when upload read fails")
     void shouldPreserveLoginText_whenUploadReadFails() throws Exception {
-        addValidDurationParameters();
         Path existingLoginText = documentDir.resolve("login/AcceptableUseAgreement.txt");
         Files.createDirectories(existingLoginText.getParent());
         Files.writeString(existingLoginText, "existing login text", StandardCharsets.UTF_8);
-        Path uploadFile = Files.createTempFile(uploadDir, "login-text-", ".txt");
-        Files.writeString(uploadFile, "updated login text", StandardCharsets.UTF_8);
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        action.setImportFile(uploadFile.toFile());
-        Files.delete(uploadFile);
+        MultipartFile upload = new MockMultipartFile("importFile", "updated login text".getBytes(StandardCharsets.UTF_8)) {
+            @Override
+            public InputStream getInputStream() throws IOException {
+                throw new IOException("Synthetic read failure");
+            }
+        };
 
-        String result = executeAction(action);
+        save(upload);
 
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(getMockRequest().getAttribute("error")).isEqualTo(true);
+        assertThat(model.get("error")).isEqualTo(true);
         assertThat(existingLoginText).hasContent("existing login text");
         try (Stream<Path> documentFiles = Files.list(existingLoginText.getParent())) {
             assertThat(documentFiles)
@@ -173,7 +187,6 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldRejectMalformedUtf8_beforeReplacingActiveAgreement() throws Exception {
-        addValidDurationParameters();
         Path agreement = documentDir.resolve("login/AcceptableUseAgreement.txt");
         Files.createDirectories(agreement.getParent());
         Files.writeString(agreement, "Existing agreement", StandardCharsets.UTF_8);
@@ -181,12 +194,10 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
         CarlosProperties.getInstance().setProperty("show_aua", "true");
         try {
             assertThat(AcceptableUseAgreementManager.hasAUA()).isTrue();
-            Path upload = Files.write(uploadDir.resolve("malformed.txt"), new byte[] {(byte) 0xC3, 0x28});
-            UploadLoginTextController action = newController(UploadLoginTextController.class);
-            action.setImportFile(upload.toFile());
+            MultipartFile upload = new MockMultipartFile("importFile", new byte[] {(byte) 0xC3, 0x28});
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(getMockRequest().getAttribute("error")).isEqualTo(true);
+            save(upload);
+            assertThat(model.get("error")).isEqualTo(true);
             assertThat(agreement).hasContent("Existing agreement");
             assertThat(AcceptableUseAgreementManager.hasAUA()).isTrue();
             assertThat(AcceptableUseAgreementManager.getAUAText()).isEqualTo("Existing agreement");
@@ -202,62 +213,69 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldRestorePreviousAgreement_whenValidityLookupFails() throws Exception {
-        addValidDurationParameters();
         Path agreement = documentDir.resolve("login/AcceptableUseAgreement.txt");
         Files.createDirectories(agreement.getParent());
         Files.writeString(agreement, "Existing agreement", StandardCharsets.UTF_8);
-        Path upload = Files.writeString(uploadDir.resolve("replacement.txt"), "Replacement agreement", StandardCharsets.UTF_8);
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        action.setImportFile(upload.toFile());
+        MultipartFile upload = file("Replacement agreement");
 
-        try (MockedStatic<AcceptableUseAgreementManager> manager =
-                mockStatic(AcceptableUseAgreementManager.class, CALLS_REAL_METHODS)) {
-            manager.when(AcceptableUseAgreementManager::findLatestProperty)
-                    .thenThrow(new IllegalStateException("Synthetic property lookup outage"));
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(getMockRequest().getAttribute("error")).isEqualTo(true);
-            assertThat(agreement).hasContent("Existing agreement");
-            assertThat(AcceptableUseAgreementManager.getAUAText()).isEqualTo("Existing agreement");
-        }
+        when(properties.findByName(any())).thenThrow(new IllegalStateException("Synthetic property lookup outage"));
+
+        save(upload);
+
+        assertThat(model.get("error")).isEqualTo(true);
+        assertOnlyAgreement(agreement, "Existing agreement");
     }
 
     @Test
-    void shouldRemoveNewAgreement_whenValidityPersistenceFailsWithoutPreviousFile() throws Exception {
-        addValidDurationParameters();
+    void shouldRestorePreviousAgreement_whenTheValidityIsNotCommitted() throws Exception {
         Path agreement = documentDir.resolve("login/AcceptableUseAgreement.txt");
-        Path upload = Files.writeString(uploadDir.resolve("new.txt"), "New agreement", StandardCharsets.UTF_8);
-        PropertyDao failingDao = mock(PropertyDao.class);
-        doThrow(new IllegalStateException("Synthetic property write outage"))
-                .when(failingDao).persist(any(Property.class));
-        replaceSpringUtilsBean(PropertyDao.class, failingDao);
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        action.setImportFile(upload.toFile());
+        Files.createDirectories(agreement.getParent());
+        Files.writeString(agreement, "Existing agreement", StandardCharsets.UTF_8);
+        doThrow(new TransactionSystemException("Synthetic commit outage")).when(transactions).commit(any());
 
-        try (MockedStatic<AcceptableUseAgreementManager> manager =
-                mockStatic(AcceptableUseAgreementManager.class, CALLS_REAL_METHODS)) {
-            manager.when(AcceptableUseAgreementManager::findLatestProperty).thenReturn(null);
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(getMockRequest().getAttribute("error")).isEqualTo(true);
-            assertThat(agreement).doesNotExist();
-            assertThat(AcceptableUseAgreementManager.getAUAText()).isNull();
-        }
+        save(file("Replacement agreement"));
+
+        verify(properties).persist(any(Property.class));
+        assertThat(model.get("error")).isEqualTo(true);
+        assertOnlyAgreement(agreement, "Existing agreement");
+    }
+
+    @Test
+    void shouldRemoveNewAgreement_whenValidityPersistenceFailsWithoutPreviousFile() {
+        doThrow(new IllegalStateException("Synthetic property write outage")).when(properties).persist(any(Property.class));
+
+        save(file("New agreement"));
+
+        verify(transactions).rollback(any());
+        assertThat(model.get("error")).isEqualTo(true);
+        assertThat(documentDir.resolve("login")).isEmptyDirectory();
+        assertThat(AcceptableUseAgreementManager.getAUAText()).isNull();
+    }
+
+    @Test
+    void shouldStoreNoSecondRow_whenTheValidityStays() {
+        Property stored = new Property("aua_valid_duration");
+        stored.setValue("1 year");
+        when(properties.findByName("aua_valid_duration")).thenReturn(List.of(stored));
+
+        save(file("Replacement agreement"));
+
+        assertThat(model.get("error")).isEqualTo(false);
+        verify(properties, never()).persist(any(Property.class));
     }
 
     @Test
     void shouldRefreshExistingText_withoutEnablingAgreementPolicy() throws Exception {
-        addValidDurationParameters();
         Path agreement = documentDir.resolve("login/AcceptableUseAgreement.txt");
         Files.createDirectories(agreement.getParent());
         Files.writeString(agreement, "Previous agreement", StandardCharsets.UTF_8);
         assertThat(AcceptableUseAgreementManager.getAUAText()).isEqualTo("Previous agreement");
-        Path upload = Files.writeString(uploadDir.resolve("replacement.txt"), "Updated café agreement", StandardCharsets.UTF_8);
+        MultipartFile upload = file("Updated café agreement");
         String originalPolicy = CarlosProperties.getInstance().getProperty("show_aua");
         CarlosProperties.getInstance().setProperty("show_aua", "false");
         try {
-            UploadLoginTextController action = newController(UploadLoginTextController.class);
-            action.setImportFile(upload.toFile());
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(getMockRequest().getAttribute("error")).isEqualTo(false);
+            save(upload);
+            assertThat(model.get("error")).isEqualTo(false);
             assertThat(AcceptableUseAgreementManager.getAUAText()).isEqualTo("Updated café agreement");
             assertThat(AcceptableUseAgreementManager.hasAUA()).isFalse();
             assertThat(CarlosProperties.getInstance().getProperty("show_aua")).isEqualTo("false");
@@ -283,19 +301,16 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should keep the uploaded bytes but display the agreement without script")
     void shouldDisplaySanitizedAgreement_whileStoringUploadedBytes() throws Exception {
-        addValidDurationParameters();
         String uploaded = "<h2>Agreement</h2><table><tr><td>Clause</td></tr></table>"
                 + "<div style=\"position:fixed;inset:0\">Overlay</div>"
                 + "<p>Use <b>only</b> for care. <a href=\"https://example.com/terms\" onclick=\"steal()\">Terms</a></p>"
                 + "<script>window.auaInjected = 1;</script><img src=x onerror=\"steal()\">"
                 + "<a href=\"javascript:steal()\">Run</a><iframe src=\"https://example.com\"></iframe>";
-        Path upload = Files.writeString(uploadDir.resolve("formatted.txt"), uploaded, StandardCharsets.UTF_8);
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        action.setImportFile(upload.toFile());
+        MultipartFile upload = file(uploaded);
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        save(upload);
 
-        assertThat(getMockRequest().getAttribute("error")).isEqualTo(false);
+        assertThat(model.get("error")).isEqualTo(false);
         assertThat(documentDir.resolve("login/AcceptableUseAgreement.txt")).hasContent(uploaded);
         assertThat(AcceptableUseAgreementManager.getAUAText()).isEqualTo(uploaded);
         String html = AcceptableUseAgreementManager.getAUAHtml();
@@ -376,15 +391,13 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldPublishAgreementToReaders_onlyAfterValidityUpdateCompletes(boolean failPersistence) throws Exception {
-        addValidDurationParameters();
         Path agreement = documentDir.resolve("login/AcceptableUseAgreement.txt");
         Files.createDirectories(agreement.getParent());
         Files.writeString(agreement, "Original agreement", StandardCharsets.UTF_8);
-        Path upload = Files.writeString(uploadDir.resolve("replacement.txt"), "Replacement agreement", StandardCharsets.UTF_8);
+        MultipartFile upload = file("Replacement agreement");
         var executor = Executors.newSingleThreadExecutor();
         var reader = new AtomicReference<Future<String>>();
-        PropertyDao dao = mock(PropertyDao.class);
-        doAnswer(invocation -> {
+        doAnswer(_ -> {
             // Publication has happened, but validity has not finished saving.
             assertThat(agreement).hasContent("Replacement agreement");
             var started = new CountDownLatch(1);
@@ -393,17 +406,15 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
                 return AcceptableUseAgreementManager.getAUAText();
             }));
             assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
-            assertThatThrownBy(() -> reader.get().get(500, TimeUnit.MILLISECONDS))
+            var reading = reader.get();
+            assertThatThrownBy(() -> reading.get(500, TimeUnit.MILLISECONDS))
                     .isInstanceOf(TimeoutException.class);
             if (failPersistence) throw new IllegalStateException("Synthetic validity write outage");
             return null;
-        }).when(dao).persist(any(Property.class));
-        replaceSpringUtilsBean(PropertyDao.class, dao);
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        action.setImportFile(upload.toFile());
+        }).when(properties).persist(any(Property.class));
         try {
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(getMockRequest().getAttribute("error")).isEqualTo(failPersistence);
+            save(upload);
+            assertThat(model.get("error")).isEqualTo(failPersistence);
             String expected = failPersistence ? "Original agreement" : "Replacement agreement";
             assertThat(reader.get()).isNotNull();
             assertThat(reader.get().get(5, TimeUnit.SECONDS)).isEqualTo(expected);
@@ -414,71 +425,120 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
         }
     }
 
-    @Test
-    void shouldRenderReadOnlyGet_withoutAgreementMutation() throws Exception {
-        getMockRequest().setMethod("GET");
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(action.hasActionErrors()).isFalse();
-        assertThat(documentDir.resolve("login/AcceptableUseAgreement.txt")).doesNotExist();
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD"})
+    void shouldOnlyShowThePage_withoutPost(String verb) throws Exception {
+        IntegrationPages pages = IntegrationPages.around(controller, administrator());
+
+        pages.send(verb, ADDRESS, "validDurationNumber", "1", "validDurationPeriod", "year");
+
+        assertThat(pages.page()).isEqualTo(PAGE);
+        assertThat(pages.attribute("error")).isNull();
+        verifyNoInteractions(properties);
     }
 
     @Test
-    void shouldRejectGetWithMutationParameters_beforeChangingAgreement() throws Exception {
-        getMockRequest().setMethod("GET");
-        addValidDurationParameters();
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
-        assertThat(getMockResponse().getStatus()).isEqualTo(405);
-        assertThat(getMockResponse().getHeader("Allow")).isEqualTo("POST");
+    void shouldTakeTheFile_fromTheFormOfThePage() throws Exception {
+        IntegrationPages pages = IntegrationPages.around(controller, administrator());
+
+        pages.send(ADDRESS, signedIn(PostedForm.request(PostedForm.text("validDurationNumber", "3"),
+                PostedForm.text("validDurationPeriod", "month"), PostedForm.text("foreverFrom", ""),
+                PostedForm.file("importFile", "FAKE.txt", "text/plain", "Agreement of the clinic"))));
+
+        assertThat(pages.page()).isEqualTo(PAGE);
+        assertThat(pages.attribute("error")).isEqualTo(false);
+        assertThat(documentDir.resolve("login/AcceptableUseAgreement.txt")).hasContent("Agreement of the clinic");
+        assertThat(storedValidity()).isEqualTo("aua_valid_duration=3 month");
     }
 
     @Test
-    void shouldRejectInvalidValidity_withoutWritingUploadedFile() throws Exception {
-        getMockRequest().setMethod("POST");
-        addRequestParameter("validDurationNumber", "not-a-number");
-        addRequestParameter("validDurationPeriod", "days");
-        Path upload = Files.writeString(uploadDir.resolve("invalid-policy.txt"), "Must not publish", StandardCharsets.UTF_8);
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        action.setImportFile(upload.toFile());
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(action.hasActionErrors()).isTrue();
-        assertThat(getMockRequest().getAttribute("error")).isEqualTo(true);
-        assertThat(documentDir.resolve("login/AcceptableUseAgreement.txt")).doesNotExist();
+    void shouldSayWhyAFileIsRefused_whenItIsEmpty() throws Exception {
+        IntegrationPages pages = IntegrationPages.around(controller, administrator());
+
+        pages.send(ADDRESS, signedIn(PostedForm.request(PostedForm.text("validDurationNumber", "3"),
+                PostedForm.text("validDurationPeriod", "month"), PostedForm.file("importFile", "FAKE.txt", "text/plain", ""))));
+
+        assertThat(pages.page()).isEqualTo(PAGE);
+        assertThat(pages.attribute("actionErrors")).asInstanceOf(LIST).hasSize(1);
+        verifyNoInteractions(properties);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "0", "-1", "19", "2147483648"})
-    void shouldRejectDuration_whenOutsideMenuRange(String duration) throws Exception {
-        addRequestParameter("validDurationNumber", duration);
-        addRequestParameter("validDurationPeriod", "days");
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(action.hasActionErrors()).isTrue();
+    @ValueSource(strings = {"GET", "POST"})
+    void shouldRefuse_withoutWriteAccessToTheAdministration(String verb) throws Exception {
+        IntegrationPages pages = IntegrationPages.around(controller, mock(SecurityInfoManager.class));
+
+        pages.send(verb, ADDRESS, "validDurationNumber", "1", "validDurationPeriod", "year");
+
+        assertThat(pages.refusal()).isEqualTo("missing required sec object (_admin)");
+        verifyNoInteractions(properties);
     }
 
     @ParameterizedTest
+    @CsvSource({"not-a-number, days", ", days", "'', days", "0, days", "-1, days", "19, days", "2147483648, days", "1, hours", "1,"})
+    void shouldPublishNothing_whenTheDurationIsNotOffered(String number, String period) {
+        assertRefused(new LoginAgreementForm(number, period, null, ""));
+    }
+
+    @ParameterizedTest
+    @NullSource
     @ValueSource(strings = {"not-a-date", "2026-02-30 00:00:00", "2026-09-19", "2026-09-19 00:00:00 extra"})
-    void shouldRejectForeverDate_whenNotStrictTimestamp(String date) throws Exception {
-        addRequestParameter("validForever", "forever");
-        addRequestParameter("foreverFrom", date);
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(action.hasActionErrors()).isTrue();
+    void shouldPublishNothing_whenTheDateIsNotExact(String date) {
+        assertRefused(new LoginAgreementForm("1", "year", "forever", date));
     }
 
     @Test
-    void shouldAcceptForeverDate_withStrictTimestamp() throws Exception {
-        addRequestParameter("validForever", "forever");
-        addRequestParameter("foreverFrom", "2026-09-19 00:00:00");
-        UploadLoginTextController action = newController(UploadLoginTextController.class);
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(action.hasActionErrors()).isFalse();
-        assertThat(getMockRequest().getAttribute("error")).isEqualTo(false);
+    void shouldPublishNothing_whenTheChoiceIsUnknown() {
+        assertRefused(new LoginAgreementForm("1", "year", "always", "2026-09-19 00:00:00"));
     }
 
-    private void addValidDurationParameters() {
-        addRequestParameter("validDurationNumber", "1");
-        addRequestParameter("validDurationPeriod", "year");
+    private void assertRefused(LoginAgreementForm form) {
+        assertThat(controller.save(form, file("Must not publish"), model, messages)).isEqualTo(PAGE);
+
+        assertThat(messages.errors()).singleElement().asString().startsWith("Choose a valid agreement duration");
+        assertThat(model.get("error")).isEqualTo(true);
+        assertThat(documentDir.resolve("login")).doesNotExist();
+        verifyNoInteractions(properties);
+    }
+
+    @Test
+    void shouldStoreTheDate_forConsentThatCountsForGood() {
+        controller.save(new LoginAgreementForm("1", "year", "forever", "2026-09-19 00:00:00"), null, model, messages);
+
+        assertThat(messages.hasErrors()).isFalse();
+        assertThat(model.get("error")).isEqualTo(false);
+        assertThat(storedValidity()).isEqualTo("aua_valid_from=2026-09-19 00:00:00");
+    }
+
+    private void save(MultipartFile upload) {
+        assertThat(controller.save(ONE_YEAR, upload, model, messages)).isEqualTo(PAGE);
+        assertThat(messages.hasErrors()).isFalse();
+    }
+
+    private static MultipartFile file(String text) {
+        return new MockMultipartFile("importFile", text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String storedValidity() {
+        ArgumentCaptor<Property> stored = ArgumentCaptor.forClass(Property.class);
+        verify(properties).persist(stored.capture());
+        return stored.getValue().getName() + "=" + stored.getValue().getValue();
+    }
+
+    private static void assertOnlyAgreement(Path agreement, String text) throws IOException {
+        assertThat(agreement).hasContent(text);
+        assertThat(agreement.getParent()).isDirectoryNotContaining(file -> !file.equals(agreement));
+        assertThat(AcceptableUseAgreementManager.getAUAText()).isEqualTo(text);
+    }
+
+    private static SecurityInfoManager administrator() {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
+        return rights;
+    }
+
+    private static MockHttpServletRequest signedIn(MockHttpServletRequest request) {
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
+        return request;
     }
 }

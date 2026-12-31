@@ -4,9 +4,10 @@
 W05 and W06 release gates against real application endpoints. Its existence,
 unit tests and source review are not installed execution results.
 
-The browser JSON API is contract **2**. New clients send `apiVersion=2`; live
-JSON replies identify `X-CARLOS-CDS-API-Version: 2` and numeric top-level
-`apiVersion: 2`. Missing, duplicate or unsupported request versions refuse
+The browser JSON API is contract **3**. New clients send `apiVersion=3`; live
+JSON replies identify `X-CARLOS-CDS-API-Version: 3` and numeric top-level
+`apiVersion: 3`. Each operation has its own address; only a raw piece of a file
+is sent to `/form/cdsUpload` with `operation=chunk`. Missing, duplicate or unsupported request versions refuse
 before upload admission, raw-body access, acceptance or run controls. Durable
 authorized report/original downloads and read-only source pages keep their
 versionless links. Existing immutable receipts are not rewritten. The CLI
@@ -38,8 +39,9 @@ member, and compares the staged bundle bytes. It does not substitute a mock
 server or overlay server classes. An old cached client performs its actual
 versionless upload POST against the new backend and must visibly receive
 `409 IMPORT_CLIENT_REFRESH_REQUIRED`. The new cached client runs on the real
-archived backend, must visibly require refresh after its contract-2 read, and
-an actual authenticated contract-2 upload POST must return the archived
+archived backend, which answers its first read, `/form/cdsUploadList`, with a
+404 error page; the client must visibly require refresh. An actual
+authenticated contract-3 POST to `/form/cdsUpload` must return the archived
 backend's exact `400 IMPORT_PARAMETERS_INVALID` before admission. A generic
 disabled-feature response does not pass that check.
 
@@ -59,7 +61,7 @@ entry identities/sizes/times; they are not described as complete byte-for-byte
 clinical database snapshots. The ordinary multipart fixture is created before
 that comparison. Expected contract-refusal browser diagnostics remain in the
 protected evidence and qualify only by exact request identity and finite
-400/409 contract. Competing same-route failures stay fatal. Canceling an
+404/409 contract. Competing same-route failures stay fatal. Canceling an
 unsupported old response is a refusal, not successful metadata EOF.
 
 Required environment:

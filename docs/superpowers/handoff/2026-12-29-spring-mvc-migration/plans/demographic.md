@@ -61,7 +61,7 @@ Addresses stand in the table. "joins" = one-page classes without an operation th
 | `DemographicMergeController` (`demographic.pageUtil`) | `DemographicMergeRecord` 221 | merge and unmerge; `admin/web` has a class of the same old name |
 | `DemographicAddController`, `DemographicSearchController` (`demographic.pageUtil`) | exist | the first takes `/demographic/ViewDemographicAddARecordHtm` as a second address; the second takes `ViewSearch` (`show`), `ViewZdemographicFullTitleSearch` (`showSearchBar`), `ViewDemographicSearch2ReportResults` (`searchForReport`) |
 | `DemographicAddRecordController` 529 | one operation | saves a blank patient (registered); what is written after the commit (:434,476-481) belongs into one service method |
-| `RourkeExportController` 4,064, `DemographicExportController` 4,951 | three handlers; two by HTTP method | the export itself becomes a class made for each run (`ObjectProvider`), its code unchanged, in a commit of its own, because it keeps its state in fields; the form becomes a class with the defaults of the page |
+| `RourkeExportController`, `DemographicExportController` | dropped | the release retired both: `/form/cdsExport`, `/form/cdsExportSettings` and `/form/exportForms` replace the older export. Do not build their pages again |
 | `CdsUploadController` (`demographic.cdsimport.web`) | `CdsUpload` 125, uploads part of `CdsImportStatus` 137 | begin, append (`/form/cdsUpload`), finish, abandon, list, status, listChunks; the body is raw, nothing may bind the form before it is read |
 | `CdsImportRunController` (`demographic.cdsimport.web`) | `CdsImportControl` 114, rest of `CdsImportStatus` | status, listPatients, listDiagnostics, cancel, resume, review; joins submit, page, report, diagnostic, legacy log if the size allows |
 | `CdsExportRunController` (`demographic.cdsexport.web`) | `CdsExportControl` 82, `CdsExportStatus` 108 | status, history, cancel, resume; joins the other export pages. One shared method answers JSON, checks right and contract number first, and names the accepted parameters of the operation |
@@ -109,14 +109,14 @@ Rows of finished pages are left out.
 - **Nested or made names:** `programForm.*`, `referralForm.*`, `value(…)` of the three CDM reports, `waitingListBean[n].…`, `name<providerNo>`, `type<providerNo>`, `demoNo<i>`, `report_measurement*`,
   `numerator<n>_<key>`, `filter_<n>`, `value_<n>`.
 - **Controllers used by others:** `ObecController.DOWNLOAD_CATEGORY/PREFIX` (`util/OscarDownload.java:242-243`); `GenerateEnvelopesController.NO_PATIENTS_SELECTED_ATTRIBUTE` (`GeneratePatientLettersController:78`);
-  `DemographicExportController.CMS4` (`demographicExport.jsp:55,567`); three static methods and a record of `ViewShareCalendarPopupController` (`jsp/share/CalendarPopup.jsp:44-57,108`). Static helpers used by tests:
-  DemographicExport, GenerateEnvelopes, RptByExample.isEnabled, RunClinicalReport, WLSetupDisplayWaitingList, RptInitializePatientsMetGuideline. A controller never calls another one: what they share is a class of its own.
+  three static methods and a record of `ViewShareCalendarPopupController` (`jsp/share/CalendarPopup.jsp:44-57,108`). Static helpers used by tests:
+  GenerateEnvelopes, RptByExample.isEnabled, RunClinicalReport, WLSetupDisplayWaitingList, RptInitializePatientsMetGuideline. A controller never calls another one: what they share is a class of its own.
 - **Same class name twice:** `DemographicMergeRecordController` (`demographic/pageUtil`, `admin/web`), `ViewSearchController` (also `mds/gate`). Base classes with hooks: none (all extend `PageSupport`).
   Constructors not public: RptByExample, ExportTemplate, GenerateOutFiles, GenerateReport, UploadTemplates.
-- **State of one request in fields, more than plain setters:** DemographicExport (:387-396, form :4656-4946), RourkeExport (:4072-4214), RptViewAllQueryByExamples (:85-97, "today": would stay the day of the start),
+- **State of one request in fields, more than plain setters:** RptViewAllQueryByExamples (:85-97, "today": would stay the day of the start),
   RptDemographicReport (:72, reads the form when it is made), DemographicAddRecord (:110), WLEditWaitingListName (:55), RptFluBilling (:85), ProgramAdmin (:79), ProgramReferral (:68).
   Defaults that move into the form class: SubmitCdsImport (:54 `matchProviderNames=true`), CdsImportStatus (:51-55), CdsExportStatus (:46), CdsExportControl (:46), CdsImportControl (:60).
-- **Two rights at once** (one declared, the other in the handler): CDS import and export, eRourkeExport (`_demographic:r`, `_admin:r`), DemographicExport (`_demographic:r`, `_demographicExport:r`), day sheet (`_report:r`,
+- **Two rights at once** (one declared, the other in the handler): CDS import and export, day sheet (`_report:r`,
   `_appointment:w`), ExportResults (`_tickler:w`, `_demographic:r`). `DemographicExtensionScript`: `_demographic` r OR w: sign-in and check.
 - **Only for the patient** (`@RequiresSignIn("checks _demographic for the patient")`): ViewDemographicAudit, Display/ManageHealthCareTeam, Display/ManageFirstNationsModule, LabelPrintSetting, EnrollmentHistory,
   DemographicEdit, DemographicUpdate, the four label PDFs (`DemographicLabelAccess`), ReportEChartHistory.
@@ -140,7 +140,7 @@ Rows of finished pages are left out.
   RemoveClinicalReport, ViewClinicalExport, ViewReportExport (only `ClinicalReports.jsp:370,378,392`), the CDM reports (no menu leads to `SetupSelectCDMReport`; `scripts/playwright-suite.json:6662` says so),
   `/report/printLabDaySheetAction`, `/demographic/ViewAddNewDemographicSwipe`, `ViewDisplayFirstNationsModule`, `ViewManageFirstNationsModule`, `/form/importLogDownload` (only `CdsImportMaintenanceFilter:73` and one
   check), `exportTemplateAction` (only says that the service is discontinued).
-- **Pages without the handler that fills them** (candidates for "an alias goes", one by one): `/oscarReport/ViewEditCodeDesc`, `ViewOscarReportDxReg`, `/oscarReport/oscarMeasurements/ViewCDMReport`,
+- **Pages without the handler that fills them** (candidates for "an alias goes", one by one): `/oscarReport/ViewEditCodeDesc`, `ViewOscarReportDxReg`, `/oscarReport/oscarMeasurements/ViewCDMReport` (gone, demographic-24),
   `ViewSelectCDMReport`, three `ViewInitialize…CDMReport`, `/oscarReport/reportByTemplate/ViewListTemplates`, `ViewResultReport`, `ViewTemplateGroups`.
   `docs/ui-tests/release-2026.08-workflow-coverage-expansion.md:157,248-262` lists such candidates.
 - **Dead branches:** calendar `&formdatebox=` (last sender `billingSim.jsp`, deleted with #7207 on 2026-12-12), `reportFilter.jsp:57-71` (`undelete`, label "Delete", a link that is never printed), the rows marked `dead`.
@@ -158,7 +158,6 @@ Rows of finished pages are left out.
 - `demographicCohort.jsp`: null pointer for a missing patient (:132), title "JSP Page" (:66). `addDemoToPatientSet.jsp:66` stores a set without a name (registered); the same without a name in
   `RptDemographicReportController:181`. `demographicSetEdit.jsp:180,293-294`: a field nobody reads and a form name that does not exist: go.
 - `reportFormCaption.jsp:138`: a caption of one character counts as none, "Add" then inserts a second row. `reportFormConfig.jsp:153,186`, `reportFormDemoConfig.jsp:129,162` call `onSelField()`, which exists nowhere: goes.
-- `rourkeExport.jsp:87ff`: what `RourkeExportController:250-267` collects for the form is never shown (fields without a value; already so in the Struts version).
 - `DemographicAddRecordController` saves a blank patient (registered).
 - Waiting list names: `DisplayWaitingList.jsp:335` sends `waitingListId`, read by nobody, and `WLId` (`EditWaitingListName.jsp:139,174`) is never set, so the list is not preselected.
 - `WLSetupDisplayPatientWaitingListController:70-71`: a missing right is a `RuntimeException` (recorded as 500): 403.
@@ -194,5 +193,5 @@ patient are done. Still to change with their classes:
 
 ## 9. What nobody has looked at
 
-- The export methods of `DemographicExport` and the `build…` methods of `RourkeExport` line by line; the second half of `RptDownloadCSVServlet`; pages of other modules only at the call.
+- The second half of `RptDownloadCSVServlet`; pages of other modules only at the call.
 - Installed eForms and outside systems only through the list of frozen addresses; carlos-podman only its rule for `cdsUpload`.

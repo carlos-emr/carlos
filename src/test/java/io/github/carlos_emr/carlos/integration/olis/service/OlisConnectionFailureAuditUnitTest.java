@@ -130,7 +130,7 @@ class OlisConnectionFailureAuditUnitTest {
         when(configDao.findSingletonForUpdate()).thenReturn(Optional.of(settings));
         OlisProviderPollStateDao targets = mock(OlisProviderPollStateDao.class);
         when(targets.findEnabledTargets()).thenReturn(List.of(target));
-        when(targets.find(10L)).thenReturn(target);
+        when(targets.findForUpdate(10L)).thenReturn(target);
         OlisPollLockDao lock = mock(OlisPollLockDao.class);
         when(lock.tryAcquireLease(any(), any(), any(), any(), any())).thenReturn(true);
         when(lock.renewLease(any(), any(), any(), any(), any())).thenReturn(true);

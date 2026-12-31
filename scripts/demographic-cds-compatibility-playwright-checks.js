@@ -17,6 +17,8 @@ const {textPdf} = require('./lib/stored-pdf-documents');
 const {API_VERSION,API_VERSION_HEADER} = require('../src/main/webapp/js/demographic/cds-import');
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const SHA = /^[0-9a-f]{64}$/;
+// The installation of the older release has one address for its uploads and chooses the operation by a parameter.
+const OLD_INSTALLATION_BEGIN = {operation:'begin',fileName:'synthetic-contract.xml',expectedBytes:1};
 
 function privateJson(file,value) {
   const pending=file+'.'+randomUUID();
@@ -139,6 +141,11 @@ function oldRefusal(result) {
   h.assert(result.status===400 && result.value?.ok===false && result.value?.code==='IMPORT_PARAMETERS_INVALID'
     && result.headers.get(API_VERSION_HEADER)===null,'The real old WAR did not reach its strict unknown-parameter refusal');
 }
+// A server of another version does not know an address of this contract: an error page, not an API answer.
+function unknownAddress(result) {
+  h.assert(result.status===404 && result.value===null && result.headers.get(API_VERSION_HEADER)===null,
+    'The real old WAR did not refuse the unknown address');
+}
 function noDownload(result) {
   h.assert(!result.headers.has('content-disposition'),'A refused session received a protected attachment');
   h.assert(!result.protectedBodyShape&&!result.privatePathOrSecurityShape,'A refused request disclosed protected report/path/security fields');
@@ -153,10 +160,10 @@ function safeResult(result) {return {status:result.status,code:result.value?.cod
 // request is removed from this page's local strict recorder; unrelated problems fail.
 function qualifyContractRefusal(recorder,expected,code) {
   h.assert(expected.request && ((expected.status===409&&code==='IMPORT_CLIENT_REFRESH_REQUIRED')
-    ||(expected.status===400&&code==='IMPORT_PARAMETERS_INVALID')),'Only exact finite contract refusals can be qualified');
-  const consoleRefusal = expected.status===409
-    ? /^Failed to load resource: the server responded with a status of 409\b/
-    : /^Failed to load resource: the server responded with a status of 400\b/;
+    ||(expected.status===400&&code==='IMPORT_PARAMETERS_INVALID')||(expected.status===404&&code==='UNKNOWN_ADDRESS')),'Only exact finite contract refusals can be qualified');
+  const consoleRefusal = {400:/^Failed to load resource: the server responded with a status of 400\b/,
+    404:/^Failed to load resource: the server responded with a status of 404\b/,
+    409:/^Failed to load resource: the server responded with a status of 409\b/}[expected.status];
   const removed=[];
   let consoles=0,bad=0;
   for(const key of ['badResponses','consoleIssues','requestFailures']) {
@@ -168,7 +175,7 @@ function qualifyContractRefusal(recorder,expected,code) {
       const qualified=key==='badResponses'?same&&identity&&row.status===expected.status
         :key==='consoleIssues'?same&&row.type==='error'
           &&consoleRefusal.test(row.text)
-          :same&&identity&&row.errorText==='net::ERR_ABORTED'&&expected.status===400&&code==='IMPORT_PARAMETERS_INVALID';
+          :same&&identity&&row.errorText==='net::ERR_ABORTED'&&expected.status!==409;
       if(qualified){if(key==='consoleIssues')h.assert(++consoles<=1,'Ambiguous same-route console failures cannot be qualified');
         if(key==='badResponses')h.assert(++bad===1,'Ambiguous same-request responses cannot be qualified');
         removed.push({kind:key,...rows.splice(index,1)[0]});}
@@ -178,7 +185,7 @@ function qualifyContractRefusal(recorder,expected,code) {
   h.assertStrictPage(recorder);
   return removed;
 }
-async function cachedPage(browser,config,bundle,expectedVersion,status,code) {
+async function cachedPage(browser,config,bundle,expectedVersion,first,status,code) {
   const context=await h.newContext(browser,config);const loginRecorder=h.createRecorder();
   await h.login(context,config,loginRecorder);
   h.assertStrictPage(loginRecorder);
@@ -186,7 +193,7 @@ async function cachedPage(browser,config,bundle,expectedVersion,status,code) {
   // EventEmitter calls the strict listener above synchronously before this listener.
   // Add identity only to the exact entry that listener just created for this event.
   page.on('response',response=>{
-    if(![400,409].includes(response.status()))return;
+    if(![400,404,409].includes(response.status()))return;
     const row=recorder.badResponses.at(-1);
     if(row&&row.url===response.url()&&row.status===response.status()&&!Object.hasOwn(row,'requestRef')) {
       Object.defineProperty(row,'requestRef',{enumerable:false,value:new WeakRef(response.request())});
@@ -194,7 +201,7 @@ async function cachedPage(browser,config,bundle,expectedVersion,status,code) {
   });
   let installed=0;
   await page.route('**/js/demographic/cds-import.js',async route=>{installed++;await route.fulfill({status:200,contentType:'application/javascript',body:bundle});});
-  const pending=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/form/cdsImportStatus'),{timeout:30000});
+  const pending=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/form/'+first),{timeout:30000});
   const form=await page.goto(h.appUrl(config.baseUrl,'/form/importUpload'));
   h.assert(form.status()===200,'The real opposite-version server did not render its import page');
   await page.locator('#cdsImport').waitFor();
@@ -207,7 +214,7 @@ async function cachedPage(browser,config,bundle,expectedVersion,status,code) {
   h.assert(url.searchParams.get('apiVersion')===(expectedVersion===null?null:String(expectedVersion)),'Cached client sent an unexpected wire contract');
   const token=await page.locator('input[name="CSRF-TOKEN"]').first().inputValue();
   const observed=await request(context,url.href,{token});
-  if(status===409)live(observed,409,code);else oldRefusal(observed);
+  if(status===409)live(observed,409,code);else unknownAddress(observed);
   await page.waitForLoadState('networkidle',{timeout:10000});
   const diagnostics=qualifyContractRefusal(recorder,{url:response.url(),status,request:response.request()},code);
   return {context,page,recorder,token,observed,diagnostics};
@@ -267,7 +274,7 @@ async function workflow(s) {
     const other=await signIn(s,login);
     const otherPage=await other.context.newPage();await otherPage.goto(h.appUrl(s.config.baseUrl,'/form/importUpload'));
     const otherToken=await otherPage.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-    live(await request(other.context,h.appUrl(s.config.baseUrl,'/form/cdsImportStatus'),{params:{apiVersion:API_VERSION,section:'uploads'},token:otherToken}),200);
+    live(await request(other.context,h.appUrl(s.config.baseUrl,'/form/cdsUploadList'),{params:{apiVersion:API_VERSION},token:otherToken}),200);
     const browser=s.context.browser();
     const anonymous=await h.newContext(browser,s.config);
     let expired;
@@ -303,7 +310,7 @@ async function workflow(s) {
       && oldSql.value('SELECT (SELECT COUNT(*) FROM cds_import_run)+(SELECT COUNT(*) FROM cds_import_upload)+(SELECT COUNT(*) FROM cds_import_checkpoint)')==='0',
     'Archived compatibility server must have no accepted jobs, uploads or checkpoints');
     const oldBundle=loadBundle(selectors.old.bundle),newBundle=loadBundle(selectors.current.bundle);
-    const oldOnNew=await cachedPage(browser,s.config,oldBundle,null,409,'IMPORT_CLIENT_REFRESH_REQUIRED');
+    const oldOnNew=await cachedPage(browser,s.config,oldBundle,null,'cdsImportStatus',409,'IMPORT_CLIENT_REFRESH_REQUIRED');
     try {
       const post=oldOnNew.page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/form/cdsUpload'));
       const selected=await oldOnNew.page.locator('#cdsSource option').evaluateAll(options=>options.find(option=>option.value)?.value);
@@ -325,9 +332,9 @@ async function workflow(s) {
     const oldBrowser=await h.launchBrowser(oldConfig);
     let newOnOld;
     try {
-      newOnOld=await cachedPage(oldBrowser,oldConfig,newBundle,API_VERSION,400,'IMPORT_PARAMETERS_INVALID');
+      newOnOld=await cachedPage(oldBrowser,oldConfig,newBundle,API_VERSION,'cdsUploadList',404,'UNKNOWN_ADDRESS');
       const refused=await request(newOnOld.context,h.appUrl(oldConfig.baseUrl,'/form/cdsUpload'),{method:'POST',token:newOnOld.token,
-        params:{apiVersion:API_VERSION,operation:'begin',fileName:'synthetic-contract.xml',expectedBytes:1}});
+        params:{apiVersion:API_VERSION,...OLD_INSTALLATION_BEGIN}});
       oldRefusal(refused);
       proof.newOnOld={initial:safeResult(newOnOld.observed),post:safeResult(refused),diagnostics:newOnOld.diagnostics};save();
     } finally {if(newOnOld)await newOnOld.context.close();await oldBrowser.close();}
@@ -348,4 +355,4 @@ async function workflow(s) {
   finally {oldSql.dispose();}
 }
 if(require.main===module)runWorkflow('cds-import-compatibility',workflow,{openPatient:true});
-module.exports={workflow,loadBundle,treeProof,live,oldRefusal,noDownload,qualifyContractRefusal,createArchivedSqlRunner,requireDocumentStore};
+module.exports={workflow,loadBundle,treeProof,live,oldRefusal,unknownAddress,noDownload,qualifyContractRefusal,createArchivedSqlRunner,requireDocumentStore};

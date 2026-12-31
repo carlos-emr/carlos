@@ -28,7 +28,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.assembler.CdsImportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsUploadImportCommand;
@@ -100,6 +99,18 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                 .setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", actor);
     }
 
+    private CdsUploadController uploadPages() {
+        return new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager);
+    }
+
+    private CdsImportRunController runPages(CdsUploadSubmissionService submissions, CdsImportViewModelAssembler assembler) {
+        return new CdsImportRunController(new CdsWebService(access), imports, submissions, assembler, securityInfoManager);
+    }
+
+    private CdsImportRunController runPages() {
+        return runPages(mock(CdsUploadSubmissionService.class), mock(CdsImportViewModelAssembler.class));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldRenderSourceFields_withPatientAndCategoryAuthorization(String method)
@@ -124,11 +135,10 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         var action =
                 new ViewCdsSourceFieldsController(
                         new CdsWebService(access), assembler);
-        ViewCdsSourceFieldsForm form = new ViewCdsSourceFieldsForm();
-        form.setDemographicNo(17);
-        form.setCategory("Immunizations");
-        assertThat(action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute("model")).isSameAs(model);
+        var page = new org.springframework.ui.ExtendedModelMap();
+        assertThat(action.show(new ViewCdsSourceFieldsForm(17, "Immunizations", null, null), request, response, page))
+                .isEqualTo("demographic/cdsSourceFields");
+        assertThat(page.get("model")).isSameAs(model);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         org.mockito.Mockito.verify(assembler).assemble(actor, 17, "Immunizations", "", "");
     }
@@ -144,10 +154,9 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         var action =
                 new ViewCdsSourceFieldsController(
                         new CdsWebService(access), assembler);
-        ViewCdsSourceFieldsForm form = new ViewCdsSourceFieldsForm();
-        form.setDemographicNo(17);
-        form.setCategory("Immunizations");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages()))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.show(
+                        new ViewCdsSourceFieldsForm(17, "Immunizations", null, null), request, response,
+                        new org.springframework.ui.ExtendedModelMap()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("chart denied");
     }
@@ -180,11 +189,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         var action =
                 new CdsSourceFieldContentController(
                         new CdsWebService(access), source);
-        CdsSourceFieldContentForm form = new CdsSourceFieldContentForm();
-        form.setDemographicNo(17);
-        form.setCategory("Immunizations");
-        form.setFieldId(id);
-        assertThat(action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        action.download(new CdsSourceFieldContentForm(17, "Immunizations", id), request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Content-Disposition")).contains(id + ".bin");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -202,25 +207,19 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldRejectUnsafeMethods_withoutAnyMutationDependency(String method) throws Exception {
         request.setMethod(method);
-        var upload = new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager);
-        DeclaredMethods.refuse(upload, "execute", request, response);
-        assertThat(response.getStatus()).isEqualTo(405);
-        verifyNoInteractions(uploads, imports);
-        response = new MockHttpServletResponse();
-        var control =
-                new CdsImportControlController(
-                        new CdsWebService(access), imports, securityInfoManager);
-        DeclaredMethods.refuse(control, "execute", request, response);
-        assertThat(response.getStatus()).isEqualTo(405);
-        verifyNoInteractions(uploads, imports);
-        response = new MockHttpServletResponse();
+        for (String handler : new String[] {"begin", "append", "finish", "abandon"}) {
+            response = new MockHttpServletResponse();
+            DeclaredMethods.refuse(uploadPages(), handler, request, response);
+            assertThat(response.getStatus()).as(handler).isEqualTo(405);
+        }
         var submissions = mock(CdsUploadSubmissionService.class);
-        var submit =
-                new SubmitCdsImportController(
-                        new CdsWebService(access), submissions, securityInfoManager);
-        DeclaredMethods.refuse(submit, "execute", request, response);
-        assertThat(response.getStatus()).isEqualTo(405);
-        verifyNoInteractions(submissions);
+        var runs = runPages(submissions, mock(CdsImportViewModelAssembler.class));
+        for (String handler : new String[] {"cancel", "resume", "review", "submit"}) {
+            response = new MockHttpServletResponse();
+            DeclaredMethods.refuse(runs, handler, request, response);
+            assertThat(response.getStatus()).as(handler).isEqualTo(405);
+        }
+        verifyNoInteractions(uploads, imports, submissions);
     }
 
     @Test
@@ -252,17 +251,13 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                         org.mockito.ArgumentMatchers.same(actor),
                         org.mockito.ArgumentMatchers.any()))
                 .thenReturn(job);
-        var action =
-                new SubmitCdsImportController(
-                        new CdsWebService(access), submissions, securityInfoManager);
-        SubmitCdsImportForm form = new SubmitCdsImportForm();
-        form.setUploadId("22222222-2222-4222-8222-222222222222");
-        form.setSourceNamespace("clinic");
-        form.setSourceProfile("omd-5.2");
-        form.setDryRun(true);
-        assertThat(action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        request.addParameter("uploadId", "22222222-2222-4222-8222-222222222222");
+        request.addParameter("sourceNamespace", "clinic");
+        request.addParameter("sourceProfile", "omd-5.2");
+        request.addParameter("dryRun", "true");
+        PageRequests.call(runPages(submissions, mock(CdsImportViewModelAssembler.class)), "submit", request, response);
         assertThat(response.getStatus()).isEqualTo(202);
-        assertThat(response.getContentAsString()).contains("\"accepted\":true", "\"apiVersion\":2");
+        assertThat(response.getContentAsString()).contains("\"accepted\":true", "\"apiVersion\":3");
         var options = org.mockito.ArgumentCaptor.forClass(CdsUploadImportCommand.class);
         org.mockito.Mockito.verify(submissions)
                 .submit(org.mockito.ArgumentMatchers.same(actor), options.capture());
@@ -290,8 +285,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("path", "/private/source.xml");
         var submissions = mock(CdsUploadSubmissionService.class);
-        new SubmitCdsImportController(new CdsWebService(access), submissions, securityInfoManager)
-                .execute(request, response, new SubmitCdsImportForm(), PageRequests.noProblems(), PageRequests.messages());
+        PageRequests.call(runPages(submissions, mock(CdsImportViewModelAssembler.class)), "submit", request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(submissions);
     }
@@ -300,11 +294,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     void shouldRefuseLegacyPostBeforeAcceptance_whenAnOldTabSubmits() throws Exception {
         request.setMethod("POST");
         var assembler = mock(CdsImportViewModelAssembler.class);
-        assertThat(
-                        new ViewCdsImportController(
-                                        new CdsWebService(access), assembler, securityInfoManager)
-                                .execute(request, response))
-                .isEqualTo(PageSupport.NONE);
+        PageRequests.call(runPages(mock(CdsUploadSubmissionService.class), assembler), "refuseWholeFile", request, response);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("IMPORT_CLIENT_REFRESH_REQUIRED");
         verifyNoInteractions(assembler, imports, uploads);
@@ -318,12 +308,10 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                         io.github.carlos_emr.carlos.demographic.cdsimport.viewmodel
                                 .CdsImportViewModel.class);
         when(assembler.assemble(actor)).thenReturn(model);
-        assertThat(
-                        new ViewCdsImportController(
-                                        new CdsWebService(access), assembler, securityInfoManager)
-                                .execute(request, response))
-                .isEqualTo(PageSupport.SUCCESS);
+        assertThat(PageRequests.call(runPages(mock(CdsUploadSubmissionService.class), assembler), "show", request, response))
+                .isEqualTo("demographic/demographicImport");
         assertThat(request.getAttribute("model")).isSameAs(model);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         org.mockito.Mockito.verify(assembler).assemble(actor);
         verifyNoInteractions(imports, uploads);
     }
@@ -342,11 +330,8 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
             java.util.Locale.setDefault(java.util.Locale.of("tr", "TR"));
             request.setMethod("POST");
             request.setContentType(type);
-            var action =
-                    new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager);
-            CdsUploadForm form = new CdsUploadForm();
-            form.setOperation("chunk");
-            action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages());
+            request.addParameter("operation", "chunk");
+            PageRequests.call(uploadPages(), "append", request, response);
             org.mockito.Mockito.verify(uploads)
                     .append(
                             org.mockito.ArgumentMatchers.any(),
@@ -372,10 +357,8 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         // U+0131 is a dotless i, which String.equalsIgnoreCase takes for the i of "application".
         request.setMethod("POST");
         request.setContentType(type);
-        var action = new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager);
-        CdsUploadForm form = new CdsUploadForm();
-        form.setOperation("chunk");
-        action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages());
+        request.addParameter("operation", "chunk");
+        PageRequests.call(uploadPages(), "append", request, response);
         assertThat(response.getStatus()).isEqualTo(415);
         org.mockito.Mockito.verify(uploads, org.mockito.Mockito.never())
                 .append(
@@ -390,13 +373,93 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseDuplicateAndUnknownParameters_withoutUploadWrites() throws Exception {
         request.setMethod("POST");
-        request.addParameter("operation", "begin", "finish");
-        var action = new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager);
-        CdsUploadForm form = new CdsUploadForm();
-        form.setOperation("begin");
-        action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages());
+        request.addParameter("fileName", "FAKE-1.xml", "FAKE-2.xml");
+        request.addParameter("expectedBytes", "12");
+        PageRequests.call(uploadPages(), "begin", request, response);
         assertThat(response.getStatus()).isEqualTo(400);
+
+        response = new MockHttpServletResponse();
+        request.setParameter("fileName", "FAKE-1.xml");
+        request.setParameter("operation", "begin");
+        PageRequests.call(uploadPages(), "begin", request, response);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("IMPORT_PARAMETERS_INVALID");
         verifyNoInteractions(uploads);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "begin", "finish", "abandon", "CHUNK"})
+    void shouldTakeNothingButPieces_atTheAddressThatTheFirewallOpensForThem(String operation) throws Exception {
+        request.setMethod("POST");
+        request.setContentType("application/octet-stream");
+        if (!operation.isEmpty()) request.addParameter("operation", operation);
+
+        PageRequests.call(uploadPages(), "append", request, response);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("UPLOAD_OPERATION_INVALID");
+        verifyNoInteractions(uploads);
+    }
+
+    @Test
+    void shouldAnswerAnUnreadableNumberInJson_withoutUploadWrites() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("fileName", "FAKE.xml");
+        request.addParameter("expectedBytes", "twelve");
+
+        PageRequests.call(uploadPages(), "begin", request, response);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("IMPORT_PARAMETERS_INVALID");
+        verifyNoInteractions(uploads);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"cancel", "resume"})
+    void shouldAnswerWithTheStateOfTheRun_afterARequestToStopOrGoOn(String handler) throws Exception {
+        String run = "11111111-1111-4111-8111-111111111111";
+        request.setMethod("POST");
+        request.addParameter("runId", run);
+        when(imports.status(actor, run)).thenReturn(job(run));
+
+        PageRequests.call(runPages(), handler, request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("\"job\":{", run);
+        if ("cancel".equals(handler)) org.mockito.Mockito.verify(imports).cancel(actor, run);
+        else org.mockito.Mockito.verify(imports).resume(actor, run);
+        org.mockito.Mockito.verify(imports).status(actor, run);
+        org.mockito.Mockito.verifyNoMoreInteractions(imports);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"listPatients,0", "listPatients,101", "listDiagnostics,0", "listDiagnostics,101"})
+    void shouldRefuseAPageOutsideTheBounds_beforeReadingTheRun(String handler, String limit) throws Exception {
+        request.addParameter("runId", "11111111-1111-4111-8111-111111111111");
+        request.addParameter("limit", limit);
+
+        PageRequests.call(runPages(), handler, request, response);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("IMPORT_PAGE_INVALID");
+        verifyNoInteractions(imports);
+    }
+
+    @Test
+    void shouldEndTheListWithoutACursor_whenThereAreNoMoreRows() throws Exception {
+        String run = "11111111-1111-4111-8111-111111111111";
+        request.addParameter("runId", run);
+        when(imports.patients(actor, run, "", 50)).thenReturn(java.util.List.of());
+
+        PageRequests.call(runPages(), "listPatients", request, response);
+
+        assertThat(response.getContentAsString())
+                .contains("\"rows\":[]", "\"nextCursor\":null", "\"pageLimit\":50");
+    }
+
+    private static CdsImportJobDto job(String run) {
+        return new CdsImportJobDto(run, "web-42", "999998", "clinic", "omd-5.2", "RUNNING", "a".repeat(64),
+                "b".repeat(64), "c".repeat(64), null, 1, 2, 1, false, Instant.EPOCH, Instant.EPOCH, 1, null, null);
     }
 
     @Test
@@ -481,16 +544,11 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         when(imports.status(actor, run)).thenThrow(new AssertionError("separate status snapshot"));
         when(imports.summary(actor, run))
                 .thenThrow(new AssertionError("separate summary snapshot"));
-        var action =
-                new CdsImportStatusController(
-                        new CdsWebService(access), imports, uploads, securityInfoManager);
-        CdsImportStatusForm form = new CdsImportStatusForm();
-        form.setRunId(run);
-        assertThat(action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        PageRequests.call(runPages(), "showStatus", request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString())
                 .contains(
-                        "\"apiVersion\":2",
+                        "\"apiVersion\":3",
                         "\"reportGeneration\":2",
                         "\"cancelRequested\":true",
                         "\"reportsDelivered\":true",
@@ -504,12 +562,8 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"TRUE", "1", "invalid", ""})
     void shouldRejectMalformedBackgroundFlags_beforeReadingJobData(String flag) throws Exception {
         request.addParameter("autoRefresh", flag);
-        var action =
-                new CdsImportStatusController(
-                        new CdsWebService(access), imports, uploads, securityInfoManager);
-        CdsImportStatusForm form = new CdsImportStatusForm();
-        form.setRunId("11111111-1111-4111-8111-111111111111");
-        action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages());
+        request.addParameter("runId", "11111111-1111-4111-8111-111111111111");
+        PageRequests.call(runPages(), "showStatus", request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(imports, uploads);
     }
@@ -517,8 +571,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectRepeatedBackgroundFlags_beforeReadingJobData() throws Exception {
         request.addParameter("autoRefresh", "true", "false");
-        new CdsImportStatusController(new CdsWebService(access), imports, uploads, securityInfoManager)
-                .execute(request, response, new CdsImportStatusForm(), PageRequests.noProblems(), PageRequests.messages());
+        PageRequests.call(runPages(), "showStatus", request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(imports, uploads);
     }
@@ -528,9 +581,10 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.getSession().invalidate();
         request.setSession(null);
-        var upload = new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager);
-        assertThatThrownBy(() -> PageRequests.answer(upload, "execute", securityInfoManager, request, response,
-                new CdsUploadForm(), PageRequests.noProblems(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+        for (String handler : new String[] {"begin", "append", "finish", "abandon"}) {
+            assertThatThrownBy(() -> PageRequests.answer(uploadPages(), handler, securityInfoManager, request, response))
+                    .as(handler).isInstanceOf(SecurityException.class);
+        }
         verifyNoInteractions(uploads);
         assertThat(response.getContentAsString()).doesNotContain("Exception", "java.");
     }
@@ -538,9 +592,9 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnRequiredReportError_withoutAcceptingAPathParameter() throws Exception {
         request.addParameter("path", "/private/secret");
-        var report =
-                new CdsImportReportController(new CdsWebService(access), imports, securityInfoManager);
-        report.execute(request, response, "11111111-1111-4111-8111-111111111111", "event");
+        request.addParameter("runId", "11111111-1111-4111-8111-111111111111");
+        request.addParameter("type", "event");
+        PageRequests.call(runPages(), "downloadReport", request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(imports);
         assertThat(response.getContentAsString()).doesNotContain("/private");
@@ -561,9 +615,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         request.addParameter("runId", run);
         request.addParameter("type", "units");
         when(imports.report(actor, run, "units")).thenReturn(file);
-        var report =
-                new CdsImportReportController(new CdsWebService(access), imports, securityInfoManager);
-        report.execute(request, response, run, "units");
+        PageRequests.call(runPages(), "downloadReport", request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).isEqualTo("application/octet-stream");
         assertThat(response.getHeader("Content-Length")).isEqualTo(Integer.toString(bytes.length));
@@ -595,13 +647,12 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         else
             when(imports.report(actor, run, "units"))
                     .thenThrow(new SecurityException("private ownership detail"));
-        var report =
-                new CdsImportReportController(new CdsWebService(access), imports, securityInfoManager);
+        var report = runPages();
         if ("anonymous".equals(principal)) {
-            assertThatThrownBy(() -> PageRequests.answer(report, "execute", securityInfoManager, request, response))
+            assertThatThrownBy(() -> PageRequests.answer(report, "downloadReport", securityInfoManager, request, response))
                     .isInstanceOf(SecurityException.class);
         } else {
-            PageRequests.answer(report, "execute", securityInfoManager, request, response);
+            PageRequests.answer(report, "downloadReport", securityInfoManager, request, response);
             assertThat(response.getStatus()).isEqualTo(403);
         }
         assertThat(response.getHeader("Content-Disposition")).isNull();
@@ -628,13 +679,9 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                                                 "45000",
                                                 "frames",
                                                 java.util.List.of("Known#method:12")))));
-        var action =
-                new CdsImportDiagnosticController(
-                        new CdsWebService(access), imports, securityInfoManager);
-        CdsImportDiagnosticForm form = new CdsImportDiagnosticForm();
-        form.setRunId(run);
-        form.setDiagnosticId(7L);
-        action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages());
+        request.addParameter("runId", run);
+        request.addParameter("diagnosticId", "7");
+        PageRequests.call(runPages(), "showDiagnostic", request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString())
                 .contains("45000", "Known#method:12")
@@ -646,19 +693,28 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseEvidencePathInjection_andUnsafeMethodBeforeEvidenceReads() throws Exception {
         request.addParameter("path", "/private/secret");
-        var action =
-                new CdsImportDiagnosticController(
-                        new CdsWebService(access), imports, securityInfoManager);
-        CdsImportDiagnosticForm form = new CdsImportDiagnosticForm();
-        form.setRunId("11111111-1111-4111-8111-111111111111");
-        form.setDiagnosticId(7L);
-        action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages());
+        request.addParameter("runId", "11111111-1111-4111-8111-111111111111");
+        request.addParameter("diagnosticId", "7");
+        PageRequests.call(runPages(), "showDiagnostic", request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(imports);
         request.setMethod("POST");
         response = new MockHttpServletResponse();
-        DeclaredMethods.refuse(action, "execute", request, response);
+        DeclaredMethods.refuse(runPages(), "showDiagnostic", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
+        verifyNoInteractions(imports);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "0", "-7", "7x", "../7", "1234567890123456789"})
+    void shouldRefuseADiagnosticThatHasNoSuchNumber_beforeEvidenceReads(String diagnostic) throws Exception {
+        request.addParameter("runId", "11111111-1111-4111-8111-111111111111");
+        request.addParameter("diagnosticId", diagnostic);
+
+        PageRequests.call(runPages(), "showDiagnostic", request, response);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("IMPORT_DIAGNOSTIC_INVALID");
         verifyNoInteractions(imports);
     }
 

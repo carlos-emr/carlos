@@ -23,13 +23,12 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
+import io.github.carlos_emr.carlos.demographic.service.PatientMergeService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -45,10 +44,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.mock.web.MockServletContext;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
@@ -78,6 +74,8 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("demographic")
 class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
+    private static final String SEARCH = "redirect:/admin/DemographicMergeRecord?outcome=";
+
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
@@ -116,7 +114,6 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(info, "_demographic", "w", null)).thenReturn(true);
         request.setMethod("POST");
-        request.setParameter("mergeAction", "merge");
         when(dao.findCurrentByDemographicNo(anyInt())).thenAnswer(invocation -> {
             DemographicMerged row = mergeRows.get(invocation.<Integer>getArgument(0));
             return row == null ? List.of() : List.of(row);
@@ -139,13 +136,20 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     private String merge(String head, String... records) throws Exception {
         request.setParameter("head", head);
         request.setParameter("records", records);
-        return execute();
+        return answer("merge");
     }
 
-    private String execute() throws Exception {
+    /** The outcome that the page of the search gets, null if there is no answer. */
+    private String answer(String handler) throws Exception {
         try (var loggedIn = org.mockito.Mockito.mockStatic(LoggedInInfo.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            return PageRequests.answer(new DemographicMergeRecordController(security, demographicDao, transactions), "execute", security, request, response);
+            String page = PageRequests.answer(new DemographicMergeRecordController(
+                    new PatientMergeService(security, demographicDao, transactions)), handler, security, request, response);
+            if (page == null) {
+                return null;
+            }
+            assertThat(page).startsWith(SEARCH);
+            return page.substring(SEARCH.length());
         }
     }
 
@@ -153,7 +157,6 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     @CsvSource({"GET,merge", "HEAD,merge", "GET,unmerge", "HEAD,unmerge"})
     void shouldRejectNonPostRequests_beforeStartingAMutation(String method, String action) throws Exception {
         request.setMethod(method);
-        request.setParameter("mergeAction", action);
         request.setParameter("head", "10");
         if ("unmerge".equals(action)) {
             alreadyMerged(11, 10);
@@ -162,7 +165,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
             request.setParameter("records", "10", "11");
         }
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        assertThat(answer(action)).isNull();
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(security, demographicDao, dao, privilegeDao, recycleBinDao);
@@ -173,21 +176,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({"merge,failure", "unmerge,failureUnMerge"})
     void shouldReturnTheOperationFailure_whenTheSelectionIsMissing(String action, String outcome) throws Exception {
-        request.setParameter("mergeAction", action);
-
-        assertThat(execute()).isEqualTo(outcome);
-        verifyNoInteractions(demographicDao, dao, privilegeDao, recycleBinDao);
-        assertThat(transactions.commits).isZero();
-        assertThat(transactions.rollbacks).isZero();
-    }
-
-    @Test
-    void shouldReturnTheMergeFailure_whenTheOperationIsUnknown() throws Exception {
-        request.setParameter("mergeAction", "unknown");
-        request.setParameter("caisiSearch", "no");
-
-        assertThat(merge("10", "10", "11")).isEqualTo("failure");
-        assertThat(request.getAttribute("mergeoutcome")).isEqualTo("failure");
+        assertThat(answer(action)).isEqualTo(outcome);
         verifyNoInteractions(demographicDao, dao, privilegeDao, recycleBinDao);
         assertThat(transactions.commits).isZero();
         assertThat(transactions.rollbacks).isZero();
@@ -214,23 +203,6 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldBuildFreshInjectedActions_forEveryRequest() {
-        try (var root = new AnnotationConfigApplicationContext()) {
-            root.registerBean(SecurityInfoManager.class, () -> security);
-            root.registerBean(DemographicDao.class, () -> demographicDao);
-            root.registerBean(PlatformTransactionManager.class, () -> transactions);
-            root.refresh();
-            try (var pages = PageServletFixture.createContext(new MockServletContext(), root,
-                    List.of(DemographicMergeRecordController.class))) {
-                Object first = pages.getBean(DemographicMergeRecordController.class);
-
-                assertThat(first).hasNoNullFieldsOrPropertiesExcept("messages")
-                        .isNotSameAs(pages.getBean(DemographicMergeRecordController.class));
-            }
-        }
-    }
-
-    @Test
     void shouldRejectWithoutStartingATransaction_whenWritePrivilegeIsMissing() {
         when(security.hasPrivilege(info, "_demographic", "w", null)).thenReturn(false);
 
@@ -254,12 +226,11 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldLockUnmergeParentsAndSourcesInOrder_beforeRecheckingActiveLinks() throws Exception {
-        request.setParameter("mergeAction", "unmerge");
         request.setParameter("records", "12", "11");
         alreadyMerged(12, 10);
         alreadyMerged(11, 10);
 
-        assertThat(execute()).isEqualTo("successUnMerge");
+        assertThat(answer("unmerge")).isEqualTo("successUnMerge");
 
         var order = inOrder(demographicDao, dao);
         order.verify(dao).findCurrentByDemographicNo(12);
@@ -272,23 +243,21 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseUnmergeBeforeLocking_whenTheStoredParentIdIsInvalid() throws Exception {
-        request.setParameter("mergeAction", "unmerge");
         request.setParameter("records", "11");
         alreadyMerged(11, 0);
 
-        assertThat(execute()).isEqualTo("failureUnMerge");
+        assertThat(answer("unmerge")).isEqualTo("failureUnMerge");
         verifyNoInteractions(demographicDao, privilegeDao, recycleBinDao);
         logActionMock.verifyNoInteractions();
     }
 
     @Test
     void shouldRefuseUnmergeWithoutWrites_whenTheStoredParentCannotBeLocked() throws Exception {
-        request.setParameter("mergeAction", "unmerge");
         request.setParameter("records", "11");
         alreadyMerged(11, 10);
         doReturn(false).when(demographicDao).lockForMerge(10);
 
-        assertThat(execute()).isEqualTo("failureUnMerge");
+        assertThat(answer("unmerge")).isEqualTo("failureUnMerge");
         verify(dao, times(1)).findCurrentByDemographicNo(11);
         verifyNoInteractions(privilegeDao, recycleBinDao);
         logActionMock.verifyNoInteractions();
@@ -296,12 +265,11 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseUnmergeWithoutWrites_whenTheLinkChangesBeforeThePatientsAreLocked() throws Exception {
-        request.setParameter("mergeAction", "unmerge");
         request.setParameter("records", "11");
         alreadyMerged(11, 10);
         when(dao.findCurrentByDemographicNo(11)).thenReturn(List.of(mergeRows.get(11)), List.of());
 
-        assertThat(execute()).isEqualTo("failureUnMerge");
+        assertThat(answer("unmerge")).isEqualTo("failureUnMerge");
         verify(dao, times(2)).findCurrentByDemographicNo(11);
         verifyNoInteractions(privilegeDao, recycleBinDao);
         logActionMock.verifyNoInteractions();
@@ -360,7 +328,6 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     @CsvSource({"10, 99, 11", "10, 11, 99", "99, 10, 11"})
     void shouldRejectWithoutWrites_whenAnySelectedPatientDoesNotExist(String head, String first, String last) throws Exception {
         assertThat(merge(head, head, first, last)).isEqualTo("failure");
-        assertThat(request.getAttribute("mergeoutcome")).isEqualTo("failure");
 
         verify(dao, never()).persist(any());
         verifyNoInteractions(privilegeDao, recycleBinDao);
@@ -381,7 +348,6 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
         request.setParameter("caisiSearch", "yes");
 
         assertThat(merge("10", "10", "11", "99")).isEqualTo("failure");
-        assertThat(request.getAttribute("mergeoutcome")).isEqualTo("failure");
 
         verify(dao, never()).persist(any());
         verifyNoInteractions(privilegeDao, recycleBinDao);
@@ -420,7 +386,6 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
         request.setParameter("caisiSearch", "yes");
 
         assertThat(merge("10", "10", "11")).isEqualTo("failure");
-        assertThat(request.getAttribute("mergeoutcome")).isEqualTo("failure");
 
         verify(dao, never()).persist(any());
     }
@@ -443,7 +408,6 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     @CsvSource({"10, 10, 010", "10, 10, +10", "010, 10, +10", "+10, 010, 10"})
     void shouldMergeOnce_whenTheTargetHasEquivalentIdSpellings(String head, String selectedHead, String alias) throws Exception {
         assertThat(merge(head, selectedHead, "11", alias)).isEqualTo("success");
-        assertThat(request.getAttribute("mergeoutcome")).isEqualTo("success");
 
         ArgumentCaptor<DemographicMerged> row = ArgumentCaptor.forClass(DemographicMerged.class);
         verify(dao).persist(row.capture());
@@ -455,7 +419,6 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     @CsvSource({"11, 011", "11, +11", "011, +11"})
     void shouldMergeOnce_whenASourceHasEquivalentIdSpellings(String source, String alias) throws Exception {
         assertThat(merge("10", "10", source, alias)).isEqualTo("success");
-        assertThat(request.getAttribute("mergeoutcome")).isEqualTo("success");
 
         ArgumentCaptor<DemographicMerged> row = ArgumentCaptor.forClass(DemographicMerged.class);
         verify(dao).persist(row.capture());
@@ -467,7 +430,6 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     @CsvSource({"10, not-a-number", "10, 2147483648", "not-a-number, 12", "2147483648, 12"})
     void shouldRejectWithoutWrites_whenAnyIdCannotBeParsed(String head, String lastRecord) throws Exception {
         assertThat(merge(head, head, "11", lastRecord)).isEqualTo("failure");
-        assertThat(request.getAttribute("mergeoutcome")).isEqualTo("failure");
 
         verify(dao, never()).persist(any());
     }
@@ -475,7 +437,6 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectWithoutWrites_whenOnlyAliasesOfTheTargetAreSelected() throws Exception {
         assertThat(merge("10", "10", "010")).isEqualTo("failure");
-        assertThat(request.getAttribute("mergeoutcome")).isEqualTo("failure");
 
         verify(dao, never()).persist(any());
     }

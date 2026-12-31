@@ -157,7 +157,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1103", "/carlos/encounter/(?:AddDepartment|UpdateDepartment)", "POST", List.of("annotation")),
                 Arguments.of("1104", "/carlos/tickler/DbTicklerAdd", "POST", List.of("ticklerMessage")),
                 Arguments.of("1105", "/carlos/tickler/EditTickler", "POST", List.of("newMessage")),
-                Arguments.of("1106", "/carlos/web/dashboard/display/AssignTickler", "POST",
+                Arguments.of("1106", "/carlos/web/dashboard/display/(?:AssignTickler|AssignTicklerSave)", "POST",
                         List.of("messageAppend", "comments")),
                 Arguments.of("1107", "/carlos/rx/writeScript", "POST", List.of("special", "customName")),
                 // One rule for each operation: none lets a name through that another operation reads.
@@ -199,7 +199,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1145", "/carlos/oscarMDS/FileLabsOnBehalf", "POST", List.of("comment")),
                 Arguments.of("1190", "/carlos/lab/CA/BC/SavePathnetReportNotes", "POST", List.of("notes")),
                 Arguments.of("1121", "/carlos/lab/CA/ALL/UnlinkDemographic", "POST", List.of("reason")),
-                Arguments.of("1122", "/carlos/hospitalReportManager/Modify", "POST", List.of("comment", "description")),
+                Arguments.of("1122", "/carlos/hospitalReportManager/(?:ModifyAddComment|ModifySetDescription)", "POST",
+                        List.of("comment", "description")),
                 Arguments.of("1123", "/carlos/messenger/CreateMessage", "POST", List.of("message", "subject")),
                 Arguments.of("1124", "/carlos/email/emailSendAction", "POST",
                         List.of("bodyEmail", "internalComment", "subjectEmail", "encryptedMessage", "emailPDFPasswordClue")),
@@ -215,7 +216,7 @@ class ClinicalProseWafExclusionRegressionTest {
                         List.of("alert", "notes", "phoneComment", "waiting_list_note")),
                 Arguments.of("1132", "/carlos/demographic/DemographicAddRecord", "POST",
                         List.of("phoneComment", "cust3", "content", "waiting_list_note")),
-                Arguments.of("1133", "/carlos/demographic/AddRelation", "POST", List.of("notes")),
+                Arguments.of("1133", "/carlos/demographic/AddRelationSave", "POST", List.of("notes")),
                 Arguments.of("1134", "/carlos/billing/CA/ON/(?:BillingONSave|BillingONSaveAddAnother|BillingONSavePrint"
                         + "|BillingONSettlePrint|billingView)", "POST",
                         List.of("comment", "billto", "remitto", "payee")),

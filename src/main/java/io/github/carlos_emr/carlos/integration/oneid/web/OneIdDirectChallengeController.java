@@ -22,170 +22,113 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLocalProofReservation;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.LoadedProfile;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
-import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
-import java.util.Optional;
-
+import java.io.IOException;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
 
 /**
- * {@code GET|POST /oneId/directChallenge} — Pre-authentication local proof (forced password reset,
- * MFA/TOTP, LAN/WAN PIN, shared-workstation password fallback) and Acceptable Use Agreement
- * verification for Direct ONE ID Login (§6.2).
- *
- * <p>{@code GET}/{@code HEAD} is strictly read-only and rejects any mutation-intent proof parameter
- * with {@code 405 Method Not Allowed}. {@code POST} is CSRF-protected and only activates a primary
- * session through {@link PrimarySessionCompletionService} after all native local proofs pass.</p>
+ * What CARLOS asks somebody who signs in with ONE ID before it opens a session (§6.2): a forced change of the
+ * password, the authenticator code, the PIN, the password on a shared computer, and the Acceptable Use Agreement.
+ * Only {@link PrimarySessionCompletionService} opens the session, after every one of these has passed.
  *
  * @since 2026-12-05
  */
-@PageController
-public final class OneIdDirectChallengeController extends OneIdControllerSupport {
+@Controller
+@PublicPage
+public class OneIdDirectChallengeController {
 
-    private static final long serialVersionUID = 1L;
+    private static final String PAGE = "login/oneIdDirectChallenge";
 
     private final OneIdFeatureAvailability availability;
-    private final ObjectProvider<OneIdProfileRuntimeLoader> profileLoader;
-    private final ObjectProvider<OneIdDirectLoginService> directLoginService;
-    private final ObjectProvider<PrimarySessionCompletionService> completionService;
+    // The services need the key of the ONE ID store, so each is created with the first request that uses it.
+    private final ObjectProvider<OneIdProfileRuntimeLoader> profiles;
+    private final ObjectProvider<OneIdDirectLoginService> signIns;
+    private final ObjectProvider<PrimarySessionCompletionService> sessions;
 
-    OneIdDirectChallengeController(
-            OneIdFeatureAvailability availability,
-            ObjectProvider<OneIdProfileRuntimeLoader> profileLoader,
-            ObjectProvider<OneIdDirectLoginService> directLoginService,
-            ObjectProvider<PrimarySessionCompletionService> completionService) {
+    public OneIdDirectChallengeController(OneIdFeatureAvailability availability,
+            ObjectProvider<OneIdProfileRuntimeLoader> profiles, ObjectProvider<OneIdDirectLoginService> signIns,
+            ObjectProvider<PrimarySessionCompletionService> sessions) {
         this.availability = availability;
-        this.profileLoader = profileLoader;
-        this.directLoginService = directLoginService;
-        this.completionService = completionService;
+        this.profiles = profiles;
+        this.signIns = signIns;
+        this.sessions = sessions;
     }
 
-    @GetOrPostMapping("/oneId/directChallenge")
-    @PublicPage
-    @Outcome(view = "/WEB-INF/jsp/login/oneIdDirectChallenge.jsp")
-    public String execute(HttpServletRequest req, HttpServletResponse resp, @ModelAttribute OneIdDirectChallengeForm form) throws Exception {
-        String method = req.getMethod();
-
-        if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method)) {
-            if (hasMutationIntentParam(req)) {
-                return rejectMethod(resp, "POST");
-            }
-            return handleGet(req, resp);
+    @GetMapping("/oneId/directChallenge")
+    public String show(HttpServletRequest request, HttpServletResponse response, Model model) {
+        LoadedProfile loaded = profileForSignIn();
+        if (loaded == null) {
+            return OneIdWebReplies.unavailable(response, availability);
         }
-        if (!"POST".equalsIgnoreCase(method)) {
-            return rejectMethod(resp, "GET, HEAD, POST");
+        OneIdWebReplies.applySensitiveHeaders(response);
+        OneIdDirectLoginService.ChallengeViewState challenge = pending(request, loaded);
+        if (!challenge.valid()) {
+            return OneIdWebReplies.status(request, response, challenge.reasonCode(), null);
         }
-        return handlePost(req, resp, form);
+        model.addAttribute("oneIdChallenge", challenge);
+        return PAGE;
     }
 
-    private String handleGet(HttpServletRequest req, HttpServletResponse resp) {
-        if (!availability.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, availability);
+    @PostMapping("/oneId/directChallenge")
+    public String submit(@ModelAttribute OneIdDirectChallengeForm form, HttpServletRequest request,
+            HttpServletResponse response, Model model) throws IOException {
+        LoadedProfile loaded = profileForSignIn();
+        if (loaded == null) {
+            return OneIdWebReplies.unavailable(response, availability);
         }
-        applySensitiveHeaders(resp);
-
-        OneIdProfileRuntimeLoader loader = profileLoader.getObject();
-        Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
-        if (loadedOpt.isEmpty() || !loadedOpt.get().config().isDirectLoginEnabled()) {
-            return sendUnavailable(resp, availability);
-        }
-
-        OneIdDirectLoginService directSvc = directLoginService.getObject();
-        OneIdDirectLoginService.ChallengeViewState view = directSvc.inspectPendingChallenge(
-                req, loadedOpt.get().config(), loadedOpt.get().profile(), resolveClientIp(req));
-        if (!view.valid()) {
-            return redirectToStatus(req, resp, view.reasonCode(), null);
-        }
-
-        req.setAttribute("oneIdChallenge", view);
-        return SUCCESS;
-    }
-
-    private String handlePost(HttpServletRequest req, HttpServletResponse resp, OneIdDirectChallengeForm form) throws Exception {
-        if (!availability.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, availability);
-        }
-        applySensitiveHeaders(resp);
-
-        OneIdProfileRuntimeLoader loader = profileLoader.getObject();
-        Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
-        if (loadedOpt.isEmpty() || !loadedOpt.get().config().isDirectLoginEnabled()) {
-            return sendUnavailable(resp, availability);
-        }
-
-        OneIdDirectLoginService directSvc = directLoginService.getObject();
-        boolean acceptedAua = "true".equalsIgnoreCase(form.auaAccepted())
-                || "on".equalsIgnoreCase(form.auaAccepted())
-                || "1".equals(form.auaAccepted());
-
+        OneIdWebReplies.applySensitiveHeaders(response);
+        OneIdDirectLoginService signIn = signIns.getObject();
+        String remoteIp = OneIdWebReplies.clientIp(request);
         // Held until the answer has been counted and committed, and the page for another try is made.
-        try (OneIdLocalProofReservation reservation =
-                directSvc.reserveLocalProof(req, loadedOpt.get().config(), resolveClientIp(req))) {
-            OneIdDirectLoginService.DirectLoginOutcome outcome = directSvc.submitLocalProof(
-                    req,
-                    resp,
-                    loadedOpt.get().config(),
-                    loadedOpt.get().profile(),
-                    new OneIdDirectLoginService.ChallengeSubmission(
-                            form.localPassword(), form.newPassword(), form.confirmNewPassword(), form.pin(), form.mfaCode(),
-                            acceptedAua, form.mobileOptimized(), form.submitType()),
-                    resolveClientIp(req),
-                    reservation);
-            return routeDirectOutcome(req, resp, loadedOpt.get(), outcome, directSvc);
+        try (OneIdLocalProofReservation reservation = signIn.reserveLocalProof(request, loaded.config(), remoteIp)) {
+            OneIdDirectLoginService.DirectLoginOutcome outcome = signIn.submitLocalProof(request, response,
+                    loaded.config(), loaded.profile(), form.submission(), remoteIp, reservation);
+            switch (outcome.status()) {
+                case RETRYABLE_PROOF_ERROR -> {
+                    model.addAttribute("oneIdChallenge", pending(request, loaded));
+                    model.addAttribute("oneIdChallengeError", outcome.reasonCode());
+                    return PAGE;
+                }
+                case UAO_PICKER_REQUIRED -> {
+                    return OneIdWebReplies.seeOther(response,
+                            OneIdReturnDestination.ONEID_UAO_SELECT.resolvePath(request.getContextPath()));
+                }
+                case COMPLETED -> {
+                    sessions.getObject().deliverPostCommitRedirect(response,
+                            PrimarySessionCompletionService.buildDefaultProviderSchedulePath(request), null);
+                    return null;
+                }
+                default -> {
+                    return OneIdWebReplies.status(request, response, outcome.reasonCode(), outcome.supportRef());
+                }
+            }
         }
     }
 
-    private String routeDirectOutcome(
-            HttpServletRequest req,
-            HttpServletResponse resp,
-            OneIdProfileRuntimeLoader.LoadedProfile loaded,
-            OneIdDirectLoginService.DirectLoginOutcome outcome,
-            OneIdDirectLoginService directSvc) throws Exception {
-        switch (outcome.status()) {
-            case RETRYABLE_PROOF_ERROR:
-                OneIdDirectLoginService.ChallengeViewState view = directSvc.inspectPendingChallenge(
-                        req, loaded.config(), loaded.profile(), resolveClientIp(req));
-                req.setAttribute("oneIdChallenge", view);
-                req.setAttribute("oneIdChallengeError", outcome.reasonCode());
-                return SUCCESS;
-            case UAO_PICKER_REQUIRED:
-                return redirectSeeOther(resp, OneIdReturnDestination.ONEID_UAO_SELECT.resolvePath(req.getContextPath()));
-            case PENDING_FACILITY:
-                PrimarySessionCompletionOutcome pendingOut = outcome.sessionOutcome();
-                String target = pendingOut != null && pendingOut.getLandingTarget() != null
-                        ? pendingOut.getLandingTarget() : "provider";
-                String facUrl = req.getContextPath() + "/select_facility?nextPage=" + SafeEncode.forUriComponent(target);
-                PrimarySessionCompletionService comp = completionService.getObject();
-                comp.deliverPostCommitRedirect(resp, facUrl, null);
-                return NONE;
-            case COMPLETED:
-                completionService.getObject().deliverPostCommitRedirect(
-                        resp, PrimarySessionCompletionService.buildDefaultProviderSchedulePath(req), null);
-                return NONE;
-            default:
-                return redirectToStatus(req, resp, outcome.reasonCode(), outcome.supportRef());
-        }
+    private OneIdDirectLoginService.ChallengeViewState pending(HttpServletRequest request, LoadedProfile loaded) {
+        return signIns.getObject().inspectPendingChallenge(
+                request, loaded.config(), loaded.profile(), OneIdWebReplies.clientIp(request));
     }
 
-    private static boolean hasMutationIntentParam(HttpServletRequest req) {
-        return req.getParameter("localPassword") != null
-                || req.getParameter("newPassword") != null
-                || req.getParameter("pin") != null
-                || req.getParameter("mfaCode") != null
-                || req.getParameter("auaAccepted") != null;
+    /** {@code null} where nobody can sign in with ONE ID: no table is read for it outside Ontario. */
+    private LoadedProfile profileForSignIn() {
+        return availability.isOntarioBillingRegion()
+                ? profiles.getObject().loadActiveProfile()
+                        .filter(loaded -> loaded.config().isDirectLoginEnabled()).orElse(null)
+                : null;
     }
 }

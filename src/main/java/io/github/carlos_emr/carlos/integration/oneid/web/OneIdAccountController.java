@@ -22,226 +22,131 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
-import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
-import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
-import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
-import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
-import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
-import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
-import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
-import io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService;
-import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoService;
-import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService.LaunchOutcome;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SessionConstants;
+import io.github.carlos_emr.carlos.utility.OptionalBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
-import org.apache.logging.log4j.Logger;
+import java.io.IOException;
+import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
-
-import java.time.Clock;
-import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Clinician self-service Ontario ONE ID account page ({@code GET /provider/oneIdAccount}) showing
- * link status, active Direct/Step-Up grant &amp; UAO state, and POST forms for Link, Connect
- * Step-Up, Disconnect, and Unlink (requiring {@code _oneid.use r} inside Ontario).
- *
- * <p><strong>What the page shows as the session's ONE ID connection.</strong> A session keeps
- * the handle of a step-up grant after that grant has ended without a disconnect (its time ran
- * out, or a picker was abandoned). The page therefore shows a grant only while it can still be
- * used: the step-up grant when it is active and inside its limits, otherwise the Direct ONE ID
- * grant the session was opened with. A step-up grant waiting for the organisation choice is
- * shown as waiting, with the way to the picker. <em>Connect</em> is offered whenever the session
- * has no usable step-up grant and could use one: always for a password session, and for a Direct
- * ONE ID session when the gateway is on, because the gateway's token is asked for by a connect.
- * With the gateway on, a step-up grant that holds no unexpired gateway token is not usable in
- * that sense, so Connect is offered beside it.</p>
- *
- * <p><em>Switch organization</em> leads to CARLOS's picker and is offered only when the user has
- * more than one organisation to switch among (OntarioMD SSO03.05), for the grant shown as the
- * session's connection; the picker resolves that same grant. The page reads; it never clears a
- * handle or changes a grant.</p>
+ * The user's own ONE ID page and what its buttons do: connect this session, end the connection, and give up the link
+ * between the CARLOS account and the ONE ID. Linking is in {@link OneIdLinkController}.
  *
  * @since 2026-12-05
  */
-@PageController
-public class OneIdAccountController extends OneIdControllerSupport {
+@Controller
+@OnlyInProvince(Province.ONTARIO)
+@RequiresPrivilege(OneIdPrivileges.USE)
+public class OneIdAccountController {
 
-    private static final long serialVersionUID = 1L;
+    private static final Set<String> NOT_IN_USE = Set.of("ONEID_UNAVAILABLE", "STEP_UP_DISABLED");
 
+    private final OneIdAccountViewModelAssembler account;
     private final OneIdFeatureAvailability availability;
-    private final SecurityInfoManager securityInfoManager;
-    private final ObjectProvider<OneIdProfileRuntimeLoader> profileLoader;
-    private final ObjectProvider<OneIdAccountLinkDao> accountLinkDao;
-    private final ObjectProvider<OneIdBrowserGrantDao> browserGrantDao;
-    private final ObjectProvider<OneIdUaoService> uaoService;
-    private final Clock clock;
+    // The services need the key of the ONE ID store, so each is created with the first request that uses it.
+    private final ObjectProvider<OneIdAuthorizationFlowService> flows;
+    private final ObjectProvider<OneIdGrantEnforcementService> grants;
+    private final ObjectProvider<OneIdLogoutService> endings;
 
-    private static final Logger logger = MiscUtils.getLogger();
-
-    public OneIdAccountController(
-            OneIdFeatureAvailability availability,
-            SecurityInfoManager securityInfoManager,
-            ObjectProvider<OneIdProfileRuntimeLoader> profileLoader,
-            ObjectProvider<OneIdAccountLinkDao> accountLinkDao,
-            ObjectProvider<OneIdBrowserGrantDao> browserGrantDao,
-            ObjectProvider<OneIdUaoService> uaoService,
-            Clock clock) {
+    public OneIdAccountController(OneIdAccountViewModelAssembler account, OneIdFeatureAvailability availability,
+            ObjectProvider<OneIdAuthorizationFlowService> flows, ObjectProvider<OneIdGrantEnforcementService> grants,
+            ObjectProvider<OneIdLogoutService> endings) {
+        this.account = account;
         this.availability = availability;
-        this.securityInfoManager = securityInfoManager;
-        this.profileLoader = profileLoader;
-        this.accountLinkDao = accountLinkDao;
-        this.browserGrantDao = browserGrantDao;
-        this.uaoService = uaoService;
-        this.clock = clock;
+        this.flows = flows;
+        this.grants = grants;
+        this.endings = endings;
     }
 
     @GetMapping("/provider/oneIdAccount")
-    @RequiresPrivilege("_oneid.use")
-    @Outcome(view = "/WEB-INF/jsp/provider/oneIdAccount.jsp")
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
-        LoggedInInfo info = requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "r");
-
-        applySensitiveHeaders(resp);
-
-        if (!availability.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, availability);
-        }
-
-        OneIdProfileRuntimeLoader loader = profileLoader.getObject();
-        Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
-        String deploymentId = loader.getTrustRoots().getDeploymentId();
-        Integer secNo = info.getLoggedInSecurity() != null ? info.getLoggedInSecurity().getSecurityNo() : null;
-
-        OneIdAccountLinkDao linkDao = accountLinkDao.getObject();
-        Optional<OneIdAccountLink> linkOpt = secNo == null
-                ? Optional.empty()
-                : linkDao.findByDeploymentAndSecurityNo(OneIdExactBytes.toUtf8Bytes(deploymentId), secNo);
-
-        io.github.carlos_emr.carlos.commn.model.Security sec = info.getLoggedInSecurity();
-        boolean stepUpEnabled = loadedOpt.map(lp -> lp.config().isStepUpEnabled()).orElse(false);
-        boolean gatewayEnabled = loadedOpt.map(lp -> lp.config().isGatewayEnabled()).orElse(false);
-        SessionConnection connection = resolveSessionConnection(req, gatewayEnabled);
-
-        req.setAttribute("oneIdProfileActive", loadedOpt.isPresent());
-        req.setAttribute("oneIdDirectEnabled", loadedOpt.map(lp -> lp.config().isDirectLoginEnabled()).orElse(false));
-        req.setAttribute("oneIdStepUpEnabled", stepUpEnabled);
-        req.setAttribute("oneIdGatewayEnabled", gatewayEnabled);
-        req.setAttribute("oneIdLinked", linkOpt.isPresent());
-        req.setAttribute("oneIdLink", linkOpt.orElse(null));
-        req.setAttribute("oneIdActiveGrant", connection.usable());
-        req.setAttribute("oneIdAwaitingOrganization", connection.awaitingOrganisation());
-        // Connect asks for a step-up grant. It is offered when the session has none it can use
-        // and none waiting at the picker; a Direct ONE ID session needs one only for the gateway.
-        req.setAttribute("oneIdCanConnect", stepUpEnabled
-                && linkOpt.isPresent()
-                && !connection.stepUpInUse()
-                && (!connection.directSession() || gatewayEnabled));
-        // Not while a connection waits at the picker: the notice shown then already leads there.
-        req.setAttribute("oneIdCanSwitchOrganization",
-                connection.usable() != null
-                        && !connection.awaitingOrganisation()
-                        && loadedOpt.map(lp -> hasSeveralOrganisations(lp, connection.usable())).orElse(false));
-        req.setAttribute("oneIdRequiresPin",
-                sec != null && io.github.carlos_emr.carlos.login.NativeLocalAuthBridge.requiresPin(sec, req.getRemoteAddr()));
-        req.setAttribute("oneIdRequiresMfa",
-                sec != null
-                        && io.github.carlos_emr.carlos.managers.MfaManager.isOscarMfaEnabled()
-                        && Boolean.TRUE.equals(sec.isUsingMfa()));
-        req.setAttribute("oneIdIsDirectPrimary",
-                req.getSession(false) != null
-                        && req.getSession(false).getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE) != null);
-        return SUCCESS;
+    public String show(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response, Model model) {
+        OneIdWebReplies.applySensitiveHeaders(response);
+        model.addAttribute("oneIdAccount", account.assemble(user, request));
+        return "provider/oneIdAccount";
     }
 
     /**
-     * What the session's ONE ID handles come to.
+     * Starts the sign-in at ONE ID for this session, which goes on under the same session identifier.
      *
-     * @param usable               OneIdBrowserGrant the grant shown as the session's connection,
-     *                             or {@code null}
-     * @param awaitingOrganisation boolean the session's step-up grant waits at the picker
-     * @param stepUpInUse          boolean the session's step-up grant is waiting, or is usable for
-     *                             what a connect would give: with the gateway on that means it
-     *                             holds a gateway token that has not expired
-     * @param directSession        boolean the session was opened with ONE ID and that grant is live
+     * <p>A connect is for the organisation the form names, or else for the one the session's ONE ID
+     * grant already has, so that a user who has chosen an organisation in this session is not asked
+     * again; the launch still checks that the organisation is the user's. Only a session with no such
+     * organisation leaves the choice to the launch (the user's only organisation, or CARLOS's picker
+     * after an identity-only sign-in).</p>
+     *
+     * @param returnDestination one of {@link OneIdReturnDestination}: where the user goes afterwards
      */
-    private record SessionConnection(
-            OneIdBrowserGrant usable, boolean awaitingOrganisation, boolean stepUpInUse, boolean directSession) {
-    }
-
-    private SessionConnection resolveSessionConnection(HttpServletRequest req, boolean gatewayEnabled) {
-        HttpSession session = req.getSession(false);
-        if (session == null) {
-            return new SessionConnection(null, false, false, false);
+    @PostMapping("/oneId/connect")
+    public String connect(@RequestParam(required = false) String returnDestination,
+            @RequestParam(required = false) String uao, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        Security login = user.getLoggedInSecurity();
+        if (login == null || login.getSecurityNo() == null) {
+            return OneIdWebReplies.status(request, response, "SESSION_NOT_READY", null);
         }
-        Instant now = clock.instant();
-        // The step-up grant first, as the gateway chooses (OneIdGrantEnforcementService#resolveGatewayGrant):
-        // a session that signed in with ONE ID and then connected or switched organisation holds
-        // both, and showing the direct one would name an organisation that is no longer in use.
-        // Unlike the gateway, the page falls back to the direct grant when the step-up grant has
-        // ended: the page says what the session still has, and the direct grant is the session.
-        OneIdBrowserGrant stepUp = findGrant(session.getAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE));
-        OneIdBrowserGrant direct = findGrant(session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE));
-        boolean stepUpActive = isLive(stepUp, PrimarySessionCompletionService.GRANT_STATUS_ACTIVE, now);
-        boolean stepUpWaiting = isLive(stepUp, OneIdStepUpService.GRANT_STATUS_PENDING_UAO, now);
-        boolean directActive = isLive(direct, PrimarySessionCompletionService.GRANT_STATUS_ACTIVE, now);
-        OneIdBrowserGrant usable = stepUpActive ? stepUp : (directActive ? direct : null);
-        // With the gateway on, a connect is what brings the gateway's token. An active step-up
-        // grant can be without one: the gateway answered 401, the second trip of a connect was
-        // abandoned, or the gateway was switched off and on. The gateway refuses such a session,
-        // so the page must still offer Connect, or the user would have no way back but to
-        // disconnect, which ends a session that was opened with ONE ID.
-        boolean stepUpServesConnect = stepUpActive && (!gatewayEnabled || holdsLiveGatewayToken(stepUp, now));
-        return new SessionConnection(usable, stepUpWaiting, stepUpServesConnect || stepUpWaiting, directActive);
-    }
-
-    /** Whether the grant holds a gateway token that has not expired. */
-    private static boolean holdsLiveGatewayToken(OneIdBrowserGrant grant, Instant now) {
-        return grant != null
-                && grant.getEncryptedAccessToken() != null
-                && !grant.getEncryptedAccessToken().isBlank()
-                && grant.getAccessTokenExpiresAt() != null
-                && now.isBefore(grant.getAccessTokenExpiresAt());
-    }
-
-    private OneIdBrowserGrant findGrant(Object handle) {
-        if (!(handle instanceof String raw) || raw.isBlank()) {
-            return null;
+        String organisation = StringUtils.isBlank(uao) ? sessionOrganisation(request) : uao;
+        LaunchOutcome outcome = flows.getObject().launchAuthorization(request, response,
+                organisation == null
+                        ? OneIdAuthorizationFlowService.FLOW_STEP_UP : OneIdAuthorizationFlowService.FLOW_UAO_SWITCH,
+                login.getSecurityNo(), user.getLoggedInProviderNo(),
+                OneIdReturnDestination.parseOrDefault(returnDestination, OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT),
+                organisation, OneIdWebReplies.clientIp(request));
+        if (!outcome.launched() && NOT_IN_USE.contains(StringUtils.defaultString(outcome.reasonCode()))) {
+            return OneIdWebReplies.unavailable(response, availability);
         }
-        OneIdBrowserGrantDao dao = browserGrantDao.getObject();
-        return dao.findByGrantHandleSha256(OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(raw))).orElse(null);
+        return OneIdWebReplies.launch(request, response, outcome);
     }
 
-    /** A grant in the given status and inside its idle, absolute and broker limits. */
-    private static boolean isLive(OneIdBrowserGrant grant, String status, Instant now) {
-        return grant != null
-                && status.equals(grant.getStatus())
-                && OneIdStepUpService.isInsideLimits(grant, now);
+    /** Ends the connection of this session. A session that was opened with ONE ID ends with it. */
+    @PostMapping("/oneId/disconnect")
+    public String disconnect(HttpServletRequest request, HttpServletResponse response) {
+        boolean signedOut = endings.getObject().disconnect(request, response, request.getRemoteAddr())
+                .localSessionInvalidated();
+        return signedOut
+                ? OneIdWebReplies.seeOther(response, OneIdReturnDestination.INDEX.resolvePath(request.getContextPath()))
+                : backToPage(request, response, "disconnected=1");
     }
 
-    /** Whether the picker would offer the user of this grant more than one organisation. */
-    private boolean hasSeveralOrganisations(OneIdProfileRuntimeLoader.LoadedProfile loaded, OneIdBrowserGrant grant) {
-        try {
-            List<OneIdUaoService.UaoOption> options = uaoService.getObject().eligibleOptions(loaded.profile(), grant);
-            return options != null && options.size() > 1;
-        } catch (RuntimeException unreadable) {
-            // Stored entitlements that cannot be opened: no switch is offered. The picker itself
-            // reports the reason if the user reaches it another way.
-            logger.warn("ONE ID account page could not read the organisations to switch among: {}",
-                    unreadable.getClass().getSimpleName());
-            return false;
+    /** Gives up the link on every server, after the password was typed again. Sessions that were opened with it go on. */
+    @PostMapping("/oneId/unlink")
+    public String unlink(@RequestParam(required = false) String confirmUnlink,
+            @RequestParam(required = false) String localPassword, HttpServletRequest request,
+            HttpServletResponse response) {
+        if (!Boolean.parseBoolean(confirmUnlink)) {
+            return backToPage(request, response, "error=CONFIRM_REQUIRED");
         }
+        OneIdLogoutService.UnlinkOutcome outcome =
+                endings.getObject().unlinkSelf(request, response, localPassword, null, request.getRemoteAddr());
+        return backToPage(request, response, outcome.success() ? "unlinked=1" : "error=" + outcome.reasonCode());
+    }
+
+    private static String backToPage(HttpServletRequest request, HttpServletResponse response, String outcome) {
+        return OneIdWebReplies.seeOther(response,
+                OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.resolvePath(request.getContextPath()) + "?" + outcome);
+    }
+
+    /** The organisation this session would use for the gateway, or {@code null}. */
+    private String sessionOrganisation(HttpServletRequest request) {
+        OneIdGrantEnforcementService enforcement = OptionalBean.orNull(grants);
+        return enforcement == null ? null : enforcement.findSessionGrantOrganisation(request).orElse(null);
     }
 }

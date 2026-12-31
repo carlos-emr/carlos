@@ -3,7 +3,7 @@
 /*
  * HRM report viewer actions that no other check drives (gap-records, HRM).
  * detached-delete-hrm covers Add Comment / Delete comment / (remove) provider and hrm-report-print-download
- * covers list, print and download; this one drives the rest of hospitalReportManager/Modify.
+ * covers list, print and download; this one drives the other changes of HrmReportModifyController.
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ HRM Documents heading (ViewDocList popup) ▸
  * report (Display) ▸ Sign-Off / Revoke Sign-Off ▸ Set Description ▸ Categorization (edit) ▸ Assigned
  * Providers autocomplete ▸ patient (remove) and the patient autocomplete.

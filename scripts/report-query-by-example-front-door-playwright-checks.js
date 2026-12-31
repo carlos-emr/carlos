@@ -4,7 +4,7 @@
  * Query By Example and its favourites through the packaged front door (carlos-emr/carlos#4133).
  *
  * User path: Administration ▸ Query By Example (oscarReport/RptByExample) ▸ run a query;
- * View Query History ▸ Add to favourite ▸ name it ▸ Add (oscarReport/RptByExamplesFavorite);
+ * View Query History ▸ Add to favourite ▸ name it ▸ Add (oscarReport/RptByExamplesFavoriteEdit, saved at oscarReport/RptByExamplesFavorite);
  * back on Query By Example ▸ pick the favourite ▸ Load Query ▸ run it.
  *
  * Before #4133 every run was answered 403 by CRS 942100 (libinjection reads the query as SQL
@@ -88,7 +88,7 @@ async function workflow(s) {
     const row = history.locator('tr', { hasText: s.marker }).first();
     await row.waitFor({ timeout: TIMEOUT });
     await Promise.all([
-      history.waitForURL(url => url.pathname.endsWith('/oscarReport/RptByExamplesFavorite'), { timeout: TIMEOUT }),
+      history.waitForURL(url => url.pathname.endsWith('/oscarReport/RptByExamplesFavoriteEdit'), { timeout: TIMEOUT }),
       row.locator('input[type="button"]').click(),
     ]);
     const editor = history.locator('textarea#query');
@@ -100,7 +100,8 @@ async function workflow(s) {
         && new URL(r.url()).pathname.endsWith('/oscarReport/RptByExamplesFavorite'), { timeout: TIMEOUT }),
       history.locator('input[type="submit"]').click(),
     ]);
-    h.assert(saved.status() === 200, `Saving the favourite answered HTTP ${saved.status()}`);
+    h.assert(saved.status() === 302, `Saving the favourite answered HTTP ${saved.status()}`);
+    await history.locator('#favoritesForm tbody tr', { hasText: favouriteName }).waitFor({ timeout: TIMEOUT });
     await expectValue(s.sql, `SELECT COUNT(*) FROM reportByExamplesFavorite WHERE name=${h.sqlString(favouriteName)}
       AND query=${h.sqlString(query)} AND providerNo=${h.sqlString(s.provider)}`, '1', 'The favourite was not stored');
     await history.close();

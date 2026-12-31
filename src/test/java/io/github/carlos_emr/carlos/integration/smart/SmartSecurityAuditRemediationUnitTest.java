@@ -29,14 +29,19 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.nimbusds.jose.JWSAlgorithm;
@@ -70,12 +75,9 @@ import io.github.carlos_emr.carlos.commn.model.Queue;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
@@ -94,10 +96,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireSer
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
-import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
-import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController;
 import io.github.carlos_emr.carlos.integration.fhir.r4.ClinicalResourceMapper;
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy;
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestService;
@@ -129,15 +129,8 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchServi
 import io.github.carlos_emr.carlos.integration.smart.service.SmartExpiryService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService;
-import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController;
-import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchForm;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
-import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController;
-import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsForm;
-import io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKeyController;
-import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientController;
-import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientForm;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ClinicalStartupCoordinator;
@@ -160,7 +153,6 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -201,8 +193,6 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * Security regression test suite pinning all 23 validated security audit defects remediated on
@@ -231,10 +221,10 @@ class SmartSecurityAuditRemediationUnitTest {
         QueueDocumentLinkDao queues = mock(QueueDocumentLinkDao.class);
         DemographicDao charts = activeChartDao();
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
-        when(sec.hasPrivilege(any(), anyString(), eq("r"), org.mockito.ArgumentMatchers.nullable(String.class)))
+        when(sec.hasPrivilege(any(), anyString(), eq("r"), nullable(String.class)))
                 .thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
-        when(docs.findActiveByDemographicId(eq(1001), org.mockito.ArgumentMatchers.nullable(Integer.class), anyInt()))
+        when(docs.findActiveByDemographicId(eq(1001), nullable(Integer.class), anyInt()))
                 .thenAnswer(call -> {
                     Integer before = call.getArgument(1);
                     int limit = call.getArgument(2);
@@ -362,7 +352,7 @@ class SmartSecurityAuditRemediationUnitTest {
         links.addAll(historicalLinks);
         when(ctlDao.findByDocumentNoAndModule(107, "demographic")).thenReturn(historicalLinks);
         when(ctlDao.findDemographicLinksByDocumentNos(any())).thenReturn(links);
-        when(docDao.findActiveByDemographicId(eq(1001), org.mockito.ArgumentMatchers.isNull(), anyInt()))
+        when(docDao.findActiveByDemographicId(eq(1001), isNull(), anyInt()))
                 .thenReturn(List.of(routedDoc, historicalDoc, crossRoutedDoc, queuedDoc,
                         restrictedDoc, consultDoc, labDoc));
 
@@ -501,7 +491,8 @@ class SmartSecurityAuditRemediationUnitTest {
         verify(audit).record(eq("999998"), eq(1001), eq("FHIR_READ:ServiceRequest"),
                 eq("POS_SMART_SERVER"), eq(CLIENT_ID), eq("DENIED"), eq("corr-h2-r"), eq("EREFERRAL_PRIVILEGE_DENIED"));
 
-        assertThatThrownBy(() -> rest.searchResources(principal, "ServiceRequest", Map.of(), BASE_FHIR_URL, "corr-h2-s"))
+        Map<String, String> noFilter = Map.of();
+        assertThatThrownBy(() -> rest.searchResources(principal, "ServiceRequest", noFilter, BASE_FHIR_URL, "corr-h2-s"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));
 
@@ -574,7 +565,7 @@ class SmartSecurityAuditRemediationUnitTest {
 
         AtomicInteger fetches = new AtomicInteger();
         AtomicReference<String> remoteBody = new AtomicReference<>(jwks1);
-        SmartJwtAssertionVerifier verifier = new SmartJwtAssertionVerifier(jtiDao, url -> {
+        SmartJwtAssertionVerifier verifier = new SmartJwtAssertionVerifier(jtiDao, _ -> {
             fetches.incrementAndGet();
             String body = remoteBody.get();
             if (body == null) {
@@ -597,8 +588,9 @@ class SmartSecurityAuditRemediationUnitTest {
 
         // Unknown kid within 30s refresh throttle MUST NOT refetch immediately!
         remoteBody.set(jwks12);
+        String otherKeyAssertion = signAssertion(key2, CLIENT_ID, TOKEN_URL, "jti-3", NOW);
         assertThatThrownBy(() -> verifier.verify(client, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
-                signAssertion(key2, CLIENT_ID, TOKEN_URL, "jti-3", NOW), TOKEN_URL))
+                otherKeyAssertion, TOKEN_URL))
                 .isInstanceOf(SmartProtocolException.class);
         assertThat(fetches.get()).isEqualTo(1);
 
@@ -611,8 +603,9 @@ class SmartSecurityAuditRemediationUnitTest {
         // Negative cache: remote failure caches failure for 30s without hammering upstream.
         verifier.invalidateClientJwks(CLIENT_ID);
         remoteBody.set(null);
+        String lateAssertion = signAssertion(key1, CLIENT_ID, TOKEN_URL, "jti-5", clockNow.get());
         assertThatThrownBy(() -> verifier.verify(client, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
-                signAssertion(key1, CLIENT_ID, TOKEN_URL, "jti-5", clockNow.get()), TOKEN_URL))
+                lateAssertion, TOKEN_URL))
                 .isInstanceOf(SmartProtocolException.class);
         assertThatThrownBy(() -> verifier.verify(client, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
                 signAssertion(key1, CLIENT_ID, TOKEN_URL, "jti-6", clockNow.get()), TOKEN_URL))
@@ -655,7 +648,7 @@ class SmartSecurityAuditRemediationUnitTest {
         when(clientDao.findByClientId(CLIENT_ID)).thenReturn(Optional.of(client));
 
         SmartJwtAssertionVerifier spyVerifier = mock(SmartJwtAssertionVerifier.class);
-        doAnswer(inv -> {
+        doAnswer(_ -> {
             verifyCalledOutsideTx.set(!insideTx.get());
             throw new SmartProtocolException(401, "invalid_client", "stop after boundary check");
         }).when(spyVerifier).verify(any(), any(), any(), any());
@@ -667,10 +660,11 @@ class SmartSecurityAuditRemediationUnitTest {
         authSvc.setTransactionManager(txMgr);
 
         String txBoundaryAssertion = signAssertion(key1, CLIENT_ID, TOKEN_URL, "jti-h3-tx", NOW);
-        assertThatThrownBy(() -> authSvc.exchangeToken(new SmartAuthorizationService.TokenRequest(
+        var tokenRequest = new SmartAuthorizationService.TokenRequest(
                 "authorization_code", "FAKE-code", REDIRECT_URI, "FAKE-verifier-01234567890123456789012345678901234",
                 null, CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
-                txBoundaryAssertion, null, BASE_FHIR_URL), "corr-h3"))
+                txBoundaryAssertion, null, BASE_FHIR_URL);
+        assertThatThrownBy(() -> authSvc.exchangeToken(tokenRequest, "corr-h3"))
                 .isInstanceOf(SmartProtocolException.class);
         assertThat(verifyCalledOutsideTx.get()).isTrue();
     }
@@ -739,7 +733,7 @@ class SmartSecurityAuditRemediationUnitTest {
 
         SmartJtiReplayDao jtiDao = mock(SmartJtiReplayDao.class);
         when(jtiDao.recordIfFresh(anyString(), anyString(), any(), any())).thenReturn(true);
-        SmartReplayProtectionService replaySvc = org.mockito.Mockito.spy(
+        SmartReplayProtectionService replaySvc = spy(
                 new SmartReplayProtectionService(authDao, jtiDao));
         doAnswer(inv -> {
             familyRevokedOutsideTx.set(!insideTx.get());
@@ -756,17 +750,18 @@ class SmartSecurityAuditRemediationUnitTest {
                 mock(SmartDirectOneIdVerifier.class), new SmartOriginValidator(), sec, null, FIXED_CLOCK);
         authSvc.setTransactionManager(txMgr);
 
-        assertThatThrownBy(() -> authSvc.exchangeToken(new SmartAuthorizationService.TokenRequest(
+        var refresh = new SmartAuthorizationService.TokenRequest(
                 "refresh_token", null, null, null, "FAKE-refresh-raw",
                 CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
-                signAssertion(key, CLIENT_ID, TOKEN_URL, "jti-h5", NOW), null, BASE_FHIR_URL), "corr-h5"))
+                signAssertion(key, CLIENT_ID, TOKEN_URL, "jti-h5", NOW), null, BASE_FHIR_URL);
+        assertThatThrownBy(() -> authSvc.exchangeToken(refresh, "corr-h5"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getErrorCode()).isEqualTo("invalid_grant"));
 
         // HIGH-1 & HIGH-2: Phase 3 TX MUST roll back (reverting child persist) BEFORE REQUIRES_NEW family revocation!
         assertThat(txRolledBack.get()).isTrue();
         assertThat(familyRevokedOutsideTx.get()).isTrue();
-        var inOrder = org.mockito.Mockito.inOrder(authDao);
+        var inOrder = inOrder(authDao);
         inOrder.verify(authDao).persist(any(SmartAuthorization.class));
         inOrder.verify(authDao).flush();
         inOrder.verify(authDao).confirmRotatedNotRevokedAtomically(eq(55L), any());
@@ -885,8 +880,9 @@ class SmartSecurityAuditRemediationUnitTest {
                 EReferralEventCode.REVOKE_SERVICE_REQUEST, "mh-h7-rev",
                 "https://source.example.test/fhir/r4", BASE_FHIR_URL,
                 buildFakeSr("FAKE-sr-h7"), null, List.of());
+        String revocation = EReferralMessageBundleBuilder.encode(revBundle);
         assertThatThrownBy(() -> msgSvc.processInboundMessage(
-                EReferralMessageBundleBuilder.encode(revBundle), noDeletePrincipal, "corr-h7-nodel"))
+                revocation, noDeletePrincipal, "corr-h7-nodel"))
                 .isInstanceOf(EReferralMessageValidationException.class)
                 .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(403));
 
@@ -903,8 +899,9 @@ class SmartSecurityAuditRemediationUnitTest {
         Bundle commBundle = EReferralMessageBundleBuilder.buildCommunicationBundle(
                 EReferralEventCode.SEND_COMMUNICATION_FROM_REQUESTER, "mh-h7-comm",
                 "https://source.example.test/fhir/r4", BASE_FHIR_URL, "FAKE-sr-h7", comm, role);
+        String note = EReferralMessageBundleBuilder.encode(commBundle);
         assertThatThrownBy(() -> msgSvc.processInboundMessage(
-                EReferralMessageBundleBuilder.encode(commBundle), srOnlyPrincipal, "corr-h7-nocomm"))
+                note, srOnlyPrincipal, "corr-h7-nocomm"))
                 .isInstanceOf(EReferralMessageValidationException.class)
                 .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(403));
 
@@ -925,8 +922,9 @@ class SmartSecurityAuditRemediationUnitTest {
                 EReferralEventCode.ADD_SERVICE_REQUEST, "mh-h7-hcn",
                 "https://source.example.test/fhir/r4", BASE_FHIR_URL,
                 buildFakeSr("FAKE-sr-h7-hcn"), buildFakePatient("1001", "8887776666"), List.of());
+        String otherCard = EReferralMessageBundleBuilder.encode(mismatchHcn);
         assertThatThrownBy(() -> msgSvc.processInboundMessage(
-                EReferralMessageBundleBuilder.encode(mismatchHcn), srOnlyPrincipal, "corr-h7-hcn"))
+                otherCard, srOnlyPrincipal, "corr-h7-hcn"))
                 .isInstanceOf(EReferralMessageValidationException.class)
                 .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(422));
 
@@ -937,8 +935,9 @@ class SmartSecurityAuditRemediationUnitTest {
         appt.setStart(Date.from(NOW.plusSeconds(86400)));
         Bundle apptBundle = EReferralMessageBundleBuilder.buildAppointmentBundle(
                 "mh-h7-appt", "https://target.example.test/fhir/r4", BASE_FHIR_URL, "FAKE-sr-h7", appt);
+        String appointments = EReferralMessageBundleBuilder.encode(apptBundle);
         assertThatThrownBy(() -> msgSvc.processInboundMessage(
-                EReferralMessageBundleBuilder.encode(apptBundle), srOnlyPrincipal, "corr-h7-noappt"))
+                appointments, srOnlyPrincipal, "corr-h7-noappt"))
                 .isInstanceOf(EReferralMessageValidationException.class)
                 .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(403));
 
@@ -955,23 +954,23 @@ class SmartSecurityAuditRemediationUnitTest {
     }
 
     @Test
-    void shouldRetireAndDeactivateSigningKeys_whenRotatedOrCompromised() throws Exception {
+    void shouldRetireAndWithdrawSigningKeys_whenRotatedOrCompromised() throws Exception {
         KeyGenerator kg = KeyGenerator.getInstance("AES");
         kg.init(256);
         SecretKey aes = kg.generateKey();
         SmartKeyEnvelopeService envelope = new SmartKeyEnvelopeService(aes);
         SmartSigningKeyDao keyDao = mock(SmartSigningKeyDao.class);
-        when(keyDao.deactivateByKid(eq("FAKE-compromised-kid"), eq("999998"), eq(NOW))).thenReturn(1);
-        when(keyDao.deactivateByKid(eq("FAKE-unknown-kid"), eq("999998"), eq(NOW))).thenReturn(0);
+        when(keyDao.withdraw("FAKE-compromised-kid", "999998", NOW)).thenReturn(true);
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         LoggedInInfo admin = fakeClinician(42, "999998");
         when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(true);
 
         SmartPlatformConfigDao config = mock(SmartPlatformConfigDao.class);
+        SmartAuditService audit = mock(SmartAuditService.class);
         SmartAdminService adminSvc = new SmartAdminService(
                 config, mock(SmartClientDao.class), keyDao, envelope,
-                new SmartOriginValidator(), sec, mock(SmartAuditService.class), FIXED_CLOCK);
+                new SmartOriginValidator(), sec, audit, FIXED_CLOCK);
 
         assertThatThrownBy(() -> adminSvc.rotateSigningKey(admin, "ES384"))
                 .isInstanceOf(SmartProtocolException.class)
@@ -983,30 +982,15 @@ class SmartSecurityAuditRemediationUnitTest {
         SmartSigningKey created = adminSvc.rotateSigningKey(admin, "ES384");
         verify(keyDao).persist(created);
         verify(keyDao).markRetiredExcept(created.getKid(), "999998", NOW);
+        verify(audit).recordSuccess("999998", null, "SMART_SIGNING_KEY_ROTATED", "ADMIN", null, null, null);
 
-        // M-1: emergency deactivation deactivates key immediately; unknown kid -> 404.
-        assertThatThrownBy(() -> adminSvc.deactivateSigningKey(admin, " "))
-                .isInstanceOf(SmartProtocolException.class).hasMessage("Invalid signing key id");
-        adminSvc.deactivateSigningKey(admin, "FAKE-compromised-kid");
-        verify(keyDao).deactivateByKid("FAKE-compromised-kid", "999998", NOW);
-        assertThatThrownBy(() -> adminSvc.deactivateSigningKey(admin, "FAKE-unknown-kid"))
-                .isInstanceOf(SmartProtocolException.class)
-                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
-
-        // M-1: RotateSmartSigningKeyController supports explicit actionMode=deactivate and maps errors to 4xx (not 500).
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/admin/smart/rotateKey");
-        req.setContextPath("/carlos");
-        req.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-        RotateSmartSigningKeyController action = new RotateSmartSigningKeyController(sec, providerOf(adminSvc));
-        action.execute(req, resp, null, "FAKE-compromised-kid", "deactivate");
-        assertThat(resp.getStatus()).isEqualTo(303);
-        assertThat(resp.getHeader("Location")).contains("deactivated=1");
-
-        MockHttpServletResponse badResp = new MockHttpServletResponse();
-        RotateSmartSigningKeyController badAction = new RotateSmartSigningKeyController(sec, providerOf(adminSvc));
-        badAction.execute(req, badResp, null, "FAKE-unknown-kid", "deactivate");
-        assertThat(badResp.getStatus()).isEqualTo(404);
+        // M-1: a compromised key is withdrawn at once, and that is recorded; an unknown one is refused.
+        adminSvc.withdrawSigningKey(admin, "FAKE-compromised-kid");
+        verify(keyDao).withdraw("FAKE-compromised-kid", "999998", NOW);
+        verify(audit).record("999998", null, "SMART_SIGNING_KEY_WITHDRAWN", "ADMIN", null, "SUCCESS", null, null);
+        assertThatThrownBy(() -> adminSvc.withdrawSigningKey(admin, "FAKE-unknown-kid"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(404));
+        verifyNoMoreInteractions(audit);
     }
 
     @Test
@@ -1100,56 +1084,16 @@ class SmartSecurityAuditRemediationUnitTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(401));
 
-        // M-2: RevokeSmartGrantsController dispatches targetClientId; SaveSmartClientController supports toggle & returns 400 on short secret.
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/admin/smart/revokeGrants");
-        req.setContextPath("/carlos");
-        req.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-
-        RevokeSmartGrantsController revokeAction = new RevokeSmartGrantsController(sec, providerOf(adminSvc));
-        RevokeSmartGrantsForm form = new RevokeSmartGrantsForm();
-        form.setScope("client");
-        form.setTargetClientId(CLIENT_ID);
-        revokeAction.execute(req, resp, form);
+        // M-2: an administrator ends the grants of one application.
+        adminSvc.revokeGrants(admin, CLIENT_ID, null, false);
         verify(revoker).revokeByClientId(CLIENT_ID, "ADMIN_SMART_CLIENT_REVOKE");
-        assertThat(resp.getStatus()).isEqualTo(303);
 
-        MockHttpServletResponse toggleResp = new MockHttpServletResponse();
-        SaveSmartClientController toggleAction = new SaveSmartClientController(sec, providerOf(adminSvc));
-        Map<String, Object> toggleActionForm = new HashMap<>();
-        toggleActionForm.put("actionMode", "toggle");
-        toggleActionForm.put("clientId", CLIENT_ID);
-        toggleActionForm.put("enabled", false);
-        toggleAction.execute(req, toggleResp, Forms.of(SaveSmartClientForm.class, toggleActionForm));
-        assertThat(toggleResp.getStatus()).isEqualTo(303);
-        assertThat(existingClient.isEnabled()).isFalse();
-
-        // The registration form does not submit the separate toggle's enabled field.
-        MockHttpServletResponse editResp = new MockHttpServletResponse();
-        SaveSmartClientController editAction = new SaveSmartClientController(sec, providerOf(adminSvc));
-        Map<String, Object> editActionForm = new HashMap<>();
-        editActionForm.put("clientId", CLIENT_ID);
-        editActionForm.put("displayName", "FAKE Renamed App");
-        editActionForm.put("authMethod", existingClient.getAuthMethod());
-        editActionForm.put("jwksJson", existingClient.getJwksJson());
-        editActionForm.put("redirectUris", REDIRECT_URI);
-        editActionForm.put("allowedScopes", existingClient.getAllowedScopes());
-        editAction.execute(req, editResp, Forms.of(SaveSmartClientForm.class, editActionForm));
-        assertThat(editResp.getStatus()).isEqualTo(303);
+        // The registration form does not say whether the application is on: a changed registration keeps the state.
+        adminSvc.setClientEnabled(admin, CLIENT_ID, false);
+        adminSvc.registerClient(admin, CLIENT_ID, "FAKE Renamed App", existingClient.getAuthMethod(), null, null,
+                existingClient.getJwksJson(), List.of(REDIRECT_URI), existingClient.getAllowedScopes());
         assertThat(existingClient.getDisplayName()).isEqualTo("FAKE Renamed App");
         assertThat(existingClient.isEnabled()).isFalse();
-
-        MockHttpServletResponse shortSecretResp = new MockHttpServletResponse();
-        SaveSmartClientController shortSecretAction = new SaveSmartClientController(sec, providerOf(adminSvc));
-        Map<String, Object> shortSecretActionForm = new HashMap<>();
-        shortSecretActionForm.put("clientId", "FAKE-short-sec-client");
-        shortSecretActionForm.put("displayName", "FAKE Short");
-        shortSecretActionForm.put("authMethod", SmartClient.AUTH_CLIENT_SECRET_BASIC);
-        shortSecretActionForm.put("clientSecret", "short");
-        shortSecretActionForm.put("redirectUris", REDIRECT_URI);
-        shortSecretActionForm.put("allowedScopes", "launch patient/Patient.rs");
-        shortSecretAction.execute(req, shortSecretResp, Forms.of(SaveSmartClientForm.class, shortSecretActionForm));
-        assertThat(shortSecretResp.getStatus()).isEqualTo(400);
     }
 
     @Test
@@ -1377,7 +1321,8 @@ class SmartSecurityAuditRemediationUnitTest {
                 .extracting(e -> e.getResource().getIdElement().getIdPart()).containsExactly("999996", "999998");
         assertThat(rest.searchResources(user, "Practitioner", Map.of("_id", ""), BASE_FHIR_URL, "blank")
                 .getEntry()).isEmpty();
-        assertThatThrownBy(() -> rest.searchResources(user, "Practitioner", Map.of("unsupported", "x"),
+        Map<String, String> unsupported = Map.of("unsupported", "x");
+        assertThatThrownBy(() -> rest.searchResources(user, "Practitioner", unsupported,
                 BASE_FHIR_URL, "unknown")).isInstanceOf(SmartProtocolException.class);
     }
 
@@ -1587,22 +1532,24 @@ class SmartSecurityAuditRemediationUnitTest {
         authSvc.setDemographicMergedDao(merges);
 
         LoggedInInfo staff = fakeClinician(42, "999998");
+        String tooLong = "a".repeat(129);
         assertThatThrownBy(() -> launchSvc.createEhrLaunch(
-                staff, 1001, null, null, null, "corr-long-id", "a".repeat(129)))
+                staff, 1001, null, null, null, "corr-long-id", tooLong))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(400));
         clearInvocations(cfgDao);
         var boundLaunch = launchSvc.createEhrLaunch(staff, 1001, null, null, null, "corr-m7", CLIENT_ID);
-        var issuance = org.mockito.Mockito.inOrder(cfgDao, clientDao, launchDao);
+        var issuance = inOrder(cfgDao, clientDao, launchDao);
         issuance.verify(cfgDao).findSingletonForReadLock();
         issuance.verify(clientDao).findByClientIdWithLock(CLIENT_ID, LockModeType.PESSIMISTIC_READ);
         issuance.verify(launchDao).persist(any(SmartLaunchContext.class));
         String challenge = s256("FAKE-m7-pkce-verifier-012345678901234567890123456789");
 
         // M-7: Launch bound to CLIENT_ID MUST reject staging by FAKE-other-client!
+        String launchToken = boundLaunch.launchToken();
         assertThatThrownBy(() -> authSvc.stageAuthorizeRequest(
                 "FAKE-other-client", REDIRECT_URI, "code", "launch patient/Patient.rs",
-                "st-1", BASE_FHIR_URL, boundLaunch.launchToken(), challenge, "S256",
+                "st-1", BASE_FHIR_URL, launchToken, challenge, "S256",
                 BASE_FHIR_URL, "corr-m7-wrongclient", 42, "999998"))
                 .isInstanceOf(SmartProtocolException.class);
 
@@ -1649,7 +1596,7 @@ class SmartSecurityAuditRemediationUnitTest {
         when(guard.getTokenName()).thenReturn("CSRF-TOKEN");
         when(guard.getLogicalSessionExtractor().extract(any()).getKey()).thenReturn("FAKE-session-key");
         when(guard.getTokenService().getMasterToken("FAKE-session-key")).thenReturn("FAKE-csrf-token");
-        try (var csrf = org.mockito.Mockito.mockStatic(org.owasp.csrfguard.CsrfGuard.class)) {
+        try (var csrf = mockStatic(org.owasp.csrfguard.CsrfGuard.class)) {
             csrf.when(org.owasp.csrfguard.CsrfGuard::getInstance).thenReturn(guard);
             consentFilter.doFilter(getConsent, getConsentResp, mock(FilterChain.class));
         }
@@ -1661,7 +1608,7 @@ class SmartSecurityAuditRemediationUnitTest {
         verify(launchDao).consumeAtomically(eq(staged2.launchContextId()), eq(NOW));
         assertThatThrownBy(() -> authSvc.stageAuthorizeRequest(
                 CLIENT_ID, REDIRECT_URI, "code", "launch user/Patient.rs",
-                "st-3", BASE_FHIR_URL, boundLaunch.launchToken(), challenge, "S256",
+                "st-3", BASE_FHIR_URL, launchToken, challenge, "S256",
                 BASE_FHIR_URL, "corr-m7-replay", 42, "999998"))
                 .isInstanceOf(SmartProtocolException.class);
 
@@ -1891,7 +1838,7 @@ class SmartSecurityAuditRemediationUnitTest {
         assertThat(config.isSmartEnabled()).isFalse();
         service.savePlatformConfig(admin, true, newIssuer);
         assertThat(config.isSmartEnabled()).isTrue();
-        org.mockito.Mockito.verifyNoMoreInteractions(revoker);
+        verifyNoMoreInteractions(revoker);
     }
 
     private SmartAdminService platformAdminService(
@@ -1931,7 +1878,7 @@ class SmartSecurityAuditRemediationUnitTest {
         verify(audit).recordSuccess("999998", null, "SMART_PLATFORM_DISABLED", "ADMIN", null, null, null);
         service.savePlatformConfig(admin, true, BASE_FHIR_URL);
         verify(audit).recordSuccess("999998", null, "SMART_PLATFORM_ENABLED", "ADMIN", null, null, null);
-        verify(audit, org.mockito.Mockito.times(2)).recordSuccess(
+        verify(audit, times(2)).recordSuccess(
                 "999998", null, "SMART_PLATFORM_ISSUER_UPDATED", "ADMIN", null, null, null);
     }
 
@@ -2039,30 +1986,29 @@ class SmartSecurityAuditRemediationUnitTest {
         tooDeep.setResponseJson(EReferralMessageBundleBuilder.encode(nested));
         var malformed = new EReferralQuestionnaireResponse();
         malformed.setResponseJson("{");
-        return Stream.of(true, false).flatMap(download -> Stream.of(
-                Arguments.of(download, "different patient", storedAnswer(2002, "fake-answer")),
-                Arguments.of(download, "501 items", tooMany),
-                Arguments.of(download, "over-depth items", tooDeep),
-                Arguments.of(download, "oversized answer", storedAnswer(1001, "x".repeat(65_537))),
-                Arguments.of(download, "malformed JSON", malformed),
-                Arguments.of(download, "missing payload", new EReferralQuestionnaireResponse())));
+        return Stream.of(
+                Arguments.of("different patient", storedAnswer(2002, "fake-answer")),
+                Arguments.of("501 items", tooMany),
+                Arguments.of("over-depth items", tooDeep),
+                Arguments.of("oversized answer", storedAnswer(1001, "x".repeat(65_537))),
+                Arguments.of("malformed JSON", malformed),
+                Arguments.of("missing payload", new EReferralQuestionnaireResponse()));
     }
 
-    @ParameterizedTest(name = "download={0}, {1}")
+    @ParameterizedTest(name = "{0}")
     @MethodSource("invalidStoredResponses")
     void shouldBlockEntireReferralPacket_whenAnyStoredResponseIsInvalid(
-            boolean download, String reason, EReferralQuestionnaireResponse invalid) throws Exception {
+            String reason, EReferralQuestionnaireResponse invalid) throws Exception {
         var composer = mock(EReferralPdfComposer.class);
-        var response = requestReferralPdf(download, List.of(storedAnswer(1001, "valid"), invalid), composer);
+        var response = requestReferralPdf(List.of(storedAnswer(1001, "valid"), invalid), composer);
         assertThat(response.getStatus()).as(reason).isEqualTo(409);
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(response.getHeader("Content-Disposition")).isNull();
         verifyNoInteractions(composer);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldPrintAllAnswersInOrder_whenStoredResponsesAreValid(boolean download) throws Exception {
+    @Test
+    void shouldPrintAllAnswersInOrder_whenStoredResponsesAreValid() throws Exception {
         var composer = mock(EReferralPdfComposer.class);
         var answers = List.of(
                 new SdcQuestionnaireService.ExtractedAnswer("1", "1", List.of("first"), false),
@@ -2070,14 +2016,13 @@ class SmartSecurityAuditRemediationUnitTest {
         byte[] pdf = "%PDF-test".getBytes(StandardCharsets.US_ASCII);
         when(composer.compose(any(), isNull(), any(), eq(answers), any(), any())).thenReturn(pdf);
         var response = requestReferralPdf(
-                download, List.of(storedAnswer(1001, "first"), storedAnswer(1001, "second")), composer);
+                List.of(storedAnswer(1001, "first"), storedAnswer(1001, "second")), composer);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsByteArray()).isEqualTo(pdf);
     }
 
-    private MockHttpServletResponse requestReferralPdf(boolean download,
+    private MockHttpServletResponse requestReferralPdf(
             List<EReferralQuestionnaireResponse> rows, EReferralPdfComposer composer) throws Exception {
-        var on = new SmartFeatureAvailability(() -> "ON");
         var sec = mock(SecurityInfoManager.class);
         var clinician = fakeClinician(42, "999998");
         when(sec.hasPrivilege(clinician, SmartPrivileges.CON, "r", null)).thenReturn(true);
@@ -2087,32 +2032,22 @@ class SmartSecurityAuditRemediationUnitTest {
         var requests = mock(EReferralRequestDao.class);
         var referral = new EReferralRequest();
         referral.setId(9L);
+        referral.setFhirServiceRequestId("fake-referral");
         referral.setDemographicNo(1001);
         when(requests.findByFhirServiceRequestId("fake-referral")).thenReturn(Optional.of(referral));
         var responses = mock(EReferralQuestionnaireResponseDao.class);
         when(responses.findByEReferralRequestId(9L)).thenReturn(rows);
-        var request = new MockHttpServletRequest("GET", "/carlos/ereferral");
-        request.getSession().setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        var response = new MockHttpServletResponse();
         var programs = mock(CaseManagementManager.class);
         when(programs.isClientInProgramDomain("999998", "1001")).thenReturn(true);
         var communications = mock(EReferralCommunicationDao.class);
         var patients = mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
-        if (download) {
-            var action = newController(EReferralPdfDownloadController.class,
-                    on, requests, responses, new SdcQuestionnaireService(), composer, sec, programs, communications, patients);
-            action.execute(request, response, "fake-referral");
-        } else {
-            var action = newController(PrintEReferralPacketController.class,
-                    sec, on, requests, responses, new SdcQuestionnaireService(), composer, programs, communications, patients);
-            action.execute(request, response, "fake-referral");
-        }
-        return response;
+        return IntegrationPages.of(EReferralController.class, sec, requests, responses, new SdcQuestionnaireService(),
+                        composer, programs, communications, patients).as(clinician)
+                .get("/ereferral/printPacket", "serviceRequestId", "fake-referral");
     }
 
     @Test
     void shouldFailClosedOnInvalidDemographicAndNonGetPdf_inEReferralActions() throws Exception {
-        SmartFeatureAvailability onAvail = new SmartFeatureAvailability(() -> "ON");
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         LoggedInInfo clinician = fakeClinician(42, "999998");
         when(sec.hasPrivilege(clinician, SmartPrivileges.EREFERRAL, "r", null)).thenReturn(true);
@@ -2125,36 +2060,12 @@ class SmartSecurityAuditRemediationUnitTest {
         badDemoReq.setDemographicNo(0); // invalid <= 0!
         when(reqDao.findByFhirServiceRequestId("FAKE-sr-baddemo")).thenReturn(Optional.of(badDemoReq));
 
-        MockHttpServletRequest getReq = new MockHttpServletRequest("GET", "/carlos/ereferral/viewDetail");
-        getReq.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        MockHttpServletResponse getResp = new MockHttpServletResponse();
-
-        // L-3: ViewEReferralDetailController fails closed with SecurityException when demographicNo <= 0!
-        ViewEReferralDetailController viewAction = newController(ViewEReferralDetailController.class, sec, onAvail, reqDao,
-                mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
-                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class),
-                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
-                mock(EReferralConfigDao.class),
-                new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService());
-        assertThatThrownBy(() -> viewAction.execute(getReq, getResp, "FAKE-sr-baddemo")).isInstanceOf(SecurityException.class);
-
-        // L-3: PDF actions reject POST with 405 Method Not Allowed!
-        MockHttpServletRequest postReq = new MockHttpServletRequest("POST", "/carlos/ereferral/downloadPdf");
-        postReq.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        MockHttpServletResponse postResp1 = new MockHttpServletResponse();
-
-        EReferralPdfDownloadController dlAction = newController(EReferralPdfDownloadController.class,
-                onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
-                new SdcQuestionnaireService(), mock(EReferralPdfComposer.class), sec);
-        DeclaredMethods.refuse(dlAction, "execute", postReq, postResp1);
-        assertThat(postResp1.getStatus()).isEqualTo(405);
-
-        MockHttpServletResponse postResp2 = new MockHttpServletResponse();
-        PrintEReferralPacketController printAction = newController(PrintEReferralPacketController.class,
-                sec, onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
-                new SdcQuestionnaireService(), mock(EReferralPdfComposer.class));
-        DeclaredMethods.refuse(printAction, "execute", postReq, postResp2);
-        assertThat(postResp2.getStatus()).isEqualTo(405);
+        // L-3: the detail page fails closed when demographicNo <= 0, and a PDF is only read.
+        IntegrationPages referrals = IntegrationPages.of(EReferralController.class, sec, reqDao).as(clinician);
+        assertThat(referrals.get("/ereferral/viewDetail", "serviceRequestId", "FAKE-sr-baddemo").getStatus())
+                .isEqualTo(403);
+        assertThat(referrals.post("/ereferral/printPacket", "serviceRequestId", "FAKE-sr-baddemo").getStatus())
+                .isEqualTo(405);
     }
 
     @Test
@@ -2177,9 +2088,10 @@ class SmartSecurityAuditRemediationUnitTest {
         SmartAdminService adminSvc = new SmartAdminService(
                 mock(SmartPlatformConfigDao.class), mock(SmartClientDao.class), mock(SmartSigningKeyDao.class),
                 mock(SmartKeyEnvelopeService.class), new SmartOriginValidator(), sec, null, FIXED_CLOCK);
+        List<String> redirectUris = List.of(REDIRECT_URI);
         assertThatThrownBy(() -> adminSvc.registerClient(
                 admin, "FAKE-sys-client", "FAKE Sys", SmartClient.AUTH_CLIENT_SECRET_BASIC,
-                "FAKE-strong-secret-0123456789", null, null, List.of(REDIRECT_URI), "system/Patient.rs", true))
+                "FAKE-strong-secret-0123456789", null, null, redirectUris, "system/Patient.rs", true))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getErrorCode()).isEqualTo("invalid_scope"));
 
@@ -2191,35 +2103,7 @@ class SmartSecurityAuditRemediationUnitTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void shouldEnforcePrivilegeOrderInactivityAndRateLimits_onLaunchAndAuthorize() throws Exception {
-        // L-6: CreateSmartLaunchController checks _demographic r BEFORE MFA/HTTPS and rejects demographicNo <= 0 (400).
-        SecurityInfoManager sec = mock(SecurityInfoManager.class);
-        LoggedInInfo staff = fakeClinician(42, "999998");
-        SmartEhrLaunchService launchSvc = mock(SmartEhrLaunchService.class);
-
-        MockHttpServletRequest insecureReq = new MockHttpServletRequest("POST", "/carlos/smart/launch");
-        insecureReq.setSecure(false);
-        staff.setSession(insecureReq.getSession(true));
-        insecureReq.getSession().setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
-
-        // Missing global _demographic r throws SecurityException BEFORE HTTPS/MFA 403!
-        CreateSmartLaunchController action = new CreateSmartLaunchController(sec, providerOf(launchSvc));
-        CreateSmartLaunchForm form = new CreateSmartLaunchForm();
-        form.setDemographicNo(1001);
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", sec, insecureReq)).isInstanceOf(SecurityException.class);
-
-        // With global _demographic r + HTTPS + native MFA, demographicNo <= 0 returns 400!
-        when(sec.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", (String) null)).thenReturn(true);
-        insecureReq.setSecure(true);
-        insecureReq.getSession().setAttribute(
-                io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);
-        MockHttpServletResponse badDemoResp = new MockHttpServletResponse();
-        CreateSmartLaunchController zeroDemoAction = new CreateSmartLaunchController(sec, providerOf(launchSvc));
-        CreateSmartLaunchForm zeroDemoActionForm = new CreateSmartLaunchForm();
-        zeroDemoActionForm.setDemographicNo(0);
-        zeroDemoAction.execute(insecureReq, badDemoResp, zeroDemoActionForm, PageRequests.noProblems(), PageRequests.messages());
-        assertThat(badDemoResp.getStatus()).isEqualTo(400);
-
+    void shouldEnforceInactivityAndRateLimits_onAuthorize() throws Exception {
         // L-6 + MED-6: SmartJtiReplayDao uses atomic INSERT IGNORE (1=fresh, 0=replay) and propagates DB outages.
         SmartJtiReplayDao jtiDao = new SmartJtiReplayDao();
         EntityManager em = mock(EntityManager.class);
@@ -2236,7 +2120,8 @@ class SmartSecurityAuditRemediationUnitTest {
 
         when(nativeQ.executeUpdate()).thenThrow(
                 new PersistenceException("down", new SQLException("connection refused", "08001")));
-        assertThatThrownBy(() -> jtiDao.recordIfFresh(CLIENT_ID, "FAKE-hash", NOW.plusSeconds(60), NOW))
+        Instant inOneMinute = NOW.plusSeconds(60);
+        assertThatThrownBy(() -> jtiDao.recordIfFresh(CLIENT_ID, "FAKE-hash", inOneMinute, NOW))
                 .isInstanceOf(PersistenceException.class);
 
         // L-6: FhirSmartProtocolFilter rejects expired browser session (>60m inactivity on last_request_time).
@@ -2258,7 +2143,8 @@ class SmartSecurityAuditRemediationUnitTest {
         staleReq.setSecure(true);
         staleReq.setContextPath("/carlos");
         staleReq.setServletPath("/fhir/r4/smart/authorize");
-        staleReq.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY, staff.getLoggedInSecurity());
+        staleReq.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY,
+                fakeClinician(42, "999998").getLoggedInSecurity());
         staleReq.getSession().setAttribute("user", "999998");
         staleReq.getSession().setAttribute("last_request_time", new Date(NOW.minusSeconds(3700).toEpochMilli()));
         MockHttpServletResponse staleResp = new MockHttpServletResponse();

@@ -1,11 +1,12 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.integration.oneid.service;
 
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
-import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -26,8 +27,6 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAcces
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeForm;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdWebActionFactory;
 import io.github.carlos_emr.carlos.login.LoginList;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.MfaManagerImpl;
@@ -83,6 +82,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -505,13 +505,18 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
     private String postPassword(OneIdProfileRuntimeLoader loader, String password) throws Exception {
         MockHttpServletRequest post = new MockHttpServletRequest("POST", "/carlos/oneId/directChallenge");
         post.setContextPath("/carlos");
+        post.setServletPath("/oneId/directChallenge");
         post.setRemoteAddr(REMOTE_IP);
         post.setSession(request.getSession());
-        OneIdDirectChallengeController action = OneIdWebActionFactory.directChallenge(
-                loader, service, mock(PrimarySessionCompletionService.class));
-        Map<String, Object> form = new HashMap<>();
-        form.put("localPassword", password);
-        return action.execute(post, new MockHttpServletResponse(), Forms.of(OneIdDirectChallengeForm.class, form));
+        post.setParameter("localPassword", password);
+        try (PageServletFixture pages = PageServletFixture.with(mock(SecurityInfoManager.class),
+                OneIdDirectChallengeController.class, () -> new OneIdDirectChallengeController(
+                        new OneIdFeatureAvailability(() -> "ON"), providerOf(loader), providerOf(service),
+                        providerOf(mock(PrimarySessionCompletionService.class))))) {
+            MockHttpServletResponse answer = pages.send(post);
+            assertThat(answer.getStatus()).isLessThan(400);
+            return answer.getForwardedUrl();
+        }
     }
 
     private OneIdDirectLoginService.DirectLoginOutcome submit(OneIdDirectLoginService.ChallengeSubmission proof) {

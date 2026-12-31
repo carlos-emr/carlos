@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.dhdr.service;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrSearchDefaultCommand;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,7 +36,6 @@ import java.util.Objects;
  * @since 2026-12-08
  */
 @Service
-@Lazy
 public class DhdrSearchDefaultPersister {
 
     private final UserPropertyDAO userPropertyDao;

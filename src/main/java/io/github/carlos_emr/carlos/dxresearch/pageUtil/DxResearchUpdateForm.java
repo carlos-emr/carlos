@@ -40,5 +40,5 @@ package io.github.carlos_emr.carlos.dxresearch.pageUtil;
  * @param startdate the day on which it began; the year or the month alone is enough
  * @since 2026-12-29
  */
-public record DxResearchUpdateForm(String did, String demographicNo, String providerNo, String status, String startdate) {
+public record DxResearchUpdateForm(Integer did, Integer demographicNo, String providerNo, String status, String startdate) {
 }

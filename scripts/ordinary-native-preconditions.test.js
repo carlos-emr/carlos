@@ -15,11 +15,11 @@ const MARK = 'FAKE-PW0123456789abcdef';
 const jsp = name => fs.readFileSync(path.join(BASE, 'src/main/webapp/WEB-INF/jsp', name), 'utf8');
 // Execute the native validators rather than reproducing their conditions.
 function nativePostal(form) {
-  const source = jsp('demographic/demographiceditdemographic.js.jsp');
-  const postal = source.slice(source.indexOf('function isPostalCode('), source.indexOf('function isPostalCode2()'));
-  const canadian = source.slice(source.indexOf('function isCanadian()'), source.indexOf('function updateProvinces('));
-  const context = { document: { updatedelete: form }, alert() {} };
-  vm.runInNewContext(`${postal}\n${canadian}\nresult = isPostalCode();`, context);
+  const script = name => fs.readFileSync(path.join(BASE, 'src/main/webapp/js/demographic', name), 'utf8');
+  const source = script('record-navigation.js');
+  const postal = source.slice(source.indexOf('function isPostalCode('), source.indexOf('function updateProvinces('));
+  const context = { document: { updatedelete: form }, alert() {}, recordNavigationData: { msgInvalidPostalCode: 'native-validation-message' } };
+  vm.runInNewContext(`${script('record-inputs.js')}\n${postal}\nresult = isPostalCode();`, context);
   return context.result;
 }
 function nativeTickler(form) {
@@ -55,7 +55,7 @@ function postalFixture() {
   } };
   return { s, state };
 }
-const postalForm = state => ({ postal: { value: state.postal, focus() {} }, province: { options: [{ value: state.uiProvince }], selectedIndex: 0 } });
+const postalForm = state => ({ postal: { value: state.postal, focus() {} }, province: { value: state.uiProvince } });
 test('original native Canadian form rejects the unseeded workflow postal fixture', () => {
   const { state } = postalFixture(); assert.equal(nativePostal(postalForm(state)), false);
 });

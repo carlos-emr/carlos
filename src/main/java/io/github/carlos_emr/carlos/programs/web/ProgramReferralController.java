@@ -21,50 +21,39 @@
  */
 package io.github.carlos_emr.carlos.programs.web;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramReferral;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.programs.dto.ProgramReferralFormDto;
 import io.github.carlos_emr.carlos.programs.service.ClinicalProgramManager;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-import java.io.IOException;
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * Struts 7 action for 1-click patient referrals into clinical programs from the eChart,
- * Master Demographic, or Schedule.
+ * Refers a patient to a clinical program, from the chart, the patient record or the schedule.
+ * {@link ProgramReferralManager} checks the program, its site and the access to the patient.
  *
  * @since 2026-12-13
  */
-@PageController
-public class ProgramReferralController extends PageSupport {
+@Controller
+public class ProgramReferralController {
 
-    private static final long serialVersionUID = 1L;
+    private static final String PAGE = "programs/programReferralForm";
 
     private final ProgramReferralManager referralManager;
     private final ClinicalProgramManager clinicalProgramManager;
-
-    @FormField
-    private String method;
-    @FormField
-    private Integer demographicNo;
-    @FormField
-    private ProgramReferralFormDto referralForm = new ProgramReferralFormDto();
 
     public ProgramReferralController(ProgramReferralManager referralManager,
             ClinicalProgramManager clinicalProgramManager) {
@@ -72,121 +61,68 @@ public class ProgramReferralController extends PageSupport {
         this.clinicalProgramManager = clinicalProgramManager;
     }
 
-    @GetOrPostMapping("/programs/ProgramReferral")
+    @GetMapping(path = "/programs/ProgramReferral", params = "!method")
     @RequiresPrivilege(value = "_program", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "form", view = "/WEB-INF/jsp/programs/programReferralForm.jsp")
-    @Outcome(view = "/WEB-INF/jsp/programs/programReferralForm.jsp")
-    @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        String rawMethod = method != null ? method : request.getParameter("method");
-        String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
-        if ("refer".equals(action)) {
-            if (!"POST".equalsIgnoreCase(request.getMethod())) {
-                response.setHeader("Allow", "POST");
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-                return NONE;
-            }
-            return refer(loggedInInfo, request, messages);
-        }
-        return form(loggedInInfo, request);
+    public String show(LoggedInInfo user, @RequestParam(required = false) Integer demographicNo, Model model) {
+        return page(user, ProgramReferralForm.blank(demographicNo), model);
     }
 
-    private String form(LoggedInInfo loggedInInfo, HttpServletRequest request) {
-        if (referralForm.getDemographicNo() == null && demographicNo != null) {
-            referralForm.setDemographicNo(demographicNo);
-        }
-        populateFormViewAttributes(loggedInInfo, request, referralForm.getDemographicNo());
-        return "form";
-    }
-
-    private String refer(LoggedInInfo loggedInInfo, HttpServletRequest request, PageMessages messages) {
-        if (referralForm.getDemographicNo() == null && demographicNo != null) {
-            referralForm.setDemographicNo(demographicNo);
-        }
+    @PostMapping("/programs/ProgramReferralSave")
+    @RequiresPrivilege(value = "_program", level = SecurityInfoManager.WRITE)
+    public String save(LoggedInInfo user, @ModelAttribute ProgramReferralForm form, PageMessages messages, Model model) {
+        ClinicalProgramReferral created;
         try {
-            ClinicalProgramReferral created = referralManager.referPatient(loggedInInfo, referralForm);
-            Integer savedDemoNo = referralForm.getDemographicNo();
-            Integer targetProgramId = created.getProgramId();
-            referralForm = new ProgramReferralFormDto();
-            referralForm.setDemographicNo(savedDemoNo);
-            List<ClinicalProgram> availablePrograms = populateFormViewAttributes(loggedInInfo, request, savedDemoNo);
-            boolean confidentialTarget = false;
-            if (targetProgramId != null && availablePrograms != null) {
-                for (ClinicalProgram prog : availablePrograms) {
-                    if (prog != null && targetProgramId.equals(prog.getId()) && prog.isConfidential()) {
-                        confidentialTarget = true;
-                        break;
-                    }
-                }
+            created = referralManager.referPatient(user, form.toDto());
+        } catch (IllegalArgumentException | IllegalStateException refused) {
+            messages.addErrorText(refused.getMessage());
+            return page(user, form, model);
+        }
+        messages.addNoteText(answer(user, created));
+        model.addAttribute("referralSaved", true);
+        return page(user, ProgramReferralForm.blank(form.demographicNo()), model);
+    }
+
+    /** What became of a referral to a confidential program is for its staff only: the answer does not say it. */
+    private String answer(LoggedInInfo user, ClinicalProgramReferral created) {
+        if (referralManager.getAvailableProgramsForReferral(user).stream()
+                .anyMatch(program -> program.isConfidential() && program.getId().equals(created.getProgramId()))) {
+            return "Referral request submitted for review.";
+        }
+        return ClinicalProgramReferral.STATUS_ENROLLED.equals(created.getStatus())
+                ? "Patient directly enrolled in the selected clinical program."
+                : "Patient added to the clinical program waitlist.";
+    }
+
+    private String page(LoggedInInfo user, ProgramReferralForm form, Model model) {
+        model.addAttribute("referralForm", form);
+        if (form.demographicNo() != null && form.demographicNo() > 0) {
+            model.addAttribute("patientDisplayName", referralManager.getPatientDisplayName(user, form.demographicNo()));
+        }
+        List<ClinicalProgram> programs = referralManager.getAvailableProgramsForReferral(user);
+        Map<Integer, Long> enrolled =
+                clinicalProgramManager.getEnrolledCounts(user, programs.stream().map(ClinicalProgram::getId).toList());
+        Set<Integer> ownPrograms = clinicalProgramManager.getActiveStaffProgramIds(user);
+        Map<Integer, Long> enrolledCounts = new HashMap<>();
+        Map<Integer, Integer> capacities = new HashMap<>();
+        Map<Integer, Boolean> atCapacity = new HashMap<>();
+        for (ClinicalProgram program : programs) {
+            Integer id = program.getId();
+            if (program.isConfidential() && !ownPrograms.contains(id)) {
+                // How full a confidential program is, is for its own staff only.
+                atCapacity.put(id, false);
+                continue;
             }
-            if (confidentialTarget) {
-                messages.addNoteText("Referral request submitted for review.");
-            } else {
-                messages.addNoteText(
-                        ClinicalProgramReferral.STATUS_ENROLLED.equals(created.getStatus())
-                                ? "Patient directly enrolled in the selected clinical program."
-                                : "Patient added to the clinical program waitlist.");
-            }
-            request.setAttribute("referralSaved", Boolean.TRUE);
-            return "success";
-        } catch (IllegalArgumentException | IllegalStateException ex) {
-            messages.addErrorText(ex.getMessage());
-            populateFormViewAttributes(loggedInInfo, request, referralForm.getDemographicNo());
-            return "form";
+            long count = enrolled.getOrDefault(id, 0L);
+            Integer capacity = program.getCapacity();
+            enrolledCounts.put(id, count);
+            capacities.put(id, capacity);
+            atCapacity.put(id, capacity != null && capacity > 0 && count >= capacity);
         }
-    }
-
-    private List<ClinicalProgram> populateFormViewAttributes(
-            LoggedInInfo loggedInInfo,
-            HttpServletRequest request,
-            Integer demoNo) {
-        if (demoNo != null && demoNo > 0) {
-            request.setAttribute("patientDisplayName", referralManager.getPatientDisplayName(loggedInInfo, demoNo));
-        }
-        List<ClinicalProgram> availablePrograms = referralManager.getAvailableProgramsForReferral(loggedInInfo);
-        List<Integer> ids = new ArrayList<>(availablePrograms.size());
-        for (ClinicalProgram prog : availablePrograms) {
-            ids.add(prog.getId());
-        }
-        java.util.Map<Integer, Long> rawCounts = clinicalProgramManager.getEnrolledCounts(loggedInInfo, ids);
-        java.util.Set<Integer> staffProgramIds = clinicalProgramManager.getActiveStaffProgramIds(loggedInInfo);
-        java.util.Map<Integer, Long> visibleEnrolledCounts = new java.util.HashMap<>();
-        java.util.Map<Integer, Integer> visibleCapacities = new java.util.HashMap<>();
-        java.util.Map<Integer, Boolean> atCapacityFlags = new java.util.HashMap<>();
-        for (ClinicalProgram prog : availablePrograms) {
-            boolean hideConfidentialMeta = prog.isConfidential() && !staffProgramIds.contains(prog.getId());
-            if (hideConfidentialMeta) {
-                atCapacityFlags.put(prog.getId(), Boolean.FALSE);
-            } else {
-                long count = rawCounts.getOrDefault(prog.getId(), 0L);
-                boolean atCap = prog.getCapacity() != null && prog.getCapacity() > 0 && count >= prog.getCapacity();
-                atCapacityFlags.put(prog.getId(), atCap);
-                visibleEnrolledCounts.put(prog.getId(), count);
-                if (prog.getCapacity() != null) {
-                    visibleCapacities.put(prog.getId(), prog.getCapacity());
-                }
-            }
-        }
-        request.setAttribute("availablePrograms", availablePrograms);
-        request.setAttribute("visibleEnrolledCounts", visibleEnrolledCounts);
-        request.setAttribute("visibleCapacities", visibleCapacities);
-        request.setAttribute("atCapacityFlags", atCapacityFlags);
-        request.setAttribute("activeProviders", referralManager.getSelectableProviders(loggedInInfo));
-        return availablePrograms;
-    }
-
-    public void setMethod(String method) {
-        this.method = method;
-    }
-
-    public void setDemographicNo(Integer demographicNo) {
-        this.demographicNo = demographicNo;
-    }
-
-    @PageAttribute
-    public ProgramReferralFormDto getReferralForm() {
-        return referralForm;
+        model.addAttribute("availablePrograms", programs);
+        model.addAttribute("visibleEnrolledCounts", enrolledCounts);
+        model.addAttribute("visibleCapacities", capacities);
+        model.addAttribute("atCapacityFlags", atCapacity);
+        model.addAttribute("activeProviders", referralManager.getSelectableProviders(user));
+        return PAGE;
     }
 }

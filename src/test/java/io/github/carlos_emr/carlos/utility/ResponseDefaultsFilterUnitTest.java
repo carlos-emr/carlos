@@ -463,6 +463,26 @@ class ResponseDefaultsFilterUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {302, 404})
+    @DisplayName("should keep the redirect after a save and the refusal of one out of every cache")
+    void shouldSetNoStore_whenAPageRedirectsOrRefuses(int status) throws Exception {
+        for (String page : List.of("/carlos/oneId/unlink", "/carlos/admin/dhdr/settings/save")) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            new ResponseDefaultsFilter().doFilter(new MockHttpServletRequest("POST", page), response, (_, answer) -> {
+                if (status == 302) {
+                    ((HttpServletResponse) answer).sendRedirect("/carlos/admin");
+                } else {
+                    ((HttpServletResponse) answer).sendError(status);
+                }
+            });
+
+            assertThat(response.getStatus()).isEqualTo(status);
+            assertThat(response.getHeader("Cache-Control")).contains("no-store");
+        }
+    }
+
     @Test
     @DisplayName("should require revalidation (no-cache, not no-store) for unversioned first-party JS and CSS")
     void shouldSetNoCacheRevalidation_forUnversionedFirstPartyScriptsAndStyles() throws Exception {

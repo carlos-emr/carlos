@@ -22,9 +22,6 @@
 package io.github.carlos_emr.carlos.lab;
 
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
-import io.github.carlos_emr.carlos.commn.model.Lab;
-import io.github.carlos_emr.carlos.commn.model.LabTest;
-import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUploadController;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
@@ -40,8 +37,6 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.PublicKey;
-import java.util.Date;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -58,9 +53,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
-/** Checks rejection and routing rollback at the signed-feed and manual-form entry points.
+/** Checks rejection and routing rollback at the manual-form entry point.
  * @since 2026-09-25
  */
 @Tag("unit")
@@ -74,7 +68,6 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
     private FileUploadCheckDao dao;
     private MessageHandler handler;
     private RecordingTransactionManager transactions;
-    private String signedFeedResult;
 
     @BeforeEach
     void setUpUpload() {
@@ -95,103 +88,6 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         }).when(dao).persist(any());
         registerMock(FileUploadCheckDao.class, dao);
         handler = mock(MessageHandler.class);
-    }
-
-    @Test
-    void shouldRollBackAndReportFailure_whenSignedFeedParserRejects() throws Exception {
-        Path saved = runSignedFeed(true);
-        assertThat(response.getStatus()).isEqualTo(500);
-        assertThat(request.getAttribute("outcome")).isEqualTo("upload failed");
-        assertThat(transactions.rollbacks).isEqualTo(1);
-        assertThat(saved).doesNotExist();
-    }
-
-    @Test
-    void shouldReportServerFailureInsteadOfDuplicate_whenSignedFeedLookupFails() throws Exception {
-        when(dao.findByMd5Sum(anyString())).thenThrow(new IllegalStateException("synthetic failure"));
-        Path saved = runSignedFeed(true);
-        assertThat(response.getStatus()).isEqualTo(500);
-        assertThat(request.getAttribute("outcome")).isEqualTo("exception");
-        verifyNoInteractions(handler);
-        assertThat(saved).doesNotExist();
-    }
-
-    @Test
-    void shouldReportConflictWithoutParsing_whenSignedFeedIsDuplicate() throws Exception {
-        when(dao.findByMd5Sum(anyString())).thenReturn(List.of(new io.github.carlos_emr.carlos.commn.model.FileUploadCheck()));
-        Path saved = runSignedFeed(true);
-        assertThat(response.getStatus()).isEqualTo(409);
-        verifyNoInteractions(handler);
-        // The duplicate's decrypted copy is not left in DOCUMENT_DIR.
-        assertThat(saved).doesNotExist();
-    }
-
-    @Test
-    void shouldAcceptRetry_whenFirstSignedFeedUploadFailedReadingTheLab() throws Exception {
-        // #4086: the first attempt fails after its checksum was recorded (e.g. DOCUMENT_DIR briefly
-        // unavailable). The checksum must roll back so the sender's retry is stored, not answered 409.
-        java.util.Set<String> committed = java.util.concurrent.ConcurrentHashMap.newKeySet();
-        java.util.Set<String> pending = java.util.concurrent.ConcurrentHashMap.newKeySet();
-        doAnswer(invocation -> {
-            io.github.carlos_emr.carlos.commn.model.FileUploadCheck row = invocation.getArgument(0);
-            row.setId(1);
-            pending.add(row.getMd5sum());
-            return null;
-        }).when(dao).persist(any());
-        when(dao.findByMd5Sum(anyString())).thenAnswer(invocation ->
-                committed.contains(invocation.<String>getArgument(0))
-                        ? List.of(new io.github.carlos_emr.carlos.commn.model.FileUploadCheck()) : List.of());
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString()))
-                .thenThrow(new IllegalStateException("document folder unavailable"))
-                .thenAnswer(invocation -> {
-                    committed.addAll(pending);
-                    return "synthetic audit";
-                });
-
-        Path first = runSignedFeed(true);
-        assertThat(response.getStatus()).isEqualTo(500);
-        assertThat(first).doesNotExist();
-
-        response = new MockHttpServletResponse();
-        pending.clear();
-        Path retry = runSignedFeed(true);
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getErrorMessage()).isNull();
-        assertThat(request.getAttribute("outcome")).isEqualTo("uploaded");
-        assertThat(retry).exists();
-        assertThat(transactions.rollbacks).isEqualTo(1);
-        assertThat(transactions.commits).isEqualTo(1);
-    }
-
-    @Test
-    void shouldKeepSavedFile_whenSignedFeedIsStored() throws Exception {
-        when(dao.findByMd5Sum(anyString())).thenReturn(List.of());
-        when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("synthetic audit");
-        Path saved = runSignedFeed(true);
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(request.getAttribute("audit")).isEqualTo("synthetic audit");
-        assertThat(saved).exists();
-        // Not sendError(200): errorpage.jsp turns any status below 400 into 500, so a delivered
-        // lab would reach the sender as a failure. The result view renders the outcome instead.
-        assertThat(response.getErrorMessage()).isNull();
-        assertThat(signedFeedResult).isEqualTo("success");
-    }
-
-    @Test
-    void shouldAnswerErrorsThroughSendError_whenSignedFeedUsesHttpResponseCodes() throws Exception {
-        when(dao.findByMd5Sum(anyString())).thenReturn(List.of(new io.github.carlos_emr.carlos.commn.model.FileUploadCheck()));
-        runSignedFeed(true);
-        assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getErrorMessage()).isEqualTo("uploaded previously");
-        assertThat(signedFeedResult).isNull();
-    }
-
-    @Test
-    void shouldRemoveDecryptedCopy_whenSignedFeedSignatureFails() throws Exception {
-        Path saved = runSignedFeed(false);
-        assertThat(response.getStatus()).isEqualTo(406);
-        verifyNoInteractions(handler, dao);
-        assertThat(saved).doesNotExist();
     }
 
     @Test
@@ -295,67 +191,6 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         assertThat(transactions.commits).isEqualTo(1);
     }
 
-    /** Runs the signed feed with distinct upload/staging/saved paths and the real storage helper. */
-    private Path runSignedFeed(boolean signatureValid) throws Exception {
-        Path uploaded = Files.writeString(root.resolve("synthetic.enc"), "SYNTHETIC");
-        Path staged = Files.createTempFile("lab-upload-entry-staged", ".tmp");
-        Path saved = root.resolve("synthetic.hl7");
-        request.setParameter("service", "synthetic");
-        request.setParameter("key", "test");
-        request.setParameter("signature", "test");
-        request.setParameter("use_http_response_code", "true");
-        PublicKey key = mock(PublicKey.class);
-        boolean[] replay = {false};
-        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class);
-                MockedStatic<Utilities> utilities = mockStatic(Utilities.class);
-                MockedStatic<HandlerClassFactory> handlers = mockStatic(HandlerClassFactory.class);
-                MockedStatic<LabUploadController> feed = mockStatic(LabUploadController.class, invocation -> replay[0]
-                        ? invocation.callRealMethod() : RETURNS_DEFAULTS.answer(invocation))) {
-            paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile())).thenReturn(uploaded.toFile());
-            paths.when(() -> PathValidationUtils.createSecureTempFile("LabUploadVerify", ".tmp"))
-                    .thenReturn(staged.toFile());
-            InputStream encrypted = spy(new java.io.ByteArrayInputStream("SYNTHETIC".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-            paths.when(() -> PathValidationUtils.openValidatedUploadInputStream(uploaded.toFile())).thenReturn(encrypted);
-            paths.when(() -> PathValidationUtils.validateExistingDocumentPath(saved.toString())).thenReturn(saved.toFile());
-            paths.when(PathValidationUtils::getRequiredDocumentDirectory).thenReturn(root.toFile());
-            paths.when(() -> PathValidationUtils.validateExistingPath(saved.toFile(), root.toFile())).thenReturn(saved.toFile());
-            utilities.when(() -> Utilities.saveFile(any(InputStream.class), anyString())).thenAnswer(invocation -> {
-                // Create the durable copy only when the receiver calls the saver after verification.
-                assertThat(staged).exists();
-                assertThat(Files.readString(staged)).isEqualTo("SYNTHETIC");
-                try (InputStream verified = invocation.getArgument(0)) {
-                    Files.write(saved, verified.readAllBytes());
-                }
-                return saved.toString();
-            });
-            handlers.when(() -> HandlerClassFactory.getHandler("CML")).thenReturn(handler);
-            feed.when(() -> LabUploadController.validateSignature(key, "test", staged.toFile())).thenReturn(signatureValid);
-            feed.when(() -> LabUploadController.validateSignature(key, "test", saved.toFile())).thenReturn(true);
-            replay[0] = true;
-            LabUploadController action = spy(newController(LabUploadController.class));
-            doReturn(new LabUploadController.Sender(key, "CML")).when(action).getClientInfo("synthetic");
-            doAnswer(invocation -> invocation.getArgument(0))
-                    .when(action).decryptMessage(any(InputStream.class), eq("test"), eq(key));
-            action.setImportFile(uploaded.toFile());
-            signedFeedResult = action.execute(request, response);
-            paths.verify(() -> PathValidationUtils.openValidatedUploadInputStream(uploaded.toFile()));
-            feed.verify(() -> LabUploadController.validateSignature(key, "test", staged.toFile()));
-            if (signatureValid) {
-                feed.verify(() -> LabUploadController.validateSignature(key, "test", saved.toFile()));
-            } else {
-                utilities.verifyNoInteractions();
-            }
-            verify(encrypted, atLeastOnce()).close();
-            assertThat(staged).doesNotExist();
-        } finally {
-            Files.deleteIfExists(staged);
-            Files.deleteIfExists(uploaded);
-        }
-        return saved;
-    }
-
-    /** Types in a report with one test, and stores it with the real storage helper. */
-    private Result runManualForm(boolean failRouting, boolean expectRouting) throws Exception {
         Path file = Files.writeString(root.resolve("synthetic.hl7"), "SYNTHETIC");
         LabTest test = new LabTest();
         test.setDate(new Date());

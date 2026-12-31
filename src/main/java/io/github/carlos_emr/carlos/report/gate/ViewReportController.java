@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.report.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -30,19 +29,13 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
-import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Shared read-privilege view gate for oscarReport/ + report/ JSPs relocated
  * behind {@code /WEB-INF/jsp/}. Enforces {@code _report r} at the action
  * boundary before the container forwards to the JSP result. GET / HEAD / POST
- * only — POST is accepted because several report JSPs (reportFilter,
- * reportFormConfig, reportonbilledphcp, etc.) self-post filter/config forms
- * back through the gate.
+ * only — POST is accepted because several report JSPs (reportonbilledphcp,
+ * etc.) self-post filter/config forms back through the gate.
  *
  * <p>In-JSP {@code <security:oscarSec>} taglibs continue to enforce narrower
  * per-page privileges ({@code _admin.reports}, {@code _report.econsult},
@@ -54,68 +47,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @RequiresPrivilege("_report")
 public final class ViewReportController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewReportController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
-
-    @GetOrPostMapping("/oscarReport/ViewManageDemographicQueryFavourites")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/ManageDemographicQueryFavourites.jsp")
-    public String viewManageDemographicQueryFavourites(HttpServletResponse response)
-            throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/ViewReportDemographicReport")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp")
-    public String viewReportDemographicReport(HttpServletResponse response)
-            throws Exception {
-        return execute(response);
-    }
-
     @GetOrPostMapping("/oscarReport/ViewEditCodeDesc")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/editCodeDesc.jsp")
     public String viewEditCodeDesc(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/ViewManageProvider")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/manageProvider.jsp")
-    public String viewManageProvider(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/oscarMeasurements/ViewCDMReport")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
-    public String viewCDMReport(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/oscarMeasurements/ViewInitializeFrequencyOfRelevantTestsCDMReport")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport.jsp")
-    public String viewInitializeFrequencyOfRelevantTestsCDMReport(HttpServletResponse response)
-            throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/oscarMeasurements/ViewInitializePatientsInAbnormalRangeCDMReport")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport.jsp")
-    public String viewInitializePatientsInAbnormalRangeCDMReport(HttpServletResponse response)
-            throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/oscarMeasurements/ViewInitializePatientsMetGuidelineCDMReport")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport.jsp")
-    public String viewInitializePatientsMetGuidelineCDMReport(HttpServletResponse response)
-            throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/oscarMeasurements/ViewSelectCDMReport")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/SelectCDMReport.jsp")
-    public String viewSelectCDMReport(HttpServletResponse response) throws Exception {
         return execute(response);
     }
 
@@ -155,72 +89,6 @@ public final class ViewReportController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/oscarReport/provider_service_report_form.jsp")
     public String viewProviderServiceReportForm(HttpServletResponse response)
             throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/reportByTemplate/ViewClearSession")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/clearSession.jsp")
-    public String viewClearSession(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/reportByTemplate/ViewListTemplates")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/listTemplates.jsp")
-    public String viewListTemplates(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/reportByTemplate/ViewReportConfiguration")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp")
-    public String viewReportConfiguration(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/reportByTemplate/ViewResultReport")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/resultReport.jsp")
-    public String viewResultReport(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/reportByTemplate/ViewTemplateGroups")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/templateGroups.jsp")
-    public String viewTemplateGroups(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/reportByTemplate/ViewViewTemplate")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/viewTemplate.jsp")
-    public String viewViewTemplate(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/report/ViewClinicalExport")
-    @Outcome(view = "/WEB-INF/jsp/report/ClinicalExport.jsp")
-    public String viewClinicalExport(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/report/ViewGenerateLetters")
-    @Outcome(view = "/WEB-INF/jsp/report/GenerateLetters.jsp")
-    public String viewGenerateLetters(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/report/ViewReportExport")
-    @Outcome(view = "/WEB-INF/jsp/report/reportExport.jsp")
-    public String viewReportExport(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/report/ViewReportFilter")
-    @Outcome(view = "/WEB-INF/jsp/report/reportFilter.jsp")
-    public String viewReportFilter(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/report/ViewReportResult")
-    @Outcome(view = "/WEB-INF/jsp/report/reportResult.jsp")
-    public String viewReportResult(HttpServletResponse response) throws Exception {
         return execute(response);
     }
 
@@ -271,38 +139,7 @@ public final class ViewReportController extends PageSupport {
         return result;
     }
 
-    /** The template editor also serves delegated authors without report-run permissions. */
-    @GetOrPostMapping("/oscarReport/reportByTemplate/ViewAddEditTemplate")
-    @RequiresSignIn("needs _report read, _admin write or _admin.reporting write")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp")
-    public String templateEditor(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        requireTemplateAccess(request);
-        return SUCCESS;
-    }
-
-    /** Supply the policy notice for authorized authors before rendering Template Library. */
-    @GetOrPostMapping("/oscarReport/reportByTemplate/ViewHomePage")
-    @RequiresSignIn("needs _report read, _admin write or _admin.reporting write")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp")
-    public String templateLibrary(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        requireTemplateAccess(request);
-        if (ReportTemplateAuthoring.isAllowed(
-                securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request))) {
-            request.setAttribute("refusedReportTemplates", new ReportManager().findRefusedTemplates());
-        }
-        return SUCCESS;
-    }
-
     private String view() {
         return SUCCESS;
-    }
-
-    /** Running reports and writing templates are two rights; either one opens the template pages. */
-    private void requireTemplateAccess(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)
-                && !ReportTemplateAuthoring.isAllowed(securityInfoManager, loggedInInfo)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
     }
 }

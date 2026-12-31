@@ -44,22 +44,18 @@
     - i18n via oscarResources bundle
     - Links to query history (RptViewAllQueryByExamples) and favorites editor
       (RptByExamplesAllFavorites)
-    - Favourite queries loaded from the request scope via ${favorites} attribute
 
-    Parameters (set by backing Action):
-    - favorites   — Collection of favourite query objects (query property)
-    - results     — HTML string of query results (rendered unescaped; backend-generated)
-    - queryReportingUnavailable — the reporting account is not provisioned or was refused;
-                                  shown on open and after a submission that did not run
-    - queryAccessDenied         — the database refused a table or column the reporting
-                                  account is not granted (restricted, hidden or unclassified)
-    - queryAccountScopeRefused  — the signed-in account may not use Query by Example (site- or
-                                  team-scoped, or no _demographic read); the query did not run
-    - queryPatientRestrictedShape — the account is locked out of some patients, and the query is
-                                  not a plain query of the demographic table showing demographic_no
-    - resultPatientRestricted   — the account has patient lockouts; shown on every result, so the
-                                  notice says nothing about whether a locked patient matched
-    - resultRowsWithheld        — rows left out because they concern patients the account may not open
+    Data (from QueryByExampleController):
+    - submittedSql     — the query in the text field
+    - favorites        — the user's favourites (query)
+    - problem          — why the query has no result, a QueryByExampleService.Problem; on opening the
+                         page only ACCOUNT_UNAVAILABLE
+    - result           — RptByExampleData.QueryResult of a query that ran; its html is made by
+                         RptResultStruct, which encodes every value. patientRestricted is shown on every
+                         result of an account with patient lockouts, so the notice says nothing about
+                         whether a locked patient matched
+    - missingInHistory — the query ran and is not in the history
+    - rowLimit, characterLimit, timeoutSeconds — the limits the notices name
 
     Security:
     - Requires _admin or _admin.reporting read privilege
@@ -177,53 +173,53 @@
                                   class="form-control form-control-sm">${carlos:forHtmlContent(submittedSql)}</textarea>
                     </div>
 
-                    <c:if test="${queryDisabled}">
+                    <c:if test="${problem == 'DISABLED'}">
                         <div class="alert alert-warning" role="alert">
                             <fmt:message key="oscarReport.RptByExample.MsgDisabled"/>
                         </div>
                     </c:if>
                     <%-- Queries run as the read-only reporting database account (issue #3372). --%>
-                    <c:if test="${queryReportingUnavailable}">
+                    <c:if test="${problem == 'ACCOUNT_UNAVAILABLE'}">
                         <div class="alert alert-warning" role="alert" id="queryReportingUnavailable">
                             <fmt:message key="oscarReport.RptByExample.MsgReportingUnavailable"/>
                         </div>
                     </c:if>
-                    <c:if test="${queryValidationError}">
+                    <c:if test="${problem == 'INVALID'}">
                         <div class="alert alert-danger" role="alert">
                             <fmt:message key="oscarReport.RptByExample.MsgValidationError"/>
                         </div>
                     </c:if>
-                    <c:if test="${queryAccessDenied}">
+                    <c:if test="${problem == 'ACCESS_DENIED'}">
                         <div class="alert alert-danger" role="alert" id="queryAccessDenied">
                             <fmt:message key="oscarReport.RptByExample.MsgAccessDenied"/>
                         </div>
                     </c:if>
-                    <c:if test="${queryAccountScopeRefused}">
+                    <c:if test="${problem == 'ACCOUNT_SCOPE'}">
                         <div class="alert alert-danger" role="alert" id="queryAccountScopeRefused">
                             <fmt:message key="oscarReport.RptByExample.MsgAccountScopeRefused"/>
                         </div>
                     </c:if>
-                    <c:if test="${queryPatientRestrictedShape}">
+                    <c:if test="${problem == 'PATIENT_RESTRICTED_SHAPE'}">
                         <div class="alert alert-danger" role="alert" id="queryPatientRestrictedShape">
                             <fmt:message key="oscarReport.RptByExample.MsgPatientRestrictedShape"/>
                         </div>
                     </c:if>
-                    <c:if test="${queryTimeout}">
+                    <c:if test="${problem == 'TIMEOUT'}">
                         <div class="alert alert-danger" role="alert">
                             <fmt:message key="oscarReport.RptByExample.MsgTimeout">
-                                <fmt:param value="${queryTimeoutSeconds}"/>
+                                <fmt:param value="${timeoutSeconds}"/>
                             </fmt:message>
                         </div>
                     </c:if>
-                    <c:if test="${queryExecutionError}">
+                    <c:if test="${problem == 'FAILED'}">
                         <div class="alert alert-danger" role="alert">
                             <fmt:message key="oscarReport.RptByExample.MsgExecutionError"/>
                         </div>
                     </c:if>
-                    <c:if test="${queryPreventionDateReview}">
+                    <c:if test="${problem == 'PREVENTION_DATES'}">
                         <div class="alert alert-warning" role="alert">Prevention timing requires review before this report can run.</div>
                     </c:if>
-                    <c:if test="${queryHistoryError}">
+                    <c:if test="${missingInHistory}">
                         <div class="alert alert-warning" role="alert">
                             <fmt:message key="oscarReport.RptByExample.MsgHistoryError"/>
                         </div>
@@ -276,25 +272,25 @@
         </div><!-- end .row -->
     </div><!-- end .bg-light -->
                     <!-- Query results — rendered as backend-generated HTML -->
-                    <c:if test="${not empty results}">
+                    <c:if test="${not empty result}">
                         <div class="mt-3">
                             <p class="text-muted small">
                                 <fmt:message key="oscarReport.RptByExample.MsgResultLimit">
-                                    <fmt:param value="${resultRowCount}"/>
-                                    <fmt:param value="${resultLimit}"/>
+                                    <fmt:param value="${result.rowCount}"/>
+                                    <fmt:param value="${rowLimit}"/>
                                 </fmt:message>
                             </p>
-                            <c:if test="${resultTruncated}">
+                            <c:if test="${result.truncated}">
                                 <div class="alert alert-warning" role="alert">
                                     <fmt:message key="oscarReport.RptByExample.MsgOutputTruncated">
-                                        <fmt:param value="${resultCharacterLimit}"/>
+                                        <fmt:param value="${characterLimit}"/>
                                     </fmt:message>
                                 </div>
                             </c:if>
-                            <c:if test="${resultRowLimitReached}">
+                            <c:if test="${result.rowLimitReached}">
                                 <div class="alert alert-warning" role="alert">
                                     <fmt:message key="oscarReport.RptByExample.MsgRowLimitReached">
-                                        <fmt:param value="${resultLimit}"/>
+                                        <fmt:param value="${rowLimit}"/>
                                     </fmt:message>
                                 </div>
                             </c:if>
@@ -302,20 +298,20 @@
                                  not a row was left out: a count would tell them whether a locked
                                  patient matched the query. --%>
                             <c:choose>
-                                <c:when test="${resultPatientRestricted}">
+                                <c:when test="${result.patientRestricted}">
                                     <div class="alert alert-info" role="status" id="resultPatientRestricted">
                                         <fmt:message key="oscarReport.RptByExample.MsgPatientRestricted"/>
                                     </div>
                                 </c:when>
-                                <c:when test="${resultRowsWithheld > 0}">
+                                <c:when test="${result.withheldRows > 0}">
                                     <div class="alert alert-warning" role="status" id="resultRowsWithheld">
                                         <fmt:message key="oscarReport.RptByExample.MsgRowsWithheld">
-                                            <fmt:param value="${resultRowsWithheld}"/>
+                                            <fmt:param value="${result.withheldRows}"/>
                                         </fmt:message>
                                     </div>
                                 </c:when>
                             </c:choose>
-                            ${results}
+                            ${result.html}
                         </div>
                     </c:if>
 </div><!-- end .container -->

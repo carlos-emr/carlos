@@ -124,7 +124,7 @@
                             </c:otherwise>
                         </c:choose>
                         <c:if test="${ereferralCanWrite}">
-                            <form method="post" action="<c:url value='/ereferral/reconcileCorrection'/>" class="d-flex gap-2">
+                            <form method="post" action="<c:url value='/ereferral/decideOnCorrection'/>" class="d-flex gap-2">
                                 <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
                                 <input type="hidden" name="correctionReceived" value="${carlos:forHtmlAttribute(ereferralRequest.pendingCorrectionAt)}">
                                 <input type="hidden" name="contentApplied" value="${carlos:forHtmlAttribute(ereferralRequest.contentAppliedAt)}">

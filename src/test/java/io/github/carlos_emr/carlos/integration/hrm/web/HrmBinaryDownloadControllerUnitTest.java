@@ -31,6 +31,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
@@ -41,6 +42,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -54,9 +56,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.DelegatingServletOutputStream;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
@@ -74,8 +77,7 @@ class HrmBinaryDownloadControllerUnitTest extends CarlosUnitTestBase {
     private HRMDocumentDao hrmDocumentDao;
     private HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
     private OscarLogDao oscarLogDao;
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
+    private IntegrationPages pages;
     private LoggedInInfo loggedInInfo;
 
     @BeforeEach
@@ -90,17 +92,21 @@ class HrmBinaryDownloadControllerUnitTest extends CarlosUnitTestBase {
         registerMock(HRMDocumentToDemographicDao.class, hrmDocumentToDemographicDao);
         registerMock(OscarLogDao.class, oscarLogDao);
 
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
         loggedInInfo = new LoggedInInfo();
         Provider p = new Provider();
         p.setProviderNo("999002");
         loggedInInfo.setLoggedInProvider(p);
-        request.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
+        pages = IntegrationPages.around(newController(), securityInfoManager).as(loggedInInfo);
     }
 
-    private HrmBinaryDownloadController newAction() {
-        return new HrmBinaryDownloadController(securityInfoManager, hrmDocumentDao, hrmDocumentToDemographicDao);
+    private HrmBinaryDownloadController newController() {
+        return new HrmBinaryDownloadController(
+                new HrmAttachmentService(hrmDocumentDao, hrmDocumentToDemographicDao, securityInfoManager));
+    }
+
+    /** @param parameters names and values in turn */
+    private MockHttpServletResponse download(String... parameters) throws Exception {
+        return pages.get("/hospitalReportManager/HRMDownloadFile", parameters);
     }
 
     @Test
@@ -136,17 +142,16 @@ class HrmBinaryDownloadControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseLockedPatientBeforeReadingDocumentRowOrDiskFile_whenHrmDocumentIdProvided() {
+    void shouldRefuseLockedPatientBeforeReadingDocumentRowOrDiskFile_whenHrmDocumentIdProvided() throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
         HRMDocumentToDemographic lockedLink = new HRMDocumentToDemographic();
         lockedLink.setDemographicNo(301);
         when(hrmDocumentToDemographicDao.findByHrmDocumentId(Integer.valueOf(55))).thenReturn(List.of(lockedLink));
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 301)).thenReturn(false);
 
-        request.setParameter("hrmDocumentId", "55");
-        assertThatThrownBy(() -> newAction().execute(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("patient read access");
+        download("hrmDocumentId", "55");
+
+        assertThat(pages.refusal()).contains("patient read access");
         verify(hrmDocumentDao, never()).find(anyInt());
     }
 
@@ -187,12 +192,10 @@ class HrmBinaryDownloadControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<HRMReportParser> parserMock = mockStatic(HRMReportParser.class)) {
             parserMock.when(() -> HRMReportParser.parseReport(any(), eq("fake-102.xml"))).thenReturn(pdfReport);
 
-            request.setParameter("hash", dupHash);
-            request.setParameter("disposition", "inline");
-            newAction().execute(request, response);
+            MockHttpServletResponse response = download("hash", dupHash, "disposition", "inline");
 
             assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getContentType()).isEqualTo("application/pdf");
+            assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
             assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(response.getHeader("Content-Disposition"))
                     .startsWith("inline;")
@@ -218,8 +221,7 @@ class HrmBinaryDownloadControllerUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<HRMReportParser> parserMock = mockStatic(HRMReportParser.class)) {
             parserMock.when(() -> HRMReportParser.parseReport(any(), eq("fake-322.xml"))).thenReturn(report);
-            request.setParameter("hrmDocumentId", "322");
-            newAction().execute(request, response);
+            MockHttpServletResponse response = download("hrmDocumentId", "322");
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsByteArray()).isEqualTo(image);
@@ -243,7 +245,7 @@ class HrmBinaryDownloadControllerUnitTest extends CarlosUnitTestBase {
         when(report.isBinary()).thenReturn(true);
         when(report.getBinaryContent()).thenReturn("%PDF-FAKE".getBytes(StandardCharsets.UTF_8));
         when(report.getFileExtension()).thenReturn(".pdf");
-        response = new MockHttpServletResponse() {
+        MockHttpServletResponse response = new MockHttpServletResponse() {
             @Override
             public ServletOutputStream getOutputStream() {
                 return new DelegatingServletOutputStream(new OutputStream() {
@@ -257,33 +259,49 @@ class HrmBinaryDownloadControllerUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<HRMReportParser> parserMock = mockStatic(HRMReportParser.class)) {
             parserMock.when(() -> HRMReportParser.parseReport(any(), eq("fake-73.xml"))).thenReturn(report);
-            request.setParameter("hrmDocumentId", "73");
 
-            assertThatThrownBy(() -> newAction().execute(request, response)).isInstanceOf(IOException.class);
+            var controller = newController();
+            assertThatThrownBy(() -> controller.send(73, null, null, loggedInInfo, response))
+                    .isInstanceOf(IOException.class);
 
             logActionMock.verify(() -> LogAction.addLogStrict(
                     loggedInInfo, "read", "hrm", "73", "702", "download:attachment"));
         }
     }
 
-    @Test
-    void shouldReturn400OnInvalidDocumentId_and404OnHashMismatch() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"hrmDocumentId, not-a-number", "hrmDocumentId, 0", "hrmDocumentId, -4", "hrmDocumentId, ' '", "hash, ' '"})
+    void shouldRefuseTheRequest_withoutAReport(String name, String value) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
 
-        request.setParameter("hrmDocumentId", "not-a-number");
-        newAction().execute(request, response);
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(download(name, value).getStatus()).isEqualTo(400);
+        verifyNoInteractions(hrmDocumentDao, hrmDocumentToDemographicDao);
+    }
 
-        response = new MockHttpServletResponse();
-        request.setParameter("hrmDocumentId", "88");
-        request.setParameter("hash", "wronghash");
+    @Test
+    void shouldNotFindTheReport_withAnotherHash() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
         when(hrmDocumentToDemographicDao.findByHrmDocumentId(Integer.valueOf(88))).thenReturn(List.of());
         HRMDocument doc = new HRMDocument();
         doc.setId(88);
         doc.setReportHash("actualhash");
         when(hrmDocumentDao.find(88)).thenReturn(doc);
 
-        newAction().execute(request, response);
-        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(download("hrmDocumentId", "88", "hash", "wronghash").getStatus()).isEqualTo(404);
+        assertThat(download("hash", "unknownhash").getStatus()).isEqualTo(404);
+    }
+
+    @Test
+    void shouldRefuseTheHash_whenEveryReportWithItIsLocked() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
+        when(hrmDocumentDao.findByHash("duphash")).thenReturn(List.of(12, 11));
+        HRMDocumentToDemographic locked = new HRMDocumentToDemographic();
+        locked.setDemographicNo(701);
+        when(hrmDocumentToDemographicDao.findByHrmDocumentId(any(Integer.class))).thenReturn(List.of(locked));
+
+        download("hash", "duphash");
+
+        assertThat(pages.refusal()).contains("patient read access");
+        verify(hrmDocumentDao, never()).find(anyInt());
     }
 }

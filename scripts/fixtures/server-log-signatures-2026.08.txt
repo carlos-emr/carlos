@@ -49,7 +49,7 @@ ERROR tld.DemographicNameAgeTag (DemographicNameAgeTag.java:60)
 ERROR service.BillingReviewLoader (BillingReviewLoader.java:110)
 ERROR service.BillingOnReviewDiagPersister (BillingOnReviewDiagPersister.java:104)
 ERROR reportByTemplate.SQLReporter (SQLReporter.java:215) @LegacyJdbcQuery.validateReportSelectQuery :: java.sql.SQLException
-ERROR pageUtil.LabUploadController (LabUploadController.java:219) @Hl7TextMessageDaoImpl.findByFileUploadCheckId
+ERROR service.SignedLabImportService (SignedLabImportService.java:119) @Hl7TextMessageDaoImpl.findByFileUploadCheckId
 ERROR service.LabFileImportService (LabFileImportService.java:122) @Hl7TextMessageDaoImpl.findByFileUploadCheckId
 ERROR pageUtil.FrmXmlUploadController (FrmXmlUploadController.java:201)
 ERROR pageUtil.RhImmuneGlobulinController (RhImmuneGlobulinController.java:114) @FrmRecordHelp.saveFormRecord :: java.sql.SQLException

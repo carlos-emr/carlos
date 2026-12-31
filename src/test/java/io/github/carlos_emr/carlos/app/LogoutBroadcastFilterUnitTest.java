@@ -767,7 +767,7 @@ class LogoutBroadcastFilterUnitTest {
         // already set. Every jQuery $.ajax call in CARLOS therefore arrives in this shape; the
         // previous exact-match AJAX check missed it and appended the heartbeat script to the reply,
         // which callers rendering the response body showed as literal JavaScript on screen.
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/hospitalReportManager/Modify");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/hospitalReportManager/ModifySignOff");
         request.setContextPath("/carlos");
         request.addHeader("X-Requested-With", "XMLHttpRequest, OWASP CSRFGuard Project");
         request.getSession(true).setAttribute("user", "123");

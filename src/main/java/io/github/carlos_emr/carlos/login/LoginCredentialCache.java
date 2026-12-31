@@ -68,6 +68,12 @@ public final class LoginCredentialCache {
      */
     public static final String LOGIN_CREDENTIALS_TOKEN_ATTR = "loginCredentialsToken";
 
+    /**
+     * Session attribute with the reason why the last new password was refused. The refusal leads back to the page with a redirect,
+     * so that a reload repeats nothing; the page shows the reason once and takes it out of the session.
+     */
+    public static final String FORCE_PASSWORD_RESET_ERROR_ATTR = "forcePasswordResetError";
+
     /** Maximum cache size; prevents memory exhaustion from forged login attempts. */
     private static final long MAX_SIZE = 10_000L;
 
@@ -185,6 +191,11 @@ public final class LoginCredentialCache {
             return;
         }
         cache.asMap().values().removeIf(creds -> securityNo.equals(creds.getSecurityNo()));
+    }
+
+    /** Whether the user of this session has given the right password and still has to finish the sign-in. */
+    public boolean remembers(jakarta.servlet.http.HttpSession session) {
+        return session.getAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR) instanceof String token && peek(token) != null;
     }
 
     /**

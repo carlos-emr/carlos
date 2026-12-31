@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import java.util.function.Supplier;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
@@ -56,7 +59,9 @@ final class OneIdActionScenario implements AutoCloseable {
     static final String REMOTE_ADDR = "10.1.2.3";
 
     final MockHttpServletRequest request = new MockHttpServletRequest();
-    final MockHttpServletResponse response = new MockHttpServletResponse();
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    /** The billing region in the settings of CARLOS. */
+    String region = "ON";
     final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
     private final MockedStatic<LoggedInInfo> loggedInInfoStatic = mockStatic(LoggedInInfo.class);
@@ -105,6 +110,26 @@ final class OneIdActionScenario implements AutoCloseable {
     void grantEverythingBut(String object, String right) {
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), anyString(), anyString(), isNull()))
                 .thenAnswer(call -> !(object.equals(call.getArgument(1)) && right.equals(call.getArgument(2))));
+    }
+
+    /**
+     * Lets the page servlet answer {@link #request} at this address.
+     *
+     * @param controller builds the controller, whose declared rights are asked of {@link #securityInfoManager}
+     * @return the page that is shown, or {@code null}
+     */
+    <T> String send(Class<T> type, Supplier<T> controller, String address) throws Exception {
+        CarlosProperties settings = CarlosProperties.getInstance();
+        String before = settings.getProperty("billregion");
+        settings.setProperty("billregion", region);
+        try (PageServletFixture pages = PageServletFixture.with(securityInfoManager, type, controller)) {
+            request.setRequestURI(PageServletFixture.CONTEXT_PATH + address);
+            request.setServletPath(address);
+            response = pages.send(request);
+            return response.getForwardedUrl();
+        } finally {
+            settings.setProperty("billregion", before == null ? "" : before);
+        }
     }
 
     /** An availability that says the deployment is in the Ontario billing region. */

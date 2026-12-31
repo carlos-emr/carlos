@@ -48,11 +48,8 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<%@ page import="io.github.carlos_emr.carlos.report.data.RptSearchData,java.util.*" %>
-<%
-    RptSearchData searchData = new RptSearchData();
-    java.util.ArrayList queryArray = searchData.getQueryTypes();
-%>
+<%@ page import="java.util.List" %>
+<%@ page import="io.github.carlos_emr.carlos.report.service.DemographicReportFavouriteService" %>
 
 <html>
     <head>
@@ -75,17 +72,16 @@
         </div>
 
         <form action="${pageContext.request.contextPath}/report/DeleteDemographicReport" method="post">
-            <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
             <table class="table table-sm table-striped" style="font-size:13px;">
                 <%
-                    for (int i = 0; i < queryArray.size(); i++) {
-                        RptSearchData.SearchCriteria sc = (RptSearchData.SearchCriteria) queryArray.get(i);
-                        String qId = sc.id;
-                        String qName = sc.queryName;
+                    @SuppressWarnings("unchecked")
+                    List<DemographicReportFavouriteService.Favourite> savedQueries =
+                            (List<DemographicReportFavouriteService.Favourite>) request.getAttribute("savedQueries");
+                    for (DemographicReportFavouriteService.Favourite savedQuery : savedQueries) {
                 %>
                 <tr>
-                    <td style="width:30px;"><input type="checkbox" name="queryFavourite" value="<carlos:encode value='<%= qId %>' context="htmlAttribute"/>"/></td>
-                    <td><carlos:encode value='<%= qName %>' context="html"/></td>
+                    <td style="width:30px;"><input type="checkbox" name="queryFavourite" value="<carlos:encode value='<%= String.valueOf(savedQuery.id()) %>' context="htmlAttribute"/>"/></td>
+                    <td><carlos:encode value='<%= savedQuery.name() %>' context="html"/></td>
                 </tr>
                 <%}%>
             </table>

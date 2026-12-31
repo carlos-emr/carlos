@@ -274,10 +274,11 @@ goes straight to the reset page: it asks for the generated password as the
 generated password exists in a file on disk and must not become the long-term
 credential.
 
-The PIN is four digits, and that is not a package choice: the sign-in
-discards any submitted PIN that does not match [0-9]{4} and then compares the
-resulting empty string, so a longer PIN fails authentication with a message
-saying the *password* was wrong. If you set PINs by hand, use four digits.
+The generated PIN has four digits. The sign-in takes a PIN of four to six
+digits, and that is not a package choice: it discards any other one and then
+compares the resulting empty string, so such a PIN fails authentication with a
+message saying the *password* was wrong. If you set PINs by hand, use four to
+six digits.
 
 Then create real named accounts for each clinician, disable `carlosdoc`, and
 delete /etc/carlos-emr/initial-admin.txt.
@@ -433,7 +434,7 @@ REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf, ids 1200-1399, one rule per
 form class and route that saves the form or that its "Print" posts it to).
 The two report-authoring tools whose input IS SQL
 -- Query By Example (and its favourites) and the Report by Template editor --
-are exempted from the SQLi family on their specific arguments (ids 1400-1402;
+are exempted from the SQLi family on their specific arguments (ids 1400-1403;
 the template document from the XSS family too). The application checks the
 statement shape itself: before any QBE query runs (a favourite is stored text
 that only ever runs through that same check), and when a template is saved as

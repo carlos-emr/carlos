@@ -38,6 +38,7 @@ import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 
@@ -51,7 +52,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Validates and executes Query-by-Example SQL for authorized report users.
@@ -61,7 +61,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * <p>Two audit records describe a run, both by query hash and never by SQL text or result value:
  * the INFO line of {@link #audit} (diagnostics only: a packaged install logs at WARN, so it is
  * usually not written) and the {@code log} table row of {@link #auditRow}, which is the audit
- * trail. {@link io.github.carlos_emr.carlos.report.pageUtil.RptByExampleController} writes that row
+ * trail. {@link io.github.carlos_emr.carlos.report.service.QueryByExampleService} writes that row
  * once per run, with the run's final outcome (finding 357).</p>
  *
  * <p>Two independent boundaries decide what a query may read. The application validator
@@ -163,28 +163,36 @@ public class RptByExampleData {
 
     private final ConnectionProvider connectionProvider;
     private final QueryValidator queryValidator;
-    private LoggedInInfo loggedInInfo;
-    private ReportCohortAccessResolver cohortAccessResolver;
+    private final LoggedInInfo loggedInInfo;
+    private final SecurityInfoManager rights;
+    private final ReportCohortAccessResolver cohortAccessResolver;
 
-    /** Runs queries as the reporting account configured in carlos.properties. */
-    public RptByExampleData() {
-        this(new ReportingConnectionService()::openConnection);
+    /** Runs the queries of one user as the reporting account configured in carlos.properties. */
+    public RptByExampleData(LoggedInInfo loggedInInfo, SecurityInfoManager rights) {
+        this(new ReportingConnectionService()::openConnection, Objects.requireNonNull(loggedInInfo), rights,
+                ReportCohortAccessResolver.withSecurityManager(rights));
     }
 
+    /** For tests of the query alone, without a user whose access could narrow the result. */
     RptByExampleData(ConnectionProvider connectionProvider) {
         this(connectionProvider, QueryByExampleSqlValidator::validate);
     }
 
     RptByExampleData(ConnectionProvider connectionProvider, QueryValidator queryValidator) {
+        this(connectionProvider, queryValidator, null, null, null);
+    }
+
+    RptByExampleData(ConnectionProvider connectionProvider, LoggedInInfo loggedInInfo, SecurityInfoManager rights,
+            ReportCohortAccessResolver cohortAccessResolver) {
+        this(connectionProvider, QueryByExampleSqlValidator::validate, loggedInInfo, rights, cohortAccessResolver);
+    }
+
+    private RptByExampleData(ConnectionProvider connectionProvider, QueryValidator queryValidator,
+            LoggedInInfo loggedInInfo, SecurityInfoManager rights, ReportCohortAccessResolver cohortAccessResolver) {
         this.connectionProvider = connectionProvider;
         this.queryValidator = queryValidator;
-    }
-
-    public void setLoggedInInfo(LoggedInInfo loggedInInfo) {
         this.loggedInInfo = loggedInInfo;
-    }
-
-    void setCohortAccessResolver(ReportCohortAccessResolver cohortAccessResolver) {
+        this.rights = rights;
         this.cohortAccessResolver = cohortAccessResolver;
     }
 
@@ -303,18 +311,13 @@ public class RptByExampleData {
     private RptResultStruct.StructuredResult executeStatement(Connection connection,
             LegacyJdbcQuery.TrustedSql trustedSql, ExecutionProgress progress) throws SQLException {
         boolean enforcePatientLockouts = false;
-        ReportCohortAccessResolver resolver = null;
         if (loggedInInfo != null) {
-            resolver = cohortAccessResolver != null
-                    ? cohortAccessResolver
-                    : ReportCohortAccessResolver.fromSpring();
-            SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-            if (!security.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
-                    || resolver.resolveAllowedProviderNos(loggedInInfo).isPresent()) {
+            if (!rights.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, null)
+                    || cohortAccessResolver.resolveAllowedProviderNos(loggedInInfo).isPresent()) {
                 throw new QueryByExampleScopeRefusedException(QueryByExampleScopeRefusedException.Reason.ACCOUNT_SCOPE);
             }
             Set<Integer> deniedPatients = PatientReadAccess.deniedPatients(
-                    security, loggedInInfo, "_demographic", SecurityInfoManager.READ);
+                    rights, loggedInInfo, "_demographic", SecurityInfoManager.READ);
             if (!deniedPatients.isEmpty()) {
                 if (!DemographicReportScope.hasIndependentlyScopedDemographicRows(trustedSql.sql())) {
                     throw new QueryByExampleScopeRefusedException(
@@ -327,14 +330,13 @@ public class RptByExampleData {
         try (PreparedStatement statement = prepareValidatedStatement(connection, trustedSql.forReport(connection))) {
             statement.setMaxRows(MAX_ROWS + 1);
             statement.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
-            return readStatementResult(statement, progress, enforcePatientLockouts, resolver);
+            return readStatementResult(statement, progress, enforcePatientLockouts);
         }
     }
 
     private RptResultStruct.StructuredResult readStatementResult(PreparedStatement statement,
             ExecutionProgress progress,
-            boolean enforcePatientLockouts,
-            ReportCohortAccessResolver resolver)
+            boolean enforcePatientLockouts)
             throws SQLException {
         RptResultStruct.BufferedResult buffered;
         int demographicCol;
@@ -350,7 +352,7 @@ public class RptByExampleData {
                 progress.recordRows(structured.rowCount());
                 return structured;
             }
-            if (resolver == null) {
+            if (loggedInInfo == null) {
                 RptResultStruct.StructuredResult structured =
                         RptResultStruct.getStructureWithCount(resultSet, MAX_OUTPUT_CHARACTERS, MAX_ROWS);
                 progress.recordRows(structured.rowCount());
@@ -368,7 +370,7 @@ public class RptByExampleData {
         }
         Set<Integer> allowedIds = candidateIds.isEmpty()
                 ? Set.of()
-                : resolver.filterAllowedDemographics(loggedInInfo, candidateIds);
+                : cohortAccessResolver.filterAllowedDemographics(loggedInInfo, candidateIds);
         // A row that names no patient (NULL, blank, 0, negative, not a number: an appointment
         // booked for no patient, an unmatched outer join) is about no one the user could be locked
         // out of, so it stays in the result. Only a user with patient lockouts fails closed on such

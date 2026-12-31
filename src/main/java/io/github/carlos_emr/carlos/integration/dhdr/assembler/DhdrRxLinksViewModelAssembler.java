@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSettings;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrText;
 import io.github.carlos_emr.carlos.integration.dhdr.validator.DhdrSettingsValidator;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrRxLinksViewModel;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -49,7 +48,6 @@ import java.util.ResourceBundle;
  * @since 2026-12-08
  */
 @Component
-@Lazy
 public class DhdrRxLinksViewModelAssembler {
 
     static final String DEFAULT_LABEL = "DHDR";

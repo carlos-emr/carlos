@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,8 +40,22 @@ class DemographicReportColumnsUnitTest {
                 .matcher(Files.readString(page)).results().map(match -> match.group(1)).toList();
         assertThat(posted).hasSize(29);
         assertThat(DemographicReportColumns.keys()).containsExactlyInAnyOrderElementsOf(posted);
-        RptDemographicColumnNames titles = new RptDemographicColumnNames();
-        assertThat(posted).allSatisfy(key -> assertThat(titles.getColumnTitle(key)).isNotBlank());
+        assertThat(posted).allSatisfy(key -> assertThat(RptDemographicColumnNames.getColumnTitle(key)).isNotBlank());
+    }
+
+    @Test
+    void shouldKnowEveryOrder_thatThePageOffers() throws IOException {
+        String page = Files.readString(Path.of(System.getProperty("basedir", "."),
+                "src/main/webapp/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp"));
+        String list = StringUtils.substringBetween(page, "<select name=\"orderBy\"", "</select>");
+        List<String> offered = Pattern.compile("<option value=\"([^\"]+)\"").matcher(list).results()
+                .map(match -> match.group(1)).toList();
+
+        assertThat(offered).hasSize(28).startsWith("0");
+        assertThat(offered.subList(1, 28)).allSatisfy(title ->
+                assertThat(RptDemographicColumnNames.getOrder(title)).matches("d\\.[a-z0-9_]+|rand\\(\\)"));
+        assertThat(RptDemographicColumnNames.getOrder("0")).isNull();
+        assertThat(RptDemographicColumnNames.getOrder("Provider Name")).isNull();
     }
 
     @Test

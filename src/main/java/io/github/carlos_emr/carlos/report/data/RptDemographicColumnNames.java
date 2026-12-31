@@ -27,96 +27,69 @@
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 
-
 package io.github.carlos_emr.carlos.report.data;
 
-public class RptDemographicColumnNames {
-    java.util.Hashtable hstbl;
-    java.util.Hashtable backhash;
+import java.util.Map;
 
-    public RptDemographicColumnNames() {
+/** The titles of the columns of the demographic report, as the table and the list "Order by" show them. */
+public final class RptDemographicColumnNames {
 
-        hstbl = new java.util.Hashtable();
+    private static final Map<String, String> TITLES = Map.ofEntries(
+            Map.entry("demographic_no", "Demographic #"),
+            Map.entry("last_name", "Last Name"),
+            Map.entry("first_name", "First Name"),
+            Map.entry("address", "Address"),
+            Map.entry("city", "City"),
+            Map.entry("province", "Province"),
+            Map.entry("postal", "Postal Code"),
+            Map.entry("phone", "Phone"),
+            Map.entry("phone2", "Phone 2"),
+            Map.entry("year_of_birth", "Year of Birth"),
+            Map.entry("month_of_birth", "Month of Birth"),
+            Map.entry("date_of_birth", "Date of Birth"),
+            Map.entry("hin", "HIN"),
+            Map.entry("ver", "Version Code"),
+            Map.entry("roster_status", "Roster Status"),
+            Map.entry("patient_status", "Patient Status"),
+            Map.entry("date_joined", "Date Joined"),
+            Map.entry("chart_no", "Chart #"),
+            Map.entry("provider_no", "Provider #"),
+            Map.entry("provider_name", "Provider Name"),
+            Map.entry("sex", "Sex"),
+            Map.entry("end_date", "End Date"),
+            Map.entry("eff_date", "Eff. Date"),
+            Map.entry("pcn_indicator", "Pcn indicator"),
+            Map.entry("hc_type", "HC Type"),
+            Map.entry("hc_renew_date", "HC Renew Date"),
+            Map.entry("family_doctor", "Family Doctor"),
+            Map.entry("newsletter", "Newsletter"),
+            Map.entry("email", "Email"));
 
-        hstbl.put("demographic_no", new String("Demographic #"));
-        hstbl.put("last_name", new String("Last Name"));
-        hstbl.put("first_name", new String("First Name"));
-        hstbl.put("address", new String("Address"));
-        hstbl.put("city", new String("City"));
-        hstbl.put("province", new String("Province"));
-        hstbl.put("postal", new String("Postal Code"));
-        hstbl.put("phone", new String("Phone"));
-        hstbl.put("phone2", new String("Phone 2"));
-        hstbl.put("year_of_birth", new String("Year of Birth"));
-        hstbl.put("month_of_birth", new String("Month of Birth"));
-        hstbl.put("date_of_birth", new String("Date of Birth"));
-        hstbl.put("hin", new String("HIN"));
-        hstbl.put("ver", new String("Version Code"));
-        hstbl.put("roster_status", new String("Roster Status"));
-        hstbl.put("patient_status", new String("Patient Status"));
-        hstbl.put("date_joined", new String("Date Joined"));
-        hstbl.put("chart_no", new String("Chart #"));
-        hstbl.put("provider_no", new String("Provider #"));
-        hstbl.put("provider_name", new String("Provider Name"));
-        hstbl.put("sex", new String("Sex"));
-        hstbl.put("end_date", new String("End Date"));
-        hstbl.put("eff_date", new String("Eff. Date"));
-        hstbl.put("pcn_indicator", new String("Pcn indicator"));
-        hstbl.put("hc_type", new String("HC Type"));
-        hstbl.put("hc_renew_date", new String("HC Renew Date"));
-        hstbl.put("family_doctor", new String("Family Doctor"));
-        hstbl.put("newsletter", new String("Newsletter"));
-        hstbl.put("email", new String("Email"));
+    /** The provider is not a column of the patient, and the list does not offer the name. */
+    private static final String PROVIDER_NAME = "provider_name";
 
-        backhash = new java.util.Hashtable();
-
-        backhash.put("Demographic #", new String("demographic_no"));
-        backhash.put("Last Name", new String("last_name"));
-        backhash.put("First Name", new String("first_name"));
-        backhash.put("Address", new String("address"));
-        backhash.put("City", new String("city"));
-        backhash.put("Province", new String("province"));
-        backhash.put("Postal Code", new String("postal"));
-        backhash.put("Phone", new String("phone"));
-        backhash.put("Phone 2", new String("phone2"));
-        backhash.put("Year of Birth", new String("year_of_birth"));
-        backhash.put("Month of Birth", new String("month_of_birth"));
-        backhash.put("Date of Birth", new String("date_of_birth"));
-        backhash.put("HIN", new String("hin"));
-        backhash.put("Version Code", new String("ver"));
-        backhash.put("Roster Status", new String("roster_status"));
-        backhash.put("Patient Status", new String("patient_status"));
-        backhash.put("Date Joined", new String("date_joined"));
-        backhash.put("Chart #", new String("chart_no"));
-        backhash.put("Provider #", new String("provider_no"));
-        backhash.put("Sex", new String("sex"));
-        backhash.put("End Date", new String("end_date"));
-        backhash.put("Eff. Date", new String("eff_date"));
-        backhash.put("Pcn indicator", new String("pcn_indicator"));
-        backhash.put("HC Type", new String("hc_type"));
-        backhash.put("HC Renew Date", new String("hc_renew_date"));
-        backhash.put("Family Doctor", new String("family_doctor"));
-        backhash.put("Random", new String("rand()"));
-        backhash.put("newsletter", new String("Newsletter"));
-        backhash.put("email", new String("Email"));
+    private RptDemographicColumnNames() {
     }
 
+    /** @return {@code null} for a column that does not exist */
+    public static String getColumnTitle(String column) {
+        return column == null ? null : TITLES.get(column);
+    }
 
-    public String getColumnTitle(String str) {
-        if (hstbl != null) {
-            return (String) hstbl.get(str);
-        } else {
-            return new String();
+    /**
+     * What the rows are ordered by. The column carries the alias of the patient, because the provider has columns of the
+     * same names.
+     *
+     * @param title as the list "Order by" offers it
+     * @return {@code null} if the user chose no order
+     */
+    public static String getOrder(String title) {
+        if ("Random".equals(title)) {
+            return "rand()";
         }
+        return TITLES.entrySet().stream()
+                .filter(column -> column.getValue().equals(title) && !PROVIDER_NAME.equals(column.getKey()))
+                .map(column -> "d." + column.getKey())
+                .findFirst().orElse(null);
     }
-
-    public String getColumnName(String str) {
-        if (backhash != null) {
-            return (String) backhash.get(str);
-        } else {
-            return new String();
-        }
-    }
-
-
 }

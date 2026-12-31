@@ -21,7 +21,7 @@
 
   SPDX-License-Identifier: GPL-3.0-or-later
 
-  Purpose: Scriptlet-free PDF split and page-rotation workspace backed by ViewSplitController.
+  Purpose: Scriptlet-free PDF split and page-rotation workspace, opened by InboxReportController.
   @since 2026-12-19
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>

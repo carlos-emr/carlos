@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.oneid.dao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Repository;
@@ -62,6 +63,15 @@ public class OneIdUaoAuthorityDaoImpl extends AbstractDaoImpl<OneIdUaoAuthority>
 
     @Override
     public Optional<OneIdUaoAuthority> findByProviderNoAndUaoUpi(String providerNo, byte[] uaoUpiExact) {
+        return find(providerNo, uaoUpiExact, LockModeType.NONE);
+    }
+
+    @Override
+    public Optional<OneIdUaoAuthority> findForUpdate(String providerNo, byte[] uaoUpiExact) {
+        return find(providerNo, uaoUpiExact, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    private Optional<OneIdUaoAuthority> find(String providerNo, byte[] uaoUpiExact, LockModeType lock) {
         if (providerNo == null || providerNo.isBlank() || uaoUpiExact == null) {
             return Optional.empty();
         }
@@ -71,6 +81,7 @@ public class OneIdUaoAuthorityDaoImpl extends AbstractDaoImpl<OneIdUaoAuthority>
                 OneIdUaoAuthority.class);
         query.setParameter("providerNo", providerNo);
         query.setParameter("upi", OneIdExactBytes.copy(uaoUpiExact));
+        query.setLockMode(lock);
         for (OneIdUaoAuthority row : query.getResultList()) {
             if (OneIdExactBytes.constantTimeEquals(row.getUaoUpiExact(), uaoUpiExact)) {
                 return Optional.of(row);

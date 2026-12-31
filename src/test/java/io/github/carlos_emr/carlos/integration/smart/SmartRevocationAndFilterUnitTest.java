@@ -32,8 +32,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -56,8 +54,6 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationS
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirR4EndpointDispatcher;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
-import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController;
-import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsForm;
 import io.github.carlos_emr.carlos.integration.smart.web.SmartBrowser;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
@@ -85,7 +81,6 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * Unit tests for Batch 11a Tier 1 {@link FhirSmartProtocolFilter}, {@link SmartBrowser}, and
@@ -645,41 +640,11 @@ class SmartRevocationAndFilterUnitTest {
         when(sec.hasPrivilege(admin, io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges.SMART_ADMIN, "w", null))
                 .thenReturn(true);
 
-        MockHttpServletRequest bulkReq = new MockHttpServletRequest("POST", "/carlos/admin/smart/revokeGrants");
-        bulkReq.setContextPath("/carlos");
-        bulkReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
-        MockHttpServletResponse bulkRes = new MockHttpServletResponse();
-
         SmartAuditService audit = mock(SmartAuditService.class);
         SmartAdminService service = new SmartAdminService(mock(SmartPlatformConfigDao.class),
                 mock(SmartClientDao.class), mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
                 null, sec, audit, FIXED_CLOCK);
         service.setRevocationCollaborator(collab);
-        for (String scope : new String[]{null, "unknown", "provider", "client"}) {
-            for (String value : new String[]{null, "", "   ", "9".repeat(129)}) {
-                if (value != null) {
-                    bulkReq.setParameter("client".equals(scope) ? "targetClientId" : "targetProviderNo", value);
-                }
-                assertRevocationRefused(new RevokeSmartGrantsController(sec, providerOf(service)), bulkReq, scope);
-            }
-        }
-        for (String field : new String[]{"targetClientId", "targetProviderNo"}) {
-            for (String value : new String[]{"", "999998"}) {
-                bulkReq.setParameter(field, value);
-                assertRevocationRefused(new RevokeSmartGrantsController(sec, providerOf(service)), bulkReq, "all");
-            }
-        }
-        bulkReq.setMethod("GET");
-        var guarded = new RevokeSmartGrantsController(sec, providerOf(service));
-        RevokeSmartGrantsForm guardedForm = new RevokeSmartGrantsForm();
-        guardedForm.setScope("all");
-        var getResponse = new MockHttpServletResponse();
-        DeclaredMethods.refuse(guarded, "execute", bulkReq, getResponse);
-        assertThat(getResponse.getStatus()).isEqualTo(405);
-        bulkReq.setMethod("POST");
-        var withoutRight = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-        var unprivileged = new RevokeSmartGrantsController(withoutRight, providerOf(service));
-        assertThatThrownBy(() -> DeclaredRights.check(unprivileged, "execute", withoutRight, bulkReq)).isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> service.revokeGrants(admin, null, null, false))
                 .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
         assertThatThrownBy(() -> service.revokeGrants(admin, "   ", null, false))
@@ -688,22 +653,11 @@ class SmartRevocationAndFilterUnitTest {
                 .isInstanceOf(io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException.class);
         org.mockito.Mockito.verifyNoInteractions(collab, audit);
 
-        bulkRes = new MockHttpServletResponse();
-        var bulkAction = new RevokeSmartGrantsController(sec, providerOf(service));
-        RevokeSmartGrantsForm bulkActionForm = new RevokeSmartGrantsForm();
-        bulkActionForm.setScope("all");
-        bulkAction.execute(bulkReq, bulkRes, bulkActionForm);
-        assertThat(bulkRes.getStatus()).isEqualTo(303);
+        service.revokeGrants(admin, null, null, true);
         verify(collab).revokeAll("ADMIN_SMART_REVOKE_ALL");
         verify(collab, never()).revokeAllOneIdBacked(any());
 
-        MockHttpServletResponse provRes = new MockHttpServletResponse();
-        var provAction = new RevokeSmartGrantsController(sec, providerOf(service));
-        RevokeSmartGrantsForm provActionForm = new RevokeSmartGrantsForm();
-        provActionForm.setScope("provider");
-        provActionForm.setTargetProviderNo(" 999998 ");
-        provAction.execute(bulkReq, provRes, provActionForm);
-        assertThat(provRes.getStatus()).isEqualTo(303);
+        service.revokeGrants(admin, null, " 999998 ", false);
         verify(collab).revokeByProviderNo("999998", "ADMIN_SMART_REVOKE");
         verify(audit).recordSuccess(admin.getLoggedInProviderNo(), null, "ADMIN_SMART_REVOKE",
                 "ADMIN", null, null, "999998");

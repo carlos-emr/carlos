@@ -8,17 +8,4 @@ io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBillingControll
 io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ReceivePaymentController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewReceivePaymentController
 io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBillingController
 io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WcbFormController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBCSetupController
-io/github/carlos_emr/carlos/demographic/pageUtil/DemographicAddRecordController uses io/github/carlos_emr/carlos/demographic/pageUtil/DemographicUpdateController
-io/github/carlos_emr/carlos/dxresearch/pageUtil/DxResearchController uses io/github/carlos_emr/carlos/dxresearch/pageUtil/DxSetupResearchController
-io/github/carlos_emr/carlos/integration/ereferral/web/SaveEReferralSettingsController uses io/github/carlos_emr/carlos/integration/ereferral/web/ViewEReferralSettingsController
-io/github/carlos_emr/carlos/integration/hrm/web/SaveHrmCategoryController uses io/github/carlos_emr/carlos/integration/hrm/web/ViewHrmCategoriesController
-io/github/carlos_emr/carlos/integration/hrm/web/SaveHrmConfigController uses io/github/carlos_emr/carlos/integration/hrm/web/ViewHrmConfigController
-io/github/carlos_emr/carlos/integration/hrm/web/SaveHrmSubClassMappingController uses io/github/carlos_emr/carlos/integration/hrm/web/ViewHrmCategoriesController
-io/github/carlos_emr/carlos/integration/olis/web/RecordOlisConsentDecisionController uses io/github/carlos_emr/carlos/integration/olis/web/ExecuteOlisQueryController
-io/github/carlos_emr/carlos/integration/olis/web/ViewOlisSearchController uses io/github/carlos_emr/carlos/integration/olis/web/SearchOlisCodesController
-io/github/carlos_emr/carlos/integration/oneid/web/OneIdLinkConfirmController uses io/github/carlos_emr/carlos/integration/oneid/web/OneIdLinkStartController
-io/github/carlos_emr/carlos/integration/smart/web/SaveSmartClientController uses io/github/carlos_emr/carlos/integration/smart/web/ViewSmartClientsController
-io/github/carlos_emr/carlos/login/LogoutController uses io/github/carlos_emr/carlos/integration/oneid/web/OneIdControllerSupport
-io/github/carlos_emr/carlos/login/gate/ViewForcePasswordResetController uses io/github/carlos_emr/carlos/login/Login2Action
 io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessageController uses io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachPDFController
-io/github/carlos_emr/carlos/report/pageUtil/GeneratePatientLettersController uses io/github/carlos_emr/carlos/report/pageUtil/GenerateEnvelopesController

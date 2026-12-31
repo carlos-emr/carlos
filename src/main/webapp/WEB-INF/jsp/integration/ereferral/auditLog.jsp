@@ -22,7 +22,7 @@
 
   Purpose:
   Administration > Ontario SMART & eReferral > audit log. Lists ereferral_audit_log newest first,
-  for everybody or one patient, with the request attributes set by ViewEReferralAuditLogController.
+  for everybody or one patient, with the request attributes set by EReferralAdministrationController.
 
   @since 2026-12-25
 --%>

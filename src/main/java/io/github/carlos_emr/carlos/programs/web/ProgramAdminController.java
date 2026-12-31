@@ -22,14 +22,8 @@
 package io.github.carlos_emr.carlos.programs.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
@@ -37,321 +31,173 @@ import io.github.carlos_emr.carlos.commn.model.ClinicalProgramStaff;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.programs.dto.ClinicalProgramFormDto;
 import io.github.carlos_emr.carlos.programs.service.ClinicalProgramManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-import java.io.IOException;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Struts 7 administration action for managing clinic-run {@link ClinicalProgram} definitions
- * and their assigned staff.
+ * The clinical programs of the clinic and the staff assigned to them: the list, the form of one program, and each
+ * change with an address of its own. {@link ClinicalProgramManager} decides which programs a user may see and change.
  *
  * @since 2026-12-13
  */
-@PageController
-public class ProgramAdminController extends PageSupport {
+@Controller
+public class ProgramAdminController {
 
-    private static final long serialVersionUID = 1L;
+    private static final String LIST_PAGE = "programs/programAdminList";
+    private static final String FORM_PAGE = "programs/programAdminForm";
 
-    private final SecurityInfoManager securityInfoManager;
     private final ClinicalProgramManager clinicalProgramManager;
     private final ProviderDao providerDao;
     private final SiteDao siteDao;
 
-    @FormField
-    private String method;
-    @FormField
-    private Integer id;
-    @FormField
-    private String staffProviderNo;
-    @FormField
-    private boolean staffIsLead;
-    @FormField
-    private ClinicalProgramFormDto programForm = new ClinicalProgramFormDto();
-
-    public ProgramAdminController(SecurityInfoManager securityInfoManager,
-            ClinicalProgramManager clinicalProgramManager, ProviderDao providerDao, SiteDao siteDao) {
-        this.securityInfoManager = securityInfoManager;
+    public ProgramAdminController(ClinicalProgramManager clinicalProgramManager, ProviderDao providerDao, SiteDao siteDao) {
         this.clinicalProgramManager = clinicalProgramManager;
         this.providerDao = providerDao;
         this.siteDao = siteDao;
     }
 
-    @GetOrPostMapping("/programs/ProgramAdmin")
+    @GetMapping(path = "/programs/ProgramAdmin", params = "!method")
     @RequiresPrivilege({"_admin", "_admin.programs"})
-    @Outcome(name = "list", view = "/WEB-INF/jsp/programs/programAdminList.jsp")
-    @Outcome(name = "edit", view = "/WEB-INF/jsp/programs/programAdminForm.jsp")
-    @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        String rawMethod = method != null ? method : request.getParameter("method");
-        String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
-        switch (action) {
-            case "edit":
-                requireAdminPrivilege(loggedInInfo, "w");
-                return edit(loggedInInfo, request, messages);
-            case "save":
-                requireAdminPrivilege(loggedInInfo, "w");
-                if (!requirePost(request, response)) {
-                    return NONE;
-                }
-                return save(loggedInInfo, request, messages);
-            case "activate":
-                requireAdminPrivilege(loggedInInfo, "w");
-                if (!requirePost(request, response)) {
-                    return NONE;
-                }
-                return toggleActive(loggedInInfo, request, messages, true);
-            case "deactivate":
-                requireAdminPrivilege(loggedInInfo, "w");
-                if (!requirePost(request, response)) {
-                    return NONE;
-                }
-                return toggleActive(loggedInInfo, request, messages, false);
-            case "addstaff":
-                requireAdminPrivilege(loggedInInfo, "w");
-                if (!requirePost(request, response)) {
-                    return NONE;
-                }
-                return addStaff(loggedInInfo, request, messages);
-            case "removestaff":
-                requireAdminPrivilege(loggedInInfo, "w");
-                if (!requirePost(request, response)) {
-                    return NONE;
-                }
-                return removeStaff(loggedInInfo, request, messages);
-            case "":
-            case "list":
-            default:
-                return list(loggedInInfo, request);
-        }
+    public String list(LoggedInInfo user, Model model) {
+        return listPage(user, model);
     }
 
-    private void requireAdminPrivilege(LoggedInInfo loggedInInfo, String right) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", right, null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.programs", right, null)) {
-            throw new SecurityException("missing required sec object (_admin or _admin.programs)");
-        }
+    /** @param id the program, or nothing for the empty form of a new one */
+    @GetMapping("/programs/ProgramAdminEdit")
+    @RequiresPrivilege(value = {"_admin", "_admin.programs"}, level = SecurityInfoManager.WRITE)
+    public String edit(LoggedInInfo user, @RequestParam(required = false) Integer id, Model model) {
+        ClinicalProgram program = clinicalProgramManager.getProgramForEdit(user, id);
+        ProgramAdminForm form = program == null ? ProgramAdminForm.ofNewProgram() : ProgramAdminForm.of(program);
+        return formPage(user, form, form.id(), model);
     }
 
-    private String list(LoggedInInfo loggedInInfo, HttpServletRequest request) {
-        List<ClinicalProgram> programs = clinicalProgramManager.getProgramsForAdmin(loggedInInfo);
-        List<Integer> ids = new ArrayList<>(programs.size());
-        for (ClinicalProgram p : programs) {
-            ids.add(p.getId());
-        }
-        Map<Integer, Long> rawCounts = clinicalProgramManager.getEnrolledCounts(loggedInInfo, ids);
-        java.util.Set<Integer> staffProgramIds = clinicalProgramManager.getActiveStaffProgramIds(loggedInInfo);
-        Map<Integer, String> enrolledDisplay = new HashMap<>();
-        for (ClinicalProgram p : programs) {
-            if (p.isConfidential() && !staffProgramIds.contains(p.getId())) {
-                enrolledDisplay.put(p.getId(), "Restricted");
-            } else {
-                long count = rawCounts.getOrDefault(p.getId(), 0L);
-                enrolledDisplay.put(p.getId(), Long.toString(count));
-            }
-        }
-        request.setAttribute("programs", programs);
-        request.setAttribute("enrolledDisplay", enrolledDisplay);
-        boolean multisite = IsPropertiesOn.isMultisitesEnable();
-        request.setAttribute("multisiteEnabled", multisite);
-        if (multisite) {
-            Map<Integer, String> siteNames = new HashMap<>();
-            List<Site> sites = siteDao.getAllSites();
-            if (sites != null) {
-                for (Site site : sites) {
-                    if (site != null && site.getSiteId() != null) {
-                        siteNames.put(site.getSiteId(), site.getName());
-                    }
-                }
-            }
-            request.setAttribute("siteNames", siteNames);
-        }
-        return "list";
-    }
-
-    private String edit(LoggedInInfo loggedInInfo, HttpServletRequest request, PageMessages messages) {
-        if (id != null && id > 0) {
-            ClinicalProgram existing = clinicalProgramManager.getProgramForEdit(loggedInInfo, id);
-            if (existing == null) {
-                messages.addErrorText("Clinical program was not found.");
-                return list(loggedInInfo, request);
-            }
-            populateFormFromEntity(existing);
-        } else {
-            // Verify write privilege for new-program screen as well.
-            clinicalProgramManager.getProgramForEdit(loggedInInfo, null);
-            programForm = new ClinicalProgramFormDto();
-            programForm.setActive(true);
-            programForm.setWaitlistEnabled(true);
-        }
-        populateEditViewAttributes(loggedInInfo, request, programForm.getId(), true);
-        return "edit";
-    }
-
-    private String save(LoggedInInfo loggedInInfo, HttpServletRequest request, PageMessages messages) {
+    @PostMapping("/programs/ProgramAdminSave")
+    @RequiresPrivilege(value = {"_admin", "_admin.programs"}, level = SecurityInfoManager.WRITE)
+    public String save(LoggedInInfo user, @ModelAttribute ProgramAdminForm form, PageMessages messages, Model model) {
+        ClinicalProgram saved;
         try {
-            ClinicalProgram saved = clinicalProgramManager.saveProgram(loggedInInfo, programForm);
-            populateFormFromEntity(saved);
-            messages.addNoteText("Clinical program saved.");
-            populateEditViewAttributes(loggedInInfo, request, saved.getId(), true);
-            return "edit";
-        } catch (IllegalArgumentException | IllegalStateException ex) {
-            messages.addErrorText(ex.getMessage());
-            populateEditViewAttributes(loggedInInfo, request, null, false);
-            return "edit";
+            saved = clinicalProgramManager.saveProgram(user, form.toDto());
+        } catch (IllegalArgumentException | IllegalStateException refused) {
+            messages.addErrorText(refused.getMessage());
+            return formPage(user, form, null, model);
         }
+        messages.addNoteText("Clinical program saved.");
+        return formPage(user, ProgramAdminForm.of(saved), saved.getId(), model);
     }
 
-    private String toggleActive(LoggedInInfo loggedInInfo, HttpServletRequest request, PageMessages messages,
-            boolean active) {
-        boolean updated = clinicalProgramManager.setActive(loggedInInfo, id, active);
-        if (updated) {
-            messages.addNoteText(active ? "Clinical program activated." : "Clinical program deactivated.");
-        } else {
-            messages.addErrorText("Clinical program was not found.");
-        }
-        return list(loggedInInfo, request);
+    @PostMapping("/programs/ProgramAdminActivate")
+    @RequiresPrivilege(value = {"_admin", "_admin.programs"}, level = SecurityInfoManager.WRITE)
+    public String activate(LoggedInInfo user, @RequestParam int id, PageMessages messages, Model model) {
+        clinicalProgramManager.setActive(user, id, true);
+        messages.addNoteText("Clinical program activated.");
+        return listPage(user, model);
     }
 
-    private String addStaff(LoggedInInfo loggedInInfo, HttpServletRequest request, PageMessages messages) {
+    @PostMapping("/programs/ProgramAdminDeactivate")
+    @RequiresPrivilege(value = {"_admin", "_admin.programs"}, level = SecurityInfoManager.WRITE)
+    public String deactivate(LoggedInInfo user, @RequestParam int id, PageMessages messages, Model model) {
+        clinicalProgramManager.setActive(user, id, false);
+        messages.addNoteText("Clinical program deactivated.");
+        return listPage(user, model);
+    }
+
+    @PostMapping("/programs/ProgramAdminAddStaff")
+    @RequiresPrivilege(value = {"_admin", "_admin.programs"}, level = SecurityInfoManager.WRITE)
+    public String addStaff(LoggedInInfo user, @RequestParam int id, @RequestParam String staffProviderNo,
+            @RequestParam(defaultValue = "false") boolean staffIsLead, PageMessages messages, Model model) {
         try {
-            clinicalProgramManager.addStaff(loggedInInfo, id, staffProviderNo, staffIsLead);
+            clinicalProgramManager.addStaff(user, id, staffProviderNo, staffIsLead);
             messages.addNoteText("Staff member assigned to program.");
-        } catch (IllegalArgumentException | IllegalStateException ex) {
-            messages.addErrorText(ex.getMessage());
+        } catch (IllegalArgumentException | IllegalStateException refused) {
+            messages.addErrorText(refused.getMessage());
         }
-        ClinicalProgram program = clinicalProgramManager.getProgramForEdit(loggedInInfo, id);
-        if (program == null) {
-            return list(loggedInInfo, request);
-        }
-        populateFormFromEntity(program);
-        populateEditViewAttributes(loggedInInfo, request, program.getId(), true);
-        return "edit";
+        return edit(user, id, model);
     }
 
-    private String removeStaff(LoggedInInfo loggedInInfo, HttpServletRequest request, PageMessages messages) {
-        boolean removed = clinicalProgramManager.removeStaff(loggedInInfo, id, staffProviderNo);
-        if (removed) {
+    @PostMapping("/programs/ProgramAdminRemoveStaff")
+    @RequiresPrivilege(value = {"_admin", "_admin.programs"}, level = SecurityInfoManager.WRITE)
+    public String removeStaff(LoggedInInfo user, @RequestParam int id, @RequestParam String staffProviderNo,
+            PageMessages messages, Model model) {
+        if (clinicalProgramManager.removeStaff(user, id, staffProviderNo)) {
             messages.addNoteText("Staff member removed from program (historical referral assignments preserved).");
         } else {
             messages.addErrorText("Unable to remove staff member.");
         }
-        ClinicalProgram program = clinicalProgramManager.getProgramForEdit(loggedInInfo, id);
-        if (program == null) {
-            return list(loggedInInfo, request);
+        return edit(user, id, model);
+    }
+
+    private String listPage(LoggedInInfo user, Model model) {
+        List<ClinicalProgram> programs = clinicalProgramManager.getProgramsForAdmin(user);
+        Map<Integer, Long> enrolled =
+                clinicalProgramManager.getEnrolledCounts(user, programs.stream().map(ClinicalProgram::getId).toList());
+        Set<Integer> ownPrograms = clinicalProgramManager.getActiveStaffProgramIds(user);
+        Map<Integer, String> enrolledDisplay = new HashMap<>();
+        for (ClinicalProgram program : programs) {
+            Integer id = program.getId();
+            // How many patients a confidential program has is for its own staff only.
+            enrolledDisplay.put(id, program.isConfidential() && !ownPrograms.contains(id)
+                    ? "Restricted" : Long.toString(enrolled.getOrDefault(id, 0L)));
         }
-        populateFormFromEntity(program);
-        populateEditViewAttributes(loggedInInfo, request, program.getId(), true);
-        return "edit";
-    }
-
-    private void populateFormFromEntity(ClinicalProgram entity) {
-        programForm = new ClinicalProgramFormDto();
-        programForm.setId(entity.getId());
-        programForm.setName(entity.getName());
-        programForm.setDescription(entity.getDescription());
-        programForm.setSiteId(entity.getSiteId());
-        programForm.setCapacity(entity.getCapacity());
-        programForm.setWaitlistEnabled(entity.isWaitlistEnabled());
-        programForm.setConfidential(entity.isConfidential());
-        programForm.setActive(entity.isActive());
-        programForm.setDefaultLeadProviderNo(entity.getDefaultLeadProviderNo());
-    }
-
-    private void populateEditViewAttributes(
-            LoggedInInfo loggedInInfo,
-            HttpServletRequest request,
-            Integer programId,
-            boolean allowInactiveSiteLookup) {
+        model.addAttribute("programs", programs);
+        model.addAttribute("enrolledDisplay", enrolledDisplay);
         boolean multisite = IsPropertiesOn.isMultisitesEnable();
-        boolean siteRestricted = clinicalProgramManager.isSiteRestricted(loggedInInfo);
-        request.setAttribute("multisiteEnabled", multisite);
-        request.setAttribute("siteRestricted", siteRestricted);
+        model.addAttribute("multisiteEnabled", multisite);
         if (multisite) {
-            List<Site> availableSites = clinicalProgramManager.getSelectableSites(loggedInInfo);
-            request.setAttribute("availableSites", availableSites);
-            Integer selectedSiteId = programForm != null ? programForm.getSiteId() : null;
-            if (selectedSiteId != null && (allowInactiveSiteLookup || !siteRestricted)) {
-                boolean present = false;
-                if (availableSites != null) {
-                    for (Site s : availableSites) {
-                        if (s != null && selectedSiteId.equals(s.getSiteId())) {
-                            present = true;
-                            break;
-                        }
-                    }
-                }
-                if (!present) {
-                    Site existingSite = siteDao.getById(selectedSiteId);
-                    if (existingSite != null) {
-                        request.setAttribute("inactiveSelectedSite", existingSite);
-                    }
-                }
+            Map<Integer, String> siteNames = new HashMap<>();
+            siteDao.getAllSites().forEach(site -> siteNames.put(site.getSiteId(), site.getName()));
+            model.addAttribute("siteNames", siteNames);
+        }
+        return LIST_PAGE;
+    }
+
+    /** @param staffOf the stored program whose staff the page lists, or {@code null} after a refused save */
+    private String formPage(LoggedInInfo user, ProgramAdminForm form, Integer staffOf, Model model) {
+        model.addAttribute("programForm", form);
+        boolean multisite = IsPropertiesOn.isMultisitesEnable();
+        boolean siteRestricted = clinicalProgramManager.isSiteRestricted(user);
+        model.addAttribute("multisiteEnabled", multisite);
+        model.addAttribute("siteRestricted", siteRestricted);
+        if (multisite) {
+            List<Site> sites = clinicalProgramManager.getSelectableSites(user);
+            model.addAttribute("availableSites", sites);
+            Integer selected = form.siteId();
+            // The site of a refused form is any number that was sent: its name is not for a user of one site.
+            if (selected != null && (staffOf != null || !siteRestricted)
+                    && sites.stream().noneMatch(site -> selected.equals(site.getSiteId()))) {
+                model.addAttribute("inactiveSelectedSite", siteDao.getById(selected));
             }
         }
-        List<Provider> activeProviders = clinicalProgramManager.getSelectableProviders(loggedInInfo);
-        request.setAttribute("activeProviders", activeProviders);
-
-        if (programId != null && programId > 0) {
-            List<ClinicalProgramStaff> staff = clinicalProgramManager.getActiveStaff(loggedInInfo, programId);
-            request.setAttribute("programStaff", staff);
-            Map<String, String> providerNames = new HashMap<>();
-            if (activeProviders != null) {
-                for (Provider p : activeProviders) {
-                    if (p != null && p.getProviderNo() != null) {
-                        providerNames.put(p.getProviderNo(), p.getFormattedName());
-                    }
-                }
-            }
-            for (ClinicalProgramStaff member : staff) {
-                if (member != null && member.getProviderNo() != null
-                        && !providerNames.containsKey(member.getProviderNo())) {
-                    Provider p = providerDao.getProvider(member.getProviderNo());
-                    providerNames.put(member.getProviderNo(), p != null ? p.getFormattedName() : member.getProviderNo());
-                }
-            }
-            request.setAttribute("providerNames", providerNames);
+        List<Provider> providers = clinicalProgramManager.getSelectableProviders(user);
+        model.addAttribute("activeProviders", providers);
+        if (staffOf != null) {
+            List<ClinicalProgramStaff> staff = clinicalProgramManager.getActiveStaff(user, staffOf);
+            model.addAttribute("programStaff", staff);
+            model.addAttribute("providerNames", namesOf(staff, providers));
         }
+        return FORM_PAGE;
     }
 
-    private static boolean requirePost(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return false;
+    /** The names by provider number; staff that cannot be chosen any more is looked up one by one. */
+    private Map<String, String> namesOf(List<ClinicalProgramStaff> staff, List<Provider> providers) {
+        Map<String, String> names = new HashMap<>();
+        providers.forEach(provider -> names.put(provider.getProviderNo(), provider.getFormattedName()));
+        for (ClinicalProgramStaff member : staff) {
+            names.computeIfAbsent(member.getProviderNo(), number -> {
+                Provider provider = providerDao.getProvider(number);
+                return provider == null ? number : provider.getFormattedName();
+            });
         }
-        return true;
-    }
-
-    public void setMethod(String method) {
-        this.method = method;
-    }
-
-    public void setId(Integer id) {
-        this.id = id;
-    }
-
-    public void setStaffProviderNo(String staffProviderNo) {
-        this.staffProviderNo = staffProviderNo;
-    }
-
-    public void setStaffIsLead(boolean staffIsLead) {
-        this.staffIsLead = staffIsLead;
-    }
-
-    @PageAttribute
-    public ClinicalProgramFormDto getProgramForm() {
-        return programForm;
+        return names;
     }
 }

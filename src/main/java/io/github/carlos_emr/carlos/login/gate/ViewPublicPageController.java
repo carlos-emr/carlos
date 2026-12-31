@@ -12,15 +12,10 @@
  */
 package io.github.carlos_emr.carlos.login.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * The pages around the sign-in and the pages that report an error. None of them shows data of a record.
@@ -30,55 +25,43 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * @since 2026-04-15
  */
-@PageController
-public final class ViewPublicPageController extends PageSupport {
+@Controller
+public class ViewPublicPageController {
 
     @GetMapping("/index")
     @PublicPage
-    @Outcome(view = "/WEB-INF/jsp/login/index.jsp")
-    public String index(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return SUCCESS;
+    public String showSignIn() {
+        return "login/index";
     }
 
+    /** Tells the other windows of the user, then signs out with a POST to {@code /logout}. */
     @GetMapping("/logoutPage")
     @PublicPage
-    @Outcome(view = "/WEB-INF/jsp/login/logout.jsp")
-    public String logoutPage(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return SUCCESS;
+    public String showSignOut() {
+        return "login/logout";
     }
 
     @GetMapping("/loginfailed")
     @PublicPage
-    @Outcome(view = "/WEB-INF/jsp/login/loginfailed.jsp")
-    public String loginfailed(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return SUCCESS;
+    public String showFailedSignIn() {
+        return "login/loginfailed";
     }
 
     @GetMapping("/securityError")
     @RequiresSignIn("a fixed page without data")
-    @Outcome(view = "/WEB-INF/jsp/error/securityError.jsp")
-    public String securityError(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return SUCCESS;
+    public String showMissingRight() {
+        return "error/securityError";
     }
 
     @GetMapping("/errorpage")
     @RequiresSignIn("a fixed page without data")
-    @Outcome(view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String errorpage(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return SUCCESS;
+    public String showError() {
+        return "error/errorpage";
     }
 
     @GetMapping("/failure")
     @RequiresSignIn("a fixed page without data")
-    @Outcome(view = "/WEB-INF/jsp/error/failure.jsp")
-    public String failure(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return SUCCESS;
-    }
-
-    @GetMapping("/closenreload")
-    @RequiresSignIn("a fixed page without data")
-    @Outcome(view = "/WEB-INF/jsp/common/closenreload.jsp")
-    public String closenreload(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return SUCCESS;
+    public String showFailure() {
+        return "error/failure";
     }
 }

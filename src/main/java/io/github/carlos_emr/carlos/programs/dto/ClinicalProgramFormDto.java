@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.programs.dto;
 
 import java.io.Serializable;
 
+import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
+
 /**
  * The fields that a clinical program administration form may fill in, and no others.
  *
@@ -41,6 +43,12 @@ public class ClinicalProgramFormDto implements Serializable {
     private boolean confidential = false;
     private boolean active = false;
     private String defaultLeadProviderNo;
+    private Long version;
+
+    /** The state of a stored program that a form shows: the second of its last change. */
+    public static Long versionOf(ClinicalProgram program) {
+        return program.getUpdatedAt() == null ? null : program.getUpdatedAt().getTime() / 1000;
+    }
 
     public Integer getId() {
         return id;
@@ -112,5 +120,14 @@ public class ClinicalProgramFormDto implements Serializable {
 
     public void setDefaultLeadProviderNo(String defaultLeadProviderNo) {
         this.defaultLeadProviderNo = defaultLeadProviderNo;
+    }
+
+    /** @return the {@linkplain #versionOf state} that the form was filled with, or {@code null} if it does not say */
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 }

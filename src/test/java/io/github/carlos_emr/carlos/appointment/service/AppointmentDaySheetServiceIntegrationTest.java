@@ -124,7 +124,7 @@ class AppointmentDaySheetServiceIntegrationTest extends CarlosTestBase {
         assertThat(rows).filteredOn(row -> row.appointmentNo().equals(ids.get(1)))
                 .extracting(AppointmentDaySheetRow::editVersion).containsExactly("unversioned");
 
-        assertThat(service(archives).acknowledge(rows, null, null, false, provider)).containsExactlyElementsOf(rows);
+        assertThat(service(archives).acknowledge(rows, provider)).containsExactlyElementsOf(rows);
         assertThat(statuses()).containsExactly("T", "T");
         assertThat(archivedStatuses()).containsExactly("t", "t");
         assertThat(appointments.findDaySheet(DAY, DAY, "00:00:00", "24:00:00", provider, true, "start_time")).isEmpty();
@@ -135,8 +135,8 @@ class AppointmentDaySheetServiceIntegrationTest extends CarlosTestBase {
     @Test
     void shouldAcknowledgeOnlyRenderedVersions_whenRowsAreBookedOrEditedAfterPreview() {
         List<AppointmentDaySheetRow> preview = List.of(row(ids.get(0)), row(ids.get(1)));
-        String[] parameters = preview.stream()
-                .map(row -> row.appointmentNo() + ":" + row.editVersion()).toArray(String[]::new);
+        List<String> parameters = preview.stream()
+                .map(row -> row.appointmentNo() + ":" + row.editVersion()).toList();
         tx.executeWithoutResult(status -> {
             Appointment changed = appointments.find(ids.get(1));
             changed.setUpdateDateTime(new java.util.Date(changed.getUpdateDateTime().getTime() + 5000));
@@ -151,14 +151,14 @@ class AppointmentDaySheetServiceIntegrationTest extends CarlosTestBase {
             entityManager.flush();
             ids.add(later.getId());
         });
-        var selection = DaySheetSelection.fromParameters(parameters, "2");
+        var selection = DaySheetSelection.of(parameters, "2");
         List<AppointmentDaySheetRow> fresh = ids.stream().map(this::row).toList();
-        assertThat(service(archives).acknowledge(selection.matching(fresh), null, null, false, PROVIDER))
+        assertThat(service(archives).acknowledge(selection.matching(fresh), PROVIDER))
                 .extracting(AppointmentDaySheetRow::appointmentNo).containsExactly(ids.get(0));
         assertThat(statuses()).containsExactly("T", "t", "t");
         assertThat(archivedStatuses()).containsExactly("t");
         assertThat(service(archives).acknowledge(selection.matching(ids.stream().map(this::row).toList()),
-                null, null, false, PROVIDER)).isEmpty();
+                PROVIDER)).isEmpty();
         assertThat(statuses()).containsExactly("T", "t", "t");
         assertThat(archivedStatuses()).containsExactly("t");
     }
@@ -166,7 +166,7 @@ class AppointmentDaySheetServiceIntegrationTest extends CarlosTestBase {
     @Test
     void shouldCommitAcknowledgmentsAndOriginalVersions_whenEveryArchiveSucceeds() {
         List<AppointmentDaySheetRow> rows = List.of(row(ids.get(1)), row(ids.get(0)));
-        assertThat(service(archives).acknowledge(rows, null, null, false, PROVIDER)).containsExactlyElementsOf(rows);
+        assertThat(service(archives).acknowledge(rows, PROVIDER)).containsExactlyElementsOf(rows);
 
         assertThat(statuses()).containsExactly("T", "T");
         assertThat(archivedStatuses()).containsExactly("t", "t");
@@ -191,17 +191,9 @@ class AppointmentDaySheetServiceIntegrationTest extends CarlosTestBase {
         }).when(failing).archiveAppointment(any());
 
         assertThatThrownBy(() -> service(failing).acknowledge(List.of(row(ids.get(1)), row(ids.get(0))),
-                null, null, false, PROVIDER))
+                PROVIDER))
                 .isInstanceOf(IllegalStateException.class).hasMessage("later archive failed");
 
-        assertThat(statuses()).containsExactly("t", "t");
-        assertThat(archivedStatuses()).isEmpty();
-    }
-
-    @Test
-    void shouldLeaveNewAppointmentsAndArchivesUnchanged_whenPreparingReport() {
-        List<AppointmentDaySheetRow> rows = List.of(row(ids.get(1)), row(ids.get(0)));
-        assertThat(service(archives).prepare(rows, null, null, false)).containsExactlyElementsOf(rows);
         assertThat(statuses()).containsExactly("t", "t");
         assertThat(archivedStatuses()).isEmpty();
     }

@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests for {@link RptReportCreator#joinPredicates(String...)} — the helper
- * extracted from the 4 inline WHERE-assembly sites in {@code RptDownloadCSVServlet}.
+ * that builds the condition of a configured report from its parts.
  * Guards against stray {@code and  and} tokens when one or more filter fragments
  * are empty.
  */

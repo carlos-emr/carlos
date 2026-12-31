@@ -86,7 +86,7 @@ Traps:
 
 ## Found, not changed
 
-- `commn/dao/DemographicSetsDaoImpl.java`, `findSetNamesByDemographicNo`: selects `archive = '1'` (removed members) where the page and the caller want the current ones; read, not run.
+- `commn/dao/DemographicSetsDaoImpl.java`, `findSetNamesByDemographicNo`: selected `archive = '1'` (removed members) where the page and the caller want the current ones: repaired (demographic-7).
 - `managers/CodingSystemManager` (`getCodeDescription`): a missing SNOMED table ends in 500 for `/dxCodeValidateJSON`, `DxresearchReportController:478` and the prescription pages `rxRecordDetails.jspf`, `SideLinksEditFavorites2.jsp`,
   `ListDrugs.jsp`, `SelectReason.jsp`, `RxWriteScriptController:2210`, `RxStashSaveService:727`.
 - `dxResearch.jsp`: `${providerNo}` stands without quotation marks in the call of `update_date(…)`; no visible effect.

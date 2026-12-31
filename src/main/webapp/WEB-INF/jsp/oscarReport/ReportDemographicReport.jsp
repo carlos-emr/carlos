@@ -50,9 +50,10 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ page import="io.github.carlos_emr.carlos.report.data.RptSearchData,java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.report.data.RptDemographicColumnNames" %>
+<%@ page import="java.util.List" %>
 <%@ page import="io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Form" %>
+<%@ page import="io.github.carlos_emr.carlos.report.service.DemographicReportFavouriteService" %>
+<%@ page import="io.github.carlos_emr.carlos.report.service.DemographicReportLoader" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%!
@@ -73,26 +74,12 @@
 
 <jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
 <%
-    RptSearchData searchData = new RptSearchData();
-    java.util.ArrayList rosterArray;
-    java.util.ArrayList patientArray;
-    java.util.ArrayList providerArray;
-    java.util.ArrayList queryArray;
-    rosterArray = searchData.getRosterTypes();
-    patientArray = searchData.getPatientTypes();
-    providerArray = searchData.getProvidersWithDemographics();
-    queryArray = searchData.getQueryTypes();
-
-    String studyId = request.getParameter("studyId");
-    if (studyId == null) {
-        studyId = (String) request.getAttribute("studyId");
-    }
-
-    // The values of the last request, to fill in the form again
+    DemographicReportLoader.Choices choices = (DemographicReportLoader.Choices) request.getAttribute("choices");
+    @SuppressWarnings("unchecked")
+    List<DemographicReportFavouriteService.Favourite> savedQueries =
+            (List<DemographicReportFavouriteService.Favourite>) request.getAttribute("savedQueries");
+    // The values of the last request or of the saved query, to fill in the form
     RptDemographicReport2Form formBean = (RptDemographicReport2Form) request.getAttribute("formBean");
-    if (formBean == null) {
-        formBean = new RptDemographicReport2Form();
-    }
 %>
 
 <html>
@@ -154,9 +141,9 @@
                 }
             }
 
-            function checkQuery() {
+            function checkQuery(form) {
                 var ret = false;
-                var chks = document.forms[0].select;
+                var chks = form.select;
                 for (var i = 0; i < chks.length; i++) {
                     if (chks[i].checked) {
                         ret = true;
@@ -222,27 +209,27 @@
             <% } %>
         </div>
 
-        <form action="${pageContext.request.contextPath}/report/DemographicReport" method="post" onsubmit="return checkQuery();">
-            <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
-            <input type="hidden" name="studyId" id="studyId" value='<%=studyId == null ? "" : SafeEncode.forHtmlAttribute(studyId)%>'/>
+        <%-- A form of its own: a saved query brings its columns, so none has to be ticked to load it. --%>
+        <form action="${pageContext.request.contextPath}/report/DemographicReportLoadQuery" method="get">
+            <% if (showScheduleNav) { %>
+            <input type="hidden" name="scheduleNav" value="1">
+            <% } %>
+            <div style="margin-bottom:10px; padding:5px 10px; background:#fafafa; border:1px solid #eee; border-radius:3px;">
+                <select name="savedQuery" id="savedQuery" class="form-select form-select-sm" style="width:auto;display:inline-block">
+                    <% for (DemographicReportFavouriteService.Favourite savedQuery : savedQueries) { %>
+                    <option value="<carlos:encode value='<%= String.valueOf(savedQuery.id()) %>' context="htmlAttribute"/>"><carlos:encode value='<%= savedQuery.name() %>' context="html"/></option>
+                    <%}%>
+                </select>
+                <input type="submit" value="Load Query" class="btn btn-sm btn-secondary"/>
+                <a href="<%= request.getContextPath() %>/oscarReport/ViewManageDemographicQueryFavourites">manage</a>
+            </div>
+        </form>
+
+        <form action="${pageContext.request.contextPath}/report/DemographicReportRun" method="post" onsubmit="return checkQuery(this);">
             <% if (showScheduleNav) { %>
             <%-- Query submits rebuild the page; keep scheduleNav so the included top bar does not vanish. --%>
             <input type="hidden" name="scheduleNav" value="1">
             <% } %>
-
-            <div style="margin-bottom:10px; padding:5px 10px; background:#fafafa; border:1px solid #eee; border-radius:3px;">
-                <select name="savedQuery" id="savedQuery" class="form-select form-select-sm" style="width:auto;display:inline-block">
-                    <%
-                        for (int i = 0; i < queryArray.size(); i++) {
-                            RptSearchData.SearchCriteria sc = (RptSearchData.SearchCriteria) queryArray.get(i);
-                            String qId = sc.id;
-                            String qName = sc.queryName;%>
-                    <option value="<carlos:encode value='<%= qId %>' context="htmlAttribute"/>"><carlos:encode value='<%= qName %>' context="html"/></option>
-                    <%}%>
-                </select>
-                <input type="submit" value="Load Query" name="query" class="btn btn-sm btn-secondary"/>
-                <a href="<%= request.getContextPath() %>/oscarReport/ViewManageDemographicQueryFavourites">manage</a>
-            </div>
 
             <div class="row">
                 <div class="col-md-4">
@@ -368,18 +355,16 @@
 
                     <div style="padding:5px 0;">
                         <input type="text" name="queryName" id="queryName" class="form-control form-control-sm" style="margin-bottom:5px;" placeholder="Query Name" value="<%= safeValue(formBean.getQueryName()) %>"/>
-                        <input type="submit" value="Save Query" name="query" class="btn btn-sm btn-secondary"/>
-                        <input type="submit" value="Run Query" name="query" class="btn btn-sm btn-primary"/>
+                        <%-- The first button of the form is also the one for the Enter key. --%>
+                        <input type="submit" value="Run Query" class="btn btn-sm btn-primary"/>
+                        <input type="submit" value="Save Query" class="btn btn-sm btn-secondary"
+                               formaction="${pageContext.request.contextPath}/report/DemographicReportSaveQuery"/>
                     </div>
                     <span id="submitPatientSet" style="display:block; margin-top:5px;">
-                        <input type="submit" value="Run Query And Save to Patient Set" name="query" class="btn btn-sm btn-secondary"/>
+                        <input type="submit" value="Run Query And Save to Patient Set" class="btn btn-sm btn-secondary"
+                               formaction="${pageContext.request.contextPath}/report/DemographicReportSavePatientSet"/>
                         <input type="text" name="setName" class="form-control form-control-sm" style="width:auto;display:inline-block;margin-top:3px;" placeholder="Set Name" value="<%= safeValue(formBean.getSetName()) %>"/>
                     </span>
-                    <%if (studyId != null && !studyId.equals("") && !studyId.equalsIgnoreCase("null")) {%>
-                    <div style="margin-top:5px;">
-                        <input type="submit" value="Add to Study" name="query" class="btn btn-sm btn-secondary"/>
-                    </div>
-                    <%} %>
                 </div>
 
                 <div class="col-md-8">
@@ -402,7 +387,7 @@
                         <tr>
                             <td>Age Style</td>
                             <td>
-                                Exact: <input type="radio" name="ageStyle" value="1" <%= "1".equals(formBean.getAgeStyle()) || formBean.getAgeStyle() == null ? "checked" : "" %>/>
+                                Exact: <input type="radio" name="ageStyle" value="1" <%= "2".equals(formBean.getAgeStyle()) ? "" : "checked" %>/>
                                 &nbsp; In the year: <input type="radio" name="ageStyle" value="2" <%= "2".equals(formBean.getAgeStyle()) ? "checked" : "" %>/>
                                 &nbsp; As of: <input type="text" name="asofDate" size="9" id="asofDate" class="form-control form-control-sm" style="width:auto;display:inline-block" value="<%= safeValue(formBean.getAsofDate()) %>"/>
                                 <a id="date"><img title="Calendar" src="<%= request.getContextPath() %>/images/cal.gif" alt="Calendar" border="0"/></a>
@@ -419,9 +404,7 @@
                         <tr>
                             <td>Roster Status</td>
                             <td>
-                                <%
-                                    for (int i = 0; i < rosterArray.size(); i++) {
-                                        String ros = (String) rosterArray.get(i);%>
+                                <% for (String ros : choices.rosterStatuses()) { %>
                                 <label style="display:inline-block; margin-right:8px; font-weight:normal; font-size:12px;">
                                     <input type="checkbox" name="rosterStatus" value="<carlos:encode value='<%= ros %>' context="htmlAttribute"/>" <%= containsValue(formBean.getRosterStatus(), ros) ? "checked" : "" %>/> <carlos:encode value='<%= ros %>' context="html"/>
                                 </label>
@@ -443,8 +426,7 @@
                             <td>
                                 <ul id="provider">
                                     <%
-                                        for (int i = 0; i < providerArray.size(); i++) {
-                                            String pro = (String) providerArray.get(i);
+                                        for (String pro : choices.providers()) {
                                             if (pro != null && !"".equals(pro)) {
                                     %>
                                     <li><carlos:encode value='<%= providerBean.getProperty(pro, pro) %>' context="html"/>
@@ -460,9 +442,7 @@
                         <tr>
                             <td>Patient Status</td>
                             <td>
-                                <%
-                                    for (int i = 0; i < patientArray.size(); i++) {
-                                        String pat = (String) patientArray.get(i);%>
+                                <% for (String pat : choices.patientStatuses()) { %>
                                 <label style="display:inline-block; margin-right:8px; font-weight:normal; font-size:12px;">
                                     <input type="checkbox" name="patientStatus" value="<carlos:encode value='<%= pat %>' context="htmlAttribute"/>" <%= containsValue(formBean.getPatientStatus(), pat) ? "checked" : "" %>/> <carlos:encode value='<%= pat %>' context="html"/>
                                 </label>
@@ -531,27 +511,22 @@
         </form>
 
     <%
-        String[] selectArray = (String[]) request.getAttribute("selectArray");
-        java.util.ArrayList searchList = (java.util.ArrayList) request.getAttribute("searchedArray");
-        if (searchList != null && selectArray != null) {
-            RptDemographicColumnNames dcn = new RptDemographicColumnNames();
+        @SuppressWarnings("unchecked") List<String> titles = (List<String>) request.getAttribute("titles");
+        @SuppressWarnings("unchecked") List<List<String>> rows = (List<List<String>>) request.getAttribute("rows");
+        if (rows != null) {
     %>
         <div style="margin-top:15px;">
-            <div class="section-header">Search Returned: <%=searchList.size()%> Results</div>
+            <div class="section-header">Search Returned: <%=rows.size()%> Results</div>
             <table class="table table-sm table-striped table-bordered" style="font-size:13px;">
                 <tr>
-                    <%for (int i = 0; i < selectArray.length; i++) {%>
-                    <th><carlos:encode value='<%= dcn.getColumnTitle(selectArray[i]) %>' context="html"/></th>
+                    <%for (String title : titles) {%>
+                    <th><carlos:encode value='<%= title %>' context="html"/></th>
                     <%}%>
                 </tr>
-                <%
-                    for (int i = 0; i < searchList.size(); i++) {
-                        java.util.ArrayList al = (java.util.ArrayList) searchList.get(i);
-                %>
+                <% for (List<String> row : rows) { %>
                 <tr>
                     <%
-                        for (int j = 0; j < al.size(); j++) {
-                            String str = (String) al.get(j);
+                        for (String str : row) {
                             boolean isEmpty = (str == null || str.equals(""));
                     %>
                     <td><%= isEmpty ? "&nbsp;" : SafeEncode.forHtml(str) %></td>

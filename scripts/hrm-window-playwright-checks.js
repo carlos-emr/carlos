@@ -80,14 +80,14 @@ const server = http.createServer(async (req, res) => {
     return res.end(fs.readFileSync(path.join(web, url.pathname === '/jquery.js'
       ? 'library/jquery/jquery-3.7.1.min.js' : 'hospitalReportManager/hrmActions.js')));
   }
-  if (url.pathname === '/hospitalReportManager/Modify') {
+  if (url.pathname.startsWith('/hospitalReportManager/Modify')) {
     let body = ''; for await (const chunk of req) body += chunk;
     assert.equal(req.method, 'POST');
     assert.equal(req.headers['x-requested-with'], 'XMLHttpRequest');
     const data = new URLSearchParams(body);
     mutations++;
     let clearedCount = 0;
-    if (!fail && data.get('method') === 'signOff') {
+    if (!fail && url.pathname.endsWith('/ModifySignOff')) {
       const next = data.get('signedOff') === '1';
       clearedCount = next && !signed ? 2 : 0;
       signed = next;

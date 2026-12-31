@@ -6,10 +6,10 @@ package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DashboardDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.dashboard.display.DisplayDashboardController;
-import io.github.carlos_emr.carlos.dashboard.display.DisplayDrilldownController;
+import io.github.carlos_emr.carlos.dashboard.display.DashboardController;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DashboardBean;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DrilldownBean;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.ui.ExtendedModelMap;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -192,45 +193,36 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         var dashboards = spy(manager);
         registerMock(DashboardManager.class, dashboards);
         doReturn(mock(DashboardBean.class)).when(dashboards).getDashboard(actor, 11);
-        if (provider == null) {
-            doReturn(mock(DrilldownBean.class)).when(dashboards).getDrilldownData(actor, 22, "null");
-        } else {
-            doReturn(mock(DrilldownBean.class)).when(dashboards).getDrilldownData(actor, 22, provider, "null");
-        }
+        doReturn(mock(DrilldownBean.class)).when(dashboards).getDrilldownData(actor, 22, provider, "null");
+        String choice = switch (selection) {
+            case "chooser" -> provider;
+            case "blank" -> "  ";
+            default -> null;
+        };
         var dashboardRequest = new MockHttpServletRequest();
-        dashboardRequest.setParameter("dashboardId", "11");
-        if (selection.equals("chooser")) {
-            dashboardRequest.setParameter("providerNo", provider);
-        } else if (selection.equals("blank")) {
-            dashboardRequest.setParameter("providerNo", "  ");
-        } else if (selection.equals("followup")) {
+        if (selection.equals("followup")) {
             dashboardRequest.setParameter("dashboardProviderNo", provider);
         }
-        LoggedInInfo.setLoggedInInfoIntoSession(dashboardRequest.getSession(), actor);
         request(dashboardRequest);
+        var dashboardPage = new ExtendedModelMap();
 
-        assertEquals("success", newController(DisplayDashboardController.class).execute(dashboardRequest, response));
+        assertEquals("web/dashboard/display/DashboardDisplay",
+                newController(DashboardController.class).show(11, choice, actor, dashboardPage));
         Provider heading = provider == null ? loggedInProvider : selectedProvider;
-        assertSame(heading, dashboardRequest.getAttribute("preferredProvider"));
-        assertEquals(provider, dashboardRequest.getAttribute("dashboardProviderNo"));
+        assertSame(heading, dashboardPage.get("preferredProvider"));
+        assertEquals(provider, dashboardPage.get("dashboardProviderNo"));
 
         var drilldownRequest = new MockHttpServletRequest();
-        drilldownRequest.setSession(dashboardRequest.getSession());
-        drilldownRequest.setParameter("indicatorTemplateId", "22");
-        String dashboardOverride = (String) dashboardRequest.getAttribute("dashboardProviderNo");
-        if (dashboardOverride != null) {
-            drilldownRequest.setParameter("dashboardProviderNo", dashboardOverride);
+        if (provider != null) {
+            drilldownRequest.setParameter("dashboardProviderNo", (String) dashboardPage.get("dashboardProviderNo"));
         }
         request(drilldownRequest);
+        var drilldownPage = new ExtendedModelMap();
 
-        assertEquals("success", newController(DisplayDrilldownController.class).execute(drilldownRequest, response));
-        assertSame(heading, drilldownRequest.getAttribute("preferredProvider"));
-        assertEquals(provider, drilldownRequest.getAttribute("dashboardProviderNo"));
-        if (provider == null) {
-            verify(dashboards).getDrilldownData(actor, 22, "null");
-        } else {
-            verify(dashboards).getDrilldownData(actor, 22, provider, "null");
-        }
+        assertEquals("web/dashboard/display/DrilldownDisplay",
+                newController(DashboardController.class).showDrilldown(22, actor, drilldownPage));
+        assertSame(heading, drilldownPage.get("preferredProvider"));
+        assertEquals(provider, drilldownPage.get("dashboardProviderNo"));
     }
 
     /** The page of a dashboard that is not there used to fail; an empty dashboard would hide the wrong address. */
@@ -243,13 +235,11 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         registerMock(ProviderManager2.class, mock(ProviderManager2.class));
         registerMock(DashboardManager.class, manager);
         ReflectionTestUtils.setField(manager, "dashboardDao", mock(DashboardDao.class));
-        var request = new MockHttpServletRequest();
-        request.setParameter("dashboardId", dashboardId);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
-        var response = new MockHttpServletResponse();
-        PageRequests.open(request, response);
-        assertEquals("none", newController(DisplayDashboardController.class).execute(request, response));
-        assertEquals(404, response.getStatus());
-        assertNull(request.getAttribute("dashboard"));
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(DashboardController.class)) {
+            MockHttpServletRequest request = pages.signedIn("GET", "/web/dashboard/display/DashboardDisplay");
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+            if (dashboardId != null) request.setParameter("dashboardId", dashboardId);
+            assertEquals(404, pages.send(request).getStatus());
+        }
     }
 }

@@ -24,46 +24,17 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 /**
  * The fields of a request to {@link ViewCdsSourceFieldsController}.
  *
+ * @param demographicNo Integer the patient, 0 (nobody) when the request names none
+ * @param category String the category of the record, as the import names it
+ * @param after String where the page of values starts, empty for the first one
+ * @param reviewAfter String where the page of reviews starts, empty for the first one
  * @since 2026-12-29
  */
-public class ViewCdsSourceFieldsForm {
+public record ViewCdsSourceFieldsForm(Integer demographicNo, String category, String after, String reviewAfter) {
 
-    private Integer demographicNo = 0;
-    private String category;
-    private String after = "";
-    private String reviewAfter = "";
-
-    public void setDemographicNo(Integer value) {
-        if (value != null) {
-            demographicNo = value;
-        }
-    }
-
-    public void setCategory(String value) {
-        category = value;
-    }
-
-    public void setAfter(String value) {
-        after = value;
-    }
-
-    public void setReviewAfter(String value) {
-        reviewAfter = value;
-    }
-
-    public String getAfter() {
-        return after;
-    }
-
-    public String getCategory() {
-        return category;
-    }
-
-    public Integer getDemographicNo() {
-        return demographicNo;
-    }
-
-    public String getReviewAfter() {
-        return reviewAfter;
+    public ViewCdsSourceFieldsForm {
+        demographicNo = demographicNo == null ? 0 : demographicNo;
+        after = after == null ? "" : after;
+        reviewAfter = reviewAfter == null ? "" : reviewAfter;
     }
 }

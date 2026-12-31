@@ -56,6 +56,14 @@ public interface DashboardManager {
     List<IndicatorTemplate> getIndicatorLibrary(LoggedInInfo loggedInInfo);
 
     /**
+     * Finds the indicator that draws a metric of the shared outcomes dashboard.
+     *
+     * @param metricLabel a slice of its chart, which has an indicator of its own; {@code "null"} for the whole chart
+     * @return {@code null} if no indicator has this name and label
+     */
+    IndicatorTemplate findIndicatorOfMetricSet(LoggedInInfo loggedInInfo, String metricSetName, String metricLabel);
+
+    /**
      * Returns ALL available Dashboards.
      */
     List<Dashboard> getDashboards(LoggedInInfo loggedInInfo);

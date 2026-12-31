@@ -11,9 +11,7 @@ import ca.ontario.health.edt.TypeListData;
 import ca.ontario.health.edt.TypeListResult;
 
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
-import io.github.carlos_emr.carlos.commn.dao.QuickListUserDao;
 import io.github.carlos_emr.carlos.commn.model.QuickList;
-import io.github.carlos_emr.carlos.commn.model.QuickListUser;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
@@ -30,8 +28,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -46,7 +42,6 @@ class SessionValueSerializationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepTheDiagnosisQuickLists_whenCopiedBySerialization() {
         var quickLists = createAndRegisterMock(QuickListDao.class);
-        var lastUsed = createAndRegisterMock(QuickListUserDao.class);
         var list = new QuickList();
         list.setQuickListName("FAKE list");
         list.setCreatedByProvider("999901");
@@ -55,7 +50,7 @@ class SessionValueSerializationUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.<Object[]>of(new Object[] {"250", "FAKE diabetes"}));
 
         dxQuickListBeanHandler lists = SerializationUtils.clone(new dxQuickListBeanHandler("999901"));
-        dxQuickListItemsHandler items = SerializationUtils.clone(new dxQuickListItemsHandler("FAKE list", "999901"));
+        dxQuickListItemsHandler items = SerializationUtils.clone(new dxQuickListItemsHandler("FAKE list"));
 
         assertThat(lists.getLastUsedQuickList()).isEqualTo("FAKE list");
         assertThat((Object[]) lists.getDxQuickListBeanVector().toArray()).extracting("quickListName", "createdBy", "lastUsed")
@@ -63,7 +58,6 @@ class SessionValueSerializationUnitTest extends CarlosUnitTestBase {
         assertThat(items.getDxQuickListItemsVector())
                 .extracting(dxCodeSearchBean::getDxSearchCode, dxCodeSearchBean::getDescription, dxCodeSearchBean::getType)
                 .containsExactly(tuple("250", "FAKE diabetes", "icd9"));
-        verify(lastUsed).persist(any(QuickListUser.class));
         assertThat(SerializationUtils.clone(new dxQuickListBean("FAKE list")).getQuickListName()).isEqualTo("FAKE list");
         assertThat(SerializationUtils.clone(new dxResearchCodingSystem()).getCodingSystems())
                 .containsExactly(new dxResearchCodingSystem().getCodingSystems());

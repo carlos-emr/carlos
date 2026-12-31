@@ -72,7 +72,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * A workstation left on the login page past the ONE ID launch nonce lifetime. The shipped
@@ -176,8 +176,12 @@ class ExpiredOneIdLoginPageIntegrationTest {
         new CarlosCsrfGuardFilter().doFilter(request, response, chain);
 
         assertThat(chain.getRequest()).as("the shipped exemption must reach the action").isNotNull();
-        newController(OneIdLoginController.class, new OneIdFeatureAvailability(),
-                new OneIdLaunchNonceValidator(KEYRING, Clock.systemUTC())).execute((HttpServletRequest) chain.getRequest(), (HttpServletResponse) chain.getResponse());
+        OneIdDeploymentTrustRoots roots = mock(OneIdDeploymentTrustRoots.class);
+        when(roots.getDeploymentId()).thenReturn(DEPLOYMENT);
+        new OneIdLoginController(new OneIdFeatureAvailability(), providerOf(null),
+                providerOf(new OneIdLaunchNonceValidator(KEYRING, Clock.systemUTC())), providerOf(roots))
+                .start(chain.getRequest().getParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM),
+                        (HttpServletRequest) chain.getRequest(), (HttpServletResponse) chain.getResponse());
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
         assertThat(response.getHeader("Location")).isEqualTo("/index?login=oneIdExpired");
         assertThat(request.getSession(false)).isNull();

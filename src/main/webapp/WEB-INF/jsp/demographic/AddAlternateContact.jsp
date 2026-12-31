@@ -160,7 +160,7 @@
                     String demoNo = request.getParameter("demographic_no");
                     String name = request.getParameter("name");
                     if (demoNo != null && creatorDemo != null) {
-                %> <form action="${pageContext.request.contextPath}/demographic/AddRelation" method="post">
+                %> <form action="${pageContext.request.contextPath}/demographic/AddRelationSave" method="post">
                 <input type="hidden" name="origDemo" value="<carlos:encode value='<%= creatorDemo %>' context="htmlAttribute"/>"/>
                 <input type="hidden" name="linkingDemo" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>"/>
 

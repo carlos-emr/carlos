@@ -58,7 +58,16 @@ class UploadActionBindingSecurityUnitTest {
             SOURCES + "billings/ca/on/web/RaUploadController.java",
             SOURCES + "billings/ca/on/service/RaUploadImportService.java",
             SOURCES + "integration/mcedt/mailbox/UploadController.java",
-            SOURCES + "integration/mcedt/mailbox/OutboxFile.java");
+            SOURCES + "integration/mcedt/mailbox/OutboxFile.java",
+            SOURCES + "lab/ca/all/pageUtil/SignedLabUploadController.java",
+            SOURCES + "lab/service/SignedLabImportService.java",
+            SOURCES + "lab/ca/bc/PathNet/pageUtil/PathNetLabUploadController.java",
+            SOURCES + "lab/service/PathNetLabImportService.java",
+            SOURCES + "lab/ca/on/CML/Upload/CmlLabUploadController.java",
+            SOURCES + "lab/service/CmlLabImportService.java");
+
+    /** Fewer than there are. A check that found nothing to look at would pass as well. */
+    private static final int CONTROLLERS = 600;
 
     @Test
     @DisplayName("should not fill what an upload brings from an ordinary field of the request")
@@ -129,9 +138,9 @@ class UploadActionBindingSecurityUnitTest {
                 "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/InsideLabUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/pageUtil/LabUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/LabUploadController.java"
+                "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/SignedLabUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/pageUtil/PathNetLabUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/CmlLabUploadController.java"
         );
     }
 
@@ -159,14 +168,6 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.eform.upload.ImageUploadController", "setImage", File.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.ImageUploadController", "setImageFileContentType", String.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.ImageUploadController", "setImageFileName", String.class),
-                // Letter template upload (issue #3963): set through withUploadedFiles only.
-                binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLettersController", "setReportFile", File.class),
-                binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLettersController", "setReportFileFileName", String.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUploadController", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadController", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.LabUploadController", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.login.UploadLoginTextController", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplatesController", "setTemplateFile", File.class),
                 // File fields no request ever fills (#2212).
                 binding("io.github.carlos_emr.carlos.eform.actions.HtmlEditController", "setUploadFile", File.class),
                 binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController", "setDocFile", File.class),

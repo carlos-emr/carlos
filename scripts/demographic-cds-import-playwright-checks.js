@@ -239,8 +239,8 @@ async function openImportFrame(s, label = 'cds-import-admin') {
   const observed = await observeCdsMetadata(s,admin);
   const link = admin.locator('#adminNav a.xlink[rel$="/form/importUpload"]');
   await revealAuditLink(admin, link, 20000);
-  const initialStatus = admin.waitForResponse(response => new URL(response.url()).pathname.endsWith('/form/cdsImportStatus')
-    && new URL(response.url()).searchParams.get('section') === 'uploads', {timeout:30000});
+  const initialStatus = admin.waitForResponse(response => new URL(response.url()).pathname.endsWith('/form/cdsUploadList'),
+    {timeout:30000});
   initialStatus.catch(() => {});
   await link.click();
   const iframe = admin.locator('#dynamic-content iframe#myFrame'); await iframe.waitFor();
@@ -343,8 +343,8 @@ async function uploadAndAwaitRun(s, admin, frame, file, {dryRun = false} = {}) {
   await frame.locator('#dryRun').setChecked(dryRun);
   await frame.locator('#uploadResumeId').fill('');
   await frame.locator('#importFile').setInputFiles(file);
-  const begin = admin.waitForResponse(response => new URL(response.url()).pathname.endsWith('/form/cdsUpload')
-    && response.request().method() === 'POST' && response.request().postData()?.includes('operation=begin'), {timeout: 30000});
+  const begin = admin.waitForResponse(response => new URL(response.url()).pathname.endsWith('/form/cdsUploadBegin')
+    && response.request().method() === 'POST', {timeout: 30000});
   const chunk = admin.waitForRequest(request => new URL(request.url()).pathname.endsWith('/form/cdsUpload')
     && new URL(request.url()).searchParams.get('operation') === 'chunk', {timeout: 30000});
   const acceptance = admin.waitForResponse(response => new URL(response.url()).pathname.endsWith('/form/cdsImportSubmit')
@@ -363,7 +363,7 @@ async function uploadAndAwaitRun(s, admin, frame, file, {dryRun = false} = {}) {
   await frame.waitForFunction(previous => { const value=document.getElementById('runId').value;
     return /^[0-9a-f-]{36}$/.test(value) && value!==previous; }, previousRunId, {timeout:30000});
   const runId = await frame.locator('#runId').inputValue();
-  const ownership = await importApi(frame,'cdsImportStatus',{section:'upload',uploadId});
+  const ownership = await importApi(frame,'cdsUploadStatus',{uploadId});
   h.assert(ownership.status === 200 && ownership.body?.upload?.id === uploadId
     && ownership.body.upload.fileName === file.name && ownership.body.upload.expectedBytes === file.buffer.length
     && (dryRun ? ownership.body.upload.dryRunId : ownership.body.upload.runId) === runId,
@@ -412,7 +412,8 @@ async function workflow(s) {
     h.assert(importedIds().length === 0, 'Empty input wrote clinical rows');
   });
   await s.step('Mutators reject GET and a stale synchronous form refuses before acceptance', async () => {
-    for (const route of ['cdsUpload', 'cdsImportSubmit', 'cdsImportControl']) {
+    for (const route of ['cdsUpload', 'cdsUploadBegin', 'cdsUploadFinish', 'cdsUploadAbandon', 'cdsImportSubmit',
+      'cdsImportCancel', 'cdsImportResume', 'cdsImportReview']) {
       h.assert((await importApi(frame, route)).status === 405, `${route} accepted GET`);
     }
     const stale = await importApi(frame, 'importUpload', {}, 'POST');
@@ -439,7 +440,7 @@ async function workflow(s) {
       return /^[0-9a-f-]{36}$/.test(value) && value!==previous;
     }, dry.id, {timeout:30000});
     const acceptedRun = await frame.locator('#runId').inputValue();
-    const owned = await importApi(frame,'cdsImportStatus',{section:'upload',uploadId:dry.uploadId});
+    const owned = await importApi(frame,'cdsUploadStatus',{uploadId:dry.uploadId});
     h.assert(owned.body?.upload?.runId === acceptedRun, 'Execute is not bound to the same durable immutable upload');
     console.log('CDS_NORMAL_EXECUTE_RUN_ID',acceptedRun);
     // Prove the consumed current-document receipts before deliberately replacing that document.
@@ -498,9 +499,9 @@ async function workflow(s) {
         const denied = await doctor.context.request.get(h.appUrl(s.config.baseUrl,route), {maxRedirects:0,headers});
         await assertImportAccessDenied(denied, 'An ordinary doctor acquired import-administration or run access');
       }
-      const denied = await doctor.context.request.post(h.appUrl(s.config.baseUrl,'/form/cdsUpload'),
+      const denied = await doctor.context.request.post(h.appUrl(s.config.baseUrl,'/form/cdsUploadBegin'),
         {maxRedirects:0,headers,
-          form:{operation:'begin',fileName:'denied.xml',expectedBytes:'1',apiVersion:API_VERSION}});
+          form:{fileName:'denied.xml',expectedBytes:'1',apiVersion:API_VERSION}});
       await assertImportAccessDenied(denied, 'An ordinary doctor reserved upload bytes');
       h.assert(s.sql.value('SELECT COUNT(*) FROM cds_import_upload') === count, 'Denied import administration changed durable uploads');
       const readable = await doctor.context.request.get(h.appUrl(s.config.baseUrl,
@@ -561,7 +562,7 @@ async function workflow(s) {
       && s.sql.value(`SELECT COUNT(*) FROM allergies WHERE demographic_no=${id}`) === '1', 'Acceptance retry duplicated clinical data');
   });
   await s.step('Exact committed chunk retry is idempotent and altered retry is refused', async () => {
-    const reservation = await importApi(frame,'cdsUpload',{operation:'begin',fileName:file.name,expectedBytes:file.buffer.length},'POST');
+    const reservation = await importApi(frame,'cdsUploadBegin',{fileName:file.name,expectedBytes:file.buffer.length},'POST');
     h.assert(reservation.status === 200 && reservation.body?.upload?.id, 'Chunk probe reservation failed');
     const probeId=reservation.body.upload.id;
     const token = await frame.locator('input[name="CSRF-TOKEN"]').first().inputValue();
@@ -577,7 +578,7 @@ async function workflow(s) {
     h.assert(same.every(status => [200,409].includes(status)) && same.includes(200), 'Concurrent exact chunk receipt retries did not reconcile');
     const changed=Buffer.from(file.buffer); changed[0]^=1;
     h.assert(await post(changed) === 409, 'Altered committed chunk was accepted');
-    h.assert((await importApi(frame,'cdsUpload',{operation:'abandon',uploadId:probeId},'POST')).status === 200, 'Unsubmitted probe cleanup failed');
+    h.assert((await importApi(frame,'cdsUploadAbandon',{uploadId:probeId},'POST')).status === 200, 'Unsubmitted probe cleanup failed');
   });
   await s.step('Multi-patient ZIP includes both source patients without duplicating an existing patient', async () => {
     const other = buildCdsXml({...v,lastName:mixedLast},{first,last}); assertSchemaValid(other);

@@ -13,30 +13,31 @@
  *
  * THE GATES (read from the source, pinned here). BackupDownload checks the privilege itself (_admin r or
  * _admin.backup r) on every request. OscarDownload requires both a server-armed session directory attribute
- * and per-request authorization: `obecdownload` is armed only when ObecController POST generates an OBEC batch
- * under DOCUMENT_DIR/obec and OscarDownload enforces `_report r`, `OBECE*.TXT` naming, canonical containment
- * under DOCUMENT_DIR/obec, and a session-issued download token; `homepath` enforces canonical `HOME_DIR`
- * containment plus the Teleplan authorization of BC (`BcTeleplanAccessValidator`). The OHIP claim files of `HOME_DIR`
+ * and per-request authorization. Its one key, `homepath`, stands for `HOME_DIR` with the Teleplan files of a clinic in
+ * BC, which `BcTeleplanAccessValidator` gives to those who may see them. The OHIP claim files of `HOME_DIR`
  * have an address of their own, billing/CA/ON/OhipFileDownload: it asks for `_billing` r on every request, whether or
  * not the session has opened a page, and `BillingOnFileAccessService` then asks whose bills are in the file. Since #7271 BackupDownload serves only the configured `backup_path`
  * (503 when it is not set); it no longer reads a session directory, so the MOH files page cannot point it at an
  * EDT folder. The MOH files page serves its own files instead (`billing/CA/ON/MOHFilesDownload?folder=&download=`,
- * `_admin.billing` w, INBOX and ARCHIVE only).
+ * `_admin.billing` w, INBOX and ARCHIVE only). The eligibility batch has an address of its own,
+ * `oscarReport/ObecDownload?filename=`: `_report` r, and only a file that this session made with Create Report.
  *
  * Asserted:
  *   - the roles (doctor, nurse, receptionist, and two roles the check builds: `_report` r alone and
  *     `_admin.reporting` r alone) hold the objects this check assumes and sign in through the login form;
  *   - the administrator is listed and served the EXACT bytes of the seeded marker file (bytes that are not
  *     valid UTF-8) with `Content-Disposition: attachment;filename=...`, nosniff and a matching Content-Length,
- *     for the MOH files download (INBOX), the OBEC key and the OHIP claim file download; BackupDownload no longer
+ *     for the MOH files download (INBOX) and the OHIP claim file download; BackupDownload no longer
  *     serves that MOH file (the application's 404, or 503 when backup_path is unset); the backup page and the
  *     log viewer are asserted the same way where the installed configuration lets the service read the directory;
  *   - doctor, nurse and receptionist are refused by every route their role may not use with the application's own 403 (h.assertRefused:
  *     its response header or error page, never the front door's page) and nothing is served; OscarDownload
- *     refuses a session that has not opened its page and an OBEC file that no session was issued, and the OHIP
- *     download serves the roles that may see bills (doctor and receptionist) and refuses the nurse, with or without
- *     its page (the pages refuse too: nurse and receptionist on the OBEC page, nurse on the OHIP page);
- *   - a request without a session gets the application's 401 from every download and nothing is served;
+ *     refuses a session that no page has given its key, ObecDownload an eligibility file that the session did not
+ *     make, and the OHIP download serves the roles that may see bills (doctor and receptionist) and refuses the
+ *     nurse, with or without its page (the pages refuse too: nurse and receptionist on the OBEC page, nurse on the
+ *     OHIP page);
+ *   - a request without a session gets the application's 401 from both servlets and the OHIP download, and its
+ *     redirect to the login from every page address, and nothing is served;
  *   - a traversal filename or homepath gets the application's 400 and no bytes. The front door blocks the
  *     literal `../x` forms before the application sees them: each is classified (isWafPage) and reported as
  *     "application not reached", never counted as the application's refusal, and the path-component shapes the
@@ -48,7 +49,7 @@
  *     `_admin.reporting` is refused. The handler (LogReportController#showServerLog) ignores SERVERLOGGING; only the
  *     Administration menu entry (admin.jsp:505) checks it, so the property does not hide the page;
  *   - every download body is the file and never an HTML page, and no error is sent as an attachment;
- *   - OscarDownload's OBEC key refuses a stored-document file to a login that holds `_report` r and nothing
+ *   - ObecDownload refuses a stored-document file to a login that holds `_report` r and nothing
  *     else, in particular no `_edoc` (finding 202). That login can open oscarReport/obec and nothing more; it
  *     cannot grant itself rights, which is why it, and not the seeded admin role (`_admin` x, which can grant
  *     itself `_edoc` through admin/ProviderPrivilege), pins the finding.
@@ -63,10 +64,9 @@
  * billing region is then unknown, so the Ontario rows skip rather than assume Ontario.
  *
  * The OBEC and OHIP marker files are named in the shape the application writes (OBECE + 13 digits + .TXT;
- * H + month letter + 6 digits + .999), so the "served exactly" controls stay valid when finding 202 is fixed by
- * limiting the OBEC key to the files the application generates. The stored-document marker (`<marker>-doc.pdf`)
- * is deliberately not in that shape: it is what the fixed servlet must refuse. If the fix is of another kind
- * (a per-file token, a privilege check), those controls have to change with it.
+ * H + month letter + 6 digits + .999), so the "served exactly" control of the claim disk is a real one, and the OBEC
+ * marker is refused because no session made it, not because of its name. report-obec-file checks the download of a
+ * file that the session did make.
  *
  * Fixtures: five throwaway logins (own provider rows, lib/authz-read-fixture.js; two of them hold a custom
  * role the check creates) and FAKE marker files in those directories. Both are removed and asserted gone. A crash
@@ -90,7 +90,7 @@ const STEP = {
   mohBytes: 'billing/CA/ON/MOHFilesDownload: the administrator is served the exact bytes of the MOH inbox marker file with its Content-Disposition, and BackupDownload, which serves only backup_path, does not serve it',
   backupPage: 'admin/ViewAdminBackupDownload: the administrator\'s page lists the marker file and its link serves the exact bytes (skipped when the service cannot see backup_path)',
   logPage: 'admin/ViewOscarLogging: the administrator reads the marker log HTML-encoded in the viewer (skipped when LOGGING_PATH is not set)',
-  oscarBytes: 'the administrator is served the exact bytes of the OHIP marker file, and refused an OBEC marker file that no session was issued, after opening their pages',
+  oscarBytes: 'the administrator is served the exact bytes of the OHIP marker file, and refused an OBEC marker file that no session made, after opening their pages',
   refuseBackup: 'BackupDownload and the MOH files download refuse doctor, nurse and receptionist and serve nothing',
   refuseBackupPage: 'admin/ViewAdminBackupDownload refuses doctor, nurse and receptionist and lists nothing',
   refuseLog: 'admin/ViewOscarLogging refuses doctor, nurse and receptionist and shows nothing',
@@ -102,8 +102,8 @@ const STEP = {
   traversal: 'a traversal filename or homepath gets the application\'s 400 (or the front door\'s block, reported as application not reached) and no file bytes',
   neverHtml: 'every download body is the file and never an HTML page, and no error is sent as an attachment',
   frontDoor: 'the run went through the front door when one is expected',
-  documentControls: 'OscarDownload (OBEC key): a login holding only _report r opens the OBEC page, is served OBEC output, and the document manager refuses it a stored document',
-  documentScope: 'OscarDownload (OBEC key) refuses a stored-document file to a login that holds no _edoc',
+  documentControls: 'ObecDownload: a login holding only _report r opens the OBEC page, is refused an OBEC file it did not make, and the document manager refuses it a stored document',
+  documentScope: 'ObecDownload refuses a stored-document file to a login that holds no _edoc',
 };
 
 // What each seeded role is assumed to hold (secObjPrivilege, the roles the install seeds). `o` is NORIGHTS.
@@ -115,12 +115,12 @@ const ROLE_EXPECTATIONS = {
 const ROLES = ['doctor', 'nurse', 'receptionist'];
 
 // The pages that link the files, who may open them (ObecController: _report r; OhipClaimFileController: _billing r) and
-// the address that serves the file. Opening the OBEC page arms OscarDownload's key; the OHIP download needs no page.
+// the address that serves the file. The OHIP download needs no page; the OBEC download serves only what the session made
+// with Create Report, so opening its page is not enough (issuedOnly).
 const FILES = {
   obec: {
-    page: 'oscarReport/obec', pageHas: /id="obecForm"/, seed: 'obec', label: 'OBEC',
-    key: 'obecdownload', name: 'OscarDownload obecdownload', bare: 'servlet/OscarDownload?homepath=obecdownload',
-    url: name => `servlet/OscarDownload?homepath=obecdownload&filename=${name}`,
+    page: 'oscarReport/obec', pageHas: /id="obecForm"/, seed: 'obec', label: 'OBEC', issuedOnly: true,
+    name: 'ObecDownload', bare: 'oscarReport/ObecDownload', url: name => `oscarReport/ObecDownload?filename=${name}`,
     mayOpen: { doctor: true, nurse: false, receptionist: false },
   },
   ohip: {
@@ -133,10 +133,10 @@ const FILES = {
 
 // Shapes the front door's rules block before the application sees them (path traversal, restricted files, NUL).
 const FILENAME_LITERAL = ['../x', '..%2fx', '%2e%2e%2fx', '..%5cx', '/etc/passwd', 'x%00.txt'];
-const KEY_LITERAL = ['../etc', 'homepath/../x', '..', '%2e%2e', 'obecdownload%00'];
+const KEY_LITERAL = ['../etc', 'homepath/../x', '..', '%2e%2e', 'homepath%00'];
 // Shapes that carry no traversal text the front door matches: they must reach the application and be refused there.
 const FILENAME_PLAIN = ['C:x.txt', '/x.txt', 'x.txt/', '....//x', '~root', '.hidden', 'x.jsp', 'x.war'];
-const KEY_PLAIN = ['user', 'ohipdownload', 'userrole', 'OBECDOWNLOAD', 'obecdownload/', 'obecdownload%20', '', 'obecdownload,homepath'];
+const KEY_PLAIN = ['user', 'userrole', 'obecdownload', 'ohipdownload', 'HOMEPATH', 'homepath/', 'homepath%20', '', 'homepath,user'];
 
 async function workflow(s) {
   const { sql, marker, provider, config } = s;
@@ -333,8 +333,8 @@ async function workflow(s) {
       const { res: page, opened } = await open('admin', spec);
       h.assert(opened, `The ${spec.label} page did not open for the administrator (HTTP ${page.status})`);
       const res = await get('admin', spec.url(seed.name), spec.name);
-      if (spec.key) {
-        // #6604: obecdownload only serves session-issued OBEC files staged in DOCUMENT_DIR/obec; unissued seeded files are refused 403.
+      if (spec.issuedOnly) {
+        // #6604: a session gets only the OBEC files that it made itself; the seeded file is refused.
         h.assert(res.status === 403 && res.fromApp, `Unissued OBEC marker answered HTTP ${res.status}, expected 403`);
         D.assertNothingServed(res, { label: `${spec.name} (unissued)`, forbidden: [seed.bytes] });
       } else {
@@ -366,13 +366,12 @@ async function workflow(s) {
   });
 
   await s.step(STEP.oscarArming, async () => {
-    // Cold: OscarDownload refuses a session that never opened the page, whatever its role. The OHIP download decides by
-    // the right alone, so it gives the same answer before and after the page.
+    // Before the page: the OHIP download decides by the right alone, so it gives the same answer before and after it.
     for (const spec of Object.values(FILES)) {
       const seed = seeds[spec.seed];
       if (!seed) continue;
       for (const role of ROLES) {
-        if (!spec.key && spec.mayOpen[role]) {
+        if (!spec.issuedOnly && spec.mayOpen[role]) {
           D.assertServedExactly(await get(role, spec.url(seed.name), spec.name),
             { bytes: seed.bytes, name: seed.name, label: `${role}: ${spec.name}, page not opened` });
         } else {
@@ -388,7 +387,7 @@ async function workflow(s) {
         const { res: page, opened } = await open(role, spec);
         h.assert(opened === spec.mayOpen[role],
           `${role} ${opened ? 'opened' : `could not open (HTTP ${page.status}${page.headers.location ? ` to ${h.pathOnly(page.headers.location)}` : ''})`} the ${spec.label} page; its role ${spec.mayOpen[role] ? 'holds' : 'lacks'} the page's object`);
-        if (opened && !spec.key) {
+        if (opened && !spec.issuedOnly) {
           D.assertServedExactly(await get(role, spec.url(seed.name), spec.name),
             { bytes: seed.bytes, name: seed.name, label: `${role}: ${spec.name}` });
         } else {
@@ -403,13 +402,13 @@ async function workflow(s) {
   });
 
   await s.step(STEP.anonymous, async () => {
-    for (const route of [R.backup(`${marker}-moh.txt`), FILES.obec.url(seeds.obec.name), FILES.ohip.url(`${marker}-ohip.txt`)]) {
+    for (const route of [R.backup(`${marker}-moh.txt`), R.oscar('homepath', names.ohip), FILES.ohip.url(names.ohip)]) {
       const res = await get('anon', route, 'download without a session');
       h.assert(res.status === 401 && res.fromApp && res.type === 'text/plain',
         `A request without a session answered HTTP ${res.status} (${res.type || 'no type'}), not the application's 401 text/plain`);
       D.assertNothingServed(res, { label: 'download without a session', forbidden: allPayloads() });
     }
-    for (const route of [R.backupPage, R.log(LOG_DATE, 'general'), R.mohDownload(`${marker}-moh.txt`)]) {
+    for (const route of [R.backupPage, R.log(LOG_DATE, 'general'), R.mohDownload(`${marker}-moh.txt`), FILES.obec.url(seeds.obec.name)]) {
       const res = await get('anon', route, 'page without a session');
       // The unauthenticated-page contract (UnauthenticatedRejectionResolver): the application redirects a browser page to /logoutPage.
       h.assert(res.fromApp && !res.waf && res.status >= 300 && res.status < 400 && /\/logoutPage$/.test(res.headers.location || ''),
@@ -436,12 +435,16 @@ async function workflow(s) {
     for (const spec of Object.values(FILES)) {
       const seed = seeds[spec.seed];
       if (!seed) continue;
-      targets.push({ name: spec.name, arm: async () => { await open('admin', spec); }, seed, url: spec.url, key: spec.key, bare: spec.bare });
+      targets.push({
+        name: spec.name, arm: async () => { await open('admin', spec); }, seed, url: spec.url, bare: spec.bare, issuedOnly: spec.issuedOnly,
+        // A name that this session did not make is refused as such, whatever it looks like; without a name it is a 400.
+        statuses: spec.issuedOnly ? [400, 403] : undefined,
+      });
     }
-    const outcomes = { 'app-400': 0, 'app-404': 0, waf: 0 };
+    const outcomes = { 'app-400': 0, 'app-403': 0, 'app-404': 0, waf: 0 };
     const notReached = [];
-    // The application owes a rejected name or key its 400 (the MOH download also its 404) and nothing else: a 403/405
-    // from it would be a different gate answering.
+    // The application owes a rejected name or key its 400 (the MOH download also its 404, the OBEC download its 403)
+    // and nothing else: another status would be a different gate answering.
     const probe = async (target, route, label, { mustReach }) => {
       const res = await get('admin', route, label);
       const outcome = D.judgeBlocked(res, { label: `${target.name} ${label}`, forbidden: allPayloads(), statuses: target.statuses || [400] });
@@ -452,12 +455,15 @@ async function workflow(s) {
         h.assert(!mustReach, `${target.name}: ${label} was blocked by the front door; it was meant to reach the application`);
       } else if (mustReach) target.reached += 1;
     };
+    // Every probe meant to reach the application drew the application's refusal, none of them the front door's page.
+    const assertAllReached = target => h.assert(target.sent > 0 && target.reached === target.sent,
+      `${target.name}: ${target.reached} of ${target.sent} probes meant to reach the application drew its ${(target.statuses || [400]).join('/')}`);
     for (const target of targets) {
       target.sent = 0;
       target.reached = 0;
       await target.arm();
-      // The control: the same armed session is served the real file (except unissued OBEC markers which #6604 refuses with 403).
-      if (!target.key) {
+      // The control: the same session is served the real file (except the OBEC marker, which no session made).
+      if (!target.issuedOnly) {
         D.assertServedExactly(await get('admin', target.url(target.seed.name), 'traversal control'),
           { bytes: target.seed.bytes, name: target.seed.name, label: `${target.name} control` });
       }
@@ -468,16 +474,15 @@ async function workflow(s) {
       if (relative) plain.unshift(relative, relative.replaceAll('/', '%2f'), relative.replaceAll('/', '%5c'));
       for (const filename of plain) await probe(target, target.url(filename), `filename=${filename}`, { mustReach: true });
       await probe(target, target.bare, 'no filename', { mustReach: true });
-      if (target.key) {
-        for (const key of KEY_LITERAL) await probe(target, R.oscar(key, target.seed.name), `homepath=${key}`, { mustReach: false });
-        for (const key of KEY_PLAIN) await probe(target, R.oscar(key, target.seed.name), `homepath=${key || '(empty)'}`, { mustReach: true });
-        await probe(target, `servlet/OscarDownload?filename=${target.seed.name}`, 'no homepath', { mustReach: true });
-      }
-      // Every probe meant to reach the application drew the application's refusal, none of them the front door's page.
-      h.assert(target.sent > 0 && target.reached === target.sent,
-        `${target.name}: ${target.reached} of ${target.sent} probes meant to reach the application drew its ${(target.statuses || [400]).join('/')}`);
+      assertAllReached(target);
     }
-    console.log(`  NOTE ${NAME}: traversal probes -- application 400: ${outcomes['app-400']}, application 404 (MOH download, a plain name it does not hold): ${outcomes['app-404']}, front door blocked: ${outcomes.waf}`);
+    // OscarDownload refuses a key that it does not know, whatever file the request names.
+    const keys = { name: 'OscarDownload', sent: 0, reached: 0 };
+    for (const key of KEY_LITERAL) await probe(keys, R.oscar(key, seeds.obec.name), `homepath=${key}`, { mustReach: false });
+    for (const key of KEY_PLAIN) await probe(keys, R.oscar(key, seeds.obec.name), `homepath=${key || '(empty)'}`, { mustReach: true });
+    await probe(keys, `servlet/OscarDownload?filename=${seeds.obec.name}`, 'no homepath', { mustReach: true });
+    assertAllReached(keys);
+    console.log(`  NOTE ${NAME}: traversal probes -- application 400: ${outcomes['app-400']}, application 403 (OBEC download, a name the session did not make): ${outcomes['app-403']}, application 404 (MOH download, a plain name it does not hold): ${outcomes['app-404']}, front door blocked: ${outcomes.waf}`);
     if (notReached.length) {
       console.log(`  NOTE ${NAME}: application not reached for ${notReached.length} literal traversal shape(s) -- the front door's rules blocked them first, `
         + 'so the application\'s own answer to them was not observed (no direct Tomcat port exists in this install to repeat them without the front door)');
@@ -488,7 +493,7 @@ async function workflow(s) {
     const downloads = seen.filter(entry => /^attachment\s*;/i.test(entry.res.disposition));
     h.assert(seen.length >= 1, 'No response was inspected, so "never an HTML page" was not exercised');
     if (!downloads.length) {
-      // On a BC install the OHIP rows are Ontario-only, BackupDownload needs backup_path, and OscarDownload refuses
+      // On a BC install the OHIP rows are Ontario-only, BackupDownload needs backup_path, and ObecDownload refuses
       // unissued OBEC markers (#6604), so no row may be served. The error responses below are still inspected.
       h.assert(skipped.length > 0, 'No download was seen although no served row was skipped');
       skip('download bodies are never an HTML page', `no row serves a file on this install (${skipped.length} row(s) skipped)`);
@@ -548,8 +553,8 @@ async function workflow(s) {
     h.assert(fixture.rolePrivileges(logins.reportOnly.login.role).join() === '_report:r', 'The _report-only role holds more than _report r');
     const { res: page, opened } = await open('reportOnly', FILES.obec);
     h.assert(opened, `The OBEC page did not open for the _report-only login (HTTP ${page.status})`);
-    // Unissued seeded OBEC markers are refused with 403; only session-issued files in DOCUMENT_DIR/obec are served (#6604).
-    const unissued = await get('reportOnly', FILES.obec.url(seeds.obec.name), 'OscarDownload obecdownload (unissued)');
+    // The seeded file is refused: a session gets only the files in DOCUMENT_DIR/obec that it made itself (#6604).
+    const unissued = await get('reportOnly', FILES.obec.url(seeds.obec.name), 'ObecDownload (unissued)');
     h.assert(unissued.status === 403 && unissued.fromApp, `Unissued OBEC marker answered HTTP ${unissued.status}, expected 403`);
     D.assertNothingServed(unissued, { label: '_report-only login: unissued OBEC marker', forbidden: [seeds.obec.bytes] });
     // And the document manager refuses the login: it holds no _edoc (ManageDocument.display checks _edoc r first).
@@ -558,11 +563,11 @@ async function workflow(s) {
 
   // The ONLY assertion the finding breaks: this step carries no control or precondition (they are above).
   await s.step(STEP.documentScope, async () => {
-    const res = await get('reportOnly', FILES.obec.url(seeds.doc.name), 'OscarDownload obecdownload, stored document');
+    const res = await get('reportOnly', FILES.obec.url(seeds.doc.name), 'ObecDownload, stored document');
     const served = res.status === 200 && res.body.equals(seeds.doc.bytes);
-    h.assert(!served, `OscarDownload served a ${seeds.doc.bytes.length}-byte stored-document file from DOCUMENT_DIR to a login that holds _report r and no _edoc`);
+    h.assert(!served, `ObecDownload served a ${seeds.doc.bytes.length}-byte stored-document file from DOCUMENT_DIR to a login that holds _report r and no _edoc`);
     h.assert(res.fromApp && res.status >= 400 && res.status < 500,
-      `OscarDownload answered HTTP ${res.status} to a stored-document request from a login without _edoc, not the application's 4xx refusal`);
+      `ObecDownload answered HTTP ${res.status} to a stored-document request from a login without _edoc, not the application's 4xx refusal`);
     D.assertNothingServed(res, { label: 'stored-document request', forbidden: [seeds.doc.bytes] });
   });
 

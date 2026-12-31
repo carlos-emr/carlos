@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
@@ -35,121 +34,104 @@ import io.github.carlos_emr.carlos.utility.OptionalBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-
+import java.io.IOException;
 import java.net.URI;
 import java.util.Locale;
-
+import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * {@code POST /oneId/login} — Anonymous stateless-CSRF-protected Direct ONE ID Login launch action.
+ * Starts a sign-in to CARLOS with ONE ID from the button on the login page.
  *
- * <p>Rejects non-POST methods with {@code 405 Method Not Allowed} ({@code Allow: POST}), returns
- * controlled off-state responses ({@code 404} non-ON / {@code 503} ON) when Direct ONE ID Login
- * is inactive, enforces Fetch Metadata ({@code Sec-Fetch-Site: same-origin}), same-origin
- * {@code Origin}/{@code Referer}, and a cluster-shared stateless HMAC-SHA256 launch nonce,
- * refuses launch if an authenticated {@code "user"} session already exists, and returns HTTP
- * {@code 429 Too Many Requests} when rate-limited.</p>
+ * <p>Nobody has a session yet, so CSRFGuard cannot protect the form. Instead the browser has to say that the request
+ * comes from CARLOS's own page ({@code Sec-Fetch-Site}, {@code Origin}, {@code Referer}), and the form carries a
+ * token that every server of the clinic can check and that expires. A user who is signed in is not sent to ONE ID
+ * again.</p>
  *
  * @since 2026-12-05
  */
-@PageController
-public final class OneIdLoginController extends OneIdControllerSupport {
+@Controller
+public class OneIdLoginController {
 
-    private static final long serialVersionUID = 1L;
+    private static final Set<String> NOT_IN_USE = Set.of("ONEID_UNAVAILABLE", "DIRECT_LOGIN_DISABLED");
 
     private final OneIdFeatureAvailability availability;
-    private final ObjectProvider<OneIdAuthorizationFlowService> authFlowService;
-    private final ObjectProvider<OneIdLaunchNonceValidator> launchNonceValidator;
+    private final ObjectProvider<OneIdAuthorizationFlowService> flows;
+    private final ObjectProvider<OneIdLaunchNonceValidator> launchTokens;
     private final ObjectProvider<OneIdDeploymentTrustRoots> trustRoots;
 
-    OneIdLoginController(
-            OneIdFeatureAvailability availability,
-            ObjectProvider<OneIdAuthorizationFlowService> authFlowService,
-            ObjectProvider<OneIdLaunchNonceValidator> launchNonceValidator,
+    public OneIdLoginController(OneIdFeatureAvailability availability,
+            ObjectProvider<OneIdAuthorizationFlowService> flows,
+            ObjectProvider<OneIdLaunchNonceValidator> launchTokens,
             ObjectProvider<OneIdDeploymentTrustRoots> trustRoots) {
         this.availability = availability;
-        this.authFlowService = authFlowService;
-        this.launchNonceValidator = launchNonceValidator;
+        this.flows = flows;
+        this.launchTokens = launchTokens;
         this.trustRoots = trustRoots;
     }
 
     @PostMapping("/oneId/login")
     @PublicPage
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+    public String start(@RequestParam(name = OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, required = false) String token,
+            HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!availability.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, availability);
+            return OneIdWebReplies.unavailable(response, availability);
         }
-
-        // Refuse Direct Login launch when an authenticated primary session already exists.
-        HttpSession existing = req.getSession(false);
-        if (existing != null && existing.getAttribute("user") != null) {
-            return redirectToStatus(req, resp, "ALREADY_AUTHENTICATED", null);
+        HttpSession session = request.getSession(false);
+        if (session != null && session.getAttribute("user") != null) {
+            return OneIdWebReplies.status(request, response, "ALREADY_AUTHENTICATED", null);
         }
-
-        if (!isSameOriginNavigation(req)) {
-            applySensitiveHeaders(resp);
-            resp.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid ONE ID login launch request");
-            return NONE;
+        if (!isSameOriginNavigation(request)) {
+            return refuse(response);
         }
-        OneIdKeyring.LaunchNonceCheck nonceCheck = checkLaunchNonce(req);
+        OneIdKeyring.LaunchNonceCheck check = checkToken(token);
         // A page left open across an upgrade has only the old session token.
         // Offer the same retry as an expired nonce, without starting a sign-in.
-        boolean previousPage = existing == null && "same-origin".equals(req.getHeader("Sec-Fetch-Site"))
-                && req.getParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM) == null
-                && req.getParameter("CSRF-TOKEN") != null;
-        if (nonceCheck == OneIdKeyring.LaunchNonceCheck.EXPIRED || previousPage) {
-            applySensitiveHeaders(resp);
-            return redirectSeeOther(resp,
-                    io.github.carlos_emr.carlos.app.ContainerRequestPath.localPath(req, "/index?login=oneIdExpired"));
+        boolean previousPage = session == null && "same-origin".equals(request.getHeader("Sec-Fetch-Site"))
+                && token == null && request.getParameter("CSRF-TOKEN") != null;
+        if (check == OneIdKeyring.LaunchNonceCheck.EXPIRED || previousPage) {
+            return OneIdWebReplies.seeOther(response,
+                    io.github.carlos_emr.carlos.app.ContainerRequestPath.localPath(request, "/index?login=oneIdExpired"));
         }
-        if (nonceCheck != OneIdKeyring.LaunchNonceCheck.VALID) {
-            applySensitiveHeaders(resp);
-            resp.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid ONE ID login launch request");
-            return NONE;
+        if (check != OneIdKeyring.LaunchNonceCheck.VALID) {
+            return refuse(response);
         }
-
-        OneIdAuthorizationFlowService flow = authFlowService.getIfAvailable();
+        OneIdAuthorizationFlowService flow = flows.getIfAvailable();
         if (flow == null) {
-            return sendUnavailable(resp, availability);
+            return OneIdWebReplies.unavailable(response, availability);
         }
-
-        OneIdAuthorizationFlowService.LaunchOutcome outcome = flow.launchAuthorization(
-                req,
-                resp,
-                OneIdAuthorizationFlowService.FLOW_DIRECT_LOGIN,
-                null,
-                null,
-                OneIdReturnDestination.ONEID_DIRECT_CHALLENGE,
-                null,
-                resolveClientIp(req));
-
-        if (!outcome.launched()) {
-            if ("ONEID_UNAVAILABLE".equals(outcome.reasonCode())
-                    || "DIRECT_LOGIN_DISABLED".equals(outcome.reasonCode())) {
-                return sendUnavailable(resp, availability);
-            }
-            if ("RATE_LIMITED".equals(outcome.reasonCode())) {
-                return sendTooManyRequests(resp);
-            }
-            return redirectToStatus(req, resp, outcome.reasonCode(), outcome.supportRef());
+        OneIdAuthorizationFlowService.LaunchOutcome outcome = flow.launchAuthorization(request, response,
+                OneIdAuthorizationFlowService.FLOW_DIRECT_LOGIN, null, null,
+                OneIdReturnDestination.ONEID_DIRECT_CHALLENGE, null, OneIdWebReplies.clientIp(request));
+        String reason = outcome.launched() ? "" : StringUtils.defaultString(outcome.reasonCode());
+        if (NOT_IN_USE.contains(reason)) {
+            return OneIdWebReplies.unavailable(response, availability);
         }
-        return redirectExternalNavigation(resp, outcome.authorizeRedirectUrl());
+        return "RATE_LIMITED".equals(reason)
+                ? OneIdWebReplies.tooManyRequests(response) : OneIdWebReplies.launch(request, response, outcome);
     }
 
-    private OneIdKeyring.LaunchNonceCheck checkLaunchNonce(HttpServletRequest req) {
-        String token = req.getParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM);
-        if (token == null || token.isBlank()) {
+    private static String refuse(HttpServletResponse response) throws IOException {
+        OneIdWebReplies.applySensitiveHeaders(response);
+        response.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid ONE ID login launch request");
+        return null;
+    }
+
+    private OneIdKeyring.LaunchNonceCheck checkToken(String token) {
+        if (StringUtils.isBlank(token)) {
             return OneIdKeyring.LaunchNonceCheck.INVALID;
         }
         String deploymentId = trustRoots.getObject().getDeploymentId();
         // Without a readable key file this server cannot have issued the token.
-        OneIdLaunchNonceValidator validator = OptionalBean.orNull(launchNonceValidator);
+        OneIdLaunchNonceValidator validator = OptionalBean.orNull(launchTokens);
         return validator == null ? OneIdKeyring.LaunchNonceCheck.INVALID : validator.check(deploymentId, token);
     }
 
-    static boolean isSameOriginNavigation(HttpServletRequest req) {
+    private static boolean isSameOriginNavigation(HttpServletRequest req) {
         String secFetchSite = req.getHeader("Sec-Fetch-Site");
         boolean secFetchSameOrigin = secFetchSite != null
                 && "same-origin".equalsIgnoreCase(secFetchSite.trim());

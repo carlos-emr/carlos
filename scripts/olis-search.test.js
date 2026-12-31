@@ -78,7 +78,7 @@ function searchPage(answers = {}) {
         'olisQueryForm', 'olisConsentPanel', 'olisConsentNotice', 'olisStatusBanner',
         'olisConsentContinueBtn', 'olisConsentRefuseBtn', 'olisConsentCancelBtn', 'olisPcoiFrameContainer',
         'olisPcoiFrame', 'olisResultsContainer', 'olisImportBtn', 'olisPrintPdfBtn', 'olisReauthBanner',
-        'olisPdfPostForm', 'olisPdfDemographicNo', 'olisPdfResultHandle', 'olisPdfFormat', 'olisConsentBasis',
+        'olisPdfPostForm', 'olisPdfDemographicNo', 'olisPdfResultHandle', 'olisConsentBasis',
         'olisConsentReason', 'olisConsentSdm', 'olisConsentSdmFirstName', 'olisConsentSdmLastName', 'olisConsentRisk',
         'olisConsentRiskOf']) {
         elements[id] = new FakeElement();

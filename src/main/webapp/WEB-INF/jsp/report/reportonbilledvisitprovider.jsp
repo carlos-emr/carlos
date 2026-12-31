@@ -155,13 +155,13 @@
         vec.add(prop);
     }
 %>
-<form name="myform" action="<%= request.getContextPath() %>/report/ViewReportonbilledvisitprovider"
+<form name="myform" action="<%= request.getContextPath() %>/report/ProviderRoleAdd"
       method="POST">
     <table width="100%" border="0" bgcolor="ivory" cellspacing="1"
            cellpadding="1">
         <tr bgcolor="mediumaquamarine">
             <th colspan="7" align="left"><fmt:message key="report.reportonbilledvisitprovider.header.newProviderRoleList"/></th>
-            <td align="right"><input type="submit" name="submit"
+            <td align="right"><input type="submit"
                                      value="<fmt:message key='report.reportonbilledvisitprovider.btnAddRoles'/>"></td>
         </tr>
         <tr bgcolor="silver">
@@ -236,7 +236,7 @@
             if (vec.size() > 0) {
         %>
         <tr bgcolor="A9A9A9">
-            <td colspan="8" align="right"><input type="submit" name="submit"
+            <td colspan="8" align="right"><input type="submit"
                                                  value="<fmt:message key='report.reportonbilledvisitprovider.btnAddRoles'/>"></td>
         </tr>
         <%
@@ -267,7 +267,7 @@
 %>
 
     <tr bgcolor="<%=k%2==0?"white":color%>">
-        <form name="mySecform<%=i%>" action="<%= request.getContextPath() %>/report/ViewReportonbilledvisitprovider"
+        <form name="mySecform<%=i%>" action="<%= request.getContextPath() %>/report/ProviderRoleUpdate"
               method="POST">
             <td><carlos:encode value='<%= oldRoleList.get(i + 3).toString() %>' context="html"/>
             </td>
@@ -281,7 +281,7 @@
                     <carlos:encode value='<%= oldRoleList.get(i + 3).toString() %>' context="html"/>
                 </label>
                 <select id="<%= SafeEncode.forHtmlAttribute(selectorId) %>" <% if (!canUpdate) { %>disabled<% } %>
-                    name="<%="name" + SafeEncode.forHtmlAttribute(oldRoleList.get(i + 3).toString())%>">
+                    name="role">
                 <%
                     for (int j = 0; j < ROLE.length; j++) {
                         String roleOptionLabel = ROLE[j];
@@ -307,7 +307,7 @@
             </select></td>
             <td align="center"><input type="hidden" name="providerId"
                                       value="<carlos:encode value='<%= oldRoleList.get(i + 3).toString() %>' context="htmlAttribute"/>"> <input type="submit"
-                                                                                    name="buttonUpdate" value="<%= SafeEncode.forHtmlAttribute(submitUpdateRole) %>" <% if (!canUpdate) { %>disabled<% } %>>
+                                                                                    value="<%= SafeEncode.forHtmlAttribute(submitUpdateRole) %>" <% if (!canUpdate) { %>disabled<% } %>>
             </td>
         </form>
     </tr>

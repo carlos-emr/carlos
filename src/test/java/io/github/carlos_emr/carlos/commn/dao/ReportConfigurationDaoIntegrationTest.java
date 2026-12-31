@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.commn.model.ReportConfig;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.commn.service.ReportConfigurationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.data.RptReportConfigData;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -222,7 +221,7 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
             assertThat(configurations.findByReportIdAndSave(5549, "A")).extracting(ReportConfig::getName).containsExactly("first");
             assertThat(configurations.findByReportId(5549)).extracting(ReportConfig::getOrderNo).containsExactly(9, 10);
             assertThat(configurations.findFormTableNames(5549)).containsExactly("formBCAR");
-            assertThat(new RptReportConfigData().getConfigObj("B", "5549")).hasSize(1);
+            assertThat(configurations.findByReportIdAndSave(5549, "B")).hasSize(1);
         } finally {
             cleanup();
         }
@@ -245,9 +244,9 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
         assertThat(configurations.findByReportIdAndSave(5549, "nullable-order"))
                 .extracting(ReportConfig::getId)
                 .containsExactly(zeroOrder.getId(), nullOrder.getId(), later.getId());
-        var row = (java.util.Properties) new RptReportConfigData()
-                .getConfigObj("nullable-order", "5549").get(1);
-        assertThat(row).containsEntry("name", "nullOrder").containsEntry("order_no", "0");
+        var row = configurations.findByReportIdAndSave(5549, "nullable-order").get(1);
+        assertThat(row.getName()).isEqualTo("nullOrder");
+        assertThat(row.getOrderNo()).isZero();
         assertThat(configurations.nextOrder(5549)).isEqualTo(3);
         entityManager.flush();
         assertThat(entityManager.createNativeQuery("select order_no from reportConfig where id=?1")
@@ -287,20 +286,6 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
         }
     }
 
-    @Test
-    void shouldPreserveTheMovedField_whenTargetRangeIsEmpty() {
-        cleanup();
-        try {
-            ReportConfig first = config("first", 1, "A");
-            service.insertWithOrder(first);
-            service.shiftAndRemove(5549, "A", first.getId(), 100);
-            assertThat(configurations.find(first.getId())).isNotNull();
-            assertThat(configurations.find(first.getId()).getOrderNo()).isEqualTo(100);
-        } finally {
-            cleanup();
-        }
-    }
-
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "third,first,third:first:second",
@@ -320,10 +305,11 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> configurations.persist(otherVariant));
             var before = configurations.findByReportIdAndSave(5549, "A");
             var selectedRow = before.stream().filter(row -> row.getName().equals(selected)).findFirst().orElseThrow();
-            int position = before.stream().filter(row -> row.getName().equals(target)).findFirst().orElseThrow().getOrderNo();
+            var targetRow = before.stream().filter(row -> row.getName().equals(target)).findFirst().orElseThrow();
+            int position = targetRow.getOrderNo();
             var originalIds = before.stream().map(ReportConfig::getId).toList();
 
-            service.shiftAndRemove(5549, "A", selectedRow.getId(), position);
+            service.moveBefore(5549, "A", selectedRow.getId(), targetRow.getId());
 
             var after = configurations.findByReportIdAndSave(5549, "A");
             assertThat(after).extracting(ReportConfig::getName).containsExactly(expectedNames.split(":"));
@@ -351,7 +337,7 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
             var targetRow = before.stream().filter(row -> row.getName().equals(target)).findFirst().orElseThrow();
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> entityManager.createNativeQuery(
                     "update reportConfig set order_no=NULL where id=?1").setParameter(1, targetRow.getId()).executeUpdate());
-            new RptReportConfigData().updateRecordOrder("A", "5549", selectedRow.getId().toString(), "0", targetRow.getId().toString());
+            service.moveBefore(5549, "A", selectedRow.getId(), targetRow.getId());
             var after = configurations.findByReportIdAndSave(5549, "A");
             assertThat(after).extracting(ReportConfig::getName).containsExactly(expected.split(":"));
             assertThat(after).extracting(ReportConfig::getId).containsExactlyInAnyOrderElementsOf(before.stream().map(ReportConfig::getId).toList());
@@ -422,18 +408,6 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("update")
-    void shouldRetainNullableVariantCompatibility_forTheLegacyMoveApi() {
-        cleanup();
-        try {
-            ReportConfig row = config("nullable variant", 1, null);
-            new TransactionTemplate(transactionManager).executeWithoutResult(status -> configurations.persist(row));
-            service.shiftAndRemove(5549, null, row.getId(), 10);
-            assertThat(configurations.find(row.getId()).getOrderNo()).isEqualTo(10);
-        } finally { cleanup(); }
-    }
-
-    @Test
-    @Tag("update")
     void shouldReorderBothLegacyNullVariantRows_whenTheTargetPositionIsOccupied() {
         cleanup();
         try {
@@ -443,7 +417,7 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
                 configurations.persist(first);
                 configurations.persist(second);
             });
-            service.shiftAndRemove(5549, null, second.getId(), 1);
+            service.moveBefore(5549, null, second.getId(), first.getId());
             assertThat(configurations.find(second.getId()).getOrderNo()).isEqualTo(1);
             assertThat(configurations.find(first.getId()).getOrderNo()).isEqualTo(2);
             assertThat(configurations.findByReportIdAndSave(5549, null))
@@ -462,7 +436,7 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
                 configurations.persist(first);
                 configurations.persist(second);
             });
-            service.shiftAndRemove(5549, "A", first.getId(), 1);
+            service.moveBefore(5549, "A", first.getId(), first.getId());
             assertThat(configurations.findByReportIdAndSave(5549, "A"))
                     .extracting(ReportConfig::getId, ReportConfig::getOrderNo)
                     .containsExactly(tuple(first.getId(), 1), tuple(second.getId(), 2));
@@ -485,7 +459,7 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
                 entityManager.clear();
             });
             assertThat(configurations.find(legacy.getId()).getOrderNo()).isZero();
-            service.shiftAndRemove(5549, "A", selected.getId(), 0);
+            service.moveBefore(5549, "A", selected.getId(), legacy.getId());
             assertThat(configurations.findByReportIdAndSave(5549, "A"))
                     .extracting(ReportConfig::getId).containsExactly(selected.getId(), legacy.getId());
             assertThat(configurations.find(legacy.getId()).getOrderNo()).isEqualTo(1);
@@ -515,15 +489,15 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldRejectRemoval_forMismatchedReportOrSavedVariant() {
+    void shouldRejectTheMove_forMismatchedReportOrSavedVariant() {
         cleanup();
         try {
             ReportConfig first = config("first", 1, "A");
             service.insertWithOrder(first);
             int configurationId = first.getId();
-            assertThatThrownBy(() -> service.shiftAndRemove(5549, "B", configurationId, 1))
+            assertThatThrownBy(() -> service.moveBefore(5549, "B", configurationId, configurationId))
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> service.shiftAndRemove(5550, "A", configurationId, 1))
+            assertThatThrownBy(() -> service.moveBefore(5550, "A", configurationId, configurationId))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThat(configurations.find(configurationId)).isNotNull();
         } finally {

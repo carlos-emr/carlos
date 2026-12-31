@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.Icd9;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.DisplayName;
@@ -169,28 +168,7 @@ public class Icd9DaoIntegrationTest extends CarlosTestBase {
             assertThat(found).isNotNull();
             assertThat(found.getIcd9()).isEqualTo("427.31");
             assertThat(notFound).isNull();
-        }
-
-        @Test
-        @Tag("query")
-        @DisplayName("should find by coding system using LIKE match")
-        void shouldFindByCodingSystem_usingLikeMatch() throws Exception {
-            createIcd9("493.0", "Extrinsic asthma");
-            hibernateTemplate.flush();
-
-            AbstractCodeSystemModel<?> result = dao.findByCodingSystem("493%");
-
-            assertThat(result).isNotNull();
-            assertThat(result.getCode()).isEqualTo("493.0");
-        }
-
-        @Test
-        @Tag("query")
-        @DisplayName("should return null from findByCodingSystem when no match")
-        void shouldReturnNull_whenFindByCodingSystemHasNoMatch() throws Exception {
-            AbstractCodeSystemModel<?> result = dao.findByCodingSystem("ZZZZZ");
-
-            assertThat(result).isNull();
+            assertThat(dao.findByCode("427%")).isNull();
         }
 
         @Test

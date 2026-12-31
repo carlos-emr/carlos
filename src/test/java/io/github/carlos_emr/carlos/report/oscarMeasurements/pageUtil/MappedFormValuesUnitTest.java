@@ -23,20 +23,10 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
-
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Locale;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -48,38 +38,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("report")
 @DisplayName("MappedFormValues")
 class MappedFormValuesUnitTest {
-
-    /** A form with a map for such names, as the CDM report pages once had. */
-    public static final class CdmForm {
-        private final Map<String, Object> values = new HashMap<>();
-        @FormField
-        private String forward;
-
-        public void setValue(String key, Object value) {
-            values.put(key, value);
-        }
-
-        public void setForward(String forward) {
-            this.forward = forward;
-        }
-    }
-
-    @Test
-    @DisplayName("should find the value(key) names the CDM JSPs post in the request, not in the form")
-    void shouldStayInTheRequest_forCdmFieldNames() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addParameter("value(CDMgroup)", "FAKE-OMD-CDM");
-        request.addParameter("value(measurementType0)", "FAKE");
-        request.addParameter("value(mInstrcsCheckbox01)", "Yes/No");
-        request.addParameter("forward", "patientWhoMetGuideline");
-        CdmForm form = new CdmForm();
-
-        assertThat(FormBinder.bind(form, request, Locale.ENGLISH)).isEmpty();
-
-        assertThat(form.forward).isEqualTo("patientWhoMetGuideline");
-        assertThat(form.values).isEmpty();
-        assertThat(MappedFormValues.get(request, "measurementType0")).isEqualTo("FAKE");
-    }
 
     @Test
     @DisplayName("should read the posted value(key) parameter")
@@ -101,21 +59,5 @@ class MappedFormValuesUnitTest {
         assertThat(MappedFormValues.get(request, "CDMgroup")).isNull();
         assertThat(MappedFormValues.get(request, null)).isNull();
         assertThat(MappedFormValues.get(null, "CDMgroup")).isNull();
-    }
-
-    @Test
-    @DisplayName("should read the value(key) names through MappedFormValues in every CDM report controller")
-    void shouldReadTheRequest_inEveryCdmController() throws Exception {
-        Path dir = Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "report",
-                "oscarMeasurements", "pageUtil");
-        for (String controller : new String[] {
-                "RptSelectCDMReportController.java",
-                "RptInitializePatientsMetGuidelineCDMReportController.java",
-                "RptInitializePatientsInAbnormalRangeCDMReportController.java",
-                "RptInitializeFrequencyOfRelevantTestsCDMReportController.java"}) {
-            assertThat(Files.readString(dir.resolve(controller), StandardCharsets.UTF_8))
-                    .as(controller)
-                    .contains("MappedFormValues.get(request,").doesNotContain("getParameter(\"value(");
-        }
     }
 }

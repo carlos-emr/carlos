@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.mds.pageUtil;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -30,9 +31,9 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate;
+import io.github.carlos_emr.carlos.lab.service.LabMacroService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
@@ -43,7 +44,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @Tag("unit")
 @DisplayName("The review of a report")
@@ -51,7 +55,9 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String REVIEW = "/oscarMDS/UpdateStatus";
     private static final String COMMENT = "/oscarMDS/AddReportComment";
+    private static final String MACRO = "/oscarMDS/RunMacro";
 
+    private final LabMacroService macros = mock(LabMacroService.class);
     private MockedStatic<CommonLabResultData> reports;
     private PageServletFixture pages;
 
@@ -61,6 +67,7 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
+        registerMock(LabMacroService.class, macros);
         reports = mockStatic(CommonLabResultData.class);
         pages = PageServletFixture.withRegisteredMocks(ReportStatusUpdateController.class);
     }
@@ -158,6 +165,41 @@ class ReportStatusUpdateControllerUnitTest extends CarlosUnitTestBase {
         assertThat(log.messages()).anyMatch(message -> message.contains(type));
         assertThat(log.messages()).allSatisfy(message -> assertThat(message).doesNotContain("FAKE"));
         assertThat(log.events()).allMatch(event -> event.getThrown() == null);
+    }
+
+    @Test
+    void shouldTellTheInboxWhatAMacroDid_whenItAcknowledgesTheReport() throws Exception {
+        when(macros.run(signedIn(), eq("東京"), eq(new LabMacroService.Report("169", "HL7", "1", "168,169"))))
+                .thenReturn(Optional.of(new LabMacroService.Outcome(true, true, 2, List.of(168, 169))));
+        MockHttpServletRequest request = macro("東京");
+        request.setParameter("multiID", "168,169");
+
+        assertThat(json(pages.send(request))).isEqualTo(new ObjectMapper().readTree("""
+                {"success": true, "acknowledged": true, "clearedCount": 2, "affectedVersionIds": [168, 169],
+                 "retainedVersionIds": []}"""));
+    }
+
+    @Test
+    void shouldTellTheScript_thatNoMacroWasRun() throws Exception {
+        when(macros.run(any(), any(), any())).thenReturn(Optional.empty());
+
+        assertThat(json(pages.send(macro("FAKE macro")))).isEqualTo(new ObjectMapper().readTree(
+                "{\"success\": false, \"error\": \"No macros defined in provider preferences\"}"));
+
+        MockHttpServletRequest nameless = macro("FAKE macro");
+        nameless.removeParameter("name");
+        assertThat(json(pages.send(nameless))).isEqualTo(new ObjectMapper().readTree(
+                "{\"success\": false, \"error\": \"No macro name provided\"}"));
+        verify(macros).run(any(), any(), any());
+    }
+
+    private MockHttpServletRequest macro(String name) {
+        MockHttpServletRequest request = pages.signedIn("POST", MACRO);
+        request.setParameter("name", name);
+        request.setParameter("segmentID", "169");
+        request.setParameter("labType", "HL7");
+        request.setParameter("demographicNo", "1");
+        return request;
     }
 
     @Test

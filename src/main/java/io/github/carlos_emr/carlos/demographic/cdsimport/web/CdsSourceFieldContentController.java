@@ -21,15 +21,11 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalSourceService;
 import java.util.Set;
 
-import org.springframework.validation.BindingResult;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 
@@ -37,30 +33,24 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /** Original logical value download uses exact patient/category/opaque field ownership and bounded streaming. */
-@PageController
-public class CdsSourceFieldContentController extends PageSupport {
-    private final transient CdsClinicalSourceService source;
-    private final transient CdsWebService web;
+@Controller
+public class CdsSourceFieldContentController {
+    private final CdsClinicalSourceService source;
+    private final CdsWebService web;
 
-    public CdsSourceFieldContentController(
-            CdsWebService web,
-            CdsClinicalSourceService source) {
+    public CdsSourceFieldContentController(CdsWebService web, CdsClinicalSourceService source) {
         this.web = web;
         this.source = source;
     }
 
     @GetMapping("/demographic/cdsSourceFieldContent")
     @RequiresPrivilege("_demographic")
-    @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsSourceFieldContentForm form, BindingResult problems, PageMessages messages) throws Exception {
-        if (problems.hasErrors()) {
-            messages.addErrors(problems);
-            return INPUT;
-        }
+    public void download(@ModelAttribute CdsSourceFieldContentForm form, HttpServletRequest request,
+            HttpServletResponse response) throws Exception {
         try {
             var actor = web.authenticated(request);
             web.readOnlyParameters(request, Set.of("demographicNo", "category", "fieldId"));
-            var field = source.original(actor, form.getDemographicNo(), form.getCategory(), form.getFieldId());
+            var field = source.original(actor, form.demographicNo(), form.category(), form.fieldId());
             response.setHeader("Cache-Control", "no-store");
             response.setHeader("X-Content-Type-Options", "nosniff");
             response.setHeader("Content-Security-Policy", "sandbox");
@@ -74,6 +64,5 @@ public class CdsSourceFieldContentController extends PageSupport {
         } catch (Exception failure) {
             web.failure(response, failure);
         }
-        return NONE;
     }
 }

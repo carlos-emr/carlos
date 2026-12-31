@@ -15,29 +15,25 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Vector;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedConstruction;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
+import io.github.carlos_emr.carlos.commn.dao.ReportFilterDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.commn.model.ReportFilter;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
-import io.github.carlos_emr.carlos.report.data.RptReportFilter;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
  * Unit tests for {@link RptFormQuery} verifying strict bare-table allowlisting
@@ -46,21 +42,23 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
  */
 @Tag("unit")
 @Tag("report")
-class RptFormQueryTest extends CarlosUnitTestBase {
+class RptFormQueryTest {
+
+    private final ReportFilterDao reportFilters = mock(ReportFilterDao.class);
+    private final EncounterFormDao encounterForms = mock(EncounterFormDao.class);
+    private final RptFormQuery query = new RptFormQuery(null, reportFilters, encounterForms);
 
     @BeforeEach
     void registerEncounterFormAllowlist() {
-        EncounterFormDao encounterFormDao = mock(EncounterFormDao.class);
         EncounterForm bcar = new EncounterForm();
         bcar.setFormTable("formBCAR");
-        when(encounterFormDao.findAll()).thenReturn(List.of(bcar));
-        registerMock(EncounterFormDao.class, encounterFormDao);
+        when(encounterForms.findAll()).thenReturn(List.of(bcar));
     }
 
     @Test
     @DisplayName("should reject dotted cross-schema report table names")
     void shouldRejectTableNames_withSchemaPrefix() {
-        assertThatThrownBy(() -> RptFormQuery.validateTableName("schema.formBCAR"))
+        assertThatThrownBy(() -> query.validateTableName("schema.formBCAR"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid table name");
     }
@@ -68,7 +66,7 @@ class RptFormQueryTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should reject unlisted non-form tables such as security")
     void shouldRejectUnlistedTableNames_whenNotInEncounterFormAllowlist() {
-        assertThatThrownBy(() -> RptFormQuery.validateTableName("security"))
+        assertThatThrownBy(() -> query.validateTableName("security"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid table name");
     }
@@ -76,15 +74,15 @@ class RptFormQueryTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should accept demographic and allowlisted encounter form tables")
     void shouldAcceptAllowlistedBareTableNames_forFormAndDemographic() {
-        RptFormQuery.validateTableName("demographic");
-        RptFormQuery.validateTableName("formBCAR");
-        RptFormQuery.validateTableName("  formBCAR  ");
+        query.validateTableName("demographic");
+        query.validateTableName("formBCAR");
+        query.validateTableName("  formBCAR  ");
     }
 
     @Test
     @DisplayName("should reject report table aliases because columns are qualified later")
     void shouldRejectTableAliases_whenColumnsAreQualifiedLater() {
-        assertThatThrownBy(() -> RptFormQuery.validateTableName("formBCAR f"))
+        assertThatThrownBy(() -> query.validateTableName("formBCAR f"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid table name");
     }
@@ -92,7 +90,7 @@ class RptFormQueryTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should reject injected report table names")
     void shouldRejectInjectedTableNames_whenTableNameContainsSql() {
-        assertThatThrownBy(() -> RptFormQuery.validateTableName("formBCAR f, demographic d OR 1=1"))
+        assertThatThrownBy(() -> query.validateTableName("formBCAR f, demographic d OR 1=1"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid table name");
     }
@@ -100,7 +98,7 @@ class RptFormQueryTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should reject report table names with more than one dot")
     void shouldRejectTableNames_whenNameHasMultipleDots() {
-        assertThatThrownBy(() -> RptFormQuery.validateTableName("db.schema.formBCAR"))
+        assertThatThrownBy(() -> query.validateTableName("db.schema.formBCAR"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid table name");
     }
@@ -108,10 +106,10 @@ class RptFormQueryTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should reject dotted report table names even when whitespace-padded")
     void shouldRejectTableNames_whenPaddedNameHasDots() {
-        assertThatThrownBy(() -> RptFormQuery.validateTableName("  schema.formBCAR  "))
+        assertThatThrownBy(() -> query.validateTableName("  schema.formBCAR  "))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid table name");
-        assertThatThrownBy(() -> RptFormQuery.validateTableName("  db.schema.formBCAR  "))
+        assertThatThrownBy(() -> query.validateTableName("  db.schema.formBCAR  "))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid table name");
     }
@@ -214,78 +212,69 @@ class RptFormQueryTest extends CarlosUnitTestBase {
 
     // ---- #5831: filter predicates come from the stored report filters, never the request ----
 
-    /** Stored filter row in RptReportFilter#getNameList's six-column shape. */
-    private static String[] storedFilter(String orderNo, String predicate, String dateFormat) {
-        return new String[]{"description " + orderNo, predicate, "position", orderNo, "", dateFormat};
+    private static ReportFilter storedFilter(int orderNo, String predicate, String dateFormat) {
+        ReportFilter filter = new ReportFilter();
+        filter.setOrderNo(orderNo);
+        filter.setValue(predicate);
+        filter.setDateFormat(dateFormat);
+        return filter;
     }
 
-    private static MockedConstruction<RptReportFilter> storedFilters(String[]... rows) {
-        return mockConstruction(RptReportFilter.class, (filters, context) ->
-                when(filters.getNameList(anyString(), anyInt())).thenReturn(new Vector<>(Arrays.asList(rows))));
+    private void store(ReportFilter... filters) {
+        when(reportFilters.findByReportIdAndStatus(7, 1)).thenReturn(List.of(filters));
     }
 
     @Test
-    @DisplayName("should use the stored predicate and ignore SQL text posted in value_ fields")
-    void shouldUseStoredPredicate_whenRequestPostsItsOwnSql() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addParameter("filter_2", "on");
-        request.addParameter("value_2", "1=1 UNION SELECT user_name FROM security");
-        request.addParameter("dateFormat_2", "dd/MM/yyyy");
-        try (var filters = storedFilters(storedFilter("2", "demographic.sex=${sex1}", ""))) {
-            List<RptFormQuery.CheckedFilter> checked = new RptFormQuery().checkedFilters("7", request);
+    @DisplayName("should use the stored predicate of a ticked filter")
+    void shouldUseStoredPredicate_ofATickedFilter() {
+        store(storedFilter(2, "demographic.sex=${sex1}", ""));
 
-            assertThat(checked).containsExactly(new RptFormQuery.CheckedFilter("demographic.sex=${sex1}", ""));
-        }
+        assertThat(query.checkedFilters(7, Set.of("2")))
+                .containsExactly(new RptFormQuery.CheckedFilter("demographic.sex=${sex1}", ""));
     }
 
     @Test
     @DisplayName("should return only ticked filters, in stored order")
-    void shouldReturnTickedFilters_inStoredOrder() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addParameter("filter_3", "on");
-        request.addParameter("filter_1", "on");
-        try (var _ = storedFilters(
-                storedFilter("1", "a=${a1}", ""),
-                storedFilter("2", "b=${b1}", ""),
-                storedFilter("3", "c>=${startDate1}", "yyyy-MM-dd"))) {
-            assertThat(new RptFormQuery().checkedFilters("7", request)).containsExactly(
-                    new RptFormQuery.CheckedFilter("a=${a1}", ""),
-                    new RptFormQuery.CheckedFilter("c>=${startDate1}", "yyyy-MM-dd"));
-        }
+    void shouldReturnTickedFilters_inStoredOrder() {
+        store(storedFilter(1, "a=${a1}", ""), storedFilter(2, "b=${b1}", ""), storedFilter(3, "c>=${startDate1}", "yyyy-MM-dd"));
+
+        assertThat(query.checkedFilters(7, new LinkedHashSet<>(List.of("3", "1")))).containsExactly(
+                new RptFormQuery.CheckedFilter("a=${a1}", ""),
+                new RptFormQuery.CheckedFilter("c>=${startDate1}", "yyyy-MM-dd"));
     }
 
     @Test
-    @DisplayName("should keep the first stored filter when two share an order number, as the browser does")
-    void shouldKeepFirstStoredFilter_whenOrderNumbersRepeat() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addParameter("filter_1", "on");
-        try (var _ = storedFilters(storedFilter("1", "first=1", ""), storedFilter("1", "second=1", ""))) {
-            assertThat(new RptFormQuery().checkedFilters("7", request))
-                    .containsExactly(new RptFormQuery.CheckedFilter("first=1", ""));
-        }
+    @DisplayName("should read a stored filter without a predicate or a date format as empty text")
+    void shouldReadMissingText_asEmpty() {
+        store(storedFilter(1, null, null), storedFilter(2, "  a=1 ", " yyyy "));
+
+        assertThat(query.checkedFilters(7, Set.of("1", "2"))).containsExactly(
+                new RptFormQuery.CheckedFilter("", ""), new RptFormQuery.CheckedFilter("a=1", "yyyy"));
+    }
+
+    @Test
+    @DisplayName("should keep the first stored filter when two share an order number")
+    void shouldKeepFirstStoredFilter_whenOrderNumbersRepeat() {
+        store(storedFilter(1, "first=1", ""), storedFilter(1, "second=1", ""));
+
+        assertThat(query.checkedFilters(7, Set.of("1")))
+                .containsExactly(new RptFormQuery.CheckedFilter("first=1", ""));
     }
 
     @Test
     @DisplayName("should refuse a ticked filter the report does not define")
     void shouldRefuseTickedFilter_whenReportDoesNotDefineIt() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addParameter("filter_1", "on");
-        request.addParameter("filter_99", "on");
-        request.addParameter("value_99", "1=1");
-        try (var _ = storedFilters(storedFilter("1", "a=1", ""))) {
-            assertThatThrownBy(() -> new RptFormQuery().checkedFilters("7", request))
-                    .isInstanceOf(RptFormQuery.UnknownReportFilterException.class)
-                    .hasMessageContaining("reload the report filter page");
-        }
+        store(storedFilter(1, "a=1", ""));
+        Set<String> ticked = Set.of("1", "99");
+
+        assertThatThrownBy(() -> query.checkedFilters(7, ticked)).isInstanceOf(RptFormQuery.UnknownReportFilterException.class);
     }
 
     @Test
     @DisplayName("should return no filters when nothing is ticked")
-    void shouldReturnNoFilters_whenNothingIsTicked() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addParameter("value_1", "1=1 UNION SELECT 1");
-        try (var filters = storedFilters(storedFilter("1", "a=1", ""))) {
-            assertThat(new RptFormQuery().checkedFilters("7", request)).isEmpty();
-        }
+    void shouldReturnNoFilters_whenNothingIsTicked() {
+        store(storedFilter(1, "a=1", ""));
+
+        assertThat(query.checkedFilters(7, Set.of())).isEmpty();
     }
 }

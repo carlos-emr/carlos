@@ -36,7 +36,6 @@ import java.util.Collections;
 import java.util.List;
 import jakarta.persistence.Query;
 
-import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
 import io.github.carlos_emr.carlos.config.CacheConfig;
@@ -211,16 +210,6 @@ public class DiagnosticCodeDaoImpl extends AbstractDaoImpl<DiagnosticCode> imple
             return diagnosticCodeList.get(0);
         }
         return null;
-    }
-
-    @Override
-    public AbstractCodeSystemModel<?> findByCodingSystem(String codingSystem) {
-        Query query = entityManager.createQuery("FROM DiagnosticCode d WHERE d.diagnosticCode like ?1");
-
-        query.setParameter(1, codingSystem);
-        query.setMaxResults(1);
-
-        return getSingleResultOrNull(query);
     }
 
     private static List<DiagnosticCode> copyList(List<DiagnosticCode> source) {

@@ -102,11 +102,10 @@ class CredentialLoggingRegressionTest {
     @Test
     @DisplayName("CML upload should not log the key or data derived from it")
     void shouldNotLogKeyOrDerivedData_forCmlUpload() throws IOException {
-        String labUpload = readSource("lab/ca/on/CML/Upload/LabUploadController.java");
-
-        assertThat(labUpload)
-                .contains("_logger.debug(\"Checking whether the CML upload key was supplied\")")
-                .doesNotContain("MiscUtils.getLogger().debug(\"key=\" + key)");
+        assertThat(readSource("lab/service/CmlLabImportService.java"))
+                .contains("CML_UPLOAD_KEY")
+                .doesNotContainPattern("LOG\\.\\w+\\([^;]*\\b(key|configured)\\b");
+        assertThat(readSource("lab/ca/on/CML/Upload/CmlLabUploadController.java")).doesNotContain("LOG", "getLogger");
     }
 
     private static String readSource(String relativePath) throws IOException {

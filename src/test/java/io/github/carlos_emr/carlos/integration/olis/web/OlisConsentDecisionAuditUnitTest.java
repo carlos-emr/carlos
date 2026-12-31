@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsAttempts;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEndpoint;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult;
@@ -25,7 +26,6 @@ import io.github.carlos_emr.carlos.integration.cms.service.ContextServiceHarness
 import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletLaunch;
 import io.github.carlos_emr.carlos.integration.dhdr.service.PcoiViewletLaunchResolver;
 import io.github.carlos_emr.carlos.integration.dhdr.service.PcoiViewletMessageParser;
-import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisAlertEventDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
@@ -52,7 +52,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * A clinician's decision to override a consent block is on record, with who consented and the reason, before
@@ -76,7 +75,7 @@ class OlisConsentDecisionAuditUnitTest {
     private final CmsUserContextLoader users = mock(CmsUserContextLoader.class);
     private final DemographicDao patients = mock(DemographicDao.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/olis/consentContext");
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private MockHttpServletResponse response;
 
     private OlisConsentOverrideLog recorded;
     private int recordsMade;
@@ -233,8 +232,6 @@ class OlisConsentDecisionAuditUnitTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
-        OlisFeatureAvailability available = mock(OlisFeatureAvailability.class);
-        when(available.isAvailable()).thenReturn(true);
         OlisConfig config = new OlisConfig();
         config.setEnabled(true);
         OlisConfigDao configs = mock(OlisConfigDao.class);
@@ -246,8 +243,8 @@ class OlisConsentDecisionAuditUnitTest {
                         mock(OlisTransactionLogDao.class), overrideLog, mock(OlisAlertEventDao.class),
                         ContextServiceHarness.CLOCK));
 
-        new SubmitOlisConsentContextController(security, available, providerOf(configs), patients, providerOf(grants), providerOf(launchContexts), providerOf(endpoints),
-                providerOf(users), providerOf(coordinator), ContextServiceHarness.CLOCK).execute(request, response);
+        response = IntegrationPages.of(OlisConsentController.class, security, configs, patients, grants, launchContexts,
+                endpoints, users, coordinator, ContextServiceHarness.CLOCK).send("/olis/consentContext", request);
     }
 
     private static Demographic patient() {

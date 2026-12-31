@@ -39,7 +39,7 @@ The 11 ordinary associations use lazy mappings. Hibernate eagerly resolves a to-
 ### HRM reports
 
 - `HRMDocument.accompanyingSubClasses` supplies imaging labels in `HrmDisplayNameResolver` and event hints in `HrmENotificationClassifier`. The authorized `HRMUtil` chart and single-report readers and `HrmReportDisplay2Action` use `findByIds` or `findById` with a subclass left fetch join. JSPs receive maps and view models. Plain metadata, version, repair and lock reads need none of the three collections.
-- `HrmInboxListAndCategory2Action` checks access against `matchedDemographics`, reads `matchedProviders` for routing and uses subclasses for eNotification filters and JSON. `HRMDocumentDao.query` pages root IDs, loads each set with its own left fetch join per 500 IDs and restores inbox order. The existing fallback checks for empty links remain. `HrmDataLayerIntegrationTest` checks detached classification, empty and multiple links, ordering and four DAO statements for one page. `InboxBatchDaosIntegrationTest` checks chart batches without routing loads.
+- `HrmReportListLoader` checks access against `matchedDemographics`, reads `matchedProviders` for routing and uses subclasses for eNotification filters and JSON. `HRMDocumentDao.query` pages root IDs, loads each set with its own left fetch join per 500 IDs and restores inbox order. The existing fallback checks for empty links remain. `HrmDataLayerIntegrationTest` checks detached classification, empty and multiple links, ordering and four DAO statements for one page. `InboxBatchDaosIntegrationTest` checks chart batches without routing loads.
 
 ### Preventions
 

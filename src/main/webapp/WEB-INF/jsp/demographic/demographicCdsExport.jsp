@@ -21,7 +21,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="title" bundle="${cdsx}"/></title>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css">
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/demographic/cds-export.js" integrity="sha384-zwwG4xbnGuLFrwjK5nwSkpO2sUrkf7oBPS7r7+Dt6qPT+n1ckvWBMeKVgk9LU2Pf" defer></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/demographic/cds-export.js" integrity="sha384-M+1M974cc0rSQTvyfUV9AEdqzQyBEfyH66T5gswLW1W8Ej4PN5VdBlHB/NxUwhkj" defer></script>
 </head>
 <body>
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
@@ -134,13 +134,13 @@
             <p id="exportCode"></p>
             <div class="d-flex flex-wrap gap-2 mb-2">
                 <form id="exportReportForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExportReport" target="cdsExportDiagnostic" data-window="cdsExportDiagnostic">
-                    <input type="hidden" name="apiVersion" value="1">
+                    <input type="hidden" name="apiVersion" value="2">
                     <input type="hidden" id="reportRunId" name="runId">
                     <input type="hidden" id="reportCsrf" name="CSRF-TOKEN">
                     <button id="reportExport" type="submit" class="btn btn-outline-secondary" disabled><fmt:message key="report" bundle="${cdsx}"/></button>
                 </form>
                 <form id="exportDownloadForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExportDownload" target="cdsExportDelivery" data-window="cdsExportDelivery">
-                    <input type="hidden" name="apiVersion" value="1">
+                    <input type="hidden" name="apiVersion" value="2">
                     <input type="hidden" name="artifact" value="package">
                     <input type="hidden" id="downloadRunId" name="runId">
                     <input type="hidden" id="downloadCsrf" name="CSRF-TOKEN">
@@ -149,7 +149,7 @@
             </div>
             <c:if test="${managed}">
                 <form id="passwordForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExportDownload" target="_blank" data-window="cdsPassword" hidden>
-                    <input type="hidden" name="apiVersion" value="1">
+                    <input type="hidden" name="apiVersion" value="2">
                     <input type="hidden" name="artifact" value="password">
                     <input type="hidden" id="passwordRunId" name="runId">
                     <input type="hidden" id="passwordCsrf" name="CSRF-TOKEN">

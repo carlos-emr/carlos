@@ -28,7 +28,6 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
 
-import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.Icd9;
 
 public interface Icd9Dao extends AbstractCodeSystemDao<Icd9> {
@@ -39,6 +38,4 @@ public interface Icd9Dao extends AbstractCodeSystemDao<Icd9> {
     Icd9 findByCode(String code);
 
     List<Icd9> searchCode(String term);
-
-    AbstractCodeSystemModel<?> findByCodingSystem(String codingSystem);
 }

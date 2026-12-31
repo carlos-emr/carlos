@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.report;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportConfigDao;
@@ -11,9 +13,13 @@ import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.ReportConfig;
 import io.github.carlos_emr.carlos.commn.model.ReportItem;
 import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
-import io.github.carlos_emr.carlos.commn.service.ReportConfigurationService;
 import io.github.carlos_emr.carlos.login.LoginResourceBean;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
+import io.github.carlos_emr.carlos.report.data.RptReportCreator;
+import io.github.carlos_emr.carlos.report.gate.ConfiguredReportController;
+import io.github.carlos_emr.carlos.report.pageUtil.RptFormQuery;
+import io.github.carlos_emr.carlos.report.service.ConfiguredReportService;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.CarlosConnectionFactory;
@@ -42,6 +48,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -54,7 +63,7 @@ import static org.mockito.Mockito.when;
 @Tag("report")
 @DisplayName("Form report when report sessions are scarce")
 class ReportBusyPageJspIntegrationTest {
-    private static final String REPORT = "/WEB-INF/jsp/report/reportResult.jsp";
+    private static final String REPORT = "/report/ViewReportResult";
     private static final String ERROR_PAGE = "/WEB-INF/jsp/error/errorpage.jsp";
     private static final String REFUSED_DOWNLOAD = "/WEB-INF/jsp/report-busy-fixture/download.jsp";
     private static final String REFUSED_PAGE = "/WEB-INF/jsp/report-busy-fixture/action.jsp";
@@ -91,6 +100,7 @@ class ReportBusyPageJspIntegrationTest {
         source.setReportMaxActive(1);
 
         var item = new ReportItem();
+        item.setId(7);
         item.setReportName("FAKE form report");
         var items = mock(ReportItemDao.class);
         when(items.find(7)).thenReturn(item);
@@ -105,8 +115,11 @@ class ReportBusyPageJspIntegrationTest {
         form.setFormTable("formFake");
         var forms = mock(EncounterFormDao.class);
         when(forms.findAll()).thenReturn(List.of(form));
+        var filters = mock(ReportFilterDao.class);
+        var security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
 
-        server = JspRenderServer.builder(directory).jsp(REPORT, ERROR_PAGE).mapErrorPage()
+        server = JspRenderServer.builder(directory).jsp(ERROR_PAGE).mapErrorPage()
                 // A servlet, or a controller that writes its own response.
                 .file(REFUSED_DOWNLOAD, """
                         <% io.github.carlos_emr.carlos.report.data.ReportBusyNotice.send(request, response,
@@ -120,13 +133,12 @@ class ReportBusyPageJspIntegrationTest {
                 // The error page's branding bean reads its settings into static fields when it is loaded.
                 .isolateClass(LoginResourceBean.class).isolateClass(AcceptableUseAgreementManager.class)
                 .bean(PropertyDao.class, mock(PropertyDao.class))
-                .grantRole("doctor", "r")
+                .grantRole("doctor", "r", security)
                 .bean(DataSource.class, source)
-                .bean(ReportItemDao.class, items)
-                .bean(ReportConfigDao.class, configuration)
-                .bean(ReportConfigurationService.class, mock(ReportConfigurationService.class))
-                .bean(ReportFilterDao.class, mock(ReportFilterDao.class))
-                .bean(EncounterFormDao.class, forms)
+                .controller(ConfiguredReportController.class, () -> {
+                    var query = new RptFormQuery(new RptReportCreator(configuration, forms), filters, forms);
+                    return new ConfiguredReportController(items, new ConfiguredReportService(configuration, filters, query));
+                })
                 .start();
     }
 
@@ -159,7 +171,7 @@ class ReportBusyPageJspIntegrationTest {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
         try (var others = Executors.newSingleThreadExecutor();
              var running = source.openReportConnection(deadline);
-             var refusals = LogCapture.forLogger(ReportBusyNotice.class);
+             var refusals = LogCapture.forLogger(IncidentLog.class);
              var failures = LogCapture.forLogger(ErrorPageLogger.class)) {
             var next = others.submit(() -> {
                 source.openReportConnection(deadline).close();
@@ -199,9 +211,9 @@ class ReportBusyPageJspIntegrationTest {
     }
 
     private static JspRenderServer.RenderedPage report(String language) throws Exception {
-        return server.request(REPORT).parameter("id", "7").header("Accept-Language", language).render(request -> {
+        return server.open(REPORT).parameter("id", "7").header("Accept-Language", language).render(request -> {
+            PageServletFixture.signIn(request.getSession());
             request.getSession().setAttribute("userrole", "doctor");
-            request.getSession().setAttribute("user", "999998");
         });
     }
 

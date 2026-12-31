@@ -162,6 +162,26 @@ refer to the 1,284 of the old version.
 | 80 | When a site of the clinic was changed, a new address or city was not saved | It is saved |
 | 81 | Saving an episode of a patient erased its notes. A pregnancy is such an episode, and only its own page shows the notes | The notes stay |
 | 41 | After somebody had opened a health tracker or printed certain flowsheets, the page "Add Decision Support" could offer fewer choices for a while | It always offers all of them |
+| 84 | When a file of diagnosis associations was uploaded with "Replace" and could not be read, the stored list was emptied | The stored list stays, and the page says why the file was refused |
+| 85 | "Add" on a quick list of diagnoses took `%` or `25_` for a pattern and stored some other code | The code is looked up letter for letter |
+| 86 | In French, Spanish, Polish and Portuguese, the window that picks a person as a contact found nobody | It finds the same persons in every language |
+| 87 | The button "Dashboard Manager" on a dashboard led to an error page | It opens the entry of this dashboard |
+| 88 | In French, Spanish, Polish and Portuguese, "Delete" on the page of a patient set marked the ticked patients as not eligible | It takes them out of the set, as in English |
+| 89 | The page with the sets of a patient listed the sets that the patient had been taken out of | It lists the sets that the patient is in |
+| 90 | In French, Spanish, Polish and Portuguese, the button for the CSV file of a configured report showed the page instead | It gives the file in every language |
+| 91 | After the filters of a configured report had been changed, running it from a page opened before showed an error page | The page says that the filters have changed and asks to open them again |
+| 93 | In the spreadsheet of a clinical report, a phone number lost the zeros or the plus sign at its beginning | It is written as it is in the chart |
+| 94 | In the chronic disease reports, a patient with several blood pressures or answers entered at the same time was counted several times | Each patient counts once |
+| 95 | In the demographic report, "Load Query" asked for a ticked field first, and the Enter key loaded the first saved query over the form | A saved query loads without a ticked field; the Enter key runs the report |
+| 96 | A demographic or prevention report that failed said "0 Results", as if no patient met the conditions | It shows the error page with an incident number |
+| 97 | A patient set could not be saved from the demographic report if the ticked fields did not begin with the number of the patient | The number is found in any place |
+| 98 | In the demographic report, an age limit such as "18m" meant 18 years in most choices, an empty form counted the age by calendar year without saying so, and ordering by last name failed as soon as "Provider Name" was ticked | "18m" is 18 completed months everywhere, "Exact" is ticked at first, and the order works |
+| Dnew-demographic-1 | When two users had the form of the same clinical program open, the later save undid the change of the other one, and a lead who had just been taken out of the program came back | The later save is refused with a message and nothing is stored. Open the program again and repeat the change |
+| Dnew-demographic-2 | In the chronic disease reports, one blood pressure that is not two whole numbers, for example from an imported chart, ended the whole report on the error page | The report is shown. Decimals are read; a patient whose reading cannot be read counts among the patients, but does not meet the guideline |
+| Dnew-demographic-3 | The chronic disease reports left out laboratory results and other readings with a time of day if they were taken on the last day of the period. With the suggested period this is today | They count the whole last day |
+| Dnew-demographic-4 | In the chronic disease reports, a laboratory result such as `>90` or `negative` was taken for 0: an eGFR of `>90` counted as below 60 | `>90` counts as above 60 and never as below. A text without a number meets no guideline and no range |
+| Dnew-demographic-5 | In the chronic disease reports, the reading that had been entered last decided for a patient. An older result that was typed in later, or an imported chart, took the place of the newer one | The reading that was observed last in the period decides |
+| Dnew-demographic-6 | When the file of a report template was refused, the author saw only the message | The page also shows the text of the file, to be put right and saved |
 | Dnew-td-1 | When a report was moved to another chart just after somebody had acknowledged it, the audit log named the patient of that chart | It names the patient whose report was reviewed |
 | Dnew-td-2 | On the page of a document with several pages, Acknowledge did not work after a comment had been refused: it sent a comment, and the document stayed in the inbox | It acknowledges the document |
 | Dnew-td-3 | When two users, or two windows, replaced the diagnosis of the same issue in a chart, the later one won without a word. Saving a note that was open meanwhile brought the old diagnosis and the old status back. Two issues of a patient could also get the same diagnosis | The later change is refused, nothing is saved, and the page says so. The modern chart also loads the list of issues again. The same holds for deleting an issue and changing its status if its diagnosis has been replaced since. A saved note leaves the diagnosis as it is and writes only the status that its own user has changed. If another user has deleted a ticked issue meanwhile, the note keeps it, and the chart has it again |
@@ -224,7 +244,7 @@ refer to the 1,284 of the old version.
 | 20 | `/administration/` was a 404 | It shows the administration page |
 | 21 | On about half of the addresses the HTTP method `OPTIONS` ran the page | The answer is the list of allowed methods. Nothing runs. As for every other method, a page of BC billing is a 404 outside British Columbia, and a request from another web site a 403 |
 | 22 | On some addresses `PUT`, `DELETE` and `PATCH` ran the page too | 405 on every page, with the general error page, also where JSON came before. The header `Allow` names the methods that the address accepts |
-| 23 | 31 addresses that accept GET refused HEAD with 405 | GET also accepts HEAD by default. The export protocol requires 405 for HEAD on `/form/cdsExportSettings` and `/form/exportForms`. Both keep that response and omit HEAD from `Allow` |
+| 23 | 31 addresses that accept GET refused HEAD with 405 | GET also accepts HEAD by default. The export protocol requires 405 for HEAD on `/form/cdsExportSettings` and `/form/exportForms`, and a HEAD at `/oneId/callback` or `/oneId/callbackContinue` would use up the ticket of a sign-in. These four answer 405 and omit HEAD from `Allow` |
 | 24 | On the pages that need no session, a parameter that cannot be decoded, such as `x=%zz`, led to the error page with status 500 | 400, as on all other pages |
 | 53 | `Content-Language` named the first language of the browser, whatever the language of the answer was | It names the language of the answer |
 | 25 | Every answer had the header `Content-Language` | It is missing where a filter answers instead of a page, such as the consent page of a mobile device |
@@ -248,6 +268,7 @@ refer to the 1,284 of the old version.
 | Dnew-admin-39 | A day template of the schedule could be saved without a name | It is refused with a message, and the form keeps what was typed |
 | Dnew-admin-40 | In a schedule that alternates weekly, week A and week B changed places at some New Years, next at the one of 2028 to 2029 | The weeks are counted from the start of the schedule. Days that are stored already do not change. A period that began before 2023 follows the new count when it is saved again |
 | Dnew-admin-41 | The month sheet of the schedule led to an error page when its address had no date | It shows the current month |
+| 92 | A configured report, with its columns of patients, left no entry in the audit log | Page and file leave one each, with the number of the report and of its rows |
 
 Every failure of a page has one line in the log, followed by the stack trace if it is a fault. The text of the exception is
 left out everywhere. The number after `incident` is also on the page that the user sees:
@@ -338,12 +359,11 @@ renamed with their class. These classes have a name that the rule does not give:
 
 | Before | Now |
 |---|---|
-| `DemographicExportAction42Action` | `DemographicExportController` |
 | `dxCodeSearchJSON2Action` | `DxCodeSearchJsonController` |
 | `EctDisplayLabAction22Action` | `EctDisplayLabController` |
 | `MeasurementGraphAction22Action` | `MeasurementGraphController` |
 | `MfaActions2Action` | `MfaController` |
-| `OneIdActionSupport` | `OneIdControllerSupport` |
+| `OneIdActionSupport` | `OneIdWebReplies` |
 | `TeleplanCorrectionActionWCB2Action` | `TeleplanCorrectionWcbController` |
 | `ViewPreferenceAction2Action` | `ViewPreferenceController` |
 | `WCBAction22Action` | `WcbFormController` |

@@ -50,10 +50,6 @@
         return '';
     }
 
-    function getModifyUrl() {
-        return getContextPath() + '/hospitalReportManager/Modify';
-    }
-
     function setStatusText(elementId, message) {
         var el = document.getElementById(elementId);
         if (el) {
@@ -91,10 +87,11 @@
         return 'Unable to complete the request. Please try again.';
     }
 
-    function postModify(payload, handlers) {
+    /** Sends one change of a report to the address of that change. */
+    function postModify(address, payload, handlers) {
         return global.jQuery.ajax({
             type: 'POST',
-            url: getModifyUrl(),
+            url: getContextPath() + address,
             data: payload,
             dataType: 'json',
             success: function (result) {
@@ -338,10 +335,11 @@
 
     function doSignOff(reportId, isSign) {
         var idStr = String(reportId);
-        var flag = isSign ? '1' : '0';
-        var body = 'method=signOff&signedOff=' + flag + '&reportId=' + encodeURIComponent(idStr);
 
-        return postModify(body, {
+        return postModify('/hospitalReportManager/ModifySignOff', {
+            signedOff: isSign ? '1' : '0',
+            reportId: idStr
+        }, {
             onSuccess: function (result) {
                 if (!result || result.success !== true) {
                     setStatusText('signoffstatus' + idStr, (result && result.message) || 'Sign-off failed.');
@@ -431,8 +429,7 @@
         var parenIdx = rawLabel.indexOf('(');
         var patientDisplayName = (parenIdx >= 0 ? rawLabel.slice(0, parenIdx) : rawLabel).trim();
 
-        return postModify({
-            method: 'assignDemographic',
+        return postModify('/hospitalReportManager/ModifyAssignDemographic', {
             reportId: idStr,
             demographicNo: demographicNo
         }, {
@@ -460,8 +457,7 @@
     function carlosHrmFileWithOtherVersion(reportId, button) {
         var idStr = String(reportId);
         var demographicNo = button.getAttribute('data-demographic-no');
-        return postModify({
-            method: 'assignDemographic',
+        return postModify('/hospitalReportManager/ModifyAssignDemographic', {
             reportId: idStr,
             demographicNo: demographicNo
         }, {
@@ -485,8 +481,7 @@
 
     function carlosHrmUnlinkPatient(reportId) {
         var idStr = String(reportId);
-        return postModify({
-            method: 'removeDemographic',
+        return postModify('/hospitalReportManager/ModifyRemoveDemographic', {
             reportId: idStr
         }, {
             onSuccess: function (result) {
@@ -533,8 +528,7 @@
 
     function carlosHrmAssignProvider(reportId, providerNo) {
         var idStr = String(reportId);
-        return postModify({
-            method: 'assignProvider',
+        return postModify('/hospitalReportManager/ModifyAssignProvider', {
             reportId: idStr,
             providerNo: String(providerNo == null ? '' : providerNo)
         }, {
@@ -561,8 +555,7 @@
 
     function removeProvFromHrm(mappingId, reportId) {
         var idStr = String(reportId);
-        return postModify({
-            method: 'removeProvider',
+        return postModify('/hospitalReportManager/ModifyRemoveProvider', {
             providerMappingId: String(mappingId)
         }, {
             onSuccess: function (result) {
@@ -595,8 +588,7 @@
 
     function carlosHrmDismissUnknownRecipient(reportId) {
         var statusId = 'unknownrecipientstatus' + String(reportId);
-        return postModify({
-            method: 'dismissUnknownRecipients',
+        return postModify('/hospitalReportManager/ModifyDismissUnknownRecipients', {
             reportId: String(reportId)
         }, {
             onSuccess: function (result) {
@@ -614,8 +606,7 @@
 
     function carlosHrmActivateSubClass(reportId, subClassId) {
         var idStr = String(reportId);
-        return postModify({
-            method: 'makeActiveSubClass',
+        return postModify('/hospitalReportManager/ModifyMakeActiveSubClass', {
             reportId: idStr,
             subClassId: String(subClassId)
         }, {
@@ -638,8 +629,7 @@
 
     function carlosHrmDetachReport(reportId) {
         var idStr = String(reportId);
-        return postModify({
-            method: 'makeIndependent',
+        return postModify('/hospitalReportManager/ModifyMakeIndependent', {
             reportId: idStr
         }, {
             onSuccess: function (result) {
@@ -668,8 +658,7 @@
         var field = document.getElementById('commentField_' + idStr + '_hrm');
         var commentText = field ? String(field.value || '') : '';
 
-        return postModify({
-            method: 'addComment',
+        return postModify('/hospitalReportManager/ModifyAddComment', {
             reportId: idStr,
             comment: commentText
         }, {
@@ -692,8 +681,7 @@
 
     function deleteComment(commentId, reportId) {
         var idStr = String(reportId);
-        return postModify({
-            method: 'deleteComment',
+        return postModify('/hospitalReportManager/ModifyDeleteComment', {
             commentId: String(commentId)
         }, {
             onSuccess: function (result) {
@@ -731,8 +719,7 @@
             return false;
         }
 
-        return postModify({
-            method: 'setDescription',
+        return postModify('/hospitalReportManager/ModifySetDescription', {
             reportId: idStr,
             description: description
         }, {
@@ -775,8 +762,7 @@
             selectedText = String(selectEl.options[selectEl.selectedIndex].text || '');
         }
 
-        return postModify({
-            method: 'updateCategory',
+        return postModify('/hospitalReportManager/ModifyUpdateCategory', {
             reportId: idStr,
             categoryId: categoryId
         }, {

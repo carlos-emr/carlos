@@ -128,7 +128,7 @@ jQuery.fn.bindFunctions = function () {
 };
 
 //--> Search external providers    function
-function searchExternalProviders(action) {
+function searchExternalProviders() {
     var contactRole = jQuery('#selectHealthCareTeamRoleType option:selected').val();
     var searchfield = jQuery('#searchHealthCareTeamInput').val();
     var windowspecs = 'width=500,height=600,left=100,top=100, scrollbars=yes, resizable=yes';
@@ -142,8 +142,6 @@ function searchExternalProviders(action) {
             encodeURIComponent(searchfield) +
             '&contactRole=' +
             encodeURIComponent(contactRole) +
-            '&submit=' +
-            action +
             '&list=all',
         'ManageContacts',
         windowspecs
@@ -177,7 +175,7 @@ jQuery(document).ready(function ($) {
     jQuery('#searchHealthCareTeamInput').on('keydown', function (event) {
         if (event.keyCode == 13) {
             event.preventDefault();
-            searchExternalProviders('Search');
+            searchExternalProviders();
         }
     });
 
@@ -199,7 +197,7 @@ jQuery(document).ready(function ($) {
 
     jQuery('#searchHealthCareTeamButton').on('click', function () {
         // The button's label is translated; the search window acts on this word.
-        searchExternalProviders('Search');
+        searchExternalProviders();
     });
 
     // The displayed option text is localized. Use the selected provider type instead.

@@ -17,9 +17,8 @@ import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-/** Applies report visibility before atomically archiving and acknowledging new appointments. */
+/** Archives and acknowledges new appointments, all of them or none. */
 @Service
 public class AppointmentDaySheetService {
     private final OscarAppointmentDao appointments;
@@ -31,33 +30,14 @@ public class AppointmentDaySheetService {
     }
 
     /**
-     * Returns rows in report order. Null provider sets mean unrestricted; empty sets admit no rows.
-     * This preparation is read-only, including for the new-only view.
-     */
-    // Roster codes are case-insensitive domain values, not identifiers or authorization decisions.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Roster codes are case-insensitive domain values, not identifiers or authorization decisions")
-    public List<AppointmentDaySheetRow> prepare(List<AppointmentDaySheetRow> rows,
-            Set<String> groupProviders, Set<String> permittedProviders, boolean nonRosteredOnly) {
-        return rows.stream()
-                .filter(row -> !nonRosteredOnly || !"RO".equalsIgnoreCase(row.rosterStatus()))
-                .filter(row -> groupProviders == null || groupProviders.contains(row.providerNo()))
-                .filter(row -> permittedProviders == null || permittedProviders.contains(row.providerNo()))
-                .toList();
-    }
-
-    /**
-     * Acknowledges visible new appointments. The caller must require a CSRF-protected POST.
-     * Each prior version is archived in the same transaction; rows edited or acknowledged since
-     * selection are omitted.
+     * Acknowledges the appointments of a day sheet that the user may see and has seen. Each prior version is archived in
+     * the same transaction; rows edited or acknowledged since selection are omitted.
      */
     @Transactional
-    public List<AppointmentDaySheetRow> acknowledge(List<AppointmentDaySheetRow> rows,
-            Set<String> groupProviders, Set<String> permittedProviders, boolean nonRosteredOnly, String updatedBy) {
-        List<AppointmentDaySheetRow> visible = prepare(rows, groupProviders, permittedProviders, nonRosteredOnly);
-
+    public List<AppointmentDaySheetRow> acknowledge(List<AppointmentDaySheetRow> rows, String updatedBy) {
         Set<Integer> acknowledged = new HashSet<>();
         // A stable lock order avoids inverted locks when two users select different report sorts.
-        for (AppointmentDaySheetRow row : visible.stream()
+        for (AppointmentDaySheetRow row : rows.stream()
                 .sorted(Comparator.comparing(AppointmentDaySheetRow::appointmentNo)).toList()) {
             Appointment appointment = appointments.findForUpdate(row.appointmentNo());
             if (appointment == null || !"t".equals(appointment.getStatus())
@@ -73,6 +53,6 @@ public class AppointmentDaySheetService {
             appointments.merge(appointment);
             acknowledged.add(row.appointmentNo());
         }
-        return visible.stream().filter(row -> acknowledged.contains(row.appointmentNo())).toList();
+        return rows.stream().filter(row -> acknowledged.contains(row.appointmentNo())).toList();
     }
 }

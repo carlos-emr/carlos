@@ -86,11 +86,15 @@ public final class LoginMessages {
      * @return context-relative login failure URL including an encoded {@code errorCode} parameter
      */
     public static String loginFailedRedirectUrl(HttpServletRequest request, String errorCode) {
+        return ContainerRequestPath.localPath(request, loginFailedAddress(errorCode));
+    }
+
+    /** The same address without the context path, for a handler that returns {@code redirect:}. */
+    public static String loginFailedAddress(String errorCode) {
         String safeCode = errorCode != null && ALLOWED_LOGIN_FAILED_KEYS.contains(errorCode)
                 ? errorCode
                 : "login.errorUnableToProcess";
-        return ContainerRequestPath.localPath(request, "/loginfailed?errorCode="
-                + URLEncoder.encode(safeCode, StandardCharsets.UTF_8));
+        return "/loginfailed?errorCode=" + URLEncoder.encode(safeCode, StandardCharsets.UTF_8);
     }
 
     /**

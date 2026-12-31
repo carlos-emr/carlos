@@ -93,7 +93,7 @@ async function workflow(s) {
         && /Failed to load resource: the server responded with a status of 400/.test(entry.text)));
     });
     await s.step('starter template downloads, uploads cleanly, and renders a PDF preview', async () => {
-      const starterHref = await f.manager.locator('a[href*="/report/DownloadLetter?starter=true"]').getAttribute('href');
+      const starterHref = await f.manager.locator('a[href$="/report/DownloadStarterLetter"]').getAttribute('href');
       h.assert(starterHref, 'Manage Letters has no starter template link');
       const starterResp = await s.context.request.get(new URL(starterHref, f.manager.url()).toString(), { maxRedirects: 0 });
       let starterBytes;

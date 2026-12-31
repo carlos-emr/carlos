@@ -4,9 +4,9 @@ const assert = require('node:assert/strict');
 const { ROUTES, assertProtected } = require('./demographic-gates-playwright-checks');
 const { pageRoutes } = require('./lib/page-routes');
 test('every demographic gate probe names an actual release route', () => {
-  assert.equal(new Set(ROUTES).size, 27);
+  assert.equal(new Set(ROUTES).size, 26);
   const configured = pageRoutes()
-    .filter(route => route.address.startsWith('/demographic/') && route.controller.includes('.gate.'))
+    .filter(route => route.address.startsWith('/demographic/View'))
     .map(route => route.address.slice('/demographic/'.length));
   assert.deepEqual([...ROUTES].sort(), configured.sort(), 'Every demographic gate must be probed');
 });

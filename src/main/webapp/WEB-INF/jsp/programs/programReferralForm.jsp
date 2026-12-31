@@ -77,13 +77,12 @@
 
     <div class="card shadow-sm">
         <div class="card-body">
-            <form action="${pageContext.request.contextPath}/programs/ProgramReferral" method="post">
-                <input type="hidden" name="method" value="refer"/>
-                <input type="hidden" name="referralForm.demographicNo" value="${carlos:forHtmlAttribute(referralForm.demographicNo)}"/>
+            <form action="${pageContext.request.contextPath}/programs/ProgramReferralSave" method="post">
+                <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(referralForm.demographicNo)}"/>
 
                 <div class="mb-3">
                     <label for="refProgramId" class="form-label fw-semibold">Clinical Program</label>
-                    <select id="refProgramId" name="referralForm.programId" class="form-select" required onchange="syncProgramMeta()">
+                    <select id="refProgramId" name="programId" class="form-select" required onchange="syncProgramMeta()">
                         <option value="">-- Select Program --</option>
                         <c:forEach var="prog" items="${availablePrograms}">
                             <option value="${carlos:forHtmlAttribute(prog.id)}"
@@ -104,7 +103,7 @@
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label for="refPriority" class="form-label fw-semibold">Priority</label>
-                        <select id="refPriority" name="referralForm.priority" class="form-select">
+                        <select id="refPriority" name="priority" class="form-select">
                             <option value="ROUTINE" <c:if test="${empty referralForm.priority or referralForm.priority == 'ROUTINE'}">selected</c:if>>Routine</option>
                             <option value="PRIORITY" <c:if test="${referralForm.priority == 'PRIORITY'}">selected</c:if>>Priority</option>
                             <option value="URGENT" <c:if test="${referralForm.priority == 'URGENT'}">selected</c:if>>Urgent</option>
@@ -112,7 +111,7 @@
                     </div>
                     <div class="col-md-6">
                         <label for="refAssignedProvider" class="form-label fw-semibold">Assign To (optional)</label>
-                        <select id="refAssignedProvider" name="referralForm.assignedProviderNo" class="form-select">
+                        <select id="refAssignedProvider" name="assignedProviderNo" class="form-select">
                             <option value="">-- Program Default Lead --</option>
                             <c:forEach var="prov" items="${activeProviders}">
                                 <option value="${carlos:forHtmlAttribute(prov.providerNo)}"
@@ -126,17 +125,17 @@
 
                 <div class="mb-3">
                     <label for="refReason" class="form-label fw-semibold">Reason for Referral</label>
-                    <input id="refReason" type="text" name="referralForm.reason" class="form-control" maxlength="255"
+                    <input id="refReason" type="text" name="reason" class="form-control" maxlength="255"
                            value="${carlos:forHtmlAttribute(referralForm.reason)}" placeholder="Brief clinical indication"/>
                 </div>
 
                 <div class="mb-3">
                     <label for="refNotes" class="form-label fw-semibold">Referral Notes</label>
-                    <textarea id="refNotes" name="referralForm.notes" class="form-control" rows="3" maxlength="4000">${carlos:forHtml(referralForm.notes)}</textarea>
+                    <textarea id="refNotes" name="notes" class="form-control" rows="3" maxlength="4000">${carlos:forHtml(referralForm.notes)}</textarea>
                 </div>
 
                 <div id="ticklerToggleWrapper" class="form-check mb-3">
-                    <input id="refCreateTickler" class="form-check-input" type="checkbox" name="referralForm.createTickler" value="true"
+                    <input id="refCreateTickler" class="form-check-input" type="checkbox" name="createTickler" value="true"
                            <c:if test="${referralForm.createTickler}">checked</c:if>/>
                     <label class="form-check-label" for="refCreateTickler">
                         Create a non-PHI follow-up Tickler for the assigned provider
@@ -144,7 +143,7 @@
                 </div>
 
                 <div id="capacityConfirmWrapper" class="form-check mb-3 d-none">
-                    <input id="refConfirmOverCapacity" class="form-check-input" type="checkbox" name="referralForm.confirmOverCapacity" value="true"/>
+                    <input id="refConfirmOverCapacity" class="form-check-input" type="checkbox" name="confirmOverCapacity" value="true"/>
                     <label class="form-check-label text-danger fw-semibold" for="refConfirmOverCapacity">
                         Confirm referral even though this program is currently at or above capacity
                     </label>

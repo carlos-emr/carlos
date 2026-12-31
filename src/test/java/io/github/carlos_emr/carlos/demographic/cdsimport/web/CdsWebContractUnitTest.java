@@ -33,6 +33,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.demographic.cdsimport.assembler.CdsImportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsUploadDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAccessService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
@@ -72,11 +73,12 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
         return Stream.of(
                 Arguments.of((Object) null), Arguments.of((Object) new String[0]),
                 Arguments.of((Object) new String[] {"1"}),
-                        Arguments.of((Object) new String[] {"3"}),
-                Arguments.of((Object) new String[] {"02"}),
-                        Arguments.of((Object) new String[] {" 2"}),
-                Arguments.of((Object) new String[] {"2", "2"}),
-                        Arguments.of((Object) new String[] {"2", "1"}));
+                        Arguments.of((Object) new String[] {"2"}),
+                Arguments.of((Object) new String[] {"4"}),
+                Arguments.of((Object) new String[] {"03"}),
+                        Arguments.of((Object) new String[] {" 3"}),
+                Arguments.of((Object) new String[] {"3", "3"}),
+                        Arguments.of((Object) new String[] {"3", "2"}));
     }
 
     @ParameterizedTest
@@ -94,7 +96,7 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
         when(actor.getLoggedInProviderNo()).thenReturn("999998");
         for (String operation :
                 new String[] {
-                    "begin", "chunk", "finish", "abandon", "submit", "resume", "cancel", "review"
+                    "begin", "append", "finish", "abandon", "submit", "resume", "cancel", "review"
                 }) {
             var request =
                     new MockHttpServletRequest() {
@@ -109,30 +111,20 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
                     .setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", actor);
             if (versions != null)
                 request.addParameter(CdsWebService.API_VERSION_PARAMETER, versions);
+            // What an older page still sends besides the number must not hide that it has to load again.
+            request.addParameter("operation", operation);
             var response = new MockHttpServletResponse();
-            if ("submit".equals(operation)) {
-                new SubmitCdsImportController(
-                                new CdsWebService(access), submissions, securityInfoManager)
-                        .execute(request, response, new SubmitCdsImportForm(), PageRequests.noProblems(), PageRequests.messages());
-            } else if (Set.of("resume", "cancel", "review").contains(operation)) {
-                var action =
-                        new CdsImportControlController(
-                                new CdsWebService(access), imports, securityInfoManager);
-                CdsImportControlForm form = new CdsImportControlForm();
-                form.setOperation(operation);
-                action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages());
-            } else {
-                var action =
-                        new CdsUploadController(
-                                new CdsWebService(access), uploads, securityInfoManager);
-                CdsUploadForm actionForm = new CdsUploadForm();
-                actionForm.setOperation(operation);
-                action.execute(request, response, actionForm, PageRequests.noProblems(), PageRequests.messages());
-            }
+            boolean upload = Set.of("begin", "append", "finish", "abandon").contains(operation);
+            PageRequests.call(
+                    upload
+                            ? new CdsUploadController(new CdsWebService(access), uploads, securityInfoManager)
+                            : new CdsImportRunController(new CdsWebService(access), imports, submissions,
+                                    mock(CdsImportViewModelAssembler.class), securityInfoManager),
+                    operation, request, response);
             assertThat(response.getStatus()).as(operation).isEqualTo(409);
-            assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("2");
+            assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("3");
             assertThat(response.getContentAsString())
-                    .contains("IMPORT_CLIENT_REFRESH_REQUIRED", "\"apiVersion\":2");
+                    .contains("IMPORT_CLIENT_REFRESH_REQUIRED", "\"apiVersion\":3");
             verifyNoInteractions(uploads, imports, submissions);
         }
     }
@@ -142,7 +134,7 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
             throws Exception {
         var request = new MockHttpServletRequest();
         request.setMethod("POST");
-        request.addParameter("apiVersion", "2");
+        request.addParameter("apiVersion", "3");
         request.addParameter("operation", "begin");
         web.parameters(request, Set.of("operation"));
         request.addParameter("path", "/private/source");
@@ -150,9 +142,9 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
                 .hasMessage("IMPORT_PARAMETERS_INVALID");
         var response = new MockHttpServletResponse();
         web.json(response, 200, Map.of("ok", true, "apiVersion", 1));
-        assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("2");
+        assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("3");
         assertThat(response.getContentAsString())
-                .contains("\"ok\":true", "\"apiVersion\":2")
+                .contains("\"ok\":true", "\"apiVersion\":3")
                 .doesNotContain("\"apiVersion\":1");
     }
 
@@ -165,7 +157,7 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> web.parameters(request, Set.of("type")))
                 .hasMessage("IMPORT_CLIENT_REFRESH_REQUIRED");
         request.setMethod("POST");
-        request.addParameter("apiVersion", "2");
+        request.addParameter("apiVersion", "3");
         assertThatThrownBy(() -> web.readOnlyParameters(request, Set.of("type")))
                 .hasMessage("IMPORT_PARAMETERS_INVALID");
     }
@@ -192,19 +184,18 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
                                         new CdsWebService(mock(CdsImportAccessService.class)),
                                         uploads,
                                         securityInfoManager))) {
-            var request = pages.signedIn("POST", "/form/cdsUpload");
+            var request = pages.signedIn("POST", "/form/cdsUploadBegin");
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
             // No property of the action takes the version; that must be no reason to refuse the form.
-            request.addParameter("apiVersion", "2");
-            request.addParameter("operation", "begin");
+            request.addParameter("apiVersion", "3");
             request.addParameter("fileName", "FAKE.xml");
             request.addParameter("expectedBytes", "12");
 
             var response = pages.send(request);
 
             assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("2");
-            assertThat(response.getContentAsString()).contains("\"ok\":true", "\"apiVersion\":2");
+            assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("3");
+            assertThat(response.getContentAsString()).contains("\"ok\":true", "\"apiVersion\":3");
             verify(uploads).begin("web-42", "FAKE.xml", 12);
 
             // The service reads the parameters itself, and still refuses one that it does not know.
