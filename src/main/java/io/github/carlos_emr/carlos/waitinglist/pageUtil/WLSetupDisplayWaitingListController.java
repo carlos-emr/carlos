@@ -116,8 +116,7 @@ public final class WLSetupDisplayWaitingListController extends PageSupport {
         return value == null || value.trim().isEmpty();
     }
 
-
-    private Logger log = MiscUtils.getLogger();
+    private static final Logger log = MiscUtils.getLogger();
 
     /** Request attribute: why the page refused the posted note (#6141) or date; DisplayWaitingList.jsp shows it. */
     static final String NOTE_ERRORS = "waitingListNoteErrors";

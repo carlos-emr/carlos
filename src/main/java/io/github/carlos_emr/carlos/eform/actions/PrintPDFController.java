@@ -91,7 +91,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @PageController
 public final class PrintPDFController extends PageSupport {
-    private Logger log = MiscUtils.getLogger();
+    private static final Logger log = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
 
     public PrintPDFController(SecurityInfoManager securityInfoManager) {

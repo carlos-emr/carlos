@@ -62,8 +62,8 @@ import java.util.Vector;
 public final class RxSearchDrugController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    private RxDrugRef drugref;
-    private static Logger logger = MiscUtils.getLogger();
+    private final RxDrugRef drugref;
+    private static final Logger logger = MiscUtils.getLogger();
 
     /** Shared, thread-safe ObjectMapper (safe after configuration). */
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
