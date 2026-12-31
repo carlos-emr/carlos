@@ -107,8 +107,8 @@ class ErrorPageLoggerUnitTest extends CarlosUnitTestBase {
 
         String msg = logCapture.events().get(0).getMessage().getFormattedMessage();
         // URI must be reduced to the path only; no query parameters or jsessionid.
-        assertThat(msg).contains("uri=/some/path/with");
-        assertThat(msg).doesNotContain("jsessionid", "secret=top", "foo=bar", "?");
+        assertThat(msg).contains("uri=/some/path/with")
+                .doesNotContain("jsessionid", "secret=top", "foo=bar", "?");
     }
 
     /**
@@ -134,10 +134,7 @@ class ErrorPageLoggerUnitTest extends CarlosUnitTestBase {
         assertThat(evt.getLevel()).isEqualTo(Level.WARN);
         assertThat(evt.getThrown()).isNull();
         String msg = evt.getMessage().getFormattedMessage();
-        assertThat(msg).contains("uri=/carlos/billing/CA/ON/ViewBillingONMRI");
-        assertThat(msg).contains("status=500");
-        assertThat(msg).contains("method=GET");
-        assertThat(msg).contains("sendError()");
+        assertThat(msg).contains("uri=/carlos/billing/CA/ON/ViewBillingONMRI", "status=500", "method=GET", "sendError()");
     }
 
     @Test
@@ -192,8 +189,7 @@ class ErrorPageLoggerUnitTest extends CarlosUnitTestBase {
         LogEvent evt = logCapture.events().get(0);
         assertThat(evt.getLevel()).isEqualTo(Level.ERROR);
         String msg = evt.getMessage().getFormattedMessage();
-        assertThat(msg).contains("uri=/carlos/billing/CA/ON/billingView");
-        assertThat(msg).contains("method=GET");
+        assertThat(msg).contains("uri=/carlos/billing/CA/ON/billingView", "method=GET");
         assertThat(evt.getThrown()).isSameAs(t);
     }
 
@@ -214,9 +210,7 @@ class ErrorPageLoggerUnitTest extends CarlosUnitTestBase {
         assertThat(evt.getLevel()).isEqualTo(Level.ERROR);
         assertThat(evt.getThrown()).isSameAs(fromContainer);
         String msg = evt.getMessage().getFormattedMessage();
-        assertThat(msg).contains("status=500");
-        assertThat(msg).contains("uri=/carlos/billing/CA/ON/billingONReview");
-        assertThat(msg).contains("method=POST");
+        assertThat(msg).contains("status=500", "uri=/carlos/billing/CA/ON/billingONReview", "method=POST");
     }
 
     @Test
@@ -259,14 +253,9 @@ class ErrorPageLoggerUnitTest extends CarlosUnitTestBase {
 
         assertThat(logCapture.events()).hasSize(1);
         String msg = logCapture.events().get(0).getMessage().getFormattedMessage();
-        assertThat(msg).contains("uri=/carlos/billing/CA/ON/BillingONCorrection");
-        // PHI-correlated query parameters must not leak into logs.
-        assertThat(msg).doesNotContain("billing_no");
-        assertThat(msg).doesNotContain("12345");
-        assertThat(msg).doesNotContain("claim_no");
-        assertThat(msg).doesNotContain("ABC123");
-        assertThat(msg).doesNotContain("demographic_no");
-        assertThat(msg).doesNotContain("?");
+        assertThat(msg).contains("uri=/carlos/billing/CA/ON/BillingONCorrection")
+                // PHI-correlated query parameters must not leak into logs.
+                .doesNotContain("billing_no", "12345", "claim_no", "ABC123", "demographic_no", "?");
     }
 
     /**
@@ -288,10 +277,8 @@ class ErrorPageLoggerUnitTest extends CarlosUnitTestBase {
         ErrorPageLogger.logIfPresent(t, req);
 
         String msg = logCapture.events().get(0).getMessage().getFormattedMessage();
-        assertThat(msg).contains("uri=/carlos/billing/CA/ON/billingView");
-        assertThat(msg).doesNotContain("jsessionid");
-        assertThat(msg).doesNotContain("TEST_SESSION_ID_1A2B3C");
-        assertThat(msg).doesNotContain(";");
+        assertThat(msg).contains("uri=/carlos/billing/CA/ON/billingView")
+                .doesNotContain("jsessionid", "TEST_SESSION_ID_1A2B3C", ";");
     }
 
     /**
@@ -308,11 +295,8 @@ class ErrorPageLoggerUnitTest extends CarlosUnitTestBase {
         ErrorPageLogger.logIfPresent(t, req);
 
         String msg = logCapture.events().get(0).getMessage().getFormattedMessage();
-        assertThat(msg).contains("uri=/carlos/billing/CA/ON/BillingONCorrection");
-        assertThat(msg).doesNotContain("jsessionid");
-        assertThat(msg).doesNotContain("TEST_SESSION_ID_2N4P");
-        assertThat(msg).doesNotContain("billing_no");
-        assertThat(msg).doesNotContain("?");
+        assertThat(msg).contains("uri=/carlos/billing/CA/ON/BillingONCorrection")
+                .doesNotContain("jsessionid", "TEST_SESSION_ID_2N4P", "billing_no", "?");
     }
 
     /**
@@ -342,8 +326,8 @@ class ErrorPageLoggerUnitTest extends CarlosUnitTestBase {
         };
         ByteArrayOutputStream err = new ByteArrayOutputStream();
         PrintStream originalErr = System.err;
-        try {
-            System.setErr(new PrintStream(err, true, StandardCharsets.UTF_8));
+        try (PrintStream captured = new PrintStream(err, true, StandardCharsets.UTF_8)) {
+            System.setErr(captured);
 
             ErrorPageLogger.logIfPresent(null, req);
         } finally {
@@ -351,10 +335,8 @@ class ErrorPageLoggerUnitTest extends CarlosUnitTestBase {
         }
 
         String output = err.toString(StandardCharsets.UTF_8);
-        assertThat(output).contains("java.lang.RuntimeException");
-        assertThat(output).doesNotContain("demographic_no");
-        assertThat(output).doesNotContain("claim_no");
-        assertThat(output).doesNotContain("ABC123");
+        assertThat(output).contains("java.lang.RuntimeException")
+                .doesNotContain("demographic_no", "claim_no", "ABC123");
     }
 
     @Test

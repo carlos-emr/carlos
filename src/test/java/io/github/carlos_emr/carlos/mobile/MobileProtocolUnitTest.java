@@ -82,8 +82,9 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
     void shouldReportUnknownOAuthRoute_withoutStartingAuthorization() {
         var endpoint = new MobileOAuthEndpoint(registration, null);
         var config = new MobileSettings.Config("https://clinic.example", "https://app.example/return", true);
+        var answer = new MockHttpServletResponse();
         var error = assertThrows(MobileError.class, () ->
-                endpoint.handle(request, new MockHttpServletResponse(), "/oauth2/unknown", config));
+                endpoint.handle(request, answer, "/oauth2/unknown", config));
         assertThat(error.status).isEqualTo(404);
         assertThat(error.code).isEqualTo("not_found");
         Mockito.verifyNoInteractions(registration);
@@ -139,7 +140,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         assertThat(body.path("displayName").asText()).contains("Example");
         assertThat(body.path("facility").asText()).isEqualTo("Synthetic Clinic");
         assertThat(body.path("expiresAt").asText()).isEqualTo(access.grant().expiresAt().toString());
-        assertThat(body.path("features").toString()).isEqualTo("[\"profile.read\"]");
+        assertThat(body.path("features")).hasToString("[\"profile.read\"]");
         assertThat(body.has("timeZone")).isFalse();
         logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(eq(access.actor()), eq("Mobile.profile"),
                 eq("authorized"), eq(MobileProof.digest("g1:profile")), isNull(), eq("login=17 facility=5")));
@@ -270,9 +271,9 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         var body = new ObjectMapper().readTree(response.getContentAsByteArray());
         assertThat(body.path("issuer").asText()).isEqualTo("https://clinic.example");
         assertThat(body.path("protocol").asText()).isEqualTo("OAuth 2.0");
-        assertThat(body.path("features").toString()).isEqualTo("[\"profile.read\"]");
-        assertThat(MobileProtocol.metadata(new MobileSettings(properties).configuration()).get("scopes_supported"))
-                .isEqualTo(List.of("profile.read"));
+        assertThat(body.path("features")).hasToString("[\"profile.read\"]");
+        assertThat(MobileProtocol.metadata(new MobileSettings(properties).configuration()))
+                .containsEntry("scopes_supported", List.of("profile.read"));
     }
 
     private static MobileGrantsService.Access access(String issuer, String token, Set<String> scopes, String facility) {
@@ -337,8 +338,8 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         assertThat(json.path("token_endpoint").asText()).isEqualTo(issuer + "/oauth2/token");
         assertThat(json.path("authorization_response_iss_parameter_supported").asBoolean()).isTrue();
         assertThat(json.path("revocation_endpoint").isMissingNode()).isTrue();
-        assertThat(json.path("response_modes_supported").toString()).isEqualTo("[\"query\"]");
-        assertThat(json.path("grant_types_supported").toString()).isEqualTo("[\"authorization_code\",\"refresh_token\"]");
+        assertThat(json.path("response_modes_supported")).hasToString("[\"query\"]");
+        assertThat(json.path("grant_types_supported")).hasToString("[\"authorization_code\",\"refresh_token\"]");
     }
 
     @Test
