@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/RscheduleBean.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 96,
+    "executableLines": 95,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "6825e7540c2ef9167303964ad8acf77400ebc3d1"
+    "sourceBlob": "e61a8b4280bee9c0aa169ed703e03d536391ab43"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "d42def8b70aecf69cff477e8156c7323ae18f71b9b1bc335b2668599d0495114"
 }
