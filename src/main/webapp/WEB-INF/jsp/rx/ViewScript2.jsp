@@ -70,7 +70,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxProviderData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPharmacyData" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.service.RxPharmacyService" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -304,13 +304,12 @@
             String comment = reprintEntry != null ? reprintEntry.comment()
                     : previewSnapshot != null ? previewSnapshot.comment() : "";
             String pharmacyId = request.getParameter("pharmacyId");
-            RxPharmacyData pharmacyData = new RxPharmacyData();
             PharmacyInfo pharmacy = null;
 
             String prefPharmacy = "";
             String prefPharmacyId = "";
             if (pharmacyId != null && !"null".equalsIgnoreCase(pharmacyId)) {
-                pharmacy = pharmacyData.getPharmacy(pharmacyId);
+                pharmacy = SpringUtils.getBean(RxPharmacyService.class).getPharmacy(pharmacyId);
                 if (pharmacy != null) {
                     prefPharmacy = pharmacy.getName();
                     prefPharmacyId = String.valueOf(pharmacy.getId());
@@ -320,7 +319,7 @@
             }
             // " Tel: <phone1 phone2>" for the "Rx faxed to" encounter note, or "" when no phone is on
             // file so that note is unchanged for pharmacies without one (issue #3974).
-            String pharmacyPhone = RxPharmacyData.composePharmacyPhone(pharmacy);
+            String pharmacyPhone = RxPharmacyService.composePharmacyPhone(pharmacy);
             String pharmacyPhoneSegment = pharmacyPhone.isEmpty() ? "" : " Tel: " + pharmacyPhone;
             // The selected pharmacy is already loaded above. Send its snapshot with the page:
             // a second asynchronous lookup can finish after a fast print/fax submission.

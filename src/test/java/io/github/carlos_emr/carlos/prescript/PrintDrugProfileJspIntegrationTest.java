@@ -12,10 +12,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
-import io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
-import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -28,6 +26,7 @@ import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxReprintWorkspace;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
+import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
@@ -237,8 +236,7 @@ class PrintDrugProfileJspIntegrationTest {
                 .bean(DrugDao.class, drugs)
                 .bean(AllergyDao.class, mock(AllergyDao.class))
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
-                .bean(PharmacyInfoDao.class, mock(PharmacyInfoDao.class))
-                .bean(DemographicPharmacyDao.class, mock(DemographicPharmacyDao.class))
+                .bean(RxPharmacyService.class, mock(RxPharmacyService.class))
                 .start()) {
             var page = server.request(OPEN_RX).parameter("demographicNo", String.valueOf(PATIENT));
             if (ids != null) page.parameter("ids", ids);

@@ -35,6 +35,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -47,8 +48,8 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
-import io.github.carlos_emr.carlos.prescript.data.RxPharmacyData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
+import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -58,18 +59,22 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class RxPharmacyController {
 
     private final SecurityInfoManager securityInfoManager;
+    private final RxPharmacyService pharmacies;
 
-    public RxPharmacyController(SecurityInfoManager securityInfoManager) {
+    public RxPharmacyController(SecurityInfoManager securityInfoManager, RxPharmacyService pharmacies) {
         this.securityInfoManager = securityInfoManager;
+        this.pharmacies = pharmacies;
     }
 
     @GetMapping(path = "/rx/managePharmacy", params = "!method")
-    public String showPharmacies() {
+    public String showPharmacies(Model model) {
+        model.addAttribute("pharmacies", pharmacies.getPharmacies());
         return "rx/SelectPharmacy2";
     }
 
     @GetMapping(path = "/carlosrx/managePharmacy", params = "!method")
-    public String showPharmaciesInCarlosRx() {
+    public String showPharmaciesInCarlosRx(Model model) {
+        model.addAttribute("pharmacies", pharmacies.getPharmacies());
         return "carlosrx/SelectPharmacy2";
     }
 
@@ -102,7 +107,7 @@ public class RxPharmacyController {
     @GetOrPostMapping({"/rx/pharmacyDetails", "/carlosrx/pharmacyDetails"})
     @RequiresPrivilege("_rx")
     public void getPharmacyDetails(@RequestParam int pharmacyId, HttpServletResponse response) throws IOException {
-        PharmacyInfo pharmacy = new RxPharmacyData().getPharmacy(pharmacyId);
+        PharmacyInfo pharmacy = pharmacies.getPharmacy(pharmacyId);
         if (pharmacy == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
@@ -119,7 +124,7 @@ public class RxPharmacyController {
     @PostMapping({"/rx/savePharmacy", "/carlosrx/savePharmacy"})
     public void savePharmacy(@RequestParam int pharmacyId, @ModelAttribute RxPharmacyForm form,
             HttpServletRequest request, HttpServletResponse response) throws IOException {
-        PharmacyInfo pharmacy = new RxPharmacyData().getPharmacy(pharmacyId);
+        PharmacyInfo pharmacy = pharmacies.getPharmacy(pharmacyId);
         if (pharmacy == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
@@ -128,7 +133,7 @@ public class RxPharmacyController {
     }
 
     /** Answers the stored pharmacy, or status 400 and a message for each telephone number that is refused. */
-    private static void store(PharmacyInfo pharmacy, RxPharmacyForm form, HttpServletRequest request,
+    private void store(PharmacyInfo pharmacy, RxPharmacyForm form, HttpServletRequest request,
             HttpServletResponse response) throws IOException {
         var phones = new PhoneColumnForm(request, "pharmacyInfo", "ManagePharmacy.txtfld.label.notes");
         phones.add("phone1", "pharmacyPhone1", "ManagePharmacy.txtfld.label.phone1", pharmacy.getPhone1(),
@@ -153,7 +158,7 @@ public class RxPharmacyController {
             pharmacy.setEmail(form.pharmacyEmail());
             pharmacy.setServiceLocationIdentifier(form.pharmacyServiceLocationId());
             pharmacy.setNotes(form.pharmacyNotes());
-            new RxPharmacyData().savePharmacy(pharmacy);
+            pharmacies.savePharmacy(pharmacy);
         }, pharmacy::getId);
         JsonResponseWriter.write(response, pharmacy);
     }
@@ -162,14 +167,13 @@ public class RxPharmacyController {
     @GetOrPostMapping({"/rx/countPharmacyPatients", "/carlosrx/countPharmacyPatients"})
     @RequiresPrivilege("_rx")
     public void countPharmacyPatients(@RequestParam int pharmacyId, HttpServletResponse response) throws IOException {
-        JsonResponseWriter.write(response, Map.of("totalDemographics",
-                new RxPharmacyData().getTotalDemographicsPreferedToPharmacyByPharmacyId(pharmacyId)));
+        JsonResponseWriter.write(response, Map.of("totalDemographics", pharmacies.countPatients(pharmacyId)));
     }
 
     @PostMapping({"/rx/deletePharmacy", "/carlosrx/deletePharmacy"})
     public void deletePharmacy(@RequestParam int pharmacyId, LoggedInInfo user, HttpServletResponse response)
             throws IOException {
-        new RxPharmacyData().deletePharmacy(pharmacyId);
+        pharmacies.deletePharmacy(pharmacyId);
         LogAction.addLog(user.getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_PHARMACY,
                 String.valueOf(pharmacyId));
         JsonResponseWriter.write(response, Map.of("success", true));
@@ -179,22 +183,25 @@ public class RxPharmacyController {
     @RequiresPrivilege("_rx")
     public void listPatientPharmacies(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        int patient = requestedPatient(user, request, "r");
-        JsonResponseWriter.write(response, new RxPharmacyData().getPharmacyFromDemographic(String.valueOf(patient)));
+        JsonResponseWriter.write(response, pharmacies.getPatientPharmacies(requestedPatient(user, request, "r")));
     }
 
     @PostMapping({"/rx/setPreferredPharmacy", "/carlosrx/setPreferredPharmacy"})
     public void setPreferredPharmacy(@RequestParam("pharmId") int pharmacyId, @RequestParam int preferredOrder,
             LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) throws IOException {
         int patient = requestedPatient(user, request, "w");
-        JsonResponseWriter.write(response,
-                new RxPharmacyData().addPharmacyToDemographic(pharmacyId, patient, preferredOrder));
+        PharmacyInfo pharmacy = pharmacies.setPreferredPharmacy(pharmacyId, patient, preferredOrder);
+        if (pharmacy == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        JsonResponseWriter.write(response, pharmacy);
     }
 
     @PostMapping({"/rx/unlinkPharmacy", "/carlosrx/unlinkPharmacy"})
     public void unlinkPharmacy(@RequestParam int pharmacyId, LoggedInInfo user, HttpServletRequest request,
             HttpServletResponse response) throws IOException {
-        new RxPharmacyData().unlinkPharmacy(pharmacyId, requestedPatient(user, request, "w"));
+        pharmacies.unlinkPharmacy(pharmacyId, requestedPatient(user, request, "w"));
         LogAction.addLog(user.getLoggedInProviderNo(), LogConst.UNLINK, LogConst.CON_PHARMACY,
                 String.valueOf(pharmacyId));
         JsonResponseWriter.write(response, Map.of("id", pharmacyId));

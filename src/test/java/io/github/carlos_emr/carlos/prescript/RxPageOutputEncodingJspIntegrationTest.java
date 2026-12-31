@@ -15,7 +15,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
@@ -23,7 +22,6 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
-import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderExtDao;
@@ -45,6 +43,7 @@ import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
+import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
@@ -166,8 +165,7 @@ class RxPageOutputEncodingJspIntegrationTest {
                 .bean(DrugReasonDao.class, REASONS)
                 .bean(CodingSystemManager.class, mock(CodingSystemManager.class))
                 .bean(PharmacyManager.class, pharmacies)
-                .bean(PharmacyInfoDao.class, mock(PharmacyInfoDao.class))
-                .bean(DemographicPharmacyDao.class, mock(DemographicPharmacyDao.class))
+                .bean(RxPharmacyService.class, mock(RxPharmacyService.class))
                 .bean(PrescriptionDao.class, mock(PrescriptionDao.class))
                 .bean(ClinicDAO.class, clinics)
                 .bean(UserPropertyDAO.class, properties)

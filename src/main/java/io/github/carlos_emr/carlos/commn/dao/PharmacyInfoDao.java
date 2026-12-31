@@ -50,6 +50,9 @@ public interface PharmacyInfoDao extends AbstractDao<PharmacyInfo>, CdsExportPat
 
     public PharmacyInfo getPharmacy(Integer ID);
 
+    /** Reads the pharmacy as it is stored now; until the transaction ends, nobody else can change or delete it. */
+    public PharmacyInfo findForShare(Integer id);
+
     public PharmacyInfo getPharmacyByRecordID(Integer recordID);
 
     public List<PharmacyInfo> getAllPharmacies();

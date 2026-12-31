@@ -27077,11 +27077,11 @@
         "T25"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPharmacyData.java": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/service/RxPharmacyService.java": {
       "reason": "Prescription pharmacy tests cover composition and retrieval of contact details.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPharmacyDataComposePhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPharmacyDataUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/prescript/service/RxPharmacyServiceComposePhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/service/RxPharmacyServiceUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28261,7 +28261,7 @@
       "tests": [
         "scripts/rx-pharmacy-preview.test.js",
         "scripts/rx-fax-pharmacy-phone.test.js",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPharmacyDataComposePhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/prescript/service/RxPharmacyServiceComposePhoneUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -28292,7 +28292,7 @@
       "tests": [
         "scripts/rx-pharmacy-preview.test.js",
         "scripts/rx-fax-pharmacy-phone.test.js",
-        "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPharmacyDataComposePhoneUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/prescript/service/RxPharmacyServiceComposePhoneUnitTest.java"
       ],
       "checks": [
         "java-all",

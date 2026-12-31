@@ -97,7 +97,7 @@ import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.prescript.data.RxPharmacyData;
+import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -577,7 +577,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
     private PharmacyInfo lookupPharmacy(String pharmacyId, String rawFaxNo, HttpServletResponse res, PrintWriter writer) {
         PharmacyInfo selected;
         try {
-            selected = new RxPharmacyData().getPharmacy(pharmacyId);
+            selected = SpringUtils.getBean(RxPharmacyService.class).getPharmacy(pharmacyId);
         } catch (RuntimeException failure) {
             reportFaxFailure(res, writer, "Prescription pharmacy lookup failed", failure);
             return null;
@@ -931,8 +931,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             this.locale = locale;
 
             if (pharmacyInfo != null && !pharmacyInfo.isEmpty()) {
-                RxPharmacyData pharmacyData = new RxPharmacyData();
-                this.pharmacyInfo = pharmacyData.getPharmacy(pharmacyInfo);
+                this.pharmacyInfo = SpringUtils.getBean(RxPharmacyService.class).getPharmacy(pharmacyInfo);
             }
         }
 
@@ -958,7 +957,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             // Both numbers, under the same localized label as the clinic's phone, and only
             // when one is on file: the bare getPhone1() line dropped phone2 and wrote a null
             // item for a pharmacy without phone1 (issue #3974).
-            String pharmacyPhone = RxPharmacyData.composePharmacyPhone(pharmacyInfo);
+            String pharmacyPhone = RxPharmacyService.composePharmacyPhone(pharmacyInfo);
             if (!pharmacyPhone.isEmpty()) {
                 pharmacy.add(geti18nTagValue(locale, TELEPHONE_LABEL) + ": " + pharmacyPhone);
             }

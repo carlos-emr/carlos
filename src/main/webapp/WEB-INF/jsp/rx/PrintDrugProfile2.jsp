@@ -48,7 +48,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.MedicationTimeline" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPharmacyData" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.service.RxPharmacyService" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.DrugDao" %>
 <%
     // Resolve the authorized Rx chart once for the header, pharmacy and prescriptions.
@@ -125,9 +125,8 @@
     prescriptDrugs = showall ? validOrders : UniqueMedicationList.legacyProfile(validOrders);
 %>
 
-<% RxPharmacyData pharmacyData = new RxPharmacyData();
-
-    List<PharmacyInfo> pharmacyList = pharmacyData.getPharmacyFromDemographic(Integer.toString(bean.getDemographicNo()));
+<%
+    List<PharmacyInfo> pharmacyList = SpringUtils.getBean(RxPharmacyService.class).getPatientPharmacies(bean.getDemographicNo());
     String prefPharmacy = "";
     if (pharmacyList != null && !pharmacyList.isEmpty()) {
         prefPharmacy = pharmacyList.get(0).getName();

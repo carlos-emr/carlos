@@ -76,6 +76,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxPreviewSnapshot;
+import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -372,12 +373,14 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         pharmacy.setPostalCode("M1M 1M1");
         pharmacy.setPhone1("416-555-0101");
         pharmacy.setFax("4165551212");
-        io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao pharmacyInfoDao =
-                mock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class);
-        when(pharmacyInfoDao.getPharmacy(7)).thenReturn(pharmacy);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class, pharmacyInfoDao);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class,
-                mock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class));
+        registerPharmacy(pharmacy);
+    }
+
+    /** The pharmacy with the number 7. */
+    private void registerPharmacy(io.github.carlos_emr.carlos.commn.model.PharmacyInfo pharmacy) {
+        RxPharmacyService pharmacies = mock(RxPharmacyService.class);
+        when(pharmacies.getPharmacy("7")).thenReturn(pharmacy);
+        registerMock(RxPharmacyService.class, pharmacies);
     }
 
     @ParameterizedTest
@@ -1135,12 +1138,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         pharmacy.setPhone1(phone1);
         pharmacy.setPhone2(phone2);
         pharmacy.setFax("4165551212");
-        io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao pharmacyInfoDao =
-                mock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class);
-        when(pharmacyInfoDao.getPharmacy(7)).thenReturn(pharmacy);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class, pharmacyInfoDao);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class,
-                mock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class));
+        registerPharmacy(pharmacy);
         MockHttpServletRequest request = createFaxRequest();
         request.addParameter("pharmacyInfo", "7");
         request.addParameter("rxPageSize", paper);
@@ -1833,11 +1831,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         var pharmacy = new io.github.carlos_emr.carlos.commn.model.PharmacyInfo();
         pharmacy.setName("FAKE Pharmacy");
         pharmacy.setFax(stale ? "604-555-0199" : fax);
-        var pharmacies = mock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class);
-        when(pharmacies.getPharmacy(7)).thenReturn(pharmacy);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class, pharmacies);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class,
-                mock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class));
+        registerPharmacy(pharmacy);
         MockHttpServletRequest request = createFaxRequest();
         request.setParameter("pharmaFax", stale ? "604-555-0123" : pharmacy.getFax());
         request.setParameter("faxPharmacyId", "7");
@@ -3579,12 +3573,7 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         pharmacy.setName("FAKE-药房 Łukasz");
         pharmacy.setAddress("FAKE 2 さくら通り");
         pharmacy.setFax("4165551212");
-        io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao pharmacyInfoDao =
-                mock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class);
-        when(pharmacyInfoDao.getPharmacy(7)).thenReturn(pharmacy);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao.class, pharmacyInfoDao);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class,
-                mock(io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao.class));
+        registerPharmacy(pharmacy);
         MockHttpServletRequest request = createFaxRequest();
         request.addParameter("pharmacyInfo", "7");
         MockHttpServletResponse response = new MockHttpServletResponse();

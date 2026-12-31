@@ -38,7 +38,6 @@ import java.util.List;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.DemographicPharmacy;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -147,44 +146,20 @@ public class DemographicPharmacyDaoImpl extends AbstractDaoImpl<DemographicPharm
 
     @Override
     public void unlinkPharmacy(Integer pharmacyId, Integer demographicNo) {
-
-        String sql = "select x from DemographicPharmacy x where x.status = ?1 and x.demographicNo = ?2 and x.pharmacyId = ?3";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, DemographicPharmacy.ACTIVE);
-        query.setParameter(2, demographicNo);
-        query.setParameter(3, pharmacyId);
-        DemographicPharmacy demographicPharmacy = getSingleResultOrNull(query);
-
-        if (demographicPharmacy != null) {
-
-            demographicPharmacy.setStatus("0");
-            merge(demographicPharmacy);
-
-            sql = "select x from DemographicPharmacy x where x.status = ?1 and x.demographicNo = ?2 and x.preferredOrder > ?3";
-            query = entityManager.createQuery(sql);
-            query.setParameter(1, DemographicPharmacy.ACTIVE);
-            query.setParameter(2, demographicNo);
-            query.setParameter(3, demographicPharmacy.getPreferredOrder());
-
-            @SuppressWarnings("unchecked")
-            List<DemographicPharmacy> demographicPharmacies = query.getResultList();
-
-            int preferredOrder;
-            for (DemographicPharmacy demographicPharmacy2 : demographicPharmacies) {
-                preferredOrder = demographicPharmacy2.getPreferredOrder();
-                --preferredOrder;
-                demographicPharmacy2.setPreferredOrder(preferredOrder);
-                merge(demographicPharmacy2);
+        List<DemographicPharmacy> links = findByDemographicId(demographicNo);
+        int place = 0;
+        for (DemographicPharmacy link : links) {
+            if (link.getPharmacyId() == pharmacyId) {
+                link.setStatus(DemographicPharmacy.INACTIVE);
+            } else {
+                link.setPreferredOrder(++place);
             }
-
-        } else {
-            MiscUtils.getLogger().error("UNKNOWN PHARMACY TO UNLINK");
         }
     }
 
     @Override
     public List<DemographicPharmacy> findByDemographicId(Integer demographicNo) {
-        String sql = "select x from DemographicPharmacy x where x.status=?1 and x.demographicNo=?2 order by x.preferredOrder";
+        String sql = "select x from DemographicPharmacy x where x.status=?1 and x.demographicNo=?2 order by x.preferredOrder, x.id";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, DemographicPharmacy.ACTIVE);
         query.setParameter(2, demographicNo);
@@ -201,16 +176,13 @@ public class DemographicPharmacyDaoImpl extends AbstractDaoImpl<DemographicPharm
         return query.getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     @Override
-    public List<DemographicPharmacy> findAllByPharmacyId(Integer pharmacyId) {
-
-        String sql = "select x from DemographicPharmacy x where x.pharmacyId = ?1";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, pharmacyId);
-
-        return query.getResultList();
-
+    public List<Integer> findDemographicNosByPharmacyId(Integer pharmacyId) {
+        return entityManager.createQuery("select distinct x.demographicNo from DemographicPharmacy x"
+                        + " where x.pharmacyId = ?1 and x.status = ?2 order by x.demographicNo", Integer.class)
+                .setParameter(1, pharmacyId)
+                .setParameter(2, DemographicPharmacy.ACTIVE)
+                .getResultList();
     }
 
     @Override

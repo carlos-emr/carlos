@@ -35,8 +35,10 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicPharmacy;
@@ -44,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,18 +76,20 @@ class RxPharmacyControllerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final PharmacyInfoDao pharmacies = mock(PharmacyInfoDao.class);
     private final DemographicPharmacyDao links = mock(DemographicPharmacyDao.class);
+    private final DemographicDao patients = mock(DemographicDao.class);
     private PageServletFixture pages;
 
     @BeforeEach
     void setUp() {
-        registerMock(PharmacyInfoDao.class, pharmacies);
-        registerMock(DemographicPharmacyDao.class, links);
         for (String level : List.of("r", "w")) {
             when(rights.hasPrivilege(any(), eq("_rx"), eq(level), any())).thenReturn(true);
             when(rights.hasPrivilege(any(), eq("_rx"), eq(level), eq(PATIENT))).thenReturn(true);
         }
         when(rights.isAllowedAccessToPatientRecord(any(), eq(PATIENT))).thenReturn(true);
-        pages = PageServletFixture.with(rights, RxPharmacyController.class, () -> new RxPharmacyController(rights));
+        when(patients.lockForMerge(PATIENT)).thenReturn(true);
+        pages = PageServletFixture.with(rights, RxPharmacyController.class,
+                () -> new RxPharmacyController(rights, new RxPharmacyService(pharmacies, links, patients,
+                        mock(PlatformTransactionManager.class))));
     }
 
     @AfterEach
@@ -165,7 +170,7 @@ class RxPharmacyControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldUnlinkEveryPatient_whenAPharmacyIsDeleted() throws Exception {
-        when(links.findAllByPharmacyId(7)).thenReturn(List.of(link(42), link(43)));
+        when(links.findDemographicNosByPharmacyId(7)).thenReturn(List.of(42, 43), List.of());
         MockHttpServletRequest request = post("/rx/deletePharmacy");
         request.setParameter("pharmacyId", "7");
 
@@ -208,7 +213,7 @@ class RxPharmacyControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldChangeTheNamedPatient_whileAnotherChartIsOpen() throws Exception {
-        when(pharmacies.find(7)).thenReturn(pharmacy(7));
+        when(pharmacies.findForShare(7)).thenReturn(pharmacy(7));
         MockHttpServletRequest unlink = change("POST", "/rx/unlinkPharmacy");
         MockHttpServletRequest setPreferred = change("POST", "/rx/setPreferredPharmacy");
         for (MockHttpServletRequest request : List.of(unlink, setPreferred)) {
@@ -277,26 +282,12 @@ class RxPharmacyControllerUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(pharmacies, links);
     }
 
-    static Stream<Arguments> changesByLink() {
-        return Stream.of("/rx/", "/carlosrx/").flatMap(directory -> CHANGES.stream().map(directory::concat))
-                .flatMap(address -> Stream.of(Arguments.of("GET", address), Arguments.of("HEAD", address)));
-    }
-
-    @ParameterizedTest(name = "{0} {1}")
-    @MethodSource("changesByLink")
-    void shouldChangeNothing_whenALinkIsFollowed(String method, String address) throws Exception {
-        MockHttpServletResponse response = pages.send(change(method, address));
-
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(pharmacies, links);
-    }
-
     @ParameterizedTest
     @FieldSource("CHANGES")
     void shouldNotReportSuccess_whenTheDatabaseFails(String change) throws Exception {
         DataAccessResourceFailureException failure = new DataAccessResourceFailureException("Unavailable");
         when(pharmacies.getPharmacy(7)).thenReturn(pharmacy(7));
+        when(pharmacies.findForShare(7)).thenReturn(pharmacy(7));
         doThrow(failure).when(pharmacies).persist(any());
         doThrow(failure).when(pharmacies).merge(any());
         doThrow(failure).when(pharmacies).deletePharmacy(7);
@@ -304,23 +295,38 @@ class RxPharmacyControllerUnitTest extends CarlosUnitTestBase {
         doThrow(failure).when(links).unlinkPharmacy(7, PATIENT);
 
         assertThat(pages.send(change("POST", "/rx/" + change)).getStatus()).isEqualTo(500);
+
+        logActionMock.verifyNoInteractions();
     }
 
     @Test
-    void shouldNotReportSuccess_whenThePharmacyCannotBeReadAfterTheChange() throws Exception {
-        when(pharmacies.find(7)).thenThrow(new IllegalStateException("Lookup unavailable"));
+    void shouldChangeNoOrder_whenThePharmacyCannotBeRead() throws Exception {
+        when(pharmacies.findForShare(7)).thenThrow(new IllegalStateException("Lookup unavailable"));
 
         assertThat(pages.send(change("POST", "/rx/setPreferredPharmacy")).getStatus()).isEqualTo(500);
 
-        verify(links).addPharmacyToDemographic(7, PATIENT, 1);
+        verifyNoInteractions(links);
     }
 
     @ParameterizedTest
-    @CsvSource({"GET,pharmacyDetails", "POST,savePharmacy"})
+    @CsvSource({"GET,pharmacyDetails", "POST,savePharmacy", "POST,setPreferredPharmacy"})
     void shouldAnswerNotFound_forAnUnknownPharmacy(String method, String operation) throws Exception {
         assertThat(pages.send(change(method, "/rx/" + operation)).getStatus()).isEqualTo(404);
 
         verify(pharmacies, never()).merge(any());
+        verifyNoInteractions(links);
+    }
+
+    /** Another user has deleted the pharmacy since the page with the list was opened. */
+    @Test
+    void shouldAnswerNotFound_whenTheChosenPharmacyIsDeleted() throws Exception {
+        PharmacyInfo deleted = pharmacy(7);
+        deleted.setStatus(PharmacyInfo.DELETED);
+        when(pharmacies.findForShare(7)).thenReturn(deleted);
+
+        assertThat(pages.send(change("POST", "/rx/setPreferredPharmacy")).getStatus()).isEqualTo(404);
+
+        verify(links, never()).addPharmacyToDemographic(anyInt(), anyInt(), anyInt());
     }
 
     @ParameterizedTest
@@ -347,6 +353,18 @@ class RxPharmacyControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"/rx/managePharmacy", "/carlosrx/managePharmacy"})
+    void shouldGiveThePageThePharmacies_ofTheClinic(String address) throws Exception {
+        List<PharmacyInfo> all = List.of(pharmacy(7), pharmacy(8));
+        when(pharmacies.getAllPharmacies()).thenReturn(all);
+        MockHttpServletRequest request = open(address);
+
+        pages.send(request);
+
+        assertThat(request.getAttribute("pharmacies")).isEqualTo(all);
+    }
+
+    @ParameterizedTest
     @CsvSource({"/rx/ViewManagePharmacy2,w", "/carlosrx/ViewManagePharmacy2,w", "/rx/ViewViewPharmacy,r", "/carlosrx/ViewViewPharmacy,r"})
     void shouldShowNoPageOfThePatient_whenThisPatientIsDenied(String address, String level) throws Exception {
         assertThat(pages.send(open(address)).getStatus()).isEqualTo(200);
@@ -362,6 +380,21 @@ class RxPharmacyControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "getPharmacyInfo");
 
         assertThat(pages.send(request).getStatus()).isEqualTo(400);
+    }
+
+    static Stream<Arguments> changesByLink() {
+        return Stream.of("/rx/", "/carlosrx/").flatMap(directory -> CHANGES.stream().map(directory::concat))
+                .flatMap(address -> Stream.of(Arguments.of("GET", address), Arguments.of("HEAD", address)));
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @MethodSource("changesByLink")
+    void shouldChangeNothing_whenALinkIsFollowed(String method, String address) throws Exception {
+        MockHttpServletResponse response = pages.send(change(method, address));
+
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(pharmacies, links);
     }
 
     /** A request with everything that any of the changes needs. */
