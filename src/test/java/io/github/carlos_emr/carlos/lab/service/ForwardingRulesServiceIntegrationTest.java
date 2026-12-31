@@ -92,6 +92,16 @@ class ForwardingRulesServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepOneRule_whenARecipientIsNamedTwiceOrAgain() {
+        rules.update(OWNER, List.of(FIRST, FIRST), true);
+        rules.update(OWNER, List.of(FIRST), false);
+        entityManager.flush();
+
+        assertThat(dao.findCurrentByProviderNo(OWNER)).singleElement()
+                .satisfies(rule -> assertThat(rule.getStatus()).isEqualTo("N"));
+    }
+
+    @Test
     void shouldKeepFiling_whenTheLastRecipientIsRemoved() {
         rules.update(OWNER, List.of(FIRST), true);
         rules.removeRecipient(OWNER, FIRST);

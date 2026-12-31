@@ -56,10 +56,12 @@ public class ForwardingRulesService {
         this.rules = rules;
     }
 
-    /** Adds recipients to those the provider has. Whether his own copy is filed is the same for all of them. */
+    /** Adds recipients to those the provider has, each one once. Whether his own copy is filed is the same for all of them. */
     public void update(String provider, List<String> newRecipients, boolean file) {
         String status = file ? FILED : NEW;
-        newRecipients.forEach(recipient -> add(provider, recipient, status));
+        newRecipients.stream().distinct()
+                .filter(recipient -> rules.findCurrentByProviderNoAndFrwdProvider(provider, recipient).isEmpty())
+                .forEach(recipient -> add(provider, recipient, status));
         if (forwards(provider)) {
             archive(rules.findCurrentByProviderNoAndFrwdProvider(provider, NOBODY));
             rules.findCurrentByProviderNo(provider).forEach(rule -> rule.setStatus(status));
