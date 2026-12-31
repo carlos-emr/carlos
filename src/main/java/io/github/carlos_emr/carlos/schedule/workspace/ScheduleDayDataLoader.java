@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Function;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -200,8 +201,8 @@ public class ScheduleDayDataLoader {
         for (Demographic demographic : permitted) {
             Integer patient = demographic.getDemographicNo();
             // Only a successful evaluation can say that nothing is due.
-            Optional<String> warning = results == null ? null : results.get(patient);
-            if (warning == null || warning.isEmpty()) {
+            Optional<String> warning = Optional.ofNullable(results).map(found -> found.get(patient)).flatMap(Function.identity());
+            if (warning.isEmpty()) {
                 warnings.add("preventions");
             } else if (!warning.get().isBlank()) {
                 preventions.put(patient, warning.get());

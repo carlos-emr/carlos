@@ -125,15 +125,15 @@ public final class PostedParts implements MultipartParts.Taker {
 
         private static final String UNSUPPORTED = "The servlets need only the content of a part and what it is called";
 
-        private final String field;
         private final String name;
+        private final String fileName;
         private final String type;
         private final byte[] text;
         private final Path stored;
 
-        PostedPart(String field, String name, String type, byte[] text, Path stored) {
-            this.field = field;
+        PostedPart(String name, String fileName, String type, byte[] text, Path stored) {
             this.name = name;
+            this.fileName = fileName;
             this.type = type;
             this.text = text;
             this.stored = stored;
@@ -152,13 +152,13 @@ public final class PostedParts implements MultipartParts.Taker {
         /** The name of the form field. */
         @Override
         public String getName() {
-            return field;
+            return name;
         }
 
         /** The name of the file as the browser sent it; {@code null} for a text. */
         @Override
         public String getSubmittedFileName() {
-            return name;
+            return fileName;
         }
 
         @Override
