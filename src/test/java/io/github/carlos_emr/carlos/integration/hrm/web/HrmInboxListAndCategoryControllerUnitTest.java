@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -34,12 +33,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
@@ -54,15 +55,17 @@ import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutati
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpSession;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -71,18 +74,18 @@ import org.springframework.transaction.PlatformTransactionManager;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
- * BDD unit tests for {@link HrmInboxListAndCategoryController} covering retired confidentiality
- * statements (405/410), category search/save with patient lockout, strict DataTables validation,
- * provider scoping, non-leaking locked-patient counts, and v4.3 eNotification metadata.
+ * The list, the search for a category and its saving through the page servlet: rights, the parameters of DataTables,
+ * whose reports a provider sees, patients whose chart is closed, and the notices of HRM 4.3.
  *
  * @since 2026-12-20
  */
 @Tag("unit")
-@DisplayName("HrmInboxListAndCategoryController BDD unit tests")
 class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String LIST = "/hospitalReportManager/hrm";
 
+    private PageServletFixture pages;
     private SecurityInfoManager securityInfoManager;
     private HRMDocumentDao hrmDocumentDao;
     private HRMCategoryDao hrmCategoryDao;
@@ -110,95 +113,145 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         registerMock(OscarLogDao.class, oscarLogDao);
         registerMock(PlatformTransactionManager.class, mock(PlatformTransactionManager.class));
 
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
+        pages = PageServletFixture.with(securityInfoManager, HrmInboxListAndCategoryController.class,
+                () -> new HrmInboxListAndCategoryController(securityInfoManager, registered(HrmReportListLoader.class),
+                        hrmCategoryDao, registered(HrmReportMutationService.class)));
+        request = pages.signedIn("GET", LIST);
         loggedInInfo = new LoggedInInfo();
         Provider p = new Provider();
         p.setProviderNo("999001");
         loggedInInfo.setLoggedInProvider(p);
-        request.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
     }
 
-    private HrmInboxListAndCategoryController newAction() {
-        return new HrmInboxListAndCategoryController(
-                securityInfoManager, registered(HrmReportListLoader.class), hrmCategoryDao,
-                registered(HrmReportMutationService.class));
+    @AfterEach
+    void closePages() {
+        pages.close();
+    }
+
+    /** Sends the request and keeps it for the next one. */
+    private void send() throws Exception {
+        response = pages.send(request);
+    }
+
+    private void saveCategory(String method, String report, String category) throws Exception {
+        HttpSession session = request.getSession();
+        request = pages.request(method, "/hospitalReportManager/hrmSaveCategory");
+        request.setSession(session);
+        request.setParameter("hrmDocumentId", report);
+        request.setParameter("categoryId", category);
+        send();
+    }
+
+    private void grant(String right, String level) {
+        when(securityInfoManager.hasPrivilege(any(), eq(right), eq(level), isNull())).thenReturn(true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"saveCategory", "searchCategory", "getConfidentialityStatement",
+            "saveConfidentialityStatement", "", "FAKE"})
+    void shouldRefuseTheOldForm_whateverItAsksFor(String operation) throws Exception {
+        grant("_hrm", "r");
+        grant("_hrm", "w");
+        request.setParameter("method", operation);
+        for (String method : List.of("GET", "POST")) {
+            request.setMethod(method);
+            send();
+            assertThat(response.getStatus()).as(method).isEqualTo(400);
+        }
+        verifyNoInteractions(hrmDocumentDao, hrmCategoryDao);
     }
 
     @Test
-    void shouldReturn410ForGetAndPostGetConfidentialityStatement_and405Get410PostForSave() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("method", "getConfidentialityStatement");
-        newAction().execute(request, response);
-        assertThat(response.getStatus()).isEqualTo(410);
+    void shouldNameTheCategories_thatBeginWithTheText() throws Exception {
+        grant("_hrm", "r");
+        HRMCategory discharge = category();
+        discharge.setSubClassNameMnemonic(null);
+        when(hrmCategoryDao.search("FAKE")).thenReturn(List.of(discharge));
+        request = pages.signedIn("GET", "/hospitalReportManager/hrmSearchCategory");
+        request.setParameter("query", "FAKE");
 
-        response = new MockHttpServletResponse();
-        request.setMethod("GET");
-        request.setParameter("method", "saveConfidentialityStatement");
-        newAction().execute(request, response);
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        send();
 
-        response = new MockHttpServletResponse();
-        request.setMethod("POST");
-        newAction().execute(request, response);
-        assertThat(response.getStatus()).isEqualTo(410);
+        assertThat(JSON.readTree(response.getContentAsString())).isEqualTo(JSON.readTree("""
+                {"results": [{"id": 5, "mnemonic": "", "name": "FAKE-Discharge"}]}"""));
     }
 
     @Test
-    void shouldEnforcePostOnlyAndPatientLockoutAndNonIntegerSafety_onSaveCategory() throws Exception {
-        request.setMethod("GET");
-        request.setParameter("method", "saveCategory");
-        newAction().execute(request, response);
+    void shouldSaveNoCategory_unlessTheRequestIsPosted() throws Exception {
+        grant("_hrm", "w");
+
+        saveCategory("GET", "77", "5");
+
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        assertThat(response.getHeader("Allow")).contains("POST");
+        verifyNoInteractions(hrmDocumentDao, hrmCategoryDao);
+    }
 
-        // Non-integer IDs return {} without throwing NumberFormatException or mutating
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
-        response = new MockHttpServletResponse();
-        request.setMethod("POST");
-        request.setParameter("hrmDocumentId", "not-an-int");
-        request.setParameter("categoryId", "abc");
-        newAction().execute(request, response);
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentAsString()).isEqualTo("{}");
+    @Test
+    void shouldSaveNoCategory_forSomebodyWhoMayOnlyRead() throws Exception {
+        grant("_hrm", "r");
+
+        saveCategory("POST", "77", "5");
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(hrmDocumentDao, hrmCategoryDao);
+    }
+
+    /** The answer is the same for a report that does not exist and for one whose patient is closed to the user. */
+    @Test
+    void shouldAnswerWithNothing_whenTheCategoryCannotBeSaved() throws Exception {
+        grant("_hrm", "w");
+        HRMDocument report = closedReport();
+
+        for (String[] sent : new String[][] {{"not-an-int", "abc"}, {"77", null}, {"77", "6"}, {"78", "5"}, {"77", "5"}}) {
+            saveCategory("POST", sent[0], sent[1]);
+            assertThat(response.getStatus()).as("%s, %s", sent[0], sent[1]).isEqualTo(200);
+            assertThat(response.getContentAsString()).as("%s, %s", sent[0], sent[1]).isEqualTo("{}");
+        }
+
         verify(hrmDocumentDao, never()).merge(any());
+        assertThat(report.getHrmCategoryId()).isNull();
+        verifyNoInteractions(oscarLogDao);
+    }
 
-        // Locked patient chart refuses category update with uniform 200 {} (no existence oracle)
-        HRMDocumentToDemographic lockedLink = new HRMDocumentToDemographic();
-        lockedLink.setDemographicNo(500);
-        when(hrmDocumentToDemographicDao.findByHrmDocumentId(Integer.valueOf(77))).thenReturn(List.of(lockedLink));
-        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 500)).thenReturn(false);
-
-        response = new MockHttpServletResponse();
-        request.setParameter("hrmDocumentId", "77");
-        request.setParameter("categoryId", "5");
-        newAction().execute(request, response);
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentAsString()).isEqualTo("{}");
-        verify(hrmDocumentDao, never()).merge(any());
-
-        // Authorized update mutates category and returns mnemonic:name
+    @Test
+    void shouldSaveTheCategoryAndRecordItOnce_whenTheChartIsOpen() throws Exception {
+        grant("_hrm", "w");
+        HRMDocument report = closedReport();
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 500)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", "500")).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", "500")).thenReturn(true);
-        HRMDocument doc = new HRMDocument();
-        doc.setId(77);
-        HRMCategory cat = new HRMCategory();
-        cat.setId(5);
-        cat.setSubClassNameMnemonic("FAKE-DIS");
-        cat.setCategoryName("FAKE-Discharge");
-        when(hrmDocumentDao.find(77)).thenReturn(doc);
-        when(hrmDocumentDao.findForUpdate(77)).thenReturn(doc);
-        when(hrmCategoryDao.find(5)).thenReturn(cat);
 
-        response = new MockHttpServletResponse();
-        newAction().execute(request, response);
-        assertThat(response.getStatus()).isEqualTo(200);
-        JsonNode root = JSON.readTree(response.getContentAsString());
-        assertThat(root.path("value").asText()).isEqualTo("FAKE-DIS:FAKE-Discharge");
-        assertThat(doc.getHrmCategoryId()).isEqualTo(5);
-        verify(hrmDocumentDao).merge(doc);
+        saveCategory("POST", "77", " 5 ");
+
+        assertThat(JSON.readTree(response.getContentAsString()))
+                .isEqualTo(JSON.readTree("{\"value\": \"FAKE-DIS:FAKE-Discharge\"}"));
+        assertThat(report.getHrmCategoryId()).isEqualTo(5);
+        verify(hrmDocumentDao).merge(report);
+        verify(oscarLogDao).persist(any(OscarLog.class));
+    }
+
+    /** Report 77 of patient 500, whose chart is closed to the user, and category 5. */
+    private HRMDocument closedReport() {
+        HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+        link.setDemographicNo(500);
+        when(hrmDocumentToDemographicDao.findByHrmDocumentId(Integer.valueOf(77))).thenReturn(List.of(link));
+        HRMDocument report = new HRMDocument();
+        report.setId(77);
+        when(hrmDocumentDao.find(77)).thenReturn(report);
+        when(hrmDocumentDao.findForUpdate(77)).thenReturn(report);
+        HRMCategory category = category();
+        when(hrmCategoryDao.find(5)).thenReturn(category);
+        return report;
+    }
+
+    private static HRMCategory category() {
+        HRMCategory category = new HRMCategory();
+        category.setId(5);
+        category.setSubClassNameMnemonic("FAKE-DIS");
+        category.setCategoryName("FAKE-Discharge");
+        return category;
     }
 
     @Test
@@ -238,7 +291,6 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         visibleENotif.setMatchedDemographics(Set.of(openLink));
 
         // Non-admin asking for providerNo=ALL must be forced to own providerNo ("999001")
-        request.setMethod("GET");
         request.setParameter("providerNo", "ALL");
         request.setParameter("start", "0");
         request.setParameter("length", "10");
@@ -254,7 +306,7 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
                 eq(0), eq(10), eq("reportDate"), eq("DESC")))
                 .thenReturn(2L);
 
-        newAction().execute(request, response);
+        send();
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode root = JSON.readTree(response.getContentAsString());
         assertThat(root.path("draw").asInt()).isEqualTo(3);
@@ -281,42 +333,47 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
                 eq(0), eq(500), nullable(String.class), eq("DESC")))
                 .thenReturn(0L);
 
-        request.setMethod("GET");
         request.setParameter("providerNo", "ALL");
         request.setParameter("demographicUnmatched", "true");
         request.setParameter("start", "0");
         request.setParameter("length", "99999");
-        newAction().execute(request, response);
+        send();
         assertThat(response.getStatus()).isEqualTo(200);
         verify(hrmDocumentDao).query(isNull(), eq(false), eq(false), eq(true),
                 eq(0), eq(500), nullable(String.class), eq("DESC"));
 
         // Negative start -> 400
-        response = new MockHttpServletResponse();
         request.setParameter("start", "-5");
-        newAction().execute(request, response);
+        send();
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Non-numeric order column -> 400
-        response = new MockHttpServletResponse();
         request.setParameter("start", "0");
         request.setParameter("order[0][column]", "bad");
-        newAction().execute(request, response);
+        send();
+        assertThat(response.getStatus()).isEqualTo(400);
+
+        // A number that cannot be read -> 400
+        request.removeParameter("order[0][column]");
+        request.setParameter("draw", "not-a-number");
+        send();
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Nobody signed in: the address refuses the request
+        request.removeParameter("draw");
         request.getSession(false).invalidate();
-        assertThatThrownBy(() -> PageRequests.answer(newAction(), "execute", securityInfoManager, request, response))
-                .isInstanceOf(SecurityException.class);
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
     }
 
     @Test
-    void shouldThrowSecurityException_whenCallerLacksHrmReadPrivilege() {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(false);
-        request.setMethod("GET");
-        assertThatThrownBy(() -> newAction().execute(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("(_hrm)");
+    void shouldListNothing_forSomebodyWithoutTheRight() throws Exception {
+        grant("_hrm.administrator", "r");
+
+        send();
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(hrmDocumentDao);
     }
 
     @Test
@@ -326,9 +383,8 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.hrm", "r", null)).thenReturn(false);
         loggedInInfo.setLoggedInProvider(new Provider());
 
-        request.setMethod("GET");
         request.setParameter("draw", "1");
-        newAction().execute(request, response);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(403);
         verify(hrmDocumentDao, never()).query(
@@ -351,13 +407,12 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         HRMReport report = mock(HRMReport.class);
         when(report.getStatedDate()).thenReturn(written.isEmpty() ? null
                 : new HRMReport.StatedDate(java.util.Calendar.getInstance(), written));
-        request.setMethod("GET");
         request.setParameter("providerNo", "ALL");
         request.setParameter("draw", "1");
 
         try (MockedStatic<HRMReportParser> parser = mockStatic(HRMReportParser.class)) {
             parser.when(() -> HRMReportParser.parseReport(any(), eq("1.xml"))).thenReturn(report);
-            newAction().execute(request, response);
+            send();
         }
 
         assertThat(JSON.readTree(response.getContentAsString()).path("data").get(0).path("report_date").asText())
@@ -402,14 +457,13 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(doc1, doc2, doc3, doc4));
 
         // Page 1 (start=0, length=1) reaches doc3
-        request.setMethod("GET");
         request.setParameter("providerNo", "ALL");
         request.setParameter("start", "0");
         request.setParameter("length", "1");
         request.setParameter("draw", "5");
         request.setParameter("reportClass", "Diagnostic Imaging Report");
         request.setParameter("eNotificationOnly", "true");
-        newAction().execute(request, response);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode page1 = JSON.readTree(response.getContentAsString());
@@ -418,10 +472,9 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         assertThat(page1.path("data").get(0).path("id").asInt()).isEqualTo(3);
 
         // Page 2 (start=1, length=1) reaches doc4
-        response = new MockHttpServletResponse();
         request.setParameter("start", "1");
         request.setParameter("draw", "6");
-        newAction().execute(request, response);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode page2 = JSON.readTree(response.getContentAsString());

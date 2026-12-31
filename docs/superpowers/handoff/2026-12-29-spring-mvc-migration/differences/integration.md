@@ -72,6 +72,12 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 
 - integration-14 `/hospitalReportManager/Modify` with `method=`, now one address for each change (`/hospitalReportManager/ModifySignOff` and eleven more). Before: an operation that nobody knows got a JSON refusal with 400, and upper or lower case did not matter. Now: an unknown address is 404 in every case. The answers carry the headers of every other JSON answer; `X-Content-Type-Options` comes from the web server alone. Tests: `HrmReportModifyControllerUnitTest`, `HrmReportMutationServiceUnitTest`.
 
+## List of hospital reports and the category of a report (`/hospitalReportManager/hrm`)
+
+- integration-16 Audit of a category. Before: saving the category of a report wrote two rows into the audit log, one of them without the chart and without the former category. Now: one row with both. Test: `HrmInboxListAndCategoryControllerUnitTest`.
+- integration-17 Refused requests. Before: `method=getConfidentialityStatement` and `saveConfidentialityStatement`, retired in 2026.08.0-alpha14, got 410; a missing right to save got 403 with an empty JSON object. Now: the address takes no `method`
+  at all and answers 400, and a missing right is the page with status 403, as everywhere. Tests: `HrmInboxListAndCategoryControllerUnitTest`, `scripts/hrm-retired-statement-playwright-checks.js`.
+
 ## Found, not changed
 
 Read in the source, not run, unless an entry says so.

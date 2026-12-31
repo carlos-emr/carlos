@@ -23,7 +23,7 @@ decision is written, and every HRM route asks it before a report row, file or pa
 | `hospitalReportManager/Display` (and `displayHRMReport.jsp` itself, which the inbox includes) | 403 security page; inside the inbox, one line of text in place of the report |
 | `hospitalReportManager/ViewDocList`, `PrintHRMReport`, `HRMDownloadFile` | 403 security page; a print request naming several reports is refused whole |
 | `hospitalReportManager/Modify…` | 403 with a JSON failure body; nothing is written. This includes `ModifyRemoveDemographic`, which would otherwise unlink the patient and leave the report readable |
-| `hospitalReportManager/hrm` (the report list) and `saveCategory` | The row is left out of the page (the totals still count it); the category is not changed |
+| `hospitalReportManager/hrm` (the report list) and `hrmSaveCategory` | The row is left out of the page (the totals still count it); the category is not changed |
 | `HRMUtil.listHRMDocuments` (attachment pickers), `listHRMDocumentsWithUnreadable` (chart HRM panels, `ViewDocList`), `getHRMDocumentById`, `renderHRM`, `HRMPDFCreator` | An empty list, or `SecurityException` |
 | `HRMResultsData` (the provider inbox feed) | The row is left out. The inbox never required `_hrm` to list a routed report, so here only the lock and `_demographic` read are applied |
 

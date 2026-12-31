@@ -60,6 +60,7 @@ import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmDigestCalculator;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmReportDigests;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownloadController;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmReportListForm;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmReportListLoader;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -225,13 +226,11 @@ class HrmOscar19HistoricalCompatibilityUnitTest extends CarlosUnitTestBase {
 
         // 1. DataTables listing of historical OSCAR 19 row
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/hospitalReportManager/hrm");
-        req.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
-        req.setParameter("start", "0");
-        req.setParameter("length", "10");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
         new HrmInboxListAndCategoryController(sec, new HrmReportListLoader(sec, docDao, catDao, toDemoDao, toProvDao),
-                catDao, registered(HrmReportMutationService.class)).execute(req, resp);
+                catDao, registered(HrmReportMutationService.class))
+                .list(new HrmReportListForm(null, 0, 10, null, false, false, false, null, false), loggedInInfo, req, resp);
         assertThat(resp.getStatus()).isEqualTo(200);
         JsonNode listJson = JSON.readTree(resp.getContentAsString());
         assertThat(listJson.path("data")).hasSize(1);

@@ -927,7 +927,9 @@
 /hospitalReportManager/PrintHRMReport	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.PrintHRMReportController#execute	right:_hrm:r	-
 /hospitalReportManager/ViewDocList	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.gate.ViewHRMDocListController#execute	right:_hrm:r	success=view:/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp
 /hospitalReportManager/ViewFetchReports	GET	io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchController#show	right:_hrm:r only:ONTARIO	view:/WEB-INF/jsp/hospitalReportManager/fetchReports.jsp
-/hospitalReportManager/hrm	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#execute	sign-in	-
+/hospitalReportManager/hrm	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#list	right:_hrm:r	-
+/hospitalReportManager/hrmSaveCategory	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#saveCategory	right:_hrm:w	-
+/hospitalReportManager/hrmSearchCategory	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#searchCategory	right:_hrm:r	-
 /index	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#index	public	success=view:/WEB-INF/jsp/login/index.jsp
 /issueAdmin	GET,POST	io.github.carlos_emr.carlos.www.IssueAdminController#execute	right:_admin,_admin.issueEditor:r	edit=view:/WEB-INF/jsp/admin/issues/issueAdminForm.jsp input=status:400 list=view:/WEB-INF/jsp/admin/issues/issueAdminList.jsp
 /lab/CA/ALL/Forward	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportReassignController#execute	sign-in	-
