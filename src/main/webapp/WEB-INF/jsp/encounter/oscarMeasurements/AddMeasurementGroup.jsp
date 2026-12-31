@@ -37,7 +37,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    String groupName = (String) session.getAttribute("groupName");
+    String groupName = (String) request.getAttribute("groupName");
 %>
 
 <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
@@ -46,11 +46,6 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title><fmt:message key="encounter.Measurements.msgAddMeasurementGroup"/></title>
-        <script type="text/javascript">
-            function set(target) {
-                document.forms[0].forward.value = target;
-            };
-        </script>
         <style>
             select {
                 min-width: 400px;
@@ -102,17 +97,15 @@
                                         <td><select multiple="true" name="selectedAddTypes" size="10"
                                                     aria-label="<fmt:message key="encounter.oscarMeasurements.MeasurementGroup.allTypes"/>">
                                             <c:forEach var="allTypeDisplayName" items="${allTypeDisplayNames}">
-                                                <option value="<carlos:encode value='${allTypeDisplayName.typeDisplayName}' context="htmlAttribute"/>">
-                                                        <carlos:encode value='${allTypeDisplayName.typeDisplayName}'/>
+                                                <option value="<carlos:encode value='${allTypeDisplayName}' context="htmlAttribute"/>">
+                                                        <carlos:encode value='${allTypeDisplayName}'/>
                                                 </option>
                                             </c:forEach>
                                         </select></td>
                                     </tr>
                                     <tr>
-                                        <input type="hidden" name="forward" value="error"/>
-                                        <td><input type="button" name="button"
-                                                   value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.addBtn"/>"
-                                                   onclick="set('add');submit();"/>
+                                        <td><input type="submit"
+                                                   value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.addBtn"/>"/>
                                             <input type="button" name="Button"
                                                    value="<fmt:message key="global.btnClose"/>"
                                                    onClick="window.close()"></td>

@@ -8513,7 +8513,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Seeds two FAKEPW measurement types and three marker-named measurement groups with style rows; cleanup deletes only those and asserts it.",
-      "notes": "EditMeasurementGroup forward=add/delete and SelectMeasurementGroup forward=delete refuse GET/HEAD (#3335). The last step also reports the /styles.css MIME errors of finding L87 if the group pages still raise them."
+      "notes": "EditMeasurementGroupAddTypes, EditMeasurementGroupRemoveTypes and DeleteMeasurementGroup refuse GET/HEAD (#3335). The last step also reports the /styles.css MIME errors of finding L87 if the group pages still raise them."
     },
     {
       "name": "document-queue-identity",

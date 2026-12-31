@@ -45,12 +45,6 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title><fmt:message key="encounter.Measurements.msgSelectMeasurementGroup"/></title>
 
-        <script type="text/javascript">
-            function set(target) {
-                document.forms[0].forward.value = target;
-            };
-        </script>
-
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">
@@ -101,10 +95,8 @@
                             <td>
                                 <table>
                                     <tr>
-                                        <input type="hidden" name="forward" value="error"/>
-                                        <td><input type="button" name="Button"
-                                                   value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.okBtn"/>"
-                                                   onclick="set('type');submit();"/></td>
+                                        <td><input type="submit"
+                                                   value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.okBtn"/>"/></td>
                                         <td><input type="button" name="Button"
                                                    value="<fmt:message key="global.btnCancel"/>"
                                                    onClick="window.close()"></td>

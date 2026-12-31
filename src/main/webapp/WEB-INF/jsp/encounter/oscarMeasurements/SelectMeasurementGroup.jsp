@@ -46,19 +46,10 @@
         <title><fmt:message key="encounter.Measurements.msgSelectMeasurementGroup"/></title>
 
         <script type="text/javascript">
-            function set(target) {
-                document.forms[0].forward.value = target;
-            };
-
-            function confirmDelete(target) {
-
-                var selected = document.forms[0].selectedGroupName.options[document.forms[0].selectedGroupName.selectedIndex].value;
-                var answer = confirm("Are you sure you want to delete " + selected + " group?");
-                if (answer) {
-                    set(target);
-                    document.forms[0].submit();
-                }
-            };
+            function confirmDelete() {
+                var selected = document.getElementById("selectedGroupName").value;
+                return selected !== "" && confirm("Are you sure you want to delete " + selected + " group?");
+            }
 
         </script>
 
@@ -71,7 +62,7 @@
             <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
     </c:if>
-    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/SelectMeasurementGroup" method="post">
+    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/SelectMeasurementGroupTypes" method="post">
         <table class="MainTable" id="scrollNumber1" name="encounterTable">
             <tr class="MainTableTopRow">
                 <td class="MainTableTopRowLeftColumn"><fmt:message key="encounter.Measurements.msgMeasurements"/></td>
@@ -96,8 +87,8 @@
                                         <td align="left"><fmt:message key="encounter.oscarMeasurements.SelectMeasurementGroup.selectGroup"/>
                                             <select name="selectedGroupName" id="selectedGroupName">
                                                 <c:forEach var="group" items="${groups}">
-                                                    <option value="${group.groupName}">
-                                                            ${group.groupName}
+                                                    <option value="${group}">
+                                                            ${group}
                                                     </option>
                                                 </c:forEach>
                                             </select></td>
@@ -106,22 +97,18 @@
                                         <td>
                                             <table>
                                                 <tr>
-                                                    <input type="hidden" name="forward" value="error"/>
                                                     <td><input type="button" name="Button"
                                                                value="<fmt:message key="global.btnClose"/>"
                                                                onClick="window.close()"></td>
-                                                    <td><input type="button" name="Button"
-                                                               value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.modifyMeasurementTypeBtn"/>"
-                                                               onclick="set('type');submit();"/></td>
-                                                    <td><input type="button" name="Button"
-                                                               value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.modifyMeasurementStyleBtn"/>"
-                                                               onclick="set('style');submit();"/></td>
-                                                    <td><input type="button" name="Button"
-                                                               value="Modify Decision Support for Group"
-                                                               onclick="set('dsHTML');submit();"/></td>
-                                                    <td><input type="button" name="Button"
+                                                    <td><input type="submit"
+                                                               value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.modifyMeasurementTypeBtn"/>"/></td>
+                                                    <td><input type="submit" formaction="${pageContext.request.contextPath}/encounter/oscarMeasurements/SelectMeasurementGroupStyle"
+                                                               value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.modifyMeasurementStyleBtn"/>"/></td>
+                                                    <td><input type="submit" formaction="${pageContext.request.contextPath}/encounter/oscarMeasurements/SelectMeasurementGroupDecisionSupport"
+                                                               value="Modify Decision Support for Group"/></td>
+                                                    <td><input type="submit" formaction="${pageContext.request.contextPath}/encounter/oscarMeasurements/DeleteMeasurementGroup"
                                                                value="<fmt:message key="encounter.oscarMeasurements.MeasurementsAction.deleteBtn"/>"
-                                                               onclick="confirmDelete('delete');"/></td>
+                                                               onclick="return confirmDelete();"/></td>
                                                 </tr>
                                             </table>
                                         </td>

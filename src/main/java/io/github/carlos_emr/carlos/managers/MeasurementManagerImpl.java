@@ -836,6 +836,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
     }
 
     @Override
+    @Transactional
     public void addMeasurementGroupDS(String groupName, String dsHTML) {
         PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
         String id = findGroupId(groupName);
@@ -853,6 +854,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
     }
 
     @Override
+    @Transactional
     public void removeMeasurementGroupDS(String propKey) {
         PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
         // Every row of the key goes: property.name is not unique, and two overlapping first saves of a group's

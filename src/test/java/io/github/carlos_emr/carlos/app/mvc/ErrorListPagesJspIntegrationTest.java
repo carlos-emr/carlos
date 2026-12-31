@@ -85,8 +85,6 @@ class ErrorListPagesJspIntegrationTest {
                 "encounter/oscarMeasurements/DisplayMeasurementTypes",
                 "encounter/oscarMeasurements/EditMeasurementGroup",
                 "encounter/oscarMeasurements/EditMeasurementGroupStyle",
-                "encounter/oscarMeasurements/ProcessAddMeasurementGroupAction",
-                "encounter/oscarMeasurements/ProcessEditMeasurementGroupAction",
                 "encounter/oscarMeasurements/SelectMeasurementGroup",
                 "error/failure",
                 "form/formXmlUpload",

@@ -137,10 +137,11 @@ async function workflow(s) {
   const base = `${s.config.baseUrl.pathname.replace(/\/$/, '')}${ROUTE}`;
   const probes = [
     ['DefineNewMeasurementGroup', {groupName: newGroup, styleSheet: '0'}, groupRows(newGroup)],
-    ['AddMeasurementGroup', {groupName: newGroup, styleSheet: '0', forward: 'add', selectedAddTypes: type.display}, groupRows(newGroup)],
-    ['EditMeasurementGroup', {groupName: group, forward: 'delete', selectedDeleteTypes: type.display}, groupRows(group)],
+    ['AddMeasurementGroup', {groupName: newGroup, styleSheet: '0', selectedAddTypes: type.display}, groupRows(newGroup)],
+    ['EditMeasurementGroupAddTypes', {groupName: group, selectedAddTypes: newType.display}, groupRows(group)],
+    ['EditMeasurementGroupRemoveTypes', {groupName: group, selectedDeleteTypes: type.display}, groupRows(group)],
     ['EditMeasurementStyle', {groupName: group, styleSheet: String(cssId)}, groupRows(group)],
-    ['SelectMeasurementGroup', {selectedGroupName: group, forward: 'delete'}, groupRows(group)],
+    ['DeleteMeasurementGroup', {selectedGroupName: group}, groupRows(group)],
     ['AddMeasurementType', {type: newType.type, typeDesc: 'FAKEPW routes', typeDisplayName: newType.display,
       measuringInstrc: 'FAKEPW routes', validation: '5'}, typeRows],
     ['AddMeasuringInstruction', {typeDisplayName: type.display, measuringInstrc: 'FAKEPW routes second', validation: '5'}, typeRows],

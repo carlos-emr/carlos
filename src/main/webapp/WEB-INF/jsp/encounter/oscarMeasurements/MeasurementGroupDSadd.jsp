@@ -50,17 +50,11 @@
 
 
 
-<%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.MeasurementManager" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="java.util.List" %>
+<%@ page import="org.apache.commons.lang3.StringUtils" %>
 
 <%
-    String groupName = session.getAttribute("groupName").toString();
-    String groupId = null;
-    String propKey = null;
-
-    MeasurementManager measurementManager = SpringUtils.getBean(MeasurementManager.class);
-
+    String groupName = (String) request.getAttribute("groupName");
 %>
 <!DOCTYPE html>
 <html>
@@ -86,22 +80,21 @@
         </strong> measurement group.</em></p>
 
 
-    <form action="<%= request.getContextPath() %>/encounter/oscarMeasurements/MeasurementGroupDecisionSupport" method="post" name="formAdd">
-        <%-- The group this page shows: another tab may open a different group in the session before this posts. --%>
+    <form action="<%= request.getContextPath() %>/encounter/oscarMeasurements/MeasurementGroupDecisionSupportAdd" method="post" name="formAdd">
         <input type="hidden" name="groupName" value="<carlos:encode value='<%= groupName %>' context="htmlAttribute"/>">
         <select name="htmlName">
             <option value="-1">Select Decision Support</option>
             <%
-                List<String> dsHtmlList = MeasurementManager.getFlowsheetDsHTML();
-                for (String file : dsHtmlList) {%>
+                List<String> files = (List<String>) request.getAttribute("decisionSupports");
+                for (String file : files) {%>
 
-            <option value="<%=file%>"><%=file.substring(0, file.lastIndexOf('.'))%>
+            <option value="<%=file%>"><%=StringUtils.substringBeforeLast(file, ".")%>
             </option>
 
             <%}%>
         </select>
 
-        <button type="submit" name="add" class="btn btn-primary" style="margin-top:-10px">Add</button>
+        <button type="submit" class="btn btn-primary" style="margin-top:-10px">Add</button>
         <a href="SetupGroupList" class="btn btn-secondary" style="margin-top:-10px">Cancel</a>
     </form>
 

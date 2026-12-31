@@ -1,3 +1,14 @@
+encounter/oscarMeasurements/SelectMeasurementGroup	*	*	. && ^new 404 	Dnew-chart-19	the four buttons have an address each
+encounter/oscarMeasurements/EditMeasurementGroup	*	*	. && ^new 404 	Dnew-chart-19	adding and removing types have an address each
+encounter/oscarMeasurements/MeasurementGroupDecisionSupport	*	*	. && ^new 404 	Dnew-chart-19	adding and removing have an address each
+encounter/oscarMeasurements/DefineNewMeasurementGroup	*	*	. && ^status 200->302$	Dnew-chart-19	the choice of the types is the next page
+encounter/oscarMeasurements/AddMeasurementGroup	*	*	. && ^status 200->302$	Dnew-chart-19	the new group is the next page
+encounter/oscarMeasurements/AddMeasurementGroup	*	*	. && ^status (?:200|403)->400$	Dnew-chart-19	a name that no group can have
+encounter/oscarMeasurements/SetupAddMeasurementGroup	*	*	. && ^status (?:200|403)->400$	Dnew-chart-19	a name that no group can have
+encounter/oscarMeasurements/SetupEditMeasurementGroup	*	*	. && ^status (?:200|403)->400$	Dnew-chart-19	a name that no group can have
+encounter/oscarMeasurements/SetupAddMeasurementGroup	POST	*	. && ^new 405 	Dnew-chart-19	a page that only shows something
+encounter/oscarMeasurements/SetupEditMeasurementGroup	POST	*	. && ^new 405 	Dnew-chart-19	a page that only shows something
+encounter/oscarMeasurements/SetupStyleSheetList	POST	*	. && ^new 405 	Dnew-chart-19	a page that only shows something
 # Chart. Entries chart-n: differences/chart.md.
 # chart-1, issue search of the classic note editor (branch issues, before the split). The story chart.txt posts places in lines 102 and 105; it has to send issueId=13 and issueId=16 as well (the version before ignores them).
 CaseManagementEntry	*	body	S~<input type="(?:checkbox" name="newIssueCheckList\[\d+\]\.checked" value="true|(?:checkbox|radio)" id="issue-result-\d+" name="issueId" value="\d+)"\s*/>~(box of a found issue)~	chart-1	the page sends which issue was ticked, not which row, and offers one choice only for a change of a diagnosis

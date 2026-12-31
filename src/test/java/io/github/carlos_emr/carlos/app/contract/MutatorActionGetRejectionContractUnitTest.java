@@ -39,8 +39,6 @@ import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordCo
 import io.github.carlos_emr.carlos.eform.actions.DelEFormController;
 import io.github.carlos_emr.carlos.eform.actions.RestoreEFormController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmissionService;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementGroupController;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDefineNewMeasurementGroupController;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
@@ -487,24 +485,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 // and 405s any other method before its privilege check and before any DAO use; the
                 // pages that show those forms are separate GET routes (Setup*, View*).
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDefineNewMeasurementGroupController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementGroupController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctEditMeasurementGroupController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctEditMeasurementStyleController",
-                        "_admin.measurements",
-                        "w"),
-                // A group's decision support add/remove (the Add and Remove pages' POST forms).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementGroupDecisionSupportController",
                         "_admin.measurements",
                         "w"),
                 Arguments.of(
@@ -1136,12 +1117,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // only
                     // oper=save and oper=del are POST-only (see AppointmentTypeControllerUnitTest).
                     "io.github.carlos_emr.carlos.appt.web.AppointmentTypeController",
-                    // Customize Measurements ▸ Edit Measurement Group: forward=type|style|dsHTML
-                    // only open an
-                    // editor; forward=delete removes the group and is POST-only (issue #3335).
-                    // Covered by
-                    // EctSelectMeasurementGroupControllerUnitTest.
-                    "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctSelectMeasurementGroupController",
                     // BPMH form: method=save and method=print store the form and must be POST;
                     // opening it permits GET.
                     // Focused GET/HEAD cases in BpmhFormRetrieveControllerUnitTest.

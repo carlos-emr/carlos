@@ -650,6 +650,7 @@
          MeasurementGroupCreationServiceIntegrationTest can prove a failed member insert
          rolls back the group's style row. -->
     <bean id="measurementGroupCreationService" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService" autowire="constructor" />
+    <bean id="measurementGroupPersister" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupPersister" autowire="constructor" />
     <!-- Real FaxManagerImpl so @Transactional gets a genuine tx proxy (tx:annotation-driven above);
          FaxManagerImplTransactionIntegrationTest exercises real per-recipient persist rollback.
          Its @Autowired FaxDocumentManager/FaxSchedulerJob dependencies are mocked below (a real

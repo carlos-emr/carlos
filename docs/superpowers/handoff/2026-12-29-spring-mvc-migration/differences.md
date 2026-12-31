@@ -320,6 +320,9 @@ Dnew-chart-17. `/encounter/IncomingEncounter` answers GET only. A provider numbe
 Dnew-chart-18. The Exit button of the retired encounter editor replaces the sizes of the provider's windows in one step. It deleted them first and stored the new ones after that, so an error between the two lost them.
 - `EncounterLayoutPersisterIntegrationTest`, `EctSaveEncounterPatientIsolationUnitTest`.
 
+Dnew-chart-19. The groups of measurements: each button has an address of its own; the common addresses `SelectMeasurementGroup`, `EditMeasurementGroup` and `MeasurementGroupDecisionSupport` are gone (404). Pages that only show something answer GET only. A name that no group can have is answered with 400; it was 403. After a new name, an added or a removed type and a deleted group the browser is redirected to the next page, where it got the page itself or a page that sent itself on by a script. The group stands in the form and no longer in the session, so two windows with different groups do not change each other's group.
+- `MeasurementGroupControllerUnitTest`, `MeasurementGroupPersisterIntegrationTest`, `MeasurementGroupPagesJspIntegrationTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
