@@ -83,35 +83,29 @@ public final class ViewAddRxCommentController extends PageSupport {
             throw new SecurityException("missing required sec object (_rx)");
         }
 
-        if (request.getParameter("originalVersion") != null || request.getParameter("originalComment") != null || request.getParameter(ORIGINAL_COMMENT_HASH) != null) {
-            try {
-                Long original = io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.originalVersion(request.getParameter("originalVersion"));
-                long version = request.getParameter(ORIGINAL_COMMENT_HASH) != null
-                        ? validator.updateCommentDigest(loggedInProvider, prescription.getDemographicId(), scriptNo, original,
-                                request.getParameter(ORIGINAL_COMMENT_HASH), comment)
-                        : validator.updateComment(loggedInProvider, prescription.getDemographicId(), scriptNo, original,
-                                request.getParameter("originalComment"), request.getParameter("originalComment") != null, comment);
-                response.setHeader("X-Carlos-Rx-Comment-Hash", io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.commentDigest(comment));
-                response.setHeader("X-Carlos-Rx-Comment", "written");
-                response.setHeader("X-Carlos-Rx-Comment-Version", Long.toString(version));
-                response.setStatus(HttpServletResponse.SC_NO_CONTENT);
-                return NONE;
-            } catch (io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict conflict) {
-                response.sendError(HttpServletResponse.SC_CONFLICT); return NONE;
-            } catch (IllegalArgumentException invalid) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST); return NONE;
-            }
-        }
-        int updated = prescriptionDao.updatePrescriptionsByScriptNo(scriptNo, comment);
-        // Driver configurations that count changed rather than matched rows return zero
-        // for a no-op retry. Confirm the exact stored value with a fresh scalar read; the
-        // entity loaded for authorization above may be stale after the bulk update.
-        if (updated != 1 && !(updated == 0 && prescriptionDao.hasExactComments(scriptNo, comment))) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
+        String originalComment = request.getParameter("originalComment");
+        String originalHash = request.getParameter(ORIGINAL_COMMENT_HASH);
+        // Without what the user has read there is no telling whether somebody else has changed the notes since.
+        if (request.getParameter("originalVersion") == null && originalComment == null && originalHash == null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        response.setHeader("X-Carlos-Rx-Comment", "written");
-        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
-        return NONE;
+        try {
+            Long original = RxSourceVersionValidator.originalVersion(request.getParameter("originalVersion"));
+            long version = originalHash != null
+                    ? validator.updateCommentDigest(loggedInProvider, prescription.getDemographicId(), scriptNo, original,
+                            originalHash, comment)
+                    : validator.updateComment(loggedInProvider, prescription.getDemographicId(), scriptNo, original,
+                            originalComment, originalComment != null, comment);
+            response.setHeader("X-Carlos-Rx-Comment-Hash", RxSourceVersionValidator.commentDigest(comment));
+            response.setHeader("X-Carlos-Rx-Comment", "written");
+            response.setHeader("X-Carlos-Rx-Comment-Version", Long.toString(version));
+            response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+            return NONE;
+        } catch (RxSourceVersionValidator.Conflict conflict) {
+            response.sendError(HttpServletResponse.SC_CONFLICT); return NONE;
+        } catch (IllegalArgumentException invalid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST); return NONE;
+        }
     }
 }

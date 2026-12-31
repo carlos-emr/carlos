@@ -847,11 +847,6 @@ public class RxPrescriptionData {
         return rx.getId().toString();
     }
 
-    public int setScriptComment(String scriptNo, String comment) {
-        PrescriptionDao dao = SpringUtils.getBean(PrescriptionDao.class);
-        return dao.updatePrescriptionsByScriptNo(Integer.parseInt(scriptNo), comment);
-    }
-
     public String getScriptComment(String scriptNo) {
         PrescriptionDao dao = SpringUtils.getBean(PrescriptionDao.class);
         io.github.carlos_emr.carlos.commn.model.Prescription p = dao.find(ConversionUtils.fromIntString(scriptNo));

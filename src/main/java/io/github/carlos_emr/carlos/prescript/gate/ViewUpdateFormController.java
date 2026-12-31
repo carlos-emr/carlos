@@ -101,31 +101,30 @@ public final class ViewUpdateFormController extends PageSupport {
 
         if (update) {
             String form = request.getParameter("drugForm");
+            // Without the version that the user has read there is no telling whether somebody else has changed the drug.
             if (request.getParameter("originalVersion") == null) {
-                // Older callers retain their existing contract; current editors always submit a version.
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            try {
+                Long original = io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.originalVersion(request.getParameter("originalVersion"));
+                if (form == null || form.length() > 50) throw new IllegalArgumentException();
+                long version = rxSourceVersionValidator
+                        .updateForm(loggedInInfo.getLoggedInProviderNo(), drug.getDemographicId(), drug.getId(), original, form);
                 drug.setDrugForm(form);
-                drugDao.merge(drug);
-            } else {
-                try {
-                    Long original = io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.originalVersion(request.getParameter("originalVersion"));
-                    if (form == null || form.length() > 50) throw new IllegalArgumentException();
-                    long version = rxSourceVersionValidator
-                            .updateForm(loggedInInfo.getLoggedInProviderNo(), drug.getDemographicId(), drug.getId(), original, form);
-                    drug.setDrugForm(form);
-                    drug.setRowVersion(version);
-                } catch (io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict conflict) {
-                    response.setStatus(HttpServletResponse.SC_CONFLICT);
-                    request.setAttribute("drugFormConflict", Boolean.TRUE);
-                    request.setAttribute("drugId", drug.getId());
-                    var current = rxSourceVersionValidator.currentForm(drug.getDemographicId(), drug.getId());
-                    if (current == null) { response.sendError(HttpServletResponse.SC_NOT_FOUND); return NONE; }
-                    request.setAttribute("rejectedDrugForm", form);
-                    request.setAttribute("drugForm", current.form());
-                    request.setAttribute("drugFormVersion", current.version());
-                    return SUCCESS;
-                } catch (IllegalArgumentException invalid) {
-                    response.sendError(HttpServletResponse.SC_BAD_REQUEST); return NONE;
-                }
+                drug.setRowVersion(version);
+            } catch (io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict conflict) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                request.setAttribute("drugFormConflict", Boolean.TRUE);
+                request.setAttribute("drugId", drug.getId());
+                var current = rxSourceVersionValidator.currentForm(drug.getDemographicId(), drug.getId());
+                if (current == null) { response.sendError(HttpServletResponse.SC_NOT_FOUND); return NONE; }
+                request.setAttribute("rejectedDrugForm", form);
+                request.setAttribute("drugForm", current.form());
+                request.setAttribute("drugFormVersion", current.version());
+                return SUCCESS;
+            } catch (IllegalArgumentException invalid) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST); return NONE;
             }
             request.setAttribute("drugFormUpdated", Boolean.TRUE);
         }

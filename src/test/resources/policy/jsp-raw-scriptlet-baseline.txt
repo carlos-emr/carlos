@@ -134,7 +134,6 @@
 18	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/wcbForms.jsp
 18	3	src/main/webapp/WEB-INF/jsp/calendar/oscarCalendarPopup.jsp
 22	0	src/main/webapp/WEB-INF/jsp/carlosrx/AddReaction2.jsp
-2	0	src/main/webapp/WEB-INF/jsp/carlosrx/AddRxComment.jsp
 5	0	src/main/webapp/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp
 10	0	src/main/webapp/WEB-INF/jsp/carlosrx/ChooseDrug.jsp
 3	0	src/main/webapp/WEB-INF/jsp/carlosrx/CopyFavorites2.jsp
@@ -597,7 +596,6 @@
 88	0	src/main/webapp/WEB-INF/jsp/report/reportonbilledphcp.jsp
 18	0	src/main/webapp/WEB-INF/jsp/report/reportonbilledvisitprovider.jsp
 21	0	src/main/webapp/WEB-INF/jsp/rx/AddReaction2.jsp
-2	0	src/main/webapp/WEB-INF/jsp/rx/AddRxComment.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/ChooseAllergy2.jsp
 11	1	src/main/webapp/WEB-INF/jsp/rx/ChooseDrug.jsp
 3	0	src/main/webapp/WEB-INF/jsp/rx/CopyFavorites2.jsp

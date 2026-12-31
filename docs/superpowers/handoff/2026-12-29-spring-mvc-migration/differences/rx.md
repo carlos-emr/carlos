@@ -81,6 +81,10 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Recordings: the stories that press Delete or save a setting send the old forms, which are refused.
 - rx-9 Review of phone numbers (`PhoneReview`): "Mark as seen" is `/admin/phoneReviewMarkSeen`; `/admin/phoneReview` shows the lists. An unknown name of a list and a number of a clinic that cannot be read are refused with 400 before anything is read.
   Tests: `PhoneReviewControllerUnitTest`, `PhoneReviewViewModelAssemblerUnitTest`, `scripts/phone-numbers-playwright-checks.js`. Recordings: none press the button.
+- Defects that are older than the migration, prescriptions and messages:
+  - The notes of a printed prescription and the form of a stored drug are saved only when the request says what the user has read (`originalVersion`, `originalComment` or `originalCommentHash`), 400 without it; before, such a request wrote over
+    a change that somebody else had just made. The pages of CARLOS always send it. Two pages below `WEB-INF` that no address showed (`rx/AddRxComment.jsp`, `carlosrx/AddRxComment.jsp`) and the write without the comparison are gone.
+    Tests: `ViewAddRxCommentControllerUnitTest`, `ViewUpdateFormControllerUnitTest`.
 
 ## Nothing reaches it
 

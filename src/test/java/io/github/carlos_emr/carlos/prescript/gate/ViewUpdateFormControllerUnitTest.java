@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -74,6 +75,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
     private DrugDao drugDao;
+    private RxSourceVersionValidator validator;
     private LoggedInInfo loggedInInfo;
     private Drug drug;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
@@ -88,6 +90,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfo = mock(LoggedInInfo.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(DrugDao.class, drugDao);
+        validator = createAndRegisterMock(RxSourceVersionValidator.class);
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), anyString(), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_rx"), anyString(), anyInt())).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
@@ -142,13 +145,31 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("action", "update");
         request.addParameter("drugForm", "Capsule");
+        request.addParameter("originalVersion", "3");
+        when(validator.updateForm(any(), eq(DEMOGRAPHIC_NO), eq(DRUG_ID), eq(3L), eq("Capsule"))).thenReturn(4L);
 
         assertThat(newController(ViewUpdateFormController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(drug.getDrugForm()).isEqualTo("Capsule");
-        verify(drugDao).merge(drug);
+        assertThat(request.getAttribute("drugFormVersion")).isEqualTo(4L);
+        verify(drugDao, never()).merge(any());
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_rx", "w", DEMOGRAPHIC_NO);
         assertThat(request.getAttribute("drugFormUpdated")).isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    @DisplayName("should refuse a change that does not say which version the user has read")
+    void shouldChangeNothing_withoutTheOriginalVersion() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("action", "update");
+        request.addParameter("drugForm", "Capsule");
+
+        assertThat(newController(ViewUpdateFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(drug.getDrugForm()).isEqualTo("Tablet");
+        verify(drugDao, never()).merge(any());
+        verifyNoInteractions(validator);
     }
 
     @ParameterizedTest(name = "{0}")
