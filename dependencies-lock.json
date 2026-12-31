@@ -208,6 +208,14 @@
     "optional" : false,
     "integrity" : "sha512:325z1dVc99qQ4VylTvcaaVpdiB/WTbslTOu1OGikRKr3qAylVjk7GCNm+S9PeG5cRFdZD8PW8sijhHtfA8ab2g=="
   }, {
+    "groupId" : "com.fasterxml",
+    "artifactId" : "classmate",
+    "version" : "1.7.1",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:d+njuA2whkamWN6po+7yEmDdF10ltThnUDLaqszHxCxhYds38OW/EECyDHvO6ujlr+HTfSnQB/AP2mZuSA3v4A=="
+  }, {
     "groupId" : "com.github.ben-manes.caffeine",
     "artifactId" : "caffeine",
     "version" : "3.3.1",
@@ -615,6 +623,14 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:hlH8FLeeKE/inf9bLK2/Z0hhXs7N55jEJodHL09v0fgO4F7FN5QCHGKhGr7QwBcLsIso0/nNf1YusyC8mHDd7A=="
+  }, {
+    "groupId" : "jakarta.validation",
+    "artifactId" : "jakarta.validation-api",
+    "version" : "3.1.1",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:Akg/nWMVOKcfQ2mC7ThCxdBUeB7Fg1C6M/0ODbkttTHKoXq9LnqiWgYrpM1ehbY6J7YVBB3yNv+5eac/3RIeGA=="
   }, {
     "groupId" : "jakarta.xml.bind",
     "artifactId" : "jakarta.xml.bind-api",
@@ -1553,13 +1569,21 @@
     "optional" : false,
     "integrity" : "sha512:sLtIXhEMIXPKkZjJ0oak3QXMqFEMZzTm26hLbG+BBljpA/yeukETH8X2+3ksOS/6IlZV+Ss7hMYwXUEH6XTCqA=="
   }, {
-    "groupId" : "org.jboss.logging",
-    "artifactId" : "jboss-logging",
-    "version" : "3.6.1.Final",
-    "scope" : "runtime",
+    "groupId" : "org.hibernate.validator",
+    "artifactId" : "hibernate-validator",
+    "version" : "9.1.6.Final",
+    "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:Pe5/rcBEB1OCSN7zj9CuiFwqpFTio47Kr373SrwVBfTvzT4aTgJMnyjTf6u2Y8Gcw/KbdkGzCU1aUE6TcwxKIg=="
+    "integrity" : "sha512:+LeIAL58d/TZVLAfh1El+x0Gf1M6Lf9QOofqkac6PG4SMYLOF5AbWXvINAZqcNjSmDuoZQz1q341+nVARnvTjQ=="
+  }, {
+    "groupId" : "org.jboss.logging",
+    "artifactId" : "jboss-logging",
+    "version" : "3.6.3.Final",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:W04CExhdebQHNSAg5VCrC6uoefpGVnC1kvNnGlOuASjOnS0f1nwiY71iXNVUnsRJUh0gAFTIvtngwNG2AEoChw=="
   }, {
     "groupId" : "org.jrobin",
     "artifactId" : "jrobin",

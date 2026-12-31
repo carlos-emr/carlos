@@ -84,7 +84,6 @@ model compiler and code generator.
 | Artifact | Resolved | Asked for | Why it stays |
 |----------|----------|-----------|--------------|
 | `org.ehcache:ehcache` | 3.10.8 (CXF) | 3.12.0 (WSS4J) | not yet reviewed for a move |
-| `org.jboss.logging:jboss-logging` | 3.6.1.Final (Hibernate) | 3.6.3.Final (`hibernate-models`) | not yet reviewed for a move |
 
 Remove an entry when its downgrade goes away; add one only with its reason.
 
