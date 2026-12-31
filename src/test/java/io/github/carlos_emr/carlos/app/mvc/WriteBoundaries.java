@@ -194,7 +194,7 @@ final class WriteBoundaries {
         return Stream.iterate(type, one -> one != null, one -> one.contains("$") ? one.substring(0, one.lastIndexOf('$')) : null);
     }
 
-    private static String describe(StoredWrites.Node node) {
+    static String describe(StoredWrites.Node node) {
         return node.code.owner().name.replaceFirst("^io/github/carlos_emr/carlos/", "").replace('/', '.') + "." + node.name();
     }
 }

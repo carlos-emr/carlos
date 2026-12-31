@@ -596,7 +596,13 @@ to the place that stores something. What a method is called does not matter. A n
 | `several transactions: Service.method` | One way through the method stores more than once, each time in a transaction of its own. Make it one. Where the steps are separate on purpose, name the method in `IN_STEPS` of the test with the reason |
 | `no proxy: Class.method Service.method` | The called method declares a transaction that does not begin, because the call stays inside the object. Declare it on the method that is called from outside, or move the inner method to another service |
 
-`BeanLookupsUnitTest` does the same for classes that fetch their beans with `SpringUtils.getBean` or from the servlet context
+A DAO method with `Propagation.MANDATORY` works only in the transaction of its caller. `TransactionDemandsUnitTest` follows the
+calls from each handler, servlet, filter, web service and job, and fails with the whole way if one reaches such a method while no
+transaction is open: put `@Transactional` on the service method on that way; a call within the same object does not begin one. If
+a way holds for a reason that the test cannot see, add the call with its reason to `HOLDING`; JSPs and programs with a `main`
+method are not looked at.
+
+`BeanLookupsUnitTest` works with a list as well, for classes that fetch their beans with `SpringUtils.getBean` or from the servlet context
 (`src/test/resources/mvc/classes-that-fetch-beans.txt`).
 
 **Look for a caller first.** Delete a method that nobody calls, instead of repairing it. Some lines stand for such methods.
@@ -802,10 +808,11 @@ needs the 404 for an unknown name. With `JspRenderServer` check that a page show
 read [Clinical workflow browser checks](ui-tests/clinical-workflow-browser-checks.md); `scripts/playwright-suite.json`
 lists them.
 
-Three tests look at all controllers. `PageControllerWiringUnitTest` finds a constructor argument that no bean fits, or
+Four tests look at all controllers. `PageControllerWiringUnitTest` finds a constructor argument that no bean fits, or
 more than one; without it, the page would only fail when somebody opens it. For a bean that may be missing or is made
-anew for each use, take an `ObjectProvider`. `ControllerStateUnitTest` finds a field that can change or be filled, and
-`ControllerWritesUnitTest` a [write](#writes) that no service covers.
+anew for each use, take an `ObjectProvider`. `ControllerStateUnitTest` finds a field that can change or be filled,
+`ControllerWritesUnitTest` a [write](#writes) that no service covers, and `TransactionDemandsUnitTest` a call that needs a
+transaction and gets none.
 
 ## Families of pages
 

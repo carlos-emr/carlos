@@ -28,7 +28,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.SimpleJdbcCall;
 import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
@@ -135,7 +134,7 @@ class ControllerWritesUnitTest {
     @DisplayName("should find no write outside a service beyond the recorded ones")
     void shouldFindNothingNew_inTheApplication() throws IOException {
         List<String> controllers = PageControllers.all().stream().map(CompiledClasses::name).toList();
-        Set<String> beans = beans();
+        Set<String> beans = ApplicationBeans.read(ControllerWritesUnitTest.class).types().stream().map(CompiledClasses::name).collect(Collectors.toSet());
         assertThat(beans).hasSizeGreaterThan(1_000);
         WriteBoundaries application = new WriteBoundaries(classes, beans::contains, controllers);
         assertThat(application.writes().all()).as("What controllers can reach").hasSizeGreaterThan(60_000);
@@ -155,12 +154,6 @@ class ControllerWritesUnitTest {
 
     private static boolean isNamed(String exception, String line) {
         return exception.endsWith(".") ? line.startsWith(exception) : (line + " ").startsWith(exception + " ");
-    }
-
-    private static Set<String> beans() throws IOException {
-        DefaultListableBeanFactory definitions = ApplicationBeans.read(ControllerWritesUnitTest.class).definitions();
-        return Stream.of(definitions.getBeanDefinitionNames()).map(name -> definitions.getType(name, false)).filter(type -> type != null)
-                .map(CompiledClasses::name).collect(Collectors.toSet());
     }
 
     @Test
