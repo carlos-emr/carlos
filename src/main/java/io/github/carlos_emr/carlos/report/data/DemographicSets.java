@@ -54,14 +54,6 @@ public class DemographicSets {
     public DemographicSets() {
     }
 
-    public void addDemographicSet(String setName, String demographic) {
-        addDemographicSet(setName, List.of(demographic));
-    }
-
-    public void addDemographicSet(String setName, List<String> demoList) {
-        demographicSetsDao.addActiveMembers(setName, demoList.stream().map(Integer::valueOf).toList());
-    }
-
     public List<String> getDemographicSet(List<String> setNames) {
         List<String> retval = new ArrayList<String>();
 

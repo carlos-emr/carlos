@@ -119,7 +119,7 @@ class PatientSetControllerUnitTest {
         request.setParameter("demoNo", "41", "43");
         MockHttpServletResponse response = pages.send(request);
 
-        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp");
+        assertThat(response.getRedirectedUrl()).endsWith("/oscarReport/ViewReportDemographicReport");
         verify(sets).addActiveMembers("FAKE set", List.of(41, 43));
     }
 

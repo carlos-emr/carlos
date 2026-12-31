@@ -29,84 +29,42 @@
 
 package io.github.carlos_emr.carlos.report.pageUtil;
 
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import org.apache.commons.lang3.ArrayUtils;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
+/** What the demographic report asks for: the columns, the conditions, the order and the number of patients. */
 public final class RptDemographicReport2Form {
 
-    public String[] select;
-    public String age;
-    public String startYear;
-    public String endYear;
-    public String firstName;
-    public String lastName;
-    public String[] rosterStatus;
-    public String sex;
-    public String[] providerNo;
-    public String[] patientStatus;
-    public String query;
-    public String queryName;
-    public String savedQuery;
-    public String orderBy;
-    public String resultNum;
-    public String ageStyle;
-    public String asofDate;
-    public String studyId;
-    public String demoIds;
+    private String[] select;
+    private String age;
+    private String startYear;
+    private String endYear;
+    private String firstName;
+    private String lastName;
+    private String[] rosterStatus;
+    private String sex;
+    private String[] providerNo;
+    private String[] patientStatus;
+    private String queryName;
+    private String savedQuery;
+    private String orderBy;
+    private String resultNum;
+    private String ageStyle;
+    private String asofDate;
+    private String demoIds;
+    private String setName;
 
-    public String setName;
-
-    ////////////////////////////////////////////////////////////////////////
-    public void copyConstructor(RptDemographicReport2Form drf) {
-        this.select = drf.select;
-        this.age = drf.age;
-        this.startYear = drf.startYear;
-        this.endYear = drf.endYear;
-        this.firstName = drf.firstName;
-        this.lastName = drf.lastName;
-        this.rosterStatus = drf.rosterStatus;
-        this.sex = drf.sex;
-        this.providerNo = drf.providerNo;
-        this.patientStatus = drf.patientStatus;
-        this.asofDate = drf.asofDate;
-        this.studyId = drf.studyId;
-        this.demoIds = drf.demoIds;
-
-        ///            this.queryName      =;
-        //            this.savedQuery     =;
-    }
-
-    //=---------------------------------------------------------------------
-    ////////////////////////////////////////////////////////////////////////
-    public String getQuery() {
-        return query;
-    }
-
-    public void setQuery(String str) {
-        MiscUtils.getLogger().debug("setQuery " + str);
-        query = str;
-    }
-
-    //=---------------------------------------------------------------------
-    ////////////////////////////////////////////////////////////////////////
     public String[] getSelect() {
         return select;
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
     public void addDemoIfNotPresent() {
-        if (select != null) {
-            List list = Arrays.asList(select);
-            if (!list.contains("demographic_no")) {
-                ArrayList aList = new ArrayList(list);
-                aList.add(0, "demographic_no");
-                select = (String[]) aList.toArray(select);
-            }
-
+        if (select != null && !ArrayUtils.contains(select, "demographic_no")) {
+            select = ArrayUtils.addFirst(select, "demographic_no");
         }
     }
 
@@ -114,9 +72,6 @@ public final class RptDemographicReport2Form {
         select = str;
     }
 
-    //=---------------------------------------------------------------------
-
-    ////////////////////////////////////////////////////////////////////////
     public String getAge() {
         return age;
     }
@@ -125,9 +80,6 @@ public final class RptDemographicReport2Form {
         this.age = age;
     }
 
-    //=---------------------------------------------------------------------
-
-    ////////////////////////////////////////////////////////////////////////
     public String getStartYear() {
         return startYear;
     }
@@ -136,9 +88,6 @@ public final class RptDemographicReport2Form {
         this.startYear = startYear;
     }
 
-    //=---------------------------------------------------------------------
-
-    ////////////////////////////////////////////////////////////////////////
     public String getEndYear() {
         return endYear;
     }
@@ -147,9 +96,6 @@ public final class RptDemographicReport2Form {
         this.endYear = endYear;
     }
 
-    //=---------------------------------------------------------------------
-
-    ////////////////////////////////////////////////////////////////////////
     public String getFirstName() {
         return firstName;
     }
@@ -158,8 +104,6 @@ public final class RptDemographicReport2Form {
         this.firstName = firstName;
     }
 
-    //=---------------------------------------------------------------------
-    ////////////////////////////////////////////////////////////////////////
     public String getLastName() {
         return lastName;
     }
@@ -168,9 +112,6 @@ public final class RptDemographicReport2Form {
         this.lastName = lastName;
     }
 
-    //=---------------------------------------------------------------------
-
-    ////////////////////////////////////////////////////////////////////////
     public String[] getRosterStatus() {
         return rosterStatus;
     }
@@ -179,9 +120,6 @@ public final class RptDemographicReport2Form {
         this.rosterStatus = rosterStatus;
     }
 
-    //=---------------------------------------------------------------------
-
-    ////////////////////////////////////////////////////////////////////////
     public String getSex() {
         return sex;
     }
@@ -190,9 +128,6 @@ public final class RptDemographicReport2Form {
         this.sex = sex;
     }
 
-    //=---------------------------------------------------------------------
-
-    ////////////////////////////////////////////////////////////////////////
     public String[] getProviderNo() {
         return providerNo;
     }
@@ -201,9 +136,6 @@ public final class RptDemographicReport2Form {
         this.providerNo = providerNo;
     }
 
-    //=---------------------------------------------------------------------
-
-    ////////////////////////////////////////////////////////////////////////
     public String[] getPatientStatus() {
         return patientStatus;
     }
@@ -212,9 +144,6 @@ public final class RptDemographicReport2Form {
         this.patientStatus = patientStatus;
     }
 
-    //=---------------------------------------------------------------------
-
-    ////////////////////////////////////////////////////////////////////////
     public String getQueryName() {
         return queryName;
     }
@@ -223,9 +152,6 @@ public final class RptDemographicReport2Form {
         this.queryName = str;
     }
 
-    //=---------------------------------------------------------------------
-
-    ////////////////////////////////////////////////////////////////////////
     public String getSavedQuery() {
         return this.savedQuery;
     }
@@ -234,61 +160,28 @@ public final class RptDemographicReport2Form {
         this.savedQuery = str;
     }
 
-    //=---------------------------------------------------------------------
-
-    ////////////////////////////////////////////////////////////////////////
     public String getOrderBy() {
-        if (this.orderBy == null) {
-            this.orderBy = new String();
-        }
-        return this.orderBy;
+        return Objects.requireNonNullElse(orderBy, "");
     }
 
     public void setOrderBy(String str) {
         this.orderBy = str;
     }
 
-    //=---------------------------------------------------------------------
-
-    ////////////////////////////////////////////////////////////////////////
     public String getResultNum() {
-        if (this.resultNum == null) {
-            this.resultNum = new String();
-        }
-        return this.resultNum;
+        return Objects.requireNonNullElse(resultNum, "");
     }
 
     public void setResultNum(String str) {
         this.resultNum = str;
     }
 
-    //=---------------------------------------------------------------------
-
     public String getAgeStyle() {
-        if (this.ageStyle == null) {
-            this.ageStyle = new String();
-        }
-        return this.ageStyle;
+        return Objects.requireNonNullElse(ageStyle, "");
     }
 
     public void setAgeStyle(String str) {
         this.ageStyle = str;
-    }
-
-    //=---------------------------------------------------------------------
-
-    public boolean validateYear(String str) {
-        boolean retval = false;
-        if (str != null && str.length() > 0) {
-            str = str.trim();
-            MiscUtils.getLogger().debug("Start Year = " + str + "< len = " + str.length());
-            try {
-                Integer.parseInt(str);
-                retval = true;
-            } catch (Exception e) {
-            }
-        }
-        return retval;
     }
 
     public String getDemoIds() {
@@ -313,30 +206,12 @@ public final class RptDemographicReport2Form {
         return result;
     }
 
-    /**
-     * Getter for property asofDate.
-     *
-     * @return Value of property asofDate.
-     */
     public String getAsofDate() {
         return asofDate;
     }
 
-    /**
-     * Setter for property asofDate.
-     *
-     * @param asofDate New value of property asofDate.
-     */
     public void setAsofDate(String asofDate) {
         this.asofDate = asofDate;
-    }
-
-    public String getStudyId() {
-        return studyId;
-    }
-
-    public void setStudyId(String studyId) {
-        this.studyId = studyId;
     }
 
     public String getSetName() {
@@ -346,5 +221,4 @@ public final class RptDemographicReport2Form {
     public void setSetName(String setName) {
         this.setName = setName;
     }
-
 }

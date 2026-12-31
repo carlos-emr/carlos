@@ -56,8 +56,6 @@ public class PatientSetController {
 
     /** The most patients that one request can put into a set. */
     static final int MAX_PATIENTS = 10_000;
-    /** The length of the column for the name. */
-    private static final int MAX_NAME_LENGTH = 20;
 
     private final PatientSetService patientSets;
     private final DemographicManager patients;
@@ -76,7 +74,7 @@ public class PatientSetController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         add(setName, demoNo);
-        return "oscarReport/ReportDemographicReport";
+        return "redirect:/oscarReport/ViewReportDemographicReport";
     }
 
     @GetOrPostMapping("/report/DemographicSetEdit")
@@ -156,7 +154,7 @@ public class PatientSetController {
     }
 
     private void add(String setName, List<Integer> demographicNos) {
-        if (setName.isBlank() || setName.length() > MAX_NAME_LENGTH) {
+        if (!PatientSetService.isName(setName)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         patientSets.add(setName, demographicNos);

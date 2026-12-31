@@ -4,7 +4,7 @@
  * Demographic Report Tool criteria, each checked against what the criterion means (gap-records, §3.6).
  * patient-set-cohort and demographic-report-favourites use only last name, sex and an id list; this one
  * drives the cohort selectors a clinic uses to build a recall population.
- * User path: Schedule ▸ Report ▸ Demographic Report Tool (report/DemographicReport) ▸ pick the columns, the
+ * User path: Schedule ▸ Report ▸ Demographic Report Tool (oscarReport/ViewReportDemographicReport) ▸ pick the columns, the
  * Demographic IDs of the six owned patients and ONE criterion at a time ▸ Run Query ▸ the result table.
  * Criteria asserted: Sex; Age younger than / older than / equal to / between, in "Exact" style and in the
  * "In the year" style (calendar-year difference, birthday ignored), and with an "As of" date; Roster Status

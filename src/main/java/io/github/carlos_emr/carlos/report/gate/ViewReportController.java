@@ -47,20 +47,6 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 @RequiresPrivilege("_report")
 public final class ViewReportController extends PageSupport {
 
-    @GetOrPostMapping("/oscarReport/ViewManageDemographicQueryFavourites")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/ManageDemographicQueryFavourites.jsp")
-    public String viewManageDemographicQueryFavourites(HttpServletResponse response)
-            throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/ViewReportDemographicReport")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp")
-    public String viewReportDemographicReport(HttpServletResponse response)
-            throws Exception {
-        return execute(response);
-    }
-
     @GetOrPostMapping("/oscarReport/ViewEditCodeDesc")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/editCodeDesc.jsp")
     public String viewEditCodeDesc(HttpServletResponse response) throws Exception {

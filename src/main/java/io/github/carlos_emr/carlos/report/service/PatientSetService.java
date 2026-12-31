@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.report.service;
 
 import java.util.List;
 
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,6 +53,9 @@ public class PatientSetService {
     /** The value of {@link DemographicSets#getEligibility()} for a patient who is not eligible. */
     private static final String NOT_ELIGIBLE = "1";
 
+    /** The length of the column for the name. */
+    private static final int MAX_NAME_LENGTH = 20;
+
     private final DemographicSetsDao sets;
     private final DemographicManager patients;
 
@@ -66,6 +70,11 @@ public class PatientSetService {
      * @param patient {@code null} if the record of the patient no longer exists
      */
     public record Member(Integer demographicNo, boolean eligible, Demographic patient) { }
+
+    /** Whether a set can have this name. */
+    public static boolean isName(String setName) {
+        return StringUtils.isNotBlank(setName) && setName.length() <= MAX_NAME_LENGTH;
+    }
 
     /** The names of all sets. */
     public List<String> names() {

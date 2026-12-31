@@ -1001,10 +1001,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
-                    // Demographic report favourites and patient sets (#4225) are POST-only;
-                    // report display/run/load remain GET-compatible. Focused
-                    // RptDemographicReportControllerUnitTest.
-                    "io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReportController",
                     // UploadLoginTextControllerUnitTest covers read-only GET and mutation-intent
                     // rejection.
                     "io.github.carlos_emr.carlos.login.UploadLoginTextController",

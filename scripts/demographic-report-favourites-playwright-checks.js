@@ -28,7 +28,13 @@ const {runWorkflow} = require('./lib/workflow-session');
 const TIMEOUT = 30000;
 const COLUMNS = ['demographic_no', 'last_name', 'first_name', 'sex'];
 
-const WRITE_INTENTS = ['Save Query', 'Run Query And Save to Patient Set'];
+const DISPLAY = '/oscarReport/ViewReportDemographicReport';
+const RUN = '/report/DemographicReportRun';
+// The label of each button that writes, with the address that it sends the form to.
+const WRITE_INTENTS = [
+  ['Save Query', '/report/DemographicReportSaveQuery'],
+  ['Run Query And Save to Patient Set', '/report/DemographicReportSavePatientSet'],
+];
 
 function reportMutationNames(marker, suffix) {
   h.assert(/^FAKE-PW[0-9a-f]{16}$/.test(marker) && /^[A-Z][0-9]$/.test(suffix), 'Invalid owned report probe marker');
@@ -57,13 +63,13 @@ function registerOwnedPatientSets(s, secondPatient) {
 }
 
 async function assertReportMutationRefused(s, {method, intent, queryName, setName}) {
-  h.assert(['GET', 'HEAD', 'POST'].includes(method) && WRITE_INTENTS.includes(intent), 'Invalid report refusal probe');
+  h.assert(['GET', 'HEAD', 'POST'].includes(method) && new Map(WRITE_INTENTS).has(intent), 'Invalid report refusal probe');
   const favouriteWhere = `queryName=${h.sqlString(queryName)}`;
   const setWhere = `set_name=${h.sqlString(setName)}`;
   h.assert(s.sql.value(`SELECT COUNT(*) FROM demographicQueryFavourites WHERE ${favouriteWhere}`) === '0'
     && s.sql.value(`SELECT COUNT(*) FROM demographicSets WHERE ${setWhere}`) === '0', 'Report probe names are not empty');
-  const fields = {query: intent, queryName, setName, select: 'demographic_no', lastName: s.marker, sex: '1'};
-  const response = await s.context.request.fetch(h.appUrl(s.config.baseUrl, '/report/DemographicReport'),
+  const fields = {queryName, setName, select: 'demographic_no', lastName: s.marker, sex: '1'};
+  const response = await s.context.request.fetch(h.appUrl(s.config.baseUrl, new Map(WRITE_INTENTS).get(intent)),
     {method, ...(method === 'POST' ? {form: fields} : {params: fields}), maxRedirects: 0});
   const expectedStatus = method === 'POST' ? 403 : 405;
   h.assert(response.status() === expectedStatus, `${method} report write intent answered HTTP ${response.status()}, expected ${expectedStatus}`);
@@ -72,11 +78,11 @@ async function assertReportMutationRefused(s, {method, intent, queryName, setNam
   h.assert(s.sql.value(`SELECT COUNT(*) FROM demographicSets WHERE ${setWhere}`) === '0', `${method} report refusal wrote a patient-set row`);
 }
 
-async function submitReportWrite(page, intent, submit, reportUrl) {
+async function submitReportWrite(page, intent, submit, baseUrl) {
+  const address = new URL(h.appUrl(baseUrl, new Map(WRITE_INTENTS).get(intent)));
   const native = page.waitForRequest(request => request.method() === 'POST'
-    && new URL(request.url()).origin === new URL(reportUrl).origin
-    && new URL(request.url()).pathname === new URL(reportUrl).pathname
-    && new URLSearchParams(request.postData() || '').get('query') === intent, {timeout: TIMEOUT});
+    && new URL(request.url()).origin === address.origin
+    && new URL(request.url()).pathname === address.pathname, {timeout: TIMEOUT});
   const [request] = await Promise.all([native, submit(page, intent)]);
   const fields = new URLSearchParams(request.postData() || '');
   h.assert(Boolean(request.headers()['csrf-token'] || fields.get('CSRF-TOKEN')), 'Native report POST did not carry a CSRF token');
@@ -111,7 +117,8 @@ async function workflow(s) {
   h.assert(/^[1-9]\d*$/.test(secondPatient), 'The second owned patient was not created');
   ownedSets = registerOwnedPatientSets(s, secondPatient);
   const ownedSetsWhere = ownedSets.where;
-  const reportUrl = h.appUrl(s.config.baseUrl, '/report/DemographicReport');
+  const displayUrl = h.appUrl(s.config.baseUrl, DISPLAY);
+  const runUrl = h.appUrl(s.config.baseUrl, RUN);
 
   const {page: reportIndex} = await clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('a[title="Generate a report"]').first(),
     {context, recorder, label: 'report-index', timeout: TIMEOUT});
@@ -130,7 +137,7 @@ async function workflow(s) {
     await tool.locator('#lastName').fill(marker);
     await tool.locator('select[name="sex"]').selectOption('1');
     await tool.locator('#queryName').fill(queryName);
-    await submitReportWrite(tool, 'Save Query', submit, reportUrl);
+    await submitReportWrite(tool, 'Save Query', submit, s.config.baseUrl);
     favouriteId = sql.value(`SELECT favId FROM demographicQueryFavourites WHERE queryName=${h.sqlString(queryName)}`);
     h.assert(/^[1-9]\d*$/.test(favouriteId), 'Save Query did not reach demographicQueryFavourites');
     h.assert(sql.value(`SELECT COUNT(*) FROM ${favourites}`) === '1', 'Save Query stored the query more than once');
@@ -143,7 +150,6 @@ async function workflow(s) {
   });
 
   await s.step('Load Query restores exactly the saved criteria into a different form', async () => {
-    // Leave one unrelated column checked: the form refuses to submit with none.
     await tool.locator('#select_city').check();
     for (const column of COLUMNS) await tool.locator(`#select_${column}`).uncheck();
     await tool.locator('#lastName').fill('');
@@ -156,6 +162,11 @@ async function workflow(s) {
     h.assert(!(await tool.locator('#select_city').isChecked()), 'Load Query kept a column the saved query does not select');
     h.assert(await tool.locator('#lastName').inputValue() === marker && await tool.locator('select[name="sex"]').inputValue() === '1',
       'Load Query did not restore the last-name and sex criteria');
+    // A saved query brings its columns, so the page asks for none to load it.
+    for (const column of COLUMNS) await tool.locator(`#select_${column}`).uncheck();
+    await submit(tool, 'Load Query');
+    h.assert(await tool.locator('input[name="select"]:checked').count() === COLUMNS.length,
+      'Load Query without a ticked column did not restore the saved columns');
     h.assert(sql.value(`SELECT COUNT(*) FROM ${favourites}`) === '1', 'Load Query wrote a saved query');
   });
 
@@ -177,7 +188,7 @@ async function workflow(s) {
   await s.step('native POST with CSRF saves the exact owned patient set', async () => {
     const setName = reportMutationNames(marker, 'S0').setName;
     await tool.locator('input[name="setName"]').fill(setName);
-    await submitReportWrite(tool, WRITE_INTENTS[1], submit, reportUrl);
+    await submitReportWrite(tool, WRITE_INTENTS[1][0], submit, s.config.baseUrl);
     const rows = sql.rows(`SELECT demographic_no,archive FROM demographicSets WHERE set_name=${h.sqlString(setName)} ORDER BY demographic_no`);
     h.assert(JSON.stringify(rows) === JSON.stringify([[patient, '0']]), 'Native patient-set POST stored different patients or archive state');
     h.assert(sql.value(`SELECT COUNT(*) FROM ${favourites}`) === '1', 'Saving a patient set also wrote a favourite');
@@ -186,10 +197,10 @@ async function workflow(s) {
   await s.step('read-only GET still displays and runs the report without creating rows', async () => {
     const counts = () => [sql.value(`SELECT COUNT(*) FROM ${favourites}`), sql.value(`SELECT COUNT(*) FROM demographicSets WHERE ${ownedSetsWhere}`)];
     const before = counts();
-    const display = await context.request.get(reportUrl, {maxRedirects: 0});
+    const display = await context.request.get(displayUrl, {maxRedirects: 0});
     h.assert(display.status() === 200 && (await display.text()).includes('id="select_demographic_no"'), 'Read-only report GET did not display its form');
     // The native report form submits age=0 for its default no-age criterion.
-    const run = await context.request.get(reportUrl, {params: {query: 'Run Query', select: 'demographic_no', lastName: marker, sex: '1', age: '0'}, maxRedirects: 0});
+    const run = await context.request.get(runUrl, {params: {select: 'demographic_no', lastName: marker, sex: '1', age: '0'}, maxRedirects: 0});
     const body = await run.text();
     const results = body.match(/Search Returned:\s*1 Results<\/div>\s*<table[^>]*>([\s\S]*?)<\/table>/);
     const patients = results ? [...results[1].matchAll(/<td>\s*(\d+)\s*<\/td>/g)].map(match => match[1]) : [];
@@ -200,17 +211,17 @@ async function workflow(s) {
   await s.step('a whole-month range returns the owned patient and a fractional bound is refused', async () => {
     const form = {
       'CSRF-TOKEN': await csrfToken(tool, s.config.baseUrl),
-      query: 'Run Query', select: 'demographic_no', demoIds: secondPatient,
+      select: 'demographic_no', demoIds: secondPatient,
       age: '4', ageStyle: '1', startYear: '15m', endYear: '20M', asofDate: '1976-09-04',
     };
-    const accepted = await context.request.post(reportUrl, { form, maxRedirects: 0 });
+    const accepted = await context.request.post(runUrl, { form, maxRedirects: 0 });
     h.assert(accepted.status() === 200, `The whole-month range returned HTTP ${accepted.status()}`);
     const results = (await accepted.text()).match(/Search Returned:\s*1 Results<\/div>\s*<table[^>]*>([\s\S]*?)<\/table>/);
     const patients = results ? [...results[1].matchAll(/<td>\s*(\d+)\s*<\/td>/g)].map(match => match[1]) : [];
     h.assert(JSON.stringify(patients) === JSON.stringify([secondPatient]),
       'The whole-month range did not return exactly the owned patient');
 
-    const refused = await context.request.post(reportUrl, {
+    const refused = await context.request.post(runUrl, {
       form: { ...form, startYear: '15.5m' }, maxRedirects: 0,
     });
     h.assert(refused.status() === 400 && !(await refused.text()).includes('Search Returned:'),
@@ -253,13 +264,13 @@ async function workflow(s) {
   });
 
   await s.step('both report write intents refuse GET and HEAD with 405, Allow POST and no rows', async () => {
-    for (const method of ['GET', 'HEAD']) for (const [index, intent] of WRITE_INTENTS.entries()) {
+    for (const method of ['GET', 'HEAD']) for (const [index, [intent]] of WRITE_INTENTS.entries()) {
       await assertReportMutationRefused(s, {method, intent, ...reportMutationNames(marker, `${method[0]}${index}`)});
     }
   });
 
   await s.step('both report write intents refuse tokenless POST without storing rows', async () => {
-    for (const [index, intent] of WRITE_INTENTS.entries()) {
+    for (const [index, [intent]] of WRITE_INTENTS.entries()) {
       await assertReportMutationRefused(s, {method: 'POST', intent, ...reportMutationNames(marker, `P${index}`)});
     }
   });

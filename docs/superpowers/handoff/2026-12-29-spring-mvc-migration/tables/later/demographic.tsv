@@ -75,3 +75,7 @@ oscarReport/oscarMeasurements/(?:SelectCDMReport|View(?:CDMReport|SelectCDMRepor
 oscarReport/oscarMeasurements/SetupSelectCDMReport	*	body	.	demographic-24	three buttons with an address each
 # demographic-25, a patient counts once in the chronic disease reports
 oscarReport/oscarMeasurements/Initialize(?:PatientsMetGuideline|PatientsInAbnormalRange)CDMReport	*	body	.	demographic-25	several blood pressures or answers of one patient, entered at the same time, count once
+# demographic-26, demographic report
+report/DemographicReport	*	*	. && ^new 404 	demographic-26	each button has an address of its own
+report/(?:CreateDemographicSet|DeleteDemographicReport)	*	*	. && ^status \d+->(?:302|400)$	demographic-26	the report opens at its own address afterwards
+oscarReport/View(?:ReportDemographicReport|ManageDemographicQueryFavourites)	*	body	.	demographic-26	forms with an address for each button

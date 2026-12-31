@@ -80,13 +80,12 @@ public class DemographicSetsDaoIntegrationTest extends CarlosTestBase {
     void repeatedReportSavesPreserveEligibilityAndAddOnlyMissingMembers() {
         int first = createPatient("First");
         int second = createPatient("Second");
-        var report = new io.github.carlos_emr.carlos.report.data.DemographicSets();
-        report.addDemographicSet("Repeat", String.valueOf(first));
+        dao.addActiveMembers("Repeat", List.of(first));
         DemographicSets original = dao.findBySetName("Repeat").getFirst();
         original.setEligibility("1");
         dao.merge(original);
-        report.addDemographicSet("Repeat", List.of("" + second, "" + first, "" + second));
-        report.addDemographicSet("Other", String.valueOf(first));
+        dao.addActiveMembers("Repeat", List.of(second, first, second));
+        dao.addActiveMembers("Other", List.of(first));
         hibernateTemplate.flush();
 
         assertThat(dao.findBySetNamePage("Repeat", 0, 10))
@@ -117,15 +116,11 @@ public class DemographicSetsDaoIntegrationTest extends CarlosTestBase {
     @Test
     void validatesTheEntireReportBeforeWriting() {
         int patient = createPatient("Valid");
-        var report = new io.github.carlos_emr.carlos.report.data.DemographicSets();
-        report.addDemographicSet("NoRows", List.of());
-        var invalidReport = List.of(Integer.toString(patient), "bad");
-        assertThatThrownBy(() -> report.addDemographicSet("NoRows", invalidReport))
-                .isInstanceOf(NumberFormatException.class);
-        assertThat(dao.findBySetName("NoRows")).isEmpty();
+        dao.addActiveMembers("NoRows", List.of());
         var invalidMembers = List.of(patient, -1);
         assertThatThrownBy(() -> dao.addActiveMembers("NoRows", invalidMembers))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThat(dao.findBySetName("NoRows")).isEmpty();
     }
 
     private DemographicSets createSet(String name, String archive) throws Exception {
