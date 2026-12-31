@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-    SPDX-FileCopyrightText: 2026 CARLOS Contributors
     SPDX-License-Identifier: AGPL-3.0-or-later
-
-    Michael Yingbull selected the rules in 2025 (0bb43c6d30c).
+    Copyright (C) 2026 CARLOS Contributors
 -->
 <ruleset xmlns="http://pmd.sourceforge.net/ruleset/2.0.0" name="CARLOS Maven checks">
     <description>Checks for unused code, style, error handling, security and performance in CARLOS Java 25 sources.</description>
