@@ -98,7 +98,7 @@
 			</box>
 			<expression><![CDATA["Insurer:"+ $P{insurers}]]></expression>
 		</element>
-		<element kind="textField" mode="Opaque" x="0" y="47" width="135" height="12" forecolor="#000000" backcolor="#FFFFFF" key="textField-22" hTextAlign="Left" vTextAlign="Top" rotation="None" blankWhenNull="false" pattern="">
+		<element kind="textField" mode="Opaque" x="0" y="47" width="135" height="12" forecolor="#000000" backcolor="#FFFFFF" key="textField-22" hTextAlign="Left" vTextAlign="Top" rotation="None" blankWhenNull="false" pattern="" textAdjust="StretchHeight">
 			<paragraph lineSpacing="Single" />
 			<box>
 				<topPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
@@ -128,7 +128,7 @@
 			</box>
 			<expression><![CDATA[new Date()]]></expression>
 		</element>
-		<element kind="textField" mode="Transparent" x="137" y="47" width="135" height="12" forecolor="#000000" backcolor="#FFFFFF" key="textField-26" hTextAlign="Left" vTextAlign="Top" rotation="None" blankWhenNull="false" pattern="">
+		<element kind="textField" mode="Transparent" x="137" y="47" width="135" height="12" forecolor="#000000" backcolor="#FFFFFF" key="textField-26" hTextAlign="Left" vTextAlign="Top" rotation="None" blankWhenNull="false" pattern="" textAdjust="StretchHeight">
 			<paragraph lineSpacing="Single" />
 			<box>
 				<topPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
@@ -138,7 +138,7 @@
 			</box>
 			<expression><![CDATA["Payee:" + $P{payee}]]></expression>
 		</element>
-		<element kind="textField" mode="Transparent" x="272" y="47" width="135" height="12" forecolor="#000000" backcolor="#FFFFFF" key="textField-27" hTextAlign="Left" vTextAlign="Top" rotation="None" blankWhenNull="false" pattern="">
+		<element kind="textField" mode="Transparent" x="272" y="47" width="135" height="12" forecolor="#000000" backcolor="#FFFFFF" key="textField-27" hTextAlign="Left" vTextAlign="Top" rotation="None" blankWhenNull="false" pattern="" textAdjust="StretchHeight">
 			<paragraph lineSpacing="Single" />
 			<box>
 				<topPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />
