@@ -404,8 +404,8 @@ A page must look and work the same after you have changed its inside. Compare it
 
 The report says `same` if the page says and does the same: texts, fields, values, addresses. Under each page it lists the
 scripts and the handlers before and after. `CHECK` marks a control that had a handler and names no action now. Read the
-list: each function that a control had must have a successor, or a reason why it has none. `LOOK` marks elements and
-attributes that only change the look, for example `align` that has become a class. The report cannot say whether they look
+list: each function that a control had must have a successor, or a reason why it has none. `LOOK` marks style sheets,
+elements and attributes that only change the look, for example `align` that has become a class. The report cannot say whether they look
 the same. Compare the pictures of the same two folders in a browser:
 
 ```bash
@@ -414,7 +414,8 @@ node scripts/compare-page-look.js /tmp/pages/before /tmp/pages/after \
 ```
 
 It draws each page twice, as the server has sent it and with its scripts, and names what has moved or has another colour or
-size. `--webapp-before` is a checkout from before your change, with the old scripts and style sheets.
+size. A table whose script is faster than the font gets other widths. So a page that differs with its scripts is drawn up to
+four times. A part that is hidden when the page opens is in no picture: look at it yourself. `--webapp-before` is a checkout from before your change, with the old scripts and style sheets.
 
 A difference that you want is a decision. Say it in the commit, and have the test check it. Dates of today and random
 numbers differ in every run. Give them to the assembler with a `Clock`, or have the page test ignore them.
@@ -455,7 +456,7 @@ finished, only linked anew, waits until its own page is finished.
 
 | In the old page | Now |
 | --- | --- |
-| No `<!DOCTYPE html>`, no `lang` | Both, as in the [example](#example). A page without a doctype gets other rules for sizes: compare the pictures |
+| No `<!DOCTYPE html>`, no `lang` | Both, as in the [example](#example). A page without a doctype gets other rules for sizes: compare the pictures. The usual repairs are in [Add a doctype](#add-a-doctype) |
 | `align`, `bgcolor`, `<font>`, `<center>`, `<nobr>`, `<big>` | [`--look`](#the-mechanical-part) |
 | A table that only arranges the page | `role="presentation"`. It has no `<th>`: write `<td class="heading-cell">` |
 | A table with data | `<th scope="col">` for each column, `<th scope="row">` if a row has a heading. An empty corner is a `<td>` |
@@ -466,6 +467,19 @@ finished, only linked anew, waits until its own page is finished.
 | `<img>` and `<input type="image">` without `alt` | `alt` with what it does, or `alt=""` if the text beside it says the same |
 | An `<iframe>` without `title`, an empty heading, an id that is there twice | A `title`, no heading, two ids. Look first who uses the id. If the page draws only one of the two, the finding is wrong |
 | An unused function, a variable without `const` or `let`, `==` | Remove or repair it when the script gets its own file |
+
+### Add a doctype
+
+Without a doctype the browser uses other rules for sizes. These lines in the `<style>` of the page keep the look:
+
+| What moves | Repair |
+| --- | --- |
+| A field with `width: 100%` is wider than the page | `box-sizing: border-box` for the field |
+| The first paragraph stands lower | `margin-top: 0` for it |
+| A table with a height such as `85%` is lower | `height: 100%` for `html`, `body` and each element between them and the table, for example the form |
+| Rows with nothing but a checkbox or a `textarea` have another height | `vertical-align: top` for these fields |
+
+A pixel here or there that is left needs no repair. Say it in the commit.
 
 Do what the rule means. Never switch a rule or a file off, and never write `NOSONAR`. If a finding is wrong, or its repair would
 change the name of a field or an address, leave the code and say why in the pull request.
