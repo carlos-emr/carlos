@@ -39,8 +39,6 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -134,10 +132,14 @@ class ReferralDoctorSuggestionLoaderUnitTest {
     }
 
     @Test
-    void shouldReadTheSpecialtiesOnce_forSeveralSearches() {
+    void shouldShowTheNewName_whenASpecialtyIsRenamed() {
+        when(doctors.findByFullName("Smit", "")).thenReturn(List.of(doctor("1001", "FAKE-Smith", "John", "8")));
         suggestions.find("Smit");
-        suggestions.find("Smith");
+        ConsultationServices renamed = new ConsultationServices();
+        renamed.setServiceId(8);
+        renamed.setServiceDesc("Heart clinic");
+        when(specialties.findAll()).thenReturn(List.of(renamed));
 
-        verify(specialties, times(1)).findAll();
+        assertThat(suggestions.find("Smit").getFirst().specialtyType()).isEqualTo("Heart clinic");
     }
 }

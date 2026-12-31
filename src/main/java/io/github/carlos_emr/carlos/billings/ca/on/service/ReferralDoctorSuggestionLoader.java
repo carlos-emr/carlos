@@ -60,7 +60,6 @@ public class ReferralDoctorSuggestionLoader {
 
     private final ProfessionalSpecialistDao professionalSpecialistDao;
     private final ConsultationServiceDao consultationServiceDao;
-    private volatile Map<String, String> specialties;
 
     public ReferralDoctorSuggestionLoader(ProfessionalSpecialistDao professionalSpecialistDao,
                                           ConsultationServiceDao consultationServiceDao) {
@@ -100,23 +99,19 @@ public class ReferralDoctorSuggestionLoader {
     }
 
     private Map<String, String> specialtyNames() {
-        if (specialties == null) {
-            Map<String, String> names = new HashMap<>();
-            try {
-                for (ConsultationServices specialty : consultationServiceDao.findAll()) {
-                    if (specialty.getServiceId() != null && specialty.getServiceDesc() != null) {
-                        names.put(String.valueOf(specialty.getServiceId()), specialty.getServiceDesc());
-                    }
+        Map<String, String> names = new HashMap<>();
+        try {
+            for (ConsultationServices specialty : consultationServiceDao.findAll()) {
+                if (specialty.getServiceId() != null && specialty.getServiceDesc() != null) {
+                    names.put(String.valueOf(specialty.getServiceId()), specialty.getServiceDesc());
                 }
-            } catch (RuntimeException unavailable) {
-                // The doctors are worth showing with the code of the specialty instead of its name.
-                MiscUtils.getLogger().warn("The names of the specialties could not be read: {}",
-                        LogSafe.exceptionTrace(unavailable));
-                return names;
             }
-            specialties = names;
+        } catch (RuntimeException unavailable) {
+            // The doctors are worth showing with the code of the specialty instead of its name.
+            MiscUtils.getLogger().warn("The names of the specialties could not be read: {}",
+                    LogSafe.exceptionTrace(unavailable));
         }
-        return specialties;
+        return names;
     }
 
     private static Suggestion suggestion(ProfessionalSpecialist doctor, Map<String, String> names) {
