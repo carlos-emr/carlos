@@ -156,7 +156,7 @@
                     // Another try is possible.
                     files.delete(address);
                     script.remove();
-                    reject(new Error('A script file could not be loaded: ' + address));
+                    reject(new Error('A script file could not be loaded: ' + found.getAttribute('src')));
                 };
                 document.head.append(script);
             }));
