@@ -134,7 +134,8 @@
 /admin/oneId/recovery	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminRecoveryController#execute	right:_admin.oneid.recovery:w	success=view:/WEB-INF/jsp/admin/oneid/recovery.jsp
 /admin/oneId/settings	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminSettingsController#execute	right:_admin.oneid.config:r	success=view:/WEB-INF/jsp/admin/oneid/settings.jsp
 /admin/oneId/uao	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminUaoController#execute	right:_admin.oneid.config:r	success=view:/WEB-INF/jsp/admin/oneid/uao.jsp
-/admin/phoneReview	GET,POST	io.github.carlos_emr.carlos.phone.review.PhoneReviewController#execute	right:_admin:r	success=view:/WEB-INF/jsp/admin/phoneReview.jsp
+/admin/phoneReview	GET	io.github.carlos_emr.carlos.phone.review.PhoneReviewController#show	right:_admin:r	view:/WEB-INF/jsp/admin/phoneReview.jsp
+/admin/phoneReviewMarkSeen	POST	io.github.carlos_emr.carlos.phone.review.PhoneReviewController#markSeen	right:_admin:w	redirect:/admin/phoneReview
 /admin/providerLinkingRules	GET	io.github.carlos_emr.carlos.admin.web.ProviderLinkingRulesController#execute	right:_admin:r	success=view:/WEB-INF/jsp/admin/providerLinkingRules.jsp
 /admin/saveProviderLinkingRules	POST	io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRulesController#execute	right:_admin:w	-
 /admin/smart/revokeGrants	POST	io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController#execute	right:_admin.smart:w	-
@@ -374,85 +375,96 @@
 /billing/DbManageBillingformService	POST	io.github.carlos_emr.carlos.billing.web.DbManageBillingformServiceController#execute	right:_admin.billing:w	-
 /billing/ca/on/DisplayInvoiceLogo	GET,POST	io.github.carlos_emr.carlos.billing.CA.ON.util.DisplayInvoiceLogoController#execute	right:_billing:r	-
 /calendar/oscarCalendarPopup	GET	io.github.carlos_emr.carlos.calendar.gate.ViewOscarCalendarPopupController#execute	sign-in	success=view:/WEB-INF/jsp/calendar/oscarCalendarPopup.jsp
-/carlosrx/GetRxPageSizeInfo	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRxPageSizeInfoController#getRxPageSizeInfo	right:_rx:r	success=status:204
-/carlosrx/RxReason	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxReasonController#rxReason	right:_rx:r	close=view:/carlosrx/close.html success=view:/WEB-INF/jsp/carlosrx/SelectReason.jsp
-/carlosrx/UpdateScript	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#updateScript	sign-in	-
+/carlosrx/GetRxPageSizeInfo	POST	io.github.carlos_emr.carlos.prescript.web.PrescriberSettingController#loadPageSize	right:_rx:r	-
+/carlosrx/RxReason	GET	io.github.carlos_emr.carlos.prescript.web.DrugReasonController#showInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/SelectReason.jsp
 /carlosrx/ViewAddRxComment	POST	io.github.carlos_emr.carlos.prescript.gate.ViewAddRxCommentController#execute	right:_rx:w	-
-/carlosrx/ViewChartDrugProfile	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewChartDrugProfileController#viewChartDrugProfile	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/chartDrugProfile.jsp
-/carlosrx/ViewCompleteMedRec	POST	io.github.carlos_emr.carlos.prescript.gate.ViewCompleteMedRecController#viewCompleteMedRec	right:_measurement:w	success=view:/WEB-INF/jsp/carlosrx/completeMedRec.jsp
-/carlosrx/ViewDisplayMedHistory	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewDisplayMedHistoryController#viewDisplayMedHistory	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/displayMedHistory.jsp
-/carlosrx/ViewDisplayRxRecord	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewDisplayRxRecordController#viewDisplayRxRecord	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/DisplayRxRecord.jsp
-/carlosrx/ViewDrugPrice	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewDrugPriceController#viewDrugPrice	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/DrugPrice.jsp
+/carlosrx/ViewChartDrugProfile	GET,POST	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showTimeLineInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/chartDrugProfile.jsp
+/carlosrx/ViewCompleteMedRec	POST	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#completeReconciliation	right:_measurement:w	-
+/carlosrx/ViewDisplayMedHistory	GET	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showEarlierDirectionsInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/displayMedHistory.jsp
+/carlosrx/ViewDisplayRxRecord	GET	io.github.carlos_emr.carlos.prescript.web.DrugRecordController#showRecordInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/DisplayRxRecord.jsp
+/carlosrx/ViewDrugPrice	GET	io.github.carlos_emr.carlos.prescript.web.DrugInformationController#showPriceInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/DrugPrice.jsp
 /carlosrx/ViewEditFavorites2	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewEditFavoritesController#viewEditFavorites2	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/EditFavorites2.jsp
-/carlosrx/ViewInteractionDisplay	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewInteractionDisplayController#viewInteractionDisplay	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/InteractionDisplay.jsp
-/carlosrx/ViewLimitedUseCode	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewLimitedUseCodeController#viewLimitedUseCode	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/LimitedUseCode.jsp
-/carlosrx/ViewListDrugs	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewListDrugsController#viewListDrugs	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/ListDrugs.jsp
+/carlosrx/ViewInteractionDisplay	GET,POST	io.github.carlos_emr.carlos.prescript.web.DrugInformationController#showInteractionsInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/InteractionDisplay.jsp
+/carlosrx/ViewLimitedUseCode	GET	io.github.carlos_emr.carlos.prescript.web.DrugInformationController#showLimitedUseCodesInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/LimitedUseCode.jsp
+/carlosrx/ViewListDrugs	GET	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showListInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/ListDrugs.jsp
 /carlosrx/ViewManagePharmacy2	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#showEditorInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/ManagePharmacy2.jsp
 /carlosrx/ViewPreview2	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewPreview2Controller#viewPreview2	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/Preview2.jsp
-/carlosrx/ViewPrint	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewPrintController#viewPrint	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/Print.jsp
-/carlosrx/ViewPrintDrugProfile2	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewPrintDrugProfile2Controller#viewPrintDrugProfile2	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp
-/carlosrx/ViewRenalDosing	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewRenalDosingController#viewRenalDosing	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/RenalDosing.jsp
-/carlosrx/ViewSetDefaultAddr	POST	io.github.carlos_emr.carlos.prescript.gate.ViewSetDefaultAddrController#viewSetDefaultAddr	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/setDefaultAddr.jsp
-/carlosrx/ViewShowPreviousPrints	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewShowPreviousPrintsController#viewShowPreviousPrints	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/ShowPreviousPrints.jsp
+/carlosrx/ViewPrint	GET	io.github.carlos_emr.carlos.prescript.web.PatientSelectionController#showSearchInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/Print.jsp
+/carlosrx/ViewPrintDrugProfile2	GET	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showForPrintInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp
+/carlosrx/ViewRenalDosing	GET	io.github.carlos_emr.carlos.prescript.web.DrugInformationController#showRenalDosingInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/RenalDosing.jsp
+/carlosrx/ViewSetDefaultAddr	POST	io.github.carlos_emr.carlos.prescript.web.PrescriberSettingController#rememberAddress	right:_rx:w	-
+/carlosrx/ViewShowPreviousPrints	GET	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showEarlierPrintsInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/ShowPreviousPrints.jsp
 /carlosrx/ViewSideLinksEditFavorites2	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewSideLinksEditFavorites2Controller#viewSideLinksEditFavorites2	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/SideLinksEditFavorites2.jsp
 /carlosrx/ViewSideLinksNoEditFavorites	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewSideLinksNoEditFavoritesController#viewSideLinksNoEditFavorites	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/SideLinksNoEditFavorites.jsp
 /carlosrx/ViewSideLinksNoEditFavorites2	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewSideLinksNoEditFavorites2Controller#viewSideLinksNoEditFavorites2	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/SideLinksNoEditFavorites2.jsp
-/carlosrx/ViewStaticScript2	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewStaticScriptController#viewStaticScript2	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/StaticScript2.jsp
-/carlosrx/ViewTopLinks	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewTopLinksController#viewTopLinks	right:_newCasemgmt.doctorName:r	success=view:/WEB-INF/jsp/carlosrx/TopLinks.jsp
-/carlosrx/ViewUpdateForm	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewUpdateFormController#viewUpdateForm	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/updateForm.jsp
-/carlosrx/ViewUpdateHiddenResources	POST	io.github.carlos_emr.carlos.prescript.gate.ViewUpdateHiddenResourcesController#viewUpdateHiddenResources	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/updateHiddenResources.jsp
+/carlosrx/ViewStaticScript2	GET	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showPrescriptionsOfDrugInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/StaticScript2.jsp
+/carlosrx/ViewTopLinks	GET,POST	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showTopLinksInCarlosRx	right:_newCasemgmt.doctorName:r	view:/WEB-INF/jsp/carlosrx/TopLinks.jsp
+/carlosrx/ViewUpdateForm	GET	io.github.carlos_emr.carlos.prescript.web.DrugRecordController#showFormInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/updateForm.jsp
+/carlosrx/ViewUpdateHiddenResources	POST	io.github.carlos_emr.carlos.prescript.web.PrescriberSettingController#showAllResources	right:_rx:w	-
 /carlosrx/ViewViewPharmacy	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#showDetailsInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/ViewPharmacy.jsp
-/carlosrx/WriteScript	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#writeScript	sign-in	addAnother=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp newRx=view:/WEB-INF/jsp/carlosrx/prescribe.jsp refresh=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp viewScript=view:/WEB-INF/jsp/carlosrx/ViewScript2.jsp
 /carlosrx/WriteToEncounter	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController#execute	right:_rx:w	-
-/carlosrx/addAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddAllergyController#addCarlosRxAllergy	right:_allergy:w	-
-/carlosrx/addAllergy2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddAllergyController#addCarlosRxAllergy	right:_allergy:w	-
+/carlosrx/addAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#addAllergy	right:_allergy:w	redirect:/carlosrx/allergies redirect:/rx/showAllergy
+/carlosrx/addDrugReason	POST	io.github.carlos_emr.carlos.prescript.web.DrugReasonController#addInCarlosRx	right:_rx:w	forward:/carlosrx/close.html view:/WEB-INF/jsp/carlosrx/SelectReason.jsp
 /carlosrx/addFavorite2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController#addFavorite2	right:_rx:w	-
 /carlosrx/addFavoriteStaticScript	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController#addFavoriteStaticScript	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/StaticScript2.jsp
 /carlosrx/addFavoriteWriteScript	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController#addFavoriteWriteScript	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
 /carlosrx/addPharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#addPharmacy	right:_rx:w	-
-/carlosrx/addReaction	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddReactionController#addReaction	right:_allergy:w	success=view:/WEB-INF/jsp/carlosrx/AddReaction2.jsp
-/carlosrx/addReaction2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddReactionController#addReaction	right:_allergy:w	success=view:/WEB-INF/jsp/carlosrx/AddReaction2.jsp
-/carlosrx/allergies	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxShowAllergyController#allergies	right:_allergy:r	failure=view:/WEB-INF/jsp/error/errorpage.jsp success=view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp
+/carlosrx/addReaction	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#showReactionFormInCarlosRx	right:_allergy:w	view:/WEB-INF/jsp/carlosrx/AddReaction2.jsp
+/carlosrx/allergies	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#showAllergiesInCarlosRx	right:_allergy:r	view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp view:/WEB-INF/jsp/error/errorpage.jsp
+/carlosrx/archiveDrugReason	POST	io.github.carlos_emr.carlos.prescript.web.DrugReasonController#archiveInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/SelectReason.jsp
+/carlosrx/checkDrugAllergies	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#checkDrugAllergies	right:_allergy:r	-
 /carlosrx/chooseDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController#chooseDrug	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
-/carlosrx/clearPending	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxClearPendingController#clearPending	right:_rx:w	close=view:/carlosrx/close.html success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
+/carlosrx/clearStash	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#clearShownCards	right:_rx:u	-
 /carlosrx/copyFavorite	GET,POST	io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController#copyFavorite	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/CopyFavorites2.jsp
 /carlosrx/copyFavorite2	GET,POST	io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController#copyFavorite	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/CopyFavorites2.jsp
 /carlosrx/countPharmacyPatients	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#countPharmacyPatients	right:_rx:r	-
-/carlosrx/deleteAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteAllergyController#deleteAllergy	right:_allergy:u	success=view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp
-/carlosrx/deleteAllergy2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteAllergyController#deleteAllergy	right:_allergy:u	success=view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp
+/carlosrx/deleteDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#deleteDrug	right:_rx:u	-
 /carlosrx/deleteFavorite	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController#deleteFavorite2	right:_rx:u	success=view:/WEB-INF/jsp/carlosrx/EditFavorites2.jsp
 /carlosrx/deleteFavorite2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController#deleteFavorite2	right:_rx:u	success=view:/WEB-INF/jsp/carlosrx/EditFavorites2.jsp
 /carlosrx/deletePharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#deletePharmacy	right:_rx:w	-
-/carlosrx/deleteRx	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteRxController#deleteRx	right:_rx:u	success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp successClearStash=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
-/carlosrx/drugInfo	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDrugInfoController#drugInfo	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/DrugInfo.jsp
+/carlosrx/deleteStashCard	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#deleteCardInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
+/carlosrx/discontinueDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#discontinueDrug	right:_rx:u	-
+/carlosrx/drugInfo	GET	io.github.carlos_emr.carlos.prescript.web.DrugInformationController#showDescriptionInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/DrugInfo.jsp
 /carlosrx/drugrefVersion	GET	io.github.carlos_emr.carlos.prescript.web.DrugRefUpdateController#getVersion	right:_rx,_admin,_admin.misc:r	-
 /carlosrx/favoriteGroups	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController#favoriteGroups	right:_rx:r	submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/carlosrx/FavoriteGroups.jsp
-/carlosrx/hideCpp	POST	io.github.carlos_emr.carlos.prescript.web.RxHideCppController#execute	right:_rx:u	-
-/carlosrx/interactionWarnings	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxInteractionWarningsController#execute	right:_rx:r	-
+/carlosrx/hideCpp	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#hideFromChart	right:_rx:u	-
+/carlosrx/inactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#inactivateAllergy	right:_allergy:u	view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
+/carlosrx/interactionWarnings	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxInteractionWarningsController#check	right:_rx:r	-
 /carlosrx/managePharmacy	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#showPharmaciesInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/SelectPharmacy2.jsp
 /carlosrx/patientPharmacies	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#listPatientPharmacies	right:_rx:r	-
 /carlosrx/pharmacyDetails	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#getPharmacyDetails	right:_rx:r	-
-/carlosrx/prescribe	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxChoosePatientController#prescribe	right:_demographic:r	patientUnavailable=view:/WEB-INF/jsp/rx/PatientUnavailable.jsp success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
+/carlosrx/prescribe	GET	io.github.carlos_emr.carlos.prescript.web.PatientSelectionController#openInCarlosRx	right:_demographic:r	view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp view:/WEB-INF/jsp/rx/PatientUnavailable.jsp
 /carlosrx/prescribing	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#prescribing	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
 /carlosrx/rePrescribe	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rePrescribe	right:_rx:w	reprint=view:/WEB-INF/jsp/carlosrx/ViewScript2.jsp success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
 /carlosrx/rePrescribe2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rePrescribe2	right:_rx:w	repcbLongTerm=view:/WEB-INF/jsp/carlosrx/prescribe.jsp represcribe=view:/WEB-INF/jsp/carlosrx/prescribe.jsp success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
-/carlosrx/reorderDrug	POST	io.github.carlos_emr.carlos.prescript.web.RxReorderController#execute	right:_rx:u	-
-/carlosrx/rxStashDelete	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#stash	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
+/carlosrx/reactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#reactivateAllergy	right:_allergy:u	view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
+/carlosrx/reorderDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#swapPositions	right:_rx:u	-
 /carlosrx/saveDigitalSignature	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#saveDigitalSignature	right:_rx:w	-
 /carlosrx/savePharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#savePharmacy	right:_rx:w	-
-/carlosrx/search	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#updateScript	sign-in	-
-/carlosrx/searchAllergy	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchAllergyController#searchAllergy	right:_allergy:r	success=view:/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp
-/carlosrx/searchAllergy2	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchAllergyController#searchAllergy	right:_allergy:r	success=view:/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp
+/carlosrx/searchAllergy	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#searchAllergensInCarlosRx	right:_allergy:r	view:/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp
 /carlosrx/searchDrug	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugController#searchDrug	sign-in	error=view:/WEB-INF/jsp/error/500.jsp success=view:/WEB-INF/jsp/carlosrx/ChooseDrug.jsp
-/carlosrx/searchPatient	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchPatientController#searchPatient	right:_demographic:r	success=view:/WEB-INF/jsp/carlosrx/Print.jsp
+/carlosrx/searchPatient	POST	io.github.carlos_emr.carlos.prescript.web.PatientSelectionController#searchInCarlosRx	right:_demographic:r	view:/WEB-INF/jsp/carlosrx/Print.jsp
+/carlosrx/searchSpecialInstructions	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxInstructionController#searchSpecialInstructions	right:_rx:r	-
 /carlosrx/setPreferredPharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#setPreferredPharmacy	right:_rx:w	-
-/carlosrx/stash	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#stash	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
 /carlosrx/unlinkPharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#unlinkPharmacy	right:_rx:w	-
+/carlosrx/updateDrugForm	POST	io.github.carlos_emr.carlos.prescript.web.DrugRecordController#saveFormInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/updateForm.jsp
 /carlosrx/updateFavorite	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavoriteController#updateFavorite	right:_rx:u	success=view:/WEB-INF/jsp/carlosrx/EditFavorites2.jsp
 /carlosrx/updateFavorite2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavoriteController#updateFavorite	right:_rx:u	success=view:/WEB-INF/jsp/carlosrx/EditFavorites2.jsp
+/carlosrx/updateLongTermStatus	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#updateLongTermStatus	right:_rx:w	-
 /carlosrx/useFavorite	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController#useFavorite	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp useFav2=view:/WEB-INF/jsp/carlosrx/prescribe.jsp
 /carlosrx/viewScript	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxViewScriptController#viewScript	right:_rx:r	viewScript=view:/WEB-INF/jsp/carlosrx/ViewScript2.jsp
-/carlosrx/writeScript	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#carlosrxWriteScript	sign-in	addAnother=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp refresh=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp viewScript=view:/WEB-INF/jsp/carlosrx/ViewScript2.jsp
+/carlosrx/writeScriptChangeToCustomDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#changeToCustomDrugInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/prescribe.jsp
+/carlosrx/writeScriptNewCustomDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#addCustomDrugInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/prescribe.jsp
+/carlosrx/writeScriptNewCustomNote	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#addNoteInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/prescribe.jsp
+/carlosrx/writeScriptNewDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#addDrugInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/prescribe.jsp
+/carlosrx/writeScriptParseInstructions	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#parseInstructions	right:_rx:w	-
+/carlosrx/writeScriptSaveAllDrugs	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavePrescriptionController#saveCardsInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
+/carlosrx/writeScriptSaveCustomName	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#saveCustomName	right:_rx:w	-
+/carlosrx/writeScriptShowStash	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#showCardsInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/prescribe.jsp
+/carlosrx/writeScriptSuggestInstructions	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxInstructionController#suggestInstructions	right:_rx:r	-
+/carlosrx/writeScriptUpdateProperty	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#updateProperty	right:_rx:w	-
+/carlosrx/writeScriptUpdateQuantity	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#updateQuantity	right:_rx:w	-
+/carlosrx/writeScriptUpdateSpecialInstruction	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#updateSpecialInstruction	right:_rx:w	-
 /casemgmt/ExtPrintRegistry	POST	io.github.carlos_emr.carlos.casemgmt.web.ExtPrintRegistryController#execute	right:_demographic:w	-
 /casemgmt/NoteBrowserDocumentDelete	POST	io.github.carlos_emr.carlos.casemgmt.web.NoteBrowserDocumentDeleteController#noteBrowserDocumentDelete	right:_eChart:w	-
 /casemgmt/NoteBrowserDocumentRefile	POST	io.github.carlos_emr.carlos.casemgmt.web.NoteBrowserDocumentRefileController#noteBrowserDocumentRefile	right:_eChart:w	-
@@ -498,7 +510,6 @@
 /closenreload	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#closenreload	sign-in	success=view:/WEB-INF/jsp/common/closenreload.jsp
 /common/OntarioMDRedirect	GET	io.github.carlos_emr.carlos.common.gate.ViewOntarioMDRedirectController#execute	right:_admin:r	success=view:/WEB-INF/jsp/common/OntarioMDRedirect.jsp
 /common/omdDiseaseList	GET	io.github.carlos_emr.carlos.common.gate.ViewOmdDiseaseListController#execute	right:_eChart:r	success=view:/WEB-INF/jsp/common/omdDiseaseList.jsp
-/cvc	POST	io.github.carlos_emr.carlos.prevention.web.VaccineCatalogueController#execute	right:_prevention:r	-
 /decision/annualreview/SaveAnnualReviewChecklist	POST	io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklistController#execute	right:_form:w	input=view:/WEB-INF/jsp/decision/annualreview/checklistedit.jsp success=redirect:/decision/annualreview/checklistedit
 /decision/annualreview/SaveAnnualReviewRisk	POST	io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRiskController#execute	right:_form:w	input=view:/WEB-INF/jsp/decision/annualreview/riskedit.jsp success=redirect:/decision/annualreview/riskedit
 /decision/annualreview/annualreviewplanner	GET,POST	io.github.carlos_emr.carlos.decision.gate.ViewDecisionController#annualreviewplanner	right:_form:r	success=view:/WEB-INF/jsp/decision/annualreview/annualreviewplanner.jsp
@@ -972,29 +983,37 @@
 /messenger	GET	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#show	right:_admin:r	view:/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp
 /messenger/AddMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#addMember	right:_admin:w	-
 /messenger/AdjustAttachments	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgAdjustAttachmentsController#execute	right:_msg:w	-
+/messenger/ArchiveMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#archive	right:_msg:w	view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
 /messenger/ClearMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgClearMessageController#execute	right:_msg:w	success=view:/WEB-INF/jsp/messenger/CreateMessage.jsp
 /messenger/CreateGroup	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#createGroup	right:_admin:w	-
 /messenger/CreateMessage	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgCreateMessageController#execute	right:_msg:w	error=view:/WEB-INF/jsp/messenger/CreateMessage.jsp submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/messenger/SentMessage.jsp
 /messenger/DeleteGroup	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#deleteGroup	right:_admin:w	-
-/messenger/DisplayDemographicMessages	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayDemographicMessagesController#execute	right:_msg:r	demoMsg=view:/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp
-/messenger/DisplayMessages	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
-/messenger/Doc2PDF	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController#execute	right:_msg:w	success=view:/WEB-INF/jsp/messenger/selfCloseAndRefreshOpener.jsp
-/messenger/HandleMessages	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessagesController#execute	right:_msg:r	reply=view:/WEB-INF/jsp/messenger/CreateMessage.jsp success=view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
-/messenger/ImportDemographic	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.ImportDemographicController#execute	right:_msg:w	success=forward:/messenger/ViewMessage
+/messenger/DeleteMessage	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#archiveOpened	right:_msg:r	view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
+/messenger/DisplayDemographicMessages	GET	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#showForPatient	right:_msg:r	view:/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp
+/messenger/DisplayMessages	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#showMailbox	right:_msg:r	view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
+/messenger/Doc2PDF	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController#attach	right:_msg:w	view:/WEB-INF/jsp/messenger/selfCloseAndRefreshOpener.jsp
+/messenger/ForwardMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageController#forward	right:_msg:r	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
+/messenger/LinkMessageToDemographic	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageController#linkToPatient	right:_msg:r	redirect:/messenger/ViewMessage
+/messenger/MarkMessagesRead	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#markRead	right:_msg:w	view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
+/messenger/MarkMessagesUnread	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#markUnread	right:_msg:w	view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
+/messenger/PreviewChartItem	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController#preview	right:_msg:w	-
 /messenger/PreviewPDF	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgPreviewPDFController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/generatePreviewPDF.jsp
-/messenger/ReDisplayMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgReDisplayMessagesController#execute	right:_msg:w	success=view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
+/messenger/ReDisplayMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#restore	right:_msg:w	view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
 /messenger/RemoveGroupMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#removeGroupMember	right:_admin:w	-
 /messenger/RemoveMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#removeMember	right:_admin:w	-
 /messenger/RenameGroup	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#renameGroup	right:_admin:w	redirect:/messenger
+/messenger/ReplyToAll	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageController#replyToAll	right:_msg:r	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
+/messenger/ReplyToSender	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageController#replyToSender	right:_msg:r	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
 /messenger/SendDemoMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgSendDemographicMessageController#execute	right:_msg:w	success=view:/WEB-INF/jsp/messenger/CreateMessage.jsp
 /messenger/Transfer/PostItems	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgTransferPostItemsController#execute	right:_msg:w	-
 /messenger/Transfer/SelectItems	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgTransferSelectItemsController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/Transfer/SelectItems.jsp
-/messenger/ViewAttach	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewAttachmentController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/ViewAttachment.jsp
+/messenger/UnlinkDemographicMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#unlinkFromPatient	right:_msg:w	view:/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp
+/messenger/ViewAttach	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#showChartItems	right:_msg:r	view:/WEB-INF/jsp/messenger/ViewAttachment.jsp
 /messenger/ViewCreateMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewCreateMessageController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/CreateMessage.jsp
-/messenger/ViewMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewMessageController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/ViewMessage.jsp
-/messenger/ViewMessageByPosition	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewMessageByPositionController#execute	right:_msg:r	-
-/messenger/ViewPDFAttach	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewPDFAttachmentController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/ViewPDFAttachment.jsp
-/messenger/ViewPDFFile	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewPDFController#execute	right:_msg:r	-
+/messenger/ViewMessage	GET	io.github.carlos_emr.carlos.messenger.pageUtil.MessageController#show	right:_msg:r	redirect:/messenger/DisplayMessages view:/WEB-INF/jsp/messenger/ViewMessage.jsp
+/messenger/ViewMessageByPosition	GET	io.github.carlos_emr.carlos.messenger.pageUtil.MessageController#showByPosition	right:_msg:r	redirect:/messenger/ViewMessage
+/messenger/ViewPDFAttach	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#showPdfList	right:_msg:r	view:/WEB-INF/jsp/messenger/ViewPDFAttachment.jsp
+/messenger/ViewPDFFile	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#sendPdf	right:_msg:r	-
 /messenger/WriteToEncounter	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgWriteToEncounterController#execute	right:_msg:r	-
 /messenger/attachmentFrameset	GET	io.github.carlos_emr.carlos.messenger.gate.ViewAttachmentFramesetController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/attachmentFrameset.jsp
 /mfa/loginMfa	GET,POST	io.github.carlos_emr.carlos.login.Login2Action#execute	public	error=view:/WEB-INF/jsp/login/loginfailed.jsp mfaHandler=view:/WEB-INF/jsp/mfa/mfa_handler.jsp provider=redirect:/provider/providercontrol
@@ -1113,13 +1132,20 @@
 /oscarResearch/oscarDxResearch/dxResearchUpdateQuickList	POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchUpdateQuickListController#execute	right:_dxresearch:w	failure=view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchEditQuickList.jsp success=forward:/oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems
 /oscarResearch/oscarDxResearch/setupDxResearch	GET,POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxSetupResearchController#execute	right:_dxresearch:r	error=view:/WEB-INF/jsp/error/errorpage.jsp success=view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp
 /oscarWorkflow/WorkFlowList	GET	io.github.carlos_emr.carlos.oscarWorkflow.gate.ViewWorkFlowListController#execute	right:_rx:r	success=view:/WEB-INF/jsp/oscarWorkflow/WorkFlowList.jsp
-/prevention/AddPrevention	POST	io.github.carlos_emr.carlos.prevention.pageUtil.AddPreventionController#execute	right:_prevention:w	form=view:/WEB-INF/jsp/prevention/AddPreventionData.jsp review=view:/WEB-INF/jsp/prevention/review.jsp success=view:/WEB-INF/jsp/prevention/close.jsp
+/prevention/AddPrevention	POST	io.github.carlos_emr.carlos.prevention.web.PreventionRecordController#save	right:_prevention:w	view:/WEB-INF/jsp/prevention/AddPreventionData.jsp view:/WEB-INF/jsp/prevention/close.jsp view:/WEB-INF/jsp/prevention/review.jsp
+/prevention/AddPreventionAndSubmit	POST	io.github.carlos_emr.carlos.prevention.web.PreventionRecordController#saveAndSubmit	right:_prevention:w	view:/WEB-INF/jsp/prevention/AddPreventionData.jsp view:/WEB-INF/jsp/prevention/close.jsp view:/WEB-INF/jsp/prevention/review.jsp
+/prevention/DeletePrevention	POST	io.github.carlos_emr.carlos.prevention.web.PreventionRecordController#delete	right:_prevention:w	view:/WEB-INF/jsp/prevention/AddPreventionData.jsp view:/WEB-INF/jsp/prevention/close.jsp view:/WEB-INF/jsp/prevention/review.jsp
+/prevention/FindVaccineLots	POST	io.github.carlos_emr.carlos.prevention.web.VaccineCatalogueController#findVaccineLots	right:_prevention:r	-
+/prevention/FindVaccines	POST	io.github.carlos_emr.carlos.prevention.web.VaccineCatalogueController#findVaccines	right:_prevention:r	-
 /prevention/PreventionReport	GET,POST	io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportController#execute	right:_report:r	success=view:/WEB-INF/jsp/prevention/PreventionReporting.jsp
-/prevention/ViewAddPreventionData	GET,POST	io.github.carlos_emr.carlos.prevention.gate.ViewAddPreventionDataController#viewAddPreventionData	right:_prevention:w	success=view:/WEB-INF/jsp/prevention/AddPreventionData.jsp
-/prevention/ViewAddPreventionDataDisambiguate	GET,POST	io.github.carlos_emr.carlos.prevention.gate.ViewAddPreventionDataDisambiguateController#viewAddPreventionDataDisambiguate	right:_prevention:r	success=view:/WEB-INF/jsp/prevention/AddPreventionDataDisambiguate.jsp
-/prevention/ViewPreventionIndex	GET,POST	io.github.carlos_emr.carlos.prevention.gate.ViewPreventionIndexController#viewPreventionIndex	right:_prevention:r	success=view:/WEB-INF/jsp/prevention/index.jsp
-/prevention/ViewPreventionListManager	GET,POST	io.github.carlos_emr.carlos.prevention.gate.ViewPreventionListManagerController#viewPreventionListManager	right:_prevention:w	success=view:/WEB-INF/jsp/prevention/PreventionListManager.jsp
-/prevention/ViewPreventionManager	GET,POST	io.github.carlos_emr.carlos.prevention.gate.ViewPreventionManagerController#viewPreventionManager	right:_prevention:w	success=view:/WEB-INF/jsp/prevention/PreventionManager.jsp
+/prevention/SavePreventionList	POST	io.github.carlos_emr.carlos.prevention.web.PreventionSettingsController#saveList	right:_prevention:w	redirect:/prevention/ViewPreventionListManager
+/prevention/SavePreventionNotificationSelection	POST	io.github.carlos_emr.carlos.prevention.web.PreventionSettingsController#saveNotificationSelection	right:_prevention:w	redirect:/prevention/ViewPreventionManager
+/prevention/SavePreventionNotificationSwitch	POST	io.github.carlos_emr.carlos.prevention.web.PreventionSettingsController#saveNotificationSwitch	right:_prevention:w	redirect:/prevention/ViewPreventionManager
+/prevention/ViewAddPreventionData	GET	io.github.carlos_emr.carlos.prevention.web.PreventionPageController#showPrevention	right:_prevention:w	view:/WEB-INF/jsp/prevention/AddPreventionData.jsp
+/prevention/ViewAddPreventionDataDisambiguate	GET	io.github.carlos_emr.carlos.prevention.web.PreventionPageController#choosePreventionType	right:_prevention:r	view:/WEB-INF/jsp/prevention/AddPreventionDataDisambiguate.jsp
+/prevention/ViewPreventionIndex	GET,POST	io.github.carlos_emr.carlos.prevention.web.PreventionPageController#showPreventions	right:_prevention:r	view:/WEB-INF/jsp/prevention/index.jsp
+/prevention/ViewPreventionListManager	GET	io.github.carlos_emr.carlos.prevention.web.PreventionSettingsController#showList	right:_prevention:w	view:/WEB-INF/jsp/prevention/PreventionListManager.jsp
+/prevention/ViewPreventionManager	GET	io.github.carlos_emr.carlos.prevention.web.PreventionSettingsController#showNotifications	right:_prevention:w	view:/WEB-INF/jsp/prevention/PreventionManager.jsp
 /prevention/printPrevention	GET,POST	io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintController#execute	right:_prevention:r on-failure:error	error=view:/WEB-INF/jsp/prevention/index.jsp
 /previewDocs	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentPreviewController#execute	sign-in	fetchDocuments=view:/WEB-INF/jsp/documentManager/attachDocument.jsp
 /printReferralLabelAction	GET,POST	io.github.carlos_emr.carlos.commn.web.PrintReferralLabelController#execute	right:_demographic:r	-
@@ -1196,87 +1222,106 @@
 /report/ViewReportonbilledphcp	GET,POST	io.github.carlos_emr.carlos.report.gate.ViewReportController#viewReportonbilledphcp	right:_report:r	success=view:/WEB-INF/jsp/report/reportonbilledphcp.jsp
 /report/ViewReportonbilledvisitprovider	GET,POST	io.github.carlos_emr.carlos.report.gate.ReportProviderRolesController#execute	right:_report:r	success=view:/WEB-INF/jsp/report/reportonbilledvisitprovider.jsp
 /report/printLabDaySheetAction	GET,POST	io.github.carlos_emr.carlos.report.pageUtil.PrintLabDaySheetController#execute	right:_report:r	-
-/rx/GetRxPageSizeInfo	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRxPageSizeInfoController#rxGetRxPageSizeInfo	right:_rx:r	success=status:204
-/rx/RxReason	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxReasonController#rxRxReason	right:_rx:r	close=view:/rx/close.html success=view:/WEB-INF/jsp/rx/SelectReason.jsp
-/rx/UpdateScript	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#updateScript	sign-in	-
+/rx/GetRxPageSizeInfo	POST	io.github.carlos_emr.carlos.prescript.web.PrescriberSettingController#loadPageSize	right:_rx:r	-
+/rx/RxReason	GET	io.github.carlos_emr.carlos.prescript.web.DrugReasonController#show	right:_rx:r	view:/WEB-INF/jsp/rx/SelectReason.jsp
 /rx/ViewAddRxComment	POST	io.github.carlos_emr.carlos.prescript.gate.ViewAddRxCommentController#execute	right:_rx:w	-
-/rx/ViewChartDrugProfile	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewChartDrugProfileController#rxViewChartDrugProfile	right:_rx:r	success=view:/WEB-INF/jsp/rx/chartDrugProfile.jsp
-/rx/ViewCompleteMedRec	POST	io.github.carlos_emr.carlos.prescript.gate.ViewCompleteMedRecController#rxViewCompleteMedRec	right:_measurement:w	success=view:/WEB-INF/jsp/rx/completeMedRec.jsp
-/rx/ViewDisplayMedHistory	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewDisplayMedHistoryController#rxViewDisplayMedHistory	right:_rx:r	success=view:/WEB-INF/jsp/rx/displayMedHistory.jsp
-/rx/ViewDisplayRxRecord	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewDisplayRxRecordController#rxViewDisplayRxRecord	right:_rx:r	success=view:/WEB-INF/jsp/rx/DisplayRxRecord.jsp
-/rx/ViewDrugPrice	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewDrugPriceController#rxViewDrugPrice	right:_rx:r	success=view:/WEB-INF/jsp/rx/DrugPrice.jsp
+/rx/ViewChartDrugProfile	GET,POST	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showTimeLine	right:_rx:r	view:/WEB-INF/jsp/rx/chartDrugProfile.jsp
+/rx/ViewCompleteMedRec	POST	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#completeReconciliation	right:_measurement:w	-
+/rx/ViewDisplayMedHistory	GET	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showEarlierDirections	right:_rx:r	view:/WEB-INF/jsp/rx/displayMedHistory.jsp
+/rx/ViewDisplayRxRecord	GET	io.github.carlos_emr.carlos.prescript.web.DrugRecordController#showRecord	right:_rx:r	view:/WEB-INF/jsp/rx/DisplayRxRecord.jsp
+/rx/ViewDrugPrice	GET	io.github.carlos_emr.carlos.prescript.web.DrugInformationController#showPrice	right:_rx:r	view:/WEB-INF/jsp/rx/DrugPrice.jsp
 /rx/ViewEditFavorites2	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewEditFavoritesController#rxViewEditFavorites2	right:_rx:r	success=view:/WEB-INF/jsp/rx/EditFavorites2.jsp
-/rx/ViewInteractionDisplay	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewInteractionDisplayController#rxViewInteractionDisplay	right:_rx:r	success=view:/WEB-INF/jsp/rx/InteractionDisplay.jsp
-/rx/ViewLimitedUseCode	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewLimitedUseCodeController#rxViewLimitedUseCode	right:_rx:r	success=view:/WEB-INF/jsp/rx/LimitedUseCode.jsp
-/rx/ViewListDrugs	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewListDrugsController#rxViewListDrugs	right:_rx:r	success=view:/WEB-INF/jsp/rx/ListDrugs.jsp
+/rx/ViewInteractionDisplay	GET,POST	io.github.carlos_emr.carlos.prescript.web.DrugInformationController#showInteractions	right:_rx:r	view:/WEB-INF/jsp/rx/InteractionDisplay.jsp
+/rx/ViewLimitedUseCode	GET	io.github.carlos_emr.carlos.prescript.web.DrugInformationController#showLimitedUseCodes	right:_rx:r	view:/WEB-INF/jsp/rx/LimitedUseCode.jsp
+/rx/ViewListDrugs	GET	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showList	right:_rx:r	view:/WEB-INF/jsp/rx/ListDrugs.jsp
 /rx/ViewManagePharmacy2	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#showEditor	right:_rx:w	view:/WEB-INF/jsp/rx/ManagePharmacy2.jsp
 /rx/ViewPreview2	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewPreview2Controller#rxViewPreview2	right:_rx:r	success=view:/WEB-INF/jsp/rx/Preview2.jsp
-/rx/ViewPrint	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewPrintController#rxViewPrint	right:_rx:r	success=view:/WEB-INF/jsp/rx/Print.jsp
-/rx/ViewPrintDrugProfile2	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewPrintDrugProfile2Controller#rxViewPrintDrugProfile2	right:_rx:r	success=view:/WEB-INF/jsp/rx/PrintDrugProfile2.jsp
-/rx/ViewRenalDosing	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewRenalDosingController#rxViewRenalDosing	right:_rx:r	success=view:/WEB-INF/jsp/rx/RenalDosing.jsp
-/rx/ViewSetDefaultAddr	POST	io.github.carlos_emr.carlos.prescript.gate.ViewSetDefaultAddrController#rxViewSetDefaultAddr	right:_rx:w	success=view:/WEB-INF/jsp/rx/setDefaultAddr.jsp
-/rx/ViewShowPreviousPrints	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewShowPreviousPrintsController#rxViewShowPreviousPrints	right:_rx:r	success=view:/WEB-INF/jsp/rx/ShowPreviousPrints.jsp
+/rx/ViewPrint	GET	io.github.carlos_emr.carlos.prescript.web.PatientSelectionController#showSearch	right:_rx:r	view:/WEB-INF/jsp/rx/Print.jsp
+/rx/ViewPrintDrugProfile2	GET	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showForPrint	right:_rx:r	view:/WEB-INF/jsp/rx/PrintDrugProfile2.jsp
+/rx/ViewRenalDosing	GET	io.github.carlos_emr.carlos.prescript.web.DrugInformationController#showRenalDosing	right:_rx:r	view:/WEB-INF/jsp/rx/RenalDosing.jsp
+/rx/ViewSetDefaultAddr	POST	io.github.carlos_emr.carlos.prescript.web.PrescriberSettingController#rememberAddress	right:_rx:w	-
+/rx/ViewShowPreviousPrints	GET	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showEarlierPrints	right:_rx:r	view:/WEB-INF/jsp/rx/ShowPreviousPrints.jsp
 /rx/ViewSideLinksEditFavorites2	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewSideLinksEditFavorites2Controller#rxViewSideLinksEditFavorites2	right:_rx:r	success=view:/WEB-INF/jsp/rx/SideLinksEditFavorites2.jsp
 /rx/ViewSideLinksNoEditFavorites	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewSideLinksNoEditFavoritesController#rxViewSideLinksNoEditFavorites	right:_rx:r	success=view:/WEB-INF/jsp/rx/SideLinksNoEditFavorites.jsp
 /rx/ViewSideLinksNoEditFavorites2	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewSideLinksNoEditFavorites2Controller#rxViewSideLinksNoEditFavorites2	right:_rx:r	success=view:/WEB-INF/jsp/rx/SideLinksNoEditFavorites2.jsp
-/rx/ViewStaticScript2	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewStaticScriptController#rxViewStaticScript2	right:_rx:r	success=view:/WEB-INF/jsp/rx/StaticScript2.jsp
-/rx/ViewTopLinks	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewTopLinksController#rxViewTopLinks	right:_newCasemgmt.doctorName:r	success=view:/WEB-INF/jsp/rx/TopLinks.jsp
-/rx/ViewUpdateForm	GET,POST	io.github.carlos_emr.carlos.prescript.gate.ViewUpdateFormController#rxViewUpdateForm	right:_rx:r	success=view:/WEB-INF/jsp/rx/updateForm.jsp
-/rx/ViewUpdateHiddenResources	POST	io.github.carlos_emr.carlos.prescript.gate.ViewUpdateHiddenResourcesController#rxViewUpdateHiddenResources	right:_rx:w	success=view:/WEB-INF/jsp/rx/updateHiddenResources.jsp
+/rx/ViewStaticScript2	GET	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showPrescriptionsOfDrug	right:_rx:r	view:/WEB-INF/jsp/rx/StaticScript2.jsp
+/rx/ViewTopLinks	GET,POST	io.github.carlos_emr.carlos.prescript.web.DrugProfileController#showTopLinks	right:_newCasemgmt.doctorName:r	view:/WEB-INF/jsp/rx/TopLinks.jsp
+/rx/ViewUpdateForm	GET	io.github.carlos_emr.carlos.prescript.web.DrugRecordController#showForm	right:_rx:r	view:/WEB-INF/jsp/rx/updateForm.jsp
+/rx/ViewUpdateHiddenResources	POST	io.github.carlos_emr.carlos.prescript.web.PrescriberSettingController#showAllResources	right:_rx:w	-
 /rx/ViewViewPharmacy	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#showDetails	right:_rx:r	view:/WEB-INF/jsp/rx/ViewPharmacy.jsp
-/rx/WriteScript	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#rxWriteScript	sign-in	addAnother=view:/WEB-INF/jsp/rx/SearchDrug3.jsp newRx=view:/WEB-INF/jsp/rx/prescribe.jsp refresh=view:/WEB-INF/jsp/rx/SearchDrug3.jsp viewScript=view:/WEB-INF/jsp/rx/ViewScript2.jsp
 /rx/WriteToEncounter	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController#execute	right:_rx:w	-
-/rx/addAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddAllergyController#addAllergy	right:_allergy:w	-
-/rx/addAllergy2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddAllergyController#addAllergy	right:_allergy:w	-
+/rx/addAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#addAllergy	right:_allergy:w	redirect:/carlosrx/allergies redirect:/rx/showAllergy
+/rx/addDrugReason	POST	io.github.carlos_emr.carlos.prescript.web.DrugReasonController#add	right:_rx:w	forward:/rx/close.html view:/WEB-INF/jsp/rx/SelectReason.jsp
 /rx/addFavorite2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController#addFavorite2	right:_rx:w	-
 /rx/addFavoriteStaticScript	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController#rxAddFavoriteStaticScript	right:_rx:w	success=view:/WEB-INF/jsp/rx/StaticScript2.jsp
 /rx/addFavoriteWriteScript	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController#rxAddFavoriteWriteScript	right:_rx:w	success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
 /rx/addPharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#addPharmacy	right:_rx:w	-
-/rx/addReaction	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddReactionController#rxAddReaction	right:_allergy:w	success=view:/WEB-INF/jsp/rx/AddReaction2.jsp
-/rx/addReaction2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddReactionController#rxAddReaction	right:_allergy:w	success=view:/WEB-INF/jsp/rx/AddReaction2.jsp
+/rx/addReaction	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#showReactionForm	right:_allergy:w	view:/WEB-INF/jsp/rx/AddReaction2.jsp
+/rx/archiveDrugReason	POST	io.github.carlos_emr.carlos.prescript.web.DrugReasonController#archive	right:_rx:w	view:/WEB-INF/jsp/rx/SelectReason.jsp
+/rx/checkDrugAllergies	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#checkDrugAllergies	right:_allergy:r	-
 /rx/chooseDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController#rxChooseDrug	right:_rx:w	success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
-/rx/choosePatient	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxChoosePatientController#choosePatient	right:_demographic:r	patientUnavailable=view:/WEB-INF/jsp/rx/PatientUnavailable.jsp success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
-/rx/clearPending	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxClearPendingController#rxClearPending	right:_rx:w	close=view:/rx/close.html success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
+/rx/choosePatient	GET	io.github.carlos_emr.carlos.prescript.web.PatientSelectionController#open	right:_demographic:r	view:/WEB-INF/jsp/rx/PatientUnavailable.jsp view:/WEB-INF/jsp/rx/SearchDrug3.jsp
+/rx/clearPending	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#clearCards	right:_rx:w	forward:/rx/close.html
+/rx/clearStash	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#clearShownCards	right:_rx:u	-
 /rx/copyFavorite	GET,POST	io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController#rxCopyFavorite	right:_rx:w	success=view:/WEB-INF/jsp/rx/CopyFavorites2.jsp
 /rx/copyFavorite2	GET,POST	io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController#rxCopyFavorite	right:_rx:w	success=view:/WEB-INF/jsp/rx/CopyFavorites2.jsp
 /rx/countPharmacyPatients	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#countPharmacyPatients	right:_rx:r	-
-/rx/deleteAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteAllergyController#rxDeleteAllergy	right:_allergy:u	success=view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
-/rx/deleteAllergy2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteAllergyController#rxDeleteAllergy	right:_allergy:u	success=view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
+/rx/deleteDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#deleteDrug	right:_rx:u	-
 /rx/deleteFavorite	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController#rxDeleteFavorite2	right:_rx:u	success=view:/WEB-INF/jsp/rx/EditFavorites2.jsp
 /rx/deleteFavorite2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController#rxDeleteFavorite2	right:_rx:u	success=view:/WEB-INF/jsp/rx/EditFavorites2.jsp
 /rx/deletePharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#deletePharmacy	right:_rx:w	-
-/rx/deleteRx	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteRxController#rxDeleteRx	right:_rx:u	success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp successClearStash=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
-/rx/drugInfo	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDrugInfoController#rxDrugInfo	right:_rx:r	success=view:/WEB-INF/jsp/rx/DrugInfo.jsp
+/rx/deleteStashCard	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#deleteCard	right:_rx:w	view:/WEB-INF/jsp/rx/SearchDrug3.jsp
+/rx/discontinueDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#discontinueDrug	right:_rx:u	-
+/rx/drugInfo	GET	io.github.carlos_emr.carlos.prescript.web.DrugInformationController#showDescription	right:_rx:r	view:/WEB-INF/jsp/rx/DrugInfo.jsp
 /rx/drugrefUpdateStatus	GET	io.github.carlos_emr.carlos.prescript.web.DrugRefUpdateController#getUpdateStatus	right:_admin,_admin.misc:r	-
 /rx/drugrefVersion	GET	io.github.carlos_emr.carlos.prescript.web.DrugRefUpdateController#getVersion	right:_rx,_admin,_admin.misc:r	-
+/rx/editStashCard	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRetiredEditorController#editCard	right:_rx:w	redirect:/rx/error.html view:/WEB-INF/jsp/rx/SearchDrug3.jsp
 /rx/favoriteGroups	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController#rxFavoriteGroups	right:_rx:r	submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/rx/FavoriteGroups.jsp
-/rx/hideCpp	POST	io.github.carlos_emr.carlos.prescript.web.RxHideCppController#execute	right:_rx:u	-
-/rx/interactionWarnings	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxInteractionWarningsController#execute	right:_rx:r	-
+/rx/hideCpp	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#hideFromChart	right:_rx:u	-
+/rx/inactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#inactivateAllergy	right:_allergy:u	view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
+/rx/interactionWarnings	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxInteractionWarningsController#check	right:_rx:r	-
 /rx/managePharmacy	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#showPharmacies	right:_rx:w	view:/WEB-INF/jsp/rx/SelectPharmacy2.jsp
 /rx/patientPharmacies	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#listPatientPharmacies	right:_rx:r	-
 /rx/pharmacyDetails	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#getPharmacyDetails	right:_rx:r	-
 /rx/prescribing	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rxPrescribing	right:_rx:r	success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
 /rx/rePrescribe	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rxRePrescribe	right:_rx:w	reprint=view:/WEB-INF/jsp/rx/ViewScript2.jsp success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
 /rx/rePrescribe2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rxRePrescribe2	right:_rx:w	repcbLongTerm=view:/WEB-INF/jsp/rx/prescribe.jsp represcribe=view:/WEB-INF/jsp/rx/prescribe.jsp success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
-/rx/reorderDrug	POST	io.github.carlos_emr.carlos.prescript.web.RxReorderController#execute	right:_rx:u	-
-/rx/rxStashDelete	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#rxStash	right:_rx:w	success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
+/rx/reactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#reactivateAllergy	right:_allergy:u	view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
+/rx/reorderDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#swapPositions	right:_rx:u	-
 /rx/saveDigitalSignature	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#saveDigitalSignature	right:_rx:w	-
 /rx/savePharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#savePharmacy	right:_rx:w	-
-/rx/search	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#updateScript	sign-in	-
-/rx/searchAllergy	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchAllergyController#rxSearchAllergy	right:_allergy:r	success=view:/WEB-INF/jsp/rx/ChooseAllergy2.jsp
-/rx/searchAllergy2	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchAllergyController#rxSearchAllergy	right:_allergy:r	success=view:/WEB-INF/jsp/rx/ChooseAllergy2.jsp
+/rx/searchAllergy	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#searchAllergens	right:_allergy:r	view:/WEB-INF/jsp/rx/ChooseAllergy2.jsp
 /rx/searchDrug	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugController#rxSearchDrug	sign-in	error=view:/WEB-INF/jsp/error/500.jsp success=view:/WEB-INF/jsp/rx/ChooseDrug.jsp
-/rx/searchPatient	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchPatientController#rxSearchPatient	right:_demographic:r	success=view:/WEB-INF/jsp/rx/Print.jsp
+/rx/searchPatient	POST	io.github.carlos_emr.carlos.prescript.web.PatientSelectionController#search	right:_demographic:r	view:/WEB-INF/jsp/rx/Print.jsp
+/rx/searchSpecialInstructions	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxInstructionController#searchSpecialInstructions	right:_rx:r	-
 /rx/setPreferredPharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#setPreferredPharmacy	right:_rx:w	-
-/rx/showAllergy	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxShowAllergyController#showAllergy	right:_allergy:r	failure=view:/WEB-INF/jsp/error/errorpage.jsp success=view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
+/rx/showAllergy	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#showAllergies	right:_allergy:r	view:/WEB-INF/jsp/error/errorpage.jsp view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
 /rx/startDrugrefUpdate	POST	io.github.carlos_emr.carlos.prescript.web.DrugRefUpdateController#startUpdate	right:_admin,_admin.misc:w	-
-/rx/stash	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#rxStash	right:_rx:w	success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
 /rx/unlinkPharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#unlinkPharmacy	right:_rx:w	-
+/rx/updateDrugForm	POST	io.github.carlos_emr.carlos.prescript.web.DrugRecordController#saveForm	right:_rx:w	view:/WEB-INF/jsp/rx/updateForm.jsp
 /rx/updateFavorite	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavoriteController#rxUpdateFavorite	right:_rx:u	success=view:/WEB-INF/jsp/rx/EditFavorites2.jsp
 /rx/updateFavorite2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavoriteController#rxUpdateFavorite	right:_rx:u	success=view:/WEB-INF/jsp/rx/EditFavorites2.jsp
+/rx/updateLongTermStatus	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#updateLongTermStatus	right:_rx:w	-
 /rx/useFavorite	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController#rxUseFavorite	right:_rx:w	success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp useFav2=view:/WEB-INF/jsp/rx/prescribe.jsp
 /rx/viewScript	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxViewScriptController#rxViewScript	right:_rx:r	viewScript=view:/WEB-INF/jsp/rx/ViewScript2.jsp
-/rx/writeScript	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#rxWriteScriptPage	sign-in	addAnother=view:/WEB-INF/jsp/rx/SearchDrug3.jsp refresh=view:/WEB-INF/jsp/rx/SearchDrug3.jsp viewScript=view:/WEB-INF/jsp/rx/ViewScript2.jsp
+/rx/writeScript	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#showPrescribingPage	right:_rx:w	redirect:/rx/error.html view:/WEB-INF/jsp/rx/SearchDrug3.jsp
+/rx/writeScript	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRetiredEditorController#answerForm	right:_rx:w	-
+/rx/writeScriptAddToReRxList	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRenewalListController#add	right:_rx:w	-
+/rx/writeScriptChangeToCustomDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#changeToCustomDrug	right:_rx:w	view:/WEB-INF/jsp/rx/prescribe.jsp
+/rx/writeScriptListPreviousInstructions	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxInstructionController#listPreviousInstructions	right:_rx:r	redirect:/rx/error.html
+/rx/writeScriptNewCustomDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#addCustomDrug	right:_rx:w	view:/WEB-INF/jsp/rx/prescribe.jsp
+/rx/writeScriptNewCustomNote	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#addNote	right:_rx:w	view:/WEB-INF/jsp/rx/prescribe.jsp
+/rx/writeScriptNewDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#addDrug	right:_rx:w	view:/WEB-INF/jsp/rx/prescribe.jsp
+/rx/writeScriptParseInstructions	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#parseInstructions	right:_rx:w	-
+/rx/writeScriptPreviewQuantity	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRetiredEditorController#previewQuantity	right:_rx:w	-
+/rx/writeScriptRemoveFromReRxList	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRenewalListController#remove	right:_rx:w	-
+/rx/writeScriptSaveAllDrugs	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavePrescriptionController#saveCards	right:_rx:w	view:/WEB-INF/jsp/rx/SearchDrug3.jsp
+/rx/writeScriptSaveCustomName	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#saveCustomName	right:_rx:w	-
+/rx/writeScriptShowStash	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController#showCards	right:_rx:r	view:/WEB-INF/jsp/rx/prescribe.jsp
+/rx/writeScriptSuggestInstructions	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxInstructionController#suggestInstructions	right:_rx:r	-
+/rx/writeScriptUpdateProperty	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#updateProperty	right:_rx:w	-
+/rx/writeScriptUpdateQuantity	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#updateQuantity	right:_rx:w	-
+/rx/writeScriptUpdateSpecialInstruction	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController#updateSpecialInstruction	right:_rx:w	-
 /saveQuickBillingBC	POST	io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController#execute	right:_billing:w	error=view:/WEB-INF/jsp/billing/CA/BC/quickBillingBC.jsp?saved=false saved=forward:/quickBillingBC
 /saveWorkView	POST	io.github.carlos_emr.carlos.provider.web.ProviderViewController#save	right:_pref:w	-
 /schedule/CreateDate	GET,POST	io.github.carlos_emr.carlos.schedule.web.ScheduleCreateDateController#execute	right:_admin.schedule:w	success=view:/WEB-INF/jsp/schedule/schedulecreatedate.jsp
@@ -1308,11 +1353,13 @@
 /smart/launch	POST	io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController#execute	right:_demographic:r	input=error:400
 /status/SessionHeartbeat	GET	io.github.carlos_emr.carlos.status.action.SessionHeartbeatController#execute	public	-
 /tickler/AddTickler	POST	io.github.carlos_emr.carlos.tickler.pageUtil.AddTicklerController#execute	right:_tickler:w	close=view:/close.html
+/tickler/CompletePatientTicklers	POST	io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController#completePatientTicklers	right:_tickler:u	redirect:/tickler/ViewTicklerMain
+/tickler/CompleteTicklers	POST	io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController#completeTicklers	right:_tickler:u	redirect:/tickler/ViewTicklerMain
 /tickler/DbTicklerAdd	POST	io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerAddController#execute	right:_tickler:w	recipientRefused=view:/WEB-INF/jsp/tickler/ticklerRecipientRefused.jsp success=view:/WEB-INF/jsp/tickler/dbTicklerAdd.jsp
-/tickler/DbTicklerDemoMain	POST	io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerDemoMainController#execute	right:_tickler:u	-
-/tickler/DbTicklerMain	POST	io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerMainController#execute	right:_tickler:u	-
-/tickler/EditTickler	POST	io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController#execute	right:_tickler:u	attachmentsRefused=view:/WEB-INF/jsp/tickler/ticklerEditAttachmentsRefused.jsp close=view:/WEB-INF/jsp/tickler/ticklerEditSuccess.jsp error=view:/WEB-INF/jsp/error/errorpage.jsp failure=view:/WEB-INF/jsp/error/failure.jsp staleRefused=view:/WEB-INF/jsp/tickler/ticklerEditStaleRefused.jsp
-/tickler/EditTicklerTextSuggest	POST	io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController#editTicklerTextSuggest	right:_tickler:u	close=view:/WEB-INF/jsp/common/closenreload.jsp error=view:/WEB-INF/jsp/error/errorpage.jsp failure=view:/WEB-INF/jsp/error/failure.jsp
+/tickler/DeletePatientTicklers	POST	io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController#deletePatientTicklers	right:_tickler:u	redirect:/tickler/ViewTicklerMain
+/tickler/DeleteTicklers	POST	io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController#deleteTicklers	right:_tickler:u	redirect:/tickler/ViewTicklerMain
+/tickler/EditTickler	POST	io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController#editTickler	right:_tickler:u	view:/WEB-INF/jsp/error/failure.jsp view:/WEB-INF/jsp/tickler/ticklerEditAttachmentsRefused.jsp view:/WEB-INF/jsp/tickler/ticklerEditStaleRefused.jsp view:/WEB-INF/jsp/tickler/ticklerEditSuccess.jsp
+/tickler/EditTicklerTextSuggest	POST	io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController#saveSuggestedTexts	right:_tickler:u	view:/WEB-INF/jsp/common/closenreload.jsp view:/WEB-INF/jsp/error/failure.jsp
 /tickler/ForwardDemographicTickler	GET,POST	io.github.carlos_emr.carlos.tickler.pageUtil.ForwardDemographicTicklerController#execute	right:_tickler:u	success=view:/WEB-INF/jsp/tickler/ticklerAdd.jsp
 /tickler/ListTicklers	GET,POST	io.github.carlos_emr.carlos.tickler.pageUtil.TicklerListController#execute	right:_tickler:r	-
 /tickler/ViewAddTickler	GET,POST	io.github.carlos_emr.carlos.tickler.gate.ViewAddTicklerController#execute	right:_tickler:w	success=view:/WEB-INF/jsp/tickler/ticklerAdd.jsp

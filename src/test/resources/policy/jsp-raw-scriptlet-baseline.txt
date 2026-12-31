@@ -148,7 +148,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/carlosrx/Print.jsp
 12	0	src/main/webapp/WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp
 7	1	src/main/webapp/WEB-INF/jsp/carlosrx/RenalDosing.jsp
-29	0	src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp
+28	0	src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp
 5	0	src/main/webapp/WEB-INF/jsp/carlosrx/SelectPharmacy2.jsp
 6	0	src/main/webapp/WEB-INF/jsp/carlosrx/SelectReason.jsp
 4	0	src/main/webapp/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp
@@ -472,7 +472,7 @@
 9	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/index.jsp
 4	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/upload.jsp
 6	0	src/main/webapp/WEB-INF/jsp/messenger/CreateMessage.jsp
-17	0	src/main/webapp/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp
+16	0	src/main/webapp/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp
 49	5	src/main/webapp/WEB-INF/jsp/messenger/DisplayMessages.jsp
 4	0	src/main/webapp/WEB-INF/jsp/messenger/SentMessage.jsp
 3	20	src/main/webapp/WEB-INF/jsp/messenger/Transfer/SelectItems.jsp
@@ -609,10 +609,10 @@
 2	0	src/main/webapp/WEB-INF/jsp/rx/Print.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/PrintDrugProfile2.jsp
 13	1	src/main/webapp/WEB-INF/jsp/rx/RenalDosing.jsp
-30	0	src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp
+29	0	src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/SelectPharmacy2.jsp
 6	0	src/main/webapp/WEB-INF/jsp/rx/SelectReason.jsp
-28	4	src/main/webapp/WEB-INF/jsp/rx/ShowAllergies2.jsp
+27	4	src/main/webapp/WEB-INF/jsp/rx/ShowAllergies2.jsp
 3	0	src/main/webapp/WEB-INF/jsp/rx/ShowPreviousPrints.jsp
 11	1	src/main/webapp/WEB-INF/jsp/rx/SideLinksEditFavorites2.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/SideLinksNoEditFavorites.jsp

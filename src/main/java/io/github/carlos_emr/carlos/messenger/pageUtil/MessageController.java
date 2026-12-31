@@ -139,7 +139,7 @@ public class MessageController {
 
     @PostMapping("/messenger/LinkMessageToDemographic")
     @RequiresPrivilege("_msg")
-    public String linkToPatient(@RequestParam int messageID, @RequestParam("demographic_no") int demographicNo,
+    public String linkToPatient(@RequestParam Integer messageID, @RequestParam("demographic_no") int demographicNo,
             LoggedInInfo user) {
         if (demographicNo <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);

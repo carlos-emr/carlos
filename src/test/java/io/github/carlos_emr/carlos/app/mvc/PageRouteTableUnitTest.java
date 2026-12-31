@@ -88,6 +88,11 @@ class PageRouteTableUnitTest {
             return "redirect:/no/such/address?error=true";
         }
 
+        @GetMapping("/lost/hidden")
+        public String hidden() {
+            return "redirect:/WEB-INF/jsp/error/errorpage.jsp";
+        }
+
         @GetMapping("/lost/anywhere")
         public String anywhere(@RequestParam String page) {
             return page;
@@ -147,6 +152,7 @@ class PageRouteTableUnitTest {
                     "/lost/address -> redirect:/no/such/address?error=true",
                     "/lost/anywhere -> computed:parameter",
                     "/lost/file -> forward:/WEB-INF/jsp/no/such/page.jsp?error=true",
+                    "/lost/hidden -> redirect:/WEB-INF/jsp/error/errorpage.jsp",
                     "/lost/page -> view:/WEB-INF/jsp/no/such/page.jsp");
         }
     }
@@ -167,7 +173,8 @@ class PageRouteTableUnitTest {
         return switch (kind) {
             case "view" -> isFile(place);
             case "forward" -> isFile(place) || addresses.contains(place);
-            case "redirect" -> addresses.contains(place);
+            // No browser is given a file below WEB-INF.
+            case "redirect" -> addresses.contains(place) || !place.startsWith("/WEB-INF/") && isFile(place);
             case "status", "error" -> true;
             default -> false;
         };
