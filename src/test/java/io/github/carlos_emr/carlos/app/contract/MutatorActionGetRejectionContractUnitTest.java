@@ -145,7 +145,6 @@ import static org.mockito.Mockito.when;
 @Tag("contract")
 @DisplayName("Mutator 2Action GET/HEAD rejection contract")
 class MutatorActionGetRejectionContractUnitTest {
-    private static final String CHARTSPACE_PHOTO = "io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoController";
     private static final String SCHEDULE_WORKSPACE_STATUS =
             "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatusController";
     private static final String SCHEDULE_WORKSPACE_MOVE =
@@ -415,11 +414,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController",
                         "_admin",
-                        "w"),
-                // Files a photo from the ChartSpace photo widget as a document (#4349).
-                Arguments.of(
-                        CHARTSPACE_PHOTO,
-                        "_edoc",
                         "w"),
                 // Schedule Workspace (#7452): an appointment's status, an appointment's time or provider,
                 // and the schedule's group or site (session state, or the caller's saved preference).
@@ -1308,7 +1302,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.provider.web.ProviderPropertyController",
                     "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController",
                     "io.github.carlos_emr.carlos.admin.web.LabDisplaySettingsController",
-                    CHARTSPACE_PHOTO,
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
                     // appt slice: AppointmentTypeController is the only migrated mutator; the appt
                     // package is

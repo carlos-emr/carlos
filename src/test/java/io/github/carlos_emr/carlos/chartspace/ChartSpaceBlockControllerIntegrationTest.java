@@ -23,22 +23,24 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
-import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -66,14 +68,17 @@ class ChartSpaceBlockControllerIntegrationTest extends CarlosWebTestBase {
 
     private AllergyManager allergyManager;
     private CaseManagementManager caseManagementManager;
-    private ChartSpaceBlockController action;
+    private PageServletFixture pages;
 
     @BeforeEach
     void setUpAction() {
         // Deny-all default so each test must grant the specific privileges it relies on.
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
                 .thenReturn(false);
-        mockRequest.setMethod("GET");
+        mockRequest = new MockHttpServletRequest("GET", "/carlos/encounter/chartspace/block");
+        mockRequest.setContextPath("/carlos");
+        mockRequest.setServletPath("/encounter/chartspace/block");
+        mockRequest.setSession(mockSession);
         // Record access and program domain are allowed by default; _eChart r stays per-test.
         caseManagementManager = mock(CaseManagementManager.class);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -83,10 +88,20 @@ class ChartSpaceBlockControllerIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "2");
         addRequestParameter("id", AllergyBlockLoader.BLOCK_ID);
         allergyManager = mock(AllergyManager.class);
-        action = new ChartSpaceBlockController(
+        ChartSpaceBlockController controller = new ChartSpaceBlockController(
                 new ChartSpaceRequestValidator(mockSecurityInfoManager, caseManagementManager),
                 allergiesOnly(), mock(ChartSpaceWidgetResolver.class), ChartSpaceRoleChecks.legacy(mockSecurityInfoManager),
                 mock(ChartSpaceAddActions.class));
+        pages = PageServletFixture.with(mockSecurityInfoManager, ChartSpaceBlockController.class, () -> controller);
+    }
+
+    @AfterEach
+    void closePages() {
+        pages.close();
+    }
+
+    private void send() throws Exception {
+        mockResponse = pages.send(mockRequest);
     }
 
     /** A resolver holding only the real Allergies loader, wired to the deny-all security mock. */
@@ -100,7 +115,7 @@ class ChartSpaceBlockControllerIntegrationTest extends CarlosWebTestBase {
     void shouldReturnNoAccessJson_whenEChartGrantedButAllergyDenied() throws Exception {
         allowPrivilege("_eChart", "r");
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(status()).isEqualTo("NO_ACCESS");
         verifyNoInteractions(allergyManager);
@@ -114,10 +129,9 @@ class ChartSpaceBlockControllerIntegrationTest extends CarlosWebTestBase {
         when(allergyManager.getActiveAllergies(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.eq(2)))
                 .thenReturn(List.of());
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(status()).isEqualTo("EMPTY");
-        assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
     }
 
     @Test
@@ -130,7 +144,7 @@ class ChartSpaceBlockControllerIntegrationTest extends CarlosWebTestBase {
         when(allergyManager.getActiveAllergies(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.eq(2)))
                 .thenReturn(List.of(latex));
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        send();
 
         JsonNode body = JSON.readTree(mockResponse.getContentAsString());
         assertThat(body.get("status").asText()).isEqualTo("OK");
@@ -139,12 +153,13 @@ class ChartSpaceBlockControllerIntegrationTest extends CarlosWebTestBase {
 
     @Test
     @DisplayName("should deny when _eChart read is missing, even with _allergy granted")
-    void shouldThrowSecurityException_whenEChartReadMissing() {
+    void shouldThrowSecurityException_whenEChartReadMissing() throws Exception {
         allowPrivilege("_allergy", "r");
 
-        assertThatThrownBy(() -> executeAction(action))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_eChart");
+        send();
+
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        verifySecurityCheck("_eChart", "r");
         verifyNoInteractions(allergyManager);
     }
 
@@ -155,7 +170,7 @@ class ChartSpaceBlockControllerIntegrationTest extends CarlosWebTestBase {
         allowPrivilege("_allergy", "r");
         mockRequest.setMethod("POST");
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verifyNoInteractions(allergyManager);

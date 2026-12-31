@@ -48,16 +48,19 @@ Paths below start in the [Java package](../../src/main/java/io/github/carlos_emr
 
 ## HTTP contracts
 
-All paths are relative to the application's `encounter/chartspace` route. Each `*Controller` class names its own address, and one object of it serves all requests (see [Web pages](../web-pages.md)). The class names are descriptive. The layout schema version does not form part of the filename.
+All suffixes follow the application's `encounter/chartspace` address. Each handler names its own address, and one object of it serves all requests (see [Web pages](../web-pages.md)). The class names are descriptive. The layout schema version does not form part of the filename.
 
 | Suffix | HTTP | Inputs and result |
 | --- | --- | --- |
-| Base | GET, HEAD | `demographicNo` and encounter context. Returns the shell. With `headerItems` and `_pref w`, returns only requested known patient header fields as JSON. |
+| Base | GET, HEAD | `demographicNo` and encounter context. Returns the shell. |
+| `HeaderItems` | GET, HEAD | `_pref w`, `demographicNo`, `chartContext` and comma-separated `headerItems`. Returns only requested known patient header fields as JSON. |
 | `/template` | GET, HEAD | `_pref w`. `sample` accepts `none`, `some` (default), `lots`. `from` accepts `preferences` (default) or `echart`. |
-| `/block` | GET, HEAD | Patient, `chartContext`, one `id` or comma-separated `ids` (up to 64 distinct IDs), and `keys` for widgets. A batch returns `blocks` keyed by instance or block ID. |
-| `/widgetOptions` | GET, HEAD | `_pref w`. `list=measurements` or `list=eforms` gives value/label pairs. Form IDs are numbers and measurement codes are strings. |
+| `/block` | GET, HEAD | Patient, `chartContext`, one `id`, and `keys` for a widget. |
+| `/blocks` | GET, HEAD | The same with comma-separated `ids` (up to 64 distinct IDs). Returns `blocks` keyed by instance or block ID. |
+| `/widgetOptionsMeasurements`, `/widgetOptionsEforms` | GET, HEAD | `_pref w`. Value/label pairs. Form IDs are numbers and measurement codes are strings. |
 | `/noteSearch` | POST | Read-only. Patient, `chartContext`, `q` and optionally `fresh=1`. Returns total and up to 50 hits. The legacy note-domain check also applies. |
-| `/layout` | POST | `scope=provider` with `_pref w` allows `check`, `save`, `reset` and `preset`. `scope=clinic` with `_admin w` allows `save` and `reset`. The session identifies the provider. |
+| `/layoutCheck`, `/layoutSave`, `/layoutPreset`, `/layoutReset` | POST | `_pref w`. Check a layout, save the provider's own, choose a preset, or go back to the clinic's layout. The session identifies the provider. |
+| `/layoutClinicSave`, `/layoutClinicReset` | POST | `_admin w`. Save or remove the clinic's layout. |
 | `/photo` | POST multipart | Patient checks and `_edoc w`. JPEG, PNG or WebP up to 10 MiB, subject to the server upload limit. The receipt has `id` and `description`. |
 
 `ChartSpaceRequestValidator` checks the session, demographic number, `_eChart r`, `_demographic r`, record access and applicable program domain on chart requests. A block or widget must also satisfy the legacy module gate and its own data privileges. A signed `chartContext` keeps each window's program independent. The server resolves it for reads needing a program. Visible controls and cache hits never grant access.

@@ -21,72 +21,52 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import jakarta.servlet.http.HttpServletRequest;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
- * What a provider can choose from in "Add a widget" (#4349): {@code encounter/chartspace/widgetOptions}.
- * {@code list=measurements} answers the clinic's measurement types; {@code list=eforms} the clinic's
+ * What a provider can choose from in "Add a widget" (#4349): the clinic's measurement types and its
  * active eForms. Both are clinic configuration, never patient data, as JSON
  * {@code [{"value": ..., "label": ...}]}.
  *
- * <p>Read-only: GET or HEAD only (405 otherwise). Offered to the providers who may change their own
- * layout, so it requires {@code _pref w}, like saving one. The widget types check every chosen value
- * again when a layout is saved.</p>
+ * <p>Offered to the providers who may change their own layout, so it requires {@code _pref w}, like
+ * saving one. The widget types check every chosen value again when a layout is saved.</p>
  *
  * @since 2026-12-03
  */
-@PageController
-public class ChartSpaceWidgetOptionsController extends PageSupport {
+@Controller
+@RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
+public class ChartSpaceWidgetOptionsController {
 
     /** Measurement codes are strings and form IDs are integers on the wire. */
     private record OptionDto<T>(T value, String label) { }
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private final MeasurementReadingLoader measurements;
+    private final LinksWidgetType links;
 
-    private final transient MeasurementReadingLoader measurements;
-    private final transient LinksWidgetType links;
-
-    public ChartSpaceWidgetOptionsController(MeasurementReadingLoader measurements,
-                                          LinksWidgetType links) {
+    public ChartSpaceWidgetOptionsController(MeasurementReadingLoader measurements, LinksWidgetType links) {
         this.measurements = measurements;
         this.links = links;
     }
 
-    @GetMapping("/encounter/chartspace/widgetOptions")
-    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        List<OptionDto<?>> options = new ArrayList<>();
-        String list = request.getParameter("list");
-        if ("measurements".equals(list)) {
-            for (MeasurementReadingLoader.TypeOption type : measurements.types()) {
-                options.add(new OptionDto<>(type.code(), type.displayName()));
-            }
-        } else if ("eforms".equals(list)) {
-            for (EForm form : links.activeForms()) {
-                if (form.getId() != null) {
-                    options.add(new OptionDto<>(form.getId(), form.getFormName() == null ? "" : form.getFormName()));
-                }
-            }
-        } else {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        byte[] body = JSON.writeValueAsBytes(options);
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Cache-Control", "no-store");
-        response.getOutputStream().write(body);
-        return NONE;
+    @GetMapping("/encounter/chartspace/widgetOptionsMeasurements")
+    public void measurementTypes(HttpServletResponse response) throws IOException {
+        JsonResponseWriter.write(response, measurements.types().stream()
+                .map(type -> new OptionDto<>(type.code(), type.displayName())).toList());
+    }
+
+    @GetMapping("/encounter/chartspace/widgetOptionsEforms")
+    public void forms(HttpServletResponse response) throws IOException {
+        List<OptionDto<Integer>> forms = links.activeForms().stream().filter(form -> form.getId() != null)
+                .map(form -> new OptionDto<>(form.getId(), Objects.requireNonNullElse(form.getFormName(), ""))).toList();
+        JsonResponseWriter.write(response, forms);
     }
 }

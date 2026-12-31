@@ -68,7 +68,7 @@ one place per box:
 ## How the page loads
 
 - The page itself carries the layout and the header's patient details; every box loads after it.
-- The first load asks for the boxes in a few requests, not one each (`encounter/chartspace/block?ids=a,b,c`,
+- The first load asks for the boxes in a few requests, not one each (`encounter/chartspace/blocks?ids=a,b,c`,
   `chartspace.js loadAll`, `chartspace-block-fetch.js fetchBlocks`): a browser opens only a few
   connections to one server, so 30-odd requests used to queue, and each repeated the patient checks.
   Each box in a batch still has its own gate, privileges and error state. Preventions, Labs, HRM and

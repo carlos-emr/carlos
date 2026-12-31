@@ -1497,10 +1497,15 @@
     body.appendChild(adder);
     var optionCache = {};
 
-    /** The choices for one list, fetched once per page from encounter/chartspace/widgetOptions. */
+    var optionAddresses = {
+      measurements: '/encounter/chartspace/widgetOptionsMeasurements',
+      eforms: '/encounter/chartspace/widgetOptionsEforms'
+    };
+
+    /** The choices for one list, fetched once per page. */
     function choicesFor(list) {
       if (!optionCache[list]) {
-        optionCache[list] = root.fetch(options.contextPath + '/encounter/chartspace/widgetOptions?list=' + list, {
+        optionCache[list] = root.fetch(options.contextPath + optionAddresses[list], {
           credentials: 'same-origin'
         }).then(function (response) {
           var type = response.headers.get('Content-Type') || '';

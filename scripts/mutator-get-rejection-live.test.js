@@ -74,12 +74,12 @@ test('the parser fails loudly if the contract block is renamed', () => {
 });
 
 test('a mutator registered through a String constant is driven like a quoted one', () => {
-  // The contract names the ChartSpace photo controller once, as a constant. Reading only
+  // The contract names the schedule's status controller once, as a constant. Reading only
   // quoted names dropped its route while the count assertions above still passed.
   const classes = unconditionalMutatorClasses();
-  assert.ok(classes.includes('io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoController'));
+  assert.ok(classes.includes('io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatusController'));
   const routes = mutatorRoutes().routes.map((entry) => entry.route);
-  assert.ok(routes.includes('encounter/chartspace/photo'));
+  assert.ok(routes.includes('schedule/workspace/status'));
 
   const synthetic = [
     'private static final String SAVE = "io.example.SaveController";',

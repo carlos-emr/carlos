@@ -22,31 +22,28 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.WebUtils;
 
-import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -56,7 +53,7 @@ import java.util.regex.Pattern;
  * {@code X-ChartSpace-Upload} ID for each choice. A repeated or malformed ID returns 409,
  * leaving the first save's outcome unconfirmed until the user checks Documents.
  *
- * <p>Check order: POST only (405, before anything else), ChartSpace's patient checks
+ * <p>Check order: ChartSpace's patient checks
  * ({@link ChartSpaceRequestValidator}: {@code _eChart r}, {@code _demographic r}, record access,
  * program domain), then {@code _edoc w} for the patient. A caller who fails any of these gets a
  * {@code SecurityException} whether or not the patient exists, so the answer never tells an
@@ -65,134 +62,81 @@ import java.util.regex.Pattern;
  * no chart has a 404, a repeated upload ID a 409, bytes that are not a JPEG, PNG or WebP image a
  * 415, and an image whose metadata cannot be removed (its structure cannot be read) a 422. Nothing
  * is stored for any of these. The answer is {@code {"id": <document id>, "description": "..."}}.
- * The upload's temporary file is always deleted.</p>
+ * A refusal has no text for the user: the widget shows its own for the status.</p>
  *
  * @since 2026-12-07
  */
-@PageController
-public class ChartSpacePhotoController extends PageSupport implements UploadReceiver {
+@Controller
+public class ChartSpacePhotoController {
 
-    private static final Logger logger = MiscUtils.getLogger();
-    private static final ObjectMapper JSON = new ObjectMapper();
-    // Preserve the session key across the class rename so an upload cannot be filed twice.
+    private static final Logger LOGGER = MiscUtils.getLogger();
+    // The key names no class that has to exist: sessions that are open during an upgrade hold it.
     private static final String RECENT_UPLOADS =
             "io.github.carlos_emr.carlos.chartspace.ChartSpacePhoto2Action.recentUploads";
     private static final int MAX_RECENT_UPLOADS = 64;
     private static final Pattern UPLOAD_ID = Pattern.compile("[0-9a-f]{32}");
-    /** 422: an image whose metadata could not be removed (RFC 9110 15.5.21). */
-    static final int SC_UNPROCESSABLE_CONTENT = 422;
 
-    private final transient ChartSpaceRequestValidator validator;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient ChartSpacePhotoPersister persister;
-
-    private transient File photo;
+    private final ChartSpaceRequestValidator validator;
+    private final SecurityInfoManager securityInfoManager;
+    private final ChartSpacePhotoPersister persister;
 
     public ChartSpacePhotoController(ChartSpaceRequestValidator validator, SecurityInfoManager securityInfoManager,
-                                  ChartSpacePhotoPersister persister) {
+            ChartSpacePhotoPersister persister) {
         this.validator = validator;
         this.securityInfoManager = securityInfoManager;
         this.persister = persister;
     }
 
-    @Override
-    public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
-        if (uploadedFiles == null) {
-            return;
-        }
-        for (UploadedFile uploaded : uploadedFiles) {
-            if ("photo".equals(uploaded.getInputName())) {
-                try {
-                    photo = PathValidationUtils.validateUploadContent(uploaded.getContent());
-                } catch (SecurityException e) {
-                    // Answered as a 400 by execute(); the file is not used.
-                    logger.warn("Rejected an invalid ChartSpace photo upload");
-                    photo = null;
-                }
-            }
-        }
-    }
-
-    /** Test seam: the upload Struts would bind. */
-    void setPhoto(File photo) {
-        this.photo = photo;
-    }
-
     @PostMapping("/encounter/chartspace/photo")
     @RequiresSignIn("checks _eChart, _demographic and _edoc for the patient")
-    @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        try {
-            return save(request, response);
-        } finally {
-            deleteUpload();
+    public void save(@RequestParam(required = false) String demographicNo,
+            @RequestParam(required = false) MultipartFile photo,
+            LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        int patient = validator.validate(user, demographicNo).demographicNo();
+        PatientRecordAccess.require(securityInfoManager, user, String.valueOf(patient), "_edoc", "w");
+        if (photo == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-    }
-
-    private String save(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        Optional<ChartSpaceRequestValidator.Validated> validated = validator.validatePostedRead(request, response);
-        if (validated.isEmpty()) {
-            return NONE;
-        }
-        int patient = validated.get().demographicNo();
-        PatientRecordAccess.require(securityInfoManager, validated.get().loggedInInfo(), String.valueOf(patient),
-                "_edoc", "w");
-        if (photo == null || !photo.isFile()) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        if (photo.length() > ChartSpacePhotoPersister.MAX_BYTES) {
-            response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-            return NONE;
+        if (photo.getSize() > ChartSpacePhotoPersister.MAX_BYTES) {
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE);
         }
         // A patient number no chart has: nothing is filed against it. This runs after the access
         // checks on purpose: an unauthorized caller is refused above whether or not the chart
         // exists, so the 404 cannot be used to probe for demographic numbers.
-        if (!persister.patientExists(validated.get().loggedInInfo(), patient)) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
+        if (!persister.patientExists(user, patient)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        if (!claimUpload(request)) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return NONE;
+        if (!claimUpload(request.getSession(), request.getHeader("X-ChartSpace-Upload"))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
-        Optional<ChartSpacePhotoPersister.SavedPhotoDto> saved;
+        JsonResponseWriter.write(response, file(user, patient, photo.getBytes()));
+    }
+
+    private ChartSpacePhotoPersister.SavedPhotoDto file(LoggedInInfo user, int patient, byte[] photo) throws IOException {
         try {
-            saved = persister.save(validated.get().loggedInInfo(), patient, Files.readAllBytes(photo.toPath()));
-        } catch (ChartSpacePhotoPersister.MetadataNotRemovedException e) {
+            return persister.save(user, patient, photo)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE));
+        } catch (ChartSpacePhotoPersister.MetadataNotRemovedException refused) {
             // Fail closed: a photo whose location, device or time could not be removed is not filed.
-            logger.warn("Refused a ChartSpace photo whose metadata could not be removed");
-            response.sendError(SC_UNPROCESSABLE_CONTENT);
-            return NONE;
+            LOGGER.warn("Refused a ChartSpace photo whose metadata could not be removed: {}",
+                    LogSafe.exceptionTrace(refused));
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
         }
-        if (saved.isEmpty()) {
-            response.sendError(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
-            return NONE;
-        }
-        // Serialize before touching the response so a failure still yields a clean error, not half a body.
-        byte[] body = JSON.writeValueAsBytes(saved.get());
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Cache-Control", "no-store");
-        response.getOutputStream().write(body);
-        return NONE;
     }
 
     /**
      * Claim a browser submission before writing. A lost connection can replay the same POST
      * even while its first save is running. Keep only opaque IDs in the session, including
      * when storage throws and the outcome is unknown. Never hold the lock during I/O.
+     *
+     * @param id opaque, and only compared for an exact repeat after the rights have been checked: a client that
+     *           changes it can only get its own upload refused, or skip the guard as a chart without the header does
      */
-    // FindSecBugs SERVLET_HEADER: the header is only an opaque replay key, used after the patient and _edoc w
-    // checks. It must match [0-9a-f]{32} and is only compared for an exact repeat; a client that alters it can
-    // only get its own upload refused (409) or skip the guard, which an older widget's request also does.
-    @SuppressFBWarnings(value = "SERVLET_HEADER", justification = "opaque replay key checked against [0-9a-f]{32} after authorization; altering it only refuses or unguards the client's own upload")
-    private static boolean claimUpload(HttpServletRequest request) {
-        String id = request.getHeader("X-ChartSpace-Upload");
+    private static boolean claimUpload(HttpSession session, String id) {
         if (id == null) {
             return true; // A chart already open with the older widget sends no ID.
         }
-        HttpSession session = request.getSession(false);
-        if (session == null || !UPLOAD_ID.matcher(id).matches()) {
+        if (!UPLOAD_ID.matcher(id).matches()) {
             return false;
         }
         synchronized (WebUtils.getSessionMutex(session)) {
@@ -208,16 +152,6 @@ public class ChartSpacePhotoController extends PageSupport implements UploadRece
             // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): every id matched UPLOAD_ID ([0-9a-f]{32}) above; only compared for an exact repeat
             session.setAttribute(RECENT_UPLOADS, recent.toArray(String[]::new));
             return true;
-        }
-    }
-
-    private void deleteUpload() {
-        if (photo != null) {
-            try {
-                Files.deleteIfExists(photo.toPath());
-            } catch (IOException e) {
-                logger.warn("Could not delete a ChartSpace photo upload's temporary file");
-            }
         }
     }
 }

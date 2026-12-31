@@ -399,7 +399,7 @@ test('from a chart, a new box checked after the dialog is closed and Discard pre
   byClass(adder, 'cs-adder-form')[0].dispatch('submit');
   await settle();
   // The first request is the list the dialog opened on (Latest result's measurements).
-  assert.match(page.requests[0].url, /widgetOptions\?list=measurements$/);
+  assert.match(page.requests[0].url, /\/encounter\/chartspace\/widgetOptionsMeasurements$/);
   assert.equal(page.sent(1).does, 'check');
   assert.ok(JSON.stringify(JSON.parse(page.sent(1).layout).widgets).includes('photos'));
   adder.close();

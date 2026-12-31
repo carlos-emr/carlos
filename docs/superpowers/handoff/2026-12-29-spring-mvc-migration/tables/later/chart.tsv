@@ -1,3 +1,10 @@
+encounter/chartspace	*	headerItems	. && ^new 400 	Dnew-chart-21	the header fields have an address of their own
+encounter/chartspace/block	*	ids	. && ^new 400 	Dnew-chart-21	several boxes have an address of their own
+encounter/chartspace/widgetOptions	*	*	. && ^new 404 	Dnew-chart-21	each list has an address of its own
+encounter/chartspace	*	demographicNo	. && ^status (?:200|403|404)->400$	Dnew-chart-21	two patients in one request
+encounter/chartspace/block	*	demographicNo	. && ^status (?:200|403|404)->400$	Dnew-chart-21	two patients in one request
+encounter/chartspace/noteSearch	*	demographicNo	. && ^status (?:200|403|404)->400$	Dnew-chart-21	two patients in one request
+encounter/chartspace/photo	*	demographicNo	. && ^status (?:200|403|404)->400$	Dnew-chart-21	two patients in one request
 encounter/immunization/initSchedule	*	*	. && ^new 404 	Dnew-chart-20	a second name of loadSchedule
 encounter/immunization/deleteSchedule	*	*	. && ^new 404 	Dnew-chart-20	deleting and restoring a set have an address each
 encounter/immunization/saveSchedule	*	hdnAction	. && ^new 400 	Dnew-chart-20	each button of the schedule has an address of its own

@@ -71,12 +71,13 @@ const WIDTHS = [
 // in #cs-drawer-chips carrying the same data-block (chartspace.js), and the chip, which comes
 // first in the page and never has a data-state, would otherwise stand in for the box.
 const CARD = '.cs-block[data-block="allergies"]';
-// A request on the shared block endpoint that carries Allergies: alone (id=allergies, a refresh) or
-// in the first load's batch (ids=a,b,c, chartspace-block-fetch.js fetchBlocks). A predicate, as the
+// A request for boxes that carries Allergies: alone (block?id=allergies, a refresh) or in the first
+// load's batch (blocks?ids=a,b,c, chartspace-block-fetch.js fetchBlocks). A predicate, as the
 // ids are query values.
-const ALLERGIES_ROUTE = (url) => url.pathname.endsWith('/encounter/chartspace/block')
-  && (url.searchParams.get('id') === 'allergies'
-    || (url.searchParams.get('ids') || '').split(',').includes('allergies'));
+const ALLERGIES_ROUTE = (url) => (url.pathname.endsWith('/encounter/chartspace/block')
+    && url.searchParams.get('id') === 'allergies')
+  || (url.pathname.endsWith('/encounter/chartspace/blocks')
+    && (url.searchParams.get('ids') || '').split(',').includes('allergies'));
 // The page's own key for a layout kept for one chart (chartspace.js TEMPORARY_KEY).
 const TEMPORARY_KEY = 'chartspace.layout.temporary';
 const FIXTURE_LAYOUT = { version: 2, top: [], left: [], right: ['allergies'] };
