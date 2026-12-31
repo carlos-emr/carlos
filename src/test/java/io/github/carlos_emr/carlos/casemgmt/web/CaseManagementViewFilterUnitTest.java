@@ -29,6 +29,8 @@ import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -304,6 +306,35 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         verifyNoMoreInteractions(noteDao);
     }
 
+    @ParameterizedTest
+    @CsvSource({"programName, 12, 11", "roleName, 11, 12"})
+    void shouldSortTheProgressNotes_byTheChosenColumn(String order, int first, int second) {
+        CaseManagementNote one = note(11, "2", "FAKE a role");
+        one.setProgramName("FAKE b program");
+        CaseManagementNote other = note(12, "2", "FAKE b role");
+        other.setProgramName("FAKE a program");
+        CaseManagementNoteDAO noteDao = mock(CaseManagementNoteDAO.class);
+        when(noteDao.findNotesByDemographicAndIssueCode(eq(101), any())).thenReturn(List.of(one, other));
+        // Neither order is the one in which the notes were read.
+        List<CaseManagementNote> read = first == 11 ? List.of(other, one) : List.of(one, other);
+        when(manager.filterNotes(eq(user), eq("4249"), any(), eq("0"))).thenReturn(read);
+        createAndRegisterMock(SystemPreferencesDao.class);
+        ChartViewForm chosen = new ChartViewForm(null, null, null, null, null, null, null, null, order, null);
+
+        List<NoteDisplay> shown = newController(ProgressNoteListLoader.class, noteDao, manager)
+                .load(user, 101, "0", chosen, false);
+
+        assertThat(shown).extracting(NoteDisplay::getNoteId).containsExactly(first, second);
+    }
+
+    /** The scripts of the tab send the form, which they cannot while one of its controls has the name of the function. */
+    @Test
+    void shouldLeaveTheSubmitFunctionOfTheForm_inTheTabOfTheSearch() throws Exception {
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/search.jsp"));
+
+        assertThat(page).contains("document.caseManagementViewForm.submit()").doesNotContain("name=\"submit\"");
+    }
+
     /**
      * While programs are off the note editor records no role, so a chosen role must not hide the
      * notes typed since. With programs on the older lists and the search filter as before.
@@ -358,6 +389,8 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         verify(manager).search(search.capture());
         assertThat(search.getValue().getSearchRoleId()).isEqualTo(programs ? 2 : 0);
         assertThat(search.getValue().getSearchText()).isEqualTo("FAKE text");
+        assertThat(search.getValue().getSearchStartDate()).as("the search asks for its length").isEmpty();
+        assertThat(search.getValue().getSearchEndDate()).isEmpty();
         assertThat(request.getAttribute("search_results")).isEqualTo(List.of());
         assertThat(request.getAttribute("program_domain")).as("the Search tab was prepared").isNotNull();
         assertThat(request.getAttribute("roles") != null).isEqualTo(programs);

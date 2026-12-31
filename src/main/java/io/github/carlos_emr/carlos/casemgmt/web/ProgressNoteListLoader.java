@@ -130,7 +130,8 @@ public class ProgressNoteListLoader {
         }
         switch (order) {
             case "providerName" -> Collections.sort(shown, NoteDisplay.noteProviderComparator);
-            case "programName" -> Collections.sort(shown, NoteDisplay.noteRoleComparator);
+            case "programName" -> Collections.sort(shown, NoteDisplay.noteProgramComparator);
+            case "roleName" -> Collections.sort(shown, NoteDisplay.noteRoleComparator);
             case "observation_date_asc" -> Collections.sort(shown, NoteDisplay.observationDateComparator(true));
             case "observation_date_desc" -> Collections.sort(shown, NoteDisplay.noteObservationDateComparator);
             default -> {

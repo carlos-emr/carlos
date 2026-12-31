@@ -104,7 +104,7 @@
     </c:if>
 
     <tr>
-        <td bgcolor="#EEEEFF" colspan="2"><input type="submit" name="submit" value="Submit" formaction="${pageContext.request.contextPath}/CaseManagementViewSearch"/></td>
+        <td bgcolor="#EEEEFF" colspan="2"><input type="submit" value="Submit" formaction="${pageContext.request.contextPath}/CaseManagementViewSearch"/></td>
     </tr>
 </table>
 

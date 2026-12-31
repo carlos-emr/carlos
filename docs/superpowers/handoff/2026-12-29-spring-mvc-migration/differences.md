@@ -353,6 +353,9 @@ Dnew-chart-28. The role of a professional contact travels as a value in the addr
 Dnew-chart-29. The links to a guideline in the summary of a patient (REST) end after the number of the patient. They ended with a leftover of a script, `&parentAjaxId='); return false;`.
 - `DecisionSupportSummaryUnitTest`.
 
+Dnew-chart-30. The list of progress notes of the classic chart: "Program" sorts by the program and "Role" by the role. "Program" sorted by the role and "Role" did nothing. On its Search tab the words Summary and Detailed and the choice of the order work: the button of the form had the name `submit`, which hid the function that they call. A search that names only the patient finds all notes; it ended in an error of the server.
+- `CaseManagementViewFilterUnitTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
