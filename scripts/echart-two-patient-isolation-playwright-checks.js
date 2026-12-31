@@ -1015,7 +1015,7 @@ async function run(s) {
       await editor.locator('#prevDate').fill(date);
       await editor.locator('[name="comments"]').fill(`${marker}-${d.label}-prevention`);
       await activateOther(d.otherChart);
-      await editor.locator('input[type="submit"][name="action"]').first().click();
+      await editor.locator('#savePrevention').click();
       const owned = `prevention_type='Inf' AND deleted=0 AND DATE(prevention_date)=${q(date)} AND demographic_no IN (${patients})`;
       await expectValue(sql, `SELECT COUNT(*) FROM preventions WHERE ${owned}`, '1', 'The prevention was not saved exactly once');
       h.assert(sql.value(`SELECT demographic_no FROM preventions WHERE ${owned}`) === d.patient, 'Prevention crossed patients');

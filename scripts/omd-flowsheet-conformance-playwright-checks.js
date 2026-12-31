@@ -195,7 +195,7 @@ async function workflow(session) {
     await dose.locator('[name="given"][value="given"]').check();
     await dose.locator('#prevDate').fill(day);
     // Local Save only. Do not submit to DHIR.
-    await Promise.all([dose.waitForEvent('close'), dose.locator('input[name="action"][value="Save"]').click()]);
+    await Promise.all([dose.waitForEvent('close'), dose.locator('#savePrevention').click()]);
     await sheet.locator('.preventionSection').filter({hasText: 'Flu Vaccine'})
       .locator('.preventionProcedure:visible').filter({hasText: day}).waitFor();
     h.assert((await vaccines(sheet)).flu.join() === day, 'Expected one flu dose on the sheet');

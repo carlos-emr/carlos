@@ -454,7 +454,9 @@ async function workflow(s) {
   await s.step('patient-message unlink validates the complete selection before changing any association', async () => {
     const before = messageState();
     const route = `/messenger/DisplayDemographicMessages?demographic_no=${patient}`;
-    const get = await authenticatedProbe({context, config}, url(`${route}&messageNo=${ids[1]}`), {maxRedirects: 0});
+    const unlink = '/messenger/UnlinkDemographicMessages';
+    const get = await authenticatedProbe({context, config},
+      url(`${unlink}?demographic_no=${patient}&messageNo=${ids[1]}`), {maxRedirects: 0});
     try {
       h.assert(get.status() === 405 && get.headers().allow === 'POST',
         `An unlink GET did not require POST (HTTP ${get.status()})`);
@@ -462,7 +464,7 @@ async function workflow(s) {
     } finally { await get.dispose(); }
     // Put the authorized message first: a per-item authorize-then-remove loop would
     // silently unlink it before discovering that the second message is read-only.
-    const mixed = await post('/messenger/DisplayDemographicMessages', [
+    const mixed = await post(unlink, [
       ['demographic_no', patient], ['messageNo', ids[1]], ['messageNo', ids[0]],
     ]);
     try {

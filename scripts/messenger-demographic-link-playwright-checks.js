@@ -161,7 +161,7 @@ async function workflow(s) {
     await box.waitFor();
     h.assert(await list.locator(`input[name="messageNo"][value="${controlId}"]`).count() === 0, 'The patient list showed an unlinked message');
     await box.check();
-    await clickAndLoad(list, list.locator('input[value="Unlink Messages"]'), '/messenger/DisplayDemographicMessages');
+    await clickAndLoad(list, list.locator('input[value="Unlink Messages"]'), '/messenger/UnlinkDemographicMessages');
     await expectValue(s.sql, `SELECT COUNT(*) FROM msgDemoMap WHERE messageID=${Number(messageId)}`, '0', 'Unlink did not delete the msgDemoMap row');
     h.assert(await list.locator(`input[name="messageNo"][value="${messageId}"]`).count() === 0, 'The unlinked message is still listed for the patient');
     h.assert(status(messageId) === 'read' && status(controlId) === 'new' && ownedMessages() === '2', 'Unlinking changed a message or delivery row');

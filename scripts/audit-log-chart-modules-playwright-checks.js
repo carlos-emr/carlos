@@ -115,7 +115,7 @@ async function workflow(s) {
     await editor.locator('[name="given"][value="refused"]').check();
     await editor.locator('#prevDate').fill('2026-01-02');
     await editor.locator('[name="comments"]').fill(`${marker} declined`);
-    await editor.locator('input[type="submit"][name="action"]').first().click();
+    await editor.locator('#savePrevention').click();
     if (!editor.isClosed()) await editor.waitForEvent('close');
     await expectValue(sql, `SELECT COUNT(*) FROM preventions WHERE demographic_no=${patient} AND deleted=0`, '1', 'The prevention was not recorded');
     preventionId = sql.value(`SELECT id FROM preventions WHERE demographic_no=${patient} AND deleted=0`);
@@ -125,7 +125,7 @@ async function workflow(s) {
     const link = index.locator(`[onclick*="ViewAddPreventionData"][onclick*="id=${preventionId}"]`).first();
     await link.waitFor({ state: 'visible' });
     editor = await s.popup(index, link, 'prevention-editor');
-    await editor.locator('input[name="delete"]').click();
+    await editor.locator('#deletePrevention').click();
     await expectValue(sql, `SELECT deleted FROM preventions WHERE id=${preventionId}`, '1', 'The prevention was not deleted');
     await judge('Deleting the prevention', mid);
   });
