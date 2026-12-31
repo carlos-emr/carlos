@@ -1147,6 +1147,7 @@
     "axe-core": "4.14.0",
     "entities": "4.5.0",
     "js-yaml": "4.3.2",
+    "parse5": "8.1.1",
     "playwright": "1.61.1",
     "pngjs": "7.0.0",
     "xml-js": "1.6.11"
@@ -1190,6 +1191,7 @@
     "joi": "17.13.9",
     "launch-editor": "2.14.2",
     "nanoid": "3.3.18",
+    "parse5": "$parse5",
     "postcss": "8.5.23",
     "shell-quote": "1.11.0",
     "uuid": "11.1.1",
@@ -1205,6 +1207,7 @@
     "argparse": "$argparse",
     "latest-version": "9.0.0",
     "follow-redirects": "1.16.2",
+    "hast-util-raw": "9.2.2",
     "@svgr/plugin-svgo": "$@svgr/plugin-svgo",
     "serve-handler": "6.1.8"
   }
