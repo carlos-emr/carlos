@@ -145,7 +145,7 @@ lines and keep the order. Never edit `database/mysql/migration/**`.
 - What [SCOPE.md](SCOPE.md) names is done in this pull request, whatever its size, in the step that SCOPE.md gives it.
 - A defect in code that somebody else is changing goes to that person with file, line and proof. What may be intended, or needs a closed directory, a broader right or another
   contract, is a question for the owner with a proposal.
-- A handler does not write through a DAO. Each write is a method of a service with `@Transactional`, and writes that belong together are one method.
+- A handler does not write through a DAO, nor through an old helper class that fetches its DAO itself (SCOPE.md, row 11): that class becomes a service first. Each write is a method of a service with `@Transactional`, and writes that belong together are one method.
   `Login2Action` keeps its name until its contract with carlos-ctl has moved.
 - Code that you do not touch stays as it is: no reformatting, no renaming on the way.
 

@@ -24,6 +24,9 @@ Counts are from a text search of the branch after `release/2026.08` at 4fd5efbe2
 | 8 | **Requests can be followed.** Each log line of a request has the number that the user sees on an error page; times and errors for each address pattern. No patient data in either | only failures have a number | Tests |
 | 9 | **The guessing filter is gone** (`HttpMethodGuardFilter`), and each class of our own in `app/mvc` does something that plain Spring cannot do | | Route tests, final review |
 | 10 | **No old servlet answers for CARLOS beside Spring MVC.** The 17 plain servlets of `web.xml` (PDF of forms, prescriptions and eForms, downloads, uploads, charts, pictures, the patient list by appointment, the pictures of the sign-in page) become controllers and services at the same addresses, with a declared right. A servlet that has to stay names the reason | 17 servlets, one of them without an address | The list of servlets in a test, contract tests of the addresses |
+| 11 | **What a class needs stands in its constructor.** The old helper classes that controllers, servlets and pages use (`RxPrescriptionData`, `DemographicData`, `EFormUtil`, `EDocUtil` and others) are made with `new` or called as static methods and fetch their DAOs themselves with `SpringUtils.getBean`. They become services or loaders with a constructor, their writes get a transaction, and controllers and services receive them. Row 4 counts a write through such a class as a write of the controller. A static entry that a published contract or a class outside the web layer still needs stays as a thin wrapper | about 250 classes, about 75 of them write; about 410 controllers and pages name one | The test of row 4 follows calls into these classes; no `SpringUtils.getBean` in anything that a controller, servlet or page uses |
+
+Classes that only other parts of the application use (import of laboratory files, billing files, jobs: about 140 that fetch their services in the same way) are not in the web layer. They are changed where this work touches them, and a test keeps their number from growing.
 
 REST and SOAP are answered by Spring MVC already, through a servlet for each application; their contracts stay as they are. The file servlet of Tomcat, the JSP servlet, the script of CSRFGuard and the terminal servlet of the FHIR protocol stay.
 
@@ -72,7 +75,7 @@ The owner on 31 December 2026: "if you find real defects unrelated to the conver
 
 1. CI, `release/2026.08`, the open review threads and the finished patches, with their browser checks: the first push.
 2. The common parts, before many people need them: validation, tracing, the test for writes, and for pages a standard, tools and three finished examples.
-3. Controllers and services, module by module, with rows 1 to 5 done in one go for each feature. The servlets of row 10 go with the module that they belong to.
+3. Controllers and services, module by module, with rows 1 to 5 and 11 done in one go for each feature. The servlets of row 10 go with the module that they belong to.
 4. The complete comparison with the Struts version, **before the pages are rewritten**, so that each difference comes from a controller. It runs in parts as modules are finished, then complete. It runs no script and does not see REST and SOAP; the browser checks and their own tests do.
 5. Pages and scripts, feature by feature. Each is compared with the version just before, with the same data, clock and user: the HTML is the same but for scripts and event attributes. Equal HTML does not prove that a button works, so each portion also has its browser checks and a review by somebody who did not write it.
 6. The transitional form and the guessing filter go. The tests of rows 4, 6 and 7 lose their last exceptions.
