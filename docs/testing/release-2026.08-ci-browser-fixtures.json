@@ -382,7 +382,7 @@
         "scripts/native-form-browser/native-form-browser-checks.js"
       ],
       "source": "scripts/native-form-browser/native-form-browser-checks.js",
-      "sourceSha256": "3fa592bef9b32b12ba32a8bc7dfb34aa4c8501a7072ee81f032addecae2668d7",
+      "sourceSha256": "949114ac3e735442016507a1b67b7c498206e19578c66037ad3861a3d1e3206f",
       "timeoutSeconds": 600,
       "minimumAssertions": 500,
       "requiredCases": [
@@ -801,7 +801,15 @@
         "updates a repeating-group plot and each list live when a cell inside a row is edited",
         "preserves encounterFormRecovery and keeps notices interactive when closing a read-only completed form",
         "does not double-send a draft when overlapping visibilitychange events fire",
-        "keeps model.page in sync when switching between single pages and combined all-pages view"
+        "keeps model.page in sync when switching between single pages and combined all-pages view",
+        "shows the same age in native forms and measurements for 2026-01-31 on 2026-01-31",
+        "shows the same age in native forms and measurements for 2026-02-01 on 2026-03-01",
+        "shows the same age in native forms and measurements for 2026-01-31 on 2026-02-28",
+        "shows the same age in native forms and measurements for 2026-01-31 on 2026-03-28",
+        "shows the same age in native forms and measurements for 2026-05-01 on 2026-07-30",
+        "shows the same age in native forms and measurements for 2020-02-29 on 2024-02-28",
+        "shows the same age in native forms and measurements for 2020-02-29 on 2024-02-29",
+        "shows the same age in native forms and measurements for 2023-12-31 on 2026-03-01"
       ]
     }
   ],

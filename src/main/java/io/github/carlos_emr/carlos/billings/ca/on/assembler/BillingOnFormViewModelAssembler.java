@@ -310,7 +310,6 @@ public class BillingOnFormViewModelAssembler {
         // ---- ctlBillForm priority-chain resolution ----
         BillingOnFormBillFormResolver.ResolvedBillForm resolved = billFormResolver.resolve(
                 b, request, visitType, rosterStatus, providerNo, userNo, apptProviderNo);
-        String ctlBillForm = resolved.ctlBillForm();
 
         // ---- clinic view + visit date ----
 
@@ -349,7 +348,7 @@ public class BillingOnFormViewModelAssembler {
         java.util.Date billRefDate = io.github.carlos_emr.carlos.util.ConversionUtils
                 .fromDateString(billReferenceDate);
 
-        serviceGridComposer.compose(b, ctlBillForm, filterDate, billRefDate, demo);
+        serviceGridComposer.compose(b, resolved, filterDate, billRefDate, demo);
 
         // site-context (multisite, RMA / clinic-nbr) loaded by the
         // dedicated composer instead of inline in the JSP.

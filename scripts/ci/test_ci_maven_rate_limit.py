@@ -286,10 +286,8 @@ class CiMavenRateLimitTest(unittest.TestCase):
                                     name + ' runs a bare mvn without the wrapper first on PATH')
 
     def test_maven_given_a_token_never_retries_through_the_mirror(self):
-        # SonarCloud's analysis step passes SONAR_TOKEN and GITHUB_TOKEN into its Maven
-        # process, so it runs the container's plain mvn: a Central 429 fails the step
-        # rather than fetching the scanner through the mirror into a process that holds
-        # them. Its build step holds no token and keeps the wrapper.
+        # SonarCloud compiles with the wrapper, fetches the scanner separately
+        # from Central, then runs plain Maven offline with both tokens.
         given_tokens = []
         for name in WORKFLOWS:
             text = workflow(name)
@@ -304,6 +302,65 @@ class CiMavenRateLimitTest(unittest.TestCase):
                     self.assertFalse(wrapper_first_on_path(text, command.start()),
                                      name + ' passes a token to Maven with the wrapper first on PATH')
         self.assertIn('sonarcloud.yml', given_tokens)
+
+    def test_sonar_prefetch_is_token_free_and_analysis_is_offline(self):
+        steps = workflow('sonarcloud.yml').split('\n      - name: ')
+        prefetch, = [step for step in steps if 'prefetch-sonar-scanner.sh' in step]
+        scan, = [step for step in steps if 'id: sonar_scan' in step]
+        self.assertLess(steps.index(prefetch), steps.index(scan))
+        self.assertNotRegex(prefetch, TOKEN_SOURCE)
+        self.assertNotIn('TOKEN', prefetch)
+        self.assertEqual(list(workflow_run_commands(prefetch)), [
+            'docker exec -e SONAR_SCANNER_VERSION carlos-tomcat-dev bash scripts/ci/prefetch-sonar-scanner.sh'])
+        helper = (ROOT / 'scripts/ci/prefetch-sonar-scanner.sh').read_text()
+        for marker in (WRAPPER, SETTINGS.name, GOOGLE_CENTRAL):
+            self.assertNotIn(marker, helper)
+            self.assertNotIn(marker, scan)
+        command, = [line for line in workflow_run_commands(scan) if 'docker exec' in line]
+        self.assertIn('-e GITHUB_TOKEN -e SONAR_TOKEN', command)
+        self.assertIn('mvn -B -o "org.sonarsource.scanner.maven:sonar-maven-plugin:${SONAR_SCANNER_VERSION}:sonar"',
+                      command)
+
+    def test_sonar_prefetch_retries_only_central_throttling_and_installs_only_on_success(self):
+        # Record the real helper's calls and stand in for the network and the clock.
+        stub = """
+            sleep() { echo "sleep $1" >> "$HOME/calls"; }
+            mvn() {
+                [[ "$MAVEN_OPTS" == *"-Duser.home=$PWD" && "$PWD" != "$HOME" ]] || return 99
+                echo "mvn $*" >> "$HOME/calls"
+                mkdir -p .m2/repository
+                echo fresh > .m2/repository/plugin
+                if (( ++attempt <= failures )); then
+                    echo "$message" >&2
+                    return 23
+                fi
+            }
+            attempt=0
+            source scripts/ci/prefetch-sonar-scanner.sh
+        """
+        for message, failures, delays, status in (
+                (CENTRAL_RATE_LIMIT, 0, [], 0),
+                (BUILD_JOB_RATE_LIMIT, 1, [2], 0),
+                (DEPENDENCY_PLUGIN_RATE_LIMIT, 2, [2, 4], 0),
+                (CENTRAL_RATE_LIMIT, 4, [2, 4, 8], 23),
+                (CENTRAL_RATE_LIMIT.replace('429', '403'), 1, [], 23),
+                (CENTRAL_RATE_LIMIT.replace('repo.maven.apache.org', 'other.example'), 1, [], 23)):
+            with self.subTest(message=message, failures=failures), tempfile.TemporaryDirectory() as home:
+                plugin = Path(home) / '.m2/repository/plugin'
+                plugin.parent.mkdir(parents=True)
+                plugin.write_text('cached')
+                result = subprocess.run(['bash', '-c', stub], cwd=ROOT, capture_output=True, text=True, timeout=15,
+                                        env=dict(os.environ, HOME=home, SONAR_SCANNER_VERSION='1.2.3',
+                                                 message=message, failures=str(failures)))
+                self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+                self.assertEqual(plugin.read_text().strip(), 'cached' if status else 'fresh')
+                calls = (Path(home) / 'calls').read_text().splitlines()
+                self.assertEqual(calls[1::2], [f'sleep {delay}' for delay in delays])
+                self.assertEqual(calls[::2], [calls[0]] * (1 + len(delays)))
+                self.assertEqual(shlex.split(calls[0]), [
+                    'mvn', '-B', '-U', '-ntp', '-itr', '-Daether.connector.http.retryHandler.intervalMax=10000',
+                    '-Dmaven.wagon.httpconnectionManager.maxBackoffSeconds=10',
+                    'org.sonarsource.scanner.maven:sonar-maven-plugin:1.2.3:help'])
 
     def test_token_check_covers_continued_commands_and_their_container_scripts(self):
         continued = ('          docker exec -e MAVEN_OPTS=-Xmx2g \\\n'

@@ -115,10 +115,15 @@
 				let page = "" + varpage;
 				windowprops = "height=700,width=800,location=no,"
 					+ "scrollbars=yes,menubars=no,status=yes,toolbars=no,resizable=yes,top=10,left=200";
-				let popup = window.open(page, windowname, windowprops);
+				let popup = window.open(page, '_blank', windowprops);
 				if (popup != null) {
 					if (popup.opener == null) {
 						popup.opener = self;
+					}
+					try {
+						window.opener?.registerEformFaxWindow?.(popup, window);
+					} catch {
+						// A closed or navigated chart cannot accept a fax receipt.
 					}
 					popup.focus();
 				}

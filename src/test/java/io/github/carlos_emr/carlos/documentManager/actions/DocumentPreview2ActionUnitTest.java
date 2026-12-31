@@ -35,6 +35,9 @@ import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreference;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
@@ -64,6 +67,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.apache.logging.log4j.core.LogEvent;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -139,6 +143,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
     @Mock private io.github.carlos_emr.carlos.commn.dao.DocumentDao mockStoredDocumentDao;
     @Mock private io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao mockStoredDocumentLinks;
     @Mock private io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao mockStoredDocumentQueues;
+    @Mock private EchartDisplayPreferenceResolver displayPreferences;
     private DocumentPreview2Action action;
 
     @BeforeEach
@@ -159,6 +164,8 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class, mockStoredDocumentLinks);
         registerMock(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class, mockStoredDocumentQueues);
 
+        registerMock(EchartDisplayPreferenceResolver.class, displayPreferences);
+        lenient().when(displayPreferences.resolve(any())).thenReturn(EchartDisplayPreferences.defaults());
         registerMock(DocumentAttachmentManager.class, mockDocumentAttachmentManager);
         registerMock(EFormRenderApprovalService.class, mockEFormRenderApprovalService);
         registerMock(PdfPreviewCapabilityService.class, mockPdfPreviewCapabilityService);
@@ -428,6 +435,36 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
         verify(mockDocumentAttachmentManager, never()).getAllLabsSortedByVersions(any(LoggedInInfo.class), any(String.class));
         verify(mockFormsManager, never()).getEncounterFormsbyDemographicNumber(any(LoggedInInfo.class), any(Integer.class), anyBoolean(), anyBoolean());
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_con", SecurityInfoManager.WRITE, "123");
+    }
+
+    @Test
+    void shouldGroupReadableDocumentsInEncounterOrder_whenProviderEnablesGrouping() {
+        request.setParameter("method", "fetchConsultDocuments");
+        request.setParameter("demographicNo", "123");
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(
+                Map.of(EchartDisplayPreference.GROUP_DOCUMENTS_BY_TYPE.propertyName(), "true")));
+        observeFallbackReadersWithoutTouchingDatabase();
+        ArrayList<EDoc> documents = new ArrayList<>();
+        for (String type : new String[]{" X-ray ", null, "Letter", "X-ray", "  "}) {
+            int id = documents.size() + 1;
+            EDoc doc = new EDoc();
+            doc.setDocId(Integer.toString(id));
+            doc.setType(type);
+            doc.setDescription("Repeated title");
+            documents.add(doc);
+            when(mockStoredDocumentDao.find(id)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Document(id));
+        }
+        eDocUtilMock.when(() -> EDocUtil.listDocs(mockLoggedInInfo, "demographic", "123", null,
+                EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE)).thenReturn(documents);
+
+        assertThat(action.execute()).isEqualTo("fetchDocuments");
+
+        Map<?, ?> groups = (Map<?, ?>) request.getAttribute("documentGroups");
+        assertThat(groups.keySet().stream().toList()).isEqualTo(List.of("X-ray", "", "Letter"));
+        assertThat(groups.get("X-ray")).isEqualTo(List.of(documents.get(0), documents.get(3)));
+        assertThat(groups.get("")).isEqualTo(List.of(documents.get(1), documents.get(4)));
+        assertThat(groups.get("Letter")).isEqualTo(List.of(documents.get(2)));
     }
 
     @Test
@@ -1326,6 +1363,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 456)).thenReturn(false);
         assertThat(action.execute()).isEqualTo("fetchDocuments");
         assertThat((java.util.Collection<?>) request.getAttribute("allDocuments")).isEmpty();
+        assertThat(request.getAttribute("documentGroups")).isNull();
         verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 456);
         assertThat(request.getAttribute("attachmentSecurityObject")).isNotNull();
     }
@@ -1336,6 +1374,10 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
         prepareSharedPicker(method);
         assertThat(action.execute()).isEqualTo("fetchDocuments");
         assertThat(request.getAttribute("allDocuments")).isEqualTo(List.of(mockEDoc));
+        if (!"fetchConsultDocuments".equals(method)) {
+            verifyNoInteractions(displayPreferences);
+        }
+        assertThat(request.getAttribute("documentGroups")).isNull();
         verify(mockSecurityInfoManager).isAllowedAccessToPatientRecord(mockLoggedInInfo, 456);
     }
 

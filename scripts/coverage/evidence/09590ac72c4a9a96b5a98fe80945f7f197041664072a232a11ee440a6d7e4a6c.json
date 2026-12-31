@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5205f2306810a4c12147abe4e3300b414b4d1124",
+  "comparisonSha256": "0975cfa00dc74915c586723977157e19cc726a1eebeb4138bbd797d0c11a31ee",
+  "baselineCommit": "237f7421faa0bd93ede84e1c1fab98e330cccfc8",
+  "baselineSourceTree": "5205f2306810a4c12147abe4e3300b414b4d1124",
+  "baselineReportSha256": "7635250f9c1180e724c6db82b6fc3b30c4ce61061715fcbb977c3e9e5b1a50aa",
+  "baselineLane": "Focused Java 25, H2 and MariaDB (980 tests, 0 skipped) for #7955, Ubuntu 26.04, local OpenSAML exclusions",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/LegacyPageRedirectFilter.java": {
+      "executableLines": 27,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "df55dbc5d24d2d8f1905cb4cae0049ba70307c86"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/ClinicalForm.java": {
+      "executableLines": 22,
+      "lines": 90.9090909090909,
+      "instructions": 87.17948717948718,
+      "branches": 93.75,
+      "sourceBlob": "5b9a126a34420bd0af975e3e7679093f81683909"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/ClinicalFormService.java": {
+      "executableLines": 444,
+      "lines": 91.21621621621621,
+      "instructions": 92.84369114877589,
+      "branches": 68.34170854271356,
+      "sourceBlob": "3292044535a19a7dee1520813c99c2a570959c65"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/ClinicalForms.java": {
+      "executableLines": 68,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "541c5092cbc9c8767bb9c70e38a0219ef6b846e1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/Frm2Action.java": {
+      "executableLines": 185,
+      "lines": 89.72972972972973,
+      "instructions": 87.12871287128714,
+      "branches": 73.07692307692308,
+      "sourceBlob": "04d837eeb54182b7844cb9e46631f6946984fce6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java": {
+      "executableLines": 90,
+      "lines": 87.77777777777777,
+      "instructions": 89.88439306358381,
+      "branches": 88.23529411764706,
+      "sourceBlob": "21e50cc529169e88e63583c142470e34692d3e17"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/MappedRowLoader.java": {
+      "executableLines": 254,
+      "lines": 74.80314960629921,
+      "instructions": 73.84615384615384,
+      "branches": 81.60377358490567,
+      "sourceBlob": "f0690e00e18580d9615887beed7b948bea46086d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/web/RemovedForms.java": {
+      "executableLines": 61,
+      "lines": 100.0,
+      "instructions": 97.66839378238342,
+      "branches": 79.16666666666667,
+      "sourceBlob": "97bb17885ca5db10e5d751d0f2122ec00f288685"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/gate/FormViewRoutes.java": {
+      "executableLines": 74,
+      "lines": 93.24324324324324,
+      "instructions": 98.52104664391354,
+      "branches": 80.0,
+      "sourceBlob": "7722bb6483aa9df7e438da0d60003fe336c3ed89"
+    }
+  }
+}

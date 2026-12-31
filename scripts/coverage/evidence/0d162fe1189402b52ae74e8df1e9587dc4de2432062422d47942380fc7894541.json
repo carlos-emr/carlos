@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d804965c48e8c5b1eaa6275ab15e3b415a73c5a1",
+  "comparisonSha256": "9f547c492ed7028084dbb1c95ce967d4aefa27c11e40f11fae7b47ccc351a8b1",
+  "baselineCommit": "beff09a34fead0a2ddce8530e3cc9167c6216d2d",
+  "baselineSourceTree": "d804965c48e8c5b1eaa6275ab15e3b415a73c5a1",
+  "baselineReportSha256": "1ae21747d2c5a95e28b9fa27fc986ca62b49d1f61330ce351150db4519c42c43",
+  "baselineLane": "Focused BillingOnForm*Test (77 tests, Ontario Flyway, MariaDB 11.8.8, JDK 25, OpenSAML excluded locally)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnFormBillFormResolver.java": {
+      "executableLines": 60,
+      "lines": 98.33333333333333,
+      "instructions": 98.84169884169884,
+      "branches": 89.39393939393939,
+      "sourceBlob": "da12d123273c6134d0c6f78966dbd92fdd1b457e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnFormServiceGridComposer.java": {
+      "executableLines": 139,
+      "lines": 85.61151079136691,
+      "instructions": 86.11111111111111,
+      "branches": 76.47058823529412,
+      "sourceBlob": "230fdc6ebb0ce3745ee81028fdf46d50907f106a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnFormViewModelAssembler.java": {
+      "executableLines": 372,
+      "lines": 75.80645161290323,
+      "instructions": 74.33940105695831,
+      "branches": 54.3859649122807,
+      "sourceBlob": "c0fa8d83a3dda58e1646bdd1527b1b5819fb6e66"
+    }
+  }
+}

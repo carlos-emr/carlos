@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a3729a1b37b1d4bd3cdbe5815cc6d7d9cc4a147a",
+  "comparisonSha256": "6e2890ee294a8f01bf36bbe39a6e84d10117be1b21ab34782348486b8e7dd212",
+  "baselineCommit": "aa29e30cdcdc1bcde34316e018a5d5d218e74f20",
+  "baselineSourceTree": "a3729a1b37b1d4bd3cdbe5815cc6d7d9cc4a147a",
+  "baselineReportSha256": "f1729eb8ef6cfb4c502b91fc4e3cd98efe96431bc554a9cdff86ae5f628d8a88",
+  "baselineLane": "JDK 25, JaCoCo 0.8.16, focused Rx, DAO, JSP and MariaDB medication export tests (347 passed)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugReasonDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2496ffceede724432a55f9e8f1eef6790377598a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugReasonDaoImpl.java": {
+      "executableLines": 54,
+      "lines": 79.62962962962963,
+      "instructions": 81.74273858921161,
+      "branches": 75.0,
+      "sourceBlob": "43e890c6581f120c625560864f4c0d85235e00ef"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PartialDateDaoImpl.java": {
+      "executableLines": 83,
+      "lines": 31.325301204819276,
+      "instructions": 29.605263157894736,
+      "branches": 23.214285714285715,
+      "sourceBlob": "44f4012cb303b713fc57e449e8d5586f63fe6fef"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/PartialDate.java": {
+      "executableLines": 45,
+      "lines": 73.33333333333333,
+      "instructions": 82.78145695364239,
+      "branches": 100.0,
+      "sourceBlob": "e91b7e0cb00e9457917e023e0a253a0d8bba4657"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPatientData.java": {
+      "executableLines": 158,
+      "lines": 50.0,
+      "instructions": 52.774193548387096,
+      "branches": 60.714285714285715,
+      "sourceBlob": "082957c9aaeb98d48a288c23b15c27d153d39042"
+    }
+  }
+}

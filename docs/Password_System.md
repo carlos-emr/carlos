@@ -191,6 +191,8 @@ done
    - Browser JavaScript provides immediate feedback, but direct POSTs are still validated
      server-side against `password_min_length`, `password_min_groups`, group character sets,
      `IGNORE_PASSWORD_REQUIREMENTS` and `password.pastPasswordsToNotUse`.
+   - A forced reset always requires a different password. Ignoring complexity requirements
+     leaves this check and the configured password history in effect.
    - Every change of a stored password (by the user, at a forced reset, by an administrator) keeps
      the replaced login row in `SecurityArchive`, which is the history that rule reads.
 

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "96d46560a2affb7792915d8ac8e170a87d38b8ff",
+  "comparisonSha256": "959b722bca74a85ddf6a22170c7b73536c1cf9c49023a82ffce639f03a7a928c",
+  "baselineCommit": "3fac732fd4f2987002d7ac3976a2b84007c40c50",
+  "baselineSourceTree": "96d46560a2affb7792915d8ac8e170a87d38b8ff",
+  "baselineReportSha256": "f1122bc64c70fc76d833c4bb8ce0667f24af57ffb3dbf7215a12b01bab2d5f7b",
+  "baselineLane": "PR #7963, JaCoCo 0.8.16 on Java 25. Ontario native form lane (832 passed, 12 routed skips) plus 2953 passing form engine, original table and view tests.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/RecordDirectory.java": {
+      "executableLines": 28,
+      "lines": 53.57142857142857,
+      "instructions": 65.98639455782313,
+      "branches": 100.0,
+      "sourceBlob": "94735b80472d526084596b3862241e685e508a0d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/RecordDirectoryDao.java": {
+      "executableLines": 181,
+      "lines": 85.6353591160221,
+      "instructions": 87.73402194964493,
+      "branches": 92.85714285714286,
+      "sourceBlob": "de219e0d13999c799142981aa6ba539a1ff97692"
+    }
+  }
+}

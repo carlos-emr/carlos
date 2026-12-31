@@ -97,17 +97,45 @@ class EDocUtilEditDocumentPageCountUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepUploadTime_whenDescriptionChangesTheNextDay() {
+        stored.setContentdatetime(java.sql.Timestamp.valueOf("2026-10-16 10:30:00"));
+        var edit = edited("");
+        edit.setDescription("FAKE revised description");
+        edit.setDateTimeStampAsDate(java.sql.Timestamp.valueOf("2026-10-17 14:00:00"));
+
+        EDocUtil.editDocumentSQL(edit, false);
+
+        Document saved = merged();
+        assertThat(saved.getDocdesc()).isEqualTo("FAKE revised description");
+        assertThat(saved.getUpdatedatetime()).isEqualTo(edit.getDateTimeStampAsDate());
+        assertThat(saved.getContentdatetime()).isEqualTo(java.sql.Timestamp.valueOf("2026-10-16 10:30:00"));
+    }
+
+    @Test
+    void shouldKeepPartialReportTiming_whenAReplacementHasAnUploadTimeAndReceiptDate() {
+        stored.setCdsContentPrecision("MONTH");
+        EDocUtil.editDocumentSQL(edited("FAKE-R.pdf"), false);
+
+        Document saved = merged();
+        assertThat(saved.getReceivedDate()).isNotNull();
+        assertThat(saved.getCdsContentPrecision()).isEqualTo("MONTH");
+        assertThat(saved.getContentdatetime()).isNull();
+    }
+
+    @Test
     @DisplayName("should store the replacement's page count when a new file is chosen")
     void shouldStoreReplacementPageCount_whenFileIsReplaced() {
         EDoc edoc = edited("FAKE-R.pdf");
         edoc.setContentType("application/pdf");
         edoc.setNumberOfPages(3);
+        edoc.setContentDateTime(java.sql.Timestamp.valueOf("2026-10-17 09:15:00"));
 
         EDocUtil.editDocumentSQL(edoc, false);
 
         Document saved = merged();
         assertThat(saved.getDocfilename()).isEqualTo(edoc.getFileName());
         assertThat(saved.getNumberofpages()).isEqualTo(3);
+        assertThat(saved.getContentdatetime()).isEqualTo(edoc.getContentDateTime());
     }
 
     @Test

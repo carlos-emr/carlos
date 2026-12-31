@@ -55,7 +55,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** Renders the document viewers and reads the patient and the document type they show for a stored document. */
 @Tag("integration")
 @Tag("documentManager")
-@DisplayName("Stored patient and type of a document in the document viewers")
+@DisplayName("Stored patient, dates and type of a document in the document viewers")
 class DocumentViewerStoredValuesJspIntegrationTest {
     private static final String SHOW = "/WEB-INF/jsp/documentManager/showDocument.jsp";
     private static final String MULTI_PAGE = "/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp";
@@ -91,8 +91,13 @@ class DocumentViewerStoredValuesJspIntegrationTest {
         when(documents.findCtlDocsAndDocsByDocNo(42)).thenReturn(List.<Object[]>of(stored(42, -1, "Received Fax")));
         when(documents.findCtlDocsAndDocsByDocNo(43)).thenReturn(List.<Object[]>of(stored(43, PATIENT, "")));
         when(documents.findCtlDocsAndDocsByDocNo(44)).thenReturn(List.<Object[]>of(stored(44, PATIENT, null)));
-        when(documents.findCtlDocsAndDocsByDocNo(45)).thenReturn(List.<Object[]>of(stored(45, PATIENT, CONSULTATION)));
-        when(documents.findCtlDocsAndDocsByDocNo(46)).thenReturn(List.<Object[]>of(stored(46, PATIENT, "   ")));
+        when(documents.findCtlDocsAndDocsByDocNo(45)).thenReturn(dated(45, "2026-10-16 10:30:00", null));
+        when(documents.findCtlDocsAndDocsByDocNo(46)).thenReturn(dated(46, null, null));
+        when(documents.findCtlDocsAndDocsByDocNo(47)).thenReturn(dated(47, null, "MONTH"));
+        when(documents.findCtlDocsAndDocsByDocNo(48)).thenReturn(dated(48, "2020-03-04 12:00:00", "LOCAL_DATE_TIME"));
+        when(documents.findCtlDocsAndDocsByDocNo(49)).thenReturn(dated(49, null, "UNKNOWN"));
+        when(documents.findCtlDocsAndDocsByDocNo(51)).thenReturn(List.<Object[]>of(stored(51, PATIENT, CONSULTATION)));
+        when(documents.findCtlDocsAndDocsByDocNo(52)).thenReturn(List.<Object[]>of(stored(52, PATIENT, "   ")));
         List<CtlDocType> offered = Stream.of("consult", "lab").map(name -> {
             CtlDocType type = new CtlDocType();
             type.setDocType(name);
@@ -128,6 +133,28 @@ class DocumentViewerStoredValuesJspIntegrationTest {
         if (server != null) server.close();
         if (formerDocumentDirectory == null) CarlosProperties.getInstance().remove("DOCUMENT_DIR");
         else CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", formerDocumentDirectory);
+    }
+
+    private static List<Object[]> dated(int number, String content, String precision) {
+        Object[] row = stored(number, PATIENT, "consult");
+        Document document = (Document) row[0];
+        document.setDocdesc("FAKE revised description");
+        document.setUpdatedatetime(java.sql.Timestamp.valueOf("2026-10-17 14:00:00"));
+        document.setReceivedDate(java.sql.Date.valueOf("2026-10-15"));
+        document.setContentdatetime(content == null ? null : java.sql.Timestamp.valueOf(content));
+        document.setCdsContentPrecision(precision);
+        return List.<Object[]>of(row);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {SHOW, MULTI_PAGE})
+    void shouldDistinguishUploadAndReportDatesFromEditsAndReceipts_whenRenderingStoredDocuments(String jsp)
+            throws Exception {
+        assertThat(view(jsp, "45").text()).contains("Document Uploaded: 2026-10-16 10:30:00");
+        assertThat(view(jsp, "46").text()).contains("Document Uploaded: Unknown");
+        assertThat(view(jsp, "47").text()).contains("Report event date: Month only").doesNotContain("Document Uploaded");
+        assertThat(view(jsp, "48").text()).contains("Report event date: 2020-03-04 12:00:00");
+        assertThat(view(jsp, "49").text()).contains("Report event date: Unknown time");
     }
 
     @Test
@@ -166,8 +193,8 @@ class DocumentViewerStoredValuesJspIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({FILED + ",en,consult", "45,fr," + CONSULTATION, BLANK_TYPE + ",en,Document",
-            WITHOUT_TYPE + ",es,Documento", "46,es,Documento"})
+    @CsvSource({FILED + ",en,consult", "51,fr," + CONSULTATION, BLANK_TYPE + ",en,Document",
+            WITHOUT_TYPE + ",es,Documento", "52,es,Documento"})
     void shouldSendTheStoredTypeOrLocalizedFallback_whenOpeningTheDocumentChart(
             String documentNo, String language, String expected) throws Exception {
         Element button = view(SHOW, documentNo, language).expectFirst("#mainEchart_" + documentNo);

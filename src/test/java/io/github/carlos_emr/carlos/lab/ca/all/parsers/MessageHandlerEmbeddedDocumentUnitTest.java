@@ -66,6 +66,25 @@ class MessageHandlerEmbeddedDocumentUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"U", "D", "W", "R", "N~R", "W~N"})
+    void shouldFlagChangesAndResistance_whenReadingObx8(String flag) throws Exception {
+        String message = String.join("\r",
+                "MSH|^~\\&|LAB|TEST|CARLOS|TEST|20261023090000||ORU^R01|SYNTHETIC|P|2.3",
+                "PID|1||1234||SYNTHETIC^PATIENT",
+                "OBR|1||TEST01|PANEL^Panel",
+                "OBX|1|ST|TEST1^First||Result|||" + flag + "|||F",
+                "OBX|2|ST|TEST2^Second||Result|||S|||F");
+        for (MessageHandler handler : List.of(new CMLHandler(), new CDLHandler())) {
+            handler.init(message);
+            assertThat(handler.getOBXAbnormalFlag(0, 0)).isEqualTo(flag);
+            assertThat(handler.isOBXAbnormal(0, 0)).isTrue();
+            assertThat(handler.isOBXAbnormal(0, 1)).isFalse();
+            assertThat(MessageHandler.measurementFlag(handler, 0, 0, flag)).isEqualTo("A");
+            assertThat(MessageHandler.measurementFlag(handler, 0, 1, "")).isEqualTo("U");
+        }
+    }
+
     @Test
     void keepsOrderAndObservationCommentsAndTransmittedCriticalFlags() throws Exception {
         PATHL7Handler handler = new PATHL7Handler();

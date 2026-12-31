@@ -5719,12 +5719,8 @@
       ],
       "timeoutSec": 180,
       "env": [],
-      "fixtures": "Owned patient with triggering diagnoses, four A1C readings, four Flu doses and one pneumococcal vaccination.",
-      "notes": "Check the latest one, two and three entries on screen and in print, then exercise inclusive end dates and a single-day range (#7296).",
-      "expectedFailure": {
-        "finding": 368,
-        "step": "include timed readings on the last selected day"
-      }
+      "fixtures": "Owned patient with Diabetes and Hypertension diagnoses, four A1C readings, twelve BP readings, four Flu doses and one pneumococcal vaccination.",
+      "notes": "Check A1C and vaccine history, then compare exact BP IDs on screen and in Custom Print across leap day and both Toronto daylight-saving transitions (#7296)."
     },
     {
       "name": "flowsheet-review-filters",

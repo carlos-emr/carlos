@@ -236,7 +236,6 @@ test('Hide from CPP restores the checkbox and explains a staged renewal conflict
 });
 
 test('profile dates retain the known year or month without exposing an unknown storage anchor', () => {
-    // The Java tests exercise missing dates, precision markers, unknown starts and stored placeholders.
     for (const editor of ['rx', 'carlosrx']) {
         const page = read(`WEB-INF/jsp/${editor}/ListDrugs.jsp`);
         assert.match(page, /RxPatientData\.getMedicationDetails\(prescriptDrugs\)/);

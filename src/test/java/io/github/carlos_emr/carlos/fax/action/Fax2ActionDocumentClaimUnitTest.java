@@ -259,7 +259,10 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
     @DisplayName("should consume the claim when the staged document path matches")
     void shouldConsumeClaim_whenDocumentPathMatches() throws Exception {
         setUpCommonMocks();
-        when(faxManager.persistAndLogFaxJobs(any(), anyMap(), any(), any())).thenReturn(List.of());
+        var job = new io.github.carlos_emr.carlos.commn.model.FaxJob();
+        job.setId(81);
+        job.setStatus(io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS.WAITING);
+        when(faxManager.persistAndLogFaxJobs(any(), anyMap(), any(), any())).thenReturn(List.of(job));
         when(faxManager.getFaxGatewayAccounts(any())).thenReturn(List.of());
         Files.createDirectories(Paths.get(APP_TEMP_ROOT));
         Path staged = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "staged-match-", ".pdf");
@@ -273,7 +276,8 @@ class Fax2ActionDocumentClaimUnitTest extends CarlosUnitTestBase {
             servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
             servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
 
-            documentFaxAction(staged.toString()).queue();
+            assertThat(documentFaxAction(staged.toString()).queue()).isEqualTo("preview");
+            assertThat(request.getAttribute("eformFaxQueued")).isNull();
         } finally {
             Files.deleteIfExists(staged);
         }

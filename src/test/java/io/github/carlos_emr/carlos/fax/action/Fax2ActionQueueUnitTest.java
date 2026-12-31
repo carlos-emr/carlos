@@ -31,6 +31,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -60,6 +61,19 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("fast")
 class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
+
+    private static FaxJob queued(int id, String name, String number) {
+        FaxJob job = new FaxJob();
+        job.setId(id);
+        job.setDemographicNo(42);
+        job.setOscarUser("999998");
+        job.setRecipient(name);
+        job.setDestination(number);
+        job.setStamp(new java.util.Date());
+        job.setStatus(FaxJob.STATUS.WAITING);
+        job.setDirection(FaxJob.Direction.OUT);
+        return job;
+    }
 
     @Test
     @DisplayName("should keep malformed rejected-preview paths out of cleanup diagnostics")
@@ -252,10 +266,12 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         registerMock(EFormDataDao.class, dao);
         EFormData form = new EFormData();
         form.setDemographicId(42);
+        form.setFormName("Referral");
         when(dao.find(7)).thenReturn(form);
         // queue() now delegates persist+audit-log to the single @Transactional persistAndLogFaxJobs.
         when(faxManager.persistAndLogFaxJobs(any(LoggedInInfo.class), anyMap(), any(), any()))
-                .thenReturn(java.util.List.of());
+                .thenReturn(java.util.List.of(queued(51, "Clinic", "16045550101"),
+                        queued(52, "Lab\r\nDesk", "19876543210")));
 
         try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
             servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
@@ -271,6 +287,12 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
 
             String result = action.queue();
 
+            assertThat(request.getAttribute("faxNotePatient")).isEqualTo(42);
+            assertThat(request.getAttribute("faxNoteProvider")).isEqualTo("999998");
+            assertThat(request.getAttribute("faxNoteJob")).isEqualTo(51);
+            assertThat((String) request.getAttribute("faxNoteText"))
+                    .startsWith("eForm fax queued ").containsPattern("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}")
+                    .endsWith("Referral — to Clinic (16045550101), Lab Desk (19876543210)");
             assertThat(result).isEqualTo("preview");
             assertThat(action.getActionErrors()).isEmpty();
             verify(faxManager).persistAndLogFaxJobs(any(), org.mockito.ArgumentMatchers.argThat(map ->
@@ -286,6 +308,8 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             "604-555-0101 or 778-555-0102,moreThanOneNumber", "QQQQQQQ,notANumber"})
     void shouldRefuseWithoutQueuing_forInvalidTypedFax(String typed, String reason) {
         setUpCommonMocks();
+        when(faxManager.persistAndLogFaxJobs(any(), anyMap(), any(), any()))
+                .thenReturn(java.util.List.of(queued(51, "Clinic", "16045550101")));
         String path = APP_TEMP_ROOT + "/fax.pdf";
         request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, boundClaims(path));
         EFormData form = new EFormData();
@@ -322,6 +346,8 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepClaimAndSender_whenSelectedAccountIsRetired() {
         setUpCommonMocks();
+        when(faxManager.persistAndLogFaxJobs(any(), anyMap(), any(), any()))
+                .thenReturn(java.util.List.of(queued(51, "Clinic", "16045550101")));
         String path = APP_TEMP_ROOT + "/fax.pdf";
         var claims = boundClaims(path);
         request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
@@ -368,6 +394,8 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
     @DisplayName("should ask for shorter comments when the cover page cannot show all of them")
     void shouldAskForShorterComments_whenTheCoverPageCannotShowThemAll() {
         setUpCommonMocks();
+        when(faxManager.persistAndLogFaxJobs(any(), anyMap(), any(), any()))
+                .thenReturn(java.util.List.of(queued(51, "Clinic", "16045550101")));
         String path = APP_TEMP_ROOT + "/fax.pdf";
         var claims = boundClaims(path);
         request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
@@ -543,7 +571,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         unchangedEForm.setDemographicId(42);
         when(eFormDataDao.find(7)).thenReturn(unchangedEForm);
         when(faxManager.persistAndLogFaxJobs(any(LoggedInInfo.class), anyMap(), any(), any()))
-                .thenReturn(java.util.List.of());
+                .thenReturn(java.util.List.of(queued(51, "Clinic", "16045550101")));
 
         java.nio.file.Path appTempRoot = java.nio.file.Paths.get(APP_TEMP_ROOT);
         java.nio.file.Files.createDirectories(appTempRoot);
@@ -580,7 +608,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"error,true", "invalid,true", "unknown,true", "error,false", "invalid,false"})
+    @org.junit.jupiter.params.provider.CsvSource({"error,true", "invalid,true", "unknown,true", "empty,true", "mixed,true", "error,false", "invalid,false"})
     @DisplayName("should clean only trusted staged PDFs after a definite pre-queue failure")
     void shouldRespectStagedOwnership_andOutcome(String outcome, boolean claimed) throws Exception {
         setUpCommonMocks();
@@ -599,10 +627,12 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         var operation = when(faxManager.persistAndLogFaxJobs(any(LoggedInInfo.class), anyMap(), any(), any()));
         if ("invalid".equals(outcome)) operation.thenThrow(new io.github.carlos_emr.carlos.managers.FaxPreparationException("sensitive fixture parser state"));
         else if ("unknown".equals(outcome)) operation.thenThrow(new IllegalStateException("lost commit acknowledgement"));
+        else if ("empty".equals(outcome)) operation.thenReturn(java.util.List.of());
         else {
             io.github.carlos_emr.carlos.commn.model.FaxJob error = new io.github.carlos_emr.carlos.commn.model.FaxJob();
             error.setStatus(io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS.ERROR);
-            operation.thenReturn(java.util.List.of(error));
+            operation.thenReturn("mixed".equals(outcome)
+                    ? java.util.List.of(error, queued(51, "Clinic", "16045550101")) : java.util.List.of(error));
         }
         try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
@@ -622,7 +652,9 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
                 return;
             }
             String result = action.queue();
-            boolean unknown = "unknown".equals(outcome);
+            assertThat(request.getAttribute("faxNoteText")).isNull();
+            assertThat(request.getAttribute("eformFaxQueued")).isNull();
+            boolean unknown = java.util.Set.of("unknown", "empty", "mixed").contains(outcome);
             boolean definiteResponse = !unknown && (claimed || "invalid".equals(outcome));
             assertThat(result).isEqualTo(unknown ? "faxUncertain" : definiteResponse ? org.apache.struts2.ActionSupport.NONE : "preview");
             assertThat(response.getStatus()).isEqualTo(unknown ? 503 : definiteResponse ? 400 : 200);
@@ -694,7 +726,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         unchangedEForm.setDemographicId(42);
         when(eFormDataDao.find(7)).thenReturn(unchangedEForm);
         when(faxManager.persistAndLogFaxJobs(any(LoggedInInfo.class), anyMap(), any(), any()))
-                .thenReturn(java.util.List.of());
+                .thenReturn(java.util.List.of(queued(51, "Clinic", "16045550101")));
 
         try (MockedStatic<ServletActionContext> servletActionContextMock = mockStatic(ServletActionContext.class)) {
             servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
@@ -825,7 +857,7 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
         unchangedEForm.setDemographicId(42);
         when(eFormDataDao.find(7)).thenReturn(unchangedEForm);
         when(faxManager.persistAndLogFaxJobs(any(LoggedInInfo.class), anyMap(), any(), any()))
-                .thenReturn(java.util.List.of());
+                .thenReturn(java.util.List.of(queued(51, "Clinic", "16045550101")));
         String sessionId = request.getSession(true).getId();
 
         try {

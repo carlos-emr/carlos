@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
@@ -142,6 +143,53 @@ public class Hl7TextInfoDaoIntegrationTest extends CarlosTestBase {
             assertThat(found.getAccessionNumber()).isEqualTo("ACC002");
             assertThat(found.getFirstName()).isEqualTo("Jane");
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFilterAndOrderProviderRoutes_whenSearchingHl7Labs(boolean abnormalFirst) {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String key = "abnormal_labs_first";
+        Object previous = properties.setProperty(key, Boolean.toString(abnormalFirst));
+        try {
+            routeSearchLab(9834101, "A", "999998", "N", "HL7");
+            routeSearchLab(9834102, "N", "999998", "N", "HL7");
+            routeSearchLab(9834103, "N", "999997", "N", "HL7");
+            routeSearchLab(9834104, "N", "999998", "A", "HL7");
+            routeSearchLab(9834105, "N", "999998", "N", "MDS");
+            entityManager.flush();
+
+            var rows = hl7TextInfoDao.findLabsViaMagic("N", "999998", "Route", "Fixture", null);
+            assertThat(rows).extracting(row -> ((Hl7TextInfo) row[0]).getLabNumber())
+                    .containsExactlyElementsOf(abnormalFirst ? List.of(9834101, 9834102) : List.of(9834102, 9834101));
+            assertThat(rows).allSatisfy(row -> {
+                var route = (ProviderLabRoutingModel) row[1];
+                assertThat(route.getLabNo()).isEqualTo(((Hl7TextInfo) row[0]).getLabNumber());
+                assertThat(route.getProviderNo()).isEqualTo("999998");
+            });
+            assertThat(hl7TextInfoDao.findLabsViaMagic("", "", "Route", "Fixture", "34103")).hasSize(1);
+            assertThat(hl7TextInfoDao.findLabsViaMagic("U", "-1", "Route", "Fixture", null)).hasSize(4);
+            assertThat(hl7TextInfoDao.findLabsViaMagic("N", "999998", "Route", "Fixture", "absent")).isEmpty();
+            assertThat(hl7TextInfoDao.findLabsViaMagic("N", "99999%", "Route", "Fixture", null)).isEmpty();
+        } finally {
+            if (previous == null) {
+                properties.remove(key);
+            } else {
+                properties.put(key, previous);
+            }
+        }
+    }
+
+    private void routeSearchLab(int number, String result, String provider, String status, String type) {
+        var info = createHl7TextInfo("ROUTE-" + number, "RouteTest", "FixtureTest", Integer.toString(number));
+        info.setLabNumber(number);
+        info.setResultStatus(result);
+        var route = new ProviderLabRoutingModel();
+        route.setLabNo(number);
+        route.setLabType(type);
+        route.setProviderNo(provider);
+        route.setStatus(status);
+        entityManager.persist(route);
     }
 
     @Nested

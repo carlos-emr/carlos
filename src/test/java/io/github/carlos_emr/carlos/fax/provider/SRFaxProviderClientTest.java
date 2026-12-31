@@ -50,6 +50,12 @@ class SRFaxProviderClientTest extends CarlosUnitTestBase {
         client = new SRFaxProviderClient();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Not sent", "Unsuccessful", "Incomplete", "Sent failed", "Sent?"})
+    void shouldNotConfirmDelivery_whenSuccessIsOnlyASubstring(String status) {
+        assertThat(client.mapStatus(status)).isNotEqualTo(FaxJob.STATUS.COMPLETE);
+    }
+
     @Test
     @DisplayName("should return COMPLETE status when SRFax reports successfully sent")
     void shouldReturnCompleteStatus_whenSuccessfullySent() {

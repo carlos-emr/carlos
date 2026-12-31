@@ -143,6 +143,7 @@ class ReportingConnectionServiceUnitTest {
             assertThat(connectedUrl.get())
                     .isEqualTo("jdbc:mysql://127.0.0.1:3306/carlos?zeroDateTimeBehavior=round&jdbcCompliantTruncation=false");
             assertThat(connectedCredentials.get().getProperty("user")).isEqualTo("carlos_report");
+            assertThat(connectedCredentials.get()).containsEntry("allowMultiQueries", "false");
             assertThat(connectedCredentials.get().getProperty("password")).isEqualTo(REPORT_CREDENTIAL);
             verify(connection, never()).close();
         }
