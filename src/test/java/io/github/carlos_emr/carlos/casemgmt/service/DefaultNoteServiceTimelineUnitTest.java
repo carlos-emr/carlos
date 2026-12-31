@@ -13,9 +13,11 @@ import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayLocal;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayNonNote;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.TimelineInvoice;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
@@ -55,6 +57,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /** Exercises the released selector, including its two callers' different pagination contracts. */
@@ -67,6 +71,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     private final CaseManagementNoteDAO notes = mock(CaseManagementNoteDAO.class);
     private final CaseManagementManager manager = mock(CaseManagementManager.class);
     private final CaseManagementIssueNotesDao issues = mock(CaseManagementIssueNotesDao.class);
+    private final ProviderDao providers = mock(ProviderDao.class);
     private final BillingONCHeader1Dao billing = mock(BillingONCHeader1Dao.class);
     private final GroupNoteDao groups = mock(GroupNoteDao.class);
     private final io.github.carlos_emr.carlos.managers.SecurityInfoManager security =
@@ -128,7 +133,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(service, "caseManagementManager", manager);
         ReflectionTestUtils.setField(service, "billingONCHeader1Dao", billing);
         ReflectionTestUtils.setField(service, "cmeIssueNotesDao", issues);
-        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        registerMock(ProviderDao.class, providers);
         registerMock(CaseManagementIssueNotesDao.class, issues);
         registerMock(BillingONCHeader1Dao.class, billing);
     }
@@ -316,19 +321,141 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         when(invoice.getId()).thenReturn(7);
         when(billing.getInvoicesMeta(PATIENT)).thenReturn(List.of(Map.of("id", 7, "billingDate", "2026-01-01",
                 "billing_time", "10:00:00", "provider_no", PROVIDER)));
-        when(billing.getInvoicesByIds(List.of(7))).thenAnswer(call -> new ArrayList<>(List.of(invoice)));
+        when(billing.getTimelineInvoices(PATIENT, List.of(7))).thenReturn(List.of(new TimelineInvoice(invoice, null, null)));
         var bc = select().getNotes();
         assertThat(bc).extracting(NoteDisplay::getNoteId).containsExactly(7, 7, 7);
         assertThat(bc.get(0).getNote()).isEqualTo("Synthetic note 7");
         assertThat(bc.get(1).isEformData()).isTrue();
+        assertThat(bc.get(1).getProviderName()).isEmpty();
         assertThat(bc.get(2).isEncounterForm()).isTrue();
         verify(billing, never()).getInvoicesMeta(PATIENT);
         province = "ON";
+        when(providers.getProvider(PROVIDER)).thenReturn(new Provider(PROVIDER, "Form", "doctor", "", "", "Sam"));
         forms.set(0, new PatientForm("BPMH", 7, PATIENT, new Timestamp(TIE.getTime()), null));
         var on = select().getNotes();
         assertThat(on).extracting(NoteDisplay::getNoteId).containsExactly(7, 7, 7, 7);
+        assertThat(on.get(1).getProviderName()).isEqualTo("Form, Sam");
+        assertThat(on.get(1).getProviderNo()).isEqualTo(PROVIDER);
         assertThat(on.get(3).isInvoice()).isTrue();
         assertThat(((NoteDisplayNonNote) on.get(3)).getLinkInfo()).contains("billing_no=7");
+    }
+
+    private static Map<String, Object> invoiceMeta(int id) {
+        return Map.of("id", id, "billingDate", "2026-01-01", "billing_time", "10:00:00", "provider_no", PROVIDER);
+    }
+
+    private static BillingONCHeader1 header(int id, String biller, String creator) {
+        var header = new BillingONCHeader1();
+        ReflectionTestUtils.setField(header, "id", id);
+        header.setProviderNo(biller);
+        header.setCreator(creator);
+        header.setBillingDate(TIE);
+        header.setBillingTime(TIE);
+        return header;
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {20, 100, 501})
+    void shouldBatchOnlySelectedInvoices_whenHeadersArriveInReverseOrder(int limit) {
+        province = "ON";
+        criteria.setMaxResults(limit);
+        criteria.setFirstResult(1);
+        when(billing.getInvoicesMeta(PATIENT)).thenReturn(IntStream.rangeClosed(1, 503)
+                .mapToObj(DefaultNoteServiceTimelineUnitTest::invoiceMeta).toList());
+        var biller = new Provider("0", "Zero", "doctor", "", "", "Pat");
+        when(billing.getTimelineInvoices(eq(PATIENT), anyList())).thenAnswer(call ->
+                call.<List<Integer>>getArgument(1).reversed().stream().map(id -> {
+                    String no = id.toString();
+                    var author = new Provider(no, "Writer", "doctor", "", "", no);
+                    return new TimelineInvoice(header(id, "0", no), biller, author);
+                }).toList());
+        when(billing.findActiveItemsByInvoiceNos(anyList())).thenAnswer(call ->
+                call.<List<Integer>>getArgument(0).stream().map(id -> {
+                    var item = new BillingONItem();
+                    item.setCh1Id(id);
+                    item.setServiceCode("A" + id);
+                    return item;
+                }).toList());
+
+        var page = select().getNotes();
+        var ids = IntStream.rangeClosed(503 - limit, 502).boxed().toList();
+        assertThat(page).extracting(NoteDisplay::getNoteId).containsExactlyElementsOf(ids);
+        for (var row : page) {
+            assertThat(row.getNote()).isEqualTo("A" + row.getNoteId() + " billed by Writer, " + row.getNoteId() + " for Zero, Pat");
+            assertThat(row.getProviderNo()).isEqualTo(row.getNoteId().toString());
+        }
+        verify(billing).getInvoicesMeta(PATIENT);
+        for (int start = 0; start < limit; start += 500) {
+            var batch = ids.subList(start, Math.min(start + 500, limit));
+            verify(billing).getTimelineInvoices(PATIENT, batch);
+            verify(billing).findActiveItemsByInvoiceNos(batch);
+        }
+        verifyNoMoreInteractions(billing);
+        verifyNoInteractions(providers);
+    }
+
+    @Test
+    void shouldPreserveCreatorFallbacksAndServiceOrder_onMixedGroupChart() {
+        province = "ON";
+        addLocal(11, "shared", TIE, PROVIDER, 1);
+        shareIntoTheChart(11);
+        var biller = new Provider("ABC", "Lee", "doctor", "", "", "Sam");
+        var sameName = new Provider("DEF", "LEE", "doctor", "", "", "Sam");
+        when(billing.getInvoicesMeta(PATIENT)).thenReturn(IntStream.rangeClosed(1, 4)
+                .mapToObj(DefaultNoteServiceTimelineUnitTest::invoiceMeta).toList());
+        when(billing.getTimelineInvoices(PATIENT, List.of(1, 2, 3, 4))).thenReturn(List.of(
+                new TimelineInvoice(header(1, "ABC", "def "), biller, sameName),
+                new TimelineInvoice(header(2, "abc ", ""), biller, null),
+                new TimelineInvoice(header(3, "ABC", "lost"), biller, null),
+                new TimelineInvoice(header(4, "", null), null, null)));
+        var first = new BillingONItem();
+        first.setCh1Id(1);
+        first.setServiceCode("Z123A");
+        var second = new BillingONItem();
+        second.setCh1Id(1);
+        second.setServiceCode("A001A");
+        when(billing.findActiveItemsByInvoiceNos(List.of(1, 2, 3, 4))).thenReturn(List.of(first, second));
+
+        var page = select().getNotes();
+        assertThat(page).extracting(NoteDisplay::getNoteId).containsExactly(11, 1, 2, 3, 4);
+        assertThat(page.getFirst().isGroupNote()).isTrue();
+        assertThat(page.getFirst().isReadOnly()).isTrue();
+        var invoices = page.subList(1, 5);
+        assertThat(invoices).extracting(NoteDisplay::getNote).containsExactly("Z123A; A001A billed by LEE, Sam",
+                " billed by Not Set for Lee, Sam", " billed by Not Set for Lee, Sam", " billed by Not Set");
+        assertThat(invoices).extracting(NoteDisplay::getProviderNo).containsExactly("def ", "abc ", "", "");
+        assertThat(invoices).extracting(NoteDisplay::getProviderName).containsExactly("LEE, Sam", "Lee, Sam", "", "");
+        assertThat(invoices.getFirst().getObservationDate()).isEqualTo(TIE);
+    }
+
+    @Test
+    void shouldMatchSingleInvoiceDisplay_whenOnlyTheCreatorResolvesAndTimeIsMissing() {
+        var author = new Provider("42", "Lee", "doctor", "", "", "Sam");
+        var invoice = header(7, "gone", "42");
+        ReflectionTestUtils.setField(invoice, "billingTime", null);
+        when(providers.getProvider("42")).thenReturn(author);
+
+        var single = new NoteDisplayNonNote(invoice);
+        var prepared = new NoteDisplayNonNote(invoice, List.of(), null, author);
+        assertThat(prepared.getNote()).isEqualTo(single.getNote()).isEqualTo(" billed by Lee, Sam for Not Set");
+        assertThat(prepared.getObservationDate()).isEqualTo(invoice.getBillingDate());
+        assertThat(prepared.getProviderNo()).isEqualTo(single.getProviderNo()).isEqualTo("42");
+
+        var unassigned = new NoteDisplayNonNote(header(8, "", null));
+        assertThat(unassigned.getNote()).isEqualTo(" billed by Not Set");
+        assertThat(unassigned.getProviderNo()).isEmpty();
+        verify(providers).getProvider("gone");
+        verify(providers).getProvider("42");
+        verifyNoMoreInteractions(providers);
+    }
+
+    @Test
+    void shouldRejectShortPage_whenSelectedInvoiceIsNoLongerVisible() {
+        province = "ON";
+        when(billing.getInvoicesMeta(PATIENT)).thenReturn(List.of(invoiceMeta(7)));
+        assertThatThrownBy(this::select).isInstanceOf(IllegalStateException.class)
+                .hasMessage("Missing header for a selected invoice");
+        verify(billing, never()).findActiveItemsByInvoiceNos(anyList());
     }
 
     @Test
@@ -341,7 +468,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         eforms.add(new HashMap<>());
         assertThat(select().getNotes()).isEmpty();
         verify(billing, never()).getInvoicesMeta(PATIENT);
-        verify(billing, never()).getInvoicesByIds(anyList());
+        verifyNoInteractions(billing, providers);
     }
 
     @Test

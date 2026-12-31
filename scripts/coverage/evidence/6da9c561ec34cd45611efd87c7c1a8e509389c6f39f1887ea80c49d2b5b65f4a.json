@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f97b09fc614731a02a4ff618aaac69b8b94d6eee",
+  "comparisonSha256": "3f1d2140296a3949be7ed8f89acac81972610cea3f66825c96d7f80b2d0b9015",
+  "baselineCommit": "5661df55e1f705d21fcf0957fc898d46b61ee697",
+  "baselineSourceTree": "f97b09fc614731a02a4ff618aaac69b8b94d6eee",
+  "baselineTestSourceTree": "9752993956b89443609569ec39c0b3610c0793dc",
+  "baselineReportSha256": "0ed2139df04bb71da35b9efe1973ff3f5abcab03924aadc257ed51590155b19b",
+  "baselineTestReportsSha256": "7c66fe859702bcd3b1e5b9fae316b660b4a0326729b31acac491c621651409c3",
+  "baselineTestCounts": {
+    "tests": 116,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineLane": "PR #7909 focused JDK 25 JaCoCo 0.8.16 run of DefaultNoteServiceTimelineUnitTest, DefaultNoteServiceFormDatesUnitTest, BillingONCHeader1DaoIntegrationTest and BillingONCHeader1DaoImplUnitTest. Changed lines against the release coverage base.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/impl/DefaultNoteService.java": {
+      "executableLines": 124,
+      "lines": 88.70967741935483,
+      "instructions": 91.78807947019868,
+      "branches": 80.88235294117646,
+      "sourceBlob": "8314ab79f2c125a5005cd5a5d088507463415b63"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteDisplayNonNote.java": {
+      "executableLines": 46,
+      "lines": 97.82608695652173,
+      "instructions": 98.68995633187772,
+      "branches": 100.0,
+      "sourceBlob": "f40223f948f7bfb303e8f3a09ba8e5363a967483"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONCHeader1Dao.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f839f752a07bbe6fac60c639002c99fc2f363b95"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONCHeader1DaoImpl.java": {
+      "executableLines": 48,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b70de551a27432518bd7a65e8d75ac9cfc5ed2ae"
+    }
+  }
+}
