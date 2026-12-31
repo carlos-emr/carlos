@@ -42,6 +42,7 @@ old address	parameter=value	new address	old address	firewall
 /messenger/DisplayMessages	btnDelete=	/messenger/ArchiveMessages	-	-
 /messenger/DisplayMessages	btnRead=	/messenger/MarkMessagesRead	-	-
 /messenger/DisplayMessages	btnUnread=	/messenger/MarkMessagesUnread	-	-
+/messenger/Doc2PDF	isPreview=true	/messenger/PreviewChartItem	-	-
 /messenger/HandleMessages	delete=	/messenger/DeleteMessage	-	-
 /messenger/HandleMessages	forward=	/messenger/ForwardMessage	-	-
 /messenger/HandleMessages	reply=	/messenger/ReplyToSender	-	-

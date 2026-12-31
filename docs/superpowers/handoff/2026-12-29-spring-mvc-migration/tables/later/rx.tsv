@@ -18,3 +18,5 @@ messenger/ViewMessage	*	*	. && ^new (?:400 GET|405 POST)$	rx-4	a message is open
 messenger/DisplayMessages	*	*	. && ^new 400 POST$	rx-4	the buttons have addresses of their own
 messenger/DisplayDemographicMessages	*	*	. && ^new (?:400 GET|405 POST)$	rx-4	unlinking messages has an address of its own
 *	*	body	formaction="[^"]*/messenger/|name="(?:btnDelete|btnRead|btnUnread|btnUnarchive|reply|replyAll|forward|delete)"|LinkMessageToDemographic|UnlinkDemographicMessages|linkMsgDemo|composeUrl\.searchParams\.set|name="messageNo" id="messageNo"	rx-4	the pages name the addresses of the operations
+messenger/Doc2PDF	*	*	. && ^new 400 POST$	rx-5	the preview of an item has an address of its own
+*	*	body	PreviewChartItem|isPreview|form\.action = 	rx-5	the page that chooses the items names the address of the operation

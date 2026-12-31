@@ -48,6 +48,10 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - A failed change of one of several messages is logged with its number and the type of the failure.
   Tests: `MessageListControllerUnitTest`, `MessageControllerUnitTest`, `MsgSavedMessageAuthorizationUnitTest`, `MsgSessionBeanResolverUnitTest`, `PatientMessagePositionIntegrationTest`, `MessagingManagerUnitTest`,
   `MessengerDemographicManagerImplUnitTest`, `scripts/messenger-view-message-body.test.js`, `scripts/messenger-mailbox-navigation.test.js`. Recordings: the stories that press a button of the messenger send the old forms, which are refused.
+- rx-5 Attachments of a message (`MsgAttachPDF`): the preview of one item is `/messenger/PreviewChartItem`; `/messenger/Doc2PDF` attaches the ticked items and nothing else.
+  A failed rendering is logged with the types and places of the failure, before with its text.
+  Opening an attachment (`MessageAttachment`): an unreadable number of the message is refused with 400, before 404.
+  Tests: `MsgAttachPDFControllerUnitTest`, `MsgAttachmentRefusalIntegrationTest`, `MessageAttachmentControllerUnitTest`, `MessengerJspRouteMigrationTest`.
 
 ## Found, not changed
 

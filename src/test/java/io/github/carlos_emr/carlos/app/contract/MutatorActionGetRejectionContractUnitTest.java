@@ -655,10 +655,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_msg",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController",
-                        "_msg",
-                        "w"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.messenger.pageUtil.MsgAdjustAttachmentsController",
                         "_msg",
                         "w"),

@@ -23,26 +23,22 @@ package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
-import java.util.HashMap;
-import java.util.Map;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import org.junit.jupiter.api.AfterEach;
+import org.assertj.core.api.ThrowableAssert;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
 import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
@@ -54,33 +50,28 @@ import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
- * A Messenger PDF download returns a document of the message its attachment list was opened for
- * (issue #4673). It used to read the list from the session, where the list last opened in any
- * window had put its message's PDFs.
+ * What came with a message is read from the message that the request names, never from the session, which another
+ * window can have filled (issue #4673), and only for somebody who may open this message.
  *
  * @since 2026-10-16
  */
 @Tag("unit")
 @Tag("messenger")
-@DisplayName("Messenger PDF attachment download")
-class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
+@DisplayName("Attachments of a message")
+class MessageAttachmentControllerUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
+    private final MessageAttachmentController controller = new MessageAttachmentController();
     private SecurityInfoManager securityInfoManager;
     private MessageTblDao messageTblDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
+    private LoggedInInfo loggedInInfo;
 
     @BeforeEach
     void setUp() {
@@ -88,22 +79,14 @@ class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
         messageTblDao = createAndRegisterMock(MessageTblDao.class);
         createAndRegisterMock(MessageListDao.class);
         createAndRegisterMock(OscarCommLocationsDao.class);
-        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("101");
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_msg"), eq("r"), isNull())).thenReturn(true);
 
         request = new MockHttpServletRequest("POST", "/carlos/messenger/ViewPDFFile");
         response = new MockHttpServletResponse();
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
 
         when(messageTblDao.find(100)).thenReturn(message(pdf("FAKEPATIENTAFIRST"), pdf("FAKEPATIENTASECOND")));
-    }
-
-    @AfterEach
-    void tearDown() {
-        loggedInInfoMock.close();
     }
 
     @Test
@@ -112,24 +95,18 @@ class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
         // old code read that list from the session.
         request.getSession().setAttribute("PDFAttachment", pdfList(pdf("FAKEPATIENTBFIRST")));
 
-        String result = download("100", "1");
+        download(100, 1);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getContentAsString(StandardCharsets.US_ASCII)).isEqualTo("%PDF-1.4 FAKEPATIENTASECOND");
-        // The action streamed the bytes itself: no result page may follow them.
-        assertThat(result).isEqualTo(PageSupport.NONE);
     }
 
     @Test
     void shouldStreamNothing_whenNoMessageIsNamed() throws Exception {
         request.getSession().setAttribute("PDFAttachment", pdfList(pdf("FAKEPATIENTBFIRST")));
 
-        String result = download(null, "0");
-
-        assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(404);
+        assertNotFound(() -> download(0, 0));
     }
 
     @Test
@@ -138,30 +115,55 @@ class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
         withoutPdfs.setSentByNo("101");
         when(messageTblDao.find(200)).thenReturn(withoutPdfs);
 
-        String result = download("200", "0");
-
-        assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(404);
+        assertNotFound(() -> download(200, 0));
+        assertNotFound(() -> controller.showPdfList(200, null, loggedInInfo, new ExtendedModelMap()));
     }
 
     @Test
-    void shouldAnswerNotFound_whenTheIndexIsBeyondTheMessagesPdfs() throws Exception {
-        String result = download("100", "2");
-
-        assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(404);
+    void shouldAnswerNotFound_whenTheIndexIsNoneOfTheMessagesPdfs() {
+        assertNotFound(() -> download(100, 2));
+        assertNotFound(() -> download(100, -1));
     }
 
     @Test
-    void shouldAnswerBadRequest_whenTheIndexIsNotANumber() throws Exception {
-        String result = download("100", "first");
+    void shouldRefuseTheAttachments_forSomebodyWhoMayNotOpenTheMessage() {
+        MessageTbl foreign = message(pdf("FAKEPATIENTCFIRST"));
+        foreign.setSentByNo("202");
+        foreign.setAttachment("<FAKE/>");
+        when(messageTblDao.find(400)).thenReturn(foreign);
 
-        assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(messageTblDao);
+        assertNotFound(() -> download(400, 0));
+        assertNotFound(() -> controller.showPdfList(400, null, loggedInInfo, new ExtendedModelMap()));
+        assertNotFound(() -> controller.showChartItems(400, null, null, loggedInInfo, new ExtendedModelMap()));
+    }
+
+    @Test
+    void shouldShowBothLists_forTheOwnMessage() {
+        MessageTbl own = message(pdf("FAKEPATIENTAFIRST"));
+        own.setAttachment("<FAKE/>");
+        when(messageTblDao.find(500)).thenReturn(own);
+        String key = MsgAttachmentStaging.newKey();
+
+        ExtendedModelMap items = new ExtendedModelMap();
+        assertThat(controller.showChartItems(500, null, key, loggedInInfo, items)).isEqualTo("messenger/ViewAttachment");
+        assertThat(items).containsEntry("Attachment", "<FAKE/>").containsEntry("attId", "500")
+                .containsEntry(MsgAttachmentStaging.KEY_ATTRIBUTE, key);
+
+        ExtendedModelMap pdfs = new ExtendedModelMap();
+        assertThat(controller.showPdfList(500, null, loggedInInfo, pdfs)).isEqualTo("messenger/ViewPDFAttachment");
+        assertThat(pdfs).containsEntry("PDFAttachment", pdfList(pdf("FAKEPATIENTAFIRST"))).containsEntry("attId", "500");
+    }
+
+    @Test
+    void shouldKeepNoKey_whenItIsNotOneOfAMessageView() {
+        MessageTbl own = message();
+        own.setAttachment("<FAKE/>");
+        when(messageTblDao.find(500)).thenReturn(own);
+        ExtendedModelMap items = new ExtendedModelMap();
+
+        controller.showChartItems(500, null, "not a key", loggedInInfo, items);
+
+        assertThat(items).doesNotContainKey(MsgAttachmentStaging.KEY_ATTRIBUTE);
     }
 
     /**
@@ -173,9 +175,8 @@ class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
     void shouldSayWhyThereIsNoDocument_whenTheStoredContentIsNotAPdf(String content) throws Exception {
         when(messageTblDao.find(300)).thenReturn(message(pdf("FAKEPATIENTAFIRST"), content));
 
-        String result = download("300", "1");
+        download(300, 1);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE))
                 .isEqualTo("error.refusal.messageAttachmentNotPdf");
@@ -187,7 +188,7 @@ class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
     void shouldStreamTheOtherDocuments_whenOneAttachmentCouldNotBeConverted() throws Exception {
         when(messageTblDao.find(300)).thenReturn(message("", pdf("FAKEPATIENTASECOND")));
 
-        download("300", "1");
+        download(300, 1);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString(StandardCharsets.US_ASCII)).isEqualTo("%PDF-1.4 FAKEPATIENTASECOND");
@@ -198,29 +199,27 @@ class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
         // PDF readers accept this, so a document that opened before must still open.
         when(messageTblDao.find(300)).thenReturn(message(encoded("\r\n%PDF-1.4 FAKEPATIENTAFIRST")));
 
-        download("300", "0");
+        download(300, 0);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString(StandardCharsets.US_ASCII)).isEqualTo("\r\n%PDF-1.4 FAKEPATIENTAFIRST");
     }
 
     @Test
-    void shouldRefuseTheDownload_whenMessengerReadIsMissing() {
-        when(securityInfoManager.hasPrivilege(any(), eq("_msg"), eq("r"), isNull())).thenReturn(false);
-
-        assertThatThrownBy(() -> download("100", "0"))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_msg)");
-        assertThat(response.getContentAsByteArray()).isEmpty();
+    void shouldNeedMessengerRead_forEachAttachment() {
+        for (String handler : new String[] {"showChartItems", "showPdfList", "sendPdf"}) {
+            DeclaredRights.assertNeeds(controller, handler, "r", "_msg");
+        }
     }
 
-    private String download(String messageId, String fileId) throws Exception {
-        MsgViewPDFController action = newController(MsgViewPDFController.class);
-        Map<String, Object> form = new HashMap<>();
-        form.put("attId", messageId);
-        form.put("file_id", fileId);
-        DeclaredRights.check(action, "execute", securityInfoManager, request);
-        return action.execute(request, response, Forms.of(MsgViewPDFForm.class, form));
+    private void download(int messageId, int fileId) throws Exception {
+        controller.sendPdf(fileId, messageId, null, request, response, loggedInInfo);
+    }
+
+    private void assertNotFound(ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class,
+                refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     private static String pdf(String text) {
