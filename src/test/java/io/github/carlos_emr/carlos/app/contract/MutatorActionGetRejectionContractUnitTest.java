@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValidController;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController;
 import io.github.carlos_emr.carlos.eform.actions.DelEFormController;
@@ -327,30 +326,9 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController",
                         "_billing",
                         "w"),
-                // BC billing deletes: marks a bill deleted (and, without a number, resets its
-                // appointment);
-                // the day sheet and the reports post them, as their Ontario twins require.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteNoApptController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteWithoutNoController",
-                        "_billing",
-                        "w"),
                 // The save of quick billing, which only its own POST form reaches (#4439 D12).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
-                        "_billing",
-                        "w"),
-                // BC billing correction (#7114): the submit applies a staged correction to its
-                // invoice, and the validation step stages one; both refuse anything but POST first.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmitController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValidController",
                         "_billing",
                         "w"),
                 // Ontario INR Batch Billing (#7154 A8): both generate actions bill the selected rows,
@@ -1400,8 +1378,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingUpdateBillingController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteNoApptController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteWithoutNoController",
                     "io.github.carlos_emr.carlos.eform.actions.UnRemEFormController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdateController",
                     // BC billing (#4439 D12): the POST-only save registered above.

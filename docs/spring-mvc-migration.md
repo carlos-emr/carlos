@@ -275,6 +275,9 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | Dnew-bc-commn-58 | The bill-to editor of British Columbia took `submit=Search`, `submit=Save` with `action=edit<name>` or `action=add<name>` | `/billing/CA/BC/OnAddEdit3rdAddrSearch`, `...Save` and `...Add`, as in Ontario. The old address opens the editor and refuses these parameters |
 | Dnew-bc-commn-59 | When the Teleplan password could not be encrypted, "Set Teleplan Password" reported success all the same | The user gets the error page, and user name and password stay as they were. User name and password are stored together or not at all |
 | Dnew-bc-commn-60 | The printed statements of private bills (`/billing/CA/BC/privateBilling/StatementPreview`) answered GET as well, with the patients in the address | The page sends its selection by POST, as before; GET gets 405. The former addresses `ViewStatement` and `PrintPreview` lead to the private bills on every request |
+| Dnew-bc-commn-61 | "Billing Correction" of British Columbia answered a number that no bill has with a 404 | The page is shown again with the number, so that the user can correct it. The later steps refuse it as before |
+| Dnew-bc-commn-62 | Unbilling (`BillingDeleteNoAppt`, `BillingDeleteWithoutNo`) without a readable number showed "Unable to delete billing record." with status 200 | 400, as in Ontario |
+| Dnew-bc-commn-63 | `/billing/CA/BC/ViewBillingCorrectionReview` answered POST as well | The page is only read, with GET; a POST gets 405 |
 
 ## Where things are now
 
