@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prev/reports/ReportBuilder.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 133,
+    "executableLines": 139,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "fe4f76dc9138a95b5d2331ac2daab9df48ca57ec"
+    "sourceBlob": "c3368fe02c571df9606f37489dfca4ae7dcab171"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "b237816fabdb95f1cc2154cc62f45a9a4cc80e332416f56fcf0f947a9840cf38"
 }

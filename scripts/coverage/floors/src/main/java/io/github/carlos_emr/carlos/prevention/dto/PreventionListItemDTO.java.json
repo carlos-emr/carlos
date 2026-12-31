@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prevention/dto/PreventionListItemDTO.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 59,
-    "lines": 40.68,
-    "instructions": 32.14,
-    "branches": 6.25,
-    "sourceBlob": "4c742537e9820cc9e8438c6a807672fbbf05baec"
+    "executableLines": 4,
+    "lines": 100.0,
+    "instructions": 92.85714285714286,
+    "branches": 91.66666666666667,
+    "sourceBlob": "758d947e13cb66a2350e4a4760fbc4bcd092d4f7"
   },
-  "evidenceSha256": "bc2802e9bafaed541d25572585303a152fd48b2f18acc2833da353af63f4b2c5"
+  "evidenceSha256": "b237816fabdb95f1cc2154cc62f45a9a4cc80e332416f56fcf0f947a9840cf38"
 }
