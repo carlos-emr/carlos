@@ -164,6 +164,8 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
 
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_billing", "w", "1")).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1)).thenReturn(true);
         CarlosProperties properties = org.mockito.Mockito.mock(CarlosProperties.class);
         when(properties.getProperty("billregion", "")).thenReturn("BC");
         when(properties.getProperty("billregion")).thenReturn("BC");
@@ -205,9 +207,15 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     void shouldOpenAdjustBillPage_forEditLinkWithBillingmasterNo() throws Exception {
         request.setMethod("GET");
         request.addParameter("billingmaster_no", "41");
+        Billing invoice = new Billing();
+        invoice.setDemographicNo(1);
+        when(mockBillingmasterDao.invoiceNumberForClaim(41)).thenReturn(7);
+        when(mockBillingDao.find(7)).thenReturn(invoice);
 
         assertThat(new BillingReProcessBill2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
-        verifyNoInteractions(mockBillingmasterDao, mockBillingDao, mockBillingHistoryDao);
+        verifyNoInteractions(mockBillingHistoryDao);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1)).thenReturn(false);
+        assertThatThrownBy(new BillingReProcessBill2Action()::execute).isInstanceOf(SecurityException.class);
     }
 
     @ParameterizedTest(name = "billingmaster_no=[{0}]")
@@ -740,7 +748,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
             verify(letters.constructed().getFirst()).addNote("41", "BC54", "Test correspondence");
             verify(messages.constructed().getFirst()).addNote("41", "BC54", "Test message");
         }
-        assertThat(claim.getPhn()).isEqualTo("000000000");
+        assertThat(claim.getPhn()).isEqualTo("0000000000");
         assertThat(claim.getNameVerify()).isEqualTo("0000");
         assertThat(claim.getOinInsurerCode()).isEqualTo("AB");
         assertThat(claim.getOinRegistrationNo()).isEqualTo("12345XY");
@@ -986,13 +994,13 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         }
         assertThat(claim.getOinInsurerCode()).isEqualTo(insurer);
         assertThat(claim.getOinRegistrationNo()).isEqualTo(registration);
-        assertThat(claim.getPhn()).isEqualTo(registration.isEmpty() ? chartNumber : "000000000");
+        assertThat(claim.getPhn()).isEqualTo(registration.isEmpty() ? chartNumber : "0000000000");
     }
 
     /** The check digit tells a BC health number from another province's, so the claim was billed to the wrong plan. */
     @ParameterizedTest(name = "billed as [{0}] with [{1}], card type [{2}], posted insurer [{3}]")
     @CsvSource(nullValues = "NULL", value = {"AB,9411800006,'','','',9411800006", "AB,9411800006,NULL,AB,'',9411800006",
-            "AB,9411800006,'',PP,PP,9411800006", "ON,9411800007,'','',ON,000000000"})
+            "AB,9411800006,'',PP,PP,9411800006", "ON,9411800007,'','',ON,0000000000"})
     void shouldBillTheBcNumber_whenItWasSentToAnotherProvinceByMistake(
             String billed, String number, String cardType, String posted, String insurer, String phn) throws Exception {
         var action = edit("O");
@@ -1095,7 +1103,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
             verify(messages.constructed().getFirst(), times(existing ? 1 : 0))
                     .addNote(eq("41"), any(), eq(" "));
         }
-        assertThat(claim.getPhn()).isEqualTo("1234567890Z");
+        assertThat(claim.getPhn()).isEqualTo("1234567890");
         assertThat(claim.getNameVerify()).isEqualTo("F TE");
         assertThat(claim.getWcbId()).isEqualTo(71);
     }
@@ -1290,5 +1298,13 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getBillingstatus()).isEqualTo("R");
         assertThat(claim.getOinInsurerCode()).isEqualTo(insurer);
         assertThat(claim.getOinRegistrationNo()).isEqualTo(number);
+    }
+
+    @Test
+    void shouldRefuseSave_whenStoredInvoicePatientIsLocked() {
+        var action = edit("O");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1)).thenReturn(false);
+        assertThatThrownBy(() -> submitCurrent(action)).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(mockBillingHistoryDao);
     }
 }

@@ -465,4 +465,18 @@ class LabViewerAndPreviewJspIntegrationTest {
                 .flatMap(field -> field.textNodes().stream()).map(line -> line.text().strip())
                 .filter(line -> !line.isEmpty()).toList();
     }
+
+    @Test
+    void shouldShowEachEpsilonFlapWithClinicalMetadata_inViewerAndPreview() throws Exception {
+        int lab = pages.store("EPSILON", LabReportPages.epsilonFlaps());
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            assertThat(cell(page, "FOB3", 2)).isEqualTo("Negative");
+            assertThat(cell(page, "FOB1", 2)).isEqualTo("Negative");
+            assertThat(IntStream.rangeClosed(2, 5).mapToObj(column -> cell(page, "FOB2", column)))
+                    .containsExactly("Positive", "A", "Negative", "units");
+            assertThat(cell(page, "FOB2", 7)).isEqualTo("Final");
+            assertThat(page.select("tr.AbnormalRes td > a:matchesOwn(^FOB2$)")).hasSize(1);
+            assertThat(report(page)).containsOnlyOnce("FAKE follow up");
+        }
+    }
 }

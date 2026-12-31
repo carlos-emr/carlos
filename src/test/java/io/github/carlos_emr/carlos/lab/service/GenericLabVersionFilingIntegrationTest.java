@@ -393,7 +393,9 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
         });
 
         assertThat(Hl7textResultsData.getMatchingLabs(Integer.toString(batch[0])))
-                .isEqualTo(batch[0] + "," + batch[1]);
+                .isEqualTo(Integer.toString(batch[0]));
+        assertThat(Hl7textResultsData.getMatchingLabsForDisplay(Integer.toString(batch[1])).labIds())
+                .isEqualTo(Integer.toString(batch[1]));
         assertThat(filed()).containsExactly("5.1");
         assertThat(filedFor(secondPatient)).containsExactly("6.2");
         assertThat(filingQueue.find(batch[0])).isNull();
@@ -928,5 +930,60 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
 
         assertThat(filed()).containsExactly("12.7", "5.1");
         assertThat(archived()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldForwardAndPrintOnlyTheSelectedChart_whenAnAccessionAndHinCollide() throws Exception {
+        secondPatient = tx.execute(status -> createPatient("Second"));
+        int first = tx.execute(status -> routeForReview(body("7010=5.1:F"), patient));
+        int second = tx.execute(status -> routeForReview(body("7010=9.7:F"), secondPatient));
+        String selected = Integer.toString(second);
+        var actor = mock(LoggedInInfo.class);
+        var security = mock(SecurityInfoManager.class);
+        for (int chart : List.of(patient, secondPatient)) {
+            when(security.hasPrivilege(actor, "_lab", "w", Integer.toString(chart))).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(actor, chart)).thenReturn(true);
+        }
+        var field = CommonLabResultData.class.getDeclaredField("securityInfoManager");
+        field.setAccessible(true);
+        saved.put(field, field.get(null));
+        field.set(null, security);
+
+        var selection = new ArrayList<String[]>();
+        selection.add(new String[]{selected, "HL7"});
+        assertThat(CommonLabResultData.updateLabRouting(selection, new String[]{"999997"}, actor)).isTrue();
+        assertThat(providers.findByLabNoAndLabTypeAndProviderNo(first, "HL7", "999997")).isEmpty();
+        assertThat(providers.findByLabNoAndLabTypeAndProviderNo(second, "HL7", "999997")).hasSize(1);
+
+        var output = new java.io.ByteArrayOutputStream();
+        var pdf = new io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreator(output, selected, "999998");
+        pdf.printPdf();
+        try (var document = org.apache.pdfbox.Loader.loadPDF(output.toByteArray())) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document))
+                    .contains("9.7").doesNotContain("Version:", "5.1");
+        }
+    }
+
+    @Test
+    void shouldCombineOnlyEarlierBioTestPartsForThisPatient_whenAnotherChartSharesTheAccession() {
+        secondPatient = tx.execute(status -> createPatient("Second"));
+        int selected = tx.execute(status -> {
+            storeBioTestPart(patient, "4.1");
+            storeBioTestPart(secondPatient, "8.2");
+            int id = storeBioTestPart(patient, "6.3");
+            storeBioTestPart(patient, "7.4");
+            return id;
+        });
+        var report = Factory.getHandler(Integer.toString(selected));
+        assertThat(report.getOBRCount()).isEqualTo(2);
+        assertThat(report.getOBXResult(0, 0)).isEqualTo("4.1");
+        assertThat(report.getOBXResult(1, 0)).isEqualTo("6.3");
+    }
+
+    private int storeBioTestPart(int chart, String result) {
+        String body = body("7010=" + result + ":F").replace("ORU^Z01", "ORU^R01").replace("\r\n", "\r");
+        int id = store("BIOTEST", body, Factory.getHandler("BIOTEST", body), accession);
+        patients.persist(new PatientLabRouting(id, "HL7", chart));
+        return id;
     }
 }

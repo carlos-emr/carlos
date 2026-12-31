@@ -132,7 +132,12 @@ Each OpenPDF test fails against the class as it was before.
 bash scripts/check-report-fonts.sh        # extra arguments go to Maven, e.g. -o
 ```
 
-`scripts/check-rourke-fonts.sh`, which CI runs, now calls it. Each scenario runs the report
+CI runs `scripts/check-rourke-fonts.sh`, which calls this script. Release verification
+always runs the full matrix. On PRs and branch builds, `scripts/ci/select_maven_checks.py`
+selects it for rendering code, fixtures, templates, fonts and build inputs. Update that
+selector when adding a renderer or moving one of its inputs.
+
+Each scenario runs the report
 tests (`REPORT_FONT_TESTS`; they include `HtmlPdfFixturesUnitTest`, `HtmlPdfFormsUnitTest` and
 `PrintLayoutServiceUnitTest`, so the HTML engine is checked under the same host fonts) in a new JVM
 with its own `user.home`:

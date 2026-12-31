@@ -58,11 +58,13 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             Billing bill = new Billing();
             bill.setStatus("O");
+            bill.setDemographicNo(985560);
             bill.setProviderNo("BC54");
             entityManager.persist(bill);
             billId = bill.getId();
             Billingmaster master = new Billingmaster();
             master.setBillingNo(billId);
+            master.setDemographicNo(985560);
             master.setBillingstatus("O");
             entityManager.persist(master);
             masterId = master.getBillingmasterNo();
@@ -131,6 +133,8 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         var user = Mockito.mock(LoggedInInfo.class);
         var access = Mockito.mock(SecurityInfoManager.class);
         Mockito.when(access.hasPrivilege(user, "_billing", "w", null)).thenReturn(true);
+        Mockito.when(access.hasPrivilege(user, "_billing", "w", "985560")).thenReturn(true);
+        Mockito.when(access.isAllowedAccessToPatientRecord(user, 985560)).thenReturn(true);
         var demo = new Demographic();
         demo.setFirstName("FAKE");
         demo.setLastName("TEST");
@@ -170,7 +174,7 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         // The action gives a claim the type WCB only when it has a form with its service code and a BC health number.
         // The BC table requires these dates.
         jdbc.update("insert into wcb (billing_no, demographic_no, provider_no, status, w_feeitem, formCreated, formEdited, "
-                + "w_dob, w_servicedate, w_doi) values (?, 0, '0', 'O', '19937', '2026-11-01 09:00:00', '2026-11-01 09:00:00', "
+                + "w_dob, w_servicedate, w_doi) values (?, 985560, '0', 'O', '19937', '2026-11-01 09:00:00', '2026-11-01 09:00:00', "
                 + "'2000-01-01', '2026-11-01', '2026-11-01')", billId);
         var request = new MockHttpServletRequest("POST", "/billing/CA/BC/reprocessBill");
         request.addParameter("billingmasterNo", line);
@@ -180,6 +184,8 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         var user = Mockito.mock(LoggedInInfo.class);
         var access = Mockito.mock(SecurityInfoManager.class);
         Mockito.when(access.hasPrivilege(user, "_billing", "w", null)).thenReturn(true);
+        Mockito.when(access.hasPrivilege(user, "_billing", "w", "985560")).thenReturn(true);
+        Mockito.when(access.isAllowedAccessToPatientRecord(user, 985560)).thenReturn(true);
         var demo = new Demographic();
         demo.setFirstName("FAKE");
         demo.setLastName("TEST");

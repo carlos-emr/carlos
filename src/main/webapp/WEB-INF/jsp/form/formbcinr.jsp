@@ -596,17 +596,8 @@
                 </tr>
 
                 <%
-                    Vector vecR = (new FrmBCINRRecord()).getINRLabData(demoNo);
-                    // get rid of the old lab data
-                    for (int i = 0; i < vecR.size(); i = i + 2) {
-                        String tempDate = (String) vecR.get(i);
-                        Date dateVec = UtilDateUtilities.StringToDate(tempDate, "dd/MM/yyyy");
-                        Date dateStart = UtilDateUtilities.StringToDate(lastLabDate, "dd/MM/yyyy");
-                        if (dateVec.compareTo(dateStart) <= 0) {
-                            vecR.remove(i);
-                            vecR.remove(i);
-                        }
-                    }
+                    Vector<String> vecR = (new FrmBCINRRecord()).getINRLabData(demoNo);
+                    FrmBCINRRecord.removeHistoricalInrs(vecR, lastLabDate);
 
                     for (int i = 1; i < 21; i++) {
                         String bgcolor = "";

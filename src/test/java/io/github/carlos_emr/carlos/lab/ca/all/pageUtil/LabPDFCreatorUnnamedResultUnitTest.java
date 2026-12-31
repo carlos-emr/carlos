@@ -163,4 +163,13 @@ class LabPDFCreatorUnnamedResultUnitTest extends CarlosUnitTestBase {
                 .map(line -> line.replaceFirst("(FAKE[1-4]).*", "$1")))
                 .containsExactly("Colour FAKE1", "Clarity FAKE2", "FAKE3", "Unnamed test FAKE4");
     }
+
+    @Test
+    void shouldPrintEachEpsilonFlapAndItsStatus_whenTheSectionCodeIsShared() throws Exception {
+        var lines = print("EPSILON", LabReportPages.epsilonFlaps());
+        assertThat(lines).anyMatch(line -> line.startsWith("FOB3 Negative") && line.contains("Final"))
+                .anyMatch(line -> line.startsWith("FOB2 Positive A Negative units") && line.contains("Final"))
+                .anyMatch(line -> line.startsWith("FOB1 Negative") && line.contains("Final"))
+                .containsOnlyOnce("FAKE follow up");
+    }
 }

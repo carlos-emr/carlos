@@ -237,6 +237,26 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(NoteObservationDate.format(form.getCaseNote().getObservation_date())).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSaveAnUnsignedDraft_whenSwitchingAwayFromASignedNote(boolean includeIssues) throws Exception {
+        note.setSigned(true);
+        note.setSigning_provider_no("999997");
+        note.setIncludeissue(includeIssues);
+        when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call -> {
+            CaseManagementNote draft = call.getArgument(1);
+            assertThat(draft.isSigned()).isFalse();
+            assertThat(draft.getSigning_provider_no()).isEmpty();
+            assertThat(draft.isIncludeissue()).isEqualTo(includeIssues);
+            draft.setId(600L);
+            return new CaseManagementManager.CompactSaveResult(draft, call.getArgument(2));
+        });
+
+        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(note.isSigned()).isTrue();
+        assertThat(note.getSigning_provider_no()).isEqualTo("999997");
+    }
+
     @Test
     void shouldPreserveUnknownEncounterDate_whenCompactImportedNoteIsSavedWithBlankDate() throws Exception {
         note.setObservation_date(null);
@@ -906,6 +926,51 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(form.getIssueCheckList()).singleElement()
                 .satisfies(checkbox -> assertThat(checkbox.getIssue()).isSameAs(persistedIssue));
         assertThat(request.getSession().getAttribute(ChartSessionKeys.lastSavedNoteText("101"))).isEqualTo("Committed chart text");
+        assertThat(note.getNote()).isEqualTo("Original");
+        // The CPP save ran inside the lock's transaction, and the lock stays on the note it names:
+        // the CPP item is a note of its own, not the encounter note the lock is on.
+        verify(manager).saveWithOwnedNoteLock(same(lock), any(), any());
+        verify(locks).pointAtRevision(lock.getId(), lock.getProviderNo(), lock.getSessionId(), 501L);
+        verify(locks, never()).pointAtRevision(any(), any(), any(), eq(600L));
+    }
+
+    @Test
+    void shouldStoreNothing_whenTheCppSaveLosesItsLockInsideTheSaveTransaction() throws Exception {
+        prepareCppSave();
+        // doThrow: re-stubbing with when() would first run the pass-through answer from prepare().
+        doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
+                .when(manager).saveWithOwnedNoteLock(any(), any(), any());
+
+        assertThat(action.issueNoteSave()).isEqualTo("windowCloseError");
+
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+        verify(manager, never()).getEditors(any(CaseManagementNote.class));
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
+        logActionMock.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), anyString(),
+                anyString(), anyString()), never());
+        assertThat(request.getSession().getAttribute(ChartSessionKeys.lastSavedNoteText("101"))).isEqualTo("Previous chart text");
+    }
+
+    @Test
+    void shouldStoreNothing_whenTheJsonCppSaveLosesItsLockInsideTheSaveTransaction() throws Exception {
+        request.setParameter("demographic_no", "101");
+        request.setParameter("noteId", "501");
+        request.setParameter("value", "JSON draft");
+        note.setRevision("1");
+        createAndRegisterMock(ProgramProviderDAO.class);
+        createAndRegisterMock(ProviderDefaultProgramDao.class);
+        createAndRegisterMock(ProgramAccessDAO.class);
+        createAndRegisterMock(SecroleDao.class);
+        createAndRegisterMock(RoleProgramAccessDAO.class);
+        createAndRegisterMock(AdmissionDao.class);
+        doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
+                .when(manager).saveWithOwnedNoteLock(any(), any(), any());
+
+        assertThat(action.issueNoteSaveJson()).isNull();
+
+        verify(manager).saveWithOwnedNoteLock(same(lock), any(), any());
+        verify(manager, never()).saveNoteRevision(any(), any(), any(), any(), any(), any());
+        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
         assertThat(note.getNote()).isEqualTo("Original");
     }
 

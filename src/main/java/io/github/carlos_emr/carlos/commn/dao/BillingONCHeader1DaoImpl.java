@@ -301,6 +301,22 @@ public class BillingONCHeader1DaoImpl extends AbstractDaoImpl<BillingONCHeader1>
     }
 
     @Override
+    public List<TimelineInvoice> getTimelineInvoices(int demographicNo, List<Integer> ids) {
+        if (ids.isEmpty()) return List.of();
+        // Match legacy provider numbers under the database collation (case, padding,
+        // etc.). An exact Java map lookup after an IN query would lose these aliases.
+        return entityManager.createQuery("""
+                select h, biller, creator from BillingONCHeader1 h
+                left join Provider biller on biller.providerNo = h.providerNo
+                left join Provider creator on creator.providerNo = h.creator
+                where h.demographicNo = :demographicNo and h.status <> 'D' and h.id in :ids
+                """, TimelineInvoice.class)
+                .setParameter("demographicNo", demographicNo)
+                .setParameter("ids", ids)
+                .getResultList();
+    }
+
+    @Override
     public List<ClaimDiskLink> findClaimLinksOutsideDisk(List<Integer> originalClaimIds, int originalDiskId) {
         if (originalClaimIds.isEmpty()) return List.of();
         return entityManager.createQuery("""

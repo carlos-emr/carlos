@@ -94,7 +94,6 @@
     String DemoPostal = "";
     String DemoDOB = "";
     String DemoSex = "";
-    String hin = "";
     String location = "";
     String BillLocation = "";
     String BillLocationNo = "";
@@ -122,10 +121,8 @@
     List<BillingFormData.BillingVisit> billvisit = billform.getVisitType(billRegion);
     request.setAttribute("billvisit", billvisit);
     int bFlag = 0;
-    String billingmasterNo = request.getParameter("billingmaster_no");
-    if (billingmasterNo == null) {
-        billingmasterNo = (String) request.getAttribute("billingmaster_no");
-    }
+    // The action authorized this exact claim for both display and save.
+    String billingmasterNo = (String) request.getAttribute("billingmaster_no");
     MSPReconcile msp = new MSPReconcile();
     Billingmaster billingmaster = billingMasterDao.getBillingMasterByBillingMasterNo(billingmasterNo);
     Properties allFields = MSPReconcile.claimFields(billingmaster);
@@ -550,7 +547,6 @@
         DemoPostal = d.getPostal();
         // A patient with no date of birth on record shows none; this failed with HTTP 500 before, as in OSCAR 19.
         DemoDOB = MyDateFormat.getStandardDateOrEmpty(d.getYearOfBirth(), d.getMonthOfBirth(), d.getDateOfBirth());
-        hin = Objects.toString(d.getHin(), "") + Objects.toString(d.getVer(), "");
         if (d.getFamilyDoctor() == null) {
             r_doctor = "N/A";
             r_doctor_ohip = "000000";

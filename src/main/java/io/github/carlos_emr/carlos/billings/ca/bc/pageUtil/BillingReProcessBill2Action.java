@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -154,7 +155,14 @@ public class BillingReProcessBill2Action extends ActionSupport {
         boolean singleSave = request.getParameter("billingmasterNo") != null;
         if (!massEdit && !singleSave) {
             String opened = request.getParameter("billingmaster_no");
-            return opened != null && BILL_NUMBER.matcher(opened).matches() ? SUCCESS : LIST;
+            if (opened == null || !BILL_NUMBER.matcher(opened).matches()) return LIST;
+            Integer invoice = billingmasterDAO.invoiceNumberForClaim(Integer.parseInt(opened));
+            Billing bill = invoice == null ? null : billingDao.find(invoice.intValue());
+            if (bill == null) return LIST;
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                    String.valueOf(bill.getDemographicNo()), "_billing", "w");
+            request.setAttribute("billingmaster_no", opened);
+            return SUCCESS;
         }
         // HTTP method names are case-sensitive (RFC 9110), so only an exact POST may save.
         if (!"POST".equals(request.getMethod())) {
@@ -438,7 +446,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
     /** Keep the number the claim was billed with when the chart names the same insurer but has lost the number. */
     private static String otherInsurerRegistration(Demographic patient, String cardType, Billingmaster claim) {
         if (TeleplanClaimFields.holdsNumber(patient.getHin())) {
-            return patient.getHin() + Objects.toString(patient.getVer(), "");
+            return patient.getHin().trim() + Objects.toString(patient.getVer(), "").trim();
         }
         return cardType.equals(claim.getOinInsurerCode()) ? claim.getOinRegistrationNo() : "";
     }
@@ -453,10 +461,10 @@ public class BillingReProcessBill2Action extends ActionSupport {
         boolean local = coverage.local();
         if (local) {
             String hin = patient.getHin();
-            claim.setPhn(hin == null ? "" : hin.trim() + Objects.toString(patient.getVer(), "").trim());
+            claim.setPhn(hin == null ? "" : hin.trim());
             claim.setNameVerify(patient.getFirstName(), patient.getLastName());
         } else {
-            claim.setPhn("000000000");
+            claim.setPhn("0000000000");
             claim.setNameVerify("0000");
         }
         claim.setOinRegistrationNo(coverage.registration());
@@ -614,6 +622,8 @@ public class BillingReProcessBill2Action extends ActionSupport {
         if (bill == null || billingmaster == null || billingmaster.getBillingNo() != invoiceNumber) {
             return null;
         }
+        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                String.valueOf(bill.getDemographicNo()), "_billing", "w");
         return new StoredBill(billingmaster, bill, String.valueOf(bill.getDemographicNo()),
                 String.valueOf(billingmaster.getBillingNo()));
     }

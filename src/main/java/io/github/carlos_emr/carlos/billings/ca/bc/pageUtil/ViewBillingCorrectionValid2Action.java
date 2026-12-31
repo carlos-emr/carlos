@@ -30,8 +30,7 @@ import org.apache.struts2.ServletActionContext;
  * billing migration to gate direct-access paths behind Struts2 actions.
  *
  * <p>Hands the page the state of the invoice the correction started from (issue #7114), as
- * {@value #ROW_STATE_ATTRIBUTE}: the state the entry page posted, or, from a page that posted none,
- * the state now. The page stages it with the correction, and the submit refuses the correction if
+ * {@value #ROW_STATE_ATTRIBUTE}: the state the entry page posted. Missing or malformed state is refused. The page stages it with the correction, and the submit refuses the correction if
  * the invoice no longer has it. Accepts only POST, which is how the entry page sends it.</p>
  *
  * @since 2026-04-13
@@ -53,7 +52,7 @@ public final class ViewBillingCorrectionValid2Action extends ActionSupport {
      * Built by Struts' Spring object factory, which wires this constructor.
      *
      * @param securityInfoManager the privilege check
-     * @param submitService reads the invoice's state when the entry page posted none
+     * @param submitService resolves the stored patient of the invoice
      */
     public ViewBillingCorrectionValid2Action(SecurityInfoManager securityInfoManager,
                                              BillingCorrectionSubmitService submitService) {
@@ -86,17 +85,14 @@ public final class ViewBillingCorrectionValid2Action extends ActionSupport {
         }
 
         String rowState = request.getParameter(ROW_STATE_ATTRIBUTE);
-        if (rowState == null || !ROW_STATE.matcher(rowState).matches()) {
-            rowState = currentRowState(request.getParameter("xml_billing_no"));
+        Integer invoice = invoiceNumber(request.getParameter("xml_billing_no"));
+        if (invoice == null || rowState == null || !ROW_STATE.matcher(rowState).matches()) {
+            ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
+        BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager, loggedInInfo, submitService, invoice);
         request.setAttribute(ROW_STATE_ATTRIBUTE, rowState);
         return SUCCESS;
-    }
-
-    /** The invoice's state now, or null when the number names no invoice (the submit then refuses). */
-    private String currentRowState(String billingNo) {
-        Integer invoice = invoiceNumber(billingNo);
-        return invoice == null ? null : submitService.rowState(invoice);
     }
 
     /**

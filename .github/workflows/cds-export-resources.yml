@@ -2,30 +2,15 @@
 name: CDS export byte-layer resources
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, edited]
-    branches: [main, develop, experimental, 'release/*', 'staging/*', 'hotfix/*']
-  push:
-    # A release head must still export after independently green pull requests merge.
-    branches: [main, 'release/**']
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: read
 
-concurrency:
-  group: cds-export-resources-${{ github.event.pull_request.number || github.run_id }}
-  # A superseded PR artifact cannot qualify the current candidate.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  changes:
-    uses: ./.github/workflows/cds-change-detection.yml
-
   resources:
-    needs: changes
-    if: needs.changes.outputs.run-tests == 'true'
     name: Export byte-layer / ${{ matrix.profile }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90

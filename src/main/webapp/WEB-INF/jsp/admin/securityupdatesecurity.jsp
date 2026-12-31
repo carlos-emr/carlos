@@ -328,20 +328,20 @@
                         <%-- Posted only while the lock checkboxes are editable (see updatePinComponentsAccess):
                              an unticked or disabled checkbox is not submitted, so the server needs this to
                              tell "cleared" from "not editable". --%>
-                        <input type="hidden" name="lockFlagsEditable" value="1" <%=security.isUsingMfa() ? "disabled" : ""%>>
+                        <input type="hidden" name="lockFlagsEditable" value="1" <%=MfaManager.isOscarMfaEnabled() && security.isUsingMfa() ? "disabled" : ""%>>
                         <label for="b_RemoteLockSet">
                             <fmt:message key="admin.securityrecord.formRemotePIN"/>:
                         </label>
                     </td>
                     <td>
                         <input type="checkbox" id="b_RemoteLockSet" name="b_RemoteLockSet" value="1"
-                            <%=security.isUsingMfa() ? "disabled" : ""%>
+                            <%=MfaManager.isOscarMfaEnabled() && security.isUsingMfa() ? "disabled" : ""%>
                             <%= security.getBRemotelockset()==0?"":"checked" %>>
                         <label for="b_LocalLockSet">
                             <fmt:message key="admin.securityrecord.formLocalPIN"/>:
                         </label>
                         <input type="checkbox" id="b_LocalLockSet" name="b_LocalLockSet" value="1"
-                                <%=security.isUsingMfa() ? "disabled" : ""%>
+                                <%=MfaManager.isOscarMfaEnabled() && security.isUsingMfa() ? "disabled" : ""%>
                                 <%= security.getBLocallockset()==0?"":"checked" %>>
                     </td>
                 </tr>
@@ -349,7 +349,7 @@
                 <tr>
                     <td style="text-align: right; white-space: nowrap;"><label for="pin"><fmt:message key="admin.securityrecord.formPIN"/>:</label>
                     </td>
-                    <td><input type="password" id="pin" name="pin" value="****" <%=security.isUsingMfa() ? "disabled" : ""%> size="6" maxlength="6"> <span
+                    <td><input type="password" id="pin" name="pin" value="****" <%=MfaManager.isOscarMfaEnabled() && security.isUsingMfa() ? "disabled" : ""%> size="6" maxlength="6"> <span
                             style="font-size: x-small;">(<fmt:message key="admin.securityrecord.msgAtLeast"/>
                         <%=op.getProperty("password_pin_min_length")%> <fmt:message key="admin.securityrecord.msgDigits"/>)</span>
                     </td>
@@ -357,7 +357,7 @@
                 <tr>
                     <td style="text-align: right;"><label for="conPin"><fmt:message key="admin.securityrecord.formConfirm"/>:</label>
                     </td>
-                    <td><input type="password" id="conPin" name="conPin" value="****" <%=security.isUsingMfa() ? "disabled" : ""%> size="6" maxlength="6" /></td>
+                    <td><input type="password" id="conPin" name="conPin" value="****" <%=MfaManager.isOscarMfaEnabled() && security.isUsingMfa() ? "disabled" : ""%> size="6" maxlength="6" /></td>
                 </tr>
 
 		<% } %>

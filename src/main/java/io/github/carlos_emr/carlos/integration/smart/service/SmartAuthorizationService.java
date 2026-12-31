@@ -1111,7 +1111,9 @@ public class SmartAuthorizationService {
     }
 
     private static boolean sameClientCredentials(SmartClient before, SmartClient after) {
-        return Objects.equals(before.getAuthMethod(), after.getAuthMethod())
+        return Objects.equals(before.getRedirectUrisJson(), after.getRedirectUrisJson())
+                && Objects.equals(before.getAllowedScopes(), after.getAllowedScopes())
+                && Objects.equals(before.getAuthMethod(), after.getAuthMethod())
                 && Objects.equals(before.getClientSecretHash(), after.getClientSecretHash())
                 && Objects.equals(before.getJwksUri(), after.getJwksUri())
                 && Objects.equals(before.getJwksJson(), after.getJwksJson());

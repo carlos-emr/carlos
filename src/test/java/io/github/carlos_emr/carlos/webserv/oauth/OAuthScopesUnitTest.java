@@ -49,6 +49,14 @@ class OAuthScopesUnitTest {
     class RequiredScope {
 
         @Test
+        void shouldRequireWriteToArchiveAttachments() {
+            for (String method : java.util.List.of("GET", "HEAD")) {
+                assertThat(OAuthScopes.requiredScope(method, "/services/consults/getEReferAttachments.json"))
+                        .isEqualTo("consultation.write");
+            }
+        }
+
+        @Test
         @DisplayName("should require domain.read when method is a safe read on a piloted endpoint")
         void shouldRequireRead_whenSafeMethodOnPilotedEndpoint() {
             assertThat(OAuthScopes.requiredScope("GET", SCHEDULE_DAY_PATH)).isEqualTo("schedule.read");

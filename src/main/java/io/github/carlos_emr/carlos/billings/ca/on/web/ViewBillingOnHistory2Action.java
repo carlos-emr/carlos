@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnHistoryViewModel;
@@ -58,14 +59,12 @@ public class ViewBillingOnHistory2Action extends ActionSupport {
         HttpServletRequest request = ServletActionContext.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-            throw new SecurityException("missing required sec object (_billing)");
-        }
+        String patient = auditPatientNumber(request.getParameter("demographic_no"));
+        PatientRecordAccess.requireCanonicalOrGeneral(securityInfoManager, loggedInInfo, patient, "_billing", "r");
 
-        BillingOnHistoryViewModel model = billingONHistoryAssembler
-                .assemble(loggedInInfo, request.getParameter("demographic_no"));
+        BillingOnHistoryViewModel model = billingONHistoryAssembler.assemble(loggedInInfo, patient);
         request.setAttribute("historyModel", model);
-        auditHistoryRead(loggedInInfo, request.getParameter("demographic_no"));
+        auditHistoryRead(loggedInInfo, patient);
 
         return SUCCESS;
     }

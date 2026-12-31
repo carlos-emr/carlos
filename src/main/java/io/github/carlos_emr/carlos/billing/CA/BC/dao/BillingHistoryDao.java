@@ -33,16 +33,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingHistory;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
-import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BcBillingConstants;
 
 @Repository
@@ -62,36 +59,27 @@ public class BillingHistoryDao extends AbstractDaoImpl<BillingHistory> {
         super(BillingHistory.class);
     }
 
-    /**
-     * Finds billing info for the specified master number
-     *
-     * @param billingMasterNo Master number to find info for
-     * @return Returns the list of pairs containing {@link BillingHistory}, {@link BillingPaymentType} instances
-     */
-    @SuppressWarnings("unchecked")
+    /** One billing line and its optional payment types, for the adjustment screen. */
     public List<Object[]> findByBillingMasterNo(Integer billingMasterNo) {
-        // "from billing_history bh left join billing_payment_type bt on bh.payment_type_id = bt.id where bh.billingmaster_no = " +
-        // billingMasterNo;
-
-        // attempt to rewrite a left join with a cross product...
-        Query query = entityManager.createQuery("SELECT bh, bpt FROM BillingHistory bh, BillingPaymentType bpt WHERE (bh.paymentTypeId = bpt.id OR bpt.id IS NULL) AND bh.billingMasterNo = :bmn");
-        query.setParameter("bmn", billingMasterNo);
-        return query.getResultList();
+        return entityManager.createQuery("""
+                SELECT bh, bpt FROM BillingHistory bh
+                LEFT JOIN BillingPaymentType bpt ON bh.paymentTypeId = bpt.id
+                WHERE bh.billingMasterNo = :line
+                """, Object[].class)
+                .setParameter("line", billingMasterNo)
+                .getResultList();
     }
 
-    /**
-     * Finds billing history for the specified master number
-     *
-     * @param billingMasterNo Master number to find info for
-     * @return Returns the list of triples containing {@link Billingmaster}, {@link BillingHistory}, {@link BillingPaymentType} instances
-     */
-    @SuppressWarnings("unchecked")
-    public List<Object[]> findBillingHistoryByBillingMasterNo(Integer billingMasterNo) {
-        // "from billingmaster bm, billing_history bh left join billing_payment_type bt on bh.payment_type_id = bt.id
-        //     where bh.billingmaster_no = bm.billingmaster_no and bm.billing_no = " + billingNo;
-        Query query = entityManager.createQuery("SELECT bm, bh, bpt FROM Billingmaster bm, BillingHistory bh, BillingPaymentType bpt WHERE (bh.paymentTypeId = bpt.id OR bpt.id IS NULL ) AND bm.billingmasterNo = bh.billingMasterNo AND bm.billingmasterNo = :bmn");
-        query.setParameter("bmn", billingMasterNo);
-        return query.getResultList();
+    /** History across all lines on an invoice. A billing number is independent of the line IDs. */
+    public List<Object[]> findBillingHistoryByBillingNo(Integer billingNo) {
+        return entityManager.createQuery("""
+                SELECT bm, bh, bpt FROM Billingmaster bm
+                JOIN BillingHistory bh ON bm.billingmasterNo = bh.billingMasterNo
+                LEFT JOIN BillingPaymentType bpt ON bh.paymentTypeId = bpt.id
+                WHERE bm.billingNo = :bill
+                """, Object[].class)
+                .setParameter("bill", billingNo)
+                .getResultList();
     }
 
     public Double getTotalPaidFromHistory(Integer bmn, boolean ignoreIA) {

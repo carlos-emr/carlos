@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -124,5 +126,20 @@ class PatientRecordAccessUnitTest {
                 .hasMessage("missing required sec object (_form)");
         assertThatCode(() -> PatientRecordAccess.requireCanonicalOrGeneral(security, login, "", "_form", "r"))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldBatchBothLockoutObjects_whenFilteringRepeatedPatientIds() {
+        var security = mock(SecurityInfoManager.class);
+        var actor = mock(LoggedInInfo.class);
+        var snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(security.readOnlySnapshot(actor, List.of("_demographic$1", "_eChart$1", "_demographic$2", "_eChart$2")))
+                .thenReturn(snapshot);
+        when(snapshot.isAllowedAccessToPatientRecord(1)).thenReturn(true);
+
+        assertThat(PatientRecordAccess.unlockedPatients(security, actor, List.of(1, 2, 1, 0, -1)))
+                .containsExactly(1);
+        verify(snapshot).isAllowedAccessToPatientRecord(1);
+        verify(snapshot).isAllowedAccessToPatientRecord(2);
     }
 }

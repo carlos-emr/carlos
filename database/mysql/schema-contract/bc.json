@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "c795f2ea1e7375348c1d9a75b7f723b49f3e93ed753887ecfccf842a12cd8337",
+ "migration_sha256": "2c6614c8d182258b48b6311a0c5427c5c037ba2fe830a5283becec423f25341c",
  "province": "bc",
  "schema": {
   "checks": [
@@ -26303,6 +26303,18 @@
     null,
     null,
     11
+   ],
+   [
+    "eform_data",
+    "stamp_signer",
+    "varchar(255)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    15
    ],
    [
     "eform_data",

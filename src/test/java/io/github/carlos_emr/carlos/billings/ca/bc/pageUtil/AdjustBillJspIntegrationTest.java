@@ -137,7 +137,8 @@ class AdjustBillJspIntegrationTest {
     }
 
     private static Document adjustBill() throws Exception {
-        return server.request(PAGE).parameter("billingmaster_no", "41").render(request -> {
+        return server.request(PAGE).parameter("billingmaster_no", "99").render(request -> {
+            request.setAttribute("billingmaster_no", "41");
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
         }).assertOk().document();

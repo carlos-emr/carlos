@@ -61,6 +61,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -410,6 +411,12 @@
     </script>
 
     <body style="page: doublepage; page-break-after: right">
+    <c:if test="${param.labType eq 'AnteNatal' or param.labType eq 'Fulstdf' or param.labType eq 'Fulstdm' or param.labType eq 'Gstdm' or param.labType eq 'HIV'}">
+        <div class="alert alert-warning hidePrint" role="alert">
+            Use <a href="https://www.publichealthontario.ca/en/Laboratory-Services/Test-Requisitions" target="_blank" rel="noopener noreferrer">Public Health Ontario forms</a>
+            for HIV (HIV Serology and PCR Test Requisition) and syphilis (General Test Requisition).
+        </div>
+    </c:if>
     <% if (!order.warnings().isEmpty()) { %>
         <% if (order.hasCoverageConflict()) { %>
         <div role="alert" class="alert alert-danger" data-lab-coverage-conflict="true">

@@ -57,6 +57,36 @@ test('prescribe.jsp places the calculation notice beside the quantity field with
     assert.match(prescribe, /<div class="rx-calculation-line"[^>]*min-height:\s*1lh/);
 });
 
+test('only literal, current English and French notice excerpts are highlighted as text', () => {
+    const excerpt = "de\u0301but\tl’œil <b>";
+    const input = { value: '1 drop ' + excerpt };
+    const status = {
+        dataset: { pending: 'Calculating' },
+        set textContent(value) { this.nodes = [value]; },
+        get textContent() { return this.nodes.map(node => node.textContent ?? node).join(''); },
+        replaceChildren(...nodes) { this.nodes = nodes; },
+    };
+    const elements = { rxCalculationStatus_42: status, instructions_42: input };
+    const api = RxSigCard.create({ document: {
+        getElementById: id => elements[id],
+        createElement: tag => ({ tag }),
+    } });
+    const card = { setAttribute() {}, removeAttribute() {} };
+    for (const notice of [`“${excerpt}” was not understood.`, `Texte non compris : « ${excerpt} ».`]) {
+        card._rxQuantityNotice = notice;
+        api.showRxCalculationState(card, '42');
+        assert.equal(status.textContent, notice);
+        assert.deepEqual(status.nodes[1], { tag: 'mark', textContent: excerpt });
+        assert.equal(input.value, '1 drop ' + excerpt);
+    }
+    input.value = '1 drop per eye';
+    api.showRxCalculationState(card, '42');
+    assert.deepEqual(status.nodes, [card._rxQuantityNotice]);
+    card._rxCalculationPending = true;
+    api.showRxCalculationState(card, '42');
+    assert.deepEqual(status.nodes, ['Calculating']);
+});
+
 test('RxSigCard handles a server calculation JSON reply and clears stale notices when recalculated', () => {
     const elements = new Map();
     for (const id of ['saveButton', 'saveOnlyButton']) {

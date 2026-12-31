@@ -119,7 +119,7 @@ public final class TeleplanClaimFields {
      * @return {@code true} when the claim must name the other insurer
      */
     public static boolean namesOtherInsurer(String cardType, String billRegion) {
-        return StringUtils.isNotBlank(cardType) && !cardType.trim().equals(StringUtils.trimToEmpty(billRegion));
+        return StringUtils.isNotBlank(cardType) && !cardType.trim().equals(StringUtils.defaultIfBlank(billRegion, "BC").trim());
     }
 
     /**
@@ -153,6 +153,19 @@ public final class TeleplanClaimFields {
         // The stored registration can carry the version after the number.
         String registration = claim.getOinRegistrationNo();
         return !bcNumber && holdsNumber(registration) && registration.startsWith(number) ? billed : "";
+    }
+
+    /** BC P14 is the PHN alone. Only another insurer's P102 includes a card version. */
+    public static String patientNumber(Demographic patient, String billRegion) {
+        String hin = StringUtils.trimToEmpty(patient.getHin());
+        return !hin.isEmpty() && namesOtherInsurer(patient.getHcType(), billRegion)
+                ? hin + StringUtils.trimToEmpty(patient.getVer()) : hin;
+    }
+
+    /** The newborn marker belongs in P18. An explicit selection on the billing form takes precedence. */
+    public static String defaultDependent(Demographic patient, String billRegion) {
+        return !namesOtherInsurer(patient.getHcType(), billRegion) && "66".equals(StringUtils.trimToEmpty(patient.getVer()))
+                ? "66" : "00";
     }
 
     /** Whether a text holds a health number. P102 is padded with zeros, so zeros alone name nobody. */

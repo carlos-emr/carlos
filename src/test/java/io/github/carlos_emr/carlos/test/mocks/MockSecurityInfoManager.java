@@ -34,6 +34,11 @@ import java.util.List;
  * Used for testing to bypass security checks.
  */
 public class MockSecurityInfoManager implements SecurityInfoManager {
+    @Override
+    public boolean hasPatientDenial(LoggedInInfo info, String object, String privilege, int patient, boolean markLocked) {
+        return false;
+    }
+
 
     @Override
     public boolean isRoleGroup(String group) {

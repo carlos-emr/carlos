@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthInterceptor.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 198,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "598db11f238a431ca2f2e440eafc6bf650878088"
+    "executableLines": 84,
+    "sourceBlob": "af48714e85dbb19ab2bcd766317454c4bcf3983d"
   },
-  "evidenceSha256": "ea55bedc06586f8df59b3dfb39c1cdaf102fb90513696868b02d669a75b8bd98"
+  "evidenceSha256": "02bb2079ba93b74c67313043054f454f993102237553ac9664849ed041857d54"
 }

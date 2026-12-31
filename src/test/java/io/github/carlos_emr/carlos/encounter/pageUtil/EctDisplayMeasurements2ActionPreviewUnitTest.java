@@ -196,6 +196,10 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
             org.mockito.Mockito.doAnswer(call -> "encounter.LeftNavBar.Tracker".equals(call.getArgument(0))
                     ? "Health Tracker" : "Measurements").when(action).getText(org.mockito.ArgumentMatchers.anyString());
             assertThat(action.getInfo(bean, request, panel)).isTrue();
+            org.mockito.Mockito.verify(security, org.mockito.Mockito.atLeastOnce())
+                    .hasPrivilege(user, "_measurement", "r", "101");
+            org.mockito.Mockito.verify(security, org.mockito.Mockito.never())
+                    .hasPrivilege(user, "_measurement", "r", null);
             if (trackerEnabled) {
                 assertThat(panel.getItem(0).getURL())
                         .contains("ViewHealthTracker?demographic_no=101&template=tracker&appointmentNo=0'");
@@ -210,6 +214,14 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
                                     "ViewHealthTracker?demographic_no=101&template=tracker&appointmentNo=" + visit + "'");
                 }
             }
+
+            // The same clinician still has general access when switching to a restricted chart.
+            bean.demographicNo = "102";
+            org.mockito.Mockito.when(bean.getDemographicNo()).thenReturn("102");
+            var restricted = new NavBarDisplayDAO();
+            assertThat(action.getInfo(bean, request, restricted)).isTrue();
+            org.mockito.Mockito.verify(security).hasPrivilege(user, "_measurement", "r", "102");
+            assertThat(restricted.numItems()).isZero();
         }
 
         org.mockito.Mockito.verify(flowsheetDao, org.mockito.Mockito.never()).findAll();

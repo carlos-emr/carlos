@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.math.BigDecimal;
 import java.text.ParseException;
 import java.util.ArrayList;
@@ -84,6 +86,7 @@ public class BillingOnPaymentViewModelAssembler {
 
     private static final BigDecimal ZERO = new BigDecimal("0.00");
 
+    private final SecurityInfoManager security;
     private final ProviderDao providerDao;
     private final RaDetailDao raDetailDao;
     private final BillingONCHeader1Dao bCh1Dao;
@@ -98,7 +101,8 @@ public class BillingOnPaymentViewModelAssembler {
                                   BillingONPremiumDao bPremiumDao,
                                   BillingONPaymentDao bPaymentDao,
                                   BillingOnItemPaymentDao bItemPaymentDao,
-                                  DemographicDao demographicDao) {
+                                  DemographicDao demographicDao, SecurityInfoManager security) {
+        this.security = security;
         this.providerDao = providerDao;
         this.raDetailDao = raDetailDao;
         this.bCh1Dao = bCh1Dao;
@@ -131,6 +135,7 @@ public class BillingOnPaymentViewModelAssembler {
                                               boolean isThisProviderOnly,
                                               boolean isTeamBillingOnly) {
         String curProviderNo = loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo();
+        if (curProviderNo == null || curProviderNo.isBlank()) throw new SecurityException("Missing provider");
         Locale locale = request.getLocale();
         Calendar cal = Calendar.getInstance();
         String today = DateUtils.formatDate(cal, locale);
@@ -189,7 +194,7 @@ public class BillingOnPaymentViewModelAssembler {
         String providerNo = request.getParameter("providerList");
         BillingOnPaymentViewModel.Builder b = BillingOnPaymentViewModel.builder()
                 .providerOptions(providerOptions)
-                .allProvidersOption(pList.size() > 1)
+                .allProvidersOption(!isTeamBillingOnly && !isThisProviderOnly && pList.size() > 1)
                 .selectedProviderNo(providerNo)
                 .startDateStr(startDateRender)
                 .endDateStr(endDateRender)
@@ -201,6 +206,9 @@ public class BillingOnPaymentViewModelAssembler {
             return b.reportRendered(false).build();
         }
 
+        if (providerNo.isBlank() && (isThisProviderOnly || isTeamBillingOnly)) {
+            throw new SecurityException("Select an authorized provider");
+        }
         b.reportRendered(true);
 
         // RA pulls "the last month" relative to endDate (not the raw filter).
@@ -219,13 +227,15 @@ public class BillingOnPaymentViewModelAssembler {
             ptList = bCh1Dao.get3rdPartyInvoiceByDate(startDate, endDate, locale);
             premiumList = bPremiumDao.getActiveRAPremiumsByPayDate(startDate, endDate, locale);
         } else {
-            Provider p = providerDao.getProvider(providerNo);
+            Provider p = pList.stream().filter(candidate -> providerNo.equals(candidate.getProviderNo()))
+                    .findFirst().orElseThrow(() -> new SecurityException("Provider outside invoice scope"));
             raList = raDetailDao.getRaDetailByDate(p, raStart.getTime(), raEnd.getTime(), locale);
             ptList = bCh1Dao.get3rdPartyInvoiceByProvider(p, startDate, endDate, locale);
             premiumList = bPremiumDao.getActiveRAPremiumsByProvider(p, startDate, endDate, locale);
         }
 
-        buildRaReport(b, raList, providerNo);
+        if (ptList != null) ptList = visibleInvoices(ptList, providerNo, loggedInInfo);
+        buildRaReport(b, raList, providerNo, loggedInInfo);
         boolean premiumPartial = buildPremiumReport(b, premiumList, locale);
         boolean thirdPartyPartial = buildThirdPartyReport(b, ptList, startDate, endDate, locale);
         b.paymentsPartial(premiumPartial || thirdPartyPartial);
@@ -257,15 +267,27 @@ public class BillingOnPaymentViewModelAssembler {
             only.add(currentProvider);
             return only;
         }
-        if (isTeamBillingOnly && currentProvider != null) {
+        if (isTeamBillingOnly) {
+            if (currentProvider == null) throw new SecurityException("Missing team provider");
             return providerDao.getBillableProvidersOnTeam(currentProvider);
         }
         return providerDao.getBillableProviders();
     }
 
+    // Scope invoices before looking up line items and names or computing totals.
+    private List<BillingONCHeader1> visibleInvoices(List<BillingONCHeader1> invoices, String providerNo,
+                                                    LoggedInInfo actor) {
+        var scoped = invoices.stream()
+                .filter(header -> providerNo.isEmpty() || providerNo.equals(header.getProviderNo()))
+                .toList();
+        var allowed = PatientRecordAccess.unlockedPatients(security, actor,
+                scoped.stream().map(BillingONCHeader1::getDemographicNo).toList());
+        return scoped.stream().filter(header -> allowed.contains(header.getDemographicNo())).toList();
+    }
+
     private void buildRaReport(BillingOnPaymentViewModel.Builder b,
                                List<RaDetail> raList,
-                               String providerNo) {
+                               String providerNo, LoggedInInfo loggedInInfo) {
         BigDecimal feeTotal = ZERO;
         BigDecimal claimTotal = ZERO;
         BigDecimal paidTotal = ZERO;
@@ -291,10 +313,12 @@ public class BillingOnPaymentViewModelAssembler {
                 .filter(billingNo -> billingNo != null)
                 .distinct()
                 .toList();
-        Map<Integer, BillingONCHeader1> headersByBillingNo = bCh1Dao.getInvoicesByIds(billingNos).stream()
+        var headers = visibleInvoices(bCh1Dao.getInvoicesByIds(billingNos), providerNo, loggedInInfo);
+        Map<Integer, BillingONCHeader1> headersByBillingNo = headers.stream()
                 .collect(Collectors.toMap(BillingONCHeader1::getId, header -> header, (left, right) -> left));
         Map<String, BillingONItem> itemsByInvoiceAndService = new HashMap<>();
-        for (BillingONItem item : bCh1Dao.findItemsByInvoiceNos(billingNos)) {
+        var visibleNos = billingNos.stream().filter(headersByBillingNo::containsKey).toList();
+        for (BillingONItem item : bCh1Dao.findItemsByInvoiceNos(visibleNos)) {
             String key = invoiceServiceKey(item.getCh1Id(), item.getServiceCode());
             itemsByInvoiceAndService.putIfAbsent(key, item);
         }
@@ -310,10 +334,6 @@ public class BillingOnPaymentViewModelAssembler {
         for (RaDetail rad : raList) {
             BillingONCHeader1 bCh1 = headersByBillingNo.get(rad.getBillingNo());
             if (bCh1 == null) {
-                continue;
-            }
-            if (providerNo != null && !providerNo.isEmpty()
-                    && !providerNo.equals(bCh1.getProviderNo())) {
                 continue;
             }
             numItems++;

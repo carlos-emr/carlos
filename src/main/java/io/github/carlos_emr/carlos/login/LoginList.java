@@ -34,7 +34,12 @@
 
 package io.github.carlos_emr.carlos.login;
 
+import java.util.HashMap;
 import java.util.Hashtable;
+import java.util.LinkedHashSet;
+import java.util.Map;
+
+import io.github.carlos_emr.carlos.login.LoginCheckLogin.AccountAddressKey;
 
 /**
  * Class LoginList : an application level login list: ip/LoginInfoBean 2003-01-29
@@ -44,6 +49,92 @@ public final class LoginList extends Hashtable {
     private static final long serialVersionUID = -1220126847940764003L;
     static final int MAX_ENTRIES = 10_000;
     private static final LoginList INSTANCE = new LoginList();
+
+    static final int MAX_NAMES_PER_ADDRESS = 128;
+    private final Map<String, Integer> namesPerAddress = new HashMap<>();
+    private final LinkedHashSet<Object> expiryQueue = new LinkedHashSet<>();
+    private final LinkedHashSet<Object> unlocked = new LinkedHashSet<>();
+    private final LinkedHashSet<Object> locked = new LinkedHashSet<>();
+
+    // Called under LoginCheckLogin's monitor. Check the requested entry immediately and
+    // amortize removal of abandoned names over subsequent requests, even at capacity.
+    void expire(Object key, long now) {
+        expireOne(key, now);
+        for (int i = Math.min(8, expiryQueue.size()); i > 0; i--) {
+            Object candidate = expiryQueue.removeFirst();
+            if (!expireOne(candidate, now)) {
+                expiryQueue.add(candidate);
+            }
+        }
+    }
+
+    private boolean expireOne(Object key, long now) {
+        LoginInfoBean bean = (LoginInfoBean) get(key);
+        if (bean != null && bean.getPending() == 0 && bean.expired(now)) {
+            remove(key);
+            return true;
+        }
+        return false;
+    }
+
+    boolean admit(Object key, int capacity) {
+        if (key instanceof AccountAddressKey account
+                && namesPerAddress.getOrDefault(account.address, 0) >= MAX_NAMES_PER_ADDRESS) {
+            return false;
+        }
+        if (size() >= capacity) {
+            if (!unlocked.isEmpty()) {
+                remove(unlocked.getFirst());
+            } else if (!locked.isEmpty()) {
+                remove(locked.getFirst());
+            } else {
+                return false; // every entry is in flight
+            }
+        }
+        return true;
+    }
+
+    void index(Object key, LoginInfoBean bean) {
+        unlocked.remove(key);
+        locked.remove(key);
+        if (bean.getPending() == 0) {
+            (bean.getStatus() == 0 ? locked : unlocked).add(key);
+        }
+    }
+
+    @Override
+    public synchronized Object put(Object key, Object value) {
+        Object previous = super.put(key, value);
+        if (previous == null) {
+            expiryQueue.add(key);
+            if (key instanceof AccountAddressKey account) {
+                namesPerAddress.merge(account.address, 1, Integer::sum);
+            }
+        }
+        index(key, (LoginInfoBean) value);
+        return previous;
+    }
+
+    @Override
+    public synchronized Object remove(Object key) {
+        Object previous = super.remove(key);
+        expiryQueue.remove(key);
+        unlocked.remove(key);
+        locked.remove(key);
+        if (previous != null && key instanceof AccountAddressKey account) {
+            namesPerAddress.computeIfPresent(account.address, (address, count) -> count == 1 ? null : count - 1);
+        }
+        return previous;
+    }
+
+    @Override
+    public synchronized void clear() {
+        super.clear();
+        expiryQueue.clear();
+        unlocked.clear();
+        locked.clear();
+        namesPerAddress.clear();
+    }
 
     private LoginList() {
     }

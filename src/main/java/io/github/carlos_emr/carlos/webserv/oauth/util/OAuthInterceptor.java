@@ -111,6 +111,23 @@ public class OAuthInterceptor implements RestRequestFilter {
     @Resource
     private OAuth1SignatureVerifier verifier;
 
+    private static final FailureAuditBudget MALFORMED_BUDGET = new FailureAuditBudget();
+
+    /** Budget malformed calls rejected outside the signed REST authentication filter. */
+    public static void auditMalformedRequest(HttpServletRequest request) {
+        String ip = request.getRemoteAddr();
+        if (MALFORMED_BUDGET.admit(ip) != FailureAuditBudget.Decision.AUDIT) return;
+        try {
+            OscarLog row = new OscarLog();
+            row.setIp(ip);
+            row.setAction("REST WS: INVALID REQUEST");
+            row.setContent("invalid_request");
+            LogAction.addLogSynchronous(row);
+        } catch (RuntimeException failure) {
+            logger.error("Could not audit malformed REST request");
+        }
+    }
+
     private FailureAuditBudget failureAuditBudget = new FailureAuditBudget();
 
     /**
@@ -139,27 +156,8 @@ public class OAuthInterceptor implements RestRequestFilter {
     }
 
     private HttpServletRequest authenticate(HttpServletRequest request) {
-        HttpServletRequest req = OAuthRequestGuardInInterceptor.bindBoundedFormParameters(request,
-                OAuthRequestGuardInInterceptor.MAX_REST_FORM_BODY_BYTES,
-                OAuthRequestGuardInInterceptor.MAX_REST_FORM_PARAMETERS);
-
-        // 1) Fail closed: this interceptor guards the OAuth-only REST surface
-        // (/ws/services). A request that carries no OAuth credentials cannot be
-        // authenticated here, so reject it (401) instead of silently passing it
-        // through. Passing it through left every handler that omits its own
-        // privilege check reachable by an anonymous caller (unauthenticated PHI
-        // reads / IDOR / mutations) — see #2798. Session/browser clients use the
-        // separate session REST surface at /ws/rs (AuthenticationInInterceptor),
-        // so this does not affect them. A null request (non-HTTP transport) also
-        // cannot be authenticated, so it fails closed the same way.
-        if (req == null || !OAuthRequestParser.isOAuth1Request(req)) {
-            String remoteAddr = (req != null) ? req.getRemoteAddr() : null;
-            auditAuthFailure(remoteAddr, null, false, false);
-            throw new OAuth1Exception(401, "authentication_required");
-        }
-
         // Hoisted so the audit on both success and the auth-failure paths can record them.
-        String ip = req.getRemoteAddr();
+        String ip = request == null ? null : request.getRemoteAddr();
         String consumerKey = null;
         // Set once the request is proven to come from a registered client holding the access token's
         // secret. Refusals after that point (unknown_provider, insufficient_scope) are never budgeted.
@@ -169,6 +167,12 @@ public class OAuthInterceptor implements RestRequestFilter {
         boolean knownClient = false;
 
         try {
+            HttpServletRequest req = OAuthRequestGuardInInterceptor.bindBoundedFormParameters(request,
+                    OAuthRequestGuardInInterceptor.MAX_REST_FORM_BODY_BYTES,
+                    OAuthRequestGuardInInterceptor.MAX_REST_FORM_PARAMETERS);
+            if (req == null || !OAuthRequestParser.isOAuth1Request(req)) {
+                throw new OAuth1Exception(401, "authentication_required");
+            }
             // 2) Pull oauth params
             Map<String, String> oauth = OAuthRequestParser.extractOAuthParameters(req);
             consumerKey        = oauth.get("oauth_consumer_key");
@@ -258,12 +262,15 @@ public class OAuthInterceptor implements RestRequestFilter {
             // carries its own intended status code. Record the rejection in the audit trail.
             auditAuthFailure(ip, consumerKey, signed, knownClient);
             throw e;
-        } catch (IllegalArgumentException badSigOrTime) {
-            // from verifier: missing/stale timestamp, bad signature, unknown token, etc.
-            // These are client-side authentication failures -> 401.
-            auditAuthFailure(ip, consumerKey, false, knownClient);
-            throw new OAuth1Exception(401, ERROR_INVALID_SIGNATURE);
         } catch (Exception e) {
+            if (io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(e) != null) {
+                auditAuthFailure(ip, consumerKey, signed, knownClient);
+                throw new OAuth1Exception(400, "invalid_request");
+            }
+            if (e instanceof IllegalArgumentException) {
+                auditAuthFailure(ip, consumerKey, false, knownClient);
+                throw new OAuth1Exception(401, ERROR_INVALID_SIGNATURE);
+            }
             // Anything else is an unexpected server-side failure (e.g. a data-access error),
             // NOT an authentication problem. Log the cause for diagnosis but return a generic
             // 500 so genuine outages are not masked as "bad credentials", and so the client

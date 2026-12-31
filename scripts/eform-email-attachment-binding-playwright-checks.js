@@ -27,7 +27,7 @@
  */
 const net = require('node:net');
 const h = require('./lib/playwright-harness');
-const {fillComposeMessage, prepareComposePassword} = require('./lib/email-compose-probe');
+const {fillComposeMessage, openResend, prepareComposePassword} = require('./lib/email-compose-probe');
 const { runWorkflow } = require('./lib/workflow-session');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
@@ -293,8 +293,7 @@ async function workflow(s) {
   await s.step('a Manage Emails resend of X\'s email keeps X\'s eForm while Y\'s email is composed', async () => {
     h.assert(/^[1-9]\d*$/.test(sentLogX || ''), 'X\'s sent email log is missing');
     resend = await context.newPage();
-    await h.gotoApp(resend, s.config.baseUrl, `/admin/ManageEmails?method=resendEmail&logId=${sentLogX}`);
-    await resend.locator('#emailComposeForm').waitFor({ timeout: TIMEOUT });
+    await openResend(resend, s.config.baseUrl, sentLogX);
     h.assert(await resend.locator('.attachmentName').count() === 1, 'The resend window does not list X\'s eForm');
 
     // The search, Master Record, E-Chart and eForm list popups reuse fixed window names, so close

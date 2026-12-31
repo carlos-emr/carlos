@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.carlos_emr.BillingBean;
 import io.github.carlos_emr.BillingDataBean;
 import io.github.carlos_emr.BillingPatientDataBean;
@@ -93,6 +94,11 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        registerMock(BillingCorrectionSubmitService.class, submitService);
+        when(submitService.invoicePatient(4242)).thenReturn(101);
+        when(submitService.invoicePatient(Integer.MAX_VALUE)).thenReturn(101);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", "101")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -186,27 +192,27 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         verify(submitService, never()).rowState(anyInt());
     }
 
-    @Test
-    void shouldRecordNoState_whenThePostedInvoiceNumberIsNotANumber() throws Exception {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "<not a state>"})
+    void shouldRejectValidation_whenRowStateIsMissingOrMalformed(String state) throws Exception {
         request.setMethod("POST");
-        request.setParameter("xml_billing_no", "FAKE-NUMBER");
+        request.setParameter("xml_billing_no", "4242");
+        if (state != null) request.setParameter(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, state);
 
-        assertThat(new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
-
-        // No state: the submit refuses the correction as stale instead of applying it unchecked.
-        assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isNull();
-        verify(submitService, never()).rowState(anyInt());
+        assertThat(new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(submitService);
     }
 
     @Test
-    void shouldReadTheStateNow_whenThePostedPageCarriedNone() throws Exception {
+    void shouldRejectValidation_whenInvoicePatientIsLocked() {
         request.setMethod("POST");
         request.setParameter("xml_billing_no", "4242");
-        request.setParameter(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, "<not a state>");
-        when(submitService.rowState(4242)).thenReturn(STATE);
-
-        assertThat(new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
-        assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
+        request.setParameter(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, STATE);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(false);
+        assertThatThrownBy(() -> new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute())
+                .isInstanceOf(SecurityException.class);
     }
 
     @Test

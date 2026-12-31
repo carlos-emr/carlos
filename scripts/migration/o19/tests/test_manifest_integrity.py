@@ -147,6 +147,16 @@ class TestPackagedTargetSchemaColumns(unittest.TestCase):
                 self.assertIn("observationdate", document["cols"])
                 self.assertIn("contentdatetime", document["cols"])
 
+    def test_import_does_not_assign_verified_eform_signers(self):
+        for province in o19map_schema.SUPPORTED_PROVINCES:
+            with self.subTest(province=province):
+                profile = profile_data(province)
+                entry = profile["TABLES"]["eform_data"]
+                self.assertIn("stamp_signer", profile["CARLOS_COLUMNS"]["eform_data"])
+                self.assertIn("stamp_signer", entry["held"])
+                self.assertNotIn("stamp_signer", entry["cols"])
+                self.assertNotIn("stamp_signer", entry.get("value_exprs", {}))
+
     def test_ontario_import_does_not_infer_which_lines_were_deleted_with_a_bill(self):
         profile = profile_data("on")
         items = profile["TABLES"]["billing_on_item"]
@@ -862,6 +872,9 @@ class TestPreflightDriftLock(unittest.TestCase):
                 # The previous Ontario map omitted the billing item deletion marker.
                 if profile["O19_PROFILE"] == "on":
                     prior_versions.append("o19map-14+03e94ac3")
+                # The preceding maps had no authenticated eForm stamp signer.
+                prior_versions.append({"on": "o19map-14+dec31481", "bc": "o19map-14+9d0df547"}[
+                    profile["O19_PROFILE"]])
                 for previous in prior_versions:
                     state = {"inputs": {"schema_map_version": previous},
                              "phases": {"etl": {"status": "done"}}}

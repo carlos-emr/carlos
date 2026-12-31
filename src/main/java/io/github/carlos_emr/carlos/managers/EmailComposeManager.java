@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import java.util.Map;
+import java.util.EnumMap;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -137,6 +139,26 @@ public class EmailComposeManager {
         }
 
         EmailLog emailLog = emailLogDao.find(emailLogId);
+        // The log is the authority for the patient. No attachment or message may leave this lookup first.
+        if (emailLog != null && (emailLog.getDemographic() == null
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, emailLog.getDemographic().getDemographicNo()))) {
+            throw new SecurityException("Email patient access denied");
+        }
+        if (emailLog != null && emailLog.getEmailAttachments() != null) {
+            // Check the whole set before refreshing even the first attachment. As on send, native
+            // forms are rendered for the log's patient by FormsManager rather than by document id.
+            Map<DocumentType, List<Integer>> ids = new EnumMap<>(DocumentType.class);
+            for (EmailAttachment attachment : emailLog.getEmailAttachments()) {
+                DocumentType type = attachment.getDocumentType();
+                if (type == null) throw new SecurityException("Unknown attachment type");
+                if (type != DocumentType.FORM) {
+                    ids.computeIfAbsent(type, key -> new ArrayList<>()).add(attachment.getDocumentId());
+                }
+            }
+            if (!attachmentOwnershipService.allBelongToDemographic(ids, emailLog.getDemographic().getDemographicNo())) {
+                throw new SecurityException("Email attachment access denied");
+            }
+        }
         return emailLog;
     }
 

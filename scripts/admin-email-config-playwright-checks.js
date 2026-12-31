@@ -274,13 +274,10 @@ async function workflow(s) {
     const csrf = (await search.allHeaders())['csrf-token'] || new URLSearchParams(search.postData()).get('CSRF-TOKEN');
     h.assert(csrf, 'The authenticated Manage Emails search did not carry a CSRF token');
     const where = `id=${id} AND demographicNo=${patient} AND configId=${configId} AND status='UNCONFIRMED'`;
-    for (const [method, httpMethod] of [['setResolved', 'POST'], ['resendEmail', 'GET']]) {
-      const fields = {method, logId: id};
-      const params = httpMethod === 'POST'
-        ? {form: fields, headers: {'CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest'}}
-        : {params: fields};
-      const response = await context.request.fetch(search.url(), {
-        method: httpMethod, maxRedirects: 0, failOnStatusCode: false, timeout: TIMEOUT, ...params,
+    for (const method of ['setResolved', 'resendEmail']) {
+      const response = await context.request.post(search.url(), {
+        form: {method, logId: id}, headers: {'CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest'},
+        maxRedirects: 0, failOnStatusCode: false, timeout: TIMEOUT,
       });
       await h.assertRefused(s, {response, table: 'emailLog', where, before: '1', alsoRefusedBy: [409], label: method});
       const body = await response.json();

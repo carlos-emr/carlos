@@ -121,7 +121,8 @@ public class DemographicRelationshipService {
         forward.setReciprocalToken(token);
         relationships.persist(forward);
         if (distinctInverse) {
-            Relationships reciprocal = newRelationship(actor, related, owner, inverse, details);
+            Relationships reciprocal = newRelationship(actor, related, owner, inverse,
+                    new Details(inverse, false, false, details.notes(), details.facility()));
             reciprocal.setCreationDate(forward.getCreationDate());
             reciprocal.setReciprocalToken(token);
             relationships.persist(reciprocal);

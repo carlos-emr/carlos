@@ -92,7 +92,20 @@ class PreventionStatesIntegrationTest {
         }
     }
 
-    /** One of them has no status, which the mapped class of CARLOS cannot load. Nothing else of the chart may suffer from it. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {"NULL", "''", "' '", "4"})
+    void shouldLoadTheMappedRowWithoutCountingADose_whenStatusIsUnknown(String status) throws Exception {
+        try (var chart = new MappedChart(Prevention.class, PreventionExt.class, PartialDate.class)) {
+            stored(chart, 987654401, OperationFixture.PATIENT, "0", status, null);
+            Prevention row = chart.entities.find(Prevention.class, 987654401);
+            assertThat(row.isComplete()).isFalse();
+            assertThat(row.isRefused()).isFalse();
+            assertThat(row.isNever()).isFalse();
+            assertThat(row.getRefusedRawValue()).isEqualTo(-1);
+        }
+    }
+
+    /** An unknown status must not disrupt other chart operations. */
     @Test
     void shouldReadAddAndRetire_besideAPreventionWithoutAStatus() throws Exception {
         try (var chart = new MappedChart(Prevention.class, PreventionExt.class, PartialDate.class); var audit = mockStatic(LogAction.class)) {

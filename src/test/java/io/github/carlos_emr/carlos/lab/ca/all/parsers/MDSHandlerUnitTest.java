@@ -90,4 +90,31 @@ class MDSHandlerUnitTest {
 
         assertThat(handler.isOBXAbnormal(0, 0)).isEqualTo(expectedAbnormal);
     }
+
+    @Test
+    void shouldReadEveryOrder_whenPlacerNumbersAndResultStatusAreMissing() throws Exception {
+        MDSHandler handler = new MDSHandler();
+        handler.init(String.join("\r",
+                "MSH|^~\\&|MDS|LAB|CARLOS|CLINIC|202606121200||ORU^R01|FAKE-MDS|P|2.3",
+                "PID|1||99999^^^MDS||FAKE^Patient||19800101|F",
+                "OBR|1||FIRST|TEST^First",
+                "OBX|1|NM|1234^Result||5.0|mmol/L",
+                "OBR|2||SECOND|TEST^Second",
+                "OBX|1|NM|1234^Result||6.0|mmol/L|||||F",
+                "OBR|3|ORDER|THIRD|TEST^Third",
+                "OBX|1|NM|1234^Result||7.0|mmol/L|||||F"));
+        assertThat(handler.getOBRCount()).isEqualTo(3);
+        assertThat(handler.getOBXResultStatus(0, 0)).isEmpty();
+        assertThat(handler.getOBXResult(1, 0)).isEqualTo("6.0");
+        assertThat(handler.getOBXResultStatus(2, 0)).isEqualTo("Final");
+        assertThat(handler.getOBXFinalResultCount()).isEqualTo(102);
+
+        handler.init(String.join("\r",
+                "MSH|^~\\&|MDS|LAB|CARLOS|CLINIC|202606121300||ORU^R01|FAKE-NEXT|P|2.3",
+                "PID|1||99999^^^MDS||FAKE^Patient||19800101|F",
+                "OBR|1||ONLY|TEST^Only",
+                "OBX|1|NM|1234^Result||8.0|mmol/L|||||F"));
+        assertThat(handler.getOBRCount()).isOne();
+        assertThat(handler.getOBXResult(0, 0)).isEqualTo("8.0");
+    }
 }

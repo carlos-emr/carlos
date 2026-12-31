@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CourseCalculator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 351,
+    "executableLines": 353,
     "lines": 98.86039886039886,
     "instructions": 98.11053377420879,
     "branches": 87.83185840707965,
-    "sourceBlob": "b98c714ca7b7da1f56c83807a3a212e0974bb85a"
+    "sourceBlob": "3eb54e0efa568270ff8ba2fddd011063fd448d08"
   },
-  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
+  "evidenceSha256": "f0a0f3afdd8f4ddae2ab5b22d6bc01351659c75b2ed0cd84402972b4f7da69b7"
 }

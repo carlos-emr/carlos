@@ -50,6 +50,8 @@ class EmailComposeManagerWiringUnitTest {
         EmailLogDaoImpl logs = mock(EmailLogDaoImpl.class);
         LoggedInInfo info = mock(LoggedInInfo.class);
         EmailLog log = new EmailLog();
+        log.setDemographic(new io.github.carlos_emr.carlos.commn.model.Demographic(7311));
+        when(security.isAllowedAccessToPatientRecord(info, 7311)).thenReturn(true);
         when(logs.find(Integer.valueOf(5))).thenReturn(log);
         try (var context = new AnnotationConfigApplicationContext()) {
             var beans = context.getBeanFactory();
@@ -70,6 +72,12 @@ class EmailComposeManagerWiringUnitTest {
             when(security.hasPrivilege(info, "_email", SecurityInfoManager.READ, null)).thenReturn(true);
             assertThat(manager.prepareEmailForResend(info, 5)).isSameAs(log);
             verify(logs).find(Integer.valueOf(5));
+            when(security.isAllowedAccessToPatientRecord(info, 7311)).thenReturn(false);
+            assertThatThrownBy(() -> manager.prepareEmailForResend(info, 5)).isInstanceOf(SecurityException.class);
+            when(security.isAllowedAccessToPatientRecord(info, 7311)).thenReturn(true);
+            log.setEmailAttachments(java.util.List.of(new io.github.carlos_emr.carlos.commn.model.EmailAttachment(
+                    "synthetic.pdf", null, io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType.EFORM, 42)));
+            assertThatThrownBy(() -> manager.prepareEmailForResend(info, 5)).isInstanceOf(SecurityException.class);
             clearInvocations(logs);
             when(security.hasPrivilege(info, "_email", SecurityInfoManager.READ, null)).thenReturn(false);
             assertThatThrownBy(() -> manager.prepareEmailForResend(info, 5)).isInstanceOf(SecurityException.class);

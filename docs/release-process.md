@@ -246,10 +246,17 @@ from the same ref.
 
 Pull requests to `develop`, `main`, and `release/*` run the repository build,
 test, JSP compilation, DCO, commit-format, dependency review, database, and
-security checks as applicable. Trusted same-repository PRs also run SonarCloud.
-The publication workflow is separate: it runs only for a protected CalVer tag or
-an explicit retry of an existing tag, rebuilds from the tagged commit, and never
-publishes a snapshot.
+security checks as applicable. On trusted same-repository PRs, SonarCloud uses
+the successful H2 job’s coverage report. Ordinary documentation changes skip
+Maven and SonarCloud. Guides used as test inputs and machine-readable contracts
+remain in scope. Update `scripts/ci/select_maven_checks.py` when adding these
+inputs. The `tests` check verifies that every selected suite passed.
+
+New branch pushes supersede earlier matching Maven jobs and Debian smoke runs
+on the same branch. An unrelated documentation push leaves a running Java build
+alone. Release publication calls the full Maven suite once per protected CalVer
+tag build or explicit retry, including the [font matrix](pdf-font-policy.md).
+It rebuilds from the tagged commit and never publishes a snapshot.
 
 ## Build identity (About page)
 

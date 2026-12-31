@@ -90,9 +90,11 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         Hl7TextInfoDao infos = createAndRegisterMock(Hl7TextInfoDao.class);
         Hl7TextInfo previous = new Hl7TextInfo();
         previous.setLabNumber(100);
+        previous.setHealthNumber("9999999999");
         previous.setObrDate("2026-12-01 10:00:00");
         Hl7TextInfo current = new Hl7TextInfo();
         current.setLabNumber(101);
+        current.setHealthNumber("9999999999");
         current.setObrDate("2026-12-01 10:00:00");
         List<Object[]> candidates = List.of(new Object[]{previous, current}, new Object[]{current, current});
         if (retry) {
@@ -103,8 +105,8 @@ class InboxBatchLoadingUnitTest extends CarlosUnitTestBase {
         } else {
             when(messages.findTypesByIds(anyCollection())).thenReturn(Map.of(101, "MDS", 102, "CML"));
             when(infos.findVersionCandidatesByLabIds(anyCollection())).thenReturn(List.of(
-                    new Hl7TextInfoDao.VersionCandidate(100, previous.getObrDate(), 1L),
-                    new Hl7TextInfoDao.VersionCandidate(101, current.getObrDate(), 1L)));
+                    new Hl7TextInfoDao.VersionCandidate(100, previous.getObrDate(), 1L, previous.getHealthNumber(), null),
+                    new Hl7TextInfoDao.VersionCandidate(101, current.getObrDate(), 1L, current.getHealthNumber(), null)));
         }
         // The CML index has a candidate, but its stored source is unavailable.
         Hl7TextInfo cml = new Hl7TextInfo();

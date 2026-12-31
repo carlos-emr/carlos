@@ -44,6 +44,27 @@ class LoginCredentialCacheUnitTest {
     private final LoginCredentialCache cache = LoginCredentialCache.getInstance();
 
     @Test
+    void shouldBindMfaContinuationToTheSameAccountProviderAndAuthenticator() {
+        var security = new io.github.carlos_emr.carlos.commn.model.Security();
+        security.setId(42);
+        security.setProviderNo("999998");
+        security.setMfaSecret("FAKE-encrypted");
+        var staged = new LoginCredentials("alice", "hash", "1234", null, 42, "999998", "v1");
+        assertThat(staged.verifiedMfaFor(security)).isFalse();
+        assertThat(staged.afterMfa(" ").verifiedMfaFor(security)).isFalse();
+        var verified = staged.afterMfa("FAKE-encrypted");
+        assertThat(verified.verifiedMfaFor(security)).isTrue();
+        security.setMfaSecret("FAKE-replaced");
+        assertThat(verified.verifiedMfaFor(security)).isFalse();
+        security.setMfaSecret("FAKE-encrypted");
+        security.setId(43);
+        assertThat(verified.verifiedMfaFor(security)).isFalse();
+        security.setId(42);
+        security.setProviderNo("999999");
+        assertThat(verified.verifiedMfaFor(security)).isFalse();
+    }
+
+    @Test
     @DisplayName("should round-trip credentials via store and peek")
     void shouldRoundTripCredentials_whenTokenIsValid() {
         LoginCredentials creds = new LoginCredentials("alice", "hash123", "1234", "/index");

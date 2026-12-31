@@ -1,7 +1,13 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.pageUtil;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDaoImpl;
+import io.github.carlos_emr.carlos.commn.model.ProviderInboxItem;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import org.mockito.ArgumentCaptor;
@@ -184,4 +190,44 @@ class ForwardingRules2ActionUnitTest extends CarlosUnitTestBase {
         verify(dao).merge(rule);
     }
 
+    @Test
+    void shouldFileOnlyForTheOwner_whenTheLastRecipientIsRemovedTwice() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("providerNo", PROVIDER);
+        request.addParameter("operation", "remove");
+        request.addParameter("remProviderNum", "100");
+        var recipient = new IncomingLabRules();
+        recipient.setStatus("F");
+        recipient.setFrwdProviderNo("100");
+        when(dao.findByProviderNoAndFrwdProvider(PROVIDER, "100")).thenReturn(List.of(recipient));
+        when(dao.findCurrentByProviderNo(PROVIDER)).thenReturn(List.of(recipient)).thenReturn(List.of());
+        var props = mock(CarlosProperties.class);
+        when(props.getProperty("AUTO_FILE_LABS")).thenReturn("yes");
+        var saved = ArgumentCaptor.forClass(IncomingLabRules.class);
+        try (var configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(props);
+            assertThat(new ForwardingRules2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(dao).persist(saved.capture());
+            when(dao.findCurrentByProviderNo(PROVIDER)).thenReturn(List.of(saved.getValue()));
+            assertThat(new ForwardingRules2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(dao).persist(org.mockito.ArgumentMatchers.any(IncomingLabRules.class));
+        }
+        assertThat(recipient.getArchive()).isEqualTo("1");
+        assertThat(saved.getValue().getFrwdProviderNo()).isEqualTo("0");
+
+        var routing = new ProviderInboxRoutingDaoImpl();
+        var em = mock(EntityManager.class);
+        ReflectionTestUtils.setField(routing, "entityManager", em);
+        Query rules = mock(Query.class);
+        Query existing = mock(Query.class);
+        when(em.createQuery(org.mockito.ArgumentMatchers.startsWith("FROM IncomingLabRules"))).thenReturn(rules);
+        when(em.createQuery(org.mockito.ArgumentMatchers.startsWith("select p from ProviderInboxItem"))).thenReturn(existing);
+        when(rules.getResultList()).thenReturn(List.of(saved.getValue()));
+        routing.addToProviderInboxStrict(PROVIDER, 17, "HL7");
+
+        var item = ArgumentCaptor.forClass(ProviderInboxItem.class);
+        verify(em).persist(item.capture());
+        assertThat(item.getValue().getProviderNo()).isEqualTo(PROVIDER);
+        assertThat(item.getValue().getStatus()).isEqualTo(ProviderInboxItem.FILE);
+    }
 }

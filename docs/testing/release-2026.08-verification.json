@@ -100,7 +100,7 @@
         "scripts/ci/permission-cases.json",
         "scripts/ci/verify-h2-reports.py"
       ],
-      "implementation": "Generate fresh JaCoCo reports in the authoritative test lane, collect changed-line instruction/branch misses, and enforce a reviewed diff coverage gate. Add source/SHA freshness checks and test-source-to-report discovery reconciliation. Keep Sonar failure-ignore analysis separate from the test verdict.",
+      "implementation": "Generate fresh JaCoCo reports in the authoritative test lane, collect changed-line instruction/branch misses, and enforce a reviewed diff coverage gate. Add source/SHA freshness checks and test-source-to-report discovery reconciliation. Run Sonar after the H2 tests pass and reuse their JaCoCo report.",
       "cases": "Partially covered lines, unexecuted branches, missing classes, stale reports for the same filenames, new/removed/renamed tests, parameterized/nested/dynamic tests, empty reports and intentional non-executable changes.",
       "acceptance": "Collect fresh instruction/branch/partial-line and discovery baselines first. Ratchet reviewed per-file floors from those baselines; every security/data-integrity refusal needs a named passing case. Unmapped executable lines or missing reports block readiness; 90/85 was a proposal, not a justified universal threshold.",
       "requiredChecks": [

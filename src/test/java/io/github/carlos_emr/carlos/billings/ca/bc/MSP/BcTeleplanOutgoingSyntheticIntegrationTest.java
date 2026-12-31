@@ -575,6 +575,8 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             BillingReProcessBill2Action action = new BillingReProcessBill2Action();
             SecurityInfoManager security = mock(SecurityInfoManager.class);
             when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
+            when(security.hasPrivilege(login, "_billing", "w", "710000")).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(login, 710000)).thenReturn(true);
             ReflectionTestUtils.setField(action, "securityInfoManager", security);
             if (fromBillStatus) {
                 request.setParameter("billCheck", claim.getBillingNo() + "_" + claim.getBillingmasterNo());

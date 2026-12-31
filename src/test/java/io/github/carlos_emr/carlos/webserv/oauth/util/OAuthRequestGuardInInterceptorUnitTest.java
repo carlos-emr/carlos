@@ -230,15 +230,17 @@ class OAuthRequestGuardInInterceptorUnitTest extends CarlosUnitTestBase {
         assertThat(wrapped.getInputStream().readAllBytes()).isEqualTo(body);
     }
 
-    @Test
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"application/json", "application/x-www-form-urlencoded"})
     @DisplayName("should convert malformed query parameter errors to OAuth1Exception 400 invalid_request")
-    void shouldConvertMalformedQueryParameters_toHttp400InvalidRequest() {
+    void shouldConvertMalformedQueryParameters_toHttp400InvalidRequest(String contentType) {
         OAuthRequestGuardInInterceptor interceptor = new OAuthRequestGuardInInterceptor(1024, 16);
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/ws/oauth/token");
         req.setContextPath("/carlos");
         req.setServletPath("/ws");
         req.setPathInfo("/oauth/token");
-        req.setContentType("application/x-www-form-urlencoded");
+        req.setContentType(contentType);
         HttpServletRequest malformed = new HttpServletRequestWrapper(req) {
             @Override
             public java.util.Map<String, String[]> getParameterMap() {

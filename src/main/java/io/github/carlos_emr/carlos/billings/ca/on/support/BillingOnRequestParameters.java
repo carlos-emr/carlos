@@ -60,4 +60,11 @@ public final class BillingOnRequestParameters {
         String providerNo = pipe >= 0 ? s.substring(0, pipe) : s;
         return providerNo.trim();
     }
+
+    /** Review accepts both bare service locations and legacy code|label selections. */
+    public static String sliLabel(String value) {
+        if (value == null) return "";
+        int pipe = value.indexOf('|');
+        return pipe < 0 ? value.trim() : value.substring(pipe + 1);
+    }
 }

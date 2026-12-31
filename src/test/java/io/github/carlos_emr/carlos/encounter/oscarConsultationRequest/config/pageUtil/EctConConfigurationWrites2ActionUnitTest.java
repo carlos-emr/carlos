@@ -33,7 +33,7 @@ import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.ServiceSpecialists;
 import io.github.carlos_emr.carlos.commn.model.ServiceSpecialistsPK;
-import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
+import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
@@ -334,7 +334,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
         @org.junit.jupiter.params.provider.CsvSource({"6045550100,+16045550100", "(604) 555-0100,+16045550100", "1-604-555-0100 x22,+16045550100;ext=22"})
         void shouldSaveTheStoredForm_forEachUsualStyle(String posted, String stored) throws Exception {
             createAndRegisterMock(ProfessionalSpecialistDao.class);
-            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            var manager = createAndRegisterMock(ReferralSpecialistService.class);
             request.setParameter("phone", posted);
             var action = newForm();
             action.setPhone(posted);
@@ -347,7 +347,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
         @Test
         void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() throws Exception {
             var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
-            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            var manager = createAndRegisterMock(ReferralSpecialistService.class);
             var action = newForm();
             request.setParameter("fax", "604-555-0100 (mom)");
             request.setParameter("firstName", "FAKE-Posted");
@@ -366,7 +366,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
         void shouldRefuseAndKeepTheEntries_whenAValueIsLongerThanItsColumn(String field, int width, String label)
                 throws Exception {
             var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
-            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            var manager = createAndRegisterMock(ReferralSpecialistService.class);
             when(dao.find(Integer.valueOf(7))).thenReturn(new ProfessionalSpecialist());
             for (int whichType : new int[]{1, 2}) {
                 var action = newForm();
@@ -399,7 +399,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             var otherSpecialist = new ProfessionalSpecialist();
             org.springframework.test.util.ReflectionTestUtils.setField(otherSpecialist, "id", 8);
             var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
-            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            var manager = createAndRegisterMock(ReferralSpecialistService.class);
             when(dao.find(Integer.valueOf(7))).thenReturn(new ProfessionalSpecialist());
             when(dao.getByReferralNo("123456")).thenReturn(otherSpecialist);
             var action = newForm();
@@ -425,7 +425,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             var stored = new ProfessionalSpecialist();
             stored.setLastName("FAKE-Stored");
             var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
-            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            var manager = createAndRegisterMock(ReferralSpecialistService.class);
             when(dao.find(Integer.valueOf(7))).thenReturn(stored);
             var action = newForm();
             action.setWhichType(whichType);
@@ -451,7 +451,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
             stored.setInstitutionId(3);
             stored.setDepartmentId(5);
             var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
-            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            var manager = createAndRegisterMock(ReferralSpecialistService.class);
             when(dao.find(Integer.valueOf(7))).thenReturn(stored);
             var action = newForm();
             action.setWhichType(2);
@@ -472,7 +472,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
                 "address,255", "website,128", "email,128"})
         void shouldSaveAndSayNothingElse_whenAValueJustFitsItsColumn(String field, int width) throws Exception {
             createAndRegisterMock(ProfessionalSpecialistDao.class);
-            var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            var manager = createAndRegisterMock(ReferralSpecialistService.class);
             var action = newForm();
             // Blanks around a value are not stored.
             new org.springframework.beans.BeanWrapperImpl(action)
@@ -487,7 +487,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
         @Test
         void shouldWriteNoContactField_whenNoneWasChanged() throws Exception {
             var dao = createAndRegisterMock(ProfessionalSpecialistDao.class);
-            createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            createAndRegisterMock(ReferralSpecialistService.class);
             var existing = org.mockito.Mockito.spy(new ProfessionalSpecialist());
             org.springframework.test.util.ReflectionTestUtils.setField(existing, "phoneNumber", "legacy");
             when(dao.find(Integer.valueOf(7))).thenReturn(existing);
@@ -550,7 +550,7 @@ class EctConConfigurationWrites2ActionUnitTest extends CarlosUnitTestBase {
         @DisplayName("saving an edited consultant goes through the manager and loads no service list")
         void shouldSaveEditedConsultant_withoutLoadingTheServiceList() throws Exception {
             ProfessionalSpecialistDao specialists = createAndRegisterMock(ProfessionalSpecialistDao.class);
-            ProfessionalSpecialistsManager manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+            ReferralSpecialistService manager = createAndRegisterMock(ReferralSpecialistService.class);
             ProfessionalSpecialist consultant = new ProfessionalSpecialist();
             when(specialists.find(Integer.valueOf(7))).thenReturn(consultant);
             EctConAddSpecialist2Action action = new EctConAddSpecialist2Action();

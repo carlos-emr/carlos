@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnPaymentViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingOnItemPaymentDao;
@@ -80,6 +81,7 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
 
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private ProviderDao providerDao;
     private RaDetailDao raDetailDao;
     private BillingONCHeader1Dao bCh1Dao;
@@ -104,9 +106,11 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999");
         when(providerDao.getBillableProviders()).thenReturn(Collections.emptyList());
 
+        when(security.readOnlySnapshot(eq(loggedInInfo), any())).thenCallRealMethod();
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 456)).thenReturn(true);
         assembler = new BillingOnPaymentViewModelAssembler(
                 providerDao, raDetailDao, bCh1Dao, bPremiumDao,
-                bPaymentDao, bItemPaymentDao, demographicDao);
+                bPaymentDao, bItemPaymentDao, demographicDao, security);
     }
 
     @Test
@@ -578,12 +582,44 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         when(header.getId()).thenReturn(42);
         when(header.getStatus()).thenReturn(BillingONCHeader1.OPEN);
         when(header.getBillingDate()).thenReturn(new Date());
-        when(header.getDemographicNo()).thenReturn(null);
+        when(header.getDemographicNo()).thenReturn(456);
         when(bCh1Dao.getInvoicesByIds(List.of(42))).thenReturn(List.of(header));
         when(bCh1Dao.findItemsByInvoiceNos(List.of(42))).thenReturn(Collections.emptyList());
         return new RaDetailRowFixture(header);
     }
 
     private record RaDetailRowFixture(BillingONCHeader1 header) {
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "998"})
+    void shouldRejectOutOfScopeProvider_whenSelfOrTeamRestricted(String provider) {
+        Provider self = new Provider("999");
+        self.setOhipNo("FAKE");
+        when(providerDao.getProvider("999")).thenReturn(self);
+        when(providerDao.getBillableProvidersOnTeam(self)).thenReturn(List.of(self));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("providerList", provider);
+
+        assertThatThrownBy(() -> assembler.assemble(request, loggedInInfo, true, false))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> assembler.assemble(request, loggedInInfo, false, true))
+                .isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(raDetailDao, bCh1Dao, bPremiumDao);
+    }
+
+    @Test
+    void shouldOmitLockedPatients_whenCalculatingPayments() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("providerList", "");
+        BillingONCHeader1 locked = mock(BillingONCHeader1.class);
+        when(locked.getDemographicNo()).thenReturn(789);
+        when(bCh1Dao.get3rdPartyInvoiceByDate(any(), any(), any())).thenReturn(List.of(locked));
+
+        var result = assembler.assemble(request, loggedInInfo, false, false);
+
+        verify(security).isAllowedAccessToPatientRecord(loggedInInfo, 789);
+        assertThat(result.getThirdPartyRows()).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(demographicDao);
     }
 }

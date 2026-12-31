@@ -31,11 +31,15 @@ assets and their evidence before publication.
    packaging compares the final WAR against its input, and the package's two
    explicit resource transforms are verified
    against the exploded application in the `.deb`.
-2. Wait for the tagged commit's required workflows: Maven, Script Regressions,
-   WAF Policy, Debian Python, CDS native, SpotBugs, PMD, Semgrep and CI Validation.
-   These now also run on release tag pushes. Only the latest direct execution
-   for the exact commit is accepted; failed, cancelled, skipped, fork and PR
-   executions cannot supply success. Required jobs must actually complete.
+2. Wait for the tagged commit's required checks. The latest `Build release <tag>`
+   run of `publish-release.yml` runs Maven once under `Full release verification`.
+   All seven jobs must succeed. A promotion dispatch uses these results without
+   starting another build. The tag push must also pass the five CDS import and
+   four CDS export performance profiles. Scheduled results cannot qualify a tag.
+   Script Regressions, WAF Policy, Debian Python, CDS native, SpotBugs, PMD,
+   Semgrep and CI Validation also remain required. Only the latest eligible
+   execution for the exact commit counts. Failed, cancelled, skipped, fork and
+   PR executions cannot supply success.
 3. Dispatch `release-verification.yml` **on the tag's own ref**, supplying `tag`.
    Its `Release candidate qualification` job uses a dedicated disposable runner
    labeled `self-hosted, linux, x64, carlos-release-qualification`. Provision the

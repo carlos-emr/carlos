@@ -135,8 +135,35 @@ class StagedSigStateMachineUnitTest {
     }
 
     @Test
+    void shouldKeepTheSaveDecisionIndependent_whenAManualAmountReplacesAScopedCalculation() {
+        Prescription drops = new Prescription(0, "999998", 1001);
+        drops.setBrandName("TIMOLOL");
+        drops.setDrugForm("OPHTHALMIC SOLUTION");
+        String directions = "1 drop per eye BID x 1 day. Maximum 2 gouttes par œil par jour";
+        editDirections(drops, directions);
+        assertThat(drops.getDispenseQuantityText()).isEqualTo("4");
+        assertThat(StagedSigNoticeFormatter.saveBlockerMessage(directions, drops, request)).isNull();
+        String total = directions.replace("par œil ", "");
+        editDirections(drops, total);
+        assertThat(drops.getDispenseQuantityText()).isEmpty();
+        editQuantity(drops, "6");
+        assertThat(drops.getDispenseQuantityText()).isEqualTo("6");
+        assertThat(StagedSigNoticeFormatter.saveBlockerMessage(total, drops, Locale.FRENCH))
+                .contains("nombre total de gouttes");
+        String disputed = "Maximum 2 gouttes par œil\tpar jour";
+        String shared = "2 drops split between both eyes BID x 1 day. " + disputed;
+        editDirections(drops, shared);
+        assertThat(drops.getSpecial()).isEqualTo(shared);
+        assertThat(drops.getDispenseQuantityText()).isEqualTo("6");
+        assertThat(StagedSigNoticeFormatter.notice(drops, Locale.FRENCH)).contains("« " + disputed + " »");
+        assertThat(StagedSigNoticeFormatter.notice(drops, Locale.ENGLISH)).contains("“" + disputed + "”");
+        assertThat(StagedSigNoticeFormatter.saveBlockerMessage(shared, drops, request)).isNull();
+    }
+
+    @Test
     void shouldKeepTheWrittenSteps_whenReopeningTheLegacyPreview() {
         for (String text : new String[]{"1 tab each morning days 1-3. Also 1 at night days 2-4",
+                "1 tablet daily x 2 days then 2 on day 3. Max 2 tablets per phase",
                 "1 comprimé matin midi et soir le premier jour puis 1 comprimé matin et soir le deuxième jour "
                         + "puis à partir du troisième jour 1 comprimé par jour pour un total de 10 jours"}) {
             Prescription card = newTabletCard("TEST", "10 mg", null);

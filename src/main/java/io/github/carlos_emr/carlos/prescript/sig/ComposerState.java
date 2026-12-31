@@ -157,8 +157,9 @@ final class ComposerState {
         return asNeeded || onCondition;
     }
 
+    /** Only a shared period cap needs a separate review of parallel steps. */
     boolean hasPeriodMaximum() {
-        return maxima.stream().anyMatch(maximum -> maximum.days() != Maximum.ONE_DOSE);
+        return maxima.stream().anyMatch(maximum -> maximum.days() != Maximum.ONE_DOSE && maximum.perSite() == null);
     }
 
     // ---- mutations
@@ -475,12 +476,52 @@ final class ComposerState {
                 : schedule.days() == 1 || (long) schedule.days() * schedule.timesADay() == schedule.times();
     }
 
+    /** A cap cannot establish an allocation, a time window or a phase break missing from the dose. */
+    private boolean hasScope(Maximum maximum, List<SigReading.Step> read) {
+        if (maximum.perPhase()) {
+            if (cycles > 1 || again || read.stream().anyMatch(s -> s.course() == null)) {
+                return false;
+            }
+            for (int i = 1; i < read.size(); i++) {
+                if (steps.get(i).opening != Link.THEN || read.get(i).relation() != SigReading.Relation.SUCCESSIVE) {
+                    return false;
+                }
+            }
+        }
+        if (maximum.perSite() == null) {
+            return true;
+        }
+        if (maximum.days() == 0 && !maximum.perPhase() && !maximum.perCourse()) {
+            return false;
+        }
+        for (SigReading.Step part : read) {
+            for (SigReading.TimedDose dose : part.doses()) {
+                Site site = dose.site();
+                if (site == null || site.organ() != maximum.perSite() || site.places() == Site.UNKNOWN
+                        || dose.wholeDose() && site.places() > 1
+                        || site.places() == 1 && !site.side().isCertain()
+                        && (read.size() > 1 || part.doses().size() > 1)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     SigReading toReading(List<SigReading.Step> read) {
+        List<Maximum> applicable = new ArrayList<>(maxima.size());
+        for (Maximum maximum : maxima) {
+            if (maximum.scope() != null && !hasScope(maximum, read)) {
+                addDoubt(new Doubtful(SigDoubt.UNCONFIRMED_AMOUNT, maximum.scope().source().words()));
+            } else {
+                applicable.add(maximum);
+            }
+        }
         if (!excludedFrequencies.isEmpty() && read.stream().anyMatch(this::contradictsWarning)) {
             doubt(SigDoubt.CONFLICTING_FREQUENCIES);
         }
         return new SigReading(read, method, List.copyOf(routes), onBody, asNeeded,
                 onOccasion, cycles, daysOff, again, againAfter,
-                List.copyOf(maxima), dispensed, List.copyOf(doubts), List.copyOf(conditions));
+                List.copyOf(applicable), dispensed, List.copyOf(doubts), List.copyOf(conditions));
     }
 }

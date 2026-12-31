@@ -4,6 +4,9 @@
  */
 package io.github.carlos_emr.carlos.eform.util;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.eform.EFormStampSigner;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -43,6 +46,7 @@ class EFormStrictSignatureStampGrantUnitTest extends CarlosUnitTestBase {
         }
         EForm form = mock(EForm.class);
         when(form.getProviderNo()).thenReturn(LAST_AUTHOR);
+        when(form.getStampSigner()).thenReturn(SIGNER);
         EFormValue signer = new EFormValue();
         signer.setVarName("current_user_id");
         signer.setVarValue(SIGNER);
@@ -60,6 +64,41 @@ class EFormStrictSignatureStampGrantUnitTest extends CarlosUnitTestBase {
 
             assertThat(tokens.peek(token).allowsAsset("consult_sig_" + SIGNER + ".png")).isTrue();
             assertThat(tokens.peek(token).allowsAsset("consult_sig_" + LAST_AUTHOR + ".png")).isFalse();
+        } finally {
+            tokens.invalidate(token);
+        }
+    }
+
+    @Test
+    void shouldRejectForgedSigner_whenCreatingOrRevisingForm() {
+        assertThatThrownBy(() -> EFormStampSigner.verify(SIGNER, LAST_AUTHOR, null, null))
+                .isInstanceOf(SecurityException.class);
+        EFormData prior = new EFormData();
+        prior.setProviderNo(LAST_AUTHOR);
+        assertThatThrownBy(() -> EFormStampSigner.verify(SIGNER, LAST_AUTHOR, prior, SIGNER))
+                .isInstanceOf(SecurityException.class);
+        prior.setStampSigner(EFormStampSigner.verify(SIGNER, SIGNER, null, null));
+        assertThat(EFormStampSigner.verify(SIGNER, LAST_AUTHOR, prior, SIGNER)).isEqualTo(SIGNER);
+        assertThatThrownBy(() -> EFormStampSigner.verify("900003", LAST_AUTHOR, prior, SIGNER))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    @Test
+    void shouldDenyUnverifiedStamp_whenLegacySignerDiffersFromAuthor() throws Exception {
+        String name = "consult_sig_" + SIGNER + ".png";
+        Files.write(images.resolve(name), new byte[]{1});
+        EForm form = mock(EForm.class);
+        when(form.getProviderNo()).thenReturn(LAST_AUTHOR);
+        EFormValue forged = new EFormValue();
+        forged.setVarName("current_user_id");
+        forged.setVarValue(SIGNER);
+        EFormRenderTokenService tokens = EFormRenderTokenService.getInstance();
+        var token = tokens.issue(77, LAST_AUTHOR);
+        try (var files = mockStatic(DisplayImage2Action.class)) {
+            files.when(() -> DisplayImage2Action.getImageFile(name)).thenReturn(images.resolve(name).toFile());
+            EFormPdfRenderGrantScanner.populateRenderGrants(
+                    "<script>var s = 'consult_sig_' + n + '.png';</script>", form, List.of(forged), token);
+            assertThat(tokens.peek(token).allowsAsset(name)).isFalse();
         } finally {
             tokens.invalidate(token);
         }

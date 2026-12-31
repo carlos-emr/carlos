@@ -835,7 +835,7 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getExtraFeeItem()).isEqualTo(fits ? "19951" : "19950");
         assertThat(lockedClaim.getBillingCode()).isEqualTo(claim.getExtraFeeItem());
         assertThat(claim.getFeeItem()).isEqualTo("19937");
-        assertThat(claim.getPhn()).isEqualTo(fits ? "9012372173AB" : "9012372173");
+        assertThat(claim.getPhn()).isEqualTo("9012372173");
         assertThat(claim.getEstimate()).isEqualTo("2");
         assertThat(claim.getEstimateDate()).isEqualTo("2026-01-10");
         assertThat(claim.getfName()).isEqualTo(fits ? "Worker" : "Recorded");
