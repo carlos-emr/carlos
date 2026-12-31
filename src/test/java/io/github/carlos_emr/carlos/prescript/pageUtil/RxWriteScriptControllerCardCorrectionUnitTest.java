@@ -3217,6 +3217,35 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             }
         }
 
+        /** Up to the year 9999 the course has an end date; beyond it nothing is stored, so the edit is refused. */
+        @ParameterizedTest
+        @CsvSource({"duration_1, 2000000, D, 0, true", "duration_1, 5000000, D, 0, false", "duration_1, 999999999, D, 0, false",
+                "durationUnit_1, W, 2000000, 0, false", "repeats_1, 3, 2000000, 0, false", "repeats_1, 0, 2000000, 1, true"})
+        void shouldRefuseACourse_withoutAnEndDate(String field, String value, String present, int repeats, boolean accepted)
+                throws Exception {
+            card.setRxDate(new java.util.Date());
+            card.setDurationUnit("D");
+            card.setDuration(field.startsWith("duration_") ? "30" : present);
+            card.setRepeat(repeats);
+            String revision = card.getDraftRevision();
+            request.setParameter("elementId", field);
+            request.setParameter("propertyValue", value);
+            request.setParameter("draftRevision", revision);
+
+            String result = action.updateProperty(request, response);
+
+            if (accepted) {
+                assertThat(result).isNull();
+                assertThat(response.getStatus()).isEqualTo(200);
+            } else {
+                assertThat(result).isEqualTo(RxWriteScriptController.NONE);
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(response.getContentAsString())
+                        .contains(field.startsWith("repeats") ? "INVALID_RX_REPEATS" : "INVALID_RX_DURATION");
+                assertThat(card.getDraftRevision()).isEqualTo(revision);
+            }
+        }
+
         @Test
         @DisplayName("should restore staged dose and repeats on blank edits, and validate duration")
         void shouldRestoreBlankDoseAndRepeatsAndValidateDuration_whenEditedInline() throws Exception {

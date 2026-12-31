@@ -260,7 +260,11 @@ public final class RxWriteScriptController extends PageSupport {
                 getInstructionsAutocomplete(request, response);
                 yield null;
             }
-            default -> null;
+            case "" -> null;
+            default -> {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                yield NONE;
+            }
         };
 
         if (dispatchResult != null || (method != null && !method.isEmpty())) {
@@ -1959,6 +1963,11 @@ public final class RxWriteScriptController extends PageSupport {
                 boolean prn = Boolean.parseBoolean(val);
                 rx.setPrn(prn);
                 clinicalFieldUpdated = prn != current.getPrn();
+            }
+            if (clinicalFieldUpdated && rx.isEndBeyondCalendar()) {
+                // Such a course would be stored without an end date, and nothing would say so.
+                if ("duration".equals(strArr[0]) || "durationUnit".equals(strArr[0])) return reportInvalidDuration(response);
+                if ("repeats".equals(strArr[0]) && !current.isEndBeyondCalendar()) return reportInvalidRepeats(response);
             }
             if (clinicalFieldUpdated) {
                 int sequence = rx.advanceCalculationSequence();

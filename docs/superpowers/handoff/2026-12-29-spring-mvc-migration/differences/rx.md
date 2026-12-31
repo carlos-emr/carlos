@@ -89,6 +89,9 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - A recipient of a message who is named with place and group (`999998-1-145-7`) keeps the place; before, only the group was read and the place was 0. Test: `ContactIdentifierUnitTest`.
   - "All messages" below the messages of a patient leads to all messages of this patient, before to the mailbox of the user. Test: `scripts/messenger-mailbox-navigation.test.js`.
   - `/rx/RxReason`, `/carlosrx/RxReason`: a POST that names neither `addDrugReason` nor `archiveReason` is refused with 400; before, it filed a reason for the drug. Test: `RxPatientWriteAuthorizationUnitTest`.
+  - A course whose end lies after the year 9999 (more than about 2.9 million days) is refused at the card with the message for a wrong duration or a wrong number of repeats; before, the drug was stored without an end date and nothing said so.
+    A course that comes from the text of the directions is stored as before. Test: `RxWriteScriptControllerCardCorrectionUnitTest`.
+  - `/rx/WriteScript`, `/carlosrx/WriteScript` with an unknown `parameterValue`: 400, before an empty 200. Test: `RxWriteScriptControllerWriteIsolationUnitTest`.
 
 ## Nothing reaches it
 

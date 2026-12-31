@@ -699,6 +699,17 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(stagedCard, mockRxManager, mockSignatureStampService);
     }
 
+    /** An empty answer would look like a change that was made. */
+    @Test
+    void shouldRefuseTheRequest_forAnUnknownOperation() throws Exception {
+        request.setParameter("parameterValue", "FAKE");
+
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(stagedCard);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"updateQty", "parseInstructions"})
     void shouldDispatchCalculations_forCurrentCardActions(String operation) throws Exception {

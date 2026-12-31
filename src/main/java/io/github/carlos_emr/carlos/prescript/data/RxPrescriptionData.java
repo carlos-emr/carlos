@@ -2068,6 +2068,12 @@ public class RxPrescriptionData {
             return legacy != null && org.apache.commons.lang3.time.DateUtils.isSameDay(legacy, end);
         }
 
+        /** Whether the written course ends after the last year that an end date can be stored in. */
+        public boolean isEndBeyondCalendar() {
+            return getRxDate() != null && StringUtils.isNotBlank(duration) && numericCourse(duration) != null
+                    && RxUtil.findNDays(durationUnit) > 0 && calculatedCourseEnd() == null;
+        }
+
         /** End dates have day precision. Include every fill before rounding a partial day upward. */
         private Date calculatedCourseEnd() {
             return calculatedCourseEnd(false);
