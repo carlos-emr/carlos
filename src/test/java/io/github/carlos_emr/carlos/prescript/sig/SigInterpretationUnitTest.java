@@ -36,6 +36,262 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SigInterpretationUnitTest {
 
     @Test
+    void shouldRefuseAnUnallocatedSiteLimit_whenValidatingAnIncompleteTimeline() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        var resolver = new ProductDoseResolver(drops, ProductForm.of(drops), ProductStrength.NONE,
+                SigReading.EMPTY, doubt -> {});
+        var validator = new MaximumDoseValidator(resolver);
+        var scope = new SigPhrase.Maximum.Scope(Site.Organ.EYE, false,
+                new SigText.Span(0, 26, "Max 1 drop per eye per day"));
+        var limit = new SigPhrase.Maximum(ExactAmount.ONE, DoseUnit.DROP, 1, false, false, scope);
+        Dose drop = Dose.of(ExactAmount.ONE, ExactAmount.ONE, DoseUnit.DROP, false);
+        Schedule once = Schedule.once();
+        for (var dose : List.of(
+                new SigReading.TimedDose(drop, once, null, false),
+                new SigReading.TimedDose(drop, once, new Site(Site.Organ.EAR, 1, Site.Side.RIGHT), false),
+                new SigReading.TimedDose(drop, once, new Site(Site.Organ.EYE, Site.UNKNOWN, Site.Side.UNSTATED), false),
+                new SigReading.TimedDose(drop, once, new Site(Site.Organ.EYE, 2, Site.Side.BOTH), true))) {
+            var step = new SigReading.Step(List.of(dose), null, 1, null, false, null);
+            assertThat(validator.check(step, List.of(new UnitCount(ExactAmount.ONE, ExactAmount.ONE)), limit, null))
+                    .isEqualTo(SigDoubt.MAXIMUM_NOT_COMPARABLE);
+        }
+    }
+
+    @Test
+    void shouldRetainBothDenominators_whenASecondLimitOrPostfixCountIsPresent() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String base = "1 drop per eye BID x 1 day";
+        for (String limit : List.of("2 drops maximum per eye per day", "Max 2 drops per eye per course",
+                "Max 2 drops per eye per phase", "Max 2 drops per eye per calendar day")) {
+            assertThat(SigParser.parse(base + ". " + limit, drops).suggestedQuantity()).as(limit).isEqualTo(4);
+        }
+        assertThat(SigParser.parse(base + ". Max 1 tablet per eye per day", drops).noQuantityReason())
+                .isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+        assertThat(SigParser.parse(base + ". Max 2 drops per ear per day", drops).unreadText())
+                .isEqualTo("Max 2 drops per ear per day");
+        String tablets = "1 tablet daily x 2 days then 2 on day 3. 2 tablets maximum per phase";
+        assertThat(SigParser.parse(tablets, ProductContext.EMPTY).suggestedQuantity()).isEqualTo(4);
+        assertThat(SigParser.parse(tablets + ". Max 3 tablets per course", ProductContext.EMPTY)
+                .noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        assertThat(SigParser.parse(tablets + ". Max 4 tablets per course", ProductContext.EMPTY)
+                .suggestedQuantity()).isEqualTo(4);
+        assertThat(SigParser.parse("1 drop per ear BID x 1 day. Max 2 drops per ear per day", ProductContext.EMPTY)
+                .suggestedQuantity()).isEqualTo(4);
+        assertThat(SigParser.parse("1 spray in each nostril BID x 1 day. Max 2 sprays per nostril per day",
+                ProductContext.EMPTY).suggestedQuantity()).isEqualTo(4);
+    }
+
+    @Test
+    void shouldKeepTheOriginalTimeline_whenSitesOrRestDaysDiffer() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String parallel = "1 drop in right eye BID x 7 days and 1 drop in left eye BID x 14 days";
+        String limit = ". Max 2 drops per eye per day";
+        assertThat(SigParser.parse(parallel + limit, drops).suggestedQuantity()).isEqualTo(42);
+        String unknown = "1 drop in affected eye BID x 1 day";
+        assertThat(SigParser.parse(unknown + limit, drops).suggestedQuantity()).isEqualTo(2);
+        assertThat(SigParser.parse(unknown + " then " + unknown + limit, drops).action())
+                .isEqualTo(ParsedSig.Action.REVIEW);
+        String repeated = "1 tab daily x 2 days, rest day 3, repeat this cycle twice more then 1 tab daily x 5 days";
+        assertThat(SigParser.parse(repeated + ". Max 5 tablets per phase", ProductContext.EMPTY)
+                .noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        assertThat(SigParser.parse(repeated + ". Max 6 tablets per phase", ProductContext.EMPTY)
+                .suggestedQuantity()).isEqualTo(11);
+        assertThat(SigParser.parse("1 tablet daily. Max 2 tablets per phase", ProductContext.EMPTY)
+                .unreadText()).isEqualTo("Max 2 tablets per phase");
+        assertThat(SigParser.parse("1 tablet daily x 2 days, repeat once. Max 2 tablets per phase", ProductContext.EMPTY)
+                .unreadText()).isEqualTo("Max 2 tablets per phase");
+    }
+
+    @Test
+    void shouldNotSupplyAMissingUnit_whenTheDayOrPrecedingDoseIsUncertain() {
+        for (String start : List.of("1 mL daily", "500 mg daily", "1 tablet q8h", "1 tablet BID",
+                "1 tablet", "1 tablet 20 mg daily")) {
+            String text = start + " x 2 days then 2 on day 3";
+            assertThat(SigParser.parse(text, ProductContext.EMPTY).suggestedQuantityText()).as(text).isEmpty();
+        }
+        for (String ending : List.of("0 on day 3", "2 on day 3-5", "2 on day 3 and 4", "2 on day five",
+                "2 on Monday", "2 on day 5")) {
+            String text = "1 tablet daily x 2 days then " + ending;
+            assertThat(SigParser.parse(text, ProductContext.EMPTY).suggestedQuantityText()).as(text).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldWithholdUnverifiedBounds_whenOptionalDosesHaveDifferentLimits() {
+        String tablet = "1 tablet PRN x 7 days max 2 tablets per day, max 3 days per week";
+        assertThat(SigParser.parse(tablet, ProductContext.EMPTY).suggestedQuantity()).isEqualTo(6);
+        assertThat(SigParser.parse(tablet.replace("3 days", "3 times"), ProductContext.EMPTY)
+                .suggestedQuantityText()).isEmpty();
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String weekly = "1 drop per eye PRN x 7 days max 2 drops per eye per day, max 3 days per week";
+        assertThat(SigParser.parse(weekly, drops).suggestedQuantityText()).isEmpty();
+        String mixed = "1 drop per eye BID PRN x 2 days, max 1 drop per eye per day, max 2 drops per day";
+        ParsedSig answer = SigParser.parse(mixed, drops);
+        assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+    }
+
+    @Test
+    void shouldKeepRescueUseSeparateFromTheDose_whenOnlyTheCeilingIsKnown() {
+        String pain = "maximum 4 comprimés par jour en cas de douleur pendant 2 semaines";
+        ParsedSig rescue = SigParser.parse(pain, ProductContext.EMPTY);
+        assertThat(rescue.prn()).isTrue();
+        assertThat(rescue.suggestedQuantityText()).isEmpty();
+        assertThat(rescue.atMost()).isFalse();
+        assertThat(rescue.unreadText()).isEqualTo("en cas de douleur");
+        for (String other : List.of(pain.replace("douleur", "fièvre"), pain.replace("pendant", "matin et soir pendant"),
+                pain.replace("pendant", "1 comprimé deux fois par jour pendant"))) {
+            ParsedSig unresolved = SigParser.parse(other, ProductContext.EMPTY);
+            assertThat(unresolved.suggestedQuantityText()).as(other).isEmpty();
+            assertThat(unresolved.prn()).as(other).isFalse();
+        }
+        String event = "1 tablet after each event for 2 days";
+        assertThat(SigParser.parse(event, ProductContext.EMPTY).suggestedQuantityText()).isEmpty();
+        ParsedSig limited = SigParser.parse(event + " as needed, at most twice per day", ProductContext.EMPTY);
+        assertThat(limited.suggestedQuantityText()).isEqualTo("4");
+        assertThat(limited.prn()).isTrue();
+        assertThat(limited.atMost()).isTrue();
+    }
+
+    @Test
+    void shouldKeepTimeAndSiteTogether_whenAWindowCrossesMidnight() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop in each eye day 1 at 22:00 then 1 drop in each eye day 2 at ";
+        String cap = "Max 1 drop per eye in any 24 hours";
+        assertCompatible(course + "22:00", cap, drops);
+        assertExcess(course + "06:00", cap, drops, SigClarification.COURSE);
+        String different = "1 drop in right eye day 1 at 22:00 then 1 drop in left eye day 2 at 06:00";
+        assertThat(SigParser.parse(different + ". " + cap, drops).suggestedQuantity()).isEqualTo(2);
+        assertThat(SigParser.parse("1 drop in each eye day 1 then 1 drop in each eye day 2. " + cap, drops)
+                .suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldCheckBothSidesIndependently_whenDosesAreUnequal() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop in the right eye and 2 drops in the left eye BID x 1 day";
+        assertThat(SigParser.parse(course + ". Max 4 drops per eye per day", drops).suggestedQuantity()).isEqualTo(6);
+        assertExcess(course, "Max 3 drops per eye per day", drops, SigClarification.COURSE);
+        String single = "1 drop in the right eye BID x 1 day. Avoid left eye. Max 2 drops per eye per day";
+        assertThat(SigParser.parse(single, drops).suggestedQuantity()).isEqualTo(2);
+        assertCompatible("1 drop per eye BID x 1 day", "Max 1 drop per eye per administration", drops);
+        assertCompatible("1 drop per eye BID x 1 day", "Max 2 drops per day per eye", drops);
+        assertExcess("1 drop per eye BID x 1 day. Max 2 drops per eye per day",
+                "Max 2 drops per day", drops, SigClarification.COURSE);
+    }
+
+    @Test
+    void shouldKeepThePrescribedSites_whenOnlyTheLimitNamesASideOrAnExtraWindow() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye BID x 1 day";
+        for (String cap : List.of("Max 2 drops per right eye per day", "Max 2 drops per day per left eye",
+                "Maximum 2 gouttes par œil droit par jour", "Max 2 drops per eye per hour",
+                "Max 2 drops per eye per day per phase")) {
+            for (String text : List.of(course + ". " + cap, cap + ". " + course)) {
+                ParsedSig answer = SigParser.parse(text, drops);
+                assertThat(answer.unreadText()).as(text).isEqualTo(cap);
+                assertThat(answer.action()).as(text).isEqualTo(ParsedSig.Action.REVIEW);
+                assertThat(answer.route()).as(text).isEqualTo("OU");
+                assertThat(answer.suggestedQuantityText()).as(text).isEmpty();
+            }
+        }
+    }
+
+    @Test
+    void shouldQuoteTheLimit_whenItsScopeCannotBeAssigned() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String cap = "Maximum 2 gouttes par œil\tpar jour";
+        for (String course : List.of("2 drops split between both eyes BID x 1 day", "1 drop BID x 1 day")) {
+            ParsedSig answer = SigParser.parse(course + ". " + cap, drops);
+            assertThat(answer.unreadText()).as(course).isEqualTo(cap);
+            assertThat(answer.action()).isEqualTo(ParsedSig.Action.REVIEW);
+        }
+        ParsedSig missing = SigParser.parse("1 drop per eye BID x 1 day. Max 2 drops per eye", drops);
+        assertThat(missing.unreadText()).isEqualTo("Max 2 drops per eye");
+        assertThat(missing.saveBlocker()).isNull();
+        ProductContext tablets = ProductContext.ofForm("TABLET");
+        for (String join : List.of(", ", " and ")) {
+            String text = "1 tablet daily x 2 days" + join + "2 tablets daily x 1 day. Max 2 tablets per phase";
+            assertThat(SigParser.parse(text, tablets).unreadText()).as(text).isEqualTo("Max 2 tablets per phase");
+        }
+        assertThat(SigParser.parse("1 tablet daily x 2 days then 2 on day 4", tablets).unreadText()).isEqualTo("2");
+    }
+
+    @Test
+    void shouldCapOnlyOptionalUse_whenTheMaximumIsTighterThanTheSchedule() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye BID PRN x 2 days. Max 1 drop per eye per day";
+        ParsedSig optional = SigParser.parse(course, drops);
+        assertThat(optional.suggestedQuantity()).isEqualTo(4);
+        assertThat(optional.prn()).isTrue();
+        assertThat(optional.atMost()).isTrue();
+        ParsedSig fixed = SigParser.parse(course.replace(" PRN", ""), drops);
+        assertThat(fixed.saveBlocker()).isEqualTo(SigClarification.COURSE);
+        assertThat(fixed.prn()).isFalse();
+        assertThat(fixed.atMost()).isFalse();
+        assertThat(SigParser.parse(course.replace("1 drop per eye BID", "2 drops per eye BID"), drops)
+                .saveBlocker()).isEqualTo(SigClarification.COURSE);
+        ProductContext tablets = ProductContext.ofForm("TABLET");
+        String phase = "1 tablet BID PRN x 2 days. Max 2 tablets per phase";
+        assertThat(SigParser.parse(phase, tablets).suggestedQuantity()).isEqualTo(2);
+        assertThat(SigParser.parse(phase.replace(" PRN", ""), tablets).noQuantityReason())
+                .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        assertThat(SigParser.parse("1 tablet BID x 2 days and PRN. Max 2 tablets per phase", tablets)
+                .suggestedQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldCountEachEyeBeforeMultiplying_whenTheMaximumNamesASite() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        for (String course : List.of("1 drop per eye BID x 1 day", "1 goutte par œil BID pendant 1 jour")) {
+            for (String cap : List.of("Maximum 2 drops per eye per day", "Maximum 2 gouttes par œil par jour",
+                    "Max 2 drops per administration", "Max 2 gouttes par administration", "Max 2 drops per dose")) {
+                assertCompatible(course, cap, drops);
+            }
+            for (String cap : List.of("Max 1 drop per eye per day", "Maximum 2 drops per day",
+                    "Max 1 goutte par œil par jour", "Max 1 drop per administration")) {
+                assertExcess(course, cap, drops, SigClarification.COURSE);
+            }
+        }
+    }
+
+    @Test
+    void shouldResetOnlyPhaseLimits_whenTheNextStepStarts() {
+        ProductContext tablets = ProductContext.ofForm("TABLET");
+        for (String course : List.of("1 tablet daily x 2 days then 2 tablets daily x 1 day",
+                "1 comprimé par jour pendant 2 jours puis 2 comprimés par jour pendant 1 jour",
+                "1 tablet daily x 2 days then 2 on day 3")) {
+            for (String cap : List.of("Max 2 tablets per phase", "Max 2 comprimés par phase", "Max 2 tablets per day")) {
+                assertCompatible(course, cap, tablets);
+            }
+            for (String cap : List.of("Max 1 tablet per phase", "Max 1 comprimé par phase", "Max 2 tablets per course")) {
+                assertExcess(course, cap, tablets, null);
+            }
+        }
+    }
+
+    private static void assertCompatible(String course, String cap, ProductContext product) {
+        ParsedSig base = SigParser.parse(course, product);
+        assertThat(base.suggestedQuantityText()).as(course).isEqualTo("4");
+        assertThat(base.action()).isEqualTo(ParsedSig.Action.NONE);
+        for (String text : List.of(course + ". " + cap, cap + ". " + course)) {
+            // A maximum intentionally disables recalculation from edited fields alone.
+            assertThat(SigParser.parse(text, product)).as(text).usingRecursiveComparison()
+                    .ignoringFields("suggestionSites", "pairedPlace").isEqualTo(base);
+        }
+    }
+
+    private static void assertExcess(String course, String cap, ProductContext product, SigClarification blocker) {
+        for (String text : List.of(course + ". " + cap, cap + ". " + course)) {
+            ParsedSig answer = SigParser.parse(text, product);
+            assertThat(answer.suggestedQuantityText()).as(text).isEmpty();
+            assertThat(answer.noQuantityReason()).as(text).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+            assertThat(answer.saveBlocker()).as(text).isEqualTo(blocker);
+            assertThat(answer.action()).isEqualTo(blocker == null ? ParsedSig.Action.REVIEW : ParsedSig.Action.BLOCK);
+        }
+    }
+
+    @Test
     void shouldCompareTheTypedFillWithAnExactTotal_whenOnlyOnePhaseRepeats() {
         ProductContext product = ProductContext.ofForm("TABLET");
         String course = "1 tab daily x 2 days, 1 day off x 3 cycles then 1 tab daily x 6 days.";

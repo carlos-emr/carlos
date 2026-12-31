@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "90421ca5e48d2532801bcfb5622b9bc2f75e3453",
+  "comparisonSha256": "f519831888d275e0ee82be125bb07bf7d15c6fdfe22e767c62514cf2ae077953",
+  "baselineCommit": "8124873b6ba1c7bf5e08f54aa6d5be367eef18a0",
+  "baselineSourceTree": "90421ca5e48d2532801bcfb5622b9bc2f75e3453",
+  "baselineReportSha256": "911a7e487037c1c6e59abcfbbf140708b7ba5adc6d09d1068dfe150ef7232929",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16 SIG package and focused interpretation, design and architecture tests for #7898. Retain stronger historical thresholds.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ComposerState.java": {
+      "executableLines": 239,
+      "lines": 94.97907949790795,
+      "instructions": 93.80165289256199,
+      "branches": 84.03755868544602,
+      "sourceBlob": "fb86460c3689fb8e6189e884fdef6ba321495011"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CourseCalculator.java": {
+      "executableLines": 353,
+      "lines": 98.01699716713881,
+      "instructions": 97.56782039289055,
+      "branches": 86.30434782608695,
+      "sourceBlob": "3eb54e0efa568270ff8ba2fddd011063fd448d08"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DoseRules.java": {
+      "executableLines": 143,
+      "lines": 98.6013986013986,
+      "instructions": 98.5202492211838,
+      "branches": 90.80882352941177,
+      "sourceBlob": "999c4c8c655a9d50722cd556ebc89f46ca57aa7b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/MaximumDoseValidator.java": {
+      "executableLines": 788,
+      "lines": 97.08121827411168,
+      "instructions": 96.36977627691009,
+      "branches": 85.77878103837472,
+      "sourceBlob": "401c0081130d78551f57d1db0b165ada313fa2f1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleRules.java": {
+      "executableLines": 299,
+      "lines": 97.65886287625418,
+      "instructions": 95.57739557739558,
+      "branches": 85.87301587301587,
+      "sourceBlob": "5b81bba56d9e1a7759e85d5a60e8f4fd5471cbd3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigPhrase.java": {
+      "executableLines": 66,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ed3b0ce859cb744b293e8ba32dd6786bcd010cf4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigPhraseParser.java": {
+      "executableLines": 345,
+      "lines": 99.71014492753623,
+      "instructions": 99.45820433436532,
+      "branches": 93.06930693069307,
+      "sourceBlob": "a8e7bd6d0293a8f54f5f337b94f8a71f6f60424c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SupplyParser.java": {
+      "executableLines": 245,
+      "lines": 99.59183673469387,
+      "instructions": 98.82390336935792,
+      "branches": 94.14519906323186,
+      "sourceBlob": "13598d8421ffba43b204e3e605c4c6cb846bb52f"
+    }
+  }
+}

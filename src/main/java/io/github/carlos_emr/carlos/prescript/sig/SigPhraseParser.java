@@ -360,6 +360,7 @@ final class SigPhraseParser {
             scan.recordWithheld(SigDoubt.UNCONFIRMED_AMOUNT, tokens.productConflict());
         }
         int started = tokens.size();
+        boolean rescueLimit = false;
         while (!tokens.isEnd(i)) {
             scan.moveTo(i);
             // “En cas de besoin” is already a single PRN token. Preserve a symptom condition
@@ -374,6 +375,7 @@ final class SigPhraseParser {
                         i = end + 4;
                         continue;
                     }
+                    rescueLimit |= scan.lastBeforeJoint() instanceof SigPhrase.Maximum && tokens.is(symptom, "pain");
                     scan.add(new SigPhrase.OnCondition(SigPhrase.OnCondition.Target.UNRESOLVED, tokens.span(i, end)));
                 }
             }
@@ -388,6 +390,10 @@ final class SigPhraseParser {
         borders.endSentence(last);
         if (tokens.text().contains("...") || tokens.text().indexOf('\u2026') >= 0) {
             scan.doubt(SigDoubt.UNFINISHED, Math.max(0, last));
+        }
+        // A ceiling for pain alone describes optional use. It supplies neither a dose nor an interval.
+        if (rescueLimit && !scan.has(Dose.class) && !scan.has(Schedule.class)) {
+            scan.add(new SigPhrase.AsNeeded(false));
         }
         addUnreadSteps(scan);
         passed.settle();
@@ -459,6 +465,14 @@ final class SigPhraseParser {
         for (int i = 0; !scan.tokens.isEnd(i); i++) {
             String word = scan.tokens.at(i).word();
             boolean translated = !word.equals(SigText.lowerLetters(scan.tokens.at(i).text()));
+            if (word.equals("phase")) {
+                // A phase label is meaningful only inside the maximum that consumed it.
+                int start = scan.tokens.span(i, i + 1).start();
+                if (scan.phrases().stream().anyMatch(phrase -> phrase instanceof SigPhrase.Maximum limit
+                        && limit.perPhase() && limit.scope().source().start() <= start && start < limit.scope().source().end())) {
+                    continue;
+                }
+            }
             if (scan.tokens.isWord(i) && !translated && (i >= started || FrenchWords.isDosing(word))
                     && scan.isUnknownWord(i) && !ComplaintWords.contains(word)) {
                 scan.doubt(SigDoubt.UNKNOWN_WORD, i);
