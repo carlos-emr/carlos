@@ -300,6 +300,8 @@ io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController	attId
 io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController	archiveAfterSend:String archiveMessageId:List attachmentKey:String carlosFormSubmission:String demographic_no:String forwardMessage:String message:String provider:List subject:String	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MessageController	attachmentKey:String boxType:String chartPatientNo:String demographicNo:int demographic_no:String encType:String from:String messageID:Integer messageNo:Integer messagePosition:int msgId:String orderBy:String	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController	demographic_no:String messageNo:List	-
+io.github.carlos_emr.carlos.messenger.pageUtil.MessageController	attachmentKey:String boxType:String chartPatientNo:String demographicNo:int demographic_no:String from:String messageID:Integer messageNo:Integer messagePosition:int orderBy:String	-
+io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController	demographic_no:String messageNo:List unchanged:int	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController	attachmentKey:String demographicNo:int demographic_no:Integer item:List previewItem:String	-
 io.github.carlos_emr.carlos.phone.review.PhoneReviewController	group:String history:String includeDeleted:String list:ListName page:Integer record:String seenToken:String table:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController	drugId:Integer favoriteName:String randomId:Integer	-

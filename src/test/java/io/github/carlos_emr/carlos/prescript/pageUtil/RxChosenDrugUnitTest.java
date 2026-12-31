@@ -52,7 +52,7 @@ import static org.mockito.Mockito.when;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
- * {@link RxChooseDrugController}: the results page's "drug not found" link chooses a custom drug with a
+ * {@link RxStashController#addChosenDrug}: the results page's "drug not found" link chooses a custom drug with a
  * blank id, and that must stage a card the prescriber names next (#3908).
  */
 @Tag("unit")

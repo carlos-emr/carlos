@@ -40,8 +40,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   `scripts/rx-allergy-dialog.test.js`, `scripts/carlosrx-allergy-regression.test.js`, `scripts/typed-text-request-encoding.test.js`. Recordings: the stories `rx` and `carlosrx` send the old forms, which are refused.
 - rx-4 Messages (`MessageList`, `Message`). Each button has its own address; `/messenger/ViewMessage` shows a message, `/messenger/DisplayMessages` a mailbox, `/messenger/DisplayDemographicMessages` the messages of a patient, and nothing else.
   - Archiving, marking and taking back messages: a number that cannot be read is refused with 400 and nothing is changed; before, it was counted as "not changed" and the others were changed. The page sends only numbers of its list.
-  - `/messenger/DeleteMessage` and `/messenger/ReDisplayMessages` answer with a mailbox. With `boxType=3` that is the list of a patient: a role without the right to read patients (`_demographic`) gets 404 and nothing is changed, as on the
-    way to this list; before, the message was changed and the list shown. They ask nothing about the single patient, as before.
+  - `/messenger/DeleteMessage` and `/messenger/ReDisplayMessages` lead back to a mailbox (rx-23). With `boxType=3` that is the list of a patient: a role without the right to read patients (`_demographic`) gets 404 and nothing is changed, as on the
+    way to this list; before, the message was changed and the list shown.
   - `/messenger/ReDisplayMessages` without a messenger session: before the sign-in page, now it works. With the session of another user: before 403, now the messages of the signed-in user.
   - `/messenger/LinkMessageToDemographic` links and shows the message again with a redirect, so a reload does not link once more. Without a patient: 400; before, the page came back without a word.
   - `/messenger/ViewMessage` with an unreadable `messageID`: 400, before the mailbox. A number that is missing, 0 or below still opens the mailbox.
@@ -182,6 +182,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - The note is stored and the draft that it contains is removed in one transaction. If the draft could not be removed, the note was stored nevertheless, and the chart offered the draft again.
   - A request without the text is 400. Before, the word "null" was added to the note; no page sends that.
   Tests: `RxWriteToEncounterControllerUnitTest`, `RxWriteToEncounterFacilityPolicyUnitTest`, `RxEncounterNoteServiceIntegrationTest`.
+- rx-23 The lists of messages (`MessageListController`).
+  - Archive, Mark as read, Mark as unread, Unarchive, Delete and Unlink lead back to the list, with its box, order and search. Before, the window stood at an address that takes POST only, and opening it again gave 405.
+  - Delete of a message that was opened from the messages of a patient leads to the inbox if the request does not name the patient. Before, the list of a patient without a name came back, which was empty.
+  - The list of a patient after a change is the same page as before the change, with the same check of the patient.
+  Tests: `MessageListControllerUnitTest`.
 
 ## Nothing reaches it
 

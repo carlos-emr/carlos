@@ -41,6 +41,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
@@ -48,7 +49,10 @@ import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-/** The lists of messages: the mailboxes of the user, and the messages that belong to a patient. */
+/**
+ * The lists of messages: the mailboxes of the user, and the messages that belong to a patient. A change answers with a
+ * redirect to its list, so that the window stands at an address that can be opened again.
+ */
 @Controller
 public class MessageListController {
 
@@ -71,57 +75,62 @@ public class MessageListController {
         this.rights = rights;
     }
 
+    /** @param unchanged how many of the ticked messages the change before could not reach */
     @GetOrPostMapping(value = "/messenger/DisplayMessages", params = {"!btnDelete", "!btnRead", "!btnUnread"})
     @RequiresPrivilege("_msg")
-    public String showMailbox(HttpServletRequest request, LoggedInInfo user, Model model) {
+    public String showMailbox(@RequestParam(defaultValue = "0") int unchanged, HttpServletRequest request,
+            LoggedInInfo user, Model model) {
         requireListedChart(request, user);
-        prepareMailbox(request, user, model);
+        sessionBeans.resolve(request.getSession(), user);
+        model.addAttribute("DisplayMessagesBeanId", openedList(request, user));
+        if (unchanged > 0) {
+            model.addAttribute("updateFailureCount", unchanged);
+        }
         return MAILBOX_PAGE;
     }
 
     @PostMapping("/messenger/ArchiveMessages")
     @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     public String archive(@RequestParam(required = false) List<Long> messageNo, HttpServletRequest request,
-            LoggedInInfo user, Model model) {
+            LoggedInInfo user) {
         requireListedChart(request, user);
-        return changeTicked(messageNo, MessageList.STATUS_DELETED, request, user, model);
+        return changeTicked(messageNo, MessageList.STATUS_DELETED, request, user);
     }
 
     @PostMapping("/messenger/MarkMessagesRead")
     @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     public String markRead(@RequestParam(required = false) List<Long> messageNo, HttpServletRequest request,
-            LoggedInInfo user, Model model) {
+            LoggedInInfo user) {
         requireListedChart(request, user);
-        return changeTicked(messageNo, MessageList.STATUS_READ, request, user, model);
+        return changeTicked(messageNo, MessageList.STATUS_READ, request, user);
     }
 
     @PostMapping("/messenger/MarkMessagesUnread")
     @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     public String markUnread(@RequestParam(required = false) List<Long> messageNo, HttpServletRequest request,
-            LoggedInInfo user, Model model) {
+            LoggedInInfo user) {
         requireListedChart(request, user);
-        return changeTicked(messageNo, MessageList.STATUS_NEW, request, user, model);
+        return changeTicked(messageNo, MessageList.STATUS_NEW, request, user);
     }
 
     /** Takes messages out of the archive. They come back as read ones. */
     @PostMapping("/messenger/ReDisplayMessages")
     @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     public String restore(@RequestParam(required = false) List<Long> messageNo, HttpServletRequest request,
-            LoggedInInfo user, Model model) {
+            LoggedInInfo user) {
         requireRightToListPatient(request, user);
-        return changeTicked(messageNo, MessageList.STATUS_READ, request, user, model);
+        return changeTicked(messageNo, MessageList.STATUS_READ, request, user);
     }
 
     /** Archives the message that the user has open. */
     @PostMapping("/messenger/DeleteMessage")
     @RequiresPrivilege("_msg")
-    public String archiveOpened(@RequestParam int messageNo, HttpServletRequest request, LoggedInInfo user,
-            Model model) {
+    public String archiveOpened(@RequestParam int messageNo, HttpServletRequest request, LoggedInInfo user) {
         requireOwnMessage(user, messageNo);
         requireRightToListPatient(request, user);
-        prepareMailbox(request, user, model);
+        sessionBeans.resolve(request.getSession(), user);
         messages.deleteMessage(user, messageNo);
-        return MAILBOX_PAGE;
+        return "redirect:" + mailbox(request);
     }
 
     @GetMapping(value = "/messenger/DisplayDemographicMessages", params = "!messageNo")
@@ -144,33 +153,39 @@ public class MessageListController {
             messageNo.forEach(message -> requireOwnMessage(user, message));
             patientLinks.detachDemographicFromMessages(user, messageNo, Integer.parseInt(demographicNo));
         }
-        return PATIENT_PAGE;
+        return "redirect:" + LocalAddress.of("/messenger/DisplayDemographicMessages").with("demographic_no", demographicNo);
     }
 
-    private String changeTicked(List<Long> ticked, String status, HttpServletRequest request, LoggedInInfo user,
-            Model model) {
-        prepareMailbox(request, user, model);
-        if (ticked != null) {
-            int unchanged = messages.setStatusOfMessages(user, ticked, status);
-            if (unchanged > 0) {
-                model.addAttribute("updateFailureCount", unchanged);
-            }
-        }
-        return MAILBOX_PAGE;
-    }
-
-    /**
-     * Makes the list that the page shows, before anything is changed. The request is read as the page reads it, which
-     * takes the first of several values of one name.
-     */
-    private void prepareMailbox(HttpServletRequest request, LoggedInInfo user, Model model) {
+    /** The user is resolved first: what can refuse the list must do so before anything is changed. */
+    private String changeTicked(List<Long> ticked, String status, HttpServletRequest request, LoggedInInfo user) {
         sessionBeans.resolve(request.getSession(), user);
+        int unchanged = ticked == null ? 0 : messages.setStatusOfMessages(user, ticked, status);
+        LocalAddress list = mailbox(request);
+        return "redirect:" + (unchanged > 0 ? list.with("unchanged", unchanged) : list);
+    }
+
+    /** The mailbox as it was open, with its order and its search. */
+    private static LocalAddress mailbox(HttpServletRequest request) {
+        LocalAddress list = LocalAddress.of("/messenger/DisplayMessages");
+        String patient = request.getParameter("demographic_no");
+        if (!PATIENT_BOX.equals(request.getParameter("boxType"))) {
+            list.withOptional("boxType", request.getParameter("boxType"));
+        } else if (patient != null && !patient.isEmpty()) {
+            list.with("boxType", PATIENT_BOX).with("demographic_no", patient);
+        }
+        return list.withOptional("orderby", request.getParameter("orderby"))
+                .withOptional("searchString", request.getParameter("searchString"))
+                .withOptional("scheduleNav", request.getParameter("scheduleNav"));
+    }
+
+    /** The request is read as the page reads it, which takes the first of several values of one name. */
+    private static MsgDisplayMessagesBean openedList(HttpServletRequest request, LoggedInInfo user) {
         MsgDisplayMessagesBean list = new MsgDisplayMessagesBean();
         list.setProviderNo(user.getLoggedInProviderNo());
         if (request.getParameter("btnClearSearch") == null) {
             list.setFilter(request.getParameter("searchString"));
         }
-        model.addAttribute("DisplayMessagesBeanId", list);
+        return list;
     }
 
     /** The patient who is checked here is the one whose messages the page lists. */

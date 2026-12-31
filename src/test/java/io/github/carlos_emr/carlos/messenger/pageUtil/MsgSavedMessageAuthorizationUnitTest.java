@@ -232,7 +232,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         message.setSentByNo("101");
 
         assertThat(newController(MessageListController.class).unlinkFromPatient("42", List.of(100), request, login))
-                .isEqualTo("messenger/DisplayDemographicMessages");
+                .isEqualTo("redirect:/messenger/DisplayDemographicMessages?demographic_no=42");
 
         verify(demographics).detachDemographicFromMessages(login, List.of(100), 42);
     }
@@ -264,12 +264,12 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
     private String executeList(String operation) {
         var controller = newController(MessageListController.class);
         return switch (operation) {
-            case "mailbox" -> controller.showMailbox(request, login, model);
-            case "archive" -> controller.archive(List.of(100L), request, login, model);
-            case "markRead" -> controller.markRead(List.of(100L), request, login, model);
-            case "markUnread" -> controller.markUnread(List.of(100L), request, login, model);
-            case "restore" -> controller.restore(List.of(100L), request, login, model);
-            case "delete" -> controller.archiveOpened(100, request, login, model);
+            case "mailbox" -> controller.showMailbox(0, request, login, model);
+            case "archive" -> controller.archive(List.of(100L), request, login);
+            case "markRead" -> controller.markRead(List.of(100L), request, login);
+            case "markUnread" -> controller.markUnread(List.of(100L), request, login);
+            case "restore" -> controller.restore(List.of(100L), request, login);
+            case "delete" -> controller.archiveOpened(100, request, login);
             case "patientList" -> controller.showForPatient("42", request, login);
             case "unlink" -> controller.unlinkFromPatient("42", List.of(100), request, login);
             default -> throw new AssertionError(operation);
