@@ -215,6 +215,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(SystemPreferencesDao.class);
         when(user.getLoggedInProviderNo()).thenReturn("HAR100");
         when(manager.isClientInProgramDomain("HAR100", "101")).thenReturn(true);
+        session.setAttribute("newCaseManagement", "false");
         if (sent != null) {
             request.setParameter("hideActiveIssue", sent);
         }

@@ -30,6 +30,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - Tests: 39 new cases for the real engine in `scripts/waf/check-clinical-policy.py` (13 of them fail with the old rules), the tables in `ClinicalProseWafExclusionRegressionTest` and in `scripts/waf-exclusion-routes.test.js`.
     One old case had held the refusal (`setup-wrong-method-traversal`, POST) and asks with PUT now.
   - When `method=setUpMainEncounter` gets its own address, 1144 and 1071 name that one; 1189 stays as it is, because `method=edit` keeps the old address.
+- chart-2 Immunization schedule, `/encounter/immunization/saveSchedule` and `/saveConfig`: both ask for `_prevention` w besides `_demographic` w. The page that leads there needed `_prevention` w already, so only a request made by hand is refused
+  that was stored before. Test: none for the difference. Recordings: not seen.
 
 ## Found, not changed
 

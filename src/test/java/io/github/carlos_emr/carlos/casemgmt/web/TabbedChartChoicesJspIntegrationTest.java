@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.web.context.WebApplicationContext;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -24,6 +25,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** The tabbed chart keeps what the user has chosen to see, and offers the other choice. */
 @Tag("integration")
@@ -95,5 +97,9 @@ class TabbedChartChoicesJspIntegrationTest {
         LoggedInInfo login = new LoggedInInfo();
         login.setLoggedInProvider(new Provider("999998"));
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        // The tag that asks for the rights of the program looks for its service here.
+        WebApplicationContext web = mock(WebApplicationContext.class);
+        when(web.getBean(CaseManagementManager.class)).thenReturn(mock(CaseManagementManager.class));
+        request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, web);
     }
 }

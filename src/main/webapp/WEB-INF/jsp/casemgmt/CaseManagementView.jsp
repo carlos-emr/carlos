@@ -38,8 +38,6 @@
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.model.*" %>
-<%@page import="org.springframework.web.context.WebApplicationContext" %>
-<%@page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
 <%@ page import="org.apache.logging.log4j.Logger" %>
 
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay" %>
@@ -207,9 +205,6 @@
                     <th width="8%"></th>
                     <th style="font-size: 20" colspan="2" width="80%"><b>Case
                         Management Encounter</b></th>
-                    <%
-                        WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(getServletContext());
-                    %>
                     <th width="12%" align="right" nowrap></th>
                 </tr>
 
