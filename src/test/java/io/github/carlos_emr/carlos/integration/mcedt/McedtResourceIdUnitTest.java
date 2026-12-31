@@ -91,23 +91,20 @@ class McedtResourceIdUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "{0} {1}")
-    @CsvSource({"/mcedt/mcedt, delete", "/mcedt/mcedt, submit", "/mcedt/mcedt, download", "/mcedt/info, ",
-            "/mcedt/update, ", "/mcedt/resourceInfo, ", "/mcedt/resourceInfo, deleteFiles",
-            "/mcedt/download, download", "/mcedt/download, userDownload", "/mcedt/kaiautodl, download",
-            "/mcedt/kaiautodl, userDownload", "/mcedt/reSubmit, "})
+    @CsvSource({"POST, /mcedt/mcedtDelete", "POST, /mcedt/mcedtSubmit", "POST, /mcedt/mcedtDownload",
+            "GET, /mcedt/info", "GET, /mcedt/update", "GET, /mcedt/resourceInfo", "POST, /mcedt/sentDelete",
+            "POST, /mcedt/reSubmit", "POST, /mcedt/downloadSelected"})
     @DisplayName("should answer 400 without a page, and log only the exception type")
-    void shouldAnswerBadRequest_whenAPostedIdIsNotAWholeNumber(String address, String method) throws Exception {
-        SecurityInfoManager security = authorizeEndpoint("r", McedtSecurity.PRIVILEGE);
-        grantEndpointPrivileges(security, "w", McedtSecurity.PRIVILEGE);
+    void shouldAnswerBadRequest_whenAPostedIdIsNotAWholeNumber(String httpMethod, String address)
+            throws Exception {
+        SecurityInfoManager security = authorizeEndpoint("r", "_admin.billing");
+        grantEndpointPrivileges(security, "w", "_admin.billing");
 
         try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(
                 PageRoutes.of(address).controllerType(), McedtFailures.class);
              LogCapture log = LogCapture.forLogger(IncidentLog.class)) {
-            MockHttpServletRequest request = pages.signedIn("POST", address);
+            MockHttpServletRequest request = pages.signedIn(httpMethod, address);
             request.setParameter("resourceId", "secret-looking-value");
-            if (method != null) {
-                request.setParameter("method", method);
-            }
 
             MockHttpServletResponse response = pages.send(request);
 

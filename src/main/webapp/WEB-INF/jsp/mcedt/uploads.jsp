@@ -34,51 +34,13 @@
 <!DOCTYPE html>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-
-
-
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
 
 <html>
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
         <jsp:include page="head-includes.jsp"/>
-        <script language="javascript">
-            function removeSelected(control) {
-                return submitForm('removeSelected', control);
-            }
-
-            function uploadToMcedt(control) {
-                return submitForm('uploadToMcedt', control);
-            }
-
-            function cancelUpload(control) {
-                return submitForm('cancelUpload', control);
-            }
-
-            function addNew(control) {
-                return submitForm('addNew', control);
-            }
-
-            function submitForm(methodType, control) {
-                if (control) {
-                    control.disabled = true;
-                }
-
-                var method = jQuery("#method");
-                method.val(methodType);
-
-                var form = jQuery("#form");
-                form.submit();
-                return true;
-            }
-        </script>
-
-
         <title>MCEDT: Upload</title>
 
         <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
@@ -90,22 +52,19 @@
 
             <h2>Create New Upload</h2>
 
-            <form action="${pageContext.request.contextPath}/mcedt/uploads" method="post" id="form">
+            <form action="${ctx}/mcedt/uploadsSendToMcedt" method="post" onsubmit="event.submitter.disabled = true;">
 
                 <jsp:include page="messages.jsp"/>
 
-                <input id="method" name="method" type="hidden" value=""/>
-
-                <c:set var="uploadsEmpty" value="${empty mcedtUploads}"></c:set>
                 <c:choose>
-                    <c:when test="${uploadsEmpty}">
+                    <c:when test="${empty mcedtUploads}">
                         <p>Please add at least one file to the upload.</p>
 
                         <div>
-                            <button class="btn btn-secondary" onclick="return addNew(this)">Add
-                                File
+                            <a class="btn btn-secondary" href="${ctx}/mcedt/openAddUploadMailbox">Add File</a>
+                            <button type="submit" class="btn btn-secondary" formaction="${ctx}/mcedt/uploadsCancel">
+                                Cancel
                             </button>
-                            <button class="btn btn-secondary" onclick="return cancelUpload(this)">Cancel</button>
                         </div>
 
                     </c:when>
@@ -118,7 +77,6 @@
                                 <th>Description</th>
                             </tr>
                             </thead>
-                            </tr>
                             <c:forEach var="u" items="${mcedtUploads}" varStatus="i">
                                 <tr>
                                     <td><input type="checkbox" value="${i.index}"
@@ -130,10 +88,14 @@
                         </table>
 
                         <div>
-                            <button class="btn btn-secondary" onclick="return uploadToMcedt(this)">Upload to MCEDT</button>
-                            <button class="btn btn-secondary" onclick="return removeSelected(this)">Remove Selected Files</button>
-                            <button class="btn btn-secondary" onclick="return addNew(this)">Add More Files</button>
-                            <button class="btn btn-secondary" onclick="return cancelUpload(this)">Cancel</button>
+                            <button type="submit" class="btn btn-secondary">Upload to MCEDT</button>
+                            <button type="submit" class="btn btn-secondary"
+                                    formaction="${ctx}/mcedt/uploadsRemoveSelected">Remove Selected Files
+                            </button>
+                            <a class="btn btn-secondary" href="${ctx}/mcedt/openAddUploadMailbox">Add More Files</a>
+                            <button type="submit" class="btn btn-secondary" formaction="${ctx}/mcedt/uploadsCancel">
+                                Cancel
+                            </button>
                         </div>
                     </c:otherwise>
                 </c:choose>

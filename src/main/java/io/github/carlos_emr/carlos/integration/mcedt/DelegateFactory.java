@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderConfig;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -58,7 +59,7 @@ public class DelegateFactory {
     public static EDTDelegate getEDTDelegateInstance(String serviceId) {
         String effective = serviceId == null || serviceId.isBlank()
                 ? CarlosProperties.getInstance().getProperty("mcedt.service.id") : serviceId;
-        if (effective == null || effective.isBlank()) throw new IllegalStateException("MCEDT service ID is missing");
+        if (effective == null || effective.isBlank()) throw new McedtNoticeException("MCEDT service ID is missing");
         while (true) {
             var generation = DELEGATES.get();
             EDTDelegate delegate = generation.computeIfAbsent(effective, DelegateFactory::newDelegate);
@@ -78,12 +79,14 @@ public class DelegateFactory {
         if (!stored.startsWith(UserProperty.MCEDT_PASSWORD_PREFIX)) return stored;
         String ciphertext = stored.substring(UserProperty.MCEDT_PASSWORD_PREFIX.length());
         if (ciphertext.isBlank() || !EncryptionUtils.isEncrypted(ciphertext)) {
-            throw new IllegalStateException("Invalid MCEDT account encoding");
+            throw new McedtNoticeException("Invalid MCEDT account encoding");
         }
         try {
             return EncryptionUtils.decrypt(ciphertext);
         } catch (Exception failure) {
-            throw new IllegalStateException("MCEDT account password could not be decrypted", failure);
+            // The page shows the text of a notice and nothing logs it, so its cause is logged here.
+            logger.error("The MCEDT account password could not be decrypted{}", LogSafe.exceptionTrace(failure));
+            throw new McedtNoticeException("MCEDT account password could not be decrypted");
         }
     }
 

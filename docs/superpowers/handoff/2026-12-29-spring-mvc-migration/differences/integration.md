@@ -26,17 +26,26 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
     sentence. `method=cancelUpload` ("Return", "Done") is a plain link to the menu.
   - Tests: `AutomaticUploadControllerUnitTest`, `MailboxPagesIntegrationTest`.
 - integration-5 Automatic download (`/mcedt/kaiautodl`, `/mcedt/kaiautodlDownload`).
-  - What was wrong: after the last file the page said "No new documents to download." and dropped the list. Two windows, or a reload, could fetch a file twice. A step after the end of the session failed (500).
-  - What is right now: the list stays with what became of each file, one step runs at a time, and a run whose session has ended says so.
+  - What was wrong: the page dropped the list after the last file, so nobody saw what became of each file. Two windows, or a reload, could fetch a file twice. A step after the end of the session failed (500).
+  - What is right now: the list stays above the numbers of saved and remaining files (#7799), one step runs at a time, and a run whose session has ended says so.
   - Tests: `AutomaticDownloadControllerUnitTest`, `MailboxPagesIntegrationTest`.
 - integration-6 Password for MCEDT (`/mcedt/kaichpass`, `/mcedt/kaichpassChangePassword`; findings 220 and 221, #4581, #4582).
   - What was wrong: the server stored a blank password and one whose confirmation differed. The page showed the user name "null" without a configured one. Enter in the form pressed "Cancel".
   - What is right now: the server refuses both with the texts of the login record pages and keeps the old password. Enter changes the password.
   - Tests: `PasswordControllerUnitTest`, `MailboxPagesIntegrationTest`.
 - integration-7 Upload form of the older interface (`/mcedt/uploads?method=addNew`, `/mcedt/addUpload`).
-  - What was wrong: its form posted to the address of the mailbox without an operation, and the chosen file was lost without a word.
-  - What is right now (answer 2): the older interface shows the upload form of the mailbox. The file lies in the outbox and stands on the Upload tab. Nothing new talks to the Ministry.
-  - Tests: `UploadControllerUnitTest`.
+  - What was wrong: the older interface had a form of its own for the same work. It asked for a type and a description that nothing used, because the file goes to the outbox of the mailbox.
+  - What is right now (answer 2): "Add File" opens the upload form of the mailbox. The file lies in the outbox and stands on the Upload tab, which "Cancel" shows as well. Nothing new talks to the Ministry.
+  - Tests: `McedtOlderUploadJspIntegrationTest`, `UploadControllerUnitTest`.
+- integration-47 Sent files of an earlier year (`/mcedt/uploadAndSubmitToMcedt`, `/mcedt/autoUploadSubmitToMcedt`; DEF-237).
+  - What was wrong: claim files get the same names every year. A file sent by hand stayed in the outbox when ONEDT_SENT had one with its name, and the page said not to send it again. The automatic upload deleted the older file.
+  - What is right now: both keep the older file under a name with its date (`HA123456.001` becomes `HA123456-2025-06-15.001`), and the new one takes its place.
+  - Tests: `UploadControllerUnitTest`, `AutomaticUploadControllerUnitTest`.
+- integration-48 HTTP methods and rights of the MCEDT addresses, both interfaces.
+  - Before: nearly every address took GET and POST, and an operation that sends, stores or deletes asked for the right to write itself, after the request had been read.
+  - What is right now: a page is opened with GET, an operation is sent with POST; only `/mcedt/mcedt` takes both, because operations end there. The address of such an operation needs the right to write, before the request is read.
+    Only `/mcedt/addUploadFile` and `/mcedt/updateAddRequest` take a file. `/mcedt/openAutoUpload` never had an operation and no longer looks for one (before: 400).
+  - Tests: `MailboxOperationUnitTest`, `UploadControllerUnitTest`, `PageRouteTableUnitTest`.
 
 ## Pages of one province
 
@@ -45,13 +54,18 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - What is right now: a page of another province answers 404 for every HTTP method before the right is asked.
   - Tests: `PageHandlerMappingUnitTest`.
 
-## Older MCEDT interface (written, no test has run yet)
+## Older MCEDT interface
 
 - integration-9 List after a failure (`/mcedt/mcedtSubmit`, `/mcedt/mcedtDownload`). Before: a submission or a download that failed showed an empty list, and a file without content broke the archive. Now: the list with the reason; the archive is
   complete before the first byte goes out. Tests: `ResourceControllerUnitTest`.
 - integration-10 Files of an update (`/mcedt/update`). Before: the page showed the files of the last visit, whatever files were chosen, and refused numbers larger than an int. Now: other numbers are loaded anew, and every whole number is taken.
   Tests: `UpdateControllerUnitTest`.
 - integration-11 "Remove selected" with nothing ticked (`/mcedt/uploadsRemoveSelected`). Before: 500. Now: the page. Tests: `UploadControllerUnitTest`.
+
+## MCEDT, both interfaces
+
+- integration-15 Text of a failure on the MCEDT pages. Before: the text of any exception stood on the page, also the names of hosts and the texts of a broken connection. Now: an answer of the Ministry and the texts of CARLOS stand
+  there as before. For everything else the page says "An unexpected error occurred" with a reference number, and the log has the failure under the same number, without its text. Tests: `McedtMessageCreatorUnitTest`, `DelegateFactoryUnitTest`.
 
 ## HRM administration (written, no test has run yet)
 
@@ -64,7 +78,6 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 Read in the source, not run, unless an entry says so.
 
 - MCEDT, older interface (Administration > Billing > MCEDT): nothing can fill its own upload list (session attribute `mcedtUploads`), so its operations "remove selected" and "send" have nothing to work on. Retire the older interface?
-- MCEDT: claim files get the same names every year. A manual upload does not replace the file of last year in ONEDT_SENT: the file is sent, stays in the outbox, and the user is told not to send it again. The automatic upload replaces it.
 - MCEDT: the texts of the mailbox pages are only English, as before.
 
 ## Nothing reaches it

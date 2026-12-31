@@ -34,47 +34,14 @@
 <!DOCTYPE html>
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
 
 <html>
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
 
         <jsp:include page="head-includes.jsp"/>
-
-        <script language="javascript">
-            function cancel(control) {
-                return submitForm('cancel', control);
-            }
-
-            function modifyResource(resourceId) {
-                window.location.href = "<%= request.getContextPath() %>/mcedt/openUpdateUpload?resourceId=" + resourceId;
-                return false;
-            }
-
-            function modify(control) {
-                return submitForm('sendUpdateRequest', control);
-            }
-
-            function submitForm(methodType, control) {
-                if (control) {
-                    control.disabled = true;
-                }
-
-                var method = jQuery("#method");
-                method.val(methodType);
-
-                var form = jQuery("form");
-                form.submit();
-                return true;
-            }
-        </script>
-
 
         <title>MCEDT: Updates</title>
 
@@ -87,23 +54,22 @@
 
             <h2>Update Resource</h2>
 
-            <form action="${pageContext.request.contextPath}/mcedt/update" method="post" id="form">
+            <form action="${ctx}/mcedt/updateSend" method="post" onsubmit="event.submitter.disabled = true;">
 
                 <jsp:include page="messages.jsp"/>
 
-                <input id="method" name="method" type="hidden" value="cancel"/>
-
                 <table class="table table-striped  table-sm">
-                    <c:forEach var="d" items="${mcedtUploadDetails.data}" varStatus="i">
+                    <c:forEach var="d" items="${mcedtUploadDetails.data}">
                         <tr>
                             <td>${carlos:forHtml(d.resourceID)} ${carlos:forHtml(d.resourceType)} ${carlos:forHtml(d.description)}
                             </td>
                             <td><c:choose>
-                                <c:when test="${empty d.modifyTimestamp}">
-                                    <button class="btn btn-secondary" onclick="return modifyResource(${d.resourceID})">Modify</button>
+                                <c:when test="${waitingIds.contains(d.resourceID)}">
+                                    <button type="button" class="btn btn-secondary" disabled>Modify</button>
                                 </c:when>
                                 <c:otherwise>
-                                    <button class="btn btn-secondary" disabled="disabled">Modify</button>
+                                    <a class="btn btn-secondary"
+                                       href="${ctx}/mcedt/openUpdateUpload?resourceId=${d.resourceID}">Modify</a>
                                 </c:otherwise>
                             </c:choose></td>
                         </tr>
@@ -111,8 +77,8 @@
                 </table>
 
                 <div>
-                    <button class="btn btn-primary" onclick="modify(this)">Save Changes</button>
-                    <button class="btn btn-secondary" onclick="return cancel(this)">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                    <button type="submit" class="btn btn-secondary" formaction="${ctx}/mcedt/updateCancel">Cancel</button>
                 </div>
 
             </form>

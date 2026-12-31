@@ -469,10 +469,6 @@
 4	0	src/main/webapp/WEB-INF/jsp/lab/LinkReq.jsp
 1	0	src/main/webapp/WEB-INF/jsp/layouts/html_top.jspf
 3	0	src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp
-5	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp
-2	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/changepass.jsp
-9	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/index.jsp
-4	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/upload.jsp
 6	0	src/main/webapp/WEB-INF/jsp/messenger/CreateMessage.jsp
 17	0	src/main/webapp/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp
 49	5	src/main/webapp/WEB-INF/jsp/messenger/DisplayMessages.jsp

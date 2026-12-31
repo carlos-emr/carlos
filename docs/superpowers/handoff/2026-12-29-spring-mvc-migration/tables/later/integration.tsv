@@ -1,0 +1,14 @@
+# Sign-in, ONE ID, MCEDT, HRM, OLIS, SMART, eReferral, DHDR. Entries integration-n: differences/integration.md. Written from the source, not yet compared with a recording.
+mcedt/info|mcedt/kaichpass|mcedt/kaimcedt|mcedt/openAddUploadMailbox|mcedt/openAutoUpload|mcedt/openUpdateUpload|mcedt/resourceInfo|mcedt/update|mcedt/upload|mcedt/uploads	*	*	. && ^new 405 POST$	integration-48	links open these pages, nothing posts to them
+mcedt/autoUpload|mcedt/kaiautodl	*	*	. && ^new 405 (?:GET|HEAD)$	integration-48	the button of the menu starts a run with POST
+mcedt/*#*	*	*	. && ^new 405 (?:GET|HEAD)$	integration-48	an operation is sent with POST
+mcedt/openAutoUpload	*	*	. && ^status (?:400|500)->200$	integration-48	the page has no operation and reads none
+mcedt/addUpload|mcedt/download	*	*	. && ^status \d+->404$	integration-48	without an operation nobody asked for these addresses
+mcedt/uploads#addNew	*	*	.	integration-7	"Add File" opens the upload form of the mailbox
+mcedt/uploads#removeSelected	*	*	. && ^status 500->200$	integration-11	nothing was ticked
+mcedt/*	*	*	. && ^status (?:200|500)->400$	integration-10	a number that cannot be read is refused
+mcedt/*	*	body	.	integration-1	each button has the address of its operation, the mailbox draws the open tab only and each message once (integration-1 to integration-7, integration-47)
+mcedt/*	*	header	^[-+](?:cache-control|pragma|expires): 	page-headers	the headers of every page
+mcedt/*	*	session	.	integration-1	each tab keeps its own list, and a run has an object of its own
+mcedt/*	*	file	.	integration-3	a sent file lies in ONEDT_SENT, a file that stays in the outbox is named (integration-3, integration-4, integration-47)
+mcedt/*	*	log	.	integration-15	a failure is logged with its number, without its text

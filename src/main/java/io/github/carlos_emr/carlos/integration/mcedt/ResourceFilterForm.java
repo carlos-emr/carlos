@@ -28,74 +28,35 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt;
 
-import java.math.BigInteger;
-import ca.ontario.health.edt.*;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.io.Serializable;
+
+import ca.ontario.health.edt.ResourceStatus;
+import org.apache.commons.lang3.StringUtils;
 
 /**
- * The fields of a request to {@link ResourceController}.
+ * Which of the files that the Ministry keeps are listed, and which page of the list. An empty field leaves nothing out.
  *
+ * @param serviceId the billing number whose files are listed, or {@code null} for that of the clinic
  * @since 2026-12-29
  */
-public class ResourceFilterForm {
+public record ResourceFilterForm(String serviceId, String resourceType, ResourceStatus status, Integer pageNo)
+        implements Serializable {
 
-    private String resourceType;
-    private String status;
-    private Integer pageNo;
-    private String serviceIdSent;
-
-    public String getResourceType() {
-        return resourceType;
+    public ResourceFilterForm {
+        serviceId = StringUtils.trimToNull(serviceId);
+        resourceType = StringUtils.trimToNull(resourceType);
+        pageNo = pageNo == null || pageNo < 1 ? Integer.valueOf(1) : pageNo;
     }
 
-    public void setResourceType(String resourceType) {
-        this.resourceType = resourceType;
+    /**
+     * This filter, chosen while the list of another one was shown. The page number counts within that list; a different
+     * list starts at its first page.
+     */
+    public ResourceFilterForm chosenFrom(ResourceFilterForm shown) {
+        return firstPage().equals(shown.firstPage()) ? this : firstPage();
     }
 
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public Integer getPageNo() {
-        return pageNo;
-    }
-
-    public void setPageNo(Integer pageNo) {
-        this.pageNo = pageNo;
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public ResourceStatus getStatusAsResourceStatus() {
-        if (getStatus() == null) {
-            return null;
-        }
-
-        for (ResourceStatus r : ResourceStatus.values()) {
-            if (r.name().equalsIgnoreCase(getStatus())) {
-                return r;
-            }
-        }
-
-        return null;
-    }
-
-    public BigInteger getPageNoAsBigInt() {
-        if (getPageNo() == null) {
-            return null;
-        }
-        return BigInteger.valueOf(getPageNo().longValue());
-    }
-
-    public String getServiceIdSent() {
-        return serviceIdSent;
-    }
-
-    public void setServiceIdSent(String serviceId) {
-        this.serviceIdSent = serviceId;
+    private ResourceFilterForm firstPage() {
+        return new ResourceFilterForm(serviceId, resourceType, status, 1);
     }
 }

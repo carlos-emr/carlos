@@ -12,8 +12,9 @@
  * NEVER REACHED. Upload & Submit (the tab's Submit button), "Upload new files" and "Download new files" on the
  * Menu tab, the Sent and Download tabs, Re-Submit and Check Connection are never clicked, and the older
  * Administration ▸ MCEDT Interface page (/mcedt/mcedt, which lists the Ministry's mailbox on load) is never
- * opened. The browser's own requests are recorded and a step asserts none went to an MCEDT service route and
- * none left the application's origin; every probe sent by script is one of the three local mutators below.
+ * opened. The browser's own requests are recorded and a step asserts none went to an address that may ask the
+ * Ministry (lib/mcedt-service-routes.js) and none left the application's origin; every probe sent by script is
+ * one of the three local mutators below.
  * mcedt.service.url is empty on the packaged install, so even a stray call could not leave the machine.
  *
  * WHAT IS ASSERTED, in step order (the labels below are the manifest's expectedFailure vocabulary):
@@ -77,6 +78,7 @@ const { captureRequest } = require('./lib/get-reject-probe');
 const { buildReplay, sendReplay, sessionToken } = require('./lib/mutation-replay');
 const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { revealAuditLink } = require('./lib/playwright-link-audit');
+const { mayAskTheMinistry } = require('./lib/mcedt-service-routes');
 const D = require('./lib/download-contract');
 const L = require('./lib/mcedt-local-state');
 const { createFixture, removeFixture, checkedDiskDirectory } = require('./billing-on-group-disk-zero-total-playwright-checks');
@@ -114,10 +116,6 @@ const PIN = (process.env.MCEDT_PIN || '').trim();
 function validatePin(value = PIN) {
   if (!['', 'short-name', 'plaintext'].includes(value)) throw new Error(`MCEDT_PIN must be unset, short-name or plaintext, not ${value}`);
 }
-
-// Routes whose handlers call the Ministry (Upload & Submit, Upload new files, Download, Sent, Re-Submit, the old interface).
-const SERVICE_PATHS = /\/mcedt\/(autoUpload|kaiautodl|download|resourceInfo|reSubmit|mcedt|uploads|update|info)$/;
-const SERVICE_METHODS = /(^|&)method=(uploadToMcedt|submitToMcedt|uploadSubmitToMcedt|loadDownloadList|loadSentList)(&|$)/;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -202,10 +200,7 @@ async function workflow(s) {
   const browserRequests = [];
   context.on('request', (request) => {
     const url = new URL(request.url());
-    browserRequests.push({
-      method: request.method(), host: url.host, path: url.pathname, type: request.resourceType(),
-      post: request.method() === 'POST' ? (request.postData() || '').slice(0, 400) : '',
-    });
+    browserRequests.push({ host: url.host, path: url.pathname, type: request.resourceType() });
   });
 
   // ---- small helpers -------------------------------------------------------------------------------------
@@ -261,8 +256,8 @@ async function workflow(s) {
     return ctx.request.fetch(url(route), options);
   }
   const get = (ctx, route) => ctx.request.get(url(route), { failOnStatusCode: false, maxRedirects: 0, timeout: 60000 });
-  const addForm = (name, bytes) => ({ method: 'addUpload', addUploadFile: { name, mimeType: 'application/octet-stream', buffer: bytes } });
-  const deleteForm = (fileName) => ({ method: 'deleteUpload', fileName, description: '', resourceType: '' });
+  const addForm = (name, bytes) => ({ addUploadFile: { name, mimeType: 'application/octet-stream', buffer: bytes } });
+  const deleteForm = (fileName) => ({ fileName, resourceType: '' });
   // messages.jsp escapes each message and keeps its line breaks with a styled <p>; read the text back as shown.
   const shownText = (escaped) => escaped.replace(/&(#\d+|#x[0-9a-f]+|amp|lt|gt|quot|apos);/gi, (entity, code) => {
     const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[code.toLowerCase()];
@@ -343,14 +338,14 @@ async function workflow(s) {
     await s.step(STEP.shortNameControl, async () => {
       const token = await sessionToken(admin, config.baseUrl);
       await unchanged('Add of a two-character name', async () => {
-        const response = await post(context, '/mcedt/addUpload', { multipart: addForm('ab', claimBytes('short')), token, referer: '/mcedt/openAddUploadMailbox' });
+        const response = await post(context, '/mcedt/addUploadFile', { multipart: addForm('ab', claimBytes('short')), token, referer: '/mcedt/openAddUploadMailbox' });
         const body = await response.text();
         h.assert(response.status() === 200 && Object.prototype.hasOwnProperty.call(response.headers(), h.APPLICATION_HEADER),
           `Add of a two-character name answered HTTP ${response.status()}, not the application's page`);
         h.assert(alertText(body).includes('not a supported file Name'), 'Add of a two-character name was not refused with the application\'s message');
       });
       await unchanged('Add of a one-character name', async () => {
-        const response = await post(context, '/mcedt/addUpload', { multipart: addForm('x', claimBytes('short')), token, referer: '/mcedt/openAddUploadMailbox' });
+        const response = await post(context, '/mcedt/addUploadFile', { multipart: addForm('x', claimBytes('short')), token, referer: '/mcedt/openAddUploadMailbox' });
         oneCharacter = { status: response.status(), message: alertText(await response.text()) };
       });
     });
@@ -428,7 +423,7 @@ async function workflow(s) {
     await file.waitFor({ state: 'visible', timeout: 20000 });
     await file.setInputFiles({ name: names.add, mimeType: 'application/octet-stream', buffer: bytes });
     const created = mailbox().getByRole('button', { name: 'Create' });
-    addCaptured = await captureRequest(admin, (u) => u.pathname.endsWith('/mcedt/addUpload'), () => created.click());
+    addCaptured = await captureRequest(admin, (u) => u.pathname.endsWith('/mcedt/addUploadFile'), () => created.click());
     h.assert(addCaptured.status === 200, `Create answered HTTP ${addCaptured.status}`);
     await mailbox().locator('#upload').waitFor({ state: 'visible', timeout: 20000 });
     const message = await mailbox().locator('.alert-info').first().innerText();
@@ -461,7 +456,7 @@ async function workflow(s) {
     ];
     for (const [what, name, expected] of attempts) {
       await unchanged(`Add of ${what}`, async () => {
-        const response = await post(context, '/mcedt/addUpload', { multipart: addForm(name, bytes), token, referer: '/mcedt/openAddUploadMailbox' });
+        const response = await post(context, '/mcedt/addUploadFile', { multipart: addForm(name, bytes), token, referer: '/mcedt/openAddUploadMailbox' });
         const body = await response.text();
         if (h.isWafPage(response.status(), body)) {
           // The front door's rule, not the application's: reported, never counted as the application's refusal.
@@ -493,14 +488,14 @@ async function workflow(s) {
     h.assert(await mailbox().locator('#deleteUpload').isEnabled(), 'Ticking a file did not enable Delete Selected');
     h.assert(await mailbox().locator(`#upload input.fileNames[value="${names.bystander}"]`).isChecked() === false, 'The bystander is ticked');
     const dialogs = await h.withExpectedDialogs(admin, async () => {
-      deleteCaptured = await captureRequest(admin, (u) => u.pathname.endsWith('/mcedt/upload'), () => mailbox().locator('#deleteUpload').click());
+      deleteCaptured = await captureRequest(admin, (u) => u.pathname.endsWith('/mcedt/uploadDelete'), () => mailbox().locator('#deleteUpload').click());
       await until(async () => {
         const now = await listed();
         return !now.includes(names.add) && now.includes(names.bystander);
       }, 'The Upload tab still lists the deleted file, or no longer lists the bystander');
     });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Delete Selected must ask for confirmation exactly once');
-    h.assert(deleteCaptured.status === 200 && deleteCaptured.params.get('method') === 'deleteUpload', 'Delete Selected did not post method=deleteUpload');
+    h.assert(deleteCaptured.status === 200, `Delete Selected answered HTTP ${deleteCaptured.status}`);
     h.assert(deleteCaptured.params.get('fileName') === names.add, 'Delete Selected named another file than the ticked one');
     h.assert(!fs.existsSync(outboxFile(names.add)), 'Delete Selected left the file in ONEDT_OUTBOX');
     h.assert(fs.readFileSync(outboxFile(names.bystander)).equals(bystanderBytes), 'Delete Selected changed the bystander file');
@@ -521,7 +516,7 @@ async function workflow(s) {
       ['an empty name', '', 'Invalid filename'],
     ]) {
       await unchanged(`Delete of ${what}`, async () => {
-        const response = await post(context, '/mcedt/upload', { form: deleteForm(list), token, referer: '/mcedt/upload' });
+        const response = await post(context, '/mcedt/uploadDelete', { form: deleteForm(list), token, referer: '/mcedt/upload' });
         const body = await response.text();
         h.assert(response.status() === 200 && Object.prototype.hasOwnProperty.call(response.headers(), h.APPLICATION_HEADER),
           `Delete of ${what} answered HTTP ${response.status()} instead of the application's page`);
@@ -550,11 +545,10 @@ async function workflow(s) {
         await mailbox().locator('#conPassword').fill(value);
         const dialogs = await h.withExpectedDialogs(admin, async () => {
           const submit = () => mailbox().getByRole('button', { name: 'Update Password' }).click();
-          const captured = await captureRequest(admin, (u) => u.pathname.endsWith('/mcedt/kaichpass'), submit);
+          const captured = await captureRequest(admin, (u) => u.pathname.endsWith('/mcedt/kaichpassChangePassword'), submit);
           if (round === 1) passwordCaptured = captured;
-          h.assert(captured.status === 200 && captured.params.get('method') === 'changePassword', 'Update Password did not post method=changePassword');
-          // The success page raises an alert and returns to the Menu tab by itself (the cancel result forwards to
-          // kaimcedt, so the frame keeps the /mcedt/kaichpass address: the Menu heading is the proof, not the URL).
+          h.assert(captured.status === 200, `Update Password answered HTTP ${captured.status}`);
+          // The success page raises an alert and returns to the Menu tab by itself.
           await mailbox().getByRole('heading', { name: 'Welcome To MCEDT' }).waitFor({ state: 'visible', timeout: 20000 });
         });
         h.assert(dialogs.some((dialog) => /changed successfully/.test(dialog.text || '')), `Round ${round}: no success alert after Update Password`);
@@ -602,7 +596,7 @@ async function workflow(s) {
     h.assert(control.status() === 200 && !fs.existsSync(sacrificial.file), 'Control: Delete with a token did not remove the sacrificial file');
     const controlBytes = claimBytes('control');
     ledger.expect(names.control, controlBytes);
-    const added = await post(context, '/mcedt/addUpload', { multipart: addForm(names.control, controlBytes), token, referer: '/mcedt/openAddUploadMailbox' });
+    const added = await post(context, '/mcedt/addUploadFile', { multipart: addForm(names.control, controlBytes), token, referer: '/mcedt/openAddUploadMailbox' });
     h.assert(added.status() === 200 && fs.existsSync(outboxFile(names.control)) && fs.readFileSync(outboxFile(names.control)).equals(controlBytes),
       'Control: Add with a token did not write the file byte for byte');
     const valueBeforeControl = storedDigest();
@@ -614,17 +608,17 @@ async function workflow(s) {
     const targets = {
       delete: {
         kind: 'file',
-        get: `/mcedt/upload?method=deleteUpload&fileName=${encodeURIComponent(names.bystander)}`,
+        get: `/mcedt/uploadDelete?fileName=${encodeURIComponent(names.bystander)}`,
         tokenless: () => sendReplay(context, buildReplay(deleteCaptured, { origin, token: null, overrides: { fileName: names.bystander } })),
       },
       add: {
         kind: 'file',
-        get: `/mcedt/addUpload?method=addUpload&fileName=${encodeURIComponent(names.control)}`,
-        tokenless: () => post(context, '/mcedt/addUpload', { multipart: addForm(`HK${digits(41n)}.994`, claimBytes('tokenless')), referer: '/mcedt/openAddUploadMailbox' }),
+        get: `/mcedt/addUploadFile?fileName=${encodeURIComponent(names.control)}`,
+        tokenless: () => post(context, '/mcedt/addUploadFile', { multipart: addForm(`HK${digits(41n)}.994`, claimBytes('tokenless')), referer: '/mcedt/openAddUploadMailbox' }),
       },
       password: {
         kind: 'property',
-        get: `/mcedt/kaichpass?method=changePassword&password=${encodeURIComponent(passwords.probe)}`,
+        get: `/mcedt/kaichpassChangePassword?password=${encodeURIComponent(passwords.probe)}`,
         tokenless: () => sendReplay(context, buildReplay(passwordCaptured, { origin, token: null, overrides: { password: passwords.probe, conPassword: passwords.probe } })),
       },
     };
@@ -653,9 +647,9 @@ async function workflow(s) {
     }
     const doctorToken = await sessionToken(doctor.page, config.baseUrl);
     const mutate = {
-      delete: { kind: 'file', send: (ctx, tok) => post(ctx, '/mcedt/upload', { form: deleteForm(names.bystander), token: tok, referer: '/mcedt/upload' }) },
-      add: { kind: 'file', send: (ctx, tok) => post(ctx, '/mcedt/addUpload', { multipart: addForm(`HK${digits(37n)}.993`, claimBytes('privilege')), token: tok, referer: '/mcedt/openAddUploadMailbox' }) },
-      password: { kind: 'property', send: (ctx, tok) => post(ctx, '/mcedt/kaichpass', { form: { method: 'changePassword', password: passwords.probe }, token: tok, referer: '/mcedt/kaichpass' }) },
+      delete: { kind: 'file', send: (ctx, tok) => post(ctx, '/mcedt/uploadDelete', { form: deleteForm(names.bystander), token: tok, referer: '/mcedt/upload' }) },
+      add: { kind: 'file', send: (ctx, tok) => post(ctx, '/mcedt/addUploadFile', { multipart: addForm(`HK${digits(37n)}.993`, claimBytes('privilege')), token: tok, referer: '/mcedt/openAddUploadMailbox' }) },
+      password: { kind: 'property', send: (ctx, tok) => post(ctx, '/mcedt/kaichpassChangePassword', { form: { password: passwords.probe }, token: tok, referer: '/mcedt/kaichpass' }) },
     };
     for (const [key, m] of Object.entries(mutate)) {
       await unchanged(`doctor ${key}`, () => refused(`doctor ${key} with a valid token`, () => m.send(doctor.context, doctorToken), m.kind));
@@ -684,7 +678,7 @@ async function workflow(s) {
     const outside = browserRequests.filter((request) => request.host !== config.baseUrl.host
       && ['document', 'xhr', 'fetch', 'websocket', 'eventsource', 'other'].includes(request.type));
     h.assert(outside.length === 0, `${outside.length} browser request(s) left the application's origin`);
-    const service = browserRequests.filter((request) => SERVICE_PATHS.test(request.path) || (request.method === 'POST' && SERVICE_METHODS.test(request.post)));
+    const service = browserRequests.filter((request) => mayAskTheMinistry(request.path));
     h.assert(service.length === 0, `${service.length} browser request(s) went to an MCEDT service route`);
     h.assert(browserRequests.some((request) => request.path.endsWith('/mcedt/kaimcedt')) && browserRequests.some((request) => request.path.endsWith('/mcedt/upload')),
       'The recorded browser traffic does not include the mailbox pages this step is about');
