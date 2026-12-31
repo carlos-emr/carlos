@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import io.github.carlos_emr.carlos.billing.CA.BillingPatientContext;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipBillingHistoryViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnDisplayViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistorySpecialistViewModelAssembler;
@@ -59,17 +59,19 @@ public class BillingHistoryController {
     private final BillingOnHistorySpecialistViewModelAssembler historyForSpecialist;
     private final BillingOnDisplayViewModelAssembler bill;
     private final BillingOhipBillingHistoryViewModelAssembler retiredBill;
+    private final BillingPatientNameLoader patientNames;
     private final SecurityInfoManager rights;
 
     public BillingHistoryController(BillingOnHistoryViewModelAssembler history,
                                     BillingOnHistorySpecialistViewModelAssembler historyForSpecialist,
                                     BillingOnDisplayViewModelAssembler bill,
                                     BillingOhipBillingHistoryViewModelAssembler retiredBill,
-                                    SecurityInfoManager rights) {
+                                    BillingPatientNameLoader patientNames, SecurityInfoManager rights) {
         this.history = history;
         this.historyForSpecialist = historyForSpecialist;
         this.bill = bill;
         this.retiredBill = retiredBill;
+        this.patientNames = patientNames;
         this.rights = rights;
     }
 
@@ -91,7 +93,7 @@ public class BillingHistoryController {
                                     @RequestParam(required = false) String serviceCode,
                                     HttpServletRequest request, LoggedInInfo user, Model model) {
         model.addAttribute("historySpecModel", historyForSpecialist.assemble(patient,
-                BillingPatientContext.name(request), day, serviceCode));
+                patientNames.name(request), day, serviceCode));
         auditRead(user, patient);
         return "billing/CA/ON/billingONHistorySpec";
     }

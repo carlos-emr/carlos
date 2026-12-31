@@ -41,6 +41,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
@@ -111,6 +112,7 @@ public class BillingShortcutPg2Service {
     private final BillingServiceDao billingServiceDao;
     private final BillingPercLimitDao billingPercLimitDao;
     private final BillingClaimSubmissionService saveObj;
+    private final BillingPatientNameLoader patientNames;
 
     public BillingShortcutPg2Service(BillingDao billingDao,
                                     BillingDetailDao billingDetailDao,
@@ -118,7 +120,8 @@ public class BillingShortcutPg2Service {
                                     DemographicDao demographicDao,
                                     BillingServiceDao billingServiceDao,
                                     BillingPercLimitDao billingPercLimitDao,
-                                    BillingClaimSubmissionService saveObj) {
+                                    BillingClaimSubmissionService saveObj,
+                                    BillingPatientNameLoader patientNames) {
         this.billingDao = billingDao;
         this.billingDetailDao = billingDetailDao;
         this.providerDao = providerDao;
@@ -126,6 +129,7 @@ public class BillingShortcutPg2Service {
         this.billingServiceDao = billingServiceDao;
         this.billingPercLimitDao = billingPercLimitDao;
         this.saveObj = saveObj;
+        this.patientNames = patientNames;
     }
 
     /** The confirmation of a hospital bill: what each service date costs, and what refuses the bill. Writes nothing. */
@@ -375,7 +379,7 @@ public class BillingShortcutPg2Service {
         b.sliCode(sliCode).sliNotApplicable(sliNotApplicable);
 
         b.admissionDate(nullToEmpty(request.getParameter("xml_vdate")));
-        b.demographicName(nullToEmpty(io.github.carlos_emr.carlos.billing.CA.BillingPatientContext.name(request)));
+        b.demographicName(nullToEmpty(patientNames.name(request)));
         b.dxCode(nullToEmpty(request.getParameter("dxCode")));
         b.rulePerc(nullToEmpty(request.getParameter("rulePerc")));
         b.referralDocName(nullToEmpty(request.getParameter("referralDocName")));
@@ -766,7 +770,7 @@ public class BillingShortcutPg2Service {
         b.setProviderNo(request.getParameter(PROVIDER_PARAMETER));
         b.setAppointmentNo(parseRequiredInt("appointment_no", request.getParameter("appointment_no")));
         b.setOrganizationSpecCode(request.getParameter("ohip_version"));
-        b.setDemographicName(io.github.carlos_emr.carlos.billing.CA.BillingPatientContext.requiredName(request));
+        b.setDemographicName(patientNames.requiredName(request));
         b.setHin(request.getParameter("hin"));
         b.setUpdateDate(new java.util.Date());
         b.setUpdateTime(new java.util.Date());

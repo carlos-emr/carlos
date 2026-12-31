@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnReviewViewModel;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -85,7 +86,6 @@ class BillingOnReviewViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         var patientManager = Mockito.mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         when(patientManager.getDemographic(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt()))
                 .thenAnswer(call -> demographicDao.getDemographic(String.valueOf((Integer) call.getArgument(1))));
-        registerMock(io.github.carlos_emr.carlos.managers.DemographicManager.class, patientManager);
         when(reviewPrep.getDxDescription(any())).thenReturn("Essential, benign hypertension");
         // The assembler unconditionally indexes into the result of these
         // two methods at lines 332-334; default null Mockito return NPEs.
@@ -111,7 +111,8 @@ class BillingOnReviewViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         io.github.carlos_emr.carlos.billings.ca.on.service.GstReportService gstReport =
                 Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.service.GstReportService.class);
         assembler = new BillingOnReviewViewModelAssembler(demographicDao, providerDao, reviewPrep, stubValidator,
-                serviceCodeLoader, lookupService, siteDao, gstSettingsService, gstReport, claimLoader);
+                serviceCodeLoader, lookupService, siteDao, gstSettingsService, gstReport, claimLoader,
+                new BillingPatientNameLoader(patientManager));
         request = new MockHttpServletRequest();
     }
 

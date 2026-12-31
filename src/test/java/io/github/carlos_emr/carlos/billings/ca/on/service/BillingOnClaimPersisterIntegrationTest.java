@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
@@ -109,6 +110,10 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
         patient.setLastName("Fixture"); patient.setFirstName("Patient");
         org.mockito.Mockito.when(manager.getDemographic(org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.eq(700001))).thenReturn(patient);
+    }
+
+    private BillingPatientNameLoader patientNames() {
+        return new BillingPatientNameLoader(applicationContext.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class));
     }
 
     @org.junit.jupiter.api.AfterEach
@@ -737,7 +742,7 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
         inputs.forEach(request::setParameter);
         var submissionService = new BillingClaimSubmissionService(persister,
                 org.mockito.Mockito.mock(BillingOnLookupService.class),
-                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class));
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class), patientNames());
         var submission = submissionService.getSubmission(request, BillingClaimSubmissionService.Payment.AS_ENTERED);
         int id = persister.addOneClaimHeaderRecord(submission.header());
         var values = new HashMap<String, String>();
@@ -792,7 +797,7 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
                 Map.entry("discount_1", "5.00"));
         inputs.forEach(request::setParameter);
         var service = new BillingClaimSubmissionService(persister,
-                org.mockito.Mockito.mock(BillingOnLookupService.class), codeDao);
+                org.mockito.Mockito.mock(BillingOnLookupService.class), codeDao, patientNames());
         var saved = service.saveBillingWithExtAndPayee(
                 service.getSubmission(request, BillingClaimSubmissionService.Payment.IN_FULL), request, "PAT", "Fixture payee",
                 BillingClaimSubmissionService.Payment.IN_FULL);

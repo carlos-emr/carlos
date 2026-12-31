@@ -26,6 +26,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
@@ -84,6 +85,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
     private BillingServiceDao billingServiceDao;
     private BillingPercLimitDao billingPercLimitDao;
     private BillingClaimSubmissionService submissionService;
+    private final DemographicManager patients = mock(DemographicManager.class);
     private BillingShortcutPg2Service service;
     private String previousNewBilling;
 
@@ -97,7 +99,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         billingPercLimitDao = mock(BillingPercLimitDao.class);
         service = new BillingShortcutPg2Service(billingDao, billingDetailDao, mock(ProviderDao.class),
                 mock(DemographicDao.class), billingServiceDao, billingPercLimitDao,
-                submissionService);
+                submissionService, new BillingPatientNameLoader(patients));
         when(submissionService.addBillingRecord(any()))
                 .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 1));
         // Every fee these tests price is in force on its date.
@@ -196,9 +198,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         patient.setDemographicNo(123);
         patient.setLastName("Doe");
         patient.setFirstName("Jane");
-        DemographicManager patientManager = mock(DemographicManager.class);
-        when(patientManager.getDemographic(any(), eq(123))).thenReturn(patient);
-        registerMock(DemographicManager.class, patientManager);
+        when(patients.getDemographic(any(), eq(123))).thenReturn(patient);
         doAnswer(call -> {
             Field id = Billing.class.getDeclaredField("id");
             id.setAccessible(true);

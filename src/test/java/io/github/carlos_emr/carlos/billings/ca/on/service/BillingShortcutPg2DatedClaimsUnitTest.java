@@ -12,6 +12,7 @@ import java.util.List;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
@@ -88,6 +89,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
     private BillingDetailDao billingDetailDao;
     private BillingServiceDao billingServiceDao;
     private BillingClaimSubmissionService submissionService;
+    private final DemographicManager patients = mock(DemographicManager.class);
     private BillingShortcutPg2Service service;
     private String previousNewBilling;
 
@@ -101,7 +103,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         submissionService = mock(BillingClaimSubmissionService.class);
         service = new BillingShortcutPg2Service(billingDao, billingDetailDao, mock(ProviderDao.class),
                 mock(DemographicDao.class), billingServiceDao, mock(BillingPercLimitDao.class),
-                submissionService);
+                submissionService, new BillingPatientNameLoader(patients));
         when(submissionService.addBillingRecord(any()))
                 .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 1));
         // No fee ends unless a test says so (endingFee).
@@ -823,9 +825,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         patient.setDemographicNo(123);
         patient.setLastName("FAKE-Doe");
         patient.setFirstName("FAKE-Jane");
-        DemographicManager patientManager = mock(DemographicManager.class);
-        when(patientManager.getDemographic(any(), eq(123))).thenReturn(patient);
-        registerMock(DemographicManager.class, patientManager);
+        when(patients.getDemographic(any(), eq(123))).thenReturn(patient);
         Field id = Billing.class.getDeclaredField("id");
         id.setAccessible(true);
         doAnswer(call -> {

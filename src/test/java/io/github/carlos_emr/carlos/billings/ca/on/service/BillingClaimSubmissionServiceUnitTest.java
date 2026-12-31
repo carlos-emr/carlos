@@ -26,6 +26,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService.Payment;
@@ -73,12 +74,12 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
-        service = new BillingClaimSubmissionService(mockPersister, mockLookupService, mockBillingServiceDao);
         patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
         patient.setDemographicNo(123); patient.setLastName("Doe"); patient.setFirstName("Jane");
         var patientManager = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         when(patientManager.getDemographic(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(123))).thenReturn(patient);
-        registerMock(io.github.carlos_emr.carlos.managers.DemographicManager.class, patientManager);
+        service = new BillingClaimSubmissionService(mockPersister, mockLookupService, mockBillingServiceDao,
+                new BillingPatientNameLoader(patientManager));
     }
 
     @org.junit.jupiter.api.AfterEach

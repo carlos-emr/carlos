@@ -37,6 +37,7 @@ import org.springframework.ui.Model;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipBillingHistoryViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnDisplayViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistorySpecialistViewModelAssembler;
@@ -72,9 +73,10 @@ class BillingHistoryControllerUnitTest extends CarlosUnitTestBase {
             mock(BillingOnHistorySpecialistViewModelAssembler.class);
     private final BillingOhipBillingHistoryViewModelAssembler retiredBill =
             mock(BillingOhipBillingHistoryViewModelAssembler.class);
+    private final DemographicManager patients = mock(DemographicManager.class);
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final BillingHistoryController controller = new BillingHistoryController(history, historyForSpecialist,
-            mock(BillingOnDisplayViewModelAssembler.class), retiredBill, rights);
+            mock(BillingOnDisplayViewModelAssembler.class), retiredBill, new BillingPatientNameLoader(patients), rights);
     private final Model model = new ExtendedModelMap();
 
     @BeforeEach
@@ -145,8 +147,6 @@ class BillingHistoryControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAuditOneRead_whenTheHistoryForASpecialistIsOpened() {
-        // The page takes the name of the patient from the patient's record.
-        registerMock(DemographicManager.class, mock(DemographicManager.class));
         BillingOnHistorySpecialistViewModel shown = mock(BillingOnHistorySpecialistViewModel.class);
         when(historyForSpecialist.assemble(eq("42"), any(), eq("30"), eq("A007A"))).thenReturn(shown);
 
@@ -166,7 +166,7 @@ class BillingHistoryControllerUnitTest extends CarlosUnitTestBase {
         Demographic alice = new Demographic();
         alice.setLastName("FAKE-History");
         alice.setFirstName("Alice");
-        when(createAndRegisterMock(DemographicManager.class).getDemographic(user, 42)).thenReturn(alice);
+        when(patients.getDemographic(user, 42)).thenReturn(alice);
 
         controller.showForSpecialist("42", null, null, request, user, model);
 

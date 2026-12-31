@@ -26,6 +26,7 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingEditWithApptNoViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
@@ -56,13 +57,16 @@ public class BillingEditWithApptNoViewModelAssembler {
     private final BillingOnClaimLoader claimQueryService;
     private final BillingONItemDao itemDao;
     private final CtlBillingServiceDao ctlBillingServiceDao;
+    private final BillingPatientNameLoader patientNames;
 
     public BillingEditWithApptNoViewModelAssembler(BillingOnClaimLoader claimQueryService,
                                        BillingONItemDao itemDao,
-                                       CtlBillingServiceDao ctlBillingServiceDao) {
+                                       CtlBillingServiceDao ctlBillingServiceDao,
+                                       BillingPatientNameLoader patientNames) {
         this.claimQueryService = claimQueryService;
         this.itemDao = itemDao;
         this.ctlBillingServiceDao = ctlBillingServiceDao;
+        this.patientNames = patientNames;
     }
 
     /**
@@ -83,7 +87,7 @@ public class BillingEditWithApptNoViewModelAssembler {
         String status = request.getParameter("status");
         b.appointmentNo(appointmentNo)
                 .billForm(billForm)
-                .demographicName(io.github.carlos_emr.carlos.billing.CA.BillingPatientContext.name(request))
+                .demographicName(patientNames.name(request))
                 .demographicNo(request.getParameter("demographic_no"))
                 .providerView(request.getParameter("providerview"))
                 .apptProviderNo(request.getParameter("apptProvider_no"))

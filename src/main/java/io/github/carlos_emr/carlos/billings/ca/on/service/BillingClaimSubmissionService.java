@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.ArrayList;
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
@@ -85,12 +86,14 @@ public class BillingClaimSubmissionService {
     private final BillingOnClaimPersister claimPersister;
     private final BillingOnLookupService lookupService;
     private final BillingServiceDao billingServiceDao;
+    private final BillingPatientNameLoader patientNames;
 
     BillingClaimSubmissionService(BillingOnClaimPersister claimPersister, BillingOnLookupService lookupService,
-                                  BillingServiceDao billingServiceDao) {
+                                  BillingServiceDao billingServiceDao, BillingPatientNameLoader patientNames) {
         this.claimPersister = claimPersister;
         this.lookupService = lookupService;
         this.billingServiceDao = billingServiceDao;
+        this.patientNames = patientNames;
     }
 
     public record SaveResult(boolean saved, int billingId) {}
@@ -435,7 +438,7 @@ public class BillingClaimSubmissionService {
             claim1Header = claim1Header.withVer(val.getParameter("ver"));
             claim1Header = claim1Header.withDob(val.getParameter("demographic_dob"));
             claim1Header = claim1Header.withAppointmentNo(val.getParameter("appointment_no"));
-            String patientName = io.github.carlos_emr.carlos.billing.CA.BillingPatientContext.requiredName(val);
+            String patientName = patientNames.requiredName(val);
             claim1Header = claim1Header.withDemographicName(patientName);
             String[] temp = getPatientLF(patientName);
             claim1Header = claim1Header.withLastName(temp[0]);
@@ -577,7 +580,7 @@ public class BillingClaimSubmissionService {
         }
 
         claim1Header = claim1Header.withAppointmentNo(val.getParameter("appointment_no"));
-        String patientName = io.github.carlos_emr.carlos.billing.CA.BillingPatientContext.requiredName(val);
+        String patientName = patientNames.requiredName(val);
         claim1Header = claim1Header.withDemographicName(patientName);
         String[] temp = getPatientLF(patientName);
         claim1Header = claim1Header.withLastName(temp[0]);
