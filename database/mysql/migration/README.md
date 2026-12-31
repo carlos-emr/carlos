@@ -417,14 +417,14 @@ still have the former default, and clears page pointers that polling no longer u
 so the master record and add-patient menus can skip repeated values (#7689).
 `on/V1.0.59.131` records the prior status of service lines deleted with a bill. Older deleted lines remain unmarked.
 `on/V1.0.59.132` disables superseded Public Health Ontario lab presets.
-`common/V1.0.59.134` records one site writer decision per installed form. It does not touch historical rows.
-
 `common/V1.0.59.133` records the verified strict signature stamp provider separately from editable eForm fields.
+`common/V1.0.59.134` records one site writer decision per installed form. A rerun preserves matching tables and refuses conflicting definitions without changing historical rows.
 
 `V1.0.59.96` through `V1.0.59.99` remain unused because the native form migrations merged first.
 Rebuild disposable databases that ran the draft migrations from PR #7555 before their renumbering.
 Rebuild disposable databases that applied the draft eForm migration numbered `V1.0.59.132` in PR #7913.
-The next available version is `V1.0.59.134`.
+Rebuild disposable databases that ran the draft `V1.0.59.134` before the retry check in PR #7933.
+The next available version is `V1.0.59.135`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed

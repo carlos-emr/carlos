@@ -38,7 +38,23 @@ public record CdsFormSources(int format, String pinnedRoot, List<String> roots, 
                              String created, String edited) {
     private static final CdsFormSources REVIEWED = load();
 
+    /**
+     * A related table grouped with its captured parent records. If the child has no direct
+     * patient key, ownership is determined through the parent selected by its discriminator.
+     *
+     * @param table String physical child table
+     * @param links List of Join alternatives, in selection order
+     * @param date String ordering date column, or null when the parent supplies ordering
+     * @param time String optional time column accompanying the date
+     * @param owner String patient key on the parent, or null when the child is scoped directly
+     */
     public record Child(String table, List<Join> links, String date, String time, String owner) {
+        /**
+         * Freeze the links and validate indirect ownership. Each alternative must identify
+         * one parent key and, for multiple alternatives, a distinct value of the same column.
+         *
+         * @throws IllegalArgumentException for absent links, invalid identifiers or ambiguous ownership
+         */
         public Child {
             links = List.copyOf(links);
             if (links.isEmpty() || time != null && date == null) throw invalid();
@@ -57,8 +73,23 @@ public record CdsFormSources(int format, String pinnedRoot, List<String> roots, 
         }
     }
 
+    /**
+     * Pair child and parent columns by position. A discriminator restricts the match to
+     * records naming that parent, even if a different table has the same numeric id.
+     *
+     * @param parent String reviewed root table
+     * @param childColumns List of String columns on the child
+     * @param parentColumns List of String columns on the parent in corresponding order
+     * @param constantColumn String optional discriminator column on the child
+     * @param discriminator String exact value required in that column, or null when no column is given
+     */
     public record Join(String parent, List<String> childColumns, List<String> parentColumns,
                        String constantColumn, String discriminator) {
+        /**
+         * Validate and copy the key pairs and the optional discriminator as a unit.
+         *
+         * @throws IllegalArgumentException for invalid identifiers, mismatched or empty keys or an incomplete discriminator
+         */
         public Join {
             identifier(parent);
             if (constantColumn != null) {
@@ -74,6 +105,20 @@ public record CdsFormSources(int format, String pinnedRoot, List<String> roots, 
         }
     }
 
+    /**
+     * Validate the capture contract before it can contribute SQL. A separately locked
+     * source cannot be the parent of a child read from the transactional snapshot.
+     *
+     * @param format int metadata version, currently 1
+     * @param pinnedRoot String root requiring a separate read lock
+     * @param roots List of String root table names
+     * @param children List of Child tables and their ownership rules
+     * @param uniqueKeys Map from table to ordered String columns identifying a row without a primary key
+     * @param asciiKeys Map from table to String columns permitted to use binary-collated ASCII
+     * @param created String creation date column on roots
+     * @param edited String last edit column on roots
+     * @throws IllegalArgumentException for invalid or duplicate identifiers, unsafe joins or unsupported metadata
+     */
     public CdsFormSources {
         identifier(created);
         identifier(edited);
@@ -107,6 +152,12 @@ public record CdsFormSources(int format, String pinnedRoot, List<String> roots, 
         if (name == null || !name.matches("[A-Za-z][A-Za-z0-9_]{0,63}")) throw invalid();
     }
 
+    /**
+     * Return the single validated application resource used by both capture and grouping.
+     *
+     * @return CdsFormSources containing the reviewed physical mappings
+     * @throws ExceptionInInitializerError if the resource could not be read or validated on first use
+     */
     public static CdsFormSources reviewed() {
         return REVIEWED;
     }

@@ -104,7 +104,20 @@ public class SourceInventory {
         }
     }
 
-    /** Resolve only approved, uncontested plans. CLI capture consumes the durable decisions without writing. */
+    /**
+     * Resolve the site's approved writers. Each activation has its own {@code REQUIRES_NEW},
+     * read-committed transaction. A {@link StoreRefusal} during one activation becomes a
+     * decision with a problem for that form. A subsequent failure cannot undo earlier commits.
+     * Read-only callers and empty plan lists only read the existing bindings.
+     *
+     * @param plans List of approved, uncontested active FormPlans
+     * @param inventory JsonNode containing the approved inventory, or null if none is supplied
+     * @param refused List of String source keys rejected while applying that inventory
+     * @param readOnly boolean indicating a reader such as the CDS CLI
+     * @return Map from logical form id to the saved or newly evaluated writer decision
+     * @throws StoreRefusal if the initial binding or site history query fails
+     * @throws org.springframework.transaction.TransactionException if a transaction cannot start or finish
+     */
     public Map<String, WriterBindings.Decision> writers(List<FormPlan> plans, JsonNode inventory, List<String> refused, boolean readOnly) {
         var bindings = new WriterBindings(persistence, tables, this);
         if (readOnly || plans.isEmpty()) return persistence.read(bindings::saved);
