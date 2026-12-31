@@ -23,10 +23,10 @@
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
 import io.github.carlos_emr.carlos.billing.CA.filters.CodeFilterManager;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFormViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.CSSStylesDAO;
-import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServicePremiumDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -81,7 +82,6 @@ class BillingOnFormServiceGridComposerUnitTest {
     // -- happy path of compose() itself; deeper grid-content tests can extend
     // -- from here.
 
-    private CtlBillingServiceDao ctlBillingServiceDao;
     private BillingServiceDao billingServiceDao;
     private CtlBillingServicePremiumDao ctlBillingServicePremiumDao;
     private CSSStylesDAO cssStylesDAO;
@@ -92,7 +92,6 @@ class BillingOnFormServiceGridComposerUnitTest {
 
     @BeforeEach
     void setUp() {
-        ctlBillingServiceDao = mock(CtlBillingServiceDao.class);
         billingServiceDao = mock(BillingServiceDao.class);
         ctlBillingServicePremiumDao = mock(CtlBillingServicePremiumDao.class);
         cssStylesDAO = mock(CSSStylesDAO.class);
@@ -100,7 +99,6 @@ class BillingOnFormServiceGridComposerUnitTest {
         ctlBillingTypeDao = mock(CtlBillingTypeDao.class);
         diagnosticCodeDao = mock(DiagnosticCodeDao.class);
         composer = new BillingOnFormServiceGridComposer(
-                ctlBillingServiceDao,
                 billingServiceDao,
                 ctlBillingServicePremiumDao,
                 cssStylesDAO,
@@ -111,12 +109,11 @@ class BillingOnFormServiceGridComposerUnitTest {
 
     @Test
     void shouldComposeEmptyGrid_whenNoServiceTypesPresent() {
-        when(ctlBillingServiceDao.findServiceTypesByStatus("A"))
-                .thenReturn(Collections.emptyList());
-
         BillingOnFormViewModel.Builder b = BillingOnFormViewModel.builder();
 
-        composer.compose(b, "billform-A", new Date(), new Date(), new Demographic());
+        composer.compose(b,
+                new BillingOnFormBillFormResolver.ResolvedBillForm("billform-A", "", List.of()),
+                new Date(), new Date(), new Demographic());
 
         BillingOnFormViewModel model = b.build();
         assertThat(model.getServiceGrid().serviceTypes()).isEmpty();
@@ -128,13 +125,12 @@ class BillingOnFormServiceGridComposerUnitTest {
         // Defensive guard: a ctl_billservice row with an empty code column
         // would render id="" / billForm= in the DOM. The composer
         // logs a warning and skips it.
-        io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow rowWithEmptyCode =
-                new io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow("", "Some Group");
-        when(ctlBillingServiceDao.findServiceTypesByStatus("A"))
-                .thenReturn(Collections.singletonList(rowWithEmptyCode));
+        ServiceTypeRow rowWithEmptyCode = new ServiceTypeRow("", "Some Group");
 
         BillingOnFormViewModel.Builder b = BillingOnFormViewModel.builder();
-        composer.compose(b, "any-billform", new Date(), new Date(), new Demographic());
+        composer.compose(b,
+                new BillingOnFormBillFormResolver.ResolvedBillForm("any-billform", "", List.of(rowWithEmptyCode)),
+                new Date(), new Date(), new Demographic());
 
         BillingOnFormViewModel model = b.build();
         assertThat(model.getServiceGrid().serviceTypes()).isEmpty();
@@ -146,43 +142,18 @@ class BillingOnFormServiceGridComposerUnitTest {
         // Given two service-type rows with no service-code rows in any group,
         // the composer must still emit each service-type code into the grid
         // (used by the menu, even when groups are empty).
-        io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow type1 =
-                new io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow("OFC", "Office");
-        io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow type2 =
-                new io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow("HOS", "Inpatient");
-        when(ctlBillingServiceDao.findServiceTypesByStatus("A"))
-                .thenReturn(java.util.Arrays.asList(type1, type2));
+        ServiceTypeRow type1 = new ServiceTypeRow("OFC", "Office");
+        ServiceTypeRow type2 = new ServiceTypeRow("HOS", "Inpatient");
         when(billingServiceDao.findBillingServiceAndCtlBillingServiceByMagic(
                 anyString(), anyString(), any(Date.class)))
                 .thenReturn(Collections.emptyList());
 
         BillingOnFormViewModel.Builder b = BillingOnFormViewModel.builder();
-        composer.compose(b, "OFC", new Date(), new Date(), new Demographic());
+        composer.compose(b,
+                new BillingOnFormBillFormResolver.ResolvedBillForm("OFC", "", List.of(type1, type2)),
+                new Date(), new Date(), new Demographic());
 
         BillingOnFormViewModel model = b.build();
         assertThat(model.getServiceGrid().serviceTypes()).containsExactly("OFC", "HOS");
     }
-    @Test
-    void shouldUseOntarioGeneralPractice_whenSharedGpDefaultHasNoForm() {
-        when(ctlBillingServiceDao.findServiceTypesByStatus("A")).thenReturn(java.util.List.of(
-                new io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow("MFP", "General Practice")));
-        BillingOnFormViewModel.Builder builder = BillingOnFormViewModel.builder().ctlBillForm("GP");
-        composer.compose(builder, "GP", new Date(), new Date(), new Demographic());
-        BillingOnFormViewModel model = builder.build();
-        assertThat(model.getRequestContext().ctlBillForm()).isEqualTo("MFP");
-        assertThat(model.getBillForm().defaultFormName()).isEqualTo("General Practice");
-    }
-
-    @Test
-    void shouldPreserveClinicGeneralPractice_whenGpFormExists() {
-        when(ctlBillingServiceDao.findServiceTypesByStatus("A")).thenReturn(java.util.List.of(
-                new io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow("MFP", "General Practice"),
-                new io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow("GP", "Clinic Practice")));
-        BillingOnFormViewModel.Builder builder = BillingOnFormViewModel.builder().ctlBillForm("GP");
-        composer.compose(builder, "GP", new Date(), new Date(), new Demographic());
-        BillingOnFormViewModel model = builder.build();
-        assertThat(model.getRequestContext().ctlBillForm()).isEqualTo("GP");
-        assertThat(model.getBillForm().defaultFormName()).isEqualTo("Clinic Practice");
-    }
-
 }
