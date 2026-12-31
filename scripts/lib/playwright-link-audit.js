@@ -390,6 +390,15 @@ async function revealAuditLink(page, link, timeout) {
     if (hover) await control.hover({ timeout, force: true });
     else await control.click({ timeout });
   }
+  // While a section of the menu slides open or shut its links move, and on a slow machine a click hits the wrong one.
+  if (controls.length) {
+    await link.evaluate(async (anchor, limit) => {
+      const end = Date.now() + limit;
+      while (anchor.ownerDocument.querySelector('.collapsing') && Date.now() < end) {
+        await new Promise(resolve => { setTimeout(resolve, 25); });
+      }
+    }, Math.min(timeout || 5000, 5000));
+  }
 }
 
 async function openItem(context, hostPage, item, recorder, label, timeout) {
