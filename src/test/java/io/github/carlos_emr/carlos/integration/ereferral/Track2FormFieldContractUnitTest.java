@@ -65,6 +65,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -74,9 +75,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.FieldSource;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
@@ -136,8 +139,17 @@ class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
             request.setParameter(name, String.valueOf(example));
         });
 
+        assertThat(handlers(actionClass)).isNotEmpty().allSatisfy(handler ->
+                assertThat(received(handler, request)).as(handler.getName()).isEqualTo(expected));
+    }
+
+    private static List<Method> handlers(Class<?> controller) {
+        return Arrays.stream(controller.getMethods())
+                .filter(method -> AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class)).toList();
+    }
+
+    private static Map<String, Object> received(Method handler, MockHttpServletRequest request) throws Exception {
         Map<String, Object> received = new TreeMap<>();
-        Method handler = PageRequests.handler(actionClass, "execute");
         for (int i = 0; i < handler.getParameterCount(); i++) {
             Parameter taken = handler.getParameters()[i];
             if (taken.isAnnotationPresent(RequestParam.class)) {
@@ -146,8 +158,7 @@ class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
                 received.putAll(contents(FormFields.read(taken.getType(), request, Locale.CANADA)));
             }
         }
-
-        assertThat(received).isEqualTo(expected);
+        return received;
     }
 
     /** The fields of a form that hold something. */

@@ -55,6 +55,7 @@ old address	parameter=value	new address	old address	firewall
 /dxCodeSearchJSON	method=searchICD9	/dxCodeSearchICD9JSON	-	-
 /dxCodeSearchJSON	method=searchMSP	/dxCodeSearchMSPJSON	-	-
 /dxCodeSearchJSON	method=validateCode	/dxCodeValidateJSON	-	-
+/econsult	resumed=1	/econsultContinue	-	-
 /encounter/AddDepartment	whichType=2	/encounter/UpdateDepartment	-	same
 /encounter/AddInstitution	whichType=2	/encounter/UpdateInstitution	-	same
 /encounter/AddSpecialist	whichType=2	/encounter/UpdateSpecialist	-	same

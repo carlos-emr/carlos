@@ -36,3 +36,5 @@ encounter/oscarConsultationRequest/ConsultationFormFax	*	*	. && ^new 404 	Dnew-c
 encounter/RequestConsultation	*	*	. && ^new 404 	Dnew-chart-11	each button of the consultation request has an address of its own
 oscarConsultationRequest/consultationClinicalData	*	*	. && ^new 404 	Dnew-chart-12	each kind of chart text has an address of its own
 encounter/eRefer	*	*	. && ^new 404 	Dnew-chart-13	the two operations have an address each
+econsult	*	resumed	. && ^new 400 	Dnew-chart-14	the page after ONE ID has an address of its own
+econsult	POST	*	. && ^new 405 	Dnew-chart-14	only links open eConsult

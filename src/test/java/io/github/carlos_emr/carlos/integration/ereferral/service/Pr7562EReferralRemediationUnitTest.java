@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.service;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.mockito.ArgumentCaptor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,7 +38,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -99,6 +100,7 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
@@ -534,8 +536,8 @@ class Pr7562EReferralRemediationUnitTest {
         MockHttpServletResponse resp2 = new MockHttpServletResponse();
 
         EConsultController econsult = newController(EConsultController.class, sec, launch, bcAvail);
-        econsult.execute(req, resp1, "1001", null, null);
-        assertThat(resp1.getStatus()).isEqualTo(404);
+        req.setParameter("demographicNo", "1001");
+        assertRefused(404, () -> PageRequests.call(econsult, "launch", req, resp1));
 
         EConsultResumeController resume = new EConsultResumeController(bcAvail, providerOf(launch));
         resume.execute(req, resp2);
@@ -557,13 +559,14 @@ class Pr7562EReferralRemediationUnitTest {
         // Invalid demographicNo -> 400
         MockHttpServletResponse badDemoResp = new MockHttpServletResponse();
         EConsultController badDemo = newController(EConsultController.class, sec, onAvail);
-        badDemo.execute(req, badDemoResp, "not-a-number", null, null);
-        assertThat(badDemoResp.getStatus()).isEqualTo(400);
+        req.setParameter("demographicNo", "not-a-number");
+        assertRefused(400, () -> PageRequests.call(badDemo, "launch", req, badDemoResp));
 
         // Missing per-patient _demographic/_con privilege -> SecurityException
         when(sec.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(false);
         EConsultController deniedChart = newController(EConsultController.class, sec, onAvail);
-        assertThatThrownBy(() -> deniedChart.execute(req, badDemoResp, "1001", null, null)).isInstanceOf(SecurityException.class);
+        req.setParameter("demographicNo", "1001");
+        assertThatThrownBy(() -> PageRequests.call(deniedChart, "launch", req, badDemoResp)).isInstanceOf(SecurityException.class);
 
         // Null ContextualLaunchService -> 503
         when(sec.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(true);
@@ -573,8 +576,7 @@ class Pr7562EReferralRemediationUnitTest {
         CaseManagementManager programs = mock(CaseManagementManager.class);
         when(programs.isClientInProgramDomain("999998", "1001")).thenReturn(true);
         EConsultController unavail = new EConsultController(sec, onAvail, providerOf(null), programs, mock(DemographicDao.class));
-        unavail.execute(req, unavailResp, "1001", null, null);
-        assertThat(unavailResp.getStatus()).isEqualTo(503);
+        assertRefused(503, () -> PageRequests.call(unavail, "launch", req, unavailResp));
 
         // The launch service is asked for only when a launch is wanted, not together with the controller.
         ContextualLaunchService lazyLaunch = mock(ContextualLaunchService.class);
@@ -585,9 +587,13 @@ class Pr7562EReferralRemediationUnitTest {
         EConsultController lazyAction = new EConsultController(sec, onAvail, launchProvider, programs, mock(DemographicDao.class));
         verifyNoInteractions(launchProvider);
         MockHttpServletResponse lazyResp = new MockHttpServletResponse();
-        assertThat(lazyAction.execute(req, lazyResp, "1001", null, null)).isEqualTo(PageSupport.NONE);
-        assertThat(lazyResp.getStatus()).isEqualTo(503);
+        assertRefused(503, () -> PageRequests.call(lazyAction, "launch", req, lazyResp));
         verify(launchProvider).getIfAvailable();
+    }
+
+    private static void assertRefused(int status, ThrowingCallable request) {
+        assertThatThrownBy(request).isInstanceOfSatisfying(ResponseStatusException.class,
+                refusal -> assertThat(refusal.getStatusCode().value()).isEqualTo(status));
     }
 
     /** Every patient is in a program of the clinician. */
