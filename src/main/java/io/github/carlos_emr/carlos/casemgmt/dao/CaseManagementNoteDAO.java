@@ -83,6 +83,15 @@ public interface CaseManagementNoteDAO extends io.github.carlos_emr.carlos.commn
     Map<Long, List<Provider>> getTimelineEditors(List<CaseManagementNote> notes);
 
     /**
+     * Display names for the authorized local page, in editor query order. Distinct providers
+     * with the same name each contribute a name. Missing editors yield an empty list.
+     *
+     * @param notes authorized, persisted local notes in the selected page
+     * @return formatted names by selected note ID
+     */
+    Map<Long, List<String>> getTimelineEditorNames(List<CaseManagementNote> notes);
+
+    /**
      * Load issue associations for local and group notes in the selected timeline page.
      *
      * @return issue lists by note ID, omitting IDs that have no issue association

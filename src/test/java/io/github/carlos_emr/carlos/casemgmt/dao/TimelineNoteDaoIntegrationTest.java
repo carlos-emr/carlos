@@ -363,7 +363,7 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
         try {
             stats.clear();
             var bodies = caseManagementNoteDAO.getNotes(ids);
-            var editors = caseManagementNoteDAO.getTimelineEditors(bodies);
+            var editors = caseManagementNoteDAO.getTimelineEditorNames(bodies);
             var pageIssues = caseManagementNoteDAO.getTimelineIssues(ids);
             entityManager.clear();
             assertThat(bodies).extracting(CaseManagementNote::getId).containsExactlyInAnyOrderElementsOf(ids);
@@ -371,7 +371,7 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
             assertThat(pageIssues).containsOnlyKeys(expected.keySet());
             for (var body : bodies) {
                 assertThat(body.getProvider().getProviderNo()).isEqualTo(body.getProviderNo());
-                assertThat(editors(editors.get(body.getId()))).containsExactly(body.getProviderNo());
+                assertThat(editors.get(body.getId())).containsExactly(body.getProvider().getFormattedName());
                 assertThat(Hibernate.isInitialized(body.getIssues())).isFalse();
                 assertThat(Hibernate.isInitialized(body.getExtend())).isFalse();
                 var display = new NoteDisplayLocal(null, body, pageIssues.getOrDefault(body.getId(), List.of()));
@@ -394,6 +394,43 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
     }
 
     @Test
+    void shouldKeepNamesakesAndRevisionOrder_withoutLoadingProviderEntities() {
+        var first = note("tl-names", FIRST);
+        note("tl-names", FIRST);
+        note("tl-names", SECOND);
+        note("tl-names", "t67x99");
+        var missing = note("tl-gone", "t67x99");
+        var author = note("", SECOND);
+        entityManager.flush();
+        entityManager.clear();
+        var page = List.of(first, missing, author);
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean wasEnabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            stats.clear();
+            var names = caseManagementNoteDAO.getTimelineEditorNames(page);
+            assertThat(stats.getPrepareStatementCount()).isEqualTo(2);
+            assertThat(stats.getEntityLoadCount()).isZero();
+            assertThat(names.get(first.getId())).containsExactly("Timeline, Synthetic", "Timeline, Synthetic");
+            assertThat(names.get(missing.getId())).isEmpty();
+            assertThat(names.get(author.getId())).containsExactly("Timeline, Synthetic");
+        } finally {
+            stats.setStatisticsEnabled(wasEnabled);
+        }
+
+        entityManager.createQuery("update Provider p set p.lastName = :last, p.firstName = :first where p.providerNo = :id")
+                .setParameter("last", "  Another ").setParameter("first", " Editor ").setParameter("id", SECOND).executeUpdate();
+        var providers = caseManagementNoteDAO.getTimelineEditors(page);
+        var names = caseManagementNoteDAO.getTimelineEditorNames(page);
+        assertThat(names.get(author.getId())).containsExactly("Another, Editor");
+        for (var current : page) {
+            assertThat(names.get(current.getId())).containsExactlyElementsOf(
+                    providers.get(current.getId()).stream().map(Provider::getFormattedName).toList());
+        }
+    }
+
+    @Test
     void shouldUseTheRecordedAuthorAndDatabaseCollation_forLegacyAndMixedCaseKeys() {
         var upper = note("TL-AbC", FIRST);
         var lower = note("tl-abc", SECOND);
@@ -407,7 +444,10 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
         absentAuthor.setProviderNo(null);
         var page = List.of(upper, lower, legacy, blanks, missing, blankAuthor, absentAuthor);
         var grouped = caseManagementNoteDAO.getTimelineEditors(page);
+        var names = caseManagementNoteDAO.getTimelineEditorNames(page);
         for (var current : page) {
+            assertThat(names.get(current.getId())).containsExactlyElementsOf(
+                    grouped.get(current.getId()).stream().map(Provider::getFormattedName).toList());
             assertThat(editors(grouped.get(current.getId()))).containsExactlyElementsOf(editors(caseManagementNoteDAO.getEditors(current)));
         }
         assertThat(grouped.get(missing.getId())).isEmpty();
@@ -419,6 +459,8 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
 
     @Test
     void shouldKeepTheLoadedUuidAndAuthor_whenRowsChangeBeforeEditorLookup() {
+        var removed = note("tl-deleted", FIRST);
+        note("tl-deleted", SECOND);
         var revised = note("tl-original", FIRST);
         note("tl-original", SECOND);
         var legacy = note(null, FIRST);
@@ -428,6 +470,14 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
                 .setParameter("newKey", "tl-replacement").setParameter("id", revised.getId()).executeUpdate();
         entityManager.createQuery("update CaseManagementNote n set n.providerNo = :provider where n.id = :id")
                 .setParameter("provider", SECOND).setParameter("id", legacy.getId()).executeUpdate();
+        entityManager.createQuery("delete from CaseManagementNote n where n.id = :id")
+                .setParameter("id", removed.getId()).executeUpdate();
+        entityManager.createQuery("update Provider p set p.firstName = 'Other' where p.providerNo = :id")
+                .setParameter("id", SECOND).executeUpdate();
+        var names = caseManagementNoteDAO.getTimelineEditorNames(List.of(revised, legacy, removed));
+        assertThat(names.get(revised.getId())).containsExactly("Timeline, Other");
+        assertThat(names.get(legacy.getId())).containsExactly("Timeline, Synthetic");
+        assertThat(names.get(removed.getId())).containsExactly("Timeline, Other");
         Map<Long, List<Provider>> actual = caseManagementNoteDAO.getTimelineEditors(List.of(revised, legacy));
         assertThat(editors(actual.get(revised.getId()))).containsExactly(SECOND);
         assertThat(editors(actual.get(legacy.getId()))).containsExactly(FIRST);
@@ -441,6 +491,7 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
         try {
             stats.clear();
             assertThat(caseManagementNoteDAO.getTimelineEditors(List.of())).isEmpty();
+            assertThat(caseManagementNoteDAO.getTimelineEditorNames(List.of())).isEmpty();
             assertThat(caseManagementNoteDAO.getTimelineIssues(List.of())).isEmpty();
             assertThat(stats.getPrepareStatementCount()).isZero();
         } finally {
@@ -459,6 +510,11 @@ class TimelineNoteDaoIntegrationTest extends CaseManagementNoteDaoBaseIntegratio
         boolean wasEnabled = stats.isStatisticsEnabled();
         stats.setStatisticsEnabled(true);
         try {
+            stats.clear();
+            var names = caseManagementNoteDAO.getTimelineEditorNames(page);
+            assertThat(stats.getPrepareStatementCount()).isEqualTo(2);
+            assertThat(names).hasSize(501);
+            assertThat(names.get(page.get(500).getId())).containsExactly("Timeline, Synthetic");
             stats.clear();
             var result = caseManagementNoteDAO.getTimelineEditors(page);
             assertThat(caseManagementNoteDAO.getTimelineIssues(page.stream().map(CaseManagementNote::getId).toList())).isEmpty();
