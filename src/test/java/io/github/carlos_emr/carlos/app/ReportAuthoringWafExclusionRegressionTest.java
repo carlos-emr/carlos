@@ -73,8 +73,8 @@ class ReportAuthoringWafExclusionRegressionTest {
                         List.of("attack-sqli;sql"), 1),
                 Arguments.of("1401", "/carlos/oscarReport/RptByExamplesFavorite",
                         List.of("attack-sqli;query", "attack-sqli;newQuery"), 1),
-                Arguments.of("1402", "/carlos/oscarReport/reportByTemplate/addEditTemplatesAction",
-                        List.of("attack-sqli;xmltext", "attack-xss;xmltext"), 2));
+                Arguments.of("1402", "/carlos/oscarReport/reportByTemplate/(?:addTemplate|updateTemplate)",
+                        List.of("attack-sqli;xmltext", "attack-xss;xmltext"), 1));
     }
 
     @ParameterizedTest(name = "rule {0}: POST {1}")
@@ -105,21 +105,22 @@ class ReportAuthoringWafExclusionRegressionTest {
     }
 
     @Test
-    @DisplayName("the template-editor rule should apply only to a unique add or edit operation")
-    void shouldChainOnAddOrEdit_forTemplateEditorRule() throws IOException {
-        // ManageTemplatesController reads xmltext only for action=add|edit; delete and the bare
-        // page ignore it, so the exemption must not reach them. Require exact cardinality and
-        // whole-value \A...\z anchors so duplicate or multiline action values cannot widen 1402.
+    @DisplayName("the template-editor rule should name only the two addresses that read the template")
+    void shouldNameAddAndUpdate_forTemplateEditorRule() throws IOException {
+        // Deleting a template, uploading a file and running a report do not read xmltext, so the exemption must not
+        // reach them, and neither must an address that only begins or ends like one of the two.
         String rule = readRule("1402");
-        assertThat(rule)
-                .contains("SecRule &ARGS:action \"@eq 1\" \"t:none,chain\"")
-                .contains("SecRule ARGS:/\\A(?-i:action)\\z/ \"@rx \\A(?:add|edit)\\z\"");
-        assertThat(rule.indexOf("SecRule &ARGS:action"))
-                .as("the cardinality check precedes the operation match")
-                .isLessThan(rule.indexOf("SecRule ARGS:/\\A(?-i:action)\\z/"));
-        assertThat(rule.indexOf("SecRule ARGS:/\\A(?-i:action)\\z/"))
-                .as("the operation match precedes every target removal")
-                .isLessThan(rule.indexOf("ctl:ruleRemoveTargetByTag"));
+        Matcher route = Pattern.compile("REQUEST_URI \"@rx ([^\"]+)\"").matcher(rule);
+        assertThat(route.find()).isTrue();
+        Pattern addresses = Pattern.compile(route.group(1));
+        String templates = "/carlos/oscarReport/reportByTemplate/";
+
+        assertThat(List.of("addTemplate", "updateTemplate", "addTemplate?x=1", "updateTemplate;x=1"))
+                .allSatisfy(address -> assertThat(addresses.matcher(templates + address).find()).isTrue());
+        assertThat(List.of("deleteTemplate", "uploadNewTemplate", "uploadChangedTemplate", "GenerateReportAction",
+                "ViewAddEditTemplate", "addTemplates", "updateTemplate/x", "xaddTemplate"))
+                .allSatisfy(address -> assertThat(addresses.matcher(templates + address).find()).isFalse());
+        assertThat(rule).doesNotContain("ARGS:action");
     }
 
     @Test

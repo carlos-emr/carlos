@@ -17,8 +17,9 @@ import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.RBTGroupManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGeneric;
-import io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplatesController;
+import io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateLibraryController;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
@@ -32,9 +33,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.PlatformTransactionManager;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Renders the six Report by Template pages, each the way its route's action leaves the request,
@@ -131,7 +133,9 @@ class ReportByTemplateLayoutJspIntegrationTest {
                 .jsp(DIRECTORY + "homePage.jsp", DIRECTORY + "addEditTemplate.jsp", DIRECTORY + "reportConfiguration.jsp",
                         DIRECTORY + "viewTemplate.jsp", DIRECTORY + "resultReport.jsp", DIRECTORY + "templateGroups.jsp",
                         STYLESHEET)
-                .controller(UploadTemplatesController.class, () -> newController(UploadTemplatesController.class))
+                .controller(ReportTemplateLibraryController.class,
+                        () -> new ReportTemplateLibraryController(
+                                new ReportManager(TEMPLATES, security, mock(PlatformTransactionManager.class)), security))
                 .grantRole("admin", "x", security)
                 .bean(ReportTemplatesDao.class, TEMPLATES)
                 .bean(RBTGroupManager.class, groups)
@@ -244,7 +248,7 @@ class ReportByTemplateLayoutJspIntegrationTest {
     /** The servlet refuses an empty file before the upload action runs; only the page can say why. */
     @Test
     void shouldSayWhyAFileWasRefused_onTheEditor() throws Exception {
-        Document html = server.open("/oscarReport/reportByTemplate/uploadTemplates").parameter("action", "add")
+        Document html = server.open("/oscarReport/reportByTemplate/uploadNewTemplate")
                 .file("templateFile", "FAKE <b>empty.xml", "text/xml", "")
                 .render(ReportByTemplateLayoutJspIntegrationTest::signIn).assertOk().document();
 
@@ -252,6 +256,33 @@ class ReportByTemplateLayoutJspIntegrationTest {
                 .containsExactly("The file \"FAKE <b>empty.xml\" is empty.");
         assertThat(html.select("ul.errorMessage b")).isEmpty();
         assertThat(render("addEditTemplate.jsp").assertOk().document().select("ul.errorMessage")).isEmpty();
+    }
+
+    /** Each form of the editor names the operation in its address. */
+    @ParameterizedTest
+    @CsvSource({"'','',uploadNewTemplate,Upload & Add,Add Template", "'',1,addTemplate,Save,Add Template",
+            "7,'',uploadChangedTemplate,Upload & Edit,Edit : FAKE <i>Template</i> & Co FAKE description",
+            "7,1,updateTemplate,Save,Edit : FAKE <i>Template</i> & Co FAKE description"})
+    void shouldPostToTheAddressOfTheOperation_fromTheEditor(String template, String asText, String operation, String button,
+            String heading) throws Exception {
+        Document html = server.open("/oscarReport/reportByTemplate/ViewAddEditTemplate").parameter("templateid", template)
+                .parameter("opentext", asText).render(ReportByTemplateLayoutJspIntegrationTest::signIn).assertOk().document();
+
+        Element form = html.selectFirst("form[method=post]");
+        assertThat(form.attr("action")).isEqualTo(CONTEXT + "/oscarReport/reportByTemplate/" + operation);
+        assertThat(form.select("input[type=submit]").first().attr("value")).isEqualTo(button);
+        assertThat(form.select("input[name=action]")).isEmpty();
+        assertThat(html.select("h3").text()).isEqualTo(heading);
+        assertThat(form.select("textarea[name=xmltext]")).hasSize(asText.isEmpty() ? 0 : 1);
+        if (!template.isEmpty()) {
+            assertThat(form.select("input[name=templateid]").attr("value")).isEqualTo(TEMPLATE_ID);
+        }
+    }
+
+    @Test
+    void shouldPostTheDeletion_fromTheConfigurationOfATemplate() throws Exception {
+        assertThat(render("reportConfiguration.jsp").assertOk().body())
+                .contains("carlosPostForm('deleteTemplate', {templateid: templateId});");
     }
 
     /** The page ends when it has sent the user away. */

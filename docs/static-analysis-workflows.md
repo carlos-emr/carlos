@@ -86,7 +86,7 @@ this file. Do not exclude the entire test module or turn off these queries.
 
 | Alert | Disposition | Evidence and scope |
 | --- | --- | --- |
-| [27453](https://github.com/carlos-emr/carlos/security/code-scanning/27453) | False positive | Reviewed when Struts passed the file to the class that is now `UploadTemplatesController`: a request could not fill in the setter, and the read used the canonical `validateUpload` result. The file is a `MultipartFile` argument of the handler now. This does not justify treating the one-argument helper as a general sanitizer for client-selected paths. |
+| [27453](https://github.com/carlos-emr/carlos/security/code-scanning/27453) | False positive | Reviewed when Struts passed the file to the class that is now `ReportTemplateLibraryController`: a request could not fill in the setter, and the read used the canonical `validateUpload` result. The file is a `MultipartFile` argument of the handler now. This does not justify treating the one-argument helper as a general sanitizer for client-selected paths. |
 | [27430](https://github.com/carlos-emr/carlos/security/code-scanning/27430) | False positive | `TempEnv.write_conf` writes placeholder credentials and generated test keys in a temporary fixture tree, not live secrets. |
 | [27431](https://github.com/carlos-emr/carlos/security/code-scanning/27431) | False positive | The sessionless OSCAR regression removes those placeholder credentials from its temporary configuration. |
 | [27421](https://github.com/carlos-emr/carlos/security/code-scanning/27421) | Used in tests | The envelope regression intentionally reproduces the legacy receiver's ECB decryption using generated keys and synthetic messages. |

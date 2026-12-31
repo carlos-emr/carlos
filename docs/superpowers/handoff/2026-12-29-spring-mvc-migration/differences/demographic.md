@@ -60,6 +60,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   `providerId` and `role`, and `/report/ProviderRoleAdd` with `type<number of the provider>`. The page is GET; with one of its former buttons `buttonUpdate` or `submit` it is 400, and a POST is 405. A missing field is 400.
   `ViewManageProvider` is GET.
   Test: `ReportProvidersControllerUnitTest`, `ReportProviderRolesJspIntegrationTest`.
+- demographic-13 `/oscarReport/reportByTemplate/{addEditTemplatesAction,uploadTemplates,ViewAddEditTemplate,ViewViewTemplate,ViewListTemplates}` (library and editor of the report templates). Adding, changing and deleting a template and the
+  upload of a new or a changed one have an address each: `addTemplate`, `updateTemplate`, `deleteTemplate`, `uploadNewTemplate`, `uploadChangedTemplate`. The two former addresses are 404. The pages are GET (a POST is 405). `deleteTemplate`
+  and `uploadChangedTemplate` without `templateid` are 400. After an author without the right to read reports has deleted a template, the editor offers a new template (before: a form for the deleted one). A file that the server cannot read
+  is the error page with an incident number (before: "Exception: File Not Found"). The firewall rule 1402 names the two addresses that take the text of a template; it no longer looks at a parameter.
+  Test: `ReportTemplateLibraryControllerUnitTest`, `ReportByTemplateLayoutJspIntegrationTest`, `ReportAuthoringWafExclusionRegressionTest`.
 - demographic-31 `/web/dashboard/display/AssignTicklerSave`, `…/BulkPatientExclude`, `…/BulkPatientAddToDiseaseRegistry`, `…/BulkPatientSetInactive` (what is done with the ticked patients of a drill-down). The ticklers of one form are
   saved for all patients or for none: before, a patient who was refused left the ticklers of those before. A patient who is left out of an indicator gets an entry in the audit log; before, only the server log named patient and
   indicator. A changed status and a new diagnosis are stored together with their audit entry, one patient after the other. Test: `DrilldownPatientsServiceIntegrationTest`, `DrilldownPatientsControllerUnitTest`,

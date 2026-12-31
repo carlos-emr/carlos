@@ -167,7 +167,6 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImage", File.class),
                 binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImageFileContentType", String.class),
                 binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImageFileName", String.class),
-                binding("io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplatesController", "setTemplateFile", File.class),
                 // MCEDT Update Upload (#2212): set through withUploadedFiles only.
                 binding("io.github.carlos_emr.carlos.integration.mcedt.UpdateController", "setContent", File.class),
                 // File fields no request ever fills (#2212).

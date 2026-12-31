@@ -1638,27 +1638,22 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.append(request_case("pregnancy-method-wrong-case", 6802, PREGNANCY, "notes", XSS,
                               extra=(("METHOD", "create"),), expect="inbound", signatures=("941100", "941110")))
 
-    # Rule 1402 (Report by Template): unique case-sensitive add/edit operation with whole-value \A...\z anchor.
-    report_tpl = "/carlos/oscarReport/reportByTemplate/addEditTemplatesAction"
+    # Rule 1402 (Report by Template): the text of a template on the two addresses that store it.
+    templates = "/carlos/oscarReport/reportByTemplate/"
     tpl_xml = "<report title=\"Demo\">\n  <query>SELECT 1 FROM dual WHERE 1=1 OR 'a'='a'</query>\n</report>"
     cases.extend(
-        request_case(f"report-template-{op}-multiline-xml", 6802, report_tpl, "xmltext", tpl_xml,
-                     extra=(("action", op),))
-        for op in ("add", "edit")
+        request_case(f"report-template-{op}-multiline-xml", 6802, f"{templates}{op}Template", "xmltext", tpl_xml)
+        for op in ("add", "update")
     )
-    for label, extras in (
-        ("dup-delete-add", (("action", "delete"), ("action", "add"))),
-        ("dup-add-add", (("action", "add"), ("action", "add"))),
-        ("wrong-case-only", (("ACTION", "add"),)),
-        ("cross-case-dup", (("action", "delete"), ("ACTION", "add"))),
-        ("multiline-trailing-lf", (("action", "add\n"),)),
-        ("multiline-smuggle", (("action", "delete\nedit"),)),
-        ("multiline-prefix", (("action", "add\ndelete"),)),
-    ):
-        cases.append(request_case(f"report-template-action-{label}", 6802, report_tpl, "xmltext", XSS,
-                                  extra=extras, expect="inbound", signatures=("941100", "941110")))
-    cases.append(request_case("report-template-action-query-and-body", 6802, report_tpl + "?action=delete",
-                              "xmltext", XSS, extra=(("action", "add"),),
+    for label, address in (("delete", "deleteTemplate"), ("upload", "uploadNewTemplate"),
+                           ("editor-page", "ViewAddEditTemplate"), ("longer-name", "addTemplates"),
+                           ("child", "updateTemplate/x"), ("wrong-case", "ADDTEMPLATE")):
+        cases.append(request_case(f"report-template-other-address-{label}", 6802, templates + address, "xmltext", XSS,
+                                  expect="inbound", signatures=("941100", "941110")))
+    for label, field in (("uuid", "uuid"), ("templateid", "templateid"), ("wrong-case", "XMLTEXT")):
+        cases.append(request_case(f"report-template-other-field-{label}", 6802, templates + "updateTemplate", field, XSS,
+                                  expect="inbound", signatures=("941100", "941110")))
+    cases.append(request_case("report-template-get", 6802, templates + "addTemplate", "xmltext", XSS, method="GET",
                               expect="inbound", signatures=("941100", "941110")))
 
     # Rule 1142 (ProviderTemplate): unique case-sensitive Save operation with horizontal-whitespace-only \A...\z anchor.

@@ -153,7 +153,7 @@ async function workflow(s) {
   }
   async function deleteFromConfiguration(id, ownedTitle) {
     const posted = admin.waitForResponse(r => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/oscarReport/reportByTemplate/addEditTemplatesAction'), {timeout: 20000});
+      && new URL(r.url()).pathname.endsWith('/oscarReport/reportByTemplate/deleteTemplate'), {timeout: 20000});
     posted.catch(() => {});
     const dialogs = await h.withExpectedDialogs(admin, async () => {
       const navigated = admin.waitForEvent('framenavigated', {predicate: f => f === frame, timeout: 20000});

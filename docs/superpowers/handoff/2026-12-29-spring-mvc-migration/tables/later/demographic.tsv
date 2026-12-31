@@ -46,3 +46,7 @@ report/ViewReportForm(?:Config|DemoConfig|Caption|Order|Record)	*	body	.	demogra
 # demographic-12, the providers of the reports
 (?:report/ViewReportonbilledvisitprovider|oscarReport/ViewManageProvider)	*	*	. && ^status \d+->(?:400|405)$	demographic-12	an address for each change, plain fields
 report/ViewReportonbilledvisitprovider	*	body	.	demographic-12	new addresses and field names in the forms
+# demographic-13, library and editor of the report templates
+oscarReport/reportByTemplate/(?:addEditTemplatesAction|uploadTemplates)	*	*	. && ^new 404 	demographic-13	each operation has an address of its own
+oscarReport/reportByTemplate/(?:ViewAddEditTemplate|ViewViewTemplate|ViewListTemplates)	*	*	. && ^new 405 POST$	demographic-13	the pages are opened by links
+oscarReport/reportByTemplate/(?:ViewAddEditTemplate|ViewReportConfiguration|GenerateReportAction)	*	body	.	demographic-13	new addresses in the forms and the script; no form in a comment

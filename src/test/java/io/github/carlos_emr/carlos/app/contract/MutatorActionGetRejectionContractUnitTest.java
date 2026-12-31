@@ -665,11 +665,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.report.pageUtil.RptByExamplesFavoriteController",
                         "_admin",
                         "r"),
-                // Report by Template upload stores template SQL; POST-only (#4133).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplatesController",
-                        "_admin",
-                        "w"),
                 // --- signature ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.signature.action.SaveSignatureUploadController",
@@ -1071,10 +1066,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // write access.
                     // Focused method/privilege tests: ViewIncomingDocumentsControllerUnitTest.
                     "io.github.carlos_emr.carlos.documentManager.gate.ViewIncomingDocumentsController",
-                    // Report by Template editor (#4133): the bare page permits GET;
-                    // action=add|edit|delete
-                    // must be a POST. Covered by ManageTemplatesControllerUnitTest.
-                    "io.github.carlos_emr.carlos.report.reportByTemplate.actions.ManageTemplatesController",
                     // OBEC report: the bare page permits GET; Create Report (a Begin Date) writes
                     // the OBEC file and must be
                     // a POST. Covered by ObecControllerMethodGuardUnitTest.

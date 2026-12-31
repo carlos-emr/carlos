@@ -96,7 +96,7 @@
                 if (confirm('Are you sure you want to delete this report template?')) {
                     // carlosPostForm attaches the CSRF token, which CSRFGuard
                     // cannot inject into a runtime-built form in time (#4130).
-                    carlosPostForm('addEditTemplatesAction', {templateid: templateId, action: 'delete'});
+                    carlosPostForm('deleteTemplate', {templateid: templateId});
                 }
             }
         </script>

@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.report.gate;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -30,11 +29,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
-import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Shared read-privilege view gate for oscarReport/ + report/ JSPs relocated
@@ -53,12 +47,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @PageController
 @RequiresPrivilege("_report")
 public final class ViewReportController extends PageSupport {
-
-    private final SecurityInfoManager securityInfoManager;
-
-    public ViewReportController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
-    }
 
     @GetOrPostMapping("/oscarReport/ViewManageDemographicQueryFavourites")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/ManageDemographicQueryFavourites.jsp")
@@ -158,12 +146,6 @@ public final class ViewReportController extends PageSupport {
         return execute(response);
     }
 
-    @GetOrPostMapping("/oscarReport/reportByTemplate/ViewListTemplates")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/listTemplates.jsp")
-    public String viewListTemplates(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
     @GetOrPostMapping("/oscarReport/reportByTemplate/ViewReportConfiguration")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp")
     public String viewReportConfiguration(HttpServletResponse response) throws Exception {
@@ -179,12 +161,6 @@ public final class ViewReportController extends PageSupport {
     @GetOrPostMapping("/oscarReport/reportByTemplate/ViewTemplateGroups")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/templateGroups.jsp")
     public String viewTemplateGroups(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/reportByTemplate/ViewViewTemplate")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/viewTemplate.jsp")
-    public String viewViewTemplate(HttpServletResponse response) throws Exception {
         return execute(response);
     }
 
@@ -265,38 +241,7 @@ public final class ViewReportController extends PageSupport {
         return result;
     }
 
-    /** The template editor also serves delegated authors without report-run permissions. */
-    @GetOrPostMapping("/oscarReport/reportByTemplate/ViewAddEditTemplate")
-    @RequiresSignIn("needs _report read, _admin write or _admin.reporting write")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp")
-    public String templateEditor(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        requireTemplateAccess(request);
-        return SUCCESS;
-    }
-
-    /** Supply the policy notice for authorized authors before rendering Template Library. */
-    @GetOrPostMapping("/oscarReport/reportByTemplate/ViewHomePage")
-    @RequiresSignIn("needs _report read, _admin write or _admin.reporting write")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp")
-    public String templateLibrary(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        requireTemplateAccess(request);
-        if (ReportTemplateAuthoring.isAllowed(
-                securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request))) {
-            request.setAttribute("refusedReportTemplates", new ReportManager().findRefusedTemplates());
-        }
-        return SUCCESS;
-    }
-
     private String view() {
         return SUCCESS;
-    }
-
-    /** Running reports and writing templates are two rights; either one opens the template pages. */
-    private void requireTemplateAccess(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)
-                && !ReportTemplateAuthoring.isAllowed(securityInfoManager, loggedInInfo)) {
-            throw new SecurityException("missing required sec object (_report)");
-        }
     }
 }

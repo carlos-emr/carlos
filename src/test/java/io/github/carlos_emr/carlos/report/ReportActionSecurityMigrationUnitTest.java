@@ -53,7 +53,6 @@ import io.github.carlos_emr.carlos.report.reportByTemplate.Reporter;
 import io.github.carlos_emr.carlos.report.reportByTemplate.actions.ExportTemplateController;
 import io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateOutFilesController;
 import io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateReportController;
-import io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplatesController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -125,53 +124,6 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("template editor accepts delegated authoring access without report read access")
-    void shouldOpenTemplateEditor_whenOnlyDelegatedAuthoringIsAllowed() throws Exception {
-        request.setMethod("GET");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null))
-                .thenReturn(true);
-
-        ViewReportController action = newController(ViewReportController.class);
-        assertThat(PageRequests.answer(action, "templateEditor", securityInfoManager, request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThatThrownBy(() -> PageRequests.answer(action, "viewReportindex", securityInfoManager, request, response)).isInstanceOf(SecurityException.class);
-    }
-
-    @Test
-    @DisplayName("template library only checks active template configuration for authors")
-    void shouldCheckTemplateConfiguration_whenReportReaderCanAlsoAuthor() throws Exception {
-        request.setMethod("GET");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null))
-                .thenReturn(true);
-        try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
-            assertThat(newController(ViewReportController.class).templateLibrary(request, response)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(reportManagers.constructed()).isEmpty();
-
-            when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null))
-                    .thenReturn(true);
-            assertThat(newController(ViewReportController.class).templateLibrary(request, response)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(reportManagers.constructed()).hasSize(1);
-            verify(reportManagers.constructed().getFirst()).findRefusedTemplates();
-        }
-    }
-
-    @Test
-    void shouldOpenTemplateLibrary_whenOnlyDelegatedAuthoringIsAllowed() throws Exception {
-        request.setMethod("GET");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        when(securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null))
-                .thenReturn(true);
-        try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
-            var views = newController(ViewReportController.class);
-            assertThat(PageRequests.answer(views, "templateLibrary", securityInfoManager, request, response)).isEqualTo(PageSupport.SUCCESS);
-            assertThatThrownBy(() -> PageRequests.answer(views, "viewReportindex", securityInfoManager, request, response)).isInstanceOf(SecurityException.class);
-            assertThat(reportManagers.constructed()).hasSize(1);
-            verify(reportManagers.constructed().getFirst()).findRefusedTemplates();
-        }
-    }
-
-    @Test
     @DisplayName("report view requires one of its allowed HTTP methods")
     void shouldRejectUnsupportedMethod_whenOpeningReportView() throws Exception {
         request.setMethod("PUT");
@@ -195,7 +147,6 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         assertMissingLoggedInInfoFails(newController(ExportTemplateController.class));
         assertMissingLoggedInInfoFails(newController(GenerateOutFilesController.class));
         assertMissingLoggedInInfoFails(newController(GenerateReportController.class));
-        assertMissingLoggedInInfoFails(newController(UploadTemplatesController.class));
     }
 
     @Test
@@ -208,8 +159,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
 
         for (Class<?> page : List.of(RptByExampleController.class, RptViewAllQueryByExamplesController.class,
                 RptByExamplesAllFavoritesController.class, RptByExamplesFavoriteController.class,
-                ExportTemplateController.class, GenerateOutFilesController.class, GenerateReportController.class,
-                UploadTemplatesController.class)) {
+                ExportTemplateController.class, GenerateOutFilesController.class, GenerateReportController.class)) {
             assertThatThrownBy(() -> DeclaredRights.check(newController(page), "execute", securityInfoManager, request))
                     .as(page.getSimpleName())
                     .isInstanceOf(SecurityException.class)
@@ -222,9 +172,6 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
                 .hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null);
         verify(securityInfoManager, times(6))
                 .hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null);
-        // The upload of a template asks for the right to write, which includes the right to read.
-        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.WRITE, null);
-        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null);
     }
 
     @Test
@@ -581,99 +528,6 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("queryReportingUnavailable")).isNull();
     }
 
-    @Test
-    @DisplayName("UploadTemplates passes LoggedInInfo and the uploaded document when adding and editing templates")
-    void shouldPassLoggedInInfo_whenAddingAndEditingTemplates() throws Exception {
-        authorizeTemplateUpload();
-        String xml = "<report title=\"FAKE\" description=\"FAKE\"><query>SELECT 1</query></report>";
-
-        try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class, (mock, context) -> {
-            when(mock.saveUploadedTemplate(null, xml, loggedInInfo)).thenReturn("added");
-            when(mock.saveUploadedTemplate("42", xml, loggedInInfo)).thenReturn("updated");
-        })) {
-            request.setParameter("action", "add");
-            UploadTemplatesController add = newController(UploadTemplatesController.class);
-            add.setTemplateFile(uploadedTemplate(xml));
-            assertThat(add.execute(request)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(request.getAttribute("message")).isEqualTo("added");
-
-            request.setParameter("action", "edit");
-            request.setParameter("templateid", "42");
-            UploadTemplatesController edit = newController(UploadTemplatesController.class);
-            edit.setTemplateFile(uploadedTemplate(xml));
-            assertThat(edit.execute(request)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(request.getAttribute("message")).isEqualTo("updated");
-
-            assertThat(reportManagers.constructed()).hasSize(2);
-            verify(reportManagers.constructed().get(0)).saveUploadedTemplate(null, xml, loggedInInfo);
-            verify(reportManagers.constructed().get(1)).saveUploadedTemplate("42", xml, loggedInInfo);
-        }
-    }
-
-    @Test
-    @DisplayName("UploadTemplates refuses GET before reading or storing anything")
-    void shouldReturn405_whenUploadTemplatesIsNotPost() throws Exception {
-        authorizeTemplateUpload();
-        request.setMethod("GET");
-        request.setParameter("action", "add");
-
-        try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
-            DeclaredMethods.refuse(newController(UploadTemplatesController.class), "execute", request, response);
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            assertThat(reportManagers.constructed()).isEmpty();
-        }
-    }
-
-    @Test
-    @DisplayName("UploadTemplates names an empty file instead of parsing nothing")
-    void shouldReportEmptyUpload_whenTemplateFileIsEmpty() throws Exception {
-        authorizeTemplateUpload();
-        request.setParameter("action", "add");
-
-        try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
-            UploadTemplatesController upload = newController(UploadTemplatesController.class);
-            upload.setTemplateFile(uploadedTemplate(""));
-            assertThat(upload.execute(request)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(request.getAttribute("message")).isEqualTo("Error: The uploaded template file is empty");
-            assertThat(request.getAttribute("submittedXml")).isNull();
-            verifyNoInteractions(reportManagers.constructed().toArray());
-        }
-    }
-
-    @Test
-    @DisplayName("UploadTemplates shows a refused upload in the editor so it can be fixed")
-    void shouldReshowUploadedXml_whenUploadRefused() throws Exception {
-        authorizeTemplateUpload();
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)).thenReturn(false);
-        String xml = "<report title=\"FAKE\" description=\"FAKE\"><query>DELETE FROM demographic</query></report>";
-
-        try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class, (mock, context) ->
-                when(mock.saveUploadedTemplate(null, xml, loggedInInfo))
-                        .thenReturn("Error: The <query> was refused: Only SELECT statements are allowed"))) {
-            request.setParameter("action", "add");
-            UploadTemplatesController upload = newController(UploadTemplatesController.class);
-            upload.setTemplateFile(uploadedTemplate(xml));
-            assertThat(upload.execute(request)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(request.getAttribute("submittedXml")).isEqualTo(xml);
-        }
-    }
-
-    @Test
-    @DisplayName("UploadTemplates requires administrator write access to store a template")
-    void shouldRequireAdministratorWrite_whenUploadingTemplates() {
-        authorizeTemplateUpload();
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(false);
-        request.setParameter("action", "add");
-
-        try (MockedConstruction<ReportManager> reportManagers = mockConstruction(ReportManager.class)) {
-            assertThatThrownBy(() -> DeclaredRights.check(newController(UploadTemplatesController.class), "execute", securityInfoManager, request))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin)");
-            assertThat(reportManagers.constructed()).isEmpty();
-        }
-    }
-
     private void authorizeReportPost() {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)).thenReturn(false);
@@ -716,21 +570,6 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
                 }
             });
         }
-    }
-
-    private void authorizeTemplateUpload() {
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)).thenReturn(true);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
-        request.setMethod("POST");
-    }
-
-    /** A multipart temp file as the page servlet names it (upload_*.tmp), in java.io.tmpdir, deleted on exit. */
-    private static java.io.File uploadedTemplate(String xml) throws java.io.IOException {
-        java.io.File file = java.io.File.createTempFile("upload_", ".tmp");
-        file.deleteOnExit();
-        java.nio.file.Files.writeString(file.toPath(), xml);
-        return file;
     }
 
     private void assertMissingLoggedInInfoFails(PageSupport action) {
@@ -781,13 +620,5 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
             assertThat(PageRequests.answer(newController(GenerateReportController.class), "execute", securityInfoManager, request, response)).isEqualTo("fail");
         }
         verify(reporter).generateReport(request);
-
-        // Uploading independently requires POST and administrator write access.
-        request.setMethod("POST");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
-        request.setParameter("action", "noop");
-        DeclaredRights.check(newController(UploadTemplatesController.class), "execute", securityInfoManager, request);
-        assertThat(PageRequests.answer(newController(UploadTemplatesController.class), "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute("message")).isEqualTo("Error: No file uploaded");
     }
 }
