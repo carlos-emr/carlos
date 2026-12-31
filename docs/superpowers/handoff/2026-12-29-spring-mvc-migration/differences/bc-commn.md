@@ -28,6 +28,16 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - An installation of another province answers 404.
   - The reports of write-offs, invoices and rejections print the whole name of the account, the payee and the provider. Their boxes had room for one line, and what did not fit was missing, mostly the last name.
   - Tests: `AccountReportControllerUnitTest`, `AccountReportComposerUnitTest`; the content of a real remittance in `BcBillingNativeMariaDbIntegrationTest`.
+- bc-commn-4 Quick billing (`/quickBillingBC`, `/saveQuickBillingBC`; new: `/quickBillingBCAddBill`, `/quickBillingBCRemoveBill`).
+  - `/quickBillingBC` only shows the page and answers GET. "add" and "remove" have addresses of their own, and every write is followed by a redirect to the page, so a reload repeats nothing. "remove" names the bill, not its row: a second click removes nothing else.
+  - Text that is typed over a chosen patient takes the choice back. Before, the bill went to the patient chosen first, whatever name stood in the field.
+  - A first bill without physician, place or a day that exists is refused with a sentence, and the typed line stays (before: 500, or a bill that could never be saved). Diagnosis, code and unit are checked by the server as well: 400.
+  - Refused lines and a save in which a bill failed are answered with 409 (before: 200) and the page. The bills that failed are named and stay on the list, as before.
+  - Stored rows, amounts and MSP claims are the same; a test names every column.
+  - Tests: `QuickBillingUnitTest`, `QuickBillingJspIntegrationTest`, `scripts/bc-quick-billing-form-post.test.js`.
+- bc-commn-5 The prices on the BC bill form after "Go Back" (`billing/CA/BC/billingBC.jsp`).
+  - Where the clinic's own billing form is the private one, the form showed "Private" beside the prices of MSP. It shows the private prices. What is stored was right.
+  - Test: `BcBillFormPricesJspIntegrationTest`.
 
 ## Found, not changed
 

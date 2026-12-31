@@ -5,7 +5,6 @@
 # inside double-quoted HTML event attributes (Class E, #6878 / #6644).
 # Remove entries as files are migrated to forJavaScriptAttribute; never add new entries.
 
-src/main/webapp/WEB-INF/jsp/billing/CA/BC/quickBillingBC.jsp
 src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONPayment.jsp
 src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingShortcutPg1.jsp
 src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementView.jsp

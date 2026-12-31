@@ -75,6 +75,8 @@ class ControllerWritesUnitTest {
             List.of("billings.ca.bc.service.TeleplanBatchSendService.sendOnce"),
             "The claims of each provider are one transaction, so that a failure does not take back what is billed for the others",
             List.of("billings.ca.on.service.OhipReportGenerationService.generateReport"),
+            "The bills of the list belong to different patients. One that cannot be saved stays on the list and is named, and the others are saved",
+            List.of("billings.ca.bc.quickbilling.QuickBillingService.save"),
             "An import commits each patient, an export each part. Both run for hours and continue where they were interrupted",
             List.of("demographic.cdsexport.", "demographic.cdsimport."),
             "The note that a save has begun stays when the save fails. The prescriptions themselves are saved in one transaction",

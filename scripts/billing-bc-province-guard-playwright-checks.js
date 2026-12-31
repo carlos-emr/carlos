@@ -14,7 +14,7 @@ const { pageRoutes } = require('./lib/page-routes');
 
 // Take all BC addresses from the route table so future routes cannot escape coverage.
 const ROUTES = pageRoutes().map(route => route.address)
-  .filter(address => address.startsWith('/billing/CA/BC/') || ['/quickBillingBC', '/saveQuickBillingBC'].includes(address));
+  .filter(address => address.startsWith('/billing/CA/BC/') || ['/quickBillingBC', '/quickBillingBCAddBill', '/quickBillingBCRemoveBill', '/saveQuickBillingBC'].includes(address));
 
 /** Require CARLOS's response marker even for HEAD, where no error-page body is available. */
 function assertApplicationNotFound(response, method, route) {

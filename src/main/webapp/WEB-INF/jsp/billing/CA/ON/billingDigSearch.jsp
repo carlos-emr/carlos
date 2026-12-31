@@ -93,8 +93,8 @@
                value="<carlos:encode value='${digSearchModel.name2}' context='htmlAttribute'/>"/>
         </c:if>
         <p><b><fmt:message key="billing.billingDigSearch.msgRefine"/></b><br>
-            <fmt:message key="billing.billingDigSearch.msgCodeRange"/>: <select
-                    name="coderange">
+            <label for="coderange"><fmt:message key="billing.billingDigSearch.msgCodeRange"/></label>: <select
+                    id="coderange" name="coderange">
                 <option value="0" selected>000-099</option>
                 <option value="1">100-199</option>
                 <option value="2">200-299</option>
@@ -106,8 +106,8 @@
                 <option value="8">800-899</option>
                 <option value="9">900-999</option>
             </select> <fmt:message key="billing.billingDigSearch.msgOR"/> <br/>
-            <fmt:message key="billing.billingDigSearch.msgDescription"/>: <input
-                    type="text" name="codedesc" value=""> <input type="submit" class="btn btn-secondary"
+            <label for="codedesc"><fmt:message key="billing.billingDigSearch.msgDescription"/></label>: <input
+                    type="text" id="codedesc" name="codedesc" value=""> <input type="submit" class="btn btn-secondary"
                                                                  name="search1"
                                                                  value="<fmt:message key="billing.billingDigSearch.btnSearch"/>"/>
         </p>

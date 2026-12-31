@@ -11,7 +11,7 @@
  * Asserted: the page lists the owned billing physician and the BC service locations; the first add
  * lists the owned patient's line (PHN, name, the owned code and its fee) and locks the batch's
  * header; a second patient's add lists a second line; remove takes out only the line it is pressed
- * on; a GET carrying an add or a remove is refused with 405 (the saved count below shows the list was
+ * on; a GET to the addresses of add and remove is refused with 405 (the saved count below shows the list was
  * not changed by it); reopening the page retains both queued invoices and the locked header;
  * Submit says 2 invoices were saved and writes, for each listed patient, one MSP
  * bill (billing, status O) and one billingmaster line with the code, fee, diagnosis, PHN, the
@@ -37,6 +37,8 @@ const { expectValue, runWorkflow } = require('./lib/workflow-session');
 
 const TIMEOUT = 30000;
 const ROUTE = '/quickBillingBC';
+const ADD_ROUTE = '/quickBillingBCAddBill';
+const REMOVE_ROUTE = '/quickBillingBCRemoveBill';
 const SAVE_ROUTE = '/saveQuickBillingBC';
 const FEE = '12.34';
 const DX = '780';
@@ -50,7 +52,7 @@ const STEP = {
   first: "the first add lists the owned patient's line with its PHN, code and fee, and locks the header",
   second: "a second patient's add lists a second line",
   remove: 'remove takes out only the line it is pressed on',
-  getChange: 'a GET carrying an add or a remove is refused with 405',
+  getChange: 'a GET to the addresses of add and remove is refused with 405',
   save: 'Submit saves one MSP bill per listed patient and says how many',
   replay: 'a replay of the same Submit saves nothing more',
   getSave: 'a GET to Save is refused and writes nothing',
@@ -144,9 +146,16 @@ async function workflow(s) {
   const { page: admin } = await ui.clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel, #admin2').first(),
     { context: s.context, recorder: s.recorder, label: 'bc-quick-billing-admin' });
   let frame;
-  const lines = () => frame.locator('#inputList tr').filter({ has: frame.locator('a#removeBill') });
-  const reloaded = (pathEnd, query) => admin.waitForResponse(r => r.request().method() === 'POST'
-    && new URL(r.url()).pathname.endsWith(pathEnd) && (!query || new URL(r.url()).searchParams.has(query)), { timeout: TIMEOUT });
+  const lines = () => frame.locator('#inputList tr').filter({ has: frame.locator('button[form="removeBill"]') });
+  // Each of them is answered with a redirect to the page.
+  const reloaded = async (pathEnd) => {
+    const answer = await admin.waitForResponse(r => r.request().method() === 'POST'
+      && new URL(r.url()).pathname.endsWith(pathEnd), { timeout: TIMEOUT });
+    h.assert(answer.status() === 302 || answer.status() === 303, `${pathEnd} answered HTTP ${answer.status()}, not a redirect`);
+    const shown = await answer.request().redirectedTo()?.response();
+    h.assert(shown, `${pathEnd} did not lead back to the page`);
+    return shown;
+  };
   // add, remove and Submit are form submits in the iframe: the response arrives before the new document
   // commits, so each waits for the frame's own navigation before it reads the page.
   const navigation = () => {
@@ -169,7 +178,7 @@ async function workflow(s) {
     await frame.locator('#billingCode').fill(code);
     await frame.locator('#dxCode1').fill(DX);
     const navigated = navigation();
-    const [response] = await Promise.all([reloaded(ROUTE), frame.locator('#addDemo').click()]);
+    const [response] = await Promise.all([reloaded(ADD_ROUTE), frame.locator('#addDemo').click()]);
     await settle(response, navigated, label);
     // The browser keeps this address in its history, so it must not hold the patient's line.
     h.assert(new URL(response.url()).search === '', `${label} put its line in the address`);
@@ -226,7 +235,7 @@ async function workflow(s) {
     await add('Workflow', 'The third add');
     h.assert(await lines().count() === 3, `After the third add the list has ${await lines().count()} lines, not 3`);
     const navigated = navigation();
-    const [response] = await Promise.all([reloaded(ROUTE, 'remove'), lines().nth(2).locator('a#removeBill').click()]);
+    const [response] = await Promise.all([reloaded(REMOVE_ROUTE), lines().nth(2).locator('button[form="removeBill"]').click()]);
     await settle(response, navigated, 'Remove');
     h.assert(await lines().count() === 2, `After remove the list has ${await lines().count()} lines, not 2`);
     h.assert(await lineFor('Workflow').count() === 1 && await lineFor(B_FIRST_NAME).count() === 1,
@@ -235,11 +244,12 @@ async function workflow(s) {
   });
 
   await s.step(STEP.getChange, async () => {
-    const data = JSON.stringify({ provider: physician.providerNo, visitLocation: LOCATION, visitDate: '', ptName: '',
+    const line = new URLSearchParams({ provider: physician.providerNo, visitLocation: LOCATION, visitDate: '', ptName: '',
       ptNumber: String(patient), billingCode: code, halfBilling: '1.0', dxCode1: DX });
-    for (const query of [`data=${encodeURIComponent(data)}`, 'remove=0']) {
-      const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, `${ROUTE}?${query}`), { maxRedirects: 0 });
-      h.assert(response.status() === 405, `A GET ${query.split('=')[0]} answered ${response.status()}, not 405`);
+    const first = await lines().first().locator('button[form="removeBill"]').getAttribute('value');
+    for (const [route, query] of [[ADD_ROUTE, line], [REMOVE_ROUTE, `bill=${first}`]]) {
+      const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, `${route}?${query}`), { maxRedirects: 0 });
+      h.assert(response.status() === 405, `A GET ${route} answered ${response.status()}, not 405`);
     }
     h.assert(bills() === '0', 'A refused GET wrote bills');
     const reopened = await frame.goto(h.appUrl(s.config.baseUrl, ROUTE));

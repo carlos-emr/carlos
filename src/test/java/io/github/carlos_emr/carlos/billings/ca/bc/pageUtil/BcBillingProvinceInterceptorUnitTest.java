@@ -39,7 +39,7 @@ class BcBillingProvinceInterceptorUnitTest {
         List<PageRoutes.Route> routes = PageRoutes.all().stream()
                 .filter(route -> route.controller().startsWith("io.github.carlos_emr.carlos.billings.ca.bc.")).toList();
         assertThat(routes).hasSizeGreaterThan(75).extracting(PageRoutes.Route::address)
-                .contains("/quickBillingBC", "/saveQuickBillingBC");
+                .contains("/quickBillingBC", "/quickBillingBCAddBill", "/quickBillingBCRemoveBill", "/saveQuickBillingBC");
         return routes.stream();
     }
 

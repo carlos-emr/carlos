@@ -90,8 +90,8 @@
         <form name="serviceform" method="post" action="${ctx}/billing/CA/ON/BatchBillGenerate"
               class="d-flex flex-wrap align-items-center gap-2">
             <div class="col-md-2">
-                <fmt:message key="billing.batchbilling.msgProvider"/><br>
-                <select name="providers" class="form-select" onchange="showProvider(this.value)">
+                <label for="providers"><fmt:message key="billing.batchbilling.msgProvider"/></label><br>
+                <select id="providers" name="providers" class="form-select" onchange="showProvider(this.value)">
                     <option value="#"><b><fmt:message key="billing.batchbilling.msgProvider"/></b></option>
                     <option value="all" ${batchModel.providerView eq 'all' ? 'selected' : ''}><fmt:message key="billing.batchbilling.msgAllProvider"/></option>
                     <c:forEach var="__p" items="${batchModel.providers}">
@@ -104,7 +104,7 @@
             </div>
 
             <div class="col-md-3">
-                <fmt:message key="billing.batchbilling.serviceCode"/>:
+                <label for="service_code"><fmt:message key="billing.batchbilling.serviceCode"/></label>:
                 <select id="service_code" class="form-select" name="service_code">
                     <option value="all" ${batchModel.serviceCode eq 'all' ? 'selected' : ''}><fmt:message key="billing.batchbilling.msgAllServiceCode"/></option>
                     <c:forEach var="__sc" items="${batchModel.serviceCodes}">
@@ -115,8 +115,8 @@
             </div>
 
             <div class="col-md-4">
-                <fmt:message key="billing.batchbilling.msgClinicLocation"/>:
-                <select name="clinic_view" class="form-select">
+                <label for="clinic_view"><fmt:message key="billing.batchbilling.msgClinicLocation"/></label>:
+                <select id="clinic_view" name="clinic_view" class="form-select">
                     <c:forEach var="__cl" items="${batchModel.clinicLocations}">
                     <option value="${carlos:forHtmlAttribute(__cl.code)}"
                             ${batchModel.clinicView eq __cl.code ? 'selected' : ''}><carlos:encode value="${__cl.name}" context="html"/>
@@ -138,7 +138,8 @@
                 class="fa-solid fa-print"></i> Print
         </button>
         <c:if test="${batchModel.selectableRowsAvailable}">
-        <br/><input type="checkbox" onclick="selectAll();"><br/><br/>
+        <fmt:message key="encounter.oscarConsultationRequest.AttachDocPopup.selectAll" var="selectAllText"/>
+        <br/><input type="checkbox" aria-label="${carlos:forHtmlAttribute(selectAllText)}" onclick="selectAll();"><br/><br/>
         </c:if>
 
         <table class="table table-striped table-hover table-sm">
@@ -159,7 +160,7 @@
             <c:forEach var="__row" items="${batchModel.rows}">
             <tr class="${__row.refused ? 'table-warning' : ''}">
                 <td><input type="checkbox"
-                           name="bill"
+                           name="bill" aria-label="${carlos:forHtmlAttribute(__row.demoName)}, ${carlos:forHtmlAttribute(__row.serviceCode)}"
                            value="${carlos:forHtmlAttribute(__row.checkboxValue)}"${__row.checked ? ' checked' : ''}${__row.refused ? ' data-refused="true"' : ''}${__row.removedSelectionNumber gt 0 ? ' disabled' : ''}>
                     <c:if test="${__row.removedSelectionNumber gt 0}">
                     <fmt:message key="billing.batchbilling.submittedRow"><fmt:param value="${__row.removedSelectionNumber}"/></fmt:message>
@@ -186,7 +187,7 @@
             <tr>
                 <td colspan="7">
                     <div class="col-md-3">
-                        <fmt:message key="billing.batchbilling.serviceDate"/>
+                        <label for="BillDate"><fmt:message key="billing.batchbilling.serviceDate"/></label>
                         <div class="input-group">
                             <input type="text" class="form-control" name="BillDate" id="BillDate"
                                    value="${carlos:forHtmlAttribute(batchModel.defaultBillDate)}"

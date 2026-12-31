@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.BatchBilling;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.support.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -125,6 +126,7 @@ class BatchBillingPageJspIntegrationTest {
 
         assertThat(page.select("[type=checkbox], [name=BillDate]")).hasSize(4)
                 .allMatch(field -> field.closest("[onkeydown]") != null);
+        assertThat(FieldNames.missingOn(page)).isEmpty();
     }
 
     @Test

@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
 import io.github.carlos_emr.carlos.commn.model.Ichppccode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.support.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
 import static io.github.carlos_emr.carlos.billings.ca.on.web.PressedButton.press;
@@ -175,6 +176,13 @@ class BillingOnCodeListPagesJspIntegrationTest {
     @DisplayName("should say so when no code is ticked")
     void shouldSayThatNothingIsSelected_withoutATick(String list) throws Exception {
         assertThat(confirm(list, "")).contains("No input selected").doesNotContain("CodeAttach('");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {SERVICE_CODES, DIAGNOSES, RESEARCH_CODES})
+    @DisplayName("should name every field for a screen reader")
+    void shouldNameEveryField_forAScreenReader(String list) throws Exception {
+        assertThat(FieldNames.missingOn(search(list, ""))).isEmpty();
     }
 
     private static void changeDescription(String list, String code) throws Exception {

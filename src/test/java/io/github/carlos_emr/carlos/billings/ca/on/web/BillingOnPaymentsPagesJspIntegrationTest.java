@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyP
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyPaymentsViewModel.PaymentRow;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.support.FieldNames;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
@@ -102,8 +103,13 @@ class BillingOnPaymentsPagesJspIntegrationTest {
     void shouldSendOneRowForEachService_withTheTokenOfTheWindow() throws Exception {
         store(TWO_SERVICES, List.of(), List.of(type(1, "FAKE cash"), type(3, "FAKE cheque")), false);
 
-        Element form = page(server.open(WINDOW).parameter("billingNo", "42")).selectFirst("#editPayment");
+        Document window = page(server.open(WINDOW).parameter("billingNo", "42"));
+        Element form = window.selectFirst("#editPayment");
 
+        assertThat(FieldNames.missingOn(window)).isEmpty();
+        assertThat(form.select("select[name=sel]").eachAttr("aria-label"))
+                .containsExactly("Type of entry for A001A", "Type of entry for B002B");
+        assertThat(form.select("[name=payment]").eachAttr("aria-label")).containsExactly("Amount for A001A", "Amount for B002B");
         assertThat(form.attr("action")).isEqualTo("/carlos" + WINDOW + "Save");
         assertThat(form.select("input[name=billingNo]").val()).isEqualTo("42");
         assertThat(form.select("input[name=carlosFormSubmission]").val()).isNotEmpty();
@@ -150,6 +156,8 @@ class BillingOnPaymentsPagesJspIntegrationTest {
 
         assertThat(window.select("tr[align=center] td").eachText())
                 .containsExactly("FAKE-<Patient>", "42", "A001A", "14.00", "0.50", "0.25", "0.75");
+        assertThat(window.select("tr[align=right] th[scope=row]").eachText()).containsExactly("Date:", "Payment type:",
+                "Payment:", "Discount:", "Refund Credit / Overpayment:", "Refund / Write off:");
         assertThat(window.select("tr[align=right] td:last-child").eachText())
                 .containsExactly("2026-04-29", "FAKE cheque", "15.00", "1.00", "2.00", "3.00");
     }

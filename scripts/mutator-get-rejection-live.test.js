@@ -304,8 +304,13 @@ test('the province predicate is the interceptor\'s own', () => {
     'src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcBillingProvinceInterceptor.java'), 'utf8');
   const literals = [...interceptor.matchAll(/"([^"]+)"\.equals\(address\)|address\.startsWith\("([^"]+)"\)/g)]
     .map((match) => match[1] || match[2]);
-  assert.deepEqual(literals.sort(), ['/billing/CA/BC/', '/quickBillingBC', '/saveQuickBillingBC']);
+  assert.deepEqual(literals.sort(), ['/billing/CA/BC/']);
+  // The four addresses of quick billing stand in a controller with @OnlyInProvince.
+  const quickBilling = fs.readFileSync(path.join(__dirname, '..',
+    'src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/quickbilling/QuickBillingController.java'), 'utf8');
+  assert.match(quickBilling, /@OnlyInProvince\(OnlyInProvince\.Province\.BRITISH_COLUMBIA\)/);
   assert.ok(BC_ONLY_ROUTE.test('billing/CA/BC/anything') && BC_ONLY_ROUTE.test('quickBillingBC')
+    && BC_ONLY_ROUTE.test('quickBillingBCAddBill') && BC_ONLY_ROUTE.test('quickBillingBCRemoveBill')
     && BC_ONLY_ROUTE.test('saveQuickBillingBC') && !BC_ONLY_ROUTE.test('billing/CA/BC'));
 });
 

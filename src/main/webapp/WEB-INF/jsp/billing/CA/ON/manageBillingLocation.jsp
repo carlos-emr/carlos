@@ -70,10 +70,14 @@
                 <td width="30%" align="left" valign="top">
                     <form name="serviceform" method="post"
                           action="${pageContext.request.contextPath}/billing/CA/ON/DbManageBillingLocation"><B><fmt:message key="billing.manageBillingLocation.msgCodeDescription"/></B> <br>
+                        <fmt:message key="billing.manageBillingLocation.msgClinicLocation" var="locationText"/>
+                        <fmt:message key="billing.manageBillingLocation.msgDescription" var="descriptionText"/>
                         <c:forEach var="line" items="${newLocations}" varStatus="row">
                         <input style="width:40px" type="text" name="location${row.count}" size="4"
+                               aria-label="${carlos:forHtmlAttribute(locationText)} ${row.count}"
                                value="${carlos:forHtmlAttribute(line.number)}"> <input type="text"
                                name="location${row.count}desc" size="30"
+                               aria-label="${carlos:forHtmlAttribute(descriptionText)} ${row.count}"
                                value="${carlos:forHtmlAttribute(line.description)}"> <br>
                         </c:forEach>
                         <br>
