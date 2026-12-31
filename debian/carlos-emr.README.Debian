@@ -430,7 +430,8 @@ messages, ticklers and the rest of the survey in ids 1010 and 1100-1199 — and,
 through a GENERATED companion file, from the narrative cells of the encounter
 forms (Rourke, BCAR, the mental-health assessments and the rest:
 REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf, ids 1200-1399, one rule per
-form class and route that saves the form or that its "Print" posts it to). The two report-authoring tools whose input IS SQL
+form class and route that saves the form or that its "Print" posts it to).
+The two report-authoring tools whose input IS SQL
 -- Query By Example (and its favourites) and the Report by Template editor --
 are exempted from the SQLi family on their specific arguments (ids 1400-1402;
 the template document from the XSS family too). The application checks the

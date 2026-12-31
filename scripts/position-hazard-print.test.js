@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // "Print Pdf" of the Position Hazard form, run in node against a stand-in for the page's form. The answers belong in the
-// body of a POST: an address is kept in the browser history and in access logs, and it has a limited length.
+// body of a POST, as on the other forms: an address is kept in more places than a body, and its length is limited.
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
