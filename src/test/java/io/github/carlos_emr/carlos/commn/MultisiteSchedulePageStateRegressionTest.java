@@ -52,7 +52,7 @@ class MultisiteSchedulePageStateRegressionTest {
     /** A field declaration (not a method parameter) of any of the pages' multisite names. */
     private static final Pattern SITE_FIELD = Pattern.compile(
             "[\\w<>\\[\\],.\\s]+?\\b(bMultisites|sites|curUserSites|siteProviderNos|siteGroups|selectedSite|siteBgColor"
-                    + "|CurrentSiteMap|curScheduleMultisite|jdbc)\\s*(=|;)");
+                    + "|CurrentSiteMap|curScheduleMultisite|jdbc|bgColors)\\s*(=|;)");
 
     private static String read(String jsp) throws IOException {
         Path current = Path.of("").toAbsolutePath().normalize();
@@ -96,7 +96,8 @@ class MultisiteSchedulePageStateRegressionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {DAY_SHEET, MONTH_VIEW, "demographic/demographicappthistory.jsp", "schedule/scheduleflipview.jsp"})
+    @ValueSource(strings = {DAY_SHEET, MONTH_VIEW, "demographic/demographicappthistory.jsp", "schedule/scheduleflipview.jsp",
+            "schedule/scheduledatepopup.jsp"})
     @DisplayName("should declare no clinic state as a field of the shared servlet")
     void shouldDeclareNoSiteField_inDeclarationBlocks(String jsp) throws IOException {
         assertThat(siteFields(read(jsp))).as(jsp).isEmpty();

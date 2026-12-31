@@ -353,7 +353,7 @@
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/QueueDaoUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/QueueDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManageControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerDocQueueUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsJspIntegrationTest.java"
       ],
       "implementation": "Keep existing installed trigger-based rollback proof; add genuine concurrent ID allocation and independent-connection checks for queue, security object and default property writes.",
       "cases": "Two insertions interleave, duplicate names, generated-ID absence, queue insert failure, security-object failure, default preference failure, retry after rollback and preserved prior default.",
@@ -17848,7 +17848,7 @@
     "src/main/java/io/github/carlos_emr/RscheduleBean.java": {
       "reason": "A date override uses the selected provider\u2019s rule snapshot. Tomcat session persistence must preserve the rule and restore its independent lock so the next edit can update it.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleControllersTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/RscheduleBeanUnitTest.java"
@@ -17864,7 +17864,7 @@
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveController.java": {
       "reason": "Date overrides use the submitted provider\u2019s rule snapshot. Opening another provider\u2019s calendar cannot substitute its hours or reclaim its stale cache.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleControllersTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -17879,7 +17879,7 @@
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCache.java": {
       "reason": "Date overrides use the submitted provider\u2019s rule and calendar. A restored Tomcat session retains the open period, and changes to a populated day notify the session manager so it can replicate the edit.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleControllersTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -21627,10 +21627,11 @@
         "T34"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsController.java": {
       "reason": "Pins the default document queue save creating the queue, its grantable _queue.<id> security object and the provider default under one lock with the persisted ID, refusing blank names and leaving the previous default on failure (#6243).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerDocQueueUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/service/ProviderDocumentQueueTransactionIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/service/ProviderDocumentQueueServiceUnitTest.java"
       ],
@@ -23694,7 +23695,7 @@
       "reason": "Packaged manual check renders the real default-document-queue picker and asserts a queue named with &amp; and <b> markup appears literally, then creates and refuses queues through the page (#6243, #6008).",
       "tests": [
         "scripts/provider-document-queue-security-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerDocQueueUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsJspIntegrationTest.java"
       ],
       "checks": [
         "manual-provider-document-queue-security",
@@ -26326,7 +26327,7 @@
     "src/main/java/io/github/carlos_emr/carlos/managers/ProviderManager2.java": {
       "reason": "Check provider contact preference submission and contact property persistence. Concurrent duplicate-setting edits require additional manager-level verification.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/model/PropertyPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOIntegrationTest.java"
       ],
@@ -27175,7 +27176,6 @@
       "reason": "Check both provider preference submissions and appointment card contact overrides.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27190,7 +27190,6 @@
       "reason": "Check both provider preference submissions and appointment card contact overrides.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27202,9 +27201,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceController.java": {
-      "reason": "Check the user preference save route and confirm it delegates contact validation through the inventoried writer.",
+      "reason": "The page is gone; its stored fax number stays a registered contact number.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceControllerPasswordPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFieldsContractUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27215,9 +27214,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/providers/data/ProviderFaxUpdater.java": {
-      "reason": "Provider fax submission exercises the checked update route and its writer registration.",
+      "reason": "The Preferences page stores the prescription fax and keeps its equal copies in step; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27228,9 +27227,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumController.java": {
-      "reason": "Provider fax submission exercises the checked update route and its writer registration.",
+      "reason": "The Preferences page checks and stores the prescription fax; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27241,9 +27240,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNumController.java": {
-      "reason": "Provider telephone submission exercises the contact editor validation route.",
+      "reason": "The Preferences page checks and stores the prescription phone; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -28216,9 +28215,8 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/provider/UserPreferences.jsp": {
-      "reason": "Verify the preference fax control declaration and the preference writer.",
+      "reason": "The page is gone; its stored fax number has no control on another page.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceControllerPasswordPolicyUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28231,9 +28229,9 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/provider/providerFax.jsp": {
-      "reason": "Check provider fax form markers and server-side postback.",
+      "reason": "The Preferences page has the box for the prescription fax; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28246,9 +28244,9 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/provider/providerPhone.jsp": {
-      "reason": "Check provider phone form markers and server-side postback.",
+      "reason": "The Preferences page has the box for the prescription phone; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28293,9 +28291,9 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp": {
-      "reason": "Check override controls and appointment card contact selection.",
+      "reason": "The Preferences page has the contact values of the appointment card; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/appointment/AppointmentCardContactUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],

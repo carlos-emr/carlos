@@ -23,13 +23,10 @@
  */
 package io.github.carlos_emr.carlos.admin.service;
 
-import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -74,8 +71,6 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 @Transactional
 public class ProviderPrivilegeService {
 
-    private static final String OSCAR_RESOURCES = "oscarResources";
-
     /**
      * One privilege grant entry submitted by the Provider Privilege add form.
      *
@@ -86,14 +81,33 @@ public class ProviderPrivilegeService {
     public record PrivilegeGrant(String objectName, String privilege, String priority) {
     }
 
+    /** What became of one row. */
+    public enum Outcome { ADDED, NOT_ADDED, UPDATED, NOT_UPDATED, DELETED, NOT_DELETED }
+
     /**
-     * What a privilege write said and whether it changed any row.
+     * One row that a write was about.
      *
-     * @param message String HTML-safe status message for the page, possibly empty
+     * @param roleUserGroup String the role name or provider number that the row belongs to
+     * @param objectName    String the security object
+     * @param privilege     String the privilege letters that were asked for, or that the deleted row had
+     * @param outcome       Outcome whether it was done
+     */
+    public record PrivilegeRow(String roleUserGroup, String objectName, String privilege, Outcome outcome) {
+    }
+
+    /**
+     * What a privilege write did.
+     *
+     * @param rows    List&lt;PrivilegeRow&gt; the rows it was about, possibly none
      * @param changed boolean {@code true} when at least one row was created, updated or deleted;
      *                {@code false} when the write was refused or found nothing to change
      */
-    public record PrivilegeWriteResult(String message, boolean changed) {
+    public record PrivilegeWriteResult(List<PrivilegeRow> rows, boolean changed) {
+
+        private static PrivilegeWriteResult of(String roleUserGroup, String objectName, String privilege, Outcome outcome,
+                boolean changed) {
+            return new PrivilegeWriteResult(List.of(new PrivilegeRow(roleUserGroup, objectName, privilege, outcome)), changed);
+        }
     }
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -137,29 +151,25 @@ public class ProviderPrivilegeService {
      * @param roleUserGroup String target role name or provider number
      * @param grants        List&lt;PrivilegeGrant&gt; privilege rows to create
      * @param remoteIp      String client IP address for audit logging
-     * @param locale        Locale locale used to format status messages
-     * @return PrivilegeWriteResult the status message describing the created entries, and whether
-     *         any row was created
+     * @return PrivilegeWriteResult the created and the refused entries, and whether any row was created
      * @throws SecurityException when the caller lacks {@code _admin w} or attempts an out-of-scope / escalated grant
      */
     public PrivilegeWriteResult addPrivileges(LoggedInInfo actor,
                                 String roleUserGroup,
                                 List<PrivilegeGrant> grants,
-                                String remoteIp,
-                                Locale locale) {
+                                String remoteIp) {
         secRoleDao.lockRoleAdministration();
         requireAdminWrite(actor);
         String targetGroup = StringUtils.trimToEmpty(roleUserGroup);
         if (targetGroup.isEmpty() || grants == null || grants.isEmpty()) {
-            return new PrivilegeWriteResult("", false);
+            return new PrivilegeWriteResult(List.of(), false);
         }
 
         // Validate every entry before persisting any row so a mixed batch fails atomically.
         validateGrants(actor, targetGroup, grants);
 
-        ResourceBundle bundle = ResourceBundle.getBundle(OSCAR_RESOURCES, locale != null ? locale : Locale.getDefault());
         String actorProviderNo = actor.getLoggedInProviderNo();
-        StringBuilder msg = new StringBuilder();
+        List<PrivilegeRow> rows = new ArrayList<>();
         Set<SecObjPrivilegePrimaryKey> seenInBatch = new HashSet<>();
         List<String> created = new ArrayList<>();
 
@@ -174,17 +184,10 @@ public class ProviderPrivilegeService {
             String privilege = StringUtils.trimToEmpty(grant.privilege());
             int priority = parsePriority(grant.priority());
 
-            String encodedGroup = SafeEncode.forHtmlContent(targetGroup);
-            String encodedObject = SafeEncode.forHtmlContent(objectName);
-
             SecObjPrivilegePrimaryKey pk = new SecObjPrivilegePrimaryKey(targetGroup, objectName);
             if (!seenInBatch.add(pk) || secObjPrivilegeDao.find(pk) != null) {
                 logger.warn("Duplicate secObjPrivilege grant rejected for object {}", LogSafe.sanitize(objectName));
-                msg.append(MessageFormat.format(
-                        bundle.getString("admin.providerPrivilege.msgUpdateFailed"),
-                        encodedGroup,
-                        encodedObject,
-                        SafeEncode.forHtml(privilege)));
+                rows.add(new PrivilegeRow(targetGroup, objectName, privilege, Outcome.NOT_ADDED));
                 continue;
             }
 
@@ -196,18 +199,14 @@ public class ProviderPrivilegeService {
 
             secObjPrivilegeDao.persist(sop);
             created.add(objectName);
-            msg.append(MessageFormat.format(
-                    bundle.getString("admin.providerPrivilege.msgAdded"),
-                    encodedGroup,
-                    encodedObject,
-                    SafeEncode.forHtml(privilege)));
+            rows.add(new PrivilegeRow(targetGroup, objectName, privilege, Outcome.ADDED));
             LogAction.addLogSynchronous(actorProviderNo, LogConst.ADD, LogConst.CON_PRIVILEGE,
                     targetGroup + "|" + objectName + "|" + privilege, remoteIp);
         }
         if (!created.isEmpty()) {
             revokeSmartGrants(targetGroup, created);
         }
-        return new PrivilegeWriteResult(msg.toString(), !created.isEmpty());
+        return new PrivilegeWriteResult(rows, !created.isEmpty());
     }
 
     private void validateGrants(LoggedInInfo actor, String targetGroup, List<PrivilegeGrant> grants) {
@@ -228,8 +227,7 @@ public class ProviderPrivilegeService {
      * @param newPrivilege  String replacement privilege string
      * @param newPriority   String replacement priority value
      * @param remoteIp      String client IP address for audit logging
-     * @param locale        Locale locale used to format status messages
-     * @return PrivilegeWriteResult the status message describing the update outcome, and whether
+     * @return PrivilegeWriteResult the row and the update outcome, and whether
      *         the privilege or priority changed
      * @throws SecurityException when the caller lacks {@code _admin w} or attempts an out-of-scope / escalated update
      */
@@ -238,8 +236,7 @@ public class ProviderPrivilegeService {
                                   String objectName,
                                   String newPrivilege,
                                   String newPriority,
-                                  String remoteIp,
-                                  Locale locale) {
+                                  String remoteIp) {
         secRoleDao.lockRoleAdministration();
         requireAdminWrite(actor);
         String rawGroup = StringUtils.defaultString(roleUserGroup);
@@ -249,26 +246,17 @@ public class ProviderPrivilegeService {
         String privilege = StringUtils.trimToEmpty(newPrivilege);
         validateMutationScope(actor, targetGroup, targetObject, privilege, true);
 
-        ResourceBundle bundle = ResourceBundle.getBundle(OSCAR_RESOURCES, locale != null ? locale : Locale.getDefault());
-        String encodedGroup = SafeEncode.forHtmlContent(targetGroup);
-        String encodedObject = SafeEncode.forHtmlContent(targetObject);
         String actorProviderNo = actor.getLoggedInProviderNo();
 
         SecObjPrivilege sop = findExistingPrivilege(rawGroup, rawObject, targetGroup, targetObject);
         if (sop == null) {
-            return new PrivilegeWriteResult(MessageFormat.format(
-                    bundle.getString("admin.providerPrivilege.msgUpdateFailed"),
-                    encodedGroup,
-                    encodedObject,
-                    SafeEncode.forHtml(privilege)), false);
+            return PrivilegeWriteResult.of(targetGroup, targetObject, privilege, Outcome.NOT_UPDATED, false);
         }
 
         requireExistingRowCeiling(actor, targetObject, sop.getPrivilege());
         int priority = parsePriority(newPriority);
-        String message = MessageFormat.format(bundle.getString("admin.providerPrivilege.msgUpdated"),
-                encodedGroup, encodedObject, SafeEncode.forHtml(privilege));
         if (privilege.equals(sop.getPrivilege()) && priority == sop.getPriority()) {
-            return new PrivilegeWriteResult(message, false);
+            return PrivilegeWriteResult.of(targetGroup, targetObject, privilege, Outcome.UPDATED, false);
         }
         archiveToRecycleBin(actorProviderNo, sop);
 
@@ -280,7 +268,7 @@ public class ProviderPrivilegeService {
 
         LogAction.addLogSynchronous(actorProviderNo, LogConst.UPDATE, LogConst.CON_PRIVILEGE,
                 targetGroup + "|" + targetObject + "|" + privilege, remoteIp);
-        return new PrivilegeWriteResult(message, true);
+        return PrivilegeWriteResult.of(targetGroup, targetObject, privilege, Outcome.UPDATED, true);
     }
 
     /**
@@ -290,16 +278,14 @@ public class ProviderPrivilegeService {
      * @param roleUserGroup String target role name or provider number
      * @param objectName    String target security object name
      * @param remoteIp      String client IP address for audit logging
-     * @param locale        Locale locale used to format status messages
-     * @return PrivilegeWriteResult the status message describing the deletion outcome, and whether
+     * @return PrivilegeWriteResult the row and the deletion outcome, and whether
      *         the row was found and deleted
      * @throws SecurityException when the caller lacks {@code _admin w} or attempts an out-of-scope / protected deletion
      */
     public PrivilegeWriteResult deletePrivilege(LoggedInInfo actor,
                                   String roleUserGroup,
                                   String objectName,
-                                  String remoteIp,
-                                  Locale locale) {
+                                  String remoteIp) {
         secRoleDao.lockRoleAdministration();
         requireAdminWrite(actor);
         String rawGroup = StringUtils.defaultString(roleUserGroup);
@@ -308,18 +294,11 @@ public class ProviderPrivilegeService {
         String targetObject = rawObject.trim();
         validateMutationScope(actor, targetGroup, targetObject, null, false);
 
-        ResourceBundle bundle = ResourceBundle.getBundle(OSCAR_RESOURCES, locale != null ? locale : Locale.getDefault());
-        String encodedGroup = SafeEncode.forHtmlContent(targetGroup);
-        String encodedObject = SafeEncode.forHtmlContent(targetObject);
         String actorProviderNo = actor.getLoggedInProviderNo();
 
         SecObjPrivilege sop = findExistingPrivilege(rawGroup, rawObject, targetGroup, targetObject);
         if (sop == null) {
-            return new PrivilegeWriteResult(MessageFormat.format(
-                    bundle.getString("admin.providerPrivilege.msgDeleteFailed"),
-                    encodedGroup,
-                    encodedObject,
-                    ""), false);
+            return PrivilegeWriteResult.of(targetGroup, targetObject, "", Outcome.NOT_DELETED, false);
         }
 
         String oldPrivilege = StringUtils.trimToEmpty(sop.getPrivilege());
@@ -330,11 +309,7 @@ public class ProviderPrivilegeService {
 
         LogAction.addLogSynchronous(actorProviderNo, LogConst.DELETE, LogConst.CON_PRIVILEGE,
                 targetGroup + "|" + targetObject, remoteIp);
-        return new PrivilegeWriteResult(MessageFormat.format(
-                bundle.getString("admin.providerPrivilege.msgDeleted"),
-                encodedGroup,
-                encodedObject,
-                SafeEncode.forHtml(oldPrivilege)), true);
+        return PrivilegeWriteResult.of(targetGroup, targetObject, oldPrivilege, Outcome.DELETED, true);
     }
 
     // Resolve recipients and withdraw access before commit. Failures must roll the privilege
@@ -396,7 +371,7 @@ public class ProviderPrivilegeService {
      * @param actor LoggedInInfo the acting administrator
      * @throws SecurityException when {@code actor} does not hold {@code _admin w}
      */
-    public void requireAdminWrite(LoggedInInfo actor) {
+    private void requireAdminWrite(LoggedInInfo actor) {
         if (!targetValidator.isFullAdmin(actor)) {
             throw new SecurityException("missing required sec object (_admin)");
         }

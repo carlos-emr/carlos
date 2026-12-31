@@ -58,8 +58,7 @@ public class BillingDiagCodeViewModelAssembler {
      * Pattern matching the legacy
      * {@code document.forms[N].elements['x'].value} JS-path string the
      * billing-form callers pass via the {@code name2} parameter. Captures
-     * the form index and element name. Element names may contain dots
-     * (e.g. {@code pref.default_dx_code}).
+     * the form index and element name. Element names may contain dots.
      */
     private static final Pattern NAME2_PATTERN = Pattern.compile(
             "^document\\.forms\\[(\\d+)\\]\\.elements\\['([a-zA-Z0-9_.]+)'\\]\\.value$");

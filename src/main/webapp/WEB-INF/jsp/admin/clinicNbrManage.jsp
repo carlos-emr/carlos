@@ -23,8 +23,8 @@
 --%>
 <%--
   Purpose: Scriptlet-free administration page for managing clinic RMA NBR codes.
-  Paired action: ViewClinicNbrManageController populates clinicNbrManageViewModel, roleName, pageLang.
-  Mutation endpoint: POST /admin/clinicNbrManage via external CSP-safe script js/clinic-nbr-manage.js.
+  Shown by ClinicNumberController with clinicNumbers, serverStartTime and pageLang.
+  js/clinic-nbr-manage.js sends the two forms to their own addresses and reads the JSON answers.
   @since 2026-12-19
 --%>
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
@@ -37,7 +37,7 @@
 <fmt:message key="admin.clinicNbrManage.removeSelected" var="removeSelectedLabel"/>
 <fmt:message key="admin.clinicNbrManage.addNewCode" var="addNewCodeLabel"/>
 
-<security:oscarSec roleName="${roleName}" objectName="_admin" rights="r" reverse="true">
+<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r" reverse="true">
     <c:redirect url="/securityError?type=_admin"/>
 </security:oscarSec>
 
@@ -47,19 +47,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
-    <title><fmt:message key="admin.clinicNbrManage.titlePrefix"/> <carlos:encode value="${clinicNbrManageViewModel.serverStartTime}" context="html"/></title>
+    <title><fmt:message key="admin.clinicNbrManage.titlePrefix"/> <carlos:encode value="${serverStartTime}" context="html"/></title>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css">
 </head>
 <body class="bg-light">
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 
-<main class="container py-4" id="clinicNbrManageApp"
-      data-endpoint="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/clinicNbrManage">
+<main class="container py-4" id="clinicNbrManageApp">
     <header class="mb-4">
         <h1 class="h4 mb-1">
             <fmt:message key="admin.clinicNbrManage.titlePrefix"/>
             <span class="text-muted fw-normal">
-                <carlos:encode value="${clinicNbrManageViewModel.serverStartTime}" context="html"/>
+                <carlos:encode value="${serverStartTime}" context="html"/>
             </span>
         </h1>
     </header>
@@ -74,14 +73,14 @@
                 </div>
                 <div class="card-body">
                     <form id="clinicNbrRemoveForm" method="post"
-                          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/clinicNbrManage">
+                          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/clinicNbrManageRemove">
                         <div class="mb-3">
                             <label for="xml_p_nbr" class="form-label">
                                 <fmt:message key="admin.clinicNbrManage.currentCodes"/>
                             </label>
-                            <select id="xml_p_nbr" name="xml_p_nbr" class="form-select">
-                                <c:forEach var="option" items="${clinicNbrManageViewModel.clinicNbrOptions}">
-                                    <option value="${carlos:forHtmlAttribute(option.id)}"><carlos:encode value="${option.nbrValue}" context="html"/> | <carlos:encode value="${option.nbrString}" context="html"/></option>
+                            <select id="xml_p_nbr" name="nbr" class="form-select">
+                                <c:forEach var="option" items="${clinicNumbers}">
+                                    <option value="${carlos:forHtmlAttribute(option.id)}"><carlos:encode value="${option.value}" context="html"/> | <carlos:encode value="${option.description}" context="html"/></option>
                                 </c:forEach>
                             </select>
                         </div>
@@ -100,19 +99,19 @@
                 </div>
                 <div class="card-body">
                     <form id="clinicNbrAddForm" method="post"
-                          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/clinicNbrManage">
+                          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/clinicNbrManageAdd">
                         <div class="mb-3">
                             <label for="nbr_value" class="form-label">
                                 <fmt:message key="admin.clinicNbrManage.value"/>
                             </label>
-                            <input type="text" id="nbr_value" name="nbr_value" maxlength="11"
+                            <input type="text" id="nbr_value" name="nbr" maxlength="11"
                                    class="form-control" autocomplete="off">
                         </div>
                         <div class="mb-3">
                             <label for="nbr_string" class="form-label">
                                 <fmt:message key="admin.clinicNbrManage.description"/>
                             </label>
-                            <input type="text" id="nbr_string" name="nbr_string"
+                            <input type="text" id="nbr_string" name="nbrDesc"
                                    class="form-control" autocomplete="off">
                         </div>
                         <input type="submit" class="btn btn-primary"

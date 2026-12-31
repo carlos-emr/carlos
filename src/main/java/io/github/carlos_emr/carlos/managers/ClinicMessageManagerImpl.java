@@ -135,17 +135,17 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
         requireAdminPrivilege(loggedInInfo, "w");
 
         if (id != null && id <= 0) {
-            throw new IllegalArgumentException("Invalid clinic message ID.");
+            throw new ClinicMessageRefusedException("admin.clinicMessages.msgNotFound");
         }
         String cleaned = StringUtils.trimToNull(text);
         if (cleaned == null) {
-            throw new IllegalArgumentException("Message text is required.");
+            throw new ClinicMessageRefusedException("admin.clinicMessages.msgTextRequired");
         }
         if (cleaned.length() > MAX_MESSAGE_LENGTH) {
-            throw new IllegalArgumentException("Message text exceeds maximum length.");
+            throw new ClinicMessageRefusedException("admin.clinicMessages.msgTextTooLong");
         }
         if (expiryDate == null) {
-            throw new IllegalArgumentException("Expiry date and time are required.");
+            throw new ClinicMessageRefusedException("admin.clinicMessages.msgExpiryRequired");
         }
 
         SystemMessage entity = null;
@@ -153,7 +153,7 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
         if (isUpdate) {
             entity = systemMessageDao.find(id);
             if (entity == null) {
-                throw new IllegalArgumentException("Clinic message was not found.");
+                throw new ClinicMessageRefusedException("admin.clinicMessages.msgNotFound");
             }
             verifySiteOwnership(loggedInInfo, entity.getSiteId());
         }
@@ -170,11 +170,11 @@ public class ClinicMessageManagerImpl implements ClinicMessageManager {
         if (effectiveSiteId != null) {
             Site site = siteDao.getById(effectiveSiteId);
             if (site == null) {
-                throw new IllegalArgumentException("Selected site was not found.");
+                throw new ClinicMessageRefusedException("admin.clinicMessages.msgSiteNotFound");
             }
             boolean preservingExistingInactiveSite = isUpdate && effectiveSiteId.equals(entity.getSiteId());
             if (site.getStatus() != 1 && !preservingExistingInactiveSite) {
-                throw new IllegalArgumentException("Selected site is inactive.");
+                throw new ClinicMessageRefusedException("admin.clinicMessages.msgSiteInactive");
             }
         }
 

@@ -111,11 +111,11 @@ async function workflow(s) {
     h.assert(JSON.stringify(await ticked(planner)) === JSON.stringify(second), 'The reopened planner did not restore the latest plan');
   });
 
-  await s.step('a GET carrying the save intent is refused without a write', async () => {
-    const endpoint = new URL('decision/annualreview/annualreviewplanner', s.config.baseUrl.href + '/').href;
-    const response = await authenticatedProbe(s, endpoint, { params: {
-      demographic_no: patient, formId: '0', submit: ' Save ', risk_TIA: 'checked' } });
-    h.assert(response.status() === 405, 'A GET with the save intent was not refused');
+  await s.step('a GET at the address of the save never saves', async () => {
+    const plan = { demographic_no: patient, formId: '0', risk_TIA: 'checked' };
+    const address = new URL('decision/annualreview/annualreviewplannerSave', s.config.baseUrl.href + '/').href;
+    const save = await authenticatedProbe(s, address, { params: plan });
+    h.assert(save.status() === 405, 'A GET at the address of the save was not refused');
     h.assert(sql.value(`SELECT COUNT(*) FROM desannualreviewplan WHERE demographic_no=${patient}`) === '2',
       'A refused GET wrote an annual review plan');
   });

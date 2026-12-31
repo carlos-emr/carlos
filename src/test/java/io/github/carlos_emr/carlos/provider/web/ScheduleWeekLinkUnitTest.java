@@ -38,9 +38,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * number on the schedule month view (issue #4540).
  *
  * <p>The month view used to link each week number to
- * {@code displaymode=week&dboperation=searchapptweek}. That display mode has never been
- * in the {@code providercontrol.jsp} dispatch table, so every click answered the 404
- * error page. The week view that does exist is the day sheet with {@code weekView=true}
+ * {@code displaymode=week&dboperation=searchapptweek}. The schedule has never had
+ * that display mode, so every click answered the 404 error page. The week view that does exist is the day sheet with {@code weekView=true}
  * for one provider; these tests pin that the month view now targets it, that it asks the
  * sheet for the provider the month shows (the sheet otherwise lists the viewer's saved
  * group and would render another provider's week), and that it links only when the sheet

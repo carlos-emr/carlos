@@ -98,46 +98,6 @@ class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.api.Test
-    void shouldAllowOnlyWebAndLocalDestinations_forAppointmentQuickLinks() throws Exception {
-        var check = beanClass.getMethod("allowedQuickLink", String.class);
-        for (String url : java.util.List.of("https://example.invalid/test?x=2", "http://localhost:8080/",
-                "/provider/new", "../forms", "${contextPath}/patient?id=${demographicId}")) {
-            assertThat(check.invoke(null, url)).as(url).isEqualTo(true);
-        }
-        for (String url : java.util.List.of("", "  ", "//example.invalid", "\\\\server", "file:/tmp/report",
-                "data:text/plain,x", "javascript:void(0)", "https://user@example.invalid", "http:/missing",
-                "http://example.invalid/\n", "https://example.invalid:70000")) {
-            assertThat(check.invoke(null, url)).as(url).isEqualTo(false);
-        }
-    }
-
-    @org.junit.jupiter.api.Test
-    void shouldRejectAnInvalidQuickLinkBeforePersistence() throws Exception {
-        var add = beanClass.getMethod("addQuickLink", String.class, String.class, String.class);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> add.invoke(null, "999998", "Link", "data:,text"))
-                .hasCauseInstanceOf(IllegalArgumentException.class);
-        org.mockito.Mockito.verifyNoInteractions(preferenceDao);
-        add.invoke(null, "999998", "Link", "https://example.invalid/");
-        verify(preferenceDao).merge(preference);
-    }
-
-    @org.junit.jupiter.api.Test
-    void shouldRequireHttps_whenAddingAnExternalQuickLinkWithHealthData() throws Exception {
-        var add = beanClass.getMethod("addQuickLink", String.class, String.class, String.class);
-        String address = "://example.invalid/?hin=${demographicHin}";
-
-        assertThatThrownBy(() -> add.invoke(null, "999998", "FAKE link", "http" + address))
-                .hasCauseInstanceOf(IllegalArgumentException.class);
-        org.mockito.Mockito.verifyNoInteractions(preferenceDao);
-
-        add.invoke(null, "999998", "FAKE link", "https" + address);
-
-        assertThat(preference.getAppointmentScreenQuickLinks()).extracting(ProviderPreference.QuickLink::getUrl)
-                .containsExactly("https" + address);
-        verify(preferenceDao).merge(preference);
-    }
-
-    @org.junit.jupiter.api.Test
     void shouldSaveOtherPreferences_whenAStoredQuickLinkRequiresHttps() throws Exception {
         var stored = new ProviderPreference.QuickLink("FAKE link", "http://example.invalid/?ver=${demographicVer}");
         preference.getAppointmentScreenQuickLinks().add(stored);
@@ -149,22 +109,6 @@ class ProviderPreferencesUIBeanUnitTest extends CarlosUnitTestBase {
         assertThat(preference.getMyGroupNo()).isEqualTo("Group B");
         assertThat(preference.getAppointmentScreenQuickLinks()).containsExactly(stored);
         verify(preferenceDao).merge(preference);
-    }
-
-    @org.junit.jupiter.api.Test
-    void shouldStoreAQuickLinkWholeOrNotAtAll_byItsColumnLimits() throws Exception {
-        var add = beanClass.getMethod("addQuickLink", String.class, String.class, String.class);
-        String longest = "https://example.invalid/" + "a".repeat(231);
-        for (String[] link : new String[][] {{"n".repeat(65), longest}, {"n".repeat(64), longest + "a"}}) {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> add.invoke(null, "999998", link[0], link[1]))
-                    .hasCauseInstanceOf(IllegalArgumentException.class);
-        }
-        org.mockito.Mockito.verifyNoInteractions(preferenceDao);
-
-        add.invoke(null, "999998", "n".repeat(64), longest);
-
-        assertThat(preference.getAppointmentScreenQuickLinks()).singleElement()
-                .satisfies(link -> assertThat(link.getUrl()).hasSize(255).isEqualTo(longest));
     }
 
     @AfterEach

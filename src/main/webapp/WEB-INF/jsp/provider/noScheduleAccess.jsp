@@ -29,7 +29,7 @@
 <%--
     Purpose:
         Refusal page for a signed-in user whose account has no schedule access, rendered by
-        ViewProviderControlController in place of the schedule landing (issue #2689).
+        ProviderScheduleController in place of the schedule landing (issue #2689).
 
     Features:
         Says whether the account has no role at all or a role without schedule access, and what

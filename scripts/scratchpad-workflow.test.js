@@ -31,11 +31,11 @@ for (const change of ['wrong status', 'wrong endpoint', 'extra error', 'missing 
 }
 
 test('response matching cannot mistake a history deletion or unrelated request for a save', () => {
-  const response = (path, method, data) => ({url: () => path, request: () => ({method: () => method, postData: () => data})});
-  assert.equal(isSave(response(url, 'POST', 'id=7&scratchpad=text')), true);
-  assert.equal(isSave(response(url, 'POST', 'method=delete&id=7')), false);
-  assert.equal(isSave(response(url, 'GET', null)), false);
-  assert.equal(isSave(response(url + '/other', 'POST', 'id=7')), false);
+  const response = (path, method) => ({url: () => path, request: () => ({method: () => method})});
+  assert.equal(isSave(response(url, 'POST')), true);
+  assert.equal(isSave(response(`${url}DeleteVersion`, 'POST')), false);
+  assert.equal(isSave(response(url, 'GET')), false);
+  assert.equal(isSave(response(url + '/other', 'POST')), false);
 });
 
 

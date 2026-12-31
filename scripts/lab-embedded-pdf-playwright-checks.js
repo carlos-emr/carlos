@@ -391,7 +391,7 @@ async function workflow(s) {
     await settingsPage.locator('#lab_pdf_inline_preview').uncheck();
     await Promise.all([
       settingsPage.waitForNavigation({ timeout: TIMEOUT }),
-      settingsPage.locator('input[name="saveLabDisplaySettings"]').click(),
+      settingsPage.locator('form[name="labDisplaySettingsForm"] input[type="submit"]').click(),
     ]);
     await settingsPage.locator('#labDisplaySettingsSaved').waitFor({ timeout: TIMEOUT });
     h.assert(preferences.value('lab_pdf_inline_preview') === 'false', 'saving did not store lab_pdf_inline_preview=false');
@@ -408,7 +408,7 @@ async function workflow(s) {
     await settingsPage.locator('#lab_pdf_max_size_mb').fill('1');
     await Promise.all([
       settingsPage.waitForNavigation({ timeout: TIMEOUT }),
-      settingsPage.locator('input[name="saveLabDisplaySettings"]').click(),
+      settingsPage.locator('form[name="labDisplaySettingsForm"] input[type="submit"]').click(),
     ]);
     await settingsPage.locator('#labDisplaySettingsSaved').waitFor({ timeout: TIMEOUT });
     h.assert(preferences.value('lab_pdf_max_size') === String(1024 * 1024), 'saving did not store a 1 MB limit in bytes');
@@ -425,8 +425,7 @@ async function workflow(s) {
   });
 
   await s.step('pressing Enter in the size field saves through the form, like the Save button', async () => {
-    // Implicit submission bypasses the Save button's onclick; the form's onsubmit must supply the
-    // save intent, and the POST must still carry the CSRFGuard token injected into the form.
+    // The POST must carry the CSRFGuard token injected into the form.
     const size = settingsPage.locator('#lab_pdf_max_size_mb');
     await size.fill('7');
     await size.focus();

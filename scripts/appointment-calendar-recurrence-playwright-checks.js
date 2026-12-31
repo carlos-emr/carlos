@@ -60,7 +60,7 @@ async function workflow(s) {
         page.on('request',onRequest);
         try {
         const [response] = await Promise.all([
-          page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/appointment/appointmenteditrepeatbooking')),
+          page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/appointment/appointmenteditrepeatbookingAdd')),
           page.getByRole('button', {name: 'Create repeats', exact: true}).click(),
         ]);
         h.assert(response.status() === 200, `Recurrence returned HTTP ${response.status()}`);

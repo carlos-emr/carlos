@@ -721,11 +721,6 @@
 		<load-on-startup>0</load-on-startup>
 	</servlet>
 	<servlet>
-		<servlet-name>BackupDownload</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.util.BackupDownload</servlet-class>
-		<load-on-startup>0</load-on-startup>
-	</servlet>
-	<servlet>
 		<servlet-name>UploadTeleplanServlet</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.billings.ca.bc.MSP.DocumentTeleplanReportUploadServlet</servlet-class>
 		<load-on-startup>0</load-on-startup>
@@ -830,10 +825,6 @@
 	<servlet-mapping>
 		<servlet-name>OscarDownload</servlet-name>
 		<url-pattern>/servlet/OscarDownload</url-pattern>
-	</servlet-mapping>
-	<servlet-mapping>
-		<servlet-name>BackupDownload</servlet-name>
-		<url-pattern>/servlet/BackupDownload</url-pattern>
 	</servlet-mapping>
 	<servlet-mapping>
 		<servlet-name>UploadTeleplanServlet</servlet-name>

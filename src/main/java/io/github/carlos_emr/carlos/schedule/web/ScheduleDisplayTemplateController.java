@@ -21,55 +21,35 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
-import jakarta.servlet.http.HttpServletRequest;
-
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Gate action for the schedule template display preview popup.
- * Invoked via async fetch from TemplateApplying (guarded by _admin.schedule w),
- * so either _admin.schedule w or _appointment r is accepted to avoid breaking
- * schedule admins who lack direct appointment privileges.
+ * Preview of a day template, which the week setting loads beside its list of templates.
  *
  * @since 2026-04-05
  */
-@PageController
-public final class ScheduleDisplayTemplateController extends PageSupport {
+@Controller
+public class ScheduleDisplayTemplateController {
 
-    private final transient SecurityInfoManager securityInfoManager;
+    private final SecurityInfoManager rights;
+    private final SiteDao sites;
 
-    public ScheduleDisplayTemplateController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
+    public ScheduleDisplayTemplateController(SecurityInfoManager rights, SiteDao sites) {
+        this.rights = rights;
+        this.sites = sites;
     }
 
-    /**
-     * Validates that the caller holds either _admin.schedule w or _appointment r.
-     *
-     * @return String {@link #SUCCESS} when access is allowed
-     * @throws SecurityException when neither privilege is held
-     * @since 2026-04-05
-     */
-    @GetOrPostMapping("/schedule/DisplayTemplate")
-    @RequiresSignIn("needs _admin.schedule write, _appointment read or _site_access_privacy read")
-    @Outcome(view = "/WEB-INF/jsp/schedule/scheduleDisplayTemplate.jsp")
-    public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        boolean hasScheduleAdmin = securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null);
-        boolean hasAppointment = securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null);
-        if (!hasScheduleAdmin && !hasAppointment) {
-            throw new SecurityException("missing required sec object (_admin.schedule or _appointment)");
-        }
-
-        ScheduleSiteAccessValidator.requireProviderAccess(
-                securityInfoManager, loggedInInfo, request.getParameter("providerid"), true);
-
-        return SUCCESS;
+    @GetMapping("/schedule/DisplayTemplate")
+    @RequiresSignIn("write to _admin.schedule or read of _appointment is checked here")
+    public String show(@RequestParam(name = "providerid", required = false) String owner, LoggedInInfo user) {
+        ScheduleSiteAccessValidator.requireScheduleReader(rights, user);
+        ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, owner, true);
+        return "schedule/scheduleDisplayTemplate";
     }
 }

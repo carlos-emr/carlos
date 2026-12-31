@@ -29,37 +29,29 @@
 
 --%>
 
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-        return;
-    }
-    String demographic_no = request.getParameter("demographic_no") != null ? request.getParameter("demographic_no") : ("null");
-    String form_no = request.getParameter("formId") != null ? request.getParameter("formId") : ("0");
-    String query_name = request.getParameter("query_name") != null ? request.getParameter("query_name") : ("");
-    String curUser_no = (String) session.getAttribute("user");
+<%--
+    The planner of care during a pregnancy: the risks on the left, and beside them the checklist with a date for each
+    week, counted from the expected day of birth in the antenatal record. The plan that was saved last is ticked.
 
-%>
-<%@ page import="java.util.*, java.sql.*, io.github.carlos_emr.*, java.lang.*" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.PlannerSelections" %>
+    demographicNo, formId  the patient, checked by AntenatalPlannerController, and the antenatal record (0: not saved yet)
+--%>
+<%@ page import="java.util.Properties,
+                 io.github.carlos_emr.carlos.commn.dao.AntenatalReportDao,
+                 io.github.carlos_emr.carlos.commn.dao.DesapriskDao,
+                 io.github.carlos_emr.carlos.commn.model.Desaprisk,
+                 io.github.carlos_emr.carlos.decision.AntenatalConfigLocation,
+                 io.github.carlos_emr.carlos.decision.AntenatalPlanner,
+                 io.github.carlos_emr.carlos.decision.AntenatalPlannerCheckedFields,
+                 io.github.carlos_emr.carlos.decision.PlannerSelections,
+                 io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <jsp:useBean id="risks" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerRisks_99_12" scope="page"/>
 <jsp:useBean id="checklist" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerChecklist_99_12" scope="page"/>
-<%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalConfigLocation" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalPlanner" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.AntenatalReportDao" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalPlannerCheckedFields" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Desaprisk" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DesapriskDao" %>
-<%@ page import="io.github.carlos_emr.SxmlMisc" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
 <%
+    int patient = (Integer) request.getAttribute("demographicNo");
+    int formId = (Integer) request.getAttribute("formId");
     DesapriskDao desapriskDao = SpringUtils.getBean(DesapriskDao.class);
 %>
-
 
 <html>
 <head>
@@ -81,32 +73,12 @@
     </script>
 </head>
 <body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1">
-<form name="planner" method="post" action="<%= request.getContextPath() %>/decision/antenatal/antenatalplanner?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&formId=<carlos:encode value='<%= form_no %>' context="uriComponent"/>">
+<form name="planner" method="post" action="${pageContext.request.contextPath}/decision/antenatal/antenatalplannerSave">
+    <input type="hidden" name="demographic_no" value="${demographicNo}"/>
+    <input type="hidden" name="formId" value="${formId}"/>
     <%
-        //save risk&checklist data if required
-        if (request.getParameter("submit") != null && (request.getParameter("submit").equals(" Save ") || request.getParameter("submit").equals("Save and Exit"))) {
-            String risk_content = "", checklist_content = "";
-            risk_content = SxmlMisc.createXmlDataString(request, "risk_");
-            checklist_content = SxmlMisc.createXmlDataString(request, "checklist_");
-            Desaprisk darp = new Desaprisk();
-            darp.setDesapriskDate(new java.util.Date());
-            darp.setDesapriskTime(new java.util.Date());
-            darp.setProviderNo(curUser_no);
-            darp.setRiskContent(risk_content);
-            darp.setChecklistContent(checklist_content);
-            darp.setDemographicNo(Integer.parseInt(demographic_no));
-            darp.setFormNo(Integer.parseInt(form_no));
-            desapriskDao.persist(darp);
-        }
-
-        //save & exit if required
-        if (request.getParameter("submit") != null && request.getParameter("submit").equals("Save and Exit")) {
-            out.print("<script type='text/javascript' language='Javascript'>window.close();</script>");
-            return;
-        }
-
         AntenatalReportDao.PlannerRow plannerRow = AntenatalPlanner.find(SpringUtils.getBean(AntenatalReportDao.class),
-                Integer.parseInt(form_no), Integer.parseInt(demographic_no));
+                formId, patient);
         String finalEDB = AntenatalPlanner.deliveryDate(plannerRow);
         String riskFileLocation = AntenatalConfigLocation.readableResourceLocation(
                 AntenatalConfigLocation.RISK_FILE_NAME,
@@ -114,7 +86,7 @@
                         "/decision/antenatal/" + AntenatalConfigLocation.RISK_FILE_NAME));
 
         //get the risk data from table desaprisk for other risk factors
-        Desaprisk darp = desapriskDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
+        Desaprisk darp = desapriskDao.search(formId, patient);
         Properties riskDataBean = new Properties();
         String checkedFieldsJson = "[]";
 
@@ -130,11 +102,11 @@
     <table bgcolor='silver' width='100%'>
         <tr>
             <td align="left">
-                <input type="submit" name="submit" value=" Save "/>
-                <input type="submit" name="submit" value="Save and Exit"/>
-                <input type="button" value="  Exit  " onclick="javascript:return onExit();"/>
-                <input type="button" name="action" value="Print"
-                       onclick="popupPage(700,800,'<%= request.getContextPath() %>/decision/antenatal/antenatalplannerprint?demographic_no=<carlos:encode value='<%= SafeEncode.forUriComponent(demographic_no) %>' context="javaScriptAttribute"/>&formId=<carlos:encode value='<%= SafeEncode.forUriComponent(form_no) %>' context="javaScriptAttribute"/>');return false;"/>
+                <input type="submit" value=" Save "/>
+                <input type="submit" value="Save and Exit" formaction="${pageContext.request.contextPath}/decision/antenatal/antenatalplannerSaveAndExit"/>
+                <input type="button" value="  Exit  " onclick="return onExit();"/>
+                <input type="button" value="Print"
+                       onclick="popupPage(700,800,'${pageContext.request.contextPath}/decision/antenatal/antenatalplannerprint?demographic_no=${demographicNo}&amp;formId=${formId}');"/>
             </td>
             <td align="right">
                 <a href=# onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/antenatal/obarriskedit_99_12');return false;">Edit OB Risks</a> |
@@ -168,11 +140,11 @@
     <table bgcolor='silver' width='100%'>
         <tr>
             <td align="left">
-                <input type="submit" name="submit" value=" Save "/>
-                <input type="submit" name="submit" value="Save and Exit"/>
-                <input type="button" value="  Exit  " onclick="javascript:return onExit();"/>
-                <input type="button" name="action" value="Print"
-                       onclick="popupPage(700,800,'<%= request.getContextPath() %>/decision/antenatal/antenatalplannerprint?demographic_no=<carlos:encode value='<%= SafeEncode.forUriComponent(demographic_no) %>' context="javaScriptAttribute"/>&formId=<carlos:encode value='<%= SafeEncode.forUriComponent(form_no) %>' context="javaScriptAttribute"/>');return false;"/>
+                <input type="submit" value=" Save "/>
+                <input type="submit" value="Save and Exit" formaction="${pageContext.request.contextPath}/decision/antenatal/antenatalplannerSaveAndExit"/>
+                <input type="button" value="  Exit  " onclick="return onExit();"/>
+                <input type="button" value="Print"
+                       onclick="popupPage(700,800,'${pageContext.request.contextPath}/decision/antenatal/antenatalplannerprint?demographic_no=${demographicNo}&amp;formId=${formId}');"/>
             </td>
             <td align="right">
                 <a href=# onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/antenatal/obarriskedit_99_12');return false;">Edit OB Risks</a> |

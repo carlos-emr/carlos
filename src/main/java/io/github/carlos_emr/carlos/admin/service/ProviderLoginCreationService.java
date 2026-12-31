@@ -58,7 +58,7 @@ import org.springframework.transaction.annotation.Transactional;
  * administrator picks one on the form, and this service writes the login and that role in one
  * transaction, so a failure cannot leave a login with no role or a role with no login.</p>
  *
- * <p>The role write matches the Add action of Assign Role to Provider ({@code providerRole.jsp}):
+ * <p>The role write matches the Add action of Assign Role to Provider ({@link ProviderRoleUpdateService}):
  * an active {@code secUserRole} row and, when new case management runs on the {@code OSCAR}
  * program, the provider's {@code program_provider} membership with that role. A login created
  * here is therefore indistinguishable from one created and then given a role on that page. A
@@ -81,7 +81,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class ProviderLoginCreationService {
 
-    /** Program that new case management files notes under (see providerRole.jsp). */
+    /** Program that new case management files notes under (see {@link PrimaryRoleProgramResolver}). */
     static final String CASE_MANAGEMENT_PROGRAM_NAME = CarlosProperties.DEFAULT_PROGRAM_NAME;
 
     private final SecurityDao securityDao;

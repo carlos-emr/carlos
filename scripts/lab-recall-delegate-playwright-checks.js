@@ -2,8 +2,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * lab-recall-delegate — a provider's lab recall settings and the lab Recall button they drive:
- *   Schedule ▸ Preferences ▸ Lab Recall Settings (setProviderStaleDate?method=viewLabRecall, POST
- *   method=saveLabRecallPrefs) ▸ delegate, message subject, "assign the tickler to the delegate",
+ *   Schedule ▸ Preferences ▸ Lab Recall Settings (viewLabRecallPreferences, POST
+ *   saveLabRecallPreferences) ▸ delegate, message subject, "assign the tickler to the delegate",
  *   tickler priority ▸ Submit; then Schedule ▸ Inbox ▸ the lab's row ▸ Recall, which opens a message to
  *   the delegate (messenger/SendDemoMessage?…&recall) and a tickler form (tickler/ForwardDemographicTickler
  *   ?docType=HL7&docId=<lab>&…&recall) for the lab's patient.
@@ -149,12 +149,11 @@ async function workflow(s, { delegateIdentity, beforeRecall, sendRecall } = {}) 
 
   const prefs = await s.popup(s.schedule, s.schedule.getByTitle(/Edit your personal setting/i).first(), 'preferences');
   async function openSettings(label) {
-    const link = prefs.locator('a[href*="method=viewLabRecall"]').first();
+    const link = prefs.locator('a[href$="/viewLabRecallPreferences"]').first();
     await revealAuditLink(prefs, link, TIMEOUT);
     const settings = await s.popup(prefs, link, label);
     await settings.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
-    h.assert(h.pathOnly(settings.url()).endsWith('/setProviderStaleDate')
-      && new URL(settings.url()).searchParams.get('method') === 'viewLabRecall', 'The Lab Recall Settings link did not open its own page');
+    h.assert(h.pathOnly(settings.url()).endsWith('/viewLabRecallPreferences'), 'The Lab Recall Settings link did not open its own page');
     h.assert(await settings.locator('select[name="labRecallDelegate.value"]').count() === 1, 'The Lab Recall Settings page has no delegate list');
     return settings;
   }
@@ -221,9 +220,9 @@ async function workflow(s, { delegateIdentity, beforeRecall, sendRecall } = {}) 
     const settings = await openSettings('lab-recall-settings-crafted');
     // The page lists only active providers, so this is the same form POST with the delegate swapped.
     const answer = await settings.evaluate(async ({ refused }) => {
-      const params = new URLSearchParams(new FormData(document.querySelector('form[action$="/setProviderStaleDate"]')));
+      const params = new URLSearchParams(new FormData(document.querySelector('form[action$="/saveLabRecallPreferences"]')));
       params.set('labRecallDelegate.value', refused);
-      const response = await fetch(document.querySelector('form[action$="/setProviderStaleDate"]').action, {
+      const response = await fetch(document.querySelector('form[action$="/saveLabRecallPreferences"]').action, {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: params.toString(), credentials: 'same-origin',
       });
       // The server answers a refused delegate with its own banner page, which a CSRF or session refusal would not render.

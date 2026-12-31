@@ -21,63 +21,140 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
+import java.io.IOException;
+import java.time.YearMonth;
+import java.util.Map;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.MyDateFormat;
+import io.github.carlos_emr.RscheduleBean;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.RSchedule;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleHolidayService;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleRuleDays;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleTemplateService;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 /**
- * Gate action for the bulk schedule date creation page (schedulecreatedate.jsp).
- * Enforces schedule admin write privilege before forwarding to the JSP.
- * Bulk operations (bFirstDisp absent or "1") require POST to prevent CSRF on write operations.
+ * The calendar of a provider's schedule. The week setting is sent here and makes the scheduled dates; the calendar then
+ * shows them month by month, from the copy that the session holds of the provider whose calendar is open.
  *
  * @since 2026-04-05
  */
-@PageController
-public final class ScheduleCreateDateController extends PageSupport {
+@Controller
+@RequiresPrivilege(value = "_admin.schedule", level = SecurityInfoManager.WRITE)
+public class ScheduleCreateDateController {
 
-    private final transient SecurityInfoManager securityInfoManager;
+    private final SecurityInfoManager rights;
+    private final SiteDao sites;
+    private final ScheduleTemplateService templates;
+    private final ScheduleDateDao dates;
+    private final ScheduleHolidayService holidays;
 
-    public ScheduleCreateDateController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
+    public ScheduleCreateDateController(SecurityInfoManager rights, SiteDao sites, ScheduleTemplateService templates,
+                                        ScheduleDateDao dates, ScheduleHolidayService holidays) {
+        this.rights = rights;
+        this.sites = sites;
+        this.templates = templates;
+        this.dates = dates;
+        this.holidays = holidays;
     }
 
-    /**
-     * Validates schedule admin write privilege and enforces POST-only access for bulk date generation.
-     *
-     * @return String {@link #SUCCESS} when access is allowed, {@link #NONE} when a mutation arrived via non-POST
-     * @throws SecurityException when the required privilege is missing
-     * @throws Exception if writing the 405 response fails
-     * @since 2026-04-05
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @GetOrPostMapping("/schedule/CreateDate")
-    @RequiresPrivilege(value = "_admin.schedule", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/schedule/schedulecreatedate.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Bulk date generation (bFirstDisp absent or "1") writes to DB — require POST.
-        // Month-navigation reloads (bFirstDisp="0") are GET-only display operations.
-        String bFirstDisp = request.getParameter("bFirstDisp");
-        boolean isMutation = bFirstDisp == null || "1".equals(bFirstDisp);
-        if (isMutation && !"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
+    /** @param delta months to add to the month that is given */
+    @GetMapping("/schedule/CreateDate")
+    public String show(@RequestParam("provider_no") String providerNo,
+                       @RequestParam(name = "provider_name", defaultValue = "") String providerName,
+                       @RequestParam(name = "year", required = false) Integer year,
+                       @RequestParam(name = "month", required = false) Integer month,
+                       @RequestParam(name = "delta", defaultValue = "0") int delta, LoggedInInfo user,
+                       HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
+        ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, providerNo, false);
+        ScheduleCalendarCache.Month open = ScheduleCalendarCache.readMonth(request.getSession(), providerNo, dates);
+        if (open == null) {
+            return refuse(request, response, HttpServletResponse.SC_CONFLICT, "error.refusal.scheduleCalendarChanged",
+                    "The calendar open in this session is for another provider.");
         }
+        return page(MonthCalendar.monthOf(year, month, delta), open, providerNo, providerName, model);
+    }
 
-        ScheduleSiteAccessValidator.requireProviderAccess(
-                securityInfoManager, loggedInInfo, request.getParameter("provider_no"), false);
+    /** Makes the scheduled dates of the week setting. The days that were set by hand stay as they are. */
+    @PostMapping("/schedule/CreateDate")
+    public String apply(@ModelAttribute WeekSettingForm form, LoggedInInfo user, HttpServletRequest request,
+                        HttpServletResponse response, Model model) throws IOException {
+        ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, form.provider_no(), false);
+        ScheduleCalendarCache.TemplatePeriod opened = ScheduleCalendarCache.templateForApply(request, form.provider_no());
+        if (opened == null) {
+            return refuseChangedPeriod(request, response);
+        }
+        if (!form.isComplete()) {
+            return refuse(request, response, HttpServletResponse.SC_BAD_REQUEST, "error.refusal.scheduleDateInvalid",
+                    "The schedule date is not a calendar date.");
+        }
+        RscheduleBean rule = form.rule(ScheduleRequest.creator(request));
+        ScheduleTemplateService.Result result = templates.apply(period(rule), rule.sdate.equals(opened.start()),
+                opened.end().isEmpty() ? null : MyDateFormat.getSysDate(opened.end()),
+                ScheduleRuleDays.of(rule, form.start(), form.end()));
+        if (!result.providerFound()) {
+            return refuse(request, response, HttpServletResponse.SC_BAD_REQUEST, "error.refusal.scheduleDateIncomplete",
+                    "The schedule's provider does not exist.");
+        }
+        if (result.stalePeriod()) {
+            return refuseChangedPeriod(request, response);
+        }
+        // Only now: the calendar of the session shows what the database holds.
+        Map<String, Object> days = ScheduleCalendarCache.openMonth(request.getSession(), rule, dates);
+        model.addAttribute("overlaps", result.overlaps());
+        return page(YearMonth.now(), new ScheduleCalendarCache.Month(rule, days), form.provider_no(), form.provider_name(), model);
+    }
 
-        return SUCCESS;
+    private static RSchedule period(RscheduleBean rule) {
+        RSchedule period = new RSchedule();
+        period.setProviderNo(rule.provider_no);
+        period.setsDate(MyDateFormat.getSysDate(rule.sdate));
+        period.seteDate(MyDateFormat.getSysDate(rule.edate));
+        period.setAvailable(rule.available);
+        period.setDayOfWeek(rule.day_of_week);
+        period.setAvailHourB(rule.avail_hourB);
+        period.setAvailHour(rule.avail_hour);
+        period.setCreator(rule.creator);
+        period.setStatus(rule.active);
+        return period;
+    }
+
+    private String page(YearMonth month, ScheduleCalendarCache.Month open, String providerNo, String providerName, Model model) {
+        model.addAttribute("month", month);
+        model.addAttribute("weeks", ScheduleMonth.weeksOf(month, open, holidays.names(),
+                IsPropertiesOn.isMultisitesEnable() ? sites.getAllSites() : null));
+        model.addAttribute("firstDate", open.rule().sdate);
+        model.addAttribute("lastDate", open.rule().edate);
+        model.addAttribute("providerNo", providerNo);
+        model.addAttribute("providerName", providerName);
+        return "schedule/schedulecreatedate";
+    }
+
+    private static String refuseChangedPeriod(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return refuse(request, response, HttpServletResponse.SC_CONFLICT, "error.refusal.scheduleTemplateChanged",
+                "Reopen the schedule template for this provider and period, then try again.");
+    }
+
+    /** @return null, because the answer is written */
+    private static String refuse(HttpServletRequest request, HttpServletResponse response, int status, String messageKey,
+                                 String message) throws IOException {
+        RefusalNotice.send(request, response, status, messageKey, message);
+        return null;
     }
 }

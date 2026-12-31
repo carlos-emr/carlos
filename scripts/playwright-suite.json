@@ -5062,9 +5062,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Creates one SystemMessage through the administration UI and deletes it by id/marker; asserts the day-sheet banner shows and then drops it. SKIPs when the CAISI module (caisi=on) is off, because the menu entry is CAISI-gated.",
-      "notes": "CAISI profile live validation on 2026-11-01: empty-message refusal passed; the literal script-text save was blocked by WAF XSS rules, finding 330. Later banner/expiry steps remain unverified.",
-      "profile": "caisi-admin",
+      "fixtures": "Creates two SystemMessage rows through Administration > Clinic Messages, one after the other, and deletes them by id/marker; asserts the day-sheet banner shows and then drops the first. SKIPs when the login is offered no Clinic Messages.",
+      "notes": "The packaged front door refuses a message with a literal script text (WAF XSS rules, finding 330), so that save and its banner come last; every other step has to pass.",
       "expectedFailure": {
         "finding": 330,
         "step": "a punctuated message with a script literal is listed and stored with a future expiry"
@@ -5225,13 +5224,9 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Owns one PW<hex>-coded issue (plus a GET-probe code) and the synthetic patient's notes/casemgmt_issue/CPP/eChart rows; adds the issue through Administration > CAISI > Issue Editor and assigns it from the chart's CPP item editor.",
-      "notes": "The #6078 CSRF repair restores native issue creation, chart lookup/assignment and duplicate/GET refusal controls. The remaining silent duplicate-code message is finding 362 (#5479 item 6); the separate admin-issue-editor-save check requires Save/Cancel tokens and continued token-less POST refusal.",
-      "profile": "caisi-admin",
-      "expectedFailure": {
-        "finding": 362,
-        "step": "the refused duplicate shows \"Issue code already exists.\" on the form"
-      }
+      "fixtures": "Owns one PW<hex>-coded issue (plus a GET-probe code) and the synthetic patient's notes/casemgmt_issue/CPP/eChart rows; adds the issue through Administration > Issue Editor and assigns it from the chart's CPP item editor.",
+      "notes": "The #6078 CSRF repair restores native issue creation, chart lookup/assignment and duplicate/GET refusal controls. The last step holds the message of a refused duplicate code (finding 362, #5479 item 6); the separate admin-issue-editor-save check requires a token with Save and continued token-less POST refusal.",
+      "profile": "caisi-admin"
     },
     {
       "name": "admin-issue-editor-save",
@@ -5249,9 +5244,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "profile": "caisi-admin",
-      "fixtures": "Three marker-owned issue codes; native Save creates one row, Edit (opened by URL) updates that row in place, Cancel and the token-less POST create none. Cleanup requires the owned code and marker description.",
-      "notes": "Release repair for #6078, adapted from #6116: the real add form loads the CSRFGuard client, sends its token for Save and Cancel, and still refuses a token-less POST. Kept separate from the broader chart/duplicate-message workflow."
+      "fixtures": "Three marker-owned issue codes; native Save creates one row, Edit updates that row in place, Cancel and the token-less POST create none. Cleanup requires the owned code and marker description.",
+      "notes": "Release repair for #6078, adapted from #6116: the real add form loads the CSRFGuard client, sends its token for Save, and still refuses a token-less POST; Cancel sends no form. Kept separate from the broader chart/duplicate-message workflow."
     },
     {
       "name": "security-password-length",
@@ -5610,7 +5604,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Owns one synthetic patient and one marker-labelled LookupListItem on consultApptInst, added and removed through the UI and then deleted. A run that fails before the UI removal first removes the item through Manage Lookup Lists (best effort, evicting the lookup-list cache) before the SQL teardown.",
-      "notes": "Verifies lookup list add/remove propagation to consultation instructions, tokenless POST refusal, and HTTP 405 GET refusal on lookupListManagerAction."
+      "notes": "Verifies lookup list add/remove propagation to consultation instructions, tokenless POST refusal, and HTTP 405 GET refusal on lookupListManagerAddItem."
     },
     {
       "name": "reference-data-cache",
@@ -8309,7 +8303,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "Throwaway login with its own ProviderPreference; two marker groups (PW/PX + marker hex) holding only the throwaway provider; groups and throwaway rows deleted and asserted gone. The shared test login's preferences are not touched.",
-      "notes": "Fails at its second step ('choosing the other group posts with a CSRF token...') on 2026.08: appointmentprovideradminmonth.jsp postViaFormPopup() builds the updatepreference form at runtime without a CSRF-TOKEN, so providercontrol answers 403 and My Group is not saved."
+      "notes": "The second group's name holds a space and an ampersand: the month sheet must send it whole and once."
     },
     {
       "name": "get-reject-consult-directory",
@@ -8371,7 +8365,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Seeds two secObjPrivilege rows of a marker role, a throwaway provider and login holding doctor (lib/throwaway-login-fixture.js), two messages to the test provider and one ICD-9 row with a marker code; each write is performed once by the real page's POST and replayed as GET/HEAD against the second owned row. Cleanup deletes those rows and the recyclebin copies the privilege and role pages write, and asserts it.",
-      "notes": "Issue #3394: writes named by a parameter other than method (admin/ProviderPrivilege buttonUpdate and submit, admin/ProviderRole submit/buttonUpdate/buttonSetPrimaryRole, messenger/DeleteMessage, report/DxresearchReport method=editDesc). The code-description editor has no link that fills its hidden code fields, so the check sets them on the page before Modify."
+      "notes": "Issue #3394: writes that the name of the route does not show (admin/ProviderPrivilegeUpdate and ProviderPrivilegeDelete, admin/ProviderRoleAdd, ProviderRoleUpdate, ProviderRoleDelete and ProviderRoleSetPrimary, messenger/DeleteMessage, report/DxresearchReport method=editDesc). The code-description editor has no link that fills its hidden code fields, so the check sets them on the page before Modify."
     },
     {
       "name": "get-reject-chart-notes",
@@ -14191,9 +14185,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "None: the editors are opened and their calendars used, but nothing is saved, so no message rows are written. SKIPs when the CAISI module (caisi=on) is off, because both editors' menu entries are CAISI-gated.",
-      "notes": "The System Message and Facility Message editors' Expiry Day calendar (calendar/oscarCalendarPopup?type=caisi). Steps: the System Messages calendar opens on the current month for the editor's form and field; Next and Last move one month each way; the Facility Messages calendar opens for its own form and field; LAST, picking a day closes the popup and writes the date into the editor's Expiry Day box, in both editors. Fails at the last step on develop: the editors' forms lost the names the popup looks them up by when the Struts 1 tags went, so the pick writes nothing (#4916). Its release fix #4923 merged on 18 Oct; on develop the check waits for it in the forward merge; drop this note then. Skips on the packaged default (caisi=off).",
-      "profile": "caisi-admin"
+      "fixtures": "None: the editor is opened and its fields used, but nothing is saved, so no message rows are written. SKIPs when the login is offered no Clinic Messages.",
+      "notes": "The expiry fields of the clinic message editor. Steps: a new message is offered a week until 23:59; the browser's date and time fields take a day and a time and no impossible ones; without a date or a time the browser asks for it and sends nothing."
     },
     {
       "name": "calendar-keyboard",
@@ -14424,7 +14417,7 @@
       "timeoutSec": 600,
       "env": [],
       "fixtures": "Throwaway login (a doctor plus an owned role holding _admin.schedule), its ProviderPreference and one owned day template; two far-future periods on that provider only, made through the week setting. Cleanup deletes every row keyed by the throwaway provider and asserts it. The first step can wait about five and a half minutes for the provider list cache.",
-      "notes": "Schedule Setting \u25b8 week setting \u25b8 period menu \u25b8 Delete (schedule/TemplateApplying delete=1&deldate=all): a cancelled confirm changes nothing; OK marks that period and its dates deleted and leaves the other period; GET and tokenless POST of the delete are refused."
+      "notes": "Schedule Setting \u25b8 week setting \u25b8 period menu \u25b8 Delete (schedule/TemplatePeriodDelete): a cancelled confirm changes nothing; OK marks that period and its dates deleted and leaves the other period; GET and tokenless POST of the delete are refused."
     },
     {
       "name": "document-description-templates",
@@ -14537,7 +14530,7 @@
       ],
       "timeoutSec": 240,
       "env": [],
-      "notes": "Administration > Manage Clinic NBR Codes (admin/ViewClinicNbrManage, posting to admin/clinicNbrManage): Add New Code stores an active clinic_nbr row and lists it; after the page is opened again, Remove Selected marks exactly that row deleted; a GET with method=add is refused with 405. SKIP when the menu has no entry (shown only with rma_enabled=true).",
+      "notes": "Administration > Manage Clinic NBR Codes (admin/ViewClinicNbrManage, posting to admin/clinicNbrManageAdd and admin/clinicNbrManageRemove): Add New Code stores an active clinic_nbr row and lists it; after the page is opened again, Remove Selected marks exactly that row deleted; a GET with an add is refused with 405. SKIP when the menu has no entry (shown only with rma_enabled=true).",
       "fixtures": "The code the run adds carries the run marker. clinic_nbr is snapshotted byte-exact; cleanup deletes the added rows and restores every other row. The codes are clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "mutates": [
         "clinic_nbr"
@@ -20606,7 +20599,7 @@
       "env": [
         "DELEGATED_ADMIN_SCREENSHOT_DIR"
       ],
-      "notes": "Standalone #6860 (#6602, #6603, #6612, #6649, #6726, #6546, #6811, #6570): source-contract checks of the shipped JSP and Java boundaries (encoded setGenProperty options, ProviderPrivilegeService delegation, validator scoping, flat DTO binding, ClinicManage POST guard, UnLock write privilege) plus a loopback fixture that models the expected responses. It cannot detect a server regression; delegated-admin-installed proves the refusals on a real deployment."
+      "notes": "Standalone #6860 (#6602, #6603, #6612, #6649, #6726, #6546, #6811, #6570): source-contract checks of the shipped JSP and Java boundaries (ProviderPrivilegeService delegation, validator scoping, flat DTO binding, ClinicManage POST guard, UnLock write privilege) plus a loopback fixture that models the expected responses. It cannot detect a server regression; delegated-admin-installed proves the refusals on a real deployment."
     },
     {
       "name": "delegated-admin-installed",

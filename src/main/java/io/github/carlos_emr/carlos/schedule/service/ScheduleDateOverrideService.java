@@ -108,6 +108,14 @@ public class ScheduleDateOverrideService {
         return scheduleDateDao.lockProviderForScheduleChange(providerNo);
     }
 
+    /** Called with the provider row locked: retires every date of the range, whether a rule or a person set it. */
+    void retireLockedDays(String providerNo, Date from, Date through) {
+        for (ScheduleDate day : scheduleDateDao.findByProviderAndDateRange(providerNo, from, through)) {
+            day.setStatus('D');
+            scheduleDateDao.merge(day);
+        }
+    }
+
     /** Called with the provider row locked by either the bulk date command or the template command. */
     void replaceLockedRuleDays(String providerNo, Date from, Date retireThrough, List<ScheduleDate> generatedDays) {
         Set<String> customDates = new HashSet<>();

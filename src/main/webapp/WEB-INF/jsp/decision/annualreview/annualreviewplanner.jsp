@@ -29,54 +29,46 @@
 
 --%>
 
-<%
-    String demographic_no = request.getParameter("demographic_no") != null
-            ? request.getParameter("demographic_no")
-            : ("null");
-    String form_no = request.getParameter("formId") != null
-            ? request.getParameter("formId")
-            : ("0");
-    String curUser_no = (String) session.getAttribute("user");
-%>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp"
-         import="java.util.*,
-                 java.sql.*,
-                 io.github.carlos_emr.*,
-                 io.github.carlos_emr.carlos.util.*" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.AnnualReviewConfig" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%
-    DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    String riskLocation = AnnualReviewConfig.RISK.location(application);
-    String checklistLocation = AnnualReviewConfig.CHECKLIST.location(application);
-%>
+<%--
+    The annual review of a patient: the risks on the left, and beside them the checklist that follows from the risks,
+    the age and the sex. The plan that was saved last for this form is ticked.
 
-<%@ page import="io.github.carlos_emr.carlos.decision.PlannerSelections" %>
+    demographicNo, formId  the patient, checked by AnnualReviewController, and the annual form (0: not saved yet)
+--%>
+<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp"
+         import="java.io.StringReader,
+                 java.util.ArrayList,
+                 java.util.HashMap,
+                 java.util.List,
+                 java.util.Map,
+                 java.util.Properties,
+                 javax.xml.parsers.DocumentBuilder,
+                 javax.xml.parsers.DocumentBuilderFactory,
+                 org.w3c.dom.Document,
+                 org.w3c.dom.Node,
+                 org.w3c.dom.NodeList,
+                 org.xml.sax.InputSource,
+                 io.github.carlos_emr.carlos.commn.dao.DemographicDao,
+                 io.github.carlos_emr.carlos.commn.dao.DesAnnualReviewPlanDao,
+                 io.github.carlos_emr.carlos.commn.model.Demographic,
+                 io.github.carlos_emr.carlos.commn.model.DesAnnualReviewPlan,
+                 io.github.carlos_emr.carlos.decision.AnnualReviewConfig,
+                 io.github.carlos_emr.carlos.decision.PlannerSelections,
+                 io.github.carlos_emr.carlos.util.UtilDateUtilities,
+                 io.github.carlos_emr.carlos.utility.SafeEncode,
+                 io.github.carlos_emr.carlos.utility.SpringUtils,
+                 io.github.carlos_emr.carlos.utility.XmlUtils" %>
 <jsp:useBean id="risks"
              class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerRisk" scope="page"/>
 <jsp:useBean id="checklist"
              class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerChecklist" scope="page"/>
-<%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.DesAnnualReviewPlan" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DesAnnualReviewPlanDao" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
-<%@ page import="io.github.carlos_emr.SxmlMisc" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.XmlUtils" %>
-<%@ page import="java.io.StringReader" %>
-<%@ page import="org.xml.sax.InputSource" %>
-<%@ page import="javax.xml.parsers.DocumentBuilder" %>
-<%@ page import="javax.xml.parsers.DocumentBuilderFactory" %>
-<%@ page import="org.w3c.dom.Document" %>
-<%@ page import="org.w3c.dom.Node" %>
-<%@ page import="org.w3c.dom.NodeList" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
-<%@ taglib uri="carlos" prefix="carlos" %>
 <%
+    int patient = (Integer) request.getAttribute("demographicNo");
+    int formId = (Integer) request.getAttribute("formId");
+    DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
     DesAnnualReviewPlanDao desAnnualReviewPlanDao = SpringUtils.getBean(DesAnnualReviewPlanDao.class);
+    String riskLocation = AnnualReviewConfig.RISK.location(application);
+    String checklistLocation = AnnualReviewConfig.CHECKLIST.location(application);
 %>
 
 <html>
@@ -107,42 +99,16 @@
     </script>
 </head>
 <body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1">
-<form name="planner" method="post"
-      action="<%= request.getContextPath() %>/decision/annualreview/annualreviewplanner?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&formId=<carlos:encode value='<%= form_no %>' context="uriComponent"/>">
+<form name="planner" method="post" action="${pageContext.request.contextPath}/decision/annualreview/annualreviewplannerSave">
+    <input type="hidden" name="demographic_no" value="${demographicNo}"/>
+    <input type="hidden" name="formId" value="${formId}"/>
     <%
-        //save risk&checklist data if required
-        if (request.getParameter("submit") != null &&
-                (request.getParameter("submit").equals(" Save ") || request.getParameter("submit").equals("Save and Exit"))) {
-
-            String risk_content = "", checklist_content = "";
-
-            risk_content = SxmlMisc.createXmlDataString(request, "risk_");
-            checklist_content = SxmlMisc.createXmlDataString(request, "checklist_");
-
-            DesAnnualReviewPlan darp = new DesAnnualReviewPlan();
-            darp.setDesDate(new java.util.Date());
-            darp.setDesTime(new java.util.Date());
-            darp.setProviderNo(curUser_no);
-            darp.setRiskContent(risk_content);
-            darp.setChecklistContent(checklist_content);
-            darp.setDemographicNo(Integer.parseInt(demographic_no));
-            darp.setFormNo(Integer.parseInt(form_no));
-            desAnnualReviewPlanDao.persist(darp);
-        }
-
-        //save & exit if required
-        if (request.getParameter("submit") != null && request.getParameter("submit").equals("Save and Exit")) {
-            out.print("<script type='text/javascript' language='Javascript'>window.close();</script>");
-
-            return;
-        }
-
-        DesAnnualReviewPlan darp = desAnnualReviewPlanDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
+        DesAnnualReviewPlan darp = desAnnualReviewPlanDao.search(formId, patient);
         String risk_content = darp == null ? null : darp.getRiskContent();
         String checklist_content = darp == null ? null : darp.getChecklistContent();
 
         //find the age and sex of the patient from demographic table
-        Demographic d = demographicDao.getDemographic(demographic_no);
+        Demographic d = demographicDao.getDemographic(String.valueOf(patient));
         int age = 0;
         String sex = null;
 
@@ -191,14 +157,12 @@
     <script type="application/json" id="checked_fields"><%= checkedJson.toString() %></script>
     <table bgcolor='silver' width='100%'>
         <tr>
-            <td align="left"><input type="submit" name="submit"
-                                    value=" Save "/> <input type="submit" name="submit"
-                                                            value="Save and Exit"/> <input type="button"
-                                                                                           value="  Exit  "
-                                                                                           onclick="javascript:return onExit();"/>
-                <input type="button"
-                       name="action" value="Print"
-                       onclick="popupPage(700,800,'<%= request.getContextPath() %>/decision/annualreview/annualreviewplannerprint?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&formId=<carlos:encode value='<%= form_no %>' context="uriComponent"/>');return false;"/>
+            <td align="left">
+                <input type="submit" value=" Save "/>
+                <input type="submit" value="Save and Exit" formaction="${pageContext.request.contextPath}/decision/annualreview/annualreviewplannerSaveAndExit"/>
+                <input type="button" value="  Exit  " onclick="return onExit();"/>
+                <input type="button" value="Print"
+                       onclick="popupPage(700,800,'${pageContext.request.contextPath}/decision/annualreview/annualreviewplannerprint?demographic_no=${demographicNo}&amp;formId=${formId}');"/>
             </td>
             <td align="right"><a href=#
                                  onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/annualreview/riskedit');return false;"> Edit
@@ -223,14 +187,12 @@
     </table>
     <table bgcolor='silver' width='100%'>
         <tr>
-            <td align="left"><input type="submit" name="submit"
-                                    value=" Save "/> <input type="submit" name="submit"
-                                                            value="Save and Exit"/> <input type="button"
-                                                                                           value="  Exit  "
-                                                                                           onclick="javascript:return onExit();"/>
-                <input type="button"
-                       name="action" value="Print"
-                       onclick="popupPage(700,800,'<%= request.getContextPath() %>/decision/annualreview/annualreviewplannerprint?demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&formId=<carlos:encode value='<%= form_no %>' context="javaScriptAttribute"/>');return false;"/>
+            <td align="left">
+                <input type="submit" value=" Save "/>
+                <input type="submit" value="Save and Exit" formaction="${pageContext.request.contextPath}/decision/annualreview/annualreviewplannerSaveAndExit"/>
+                <input type="button" value="  Exit  " onclick="return onExit();"/>
+                <input type="button" value="Print"
+                       onclick="popupPage(700,800,'${pageContext.request.contextPath}/decision/annualreview/annualreviewplannerprint?demographic_no=${demographicNo}&amp;formId=${formId}');"/>
             </td>
             <td align="right"><a href=#
                                  onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/annualreview/riskedit');return false;"> Edit

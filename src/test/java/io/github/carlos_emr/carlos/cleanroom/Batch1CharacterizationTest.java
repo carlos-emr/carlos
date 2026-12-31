@@ -32,7 +32,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.admin.gate.ViewClinicNbrManageController;
+import io.github.carlos_emr.carlos.admin.service.ClinicNumberService;
+import io.github.carlos_emr.carlos.admin.web.ClinicNumberController;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDao;
@@ -202,8 +203,8 @@ class Batch1CharacterizationTest extends CarlosUnitTestBase {
                 loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                         .thenReturn(loggedInInfo);
 
-                ViewClinicNbrManageController action = new ViewClinicNbrManageController(clinicNbrDao);
-                assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request))
+                ClinicNumberController action = new ClinicNumberController(new ClinicNumberService(clinicNbrDao));
+                assertThatThrownBy(() -> DeclaredRights.check(action, "show", security, request))
                         .isInstanceOf(SecurityException.class)
                         .hasMessageContaining("_admin");
             }

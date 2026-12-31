@@ -138,8 +138,8 @@ async function workflow(session) {
             sql.execute('DELETE FROM eform_groups WHERE id = ? AND group_name = ?', [groupId, group]);
             assert.equal(sql.value('SELECT COUNT(*) FROM eform_groups WHERE id = ?', [groupId]), '0');
         });
-        const markup = await fetchFragment(session, '/provider/UserPreference');
-        const selector = 'select[name="pref.favourite_eform_group"] option';
+        const markup = await fetchFragment(session, '/provider/ViewProviderPreference');
+        const selector = 'select[name="favourite_eform_group"] option';
         const labels = await readFragment(schedule, markup, { selector, property: 'textContent' });
         const values = await readFragment(schedule, markup, { selector, property: 'value' });
         assert.equal(labels.filter(label => label === group).length, 1);

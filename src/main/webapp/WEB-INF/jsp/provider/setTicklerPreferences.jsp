@@ -30,27 +30,20 @@
 --%>
 
 <%--
-    setTicklerPreferences.jsp
+    The colleague whom the provider's new ticklers name as assignee.
 
-    POSTs to setTicklerPreferences via method 
-
-    Provides UI for provider Tickler settings
-
-    @param method       
     @since 2017-07-28
-	
 --%>
 
 <%@page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 
-<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
     <head>
         <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
@@ -64,7 +57,6 @@
         - searchBox.css (shared search/form styles)
         - global.css (CARLOS design tokens and common classes)
     --%>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <title><fmt:message key="provider.providerpreference.link.ticklerPrefs"/></title>
     </head>
     <body>
@@ -84,12 +76,12 @@
         </div>
         <div class="text-muted small"><fmt:message key="provider.setTicklerPreferences.header"/></div>
     </div>
-        <%if (request.getAttribute("status") == null) {%>
+    <c:choose>
+        <c:when test="${not saved}">
             <c:if test="${ticklerPreferenceError}">
                 <div class="alert alert-danger" role="alert"><fmt:message key="provider.ticklerPreference.invalidAssignee"/></div>
             </c:if>
-            <form action="${pageContext.request.contextPath}/setTicklerPreferences" method="post">
-                <input type="hidden" name="method" value="${carlos:forHtmlAttribute(method)}">
+            <form action="${pageContext.request.contextPath}/saveTicklerTaskAssignee" method="post">
     <!-- ============================================================
          MAIN CONTENT WRAPPER — light background card to separate
          page content from the body background.
@@ -121,18 +113,18 @@
                     	<div class="form-check">
                         <input type="radio" id="taskAssigneeDefault" name="taskAssigneeMRP.value" 
                         value="default"
-                        <c:if test="${taskAssigneeMRPValue == 'default'}">checked</c:if> onclick="checkAssignee()" /> <fmt:message key="provider.setTicklerPreferences.defaultOption"/>
+                        <c:if test="${assignee == 'default'}">checked</c:if> onclick="checkAssignee()" /> <fmt:message key="provider.setTicklerPreferences.defaultOption"/>
 			</div>
 			<div class="form-check">
                     	<input type="radio" id="taskAssigneeMRP" name="taskAssigneeMRP.value" 
                     	title="<fmt:message key="provider.setTicklerPreferences.mrpDescription"/>"
                     	value="mrp"
-                        <c:if test="${taskAssigneeMRPValue == 'mrp'}">checked</c:if> onclick="checkAssignee()" /> <fmt:message key="tickler.ticklerMain.MRP"/>
+                        <c:if test="${assignee == 'mrp'}">checked</c:if> onclick="checkAssignee()" /> <fmt:message key="tickler.ticklerMain.MRP"/>
 			</div>
 			<div class="form-check">
                     	<input type="radio" id="taskAssigneeProvider" name="taskAssigneeMRP.value" 
                     	value="provider"
-                        <c:if test="${taskAssigneeMRPValue == 'provider'}">checked</c:if> onclick="checkAssignee()" /> <fmt:message key="provider.setTicklerPreferences.setProviderOption"/>
+                        <c:if test="${assignee != 'default' and assignee != 'mrp'}">checked</c:if> onclick="checkAssignee()" /> <fmt:message key="provider.setTicklerPreferences.setProviderOption"/>
 
                     	<input type="hidden" id="taskAssignee" name="taskAssigneeSelection.value" />
 			</div>
@@ -150,10 +142,11 @@
                             <label for="assigneeSelect"><fmt:message key="provider.setTicklerPreferences.providerDescription"/></label>
                             <br>
                             <select id="assigneeSelect" onchange="updateTaskAssignee(this.value)" class="form-select form-select-sm" title="<fmt:message key='admin.jobs.choose'/>">
-                                <c:forEach var="provider" items="${providerSelect}">
-                                    <option value="${carlos:forHtmlAttribute(provider.value)}"
-                                        <c:if test="${fn:trim(selectedProvider) == fn:trim(provider.value)}">selected</c:if>>
-                                        ${carlos:forHtmlContent(provider.label)}
+                                <option value=""><fmt:message key="admin.jobs.choose"/></option>
+                                <c:forEach var="colleague" items="${colleagues}">
+                                    <option value="${carlos:forHtmlAttribute(colleague.providerNo)}"
+                                        <c:if test="${colleague.providerNo == assignee}">selected</c:if>>
+                                        ${carlos:forHtmlContent(colleague.formattedName)}
                                     </option>
                                 </c:forEach>
                             </select>
@@ -171,7 +164,9 @@
             </div><!-- end .row -->
 
     </div><!-- end .bg-light -->                           
-        </form> <%} else {%>
+            </form>
+        </c:when>
+        <c:otherwise>
 		<div id="AlertBanner"
 			class="alert alert-success alert-dismissible"
 			role="alert">
@@ -183,9 +178,10 @@
 		</div>
         <br/><br/>
                 <input type="button" class="btn btn-primary btn-sm" value="<fmt:message key="global.btnClose"/>" onclick="window.close();"/>
-<% } %>
+        </c:otherwise>
+    </c:choose>
 
-    <%if (request.getAttribute("status") == null) {%>
+    <c:if test="${not saved}">
     <script>
         function updateTaskAssignee(value) {
             document.getElementById("taskAssignee").value = value;
@@ -205,7 +201,7 @@
 
         checkAssignee();
     </script>
-    <%}%>
+    </c:if>
 
     </body>
 </html>

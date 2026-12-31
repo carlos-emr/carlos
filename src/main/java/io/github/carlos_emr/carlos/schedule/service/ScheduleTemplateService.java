@@ -73,6 +73,32 @@ public class ScheduleTemplateService {
         return new Result(true, overlaps, false);
     }
 
+    /**
+     * Retires the provider's periods that hold the date. The scheduled dates from the date to the end of the period
+     * that is in force on it are retired as well, the ones set by hand included.
+     *
+     * @param date the first date of the period to delete
+     */
+    @Transactional
+    public void deletePeriod(String providerNo, Date date) {
+        if (!dates.lockProviderForChange(providerNo)) {
+            return;
+        }
+        RSchedule inForce = rules.search_rschedule_current1(providerNo, date);
+        retire(rules.findByProviderNoAndDates(providerNo, date));
+        retire(rules.findByProviderAvailableAndDate(providerNo, "A", date));
+        if (inForce != null && inForce.geteDate() != null) {
+            dates.retireLockedDays(providerNo, date, inForce.geteDate());
+        }
+    }
+
+    private void retire(List<RSchedule> periods) {
+        for (RSchedule period : periods) {
+            period.setStatus("D");
+            rules.merge(period);
+        }
+    }
+
     private static Date later(Date previousEnd, Date end) {
         return previousEnd != null && previousEnd.after(end) ? previousEnd : end;
     }

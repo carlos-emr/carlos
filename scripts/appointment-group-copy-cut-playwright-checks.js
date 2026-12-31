@@ -19,7 +19,7 @@
  * Asserts the `appointment` rows after every action (provider, date, time, patient, reason,
  * notes, status), `appointmentArchive` rows for update/cancel/delete/cut, the pasted form
  * fields, the day sheet links after each opener refresh, the card's patient/date/provider text
- * and its print call, and that GET cannot reach CutRecord or appointmentgrouprecords.
+ * and its print call, and that GET cannot reach CutRecord or appointmentgrouprecordsDelete.
  * Fixtures: the session's owned patient, a throwaway login (lib/throwaway-login-fixture.js) plus
  * a second marker provider, a marker group holding both and the throwaway's ProviderPreference
  * pointing at it. Cleanup deletes only rows of the two owned providers and asserts they are gone.
@@ -33,7 +33,7 @@ const {runWorkflow, expectValue} = require('./lib/workflow-session');
 const {rapid, armSlowServer} = require('./lib/double-submit-helpers');
 
 const NEXT_DAY = 'a.redArrow:has(span.fa-forward-step)';
-// The group page's buttons are labelled from the bundle; the hidden groupappt value is fixed.
+// The group page's buttons are labelled from the bundle; each has the address of its action.
 const GROUP_BUTTON = {
   add: bundleMessage('appointment.appointmentgrouprecords.btnAddGroupAppt', 'Add Recurring Appointment'),
   update: bundleMessage('appointment.appointmentgrouprecords.btnGroupUpdate', 'Recurring Update'),
@@ -48,8 +48,8 @@ function toRow([id, provider, date, start, end, demographic, status, reason, not
 
 const minutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
-// The group page's own POSTs; its rendering POST from the popups is sent before this is armed.
-const GROUP_WRITE = /\/appointment\/appointmentgrouprecords(\?|$)/;
+// The addresses of the group page's buttons; the page itself has another one.
+const GROUP_WRITE = /\/appointment\/appointmentgrouprecords(Add|Update|Cancel|Delete)(\?|$)/;
 
 async function waitClosed(page, label) {
   if (!page.isClosed()) await page.waitForEvent('close', {timeout: 20000}).catch(() => {});
@@ -178,7 +178,7 @@ async function workflow(s) {
     await h.assertNotErrorPage(popup, 'group appointment page');
     return popup;
   }
-  const groupButton = (page, key) => page.locator(`form[name="groupappt"] input[type="button"][value="${GROUP_BUTTON[key]}"]`);
+  const groupButton = (page, key) => page.locator(`form[name="groupappt"] input[type="submit"][value="${GROUP_BUTTON[key]}"]`);
   // A re-click while the first press is still out: the repeat must end as the first save did.
   async function pressTwice(page, key, label) {
     const disarm = await armSlowServer(context, GROUP_WRITE);
@@ -348,8 +348,8 @@ async function workflow(s) {
   await s.step('GET cannot cut an appointment or post a group booking', async () => {
     const cut = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, `/appointment/CutRecord?appointment_no=${source.id}`), {maxRedirects: 0});
     h.assert(cut.status() === 405, `GET CutRecord answered HTTP ${cut.status()}`);
-    const group = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, `/appointment/appointmentgrouprecords?groupappt=Group+Delete&appointment_no=${source.id}`), {maxRedirects: 0});
-    h.assert(group.status() === 405, `GET appointmentgrouprecords answered HTTP ${group.status()}`);
+    const group = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, `/appointment/appointmentgrouprecordsDelete?appointment_no=${source.id}`), {maxRedirects: 0});
+    h.assert(group.status() === 405, `GET appointmentgrouprecordsDelete answered HTTP ${group.status()}`);
     h.assert(ownedRows(`appointment_no=${source.id}`).length === 1, 'A GET probe removed the appointment');
   });
   await context.close();

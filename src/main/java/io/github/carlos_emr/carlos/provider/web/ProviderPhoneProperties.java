@@ -52,7 +52,6 @@ public final class ProviderPhoneProperties {
     private final String provider;
     private final List<PhoneFormValue> fields = new ArrayList<>();
     private final Map<String, UserProperty> rows = new LinkedHashMap<>();
-    private final Map<String, String> keys = new LinkedHashMap<>();
     private final Map<String, String> labels = new LinkedHashMap<>();
 
     public ProviderPhoneProperties(UserPropertyDAO dao, String provider) {
@@ -60,15 +59,14 @@ public final class ProviderPhoneProperties {
         this.provider = provider;
     }
 
-    public void add(String key, String input, String posted, String defaultValue) {
+    public void add(String key, String posted) {
         if (posted == null) return;
         UserProperty row = dao.getProp(provider, key);
         // The bulk display map distinguishes contact keys from similarly named settings.
         if (row != null && !key.equals(row.getName())) row = null;
         rows.put(key, row);
-        keys.put(input, key);
         Field card = cardField(key);
-        String shown = row == null ? defaultValue : row.getValue();
+        String shown = row == null ? null : row.getValue();
         if (card != null && StringUtils.isBlank(shown)) {
             shown = AppointmentCardContact.shownValue(dao, provider, card);
         }
@@ -78,8 +76,8 @@ public final class ProviderPhoneProperties {
             case "appointmentCardFax" -> "provider.appointmentCardPrefs.labelFax";
             default -> "provider.providerpreference.label.faxNumber";
         };
-        labels.put(input, label);
-        fields.add(new PhoneFormValue(PhoneFields.find("property", key).orElseThrow(), input, true, shown,
+        labels.put(key, label);
+        fields.add(new PhoneFormValue(PhoneFields.find("property", key).orElseThrow(), key, true, shown,
                 posted, null, null, null, null, false));
     }
 
@@ -103,16 +101,13 @@ public final class ProviderPhoneProperties {
         if (result.refused()) throw new IllegalArgumentException("Provider contact values were refused");
         if (result.toStore().isEmpty()) return;
         new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
-            result.toStore().forEach((input, value) -> {
-                String key = keys.get(input);
+            result.toStore().forEach((key, value) -> {
                 Field card = cardField(key);
                 if (card != null) updateFallback(card, value);
                 UserProperty row = rows.get(key);
                 if (row == null) {
                     // An appointment-card clear already suppressed its legacy fallback above.
-                    // Other inherited values need an explicit empty provider override.
-                    if (card != null && value.isEmpty()
-                            && result.serverFixes().stream().noneMatch(fix -> fix.field().equals(key))) {
+                    if (value.isEmpty() && result.serverFixes().stream().noneMatch(fix -> fix.field().equals(key))) {
                         return;
                     }
                     row = new UserProperty();

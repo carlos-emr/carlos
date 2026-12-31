@@ -21,209 +21,139 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
+import io.github.carlos_emr.carlos.admin.service.PrimaryRoleProgramResolver;
+import io.github.carlos_emr.carlos.admin.service.ProviderRoleListLoader;
+import io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService;
 import io.github.carlos_emr.carlos.app.mvc.ChangesProvider;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.apache.commons.lang3.StringUtils;
-
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
 /**
- * Security gate for the Provider Role admin page.
+ * The roles of the providers: the list, and giving, changing and taking away a role. Whether this administrator may change
+ * this provider and this role is decided in {@link ProviderRoleUpdateService}, under the lock of the change.
  *
- * <p>Opening the page and filtering its list need {@code _admin} or {@code _admin.userAdmin}
- * read privilege. The page uses separate parameter names for add/delete, role updates and
- * primary-role updates, so mutation intent is detected by parameter presence rather than by
- * localized button labels. Any request carrying one of {@link #WRITE_PARAMETERS} must be a POST
- * (405 otherwise), requires <em>write</em> privilege on one of those objects, must declare exactly
- * one non-blank mutation intent (mixed intents return 400), and is validated server-side
- * through {@link UserAdminTargetValidator} so delegated and site-scoped administrators cannot
- * administer out-of-scope or privileged accounts, assign restricted roles, or tamper with a
- * {@code roleId} belonging to another provider.</p>
- *
- * @since 2026-04-05
+ * <p>ONE ID and SMART hear about a change after it is stored, through {@link OneIdProviderChangeInterceptor}.</p>
  */
-@PageController
+@Controller
 @ChangesProvider
-public class ProviderRoleController extends PageSupport {
+public class ProviderRoleController {
 
-    /**
-     * Parameters whose presence makes {@code providerRole.jsp} write: {@code submit} (Add or
-     * Delete a role), {@code buttonUpdate} (change a role) and {@code buttonSetPrimaryRole}
-     * (set the primary EMR role). The JSP compares {@code submit} with the <em>localized</em>
-     * button label, so this gate must not compare it with English words: {@code submit=Ajouter}
-     * from a French browser adds a role just as {@code submit=Add} does (issue #3394).
-     */
-    static final List<String> WRITE_PARAMETERS = List.of("submit", "buttonUpdate", "buttonSetPrimaryRole");
+    /** What the list of roles holds instead of a role. */
+    private static final String NO_ROLE = "-";
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient UserAdminTargetValidator targetValidator;
-    private final transient SecuserroleDao secuserroleDao;
+    private static final Map<String, String> RESULTS = Map.of(
+            "added", "admin.providerrole.msgAdded",
+            "notAdded", "admin.providerrole.msgNotAdded",
+            "updated", "admin.providerrole.msgUpdated",
+            "notUpdated", "admin.providerrole.msgNotUpdated",
+            "deleted", "admin.providerrole.msgDeleted",
+            "notDeleted", "admin.providerrole.msgNotDeleted");
 
-    /**
-     * @param securityInfoManager SecurityInfoManager the privilege checker
-     * @param targetValidator     UserAdminTargetValidator target-scope and assignable-role validator
-     * @param secuserroleDao      SecuserroleDao role-assignment lookup for {@code roleId} ownership binding
-     */
-    public ProviderRoleController(SecurityInfoManager securityInfoManager,
-                               UserAdminTargetValidator targetValidator,
-                               SecuserroleDao secuserroleDao) {
-        this.securityInfoManager = securityInfoManager;
-        this.targetValidator = targetValidator;
-        this.secuserroleDao = secuserroleDao;
+    private final ProviderRoleListLoader list;
+    private final ProviderRoleUpdateService changes;
+    private final PrimaryRoleProgramResolver programs;
+
+    public ProviderRoleController(ProviderRoleListLoader list, ProviderRoleUpdateService changes,
+            PrimaryRoleProgramResolver programs) {
+        this.list = list;
+        this.changes = changes;
+        this.programs = programs;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: the only case fold is the ASCII HTTP method name ("POST"), compared after the privilege check; not a security or authorization decision. See docs/static-analysis-workflows.md
-    @GetOrPostMapping("/admin/ProviderRole")
+    /**
+     * The list, cut to a name with the filter.
+     *
+     * @param done what the request before this one did, with the role and the provider that it was about
+     */
+    @GetOrPostMapping(value = "/admin/ProviderRole", params = {"!submit", "!buttonUpdate", "!buttonSetPrimaryRole"})
     @RequiresPrivilege({"_admin", "_admin.userAdmin"})
-    @Outcome(view = "/WEB-INF/jsp/admin/providerRole.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "the only case fold is the ASCII HTTP method name, compared after the privilege check; not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Any value counts, an empty one included: the JSP decides what to write, not this gate.
-        long presentWriteParams = WRITE_PARAMETERS.stream()
-                .filter(name -> request.getParameter(name) != null)
-                .count();
-        if (presentWriteParams == 0) {
-            return SUCCESS;
+    public String show(@RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "") String done,
+            @RequestParam(defaultValue = "") String role, @RequestParam(defaultValue = "") String provider,
+            LoggedInInfo user, PageMessages messages, HttpServletRequest request, Model model) {
+        String result = RESULTS.get(done);
+        if (result != null) {
+            model.addAttribute("roleResult", messages.text(result, role, provider));
         }
-
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            /* RFC 9110 requires a 405 to advertise the methods that would work. Only POST
-             * carries a mutation here, so the roster's own GET support is not listed.
-             *
-             * Caveat verified against Tomcat: the catch-all <error-page> in web.xml makes
-             * sendError forward to errorpage.jsp, and that reset drops headers set here —
-             * the 405 reaches the client without Allow. The header is kept because it is
-             * the correct contract and matches the sibling gates (ViewAppointmentSelfPostController,
-             * SessionHeartbeatController, PreventionRecordController), but making it observable needs
-             * a container/filter-level fix that is out of scope for this change.
-             */
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
-        /* Read rights are enough to browse the provider/role roster, but the JSP behind
-         * this gate adds, updates and deletes secUserRole rows and rewrites
-         * program_provider.role_id — privilege changes that a read-only administrator
-         * must not be able to make on themselves. hasPrivilege("r") is satisfied by
-         * r|u|w|x, so the write intents need their own write-rights check, matching
-         * ProviderPrivilegeController.
-         */
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "w", null)) {
-            // Distinct from the read gate above: this caller does hold the sec object, so
-            // naming it alone would be untrue. Paren form is kept per the message convention.
-            throw new SecurityException(
-                    "missing required sec object (_admin or _admin.userAdmin with write privilege)");
-        }
-
-        // Reject mixed mutation intents (e.g., blank buttonSetPrimaryRole= paired with buttonUpdate/submit)
-        // so a single request cannot trigger an unvalidated branch in providerRole.jsp.
-        if (presentWriteParams > 1) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Multiple role mutation actions are not permitted");
-            return NONE;
-        }
-
-        String rawPrimary = request.getParameter("buttonSetPrimaryRole");
-        String rawUpdate = request.getParameter("buttonUpdate");
-        String rawSubmit = request.getParameter("submit");
-
-        boolean isPrimaryRole = StringUtils.isNotBlank(rawPrimary);
-        boolean isUpdate = StringUtils.isNotBlank(rawUpdate);
-        boolean isSubmit = StringUtils.isNotBlank(rawSubmit);
-        if (!isPrimaryRole && !isUpdate && !isSubmit) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Empty role mutation action");
-            return NONE;
-        }
-
-        if (isPrimaryRole) {
-            String targetProviderNo = request.getParameter("primaryRoleProvider");
-            String targetRoleName = request.getParameter("primaryRoleRole");
-            if (!targetValidator.mayAdministerProvider(loggedInInfo, targetProviderNo)
-                    || !targetValidator.mayAssignRole(loggedInInfo, targetRoleName)) {
-                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-            }
-            OneIdProviderChangeInterceptor.schedule(request, loggedInInfo, targetProviderNo);
-            return SUCCESS;
-        }
-
-        String targetProviderNo = request.getParameter("providerId");
-        String targetRoleName = request.getParameter("roleNew");
-        if (!targetValidator.mayAdministerProvider(loggedInInfo, targetProviderNo)) {
-            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-        }
-
-        if (StringUtils.isNotBlank(targetRoleName) && !"-".equals(targetRoleName)
-                && !targetValidator.mayAssignRole(loggedInInfo, targetRoleName)) {
-            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-        }
-
-        boolean isDeleteSubmit = isSubmit && "Delete".equals(rawSubmit);
-        boolean isAddSubmit = isSubmit && "Add".equals(rawSubmit);
-        boolean roleIdRequired = isUpdate || isDeleteSubmit;
-
-        // Every row of the page posts its own roleId, but Add only creates a new assignment and never
-        // reads it: the row only says where the button sat. Checking it on Add refused a delegated
-        // administrator who added an assignable role from a row holding a role above their ceiling.
-        // Update and Delete still check it here, and ProviderRoleUpdateService checks it again under
-        // the row lock; any other submit carrying a roleId is checked as before.
-        String roleIdParam = request.getParameter("roleId");
-        if (roleIdRequired || (!isAddSubmit && StringUtils.isNotBlank(roleIdParam))) {
-            Integer parsedRoleId = parsePositiveInteger(roleIdParam);
-            if (parsedRoleId == null) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid roleId");
-                return NONE;
-            }
-            Secuserrole existing = secuserroleDao.findById(parsedRoleId);
-            if (existing == null || !Objects.equals(existing.getProviderNo(), targetProviderNo)) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Role does not belong to target provider");
-                return NONE;
-            }
-            if (existing.getRoleName() != null
-                    && !targetValidator.mayManageExistingRole(loggedInInfo, existing.getRoleName())) {
-                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-            }
-        }
-
-        // providerRole.jsp writes the role change; ONE ID is told once it has (see the interceptor).
-        OneIdProviderChangeInterceptor.schedule(request, loggedInInfo, targetProviderNo);
-        return SUCCESS;
+        model.addAttribute("roleList", list.load(user, keyword, programs.resolve(request.getServletContext())));
+        return "admin/providerRole";
     }
 
-    private static Integer parsePositiveInteger(String raw) {
-        if (StringUtils.isBlank(raw)) {
-            return null;
+    @PostMapping("/admin/ProviderRoleAdd")
+    @RequiresPrivilege(value = {"_admin", "_admin.userAdmin"}, level = SecurityInfoManager.WRITE)
+    public String add(@RequestParam String providerId, @RequestParam String roleNew,
+            @RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "") String scrollPosition,
+            LoggedInInfo user, HttpServletRequest request) {
+        if (NO_ROLE.equals(roleNew)) {
+            return listAfter("notAdded", roleNew, providerId, keyword, scrollPosition);
         }
-        String trimmed = raw.trim();
-        for (int i = 0; i < trimmed.length(); i++) {
-            char c = trimmed.charAt(i);
-            if (c < '0' || c > '9') {
-                return null;
-            }
+        changes.add(user, providerId, roleNew, programs.resolve(request.getServletContext()), request.getRemoteAddr());
+        OneIdProviderChangeInterceptor.schedule(request, user, providerId);
+        return listAfter("added", roleNew, providerId, keyword, scrollPosition);
+    }
+
+    /** @param roleOld the role that the administrator saw in the row */
+    @PostMapping("/admin/ProviderRoleUpdate")
+    @RequiresPrivilege(value = {"_admin", "_admin.userAdmin"}, level = SecurityInfoManager.WRITE)
+    public String update(@RequestParam String providerId, @RequestParam int roleId, @RequestParam String roleOld,
+            @RequestParam String roleNew, @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(defaultValue = "") String scrollPosition, LoggedInInfo user, HttpServletRequest request) {
+        boolean changed = !NO_ROLE.equals(roleNew) && changes.replace(user, providerId, roleId, roleOld, roleNew,
+                programs.resolve(request.getServletContext()), request.getRemoteAddr());
+        if (changed) {
+            OneIdProviderChangeInterceptor.schedule(request, user, providerId);
         }
-        try {
-            int value = Integer.parseInt(trimmed);
-            return value > 0 ? value : null;
-        } catch (NumberFormatException e) {
-            return null;
+        return listAfter(changed ? "updated" : "notUpdated", roleNew, providerId, keyword, scrollPosition);
+    }
+
+    /** @param roleOld the role that the administrator saw in the row */
+    @PostMapping("/admin/ProviderRoleDelete")
+    @RequiresPrivilege(value = {"_admin", "_admin.userAdmin"}, level = SecurityInfoManager.WRITE)
+    public String delete(@RequestParam String providerId, @RequestParam int roleId, @RequestParam String roleOld,
+            @RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "") String scrollPosition,
+            LoggedInInfo user, HttpServletRequest request) {
+        boolean deleted = changes.delete(user, providerId, roleId, roleOld,
+                programs.resolve(request.getServletContext()), request.getRemoteAddr());
+        if (deleted) {
+            OneIdProviderChangeInterceptor.schedule(request, user, providerId);
         }
+        return listAfter(deleted ? "deleted" : "notDeleted", roleOld, providerId, keyword, scrollPosition);
+    }
+
+    @PostMapping("/admin/ProviderRoleSetPrimary")
+    @RequiresPrivilege(value = {"_admin", "_admin.userAdmin"}, level = SecurityInfoManager.WRITE)
+    public String setPrimary(@RequestParam String primaryRoleProvider, @RequestParam String primaryRoleRole,
+            @RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "") String scrollPosition,
+            LoggedInInfo user, HttpServletRequest request) {
+        Long program = programs.resolve(request.getServletContext());
+        if (program == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "providers have no primary role here");
+        }
+        boolean changed = changes.setPrimary(user, primaryRoleProvider, primaryRoleRole, program, request.getRemoteAddr());
+        if (changed) {
+            OneIdProviderChangeInterceptor.schedule(request, user, primaryRoleProvider);
+        }
+        return listAfter(changed ? "updated" : "notUpdated", primaryRoleRole, primaryRoleProvider, keyword, scrollPosition);
+    }
+
+    /** The list as the administrator left it: with the same filter and at the same place. */
+    private static String listAfter(String done, String role, String providerNo, String keyword, String scrollPosition) {
+        return "redirect:" + LocalAddress.of("/admin/ProviderRole").withOptional("keyword", keyword)
+                .withOptional("scrollPosition", scrollPosition)
+                .with("done", done).with("role", role).with("provider", providerNo);
     }
 }

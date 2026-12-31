@@ -153,19 +153,15 @@ public final class PhoneFields {
                 "WEB-INF/jsp/admin/provideraddarecordhtm.jsp#xml_p_fax",
                 "WEB-INF/jsp/admin/providerupdateprovider.jsp#xml_p_fax"));
         list.add(contactKey("property", "rxPhone", PHONE, "Prescription phone", null, PROPERTY,
-                "WEB-INF/jsp/provider/providerPhone.jsp#faxNumber",
                 "WEB-INF/jsp/provider/providerpreference.jsp#rxPhone"));
         list.add(contactKey("property", "faxnumber", FAX, "Prescription fax", null, PROPERTY,
-                "WEB-INF/jsp/provider/providerFax.jsp#faxNumber",
                 "WEB-INF/jsp/provider/providerpreference.jsp#faxnumber"));
         list.add(contactKey("property", "appointmentCardPhone", PHONE, "Appointment card phone", null, PROPERTY,
-                "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardPhone",
-                "WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp#appointmentCardPhone.value"));
+                "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardPhone"));
         list.add(contactKey("property", "appointmentCardFax", FAX, "Appointment card fax", null, PROPERTY,
-                "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardFax",
-                "WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp#appointmentCardFax.value"));
-        list.add(contactKey("property", "pref.fax", FAX, "Fax", null, PROPERTY,
-                "WEB-INF/jsp/provider/UserPreferences.jsp#pref.fax"));
+                "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardFax"));
+        // Stored by older versions; no page shows it.
+        list.add(contactKey("property", "pref.fax", FAX, "Fax", null, PROPERTY));
         // Older keys, still read as a fallback by AppointmentCardContact and never written.
         list.add(contactKey("property", "APPT_CARD_PHONE", PHONE, "Appointment card phone", null, PROPERTY));
         list.add(contactKey("property", "APPT_CARD_FAX", FAX, "Appointment card fax", null, PROPERTY));

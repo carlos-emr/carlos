@@ -103,7 +103,7 @@ const screenshotDir = process.env.ASSIGN_ROLE_SCREENSHOT_DIR || '/tmp/carlos-ass
 const mysqlTimeoutMs = 30000;
 
 // The role the multisite narrowing targets. Kept in sync with the
-// multioffice.admin.role.name property that providerRole.jsp reads.
+// multioffice.admin.role.name property that AssignableRoles reads.
 const SUPER_ROOT_ROLE = process.env.ASSIGN_ROLE_SUPER_ROOT || 'admin';
 
 let mysqlDefaults = null;
@@ -352,7 +352,7 @@ async function run({cancellation}={}) {
     const select = row.locator('select[name="roleNew"]').first();
     await select.selectOption(SUPER_ROOT_ROLE);
     cancellation?.throwIfCancelled();
-    const addButton = row.locator('button[name="submit"][value="Add"]').first();
+    const addButton = row.locator('button.add-role');
     // The Add button ships disabled; the select's onchange (enableAddRoleButton)
     // is what enables it for a role the provider does not already hold. Wait for
     // that to happen rather than clearing `disabled` here: forcing it would let

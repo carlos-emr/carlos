@@ -9,7 +9,7 @@
  * login's own list.
  *
  * User path: Schedule ▸ Administration ▸ Document Description Template (frame) ▸ document type ▸
- * shortcut + description ▸ Add; the entry ▸ Update; the entry ▸ Delete (POST DocumentDescriptionTemplate).
+ * shortcut + description ▸ Add; the entry ▸ Update; the entry ▸ Delete (POST DocumentDescriptionTemplateAdd, ...Update, ...Delete).
  * Then, signed in with a copy of the doctor role stripped of administration grants: Schedule ▸ Preferences ▸ Document
  * description template link ▸ clear "use clinic default" ▸ Add, Update, Delete; Schedule ▸ Inbox ▸
  * Incoming Docs ▸ Data Entry Mode Fast ▸ document type ▸ shortcut button; Schedule ▸ Administration ▸
@@ -38,6 +38,7 @@ const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
 
 const TIMEOUT = 20000;
 const PAGE = '/admin/DisplayDocumentDescriptionTemplate';
+/** Where the script of the page posts to: this and the name of the operation, for example Add. */
 const ENDPOINT = '/DocumentDescriptionTemplate';
 
 /** The step labels; one place, so the script and the manifest agree. */
@@ -212,8 +213,7 @@ async function workflow(s) {
     const checkbox = own.locator('#useclinicdefault');
     if (await checkbox.isChecked() === useClinic) return;
     await Promise.all([
-      own.waitForResponse(r => new URL(r.url()).pathname.endsWith(ENDPOINT)
-        && (r.request().postData() || '').includes('saveDocumentDescriptionTemplatePreference'), { timeout: TIMEOUT }),
+      own.waitForResponse(r => new URL(r.url()).pathname.endsWith(`${ENDPOINT}SavePreference`), { timeout: TIMEOUT }),
       useClinic ? checkbox.check() : checkbox.uncheck(),
     ]);
     await expectValue(sql, preference, useClinic ? 'Clinic' : 'User', 'The template preference was not saved');
@@ -262,8 +262,7 @@ async function workflow(s) {
     }
     h.assert(await incoming.locator('#entryModeList').inputValue() === 'Fast', 'Data Entry Mode did not switch to Fast');
     const shortcuts = async () => {
-      const read = incoming.waitForResponse(r => new URL(r.url()).pathname.endsWith(ENDPOINT)
-        && (r.request().postData() || '').includes('getDocumentDescriptionFromDocType'), { timeout: TIMEOUT });
+      const read = incoming.waitForResponse(r => new URL(r.url()).pathname.endsWith(`${ENDPOINT}ByDocType`), { timeout: TIMEOUT });
       await incoming.locator('#docType').selectOption({ index: 0 });
       await incoming.locator('#docType').selectOption(type);
       const response = await read;
@@ -296,25 +295,25 @@ async function workflow(s) {
   await s.step(STEP.crossProvider, async () => {
     const token = await own.locator('input[name="CSRF-TOKEN"]').first().inputValue();
     h.assert(token, 'The doctor\'s template page has no CSRF token');
-    const post = form => context.request.post(h.appUrl(config.baseUrl, ENDPOINT), {
+    const post = (operation, form) => context.request.post(h.appUrl(config.baseUrl, `${ENDPOINT}${operation}`), {
       form, maxRedirects: 0, headers: { 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
     });
     const unchanged = `id=${ownId} AND provider_no=${q(provider)} AND description=${q(`${marker} own`)}`;
     const probes = [
-      ['reading another provider\'s entry', { method: 'getDocumentDescriptionFromId', id: ownId }, unchanged, '1'],
-      ['listing another provider\'s entries', { method: 'getDocumentDescriptionFromDocType', doctype: type,
+      ['reading another provider\'s entry', 'ById', { id: ownId }, unchanged, '1'],
+      ['listing another provider\'s entries', 'ByDocType', { doctype: type,
         useDocumentDescriptionTemplateType: 'User', providerNo: provider }, unchanged, '1'],
-      ['adding to another provider\'s list', { method: 'addDocumentDescription', doctype: type, providerNo: provider,
+      ['adding to another provider\'s list', 'Add', { doctype: type, providerNo: provider,
         description: `${marker} planted`, shortcut: 'planted' }, `description=${q(`${marker} planted`)}`, '0'],
-      ['changing another provider\'s entry', { method: 'updateDocumentDescription', id: ownId, doctype: type, providerNo: provider,
+      ['changing another provider\'s entry', 'Update', { id: ownId, doctype: type, providerNo: provider,
         description: `${marker} taken`, shortcut: 'taken' }, unchanged, '1'],
-      ['moving another provider\'s entry into the doctor\'s list', { method: 'updateDocumentDescription', id: ownId, doctype: type,
+      ['moving another provider\'s entry into the doctor\'s list', 'Update', { id: ownId, doctype: type,
         providerNo: fixture.providerNo, description: `${marker} own`, shortcut: 'taken' }, unchanged, '1'],
-      ['deleting another provider\'s entry', { method: 'deleteDocumentDescription', id: ownId }, unchanged, '1'],
+      ['deleting another provider\'s entry', 'Delete', { id: ownId }, unchanged, '1'],
     ];
-    for (const [label, form, where, before] of probes) {
+    for (const [label, operation, form, where, before] of probes) {
       h.assert(sql.value(`SELECT COUNT(*) FROM documentDescriptionTemplate WHERE ${where}`) === before, `Fixture drifted before ${label}`);
-      const response = await post(form);
+      const response = await post(operation, form);
       try {
         await h.assertRefused(s, { response, table: 'documentDescriptionTemplate', where, before, label });
         h.assert(!(await response.text()).includes(`${marker} own`), `${label} returned the other provider's entry`);
@@ -333,16 +332,16 @@ async function workflow(s) {
         label: 'opening the clinic-wide editor without administration grants' });
     } finally { await pageResponse.dispose(); }
     const probes = [
-      ['adding a clinic-wide entry', { method: 'addDocumentDescription', providerNo: 'null', doctype: type,
+      ['adding a clinic-wide entry', 'Add', { providerNo: 'null', doctype: type,
         description: `${marker} forbidden clinic`, shortcut: 'forbidden' }],
-      ['changing a clinic-wide entry', { method: 'updateDocumentDescription', id: keptId, providerNo: 'null', doctype: type,
+      ['changing a clinic-wide entry', 'Update', { id: keptId, providerNo: 'null', doctype: type,
         description: `${marker} changed clinic`, shortcut: 'changed' }],
-      ['moving a clinic-wide entry into the provider list', { method: 'updateDocumentDescription', id: keptId,
+      ['moving a clinic-wide entry into the provider list', 'Update', { id: keptId,
         providerNo: fixture.providerNo, doctype: type, description: `${marker} moved clinic`, shortcut: 'moved' }],
-      ['deleting a clinic-wide entry', { method: 'deleteDocumentDescription', id: keptId }],
+      ['deleting a clinic-wide entry', 'Delete', { id: keptId }],
     ];
-    for (const [label, form] of probes) {
-      const response = await context.request.post(h.appUrl(config.baseUrl, ENDPOINT), {
+    for (const [label, operation, form] of probes) {
+      const response = await context.request.post(h.appUrl(config.baseUrl, `${ENDPOINT}${operation}`), {
         form, maxRedirects: 0, headers: { 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
       });
       try {

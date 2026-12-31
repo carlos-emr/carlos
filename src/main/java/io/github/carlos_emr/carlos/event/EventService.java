@@ -48,7 +48,7 @@ public class EventService implements ApplicationEventPublisherAware {
     /*
      * Event is fired from:
      *   /appointment/UpdateRecord — edit appt screen (AppointmentUpdateRecordController)
-     *   /provider/AddStatus — appt status icon (AddStatusController)
+     *   /provider/AddStatus — appt status icon (ProviderScheduleController)
      */
     public void appointmentStatusChanged(Object source, String appointment_no, String provider_no, String status) {
         if (logger.isDebugEnabled()) {

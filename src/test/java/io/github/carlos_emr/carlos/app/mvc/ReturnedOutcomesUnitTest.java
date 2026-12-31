@@ -48,18 +48,9 @@ class ReturnedOutcomesUnitTest {
             # Only a request made by hand asks this address for something that belongs to another one.
             documentManager.actions.DmsInboxManageController#execute doclabPreview
             fax.admin.ManageFaxesController#execute eFormError, eFormMissingContent, error, faxUncertain, preview, renderBusy
-            provider.web.ProviderPropertyController#setProviderStaleDate complete, error, genHideOldEchartLinkInAppt
-            provider.web.ProviderPropertyController#setTicklerPreferences gen, genAckCommentLab, genAppointmentCardPrefs, \
-            genCppSingleLine, genDashboardPrefs, genDefaultDocQueue, genDisplayDocumentAs, genEDocBrowserInDocumentReport, \
-            genEDocBrowserInMasterFile, genEncounterWindowSize, genHideOldEchartLinkInAppt, genHl7LabResultPrefs, \
-            genLabMacroPrefs, genLabRecallPrefs, genPatientNameLength, genPreventionPrefs, genQuickChartSize, \
-            genRxDefaultQuantity, genRxPageSize, genRxProfileView, genShowPatientDOB, phoneError
             report.oscarMeasurements.pageUtil.RptSelectCDMReportController#execute medicationsPrescribed
 
             # Never returned: the code before it has already left with another answer.
-            appointment.gate.ViewAppointmentSelfPostController#appointmentaddrecordprint groupSaved, submissionRefused
-            appointment.gate.ViewAppointmentSelfPostController#appointmenteditrepeatbooking groupSaved, submissionRefused
-            appointment.gate.ViewAppointmentSelfPostController#appointmentrepeatbooking groupSaved, submissionRefused
             providers.gate.ViewStoreApptInSessionController#viewStoreApptInSession success
             """;
 
