@@ -1503,4 +1503,17 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 Map.of(20, Set.of(0), 21, Set.of(42), 22, Set.of(43)));
         assertThat(history.ids(20)).containsExactly(20);
     }
+
+    @Test
+    void shouldKeepOnlyTheSelectedReport_whenItsMissingHinWouldBridgeConflictingHealthNumbers() {
+        var date = "2026-12-01 09:00:00";
+        var rows = List.of(new VersionCandidate(20, date, 1L, null, "FAKE"),
+                new VersionCandidate(21, date, 1L, "9999999999", "FAKE"),
+                new VersionCandidate(22, date, 1L, "9999999998", "FAKE"));
+        var history = new Hl7textResultsData.OrdinaryHistory(rows.getFirst(), rows,
+                Map.of(20, Set.of(42), 21, Set.of(42), 22, Set.of(42)));
+
+        assertThat(history.ids(20)).containsExactly(20);
+        assertThat(history.toString()).doesNotContain("9999999999", "9999999998", "42", "FAKE");
+    }
 }
