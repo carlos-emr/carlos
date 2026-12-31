@@ -543,10 +543,14 @@ public class OscarChartPrinter implements java.io.Closeable {
             return "";
         }
         Provider p = providerDao.getProvider(providerNo);
-        if (p != null) {
-            return p.getFormattedName();
+        if (p == null) {
+            return "";
         }
-        return "";
+        // Provider.getFormattedName() interpolates a missing name component as "null".
+        if (StringUtils.isBlank(p.getFirstName())) {
+            return orBlank(p.getLastName());
+        }
+        return StringUtils.isBlank(p.getLastName()) ? p.getFirstName() : p.getFormattedName();
     }
 
 
@@ -641,11 +645,7 @@ public class OscarChartPrinter implements java.io.Closeable {
             } else {
                 PdfFonts.addText(phrase, "Impression/Plan: (" + dateLabel + ")\n", obsfont);
             }
-            if (compact) {
-                PdfFonts.addText(phrase, orBlank(note.getNote()) + "\n", phrase.getFont());
-            } else {
-                PdfFonts.addText(phrase, orBlank(note.getNote()) + "\n\n", phrase.getFont());
-            }
+            PdfFonts.addText(phrase, orBlank(note.getNote()) + (compact ? "\n" : "\n\n"), phrase.getFont());
             p.add(phrase);
             document.add(p);
         }

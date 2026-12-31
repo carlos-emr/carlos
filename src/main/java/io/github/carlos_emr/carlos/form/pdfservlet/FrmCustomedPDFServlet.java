@@ -139,6 +139,8 @@ public class FrmCustomedPDFServlet extends HttpServlet {
     private static final float SIGNATURE_HEIGHT = 40f;
     private static final float BELOW_SIGNATURE_LINE = 30f;
     private static final float BOTTOM_CLEARANCE = 8f;
+    /** Two lines of prescription text must still fit after all repeated page elements. */
+    private static final float MIN_TEXT_HEIGHT = 24f;
     private final FaxConfigDao faxConfigDao = SpringUtils.getBean(FaxConfigDao.class);
     private final FaxJobDao faxJobDao = SpringUtils.getBean(FaxJobDao.class);
     private final FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
@@ -830,7 +832,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
     private record PrescriptionHeader(String doctorName, String practitionerNo, String date, PdfPTable signatureFooter) {
     }
 
-    /** The signed-in clinician may be reprinting another provider's signed prescription. */
+    /** Measure the signer and optional reprint attribution together, keeping their identities separate. */
     private static PdfPTable signatureFooter(HttpServletRequest request, LoggedInInfo caller, Locale locale,
                                              BaseFont font, String prescriber) {
         // The frame ends at x=285. Leave x=254..280 for the page number on every sheet.
@@ -1094,7 +1096,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             }
             float fixedHeight = fixedFooterHeight();
             // Never print a clipped prescription when the repeated blocks exhaust the sheet.
-            if (page.getHeight() - topMargin - fixedHeight < 24f) {
+            if (page.getHeight() - topMargin - fixedHeight < MIN_TEXT_HEIGHT) {
                 throw new DocumentException("Prescription headings and signature exceed the available page height");
             }
             // Keep room for medication lines and a legible QR code on narrow paper.

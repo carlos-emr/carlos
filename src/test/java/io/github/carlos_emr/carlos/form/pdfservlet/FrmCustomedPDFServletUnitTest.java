@@ -393,6 +393,18 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldWithholdAnUnprintablePrescription_whenTheSignerWouldFillThePage() throws Exception {
+        stubStoredSignature();
+        var request = createPreviewRequest();
+        request.setParameter("rxPageSize", "PageSize.HALFLETTER");
+        request.setParameter("sigDoctorName", "FAKE signing clinician\n".repeat(40));
+        var response = new MockHttpServletResponse();
+        serviceWithQrCode(request, response, null, ignored -> { });
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertThat(response.getContentType()).doesNotContain("application/pdf");
+    }
+
+    @Test
     void shouldKeepPrescriptionText_whenPrintingWithoutSignature() throws Exception {
         stubStoredSignature();
         when(digitalSignatureManager.getDigitalSignatureMetadata(SIGNATURE_ID)).thenReturn(null);

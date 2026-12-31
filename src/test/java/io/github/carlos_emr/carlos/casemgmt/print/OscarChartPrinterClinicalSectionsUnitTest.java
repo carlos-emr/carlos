@@ -153,7 +153,6 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
         after.setProviderNo("999998");
         var provider = new Provider();
         provider.setLastName("DOCTOR");
-        provider.setFirstName("FAKE");
         when(providers.getProvider("999998")).thenReturn(provider);
         when(appointments.getAppointmentHistory(7316)).thenReturn(List.of(before, incomplete, after));
 
@@ -168,6 +167,7 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
         next.setMessage("TASK-LAST");
         when(ticklers.getTicklers(any(), any())).thenReturn(List.of(legacy, next));
         var diagnosis = new Dxresearch();
+        diagnosis.setStartDate(null);
         diagnosis.setStatus('C');
         when(createAndRegisterMock(DxresearchDAO.class).getDxResearchItemsByPatient(7316))
                 .thenReturn(List.of(diagnosis));
