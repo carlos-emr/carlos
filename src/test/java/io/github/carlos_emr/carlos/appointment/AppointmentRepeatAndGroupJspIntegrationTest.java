@@ -226,4 +226,39 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
         assertThat(result.select("h1")).hasSize(1);
         assertThat(result.select("script").html()).doesNotContain("self.close()");
     }
+
+    private static void everyActionOfTheGroupAnswers(boolean stored) {
+        when(groups.add(any(), any(), anyList(), anyInt(), any())).thenReturn(stored);
+        when(groups.update(any(), any(), anyList(), anyInt(), any())).thenReturn(stored);
+        when(groups.cancel(any(), any(), anyList(), any())).thenReturn(stored);
+        when(groups.delete(any(), any(), anyList(), any())).thenReturn(stored);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Add,Successful Addition of a Recurring Record.,'Sorry, addition has failed.'",
+            "Update,Successful Update of an Appointment Record.,'Sorry, update has failed.'",
+            "Cancel,Successful Update of an Appointment Record.,'Sorry, update has failed.'",
+            "Delete,Successful Deletion of an appointment Record.,'Sorry, deletion has failed.'"})
+    void shouldNameWhatWasDone_onTheResultPage(String button, String success, String failure) throws Exception {
+        String appointment = button.equals("Add") ? null : "77";
+        everyActionOfTheGroupAnswers(true);
+        Document saved = press(open(GROUP, appointment), "appointmentgrouprecords" + button);
+        assertThat(saved.select("h1").eachText()).containsExactly(success);
+        assertThat(saved.select("script").html()).contains("self.opener.refresh();").contains("self.close();");
+
+        everyActionOfTheGroupAnswers(false);
+        Document unchanged = press(open(GROUP, appointment), "appointmentgrouprecords" + button);
+        assertThat(unchanged.select("h1").eachText()).containsExactly(failure);
+        assertThat(unchanged.select("script").html()).doesNotContain("self.close();");
+    }
+
+    @Test
+    void shouldNotReportAFailedDeletion_forNewAppointmentsInPortuguese() throws Exception {
+        everyActionOfTheGroupAnswers(true);
+
+        Document saved = server.press(open(GROUP, null).expectFirst("[type=submit]")).header("Accept-Language", "pt-BR")
+                .render(AppointmentRepeatAndGroupJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(saved.select("h1").text()).startsWith("Adi\u00E7\u00E3o bem-sucedida");
+    }
 }

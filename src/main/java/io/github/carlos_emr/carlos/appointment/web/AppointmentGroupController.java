@@ -135,7 +135,7 @@ public class AppointmentGroupController {
             case ABSENT, PROCEED -> { }
             case ALREADY_SAVED -> {
                 if (operation.name().equals(attempt.result())) {
-                    return result(true, model);
+                    return result(operation, true, model);
                 }
                 // Another button of a page that was used is no repeat: the page of the first one would report what
                 // did not happen.
@@ -152,7 +152,7 @@ public class AppointmentGroupController {
             if (stored && claim != null) {
                 claim.saved(operation.name());
             }
-            return result(stored, model);
+            return result(operation, stored, model);
         } catch (AppointmentUpdateException changedSince) {
             AppointmentEditConflict.refuse(request, response);
             return "appointment/appointmentEditConflict";
@@ -161,7 +161,8 @@ public class AppointmentGroupController {
         }
     }
 
-    private static String result(boolean stored, Model model) {
+    private static String result(Operation operation, boolean stored, Model model) {
+        model.addAttribute("operation", operation.name());
         model.addAttribute("stored", stored);
         return "appointment/appointmentGroupResult";
     }

@@ -34,7 +34,8 @@
     answer arrives last, so both show the same page. It echoes nothing of the request.
 
     Model:
-      stored - whether anything was stored
+      operation - ADD, UPDATE, CANCEL or DELETE
+      stored    - whether anything was stored
 
     @since 2026-12-31
 --%><%@ page contentType="text/html;charset=UTF-8" %>
@@ -42,13 +43,13 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <c:choose>
-    <c:when test="${stored}">
-        <h1><fmt:message key="appointment.appointmentgrouprecords.msgAddSuccess"/></h1>
-        <script>
-            <%@ include file="refreshScheduleAndClose.jspf" %>
-        </script>
-    </c:when>
-    <c:otherwise>
-        <h1><fmt:message key="appointment.appointmentgrouprecords.msgAddFailure"/></h1>
-    </c:otherwise>
+    <c:when test="${operation == 'ADD'}"><c:set var="text" value="appointment.appointmentgrouprecords.msgAdd"/></c:when>
+    <c:when test="${operation == 'DELETE'}"><c:set var="text" value="appointment.appointmentdeletearecord.msgDelete"/></c:when>
+    <c:otherwise><c:set var="text" value="appointment.appointmentupdatearecord.msgUpdate"/></c:otherwise>
 </c:choose>
+<h1><fmt:message key="${text}${stored ? 'Success' : 'Failure'}"/></h1>
+<c:if test="${stored}">
+<script>
+    <%@ include file="refreshScheduleAndClose.jspf" %>
+</script>
+</c:if>
