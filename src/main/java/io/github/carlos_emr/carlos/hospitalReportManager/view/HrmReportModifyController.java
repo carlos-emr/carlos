@@ -23,128 +23,117 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.view;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome;
-import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome.AssignedProviderSummary;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Struts 7 POST-only JSON action handling {@code /hospitalReportManager/Modify}.
- *
- * <p>Rejects non-POST verbs with HTTP {@code 405} and {@code Allow: POST} prior to
- * privilege checks, requires {@code _hrm w}, delegates all 12 operations to
- * {@link HrmReportMutationService}, writes {@code application/json;charset=UTF-8} directly,
- * and always returns {@link ActionSupport#NONE}.</p>
+ * The changes that staff make to a hospital report on its page. {@code hrmActions.js} sends them and shows what became
+ * of them, so every answer is JSON, also that to a value the service refuses.
  *
  * @since 2026-12-19
  */
-@PageController
-public class HrmReportModifyController extends PageSupport {
+@Controller
+@RequiresPrivilege(value = "_hrm", level = SecurityInfoManager.WRITE)
+public class HrmReportModifyController {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-    private static final String JSON_CONTENT_TYPE = "application/json;charset=UTF-8";
+    private final HrmReportMutationService mutations;
 
-    private final transient HrmReportMutationService mutationService;
-
-    public HrmReportModifyController(
-            HrmReportMutationService mutationService) {
-        this.mutationService = mutationService;
+    public HrmReportModifyController(HrmReportMutationService mutations) {
+        this.mutations = mutations;
     }
 
-    @PostMapping("/hospitalReportManager/Modify")
-    @RequiresPrivilege(value = "_hrm", level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        String rawMethod = request.getParameter("method");
-        String normalizedMethod = rawMethod == null ? "" : rawMethod.trim().toLowerCase(Locale.ROOT);
-        HrmReportMutationOutcome outcome = switch (normalizedMethod) {
-            case "makeindependent" -> mutationService.makeIndependent(
-                    loggedInInfo, request.getParameter("reportId"));
-            case "signoff" -> mutationService.signOff(
-                    loggedInInfo,
-                    request.getParameterValues("reportId"),
-                    request.getParameterValues("signedOff"));
-            case "assignprovider" -> mutationService.assignProvider(
-                    loggedInInfo, request.getParameter("reportId"), request.getParameter("providerNo"));
-            case "dismissunknownrecipients" -> mutationService.dismissUnknownRecipients(
-                    loggedInInfo, request.getParameter("reportId"));
-            case "removedemographic" -> mutationService.removeDemographic(
-                    loggedInInfo, request.getParameter("reportId"));
-            case "assigndemographic" -> mutationService.assignDemographic(
-                    loggedInInfo, request.getParameter("reportId"), request.getParameter("demographicNo"));
-            case "makeactivesubclass" -> mutationService.makeActiveSubClass(
-                    loggedInInfo, request.getParameter("reportId"), request.getParameter("subClassId"));
-            case "removeprovider" -> mutationService.removeProvider(
-                    loggedInInfo, request.getParameter("providerMappingId"));
-            case "addcomment" -> mutationService.addComment(
-                    loggedInInfo, request.getParameter("reportId"), request.getParameter("comment"));
-            case "deletecomment" -> mutationService.deleteComment(
-                    loggedInInfo, request.getParameter("commentId"));
-            case "setdescription" -> mutationService.setDescription(
-                    loggedInInfo,
-                    request.getParameter("reportId"),
-                    request.getParameter("description"),
-                    request.getLocale());
-            case "updatecategory" -> mutationService.updateCategory(
-                    loggedInInfo, request.getParameter("reportId"), request.getParameter("categoryId"));
-            default -> HrmReportMutationOutcome.fail(
-                    HttpServletResponse.SC_BAD_REQUEST, "Unsupported HRM modification method");
-        };
-
-        writeOutcome(response, outcome);
-        return NONE;
+    /** One click signs one report: the service refuses a request that names two. */
+    @PostMapping("/hospitalReportManager/ModifySignOff")
+    public void signOff(@RequestParam(required = false) String[] reportId,
+                        @RequestParam(required = false) String[] signedOff,
+                        LoggedInInfo user, HttpServletResponse response) throws IOException {
+        answer(response, mutations.signOff(user, reportId, signedOff));
     }
 
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
-            value = "XSS_SERVLET",
-            justification = "Response is Jackson-serialized JSON with explicit application/json;charset=UTF-8 Content-Type and X-Content-Type-Options: nosniff")
-    private static void writeOutcome(HttpServletResponse response, HrmReportMutationOutcome outcome) throws IOException {
+    @PostMapping("/hospitalReportManager/ModifyAssignProvider")
+    public void assignProvider(@RequestParam(required = false) String reportId,
+                               @RequestParam(required = false) String providerNo,
+                               LoggedInInfo user, HttpServletResponse response) throws IOException {
+        answer(response, mutations.assignProvider(user, reportId, providerNo));
+    }
+
+    @PostMapping("/hospitalReportManager/ModifyRemoveProvider")
+    public void removeProvider(@RequestParam(required = false) String providerMappingId,
+                               LoggedInInfo user, HttpServletResponse response) throws IOException {
+        answer(response, mutations.removeProvider(user, providerMappingId));
+    }
+
+    @PostMapping("/hospitalReportManager/ModifyDismissUnknownRecipients")
+    public void dismissUnknownRecipients(@RequestParam(required = false) String reportId,
+                                         LoggedInInfo user, HttpServletResponse response) throws IOException {
+        answer(response, mutations.dismissUnknownRecipients(user, reportId));
+    }
+
+    @PostMapping("/hospitalReportManager/ModifyAssignDemographic")
+    public void assignDemographic(@RequestParam(required = false) String reportId,
+                                  @RequestParam(required = false) String demographicNo,
+                                  LoggedInInfo user, HttpServletResponse response) throws IOException {
+        answer(response, mutations.assignDemographic(user, reportId, demographicNo));
+    }
+
+    @PostMapping("/hospitalReportManager/ModifyRemoveDemographic")
+    public void removeDemographic(@RequestParam(required = false) String reportId,
+                                  LoggedInInfo user, HttpServletResponse response) throws IOException {
+        answer(response, mutations.removeDemographic(user, reportId));
+    }
+
+    @PostMapping("/hospitalReportManager/ModifyMakeActiveSubClass")
+    public void makeActiveSubClass(@RequestParam(required = false) String reportId,
+                                   @RequestParam(required = false) String subClassId,
+                                   LoggedInInfo user, HttpServletResponse response) throws IOException {
+        answer(response, mutations.makeActiveSubClass(user, reportId, subClassId));
+    }
+
+    @PostMapping("/hospitalReportManager/ModifyMakeIndependent")
+    public void makeIndependent(@RequestParam(required = false) String reportId,
+                                LoggedInInfo user, HttpServletResponse response) throws IOException {
+        answer(response, mutations.makeIndependent(user, reportId));
+    }
+
+    @PostMapping("/hospitalReportManager/ModifyUpdateCategory")
+    public void updateCategory(@RequestParam(required = false) String reportId,
+                               @RequestParam(required = false) String categoryId,
+                               LoggedInInfo user, HttpServletResponse response) throws IOException {
+        answer(response, mutations.updateCategory(user, reportId, categoryId));
+    }
+
+    @PostMapping("/hospitalReportManager/ModifySetDescription")
+    public void setDescription(@RequestParam(required = false) String reportId,
+                               @RequestParam(required = false) String description,
+                               Locale locale, LoggedInInfo user, HttpServletResponse response) throws IOException {
+        answer(response, mutations.setDescription(user, reportId, description, locale));
+    }
+
+    @PostMapping("/hospitalReportManager/ModifyAddComment")
+    public void addComment(@RequestParam(required = false) String reportId,
+                           @RequestParam(required = false) String comment,
+                           LoggedInInfo user, HttpServletResponse response) throws IOException {
+        answer(response, mutations.addComment(user, reportId, comment));
+    }
+
+    @PostMapping("/hospitalReportManager/ModifyDeleteComment")
+    public void deleteComment(@RequestParam(required = false) String commentId,
+                              LoggedInInfo user, HttpServletResponse response) throws IOException {
+        answer(response, mutations.deleteComment(user, commentId));
+    }
+
+    private static void answer(HttpServletResponse response, HrmReportMutationOutcome outcome) throws IOException {
         response.setStatus(outcome.httpStatus());
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.setContentType(JSON_CONTENT_TYPE);
-        response.setHeader("X-Content-Type-Options", "nosniff");
-        response.setHeader("Cache-Control", "no-store");
-
-        ObjectNode json = OBJECT_MAPPER.createObjectNode();
-        json.put("success", outcome.success());
-        json.put("message", outcome.message() != null && !outcome.message().isBlank()
-                ? outcome.message()
-                : (outcome.success() ? "Success" : "Operation failed"));
-        if (outcome.clearedCount() != null) {
-            json.put("clearedCount", outcome.clearedCount().intValue());
-        }
-        if (outcome.mrpRouted() != null) {
-            json.put("mrpRouted", outcome.mrpRouted().booleanValue());
-        }
-        if (outcome.providers() != null) {
-            ArrayNode providerNodes = OBJECT_MAPPER.createArrayNode();
-            for (AssignedProviderSummary summary : outcome.providers()) {
-                ObjectNode pNode = OBJECT_MAPPER.createObjectNode();
-                pNode.put("id", summary.id());
-                pNode.put("name", summary.name());
-                pNode.put("signedOff", summary.signedOff());
-                pNode.put("signedOffTimestamp", summary.signedOffTimestamp());
-                providerNodes.add(pNode);
-            }
-            json.set("providers", providerNodes);
-        }
-        if (outcome.unknownRecipients() != null) {
-            json.put("unknownRecipients", outcome.unknownRecipients().booleanValue());
-        }
-        response.getWriter().write(json.toString());
+        JsonResponseWriter.write(response, outcome);
     }
 }

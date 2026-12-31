@@ -286,8 +286,8 @@ test('doSignOff broadcasts clearedCount=0 vs undefined, closes inbox-window with
     });
 
     h.sb.doSignOff(88, true);
-    assert.equal(h.ajaxCalls[0].url, '/carlos/hospitalReportManager/Modify');
-    assert.equal(h.ajaxCalls[0].data, 'method=signOff&signedOff=1&reportId=88');
+    assert.equal(h.ajaxCalls[0].url, '/carlos/hospitalReportManager/ModifySignOff');
+    assert.deepEqual({ ...h.ajaxCalls[0].data }, { signedOff: '1', reportId: '88' });
     assert.equal(signBtn.value, 'Revoke Sign-Off');
     assert.equal(typeof signBtn.onclick, 'function');
     assert.equal(h.broadcasts.length, 1);

@@ -68,6 +68,10 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - integration-13 Requests made by hand. An unreadable number, a missing `alertId` or `mappingId`, and `retrySkipped` at the old address `/admin/TriggerHrmPoll` are answered with 400. A part of the settings that cannot be created is the page
   for unexpected errors with an incident number (before: 503, or a sentence on the page).
 
+## Changes of a hospital report
+
+- integration-14 `/hospitalReportManager/Modify` with `method=`, now one address for each change (`/hospitalReportManager/ModifySignOff` and eleven more). Before: an operation that nobody knows got a JSON refusal with 400, and upper or lower case did not matter. Now: an unknown address is 404 in every case. The answers carry the headers of every other JSON answer; `X-Content-Type-Options` comes from the web server alone. Tests: `HrmReportModifyControllerUnitTest`, `HrmReportMutationServiceUnitTest`.
+
 ## Found, not changed
 
 Read in the source, not run, unless an entry says so.

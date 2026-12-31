@@ -912,7 +912,18 @@
 /hospitalReportManager/Display	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayController#execute	sign-in	display=view:/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp
 /hospitalReportManager/FetchReports	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchController#fetch	right:_hrm:r only:ONTARIO	redirect:/hospitalReportManager/ViewFetchReports redirect:/hospitalReportManager/ViewFetchReports?failed=true
 /hospitalReportManager/HRMDownloadFile	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownloadController#execute	right:_hrm:r	-
-/hospitalReportManager/Modify	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#execute	right:_hrm:w	-
+/hospitalReportManager/ModifyAddComment	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#addComment	right:_hrm:w	-
+/hospitalReportManager/ModifyAssignDemographic	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#assignDemographic	right:_hrm:w	-
+/hospitalReportManager/ModifyAssignProvider	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#assignProvider	right:_hrm:w	-
+/hospitalReportManager/ModifyDeleteComment	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#deleteComment	right:_hrm:w	-
+/hospitalReportManager/ModifyDismissUnknownRecipients	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#dismissUnknownRecipients	right:_hrm:w	-
+/hospitalReportManager/ModifyMakeActiveSubClass	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#makeActiveSubClass	right:_hrm:w	-
+/hospitalReportManager/ModifyMakeIndependent	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#makeIndependent	right:_hrm:w	-
+/hospitalReportManager/ModifyRemoveDemographic	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#removeDemographic	right:_hrm:w	-
+/hospitalReportManager/ModifyRemoveProvider	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#removeProvider	right:_hrm:w	-
+/hospitalReportManager/ModifySetDescription	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#setDescription	right:_hrm:w	-
+/hospitalReportManager/ModifySignOff	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#signOff	right:_hrm:w	-
+/hospitalReportManager/ModifyUpdateCategory	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#updateCategory	right:_hrm:w	-
 /hospitalReportManager/PrintHRMReport	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.PrintHRMReportController#execute	right:_hrm:r	-
 /hospitalReportManager/ViewDocList	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.gate.ViewHRMDocListController#execute	right:_hrm:r	success=view:/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp
 /hospitalReportManager/ViewFetchReports	GET	io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchController#show	right:_hrm:r only:ONTARIO	view:/WEB-INF/jsp/hospitalReportManager/fetchReports.jsp

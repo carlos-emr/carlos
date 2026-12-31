@@ -23,11 +23,13 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.service;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /**
- * Immutable typed outcome returned by {@link HrmReportMutationService} for JSON serialization
- * by {@code /hospitalReportManager/Modify}.
+ * What became of a change of a hospital report, as the page gets it in JSON. A value that a change does not have is
+ * left out.
  *
  * @param httpStatus   int HTTP status code
  * @param success      boolean mutation success indicator
@@ -39,8 +41,9 @@ import java.util.List;
  *                          when a provider was assigned or removed)
  * @since 2026-12-19
  */
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record HrmReportMutationOutcome(
-        int httpStatus,
+        @JsonIgnore int httpStatus,
         boolean success,
         String message,
         Integer clearedCount,
