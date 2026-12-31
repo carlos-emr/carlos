@@ -130,7 +130,7 @@
         <link rel="stylesheet" href="<%=request.getContextPath() %>/demographic/demographiceditdemographic.css"
               type="text/css"/>
 
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/demographic/master-record-forms.css?v=202608-2"/>
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/demographic/master-record-forms.css?v=202608-3"/>
         <!-- main calendar program -->
         <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js" integrity="sha384-0DtMdCQCFL8O5lXJYl4eGBuRsCtqCfnkUr/L//e5gjGSBLG5U2ITNQ4YJq1pD1mE"></script>
         <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar.js" integrity="sha384-60uRzsSJmOa61IeRhpvfrK4aurAGKFw9gbvkgzOdWr1BhqmRYkELNs0khcLeq+UR"></script>

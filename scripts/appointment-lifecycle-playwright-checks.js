@@ -63,6 +63,7 @@
 const legacyHarness=require('./lib/legacy-check');
 const { chromium } = require('playwright');
 const { shouldIgnoreHttpsErrors, assertStrictPage, wireStrictPage, withExpectedDialogs } = require('./lib/playwright-harness');
+const { markOpener } = require('./lib/playwright-ui');
 const { appointmentMonitorCleanup, finishAppointmentCleanup } = require('./lib/appointment-page-monitor-cleanup');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -611,10 +612,10 @@ async function rotateStatus(daySheet, appointmentNo, statusBefore) {
   assert(await statusLink.count() > 0,
     `the day sheet rendered no a.apptStatus rotation link for appointment ${appointmentNo};`
     + ` the status letter is the only no-form status path and it is gone (status before: ${statusBefore})`);
-  await Promise.all([
-    daySheet.waitForLoadState('domcontentloaded', { timeout: 45000 }),
-    statusLink.click(),
-  ]);
+  // The day sheet is loaded already, so a load state is no sign of the reload: only a new document loses the mark.
+  const { marker } = await markOpener(daySheet);
+  await statusLink.click();
+  await daySheet.waitForFunction(name => window[name] === undefined, marker, { timeout: 45000 }); // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-arg-injection.playwright-evaluate-arg-injection -- the mark is a constant of the helper
   await daySheet.waitForLoadState('networkidle', { timeout: 45000 }).catch(() => {});
   await assertNotErrorPage(daySheet, 'day sheet after status rotation');
   await daySheet.waitForLoadState('load', { timeout: 20000 }).catch(() => {});

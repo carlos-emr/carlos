@@ -183,6 +183,11 @@ body:is(#demographiceditdemographic, #addDemographicPage) .record-address-picker
     .record-address-open span { display: none; }
 }
 
+/* In the narrowest desktop windows the labels may wrap. On one line they make the table wider than the window. */
+@media (min-width: 1150px) and (max-width: 1199px) {
+    table#editDemographic tr td[nowrap] { white-space: normal; }
+}
+
 /* Keep compact section boundaries, with a larger reading size on desktop displays. */
 @media screen and (min-width: 1150px) {
     body:is(#demographiceditdemographic, #addDemographicPage) {
