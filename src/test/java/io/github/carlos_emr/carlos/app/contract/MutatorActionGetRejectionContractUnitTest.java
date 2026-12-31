@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMe
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDefineNewMeasurementGroupController;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembersController;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -758,10 +757,8 @@ class MutatorActionGetRejectionContractUnitTest {
                         "r"),
                 // --- providers ---
                 // Preferences > View groups > Delete (#4515): removes the ticked group memberships.
-                // The providers package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers
-                // explicitly.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembersController",
+                        "io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#deleteMembers",
                         "_admin",
                         "w"),
                 // --- waitinglist ---
@@ -1531,10 +1528,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // providers
                     // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly here.
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNumController",
-                    // providers slice: DeleteMyGroupMembersController deletes group memberships and is
-                    // POST-only
-                    // (unconditional mutator, #4515).
-                    "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembersController",
                     // encounter slice: ConsultationFaxSubmitController queues PHI faxes; the
                     // encounter package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so this single migrated mutator registers

@@ -74,8 +74,7 @@
             </tr>
         </table>
         <%
-            // All business logic (soft-delete) is handled by LotNrDeleteRecordController.
-            // This JSP only displays the outcome.
+            // VaccineLotController has deleted the lot; this page says what became of it.
             String resultMsg = (String) request.getAttribute("resultMsg");
         %>
         <%= resultMsg != null ? SafeEncode.forHtml(resultMsg) : "" %>

@@ -500,7 +500,13 @@ it is drawn:
 The refusal page and the error page show an incident number. The log has the same number with the type of the exception,
 the controller and the provider number. The text of an exception appears neither on the page nor in the log, because it
 can contain anything, a patient's name included. So write what you need for a diagnosis to the log yourself, through
-`LogSafe`.
+`LogSafe`. A handler that catches a failure, for example to show its own message, logs it with
+`LogSafe.exceptionTrace(failure)`: the types and the first places in the code (32 for each), without the texts. Never hand the exception
+itself to the logger, and do not log its type alone, because that does not show where a save failed:
+
+```java
+logger.error("Failed to add lot number record: {}", LogSafe.exceptionTrace(failure));
+```
 
 A box inside a larger page cannot show the general error page. Its controller declares the page that takes its place;
 status, incident number and log entry stay the same:

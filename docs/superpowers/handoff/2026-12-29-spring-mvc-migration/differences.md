@@ -74,7 +74,7 @@ They stand complete in these files. "Found, not changed" there is the list for t
 | [differences/documents.md](differences/documents.md) | documents, and the table of old page names of public eForms |
 | [differences/filters.md](differences/filters.md) | filters-1 to filters-5: what changes when `HttpMethodGuardFilter` goes |
 | [differences/group.md](differences/group.md) | GR-1 to GR-5: small repairs on the way |
-| [differences/group-2.md](differences/group-2.md) | GR2-1 |
+| [differences/group-2.md](differences/group-2.md) | GR2-1, Dnew-group-2-1, Dnew-group-2-2 |
 | [differences/integration.md](differences/integration.md) | integration-1 to integration-13 |
 | [differences/on-billing.md](differences/on-billing.md) | on-billing-1 to on-billing-6 |
 | [differences/rx.md](differences/rx.md) | rx-1, rx-2 |

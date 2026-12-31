@@ -18277,12 +18277,13 @@
         "T34"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroupController.java": {
-      "reason": "The administrator or schedule administrator can read the group list. The restriction right on its own grants no access. Changes use the schedule group write actions.",
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ScheduleGroupController.java": {
+      "reason": "Six operations on the schedule groups. The administrator or schedule administrator can read the administrative group list; the restriction right on its own grants no access. Saving a group there needs the group creation write right, and an administrator limited to single sites can choose only providers who share a site. In the preferences, the group list needs administration read; the form for a new group, saving it and deleting the marked members need administration write. Each write takes POST only, and the browser check replays both writes of the preferences as GET and HEAD.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroupControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ScheduleGroupControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/admin/web/AdminGroupActionsTest.java",
-        "scripts/my-groups-playwright-checks.js"
+        "scripts/my-groups-playwright-checks.js",
+        "scripts/get-reject-provider-groups-playwright-checks.js"
       ],
       "checks": [
         "java-all",
@@ -18296,7 +18297,7 @@
     "src/main/webapp/WEB-INF/jsp/admin/admindisplaymygroup.jsp": {
       "reason": "The installed group workflow creates two memberships, reads the administrative list and checks the second member is visible in single-site mode.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/gate/ViewAdminDisplayMyGroupControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ScheduleGroupControllerUnitTest.java",
         "scripts/my-groups-playwright-checks.js"
       ],
       "checks": [

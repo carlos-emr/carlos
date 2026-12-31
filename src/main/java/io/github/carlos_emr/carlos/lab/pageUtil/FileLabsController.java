@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -111,7 +112,7 @@ public class FileLabsController {
         Throwable cause = failure;
         while (cause instanceof CommonLabResultData.FilingFailure && cause.getCause() != null) cause = cause.getCause();
         int status = accepted ? 500 : cause instanceof SecurityException ? 403 : cause instanceof IllegalArgumentException ? 400 : 500;
-        MiscUtils.getLogger().warn("Inbox filing was not confirmed", failure);
+        MiscUtils.getLogger().warn("Inbox filing was not confirmed: {}", LogSafe.exceptionTrace(failure));
         writeOutcome(response, status, false, accepted, document, null);
     }
 
@@ -127,7 +128,7 @@ public class FileLabsController {
         // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/json response serialized by Jackson; numeric IDs, validated filing references and fixed status/error fields, never HTML
         try { response.getOutputStream().write(result.toString().getBytes(StandardCharsets.UTF_8)); }
         catch (IOException failure) {
-            MiscUtils.getLogger().error("Could not report inbox filing outcome", failure);
+            MiscUtils.getLogger().error("Could not report inbox filing outcome: {}", LogSafe.exceptionTrace(failure));
             if (!response.isCommitted()) response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }

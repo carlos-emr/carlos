@@ -1,0 +1,142 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.provider.web;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.service.MyGroupMembershipService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@Tag("unit")
+@Tag("provider")
+@Tag("security")
+@DisplayName("The groups of providers")
+class ScheduleGroupControllerUnitTest {
+
+    private static final Path PAGES = Path.of("src/main/webapp/WEB-INF/jsp/provider");
+
+    private final UserAdminTargetValidator scope = mock(UserAdminTargetValidator.class);
+    private final MyGroupMembershipService memberships = mock(MyGroupMembershipService.class);
+    private final ScheduleGroupController controller = new ScheduleGroupController(scope, memberships);
+    private final LoggedInInfo user = new LoggedInInfo();
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
+
+    @ParameterizedTest
+    @CsvSource({"showAllGroups,r,_admin _admin.schedule", "saveGroup,w,_admin.schedule.groupCreate",
+            "showGroups,r,_admin", "showNewGroup,w,_admin", "saveNewGroup,w,_admin", "deleteMembers,w,_admin"})
+    void shouldNeedARightToAdminister_forEveryPage(String handler, String level, String objects) {
+        DeclaredRights.assertNeeds(controller, handler, level, objects.split(" "));
+    }
+
+    @Nested
+    @DisplayName("Saved by an administrator of single sites")
+    class SavedForSites {
+
+        @BeforeEach
+        void setUp() {
+            when(scope.isSiteScoped(user)).thenReturn(true);
+            when(scope.sharesActiveSiteWith(user, "200")).thenReturn(true);
+            request.setParameter("provider_no1", "200");
+            request.setParameter("provider_no2", "300");
+        }
+
+        @Test
+        void shouldRefuseTheGroup_whenOneProviderWorksOnlyElsewhere() {
+            request.setParameter("data", "1", "2");
+
+            assertThatThrownBy(() -> controller.saveGroup(request, user)).isInstanceOf(SecurityException.class)
+                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+        }
+
+        @Test
+        void shouldGoToThePageThatStoresTheGroup_whenAllProvidersWorkThere() {
+            request.setParameter("data", "1");
+
+            assertThat(controller.saveGroup(request, user)).isEqualTo("admin/adminsavemygroup");
+        }
+
+        @Test
+        void shouldGoToThePage_whenNobodyIsChosen() {
+            assertThat(controller.saveGroup(request, user)).isEqualTo("admin/adminsavemygroup");
+        }
+    }
+
+    @Test
+    void shouldTakeAnyProvider_whenTheAdministratorIsNotBoundToSites() {
+        request.setParameter("data", "1");
+        request.setParameter("provider_no1", "300");
+
+        assertThat(controller.saveGroup(request, user)).isEqualTo("admin/adminsavemygroup");
+
+        verify(scope, never()).sharesActiveSiteWith(any(), any());
+    }
+
+    /** The service knows which of the posted fields are members. */
+    @Test
+    void shouldHandOverTheWholeFormAndShowTheGroupsAgain_whenMembersAreDeleted() throws Exception {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
+        try (PageServletFixture pages = PageServletFixture.with(rights, ScheduleGroupController.class, () -> controller)) {
+            MockHttpServletRequest form = pages.signedIn("POST", "/provider/DeleteMyGroupMembers");
+            form.setParameter("PWa1b2c3d4999998", "PWa1b2c3d4");
+            form.setParameter("CSRF-TOKEN", "Q1W2-E3R4-T5Y6-U7I8-O9P0-A1S2-D3F4-G5H6");
+
+            assertThat(pages.send(form).getRedirectedUrl()).isEqualTo("/carlos/provider/ViewProviderDisplayMyGroup");
+
+            verify(memberships).deleteSelectedMembers(LoggedInInfo.getLoggedInInfoFromSession(form), form.getParameterMap());
+        }
+    }
+
+    /** The container ignores a redirect of a page that {@code providercontrol.jsp} includes, and the user sees a blank page. */
+    @Test
+    void shouldPostToTheirOwnAddresses_insteadOfThroughTheSchedulePage() throws IOException {
+        String groups = Files.readString(PAGES.resolve("providerdisplaymygroup.jsp"));
+        String newGroup = Files.readString(PAGES.resolve("providernewgroup.jsp"));
+        String savedGroup = Files.readString(PAGES.resolve("providersavemygroup.jsp"));
+
+        assertThat(groups)
+                .contains("/provider/DeleteMyGroupMembers\">")
+                .contains("/provider/ViewProviderNewGroup\"")
+                .doesNotContain("name=\"displaymode\"")
+                .doesNotContain("name=\"submit_form\"");
+        assertThat(newGroup)
+                .contains("/provider/SaveMyGroup\"")
+                .doesNotContain("name=\"displaymode\"")
+                .doesNotContain("deleteGroupMember")
+                .doesNotContain("getParameterNames");
+        assertThat(savedGroup)
+                .contains("/provider/ViewProviderDisplayMyGroup\"")
+                .doesNotContain("displaymode=displaymygroup");
+        // The save must run, and redirect, before the page writes any markup.
+        assertThat(savedGroup.indexOf("sendRedirect(request.getContextPath() + \"/provider/ViewProviderDisplayMyGroup\")"))
+                .isBetween(0, savedGroup.indexOf("<html>"));
+        assertThat(Files.readString(PAGES.resolve("providercontrol.jsp"))).doesNotContain("\"savemygroup\"");
+    }
+}
