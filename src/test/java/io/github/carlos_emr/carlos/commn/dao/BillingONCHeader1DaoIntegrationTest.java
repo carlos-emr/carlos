@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.BillingONPayment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.RaDetail;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.DateRange;
@@ -602,6 +603,40 @@ public class BillingONCHeader1DaoIntegrationTest extends CarlosTestBase {
             assertThat(result).allSatisfy(h ->
                     assertThat(h.getStatus()).isNotEqualTo("D"));
         }
+    }
+
+    @Test
+    void shouldMatchBothInvoiceRolesAndKeepActiveLinesInIdOrder_forSelectedChartOnly() {
+        var biller = new Provider("TB7861", "Billing", "doctor", "F", "GP", "Pat");
+        var author = new Provider("TC7861", "Creator", "doctor", "M", "GP", "Sam");
+        entityManager.persist(biller);
+        entityManager.persist(author);
+        var selected = createAndPersist(DEMO_NO, biller.getProviderNo(), "O", today);
+        selected.setCreator(author.getProviderNo());
+        var unresolved = createAndPersist(DEMO_NO, "absent", "O", today);
+        unresolved.setCreator(null);
+        var other = createAndPersist(DEMO_NO + 1, PROVIDER_NO, "O", today);
+        var deleted = createAndPersist(DEMO_NO, PROVIDER_NO, "D", today);
+        var first = createAndPersistItem(selected.getId(), "Z123A", "123", today);
+        createAndPersistItem(selected.getId(), "D123A", "123", today).setStatus("D");
+        var reversal = createAndPersistItem(selected.getId(), "A001A", "123", today);
+        reversal.setFee("-50.00");
+        entityManager.flush();
+        entityManager.clear();
+
+        var rows = billingONCHeader1Dao.getTimelineInvoices(DEMO_NO,
+                List.of(selected.getId(), unresolved.getId(), other.getId(), deleted.getId()));
+        assertThat(rows).extracting(row -> row.header().getId()).containsExactlyInAnyOrder(selected.getId(), unresolved.getId());
+        assertThat(rows).filteredOn(row -> row.header().getId().equals(selected.getId())).singleElement().satisfies(row -> {
+            assertThat(row.biller().getProviderNo()).isEqualTo(biller.getProviderNo());
+            assertThat(row.creator().getProviderNo()).isEqualTo(author.getProviderNo());
+        });
+        assertThat(rows).filteredOn(row -> row.header().getId().equals(unresolved.getId())).singleElement().satisfies(row -> {
+            assertThat(row.biller()).isNull();
+            assertThat(row.creator()).isNull();
+        });
+        assertThat(billingONCHeader1Dao.findActiveItemsByInvoiceNos(List.of(selected.getId())))
+                .extracting(BillingONItem::getId).containsExactly(first.getId(), reversal.getId());
     }
 
     // ========================================================================

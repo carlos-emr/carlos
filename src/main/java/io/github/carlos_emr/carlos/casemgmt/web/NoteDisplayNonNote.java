@@ -47,7 +47,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class NoteDisplayNonNote implements NoteDisplay {
 
-    private static ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
     SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
 
     private Integer noteId;
@@ -74,7 +73,7 @@ public class NoteDisplayNonNote implements NoteDisplay {
         }
 
         note = eform.get("formName") + " : " + eform.get("formSubject");
-        provider = providerDao.getProvider((String) eform.get("providerNo"));
+        provider = SpringUtils.getBean(ProviderDao.class).getProvider((String) eform.get("providerNo"));
         isEformData = true;
         noteId = Integer.valueOf((String) eform.get("fdid"));
     }
@@ -94,66 +93,55 @@ public class NoteDisplayNonNote implements NoteDisplay {
         isEncounterForm = true;
     }
 
+    public NoteDisplayNonNote(BillingONCHeader1 h1) {
+        this(h1, SpringUtils.getBean(BillingONCHeader1Dao.class).findActiveItems(h1.getId()),
+                invoiceProvider(h1.getProviderNo()), invoiceProvider(h1.getCreator()));
+    }
+
+    private static Provider invoiceProvider(String number) {
+        return number == null || number.isEmpty() ? null : SpringUtils.getBean(ProviderDao.class).getProvider(number);
+    }
+
+    /** Builds an invoice from the selected page without further database reads. */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public NoteDisplayNonNote(BillingONCHeader1 h1) {
-        Calendar cal1 = Calendar.getInstance();
-        Calendar cal2 = Calendar.getInstance();
-        date = null;
-        Date billDate = null;
-
-
-        billDate = h1.getBillingDate();
-
+    public NoteDisplayNonNote(BillingONCHeader1 h1, List<BillingONItem> items, Provider biller, Provider author) {
+        Date billDate = h1.getBillingDate();
         if (billDate != null) {
-
-            cal1.setTime(h1.getBillingDate());
-
-
-            if (h1.getBillingTime() != null) {
-                cal2.setTime(h1.getBillingTime());
-                cal1.set(Calendar.HOUR_OF_DAY, cal2.get(Calendar.HOUR_OF_DAY));
-                cal1.set(Calendar.MINUTE, cal2.get(Calendar.MINUTE));
-                cal1.set(Calendar.SECOND, cal2.get(Calendar.SECOND));
+            Calendar day = Calendar.getInstance();
+            day.setTime(billDate);
+            Date billTime = h1.getBillingTime();
+            if (billTime != null) {
+                Calendar time = Calendar.getInstance();
+                time.setTime(billTime);
+                day.set(Calendar.HOUR_OF_DAY, time.get(Calendar.HOUR_OF_DAY));
+                day.set(Calendar.MINUTE, time.get(Calendar.MINUTE));
+                day.set(Calendar.SECOND, time.get(Calendar.SECOND));
             }
-
-
-            date = cal1.getTime();
+            date = day.getTime();
         }
 
         StringBuilder tmpNote = new StringBuilder();
-        BillingONCHeader1Dao bCh1Dao = SpringUtils.getBean(BillingONCHeader1Dao.class);
-        List<BillingONItem> items = bCh1Dao.findActiveItems(h1.getId());
-        BillingONItem item;
-
-        int size = items.size();
-        for (int idx = 0; idx < size; ++idx) {
-            item = items.get(idx);
-            tmpNote.append(item.getServiceCode());
-            if (idx < size - 1) {
-                tmpNote.append("; ");
-            }
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) tmpNote.append("; ");
+            tmpNote.append(items.get(i).getServiceCode());
         }
 
-        String pname, creator;
-        if (h1.getProviderNo() != null && h1.getProviderNo().length() > 0) {
-            provider = providerDao.getProvider(h1.getProviderNo());
-            pname = provider == null ? "Not Set" : provider.getFormattedName();
-        } else {
-            pname = "Not Set";
-        }
-
-        if (h1.getCreator() != null && h1.getCreator().length() > 0) {
-            provider = providerDao.getProvider(h1.getCreator());
-            creator = provider == null ? "Not Set" : provider.getFormattedName();
-        } else {
-            creator = "Not Set";
+        boolean hasBiller = h1.getProviderNo() != null && !h1.getProviderNo().isEmpty();
+        boolean hasCreator = h1.getCreator() != null && !h1.getCreator().isEmpty();
+        String pname = hasBiller && biller != null ? biller.getFormattedName() : "Not Set";
+        String creator = hasCreator && author != null ? author.getFormattedName() : "Not Set";
+        // A supplied but unresolved creator clears the displayed provider. An absent one keeps the biller.
+        if (hasCreator) {
+            provider = author;
+        } else if (hasBiller) {
+            provider = biller;
         }
 
         if (pname.equalsIgnoreCase(creator)) {
-            tmpNote.append(" billed by " + creator);
+            tmpNote.append(" billed by ").append(creator);
         } else {
-            tmpNote.append(" billed by " + creator + " for " + pname);
+            tmpNote.append(" billed by ").append(creator).append(" for ").append(pname);
         }
 
         note = tmpNote.toString();
