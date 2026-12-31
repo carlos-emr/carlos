@@ -137,6 +137,22 @@ class PreventionsSummaryUnreadableUnitTest {
     }
 
     @Test
+    void shouldHighlightUnknownOutcome_withoutReplacingTheCatalogueWarning() {
+        var user = new LoggedInInfo();
+        user.setLocale(Locale.FRENCH);
+        var dose = mock(io.github.carlos_emr.carlos.commn.model.Prevention.class);
+        when(dose.getId()).thenReturn(47);
+        when(dose.getPreventionType()).thenReturn("Generic influenza");
+        when(dose.getRefusedRawValue()).thenReturn(-1);
+
+        var item = summarize(user, false, List.of(dose)).getSummaryItem().getLast();
+        var messages = ResourceBundle.getBundle("oscarResources", Locale.FRENCH);
+        assertThat(item.getIndicatorClass()).isEqualTo("highlight");
+        assertThat(item.getWarning()).contains(messages.getString("prevention.statusUnknown"),
+                messages.getString("prevention.cvc.catalogueUncertain"));
+    }
+
+    @Test
     void shouldMarkOnlyTheUncertainDoseAndPreserveItsDate() {
         var user = new LoggedInInfo();
         user.setLocale(Locale.FRENCH);

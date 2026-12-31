@@ -89,6 +89,9 @@ class PreventionDataTypeCheckUnitTest extends CarlosUnitTestBase {
             var rows = PreventionData.displayRows(java.util.List.of(prevention), null, java.util.Map.of(), _ -> "");
             org.assertj.core.api.Assertions.assertThat(rows.getFirst())
                     .containsEntry("refused", "-1").containsEntry("complete", false);
+            var dto = io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO.fromEntity(prevention, null);
+            org.assertj.core.api.Assertions.assertThat(dto.getRefused()).isEqualTo('?');
+            org.assertj.core.api.Assertions.assertThat(dto.isActive()).isFalse();
         }
     }
 

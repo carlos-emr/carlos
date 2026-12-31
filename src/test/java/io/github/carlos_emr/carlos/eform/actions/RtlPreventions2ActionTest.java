@@ -275,21 +275,23 @@ class RtlPreventions2ActionTest extends CarlosUnitTestBase {
 
             Prevention given = createPrevention("Tdap", new GregorianCalendar(2026, 2, 1).getTime(), false);
             Prevention givenElsewhere = createPrevention("HepB", new GregorianCalendar(2025, 8, 9).getTime(), false);
-            when(givenElsewhere.isCompletedExternally()).thenReturn(true);
+            when(givenElsewhere.getRefusedRawValue()).thenReturn(3);
             Prevention refused = createPrevention("Pneumo", new GregorianCalendar(2025, 9, 2).getTime(), false);
-            when(refused.isRefused()).thenReturn(true);
+            when(refused.getRefusedRawValue()).thenReturn(1);
             Prevention ineligible = createPrevention("Zoster", new GregorianCalendar(2025, 10, 3).getTime(), false);
-            when(ineligible.isIneligible()).thenReturn(true);
+            when(ineligible.getRefusedRawValue()).thenReturn(2);
+            Prevention unknown = createPrevention("UnknownVaccine", new Date(), false);
+            when(unknown.getRefusedRawValue()).thenReturn(-1);
 
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
-                .thenReturn(List.of(given, givenElsewhere, refused, ineligible));
+                .thenReturn(List.of(given, givenElsewhere, refused, ineligible, unknown));
 
             action.execute();
 
             String content = mockResponse.getContentAsString();
             assertThat(content)
                 .contains("Tdap", "2026-03-01", "HepB", "2025-09-09")
-                .doesNotContain("Pneumo", "2025-10-02", "Zoster", "2025-11-03");
+                .doesNotContain("UnknownVaccine", "Pneumo", "2025-10-02", "Zoster", "2025-11-03");
         }
 
         @Test

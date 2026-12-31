@@ -385,6 +385,16 @@ class EctDisplayPrevention2ActionUnitTest {
         }
 
         @Test
+        void shouldWarnAndKeepTheEditLink_whenTheNewestStatusIsUnknown() throws Exception {
+            var dose = history("917", new java.util.Date(2000));
+            dose.put("refused", "-1");
+            var item = fluItem(render(true, mock(CVCMappingDao.class), List.of(dose), false));
+            assertThat(item.getTitle()).isEqualTo("⚠ Flu");
+            assertThat(item.getLinkTitle()).contains("Status not known");
+            assertThat(item.getURL()).contains("id=917");
+        }
+
+        @Test
         void shouldShowIneligible_whenTheRecordHasRefusalCodeTwo() throws Exception {
             var dose = history("917", new java.util.Date(2000));
             dose.put("refused", "2");
@@ -558,6 +568,7 @@ class EctDisplayPrevention2ActionUnitTest {
 
                 EctDisplayPrevention2Action action = spy(new EctDisplayPrevention2Action(cvcMappingDao));
                 doReturn("Preventions").when(action).getText(anyString());
+                doReturn("Status not known").when(action).getText("prevention.statusUnknown");
                 NavBarDisplayDAO panel = new NavBarDisplayDAO();
 
                 assertThat(action.getInfo(session, request, panel)).isTrue();

@@ -66,6 +66,7 @@
 <fmt:message key="chartspace.chartSpace.titlePreventions" var="csTitlePreventions"/>
 <fmt:message key="chartspace.chartSpace.prevDue" var="csPrevDue"/>
 <fmt:message key="prevention.cvc.catalogueUncertain" var="csPrevCatalogueReview"/>
+<fmt:message key="prevention.statusUnknown" var="csPrevStatusUnknown"/>
 <fmt:message key="chartspace.chartSpace.prevTimingReview" var="csPrevTimingReview"/>
 <fmt:message key="chartspace.chartSpace.prevUpToDate" var="csPrevUpToDate"/>
 <fmt:message key="chartspace.chartSpace.prevDeclined" var="csPrevDeclined"/>
@@ -834,6 +835,7 @@
     <span data-label="detailCodes.urgency.3"><carlos:encode value="${csCode_urgency_3}"/></span>
     <span data-label="prevention.DUE"><carlos:encode value="${csPrevDue}"/></span>
     <span data-label="prevention.CATALOGUE_REVIEW"><carlos:encode value="${csPrevCatalogueReview}"/></span>
+    <span data-label="prevention.STATUS_UNKNOWN"><carlos:encode value="${csPrevStatusUnknown}"/></span>
     <span data-label="prevention.TIMING_REVIEW"><carlos:encode value="${csPrevTimingReview}"/></span>
     <span data-label="prevention.UP_TO_DATE"><carlos:encode value="${csPrevUpToDate}"/></span>
     <span data-label="prevention.DECLINED"><carlos:encode value="${csPrevDeclined}"/></span>

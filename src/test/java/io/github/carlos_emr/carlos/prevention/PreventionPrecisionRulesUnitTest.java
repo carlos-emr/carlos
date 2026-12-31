@@ -32,6 +32,22 @@ import static org.assertj.core.api.Assertions.*;
 @Tag("unit")
 class PreventionPrecisionRulesUnitTest {
     @Test
+    void shouldOnlyCountAnsweredAssessments_whenSmokingStatusIsMissing() {
+        var history = new Prevention("F", Date.valueOf("2000-01-01"));
+        var record = new io.github.carlos_emr.carlos.commn.model.Prevention();
+        record.setPreventionType("Smoking");
+        record.setIneligible(true); // Previous smoker
+        record.setPreventionDate(Date.valueOf("2024-01-01"));
+        history.addPreventionItem(new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null)));
+        record.setPreventionDate(Date.valueOf("2025-01-01"));
+        org.springframework.test.util.ReflectionTestUtils.setField(record, "refused", null);
+        history.addPreventionItem(new PreventionItem(record, PreventionDateDTO.from(record.getPreventionDate(), null)));
+
+        assertThat(history.getNumberOfPreventionType("Smoking")).isEqualTo(1);
+        assertThat(history.getLastPreventionDate("Smoking")).isEqualTo(Date.valueOf("2024-01-01"));
+    }
+
+    @Test
     void shouldEvaluateDrools_forNativeYearOnlyPrevention() throws Exception {
         var record = new io.github.carlos_emr.carlos.commn.model.Prevention();
         record.setPreventionType("Td");

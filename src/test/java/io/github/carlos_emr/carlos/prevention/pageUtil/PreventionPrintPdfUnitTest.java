@@ -195,6 +195,17 @@ class PreventionPrintPdfUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldLabelUnknownStatus_inBothLayouts() throws Exception {
+        Entry unknown = new Entry("2025-01-01", "45 years", "-1", null, null, null, null, null, null, null, null, null);
+        String text = print(new Printout(patient, null, false, List.of(
+                new Section("Smoking", true, true, List.of(unknown)),
+                new Section("Inf", false, false, List.of(unknown)))));
+
+        assertThat(text).containsSubsequence("Status: Unknown status", "Status: Unknown status")
+                .doesNotContain("Status: Completed", "Status: Yes", "Status: Refused");
+    }
+
+    @Test
     @DisplayName("should read history-layout status codes as Yes, Never and Previous")
     void shouldPrintHistoryStatuses_forHistoryLayout() throws Exception {
         String text = print(new Printout(patient, null, false, List.of(new Section("Smoking", true, true, List.of(

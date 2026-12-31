@@ -179,6 +179,7 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
                         String colour;
                         String newestRecordId = null;
 
+                        boolean unknownStatus = false;
                         boolean timingReview = hasUncertainTiming(alist);
                         if (timingReview) {
                             item.setDate(null);
@@ -191,6 +192,7 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
                             Map<String, String> hExt = PreventionData.getPreventionKeyValues((String) hdata.get("id"));
                             result = hExt.get("result");
                             String refused = (String) hdata.get("refused");
+                            unknownStatus = "-1".equals(refused);
 
                             item.setDate(preventionDate(hdata));
 
@@ -215,7 +217,7 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
                             colour = COLOUR_NOT_DOCUMENTED;
                         }
 
-                        boolean isWarning = timingReview || Boolean.parseBoolean(h.get("catalogueUncertain"))
+                        boolean isWarning = timingReview || unknownStatus || Boolean.parseBoolean(h.get("catalogueUncertain"))
                                 || warningTable.containsKey(prevName);
                         if (isWarning) {
                             prefix = PREFIX_WARNING;
@@ -225,7 +227,13 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
                         String title = StringUtils.maxLenString(h.get("name"), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
                         item.setTitle(prefix + SafeEncode.forHtmlContent(title));
                         item.setColour(colour);
-                        item.setLinkTitle(timingReview ? h.get("desc") + " — Timing requires review" : h.get("desc"));
+                        String description = h.get("desc");
+                        if (timingReview) {
+                            description += " — Timing requires review";
+                        } else if (unknownStatus) {
+                            description += " — " + getText("prevention.statusUnknown");
+                        }
+                        item.setLinkTitle(description);
                         item.setURL(canWritePrevention && !timingReview ? buildItemHandler(request.getContextPath(), bean.demographicNo, h, newestRecordId) : url);
 
                         if (isWarning) {

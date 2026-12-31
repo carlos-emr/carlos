@@ -81,6 +81,29 @@ class PreventionServiceEndpointTest extends CarlosRestTestBase {
     }
 
     @Test
+    void shouldReturnBothRows_whenOneOutcomeIsUnknown() {
+        Prevention unknown = partialRecord();
+        org.springframework.test.util.ReflectionTestUtils.setField(unknown, "refused", null);
+        Prevention given = new Prevention();
+        given.setPreventionType("HepB");
+        given.setPreventionDate(java.sql.Date.valueOf("2025-02-03"));
+        when(mockPreventionManager.getPreventionsByDemographicNo(any(LoggedInInfo.class), eq(123)))
+                .thenReturn(List.of(unknown, given));
+
+        for (String path : List.of("/preventions/active", "/preventions/active/precision")) {
+            RestTestResponse response = request().path(path).query("demographicNo", 123).get();
+            assertThat(response.getStatus()).isEqualTo(200);
+            var rows = responseJson(response).path("preventions");
+            assertThat(rows).hasSize(2);
+            assertThat(rows.get(0).path("statusUnknown").asBoolean()).isTrue();
+            assertThat(rows.get(0).path("refused").asBoolean()).isFalse();
+            assertThat(rows.get(0).path("ineligible").asBoolean()).isFalse();
+            assertThat(rows.get(1).has("statusUnknown")).isFalse();
+            assertThat(rows.get(1).path("preventionType").asText()).isEqualTo("HepB");
+        }
+    }
+
+    @Test
     void shouldKeepLegacyAnchorPayload_forNativeYearOnlyPrevention() {
         Prevention record = partialRecord();
         when(mockPreventionManager.getPreventionsByDemographicNo(any(LoggedInInfo.class), eq(123)))

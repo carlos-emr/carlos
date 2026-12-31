@@ -883,7 +883,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                                 data-carlos-tooltip-header="<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forHtmlAttribute(String.valueOf(hdata.get("prevention_date"))) %>"
                                 data-carlos-tooltip-body="<%= SafeEncode.forHtmlAttribute(com) %>">
                             Age: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
-                            <!--<%=refused(hdata.get("refused"))%>-->Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
+                            <% if ("-1".equals(hdata.get("refused"))) { %><strong><fmt:message key="prevention.statusUnknown"/></strong><br/><% } %>Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
                             <%if (comb) {%>
                             <span class="footnote"><%=comments.size()%></span>
                             <%}%>
@@ -1260,21 +1260,12 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
 </body>
 </html>
 <%!
-    String refused(Object re) {
-        String ret = "Given";
-        if (re instanceof java.lang.String) {
-
-            if (re != null && re.equals("1")) {
-                ret = "Refused";
-            }
-        }
-        return ret;
-    }
-
     String r(Object re) {
         String ret = "";
         if (re instanceof java.lang.String) {
-            if (re != null && re.equals("1")) {
+            if ("-1".equals(re)) {
+                ret = "style=\"background: #fff3cd;\"";
+            } else if (re != null && re.equals("1")) {
                 ret = "style=\"background: #FFDDDD;\"";
             } else if (re != null && re.equals("2")) {
                 ret = "style=\"background: #FFCC24;\"";

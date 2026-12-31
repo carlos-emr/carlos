@@ -1,5 +1,15 @@
 # CARLOS 2026.08 release notes
 
+## Unreleased
+
+Preventions with a missing, blank or unrecognized status now show “Status not known”.
+Check the original record and select an outcome before saving an edit. The upgrade
+does not change stored entries. Completion counts can fall, especially after an
+OSCAR 19 import. Review saved dashboard queries for numeric comparisons such as
+`p.refused = 0`. Use `p.refused = '0'` for given doses so MariaDB does not count
+blank or nonnumeric codes as zero. REST clients should check `statusUnknown: true`
+before interpreting the refusal and eligibility flags.
+
 ## Beta 12
 
 CARLOS no longer requires ModSecurity 3.0.17. The usual three `.deb` files

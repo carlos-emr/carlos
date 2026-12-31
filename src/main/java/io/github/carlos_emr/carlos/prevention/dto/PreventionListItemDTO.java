@@ -53,7 +53,8 @@ public class PreventionListItemDTO implements Serializable {
     private String providerNo;
     private String creatorProviderNo;
     private char deleted = '0';
-    private char refused = '0';
+    /** '?' represents any absent or unrecognised stored status in this read-only projection. */
+    private char refused = '?';
     private char never = '0';
     private Date nextDate;
     private Date lastUpdateDate;
@@ -65,7 +66,7 @@ public class PreventionListItemDTO implements Serializable {
     /** Preserves the existing constructor for callers projecting native rows. */
     public PreventionListItemDTO(Integer id, Integer demographicNo, String preventionType,
                                  Date preventionDate, Date creationDate, String providerNo,
-                                 String creatorProviderNo, char deleted, char refused, char never,
+                                 String creatorProviderNo, char deleted, Character refused, Character never,
                                  Date nextDate, Date lastUpdateDate, String preventionDateFormat) {
         this(id, demographicNo, preventionType, preventionDate, creationDate, providerNo,
                 creatorProviderNo, deleted, refused, never, nextDate, lastUpdateDate, preventionDateFormat, false);
@@ -82,8 +83,8 @@ public class PreventionListItemDTO implements Serializable {
      * @param providerNo String the administering provider number
      * @param creatorProviderNo String the record creator provider number
      * @param deleted char deletion flag ('0'=active, '1'=deleted)
-     * @param refused char refusal/status flag ('0'=active, '1'=refused, '2'=ineligible, '3'=completedExternally)
-     * @param never char never-administer flag ('0'=active, '1'=never)
+     * @param refused nullable refusal/status flag ('0'=active, '1'=refused, '2'=ineligible, '3'=completedExternally)
+     * @param never nullable never-administer flag ('0'=active, '1'=never)
      * @param nextDate Date the next scheduled date
      * @param lastUpdateDate Date the last update timestamp
      * @param preventionDateFormat String the latest native partial_date tag, or null for a full date
@@ -91,7 +92,7 @@ public class PreventionListItemDTO implements Serializable {
      */
     public PreventionListItemDTO(Integer id, Integer demographicNo, String preventionType,
                                  Date preventionDate, Date creationDate, String providerNo,
-                                 String creatorProviderNo, char deleted, char refused, char never,
+                                 String creatorProviderNo, char deleted, Character refused, Character never,
                                  Date nextDate, Date lastUpdateDate, String preventionDateFormat, boolean cdsImported) {
         this.id = id;
         this.demographicNo = demographicNo;
@@ -103,8 +104,8 @@ public class PreventionListItemDTO implements Serializable {
         this.providerNo = providerNo;
         this.creatorProviderNo = creatorProviderNo;
         this.deleted = deleted;
-        this.refused = refused;
-        this.never = never;
+        this.refused = refused != null && refused >= '0' && refused <= '3' ? refused : '?';
+        this.never = never == null ? '0' : never;
         this.nextDate = nextDate;
         this.lastUpdateDate = lastUpdateDate;
     }
@@ -124,7 +125,7 @@ public class PreventionListItemDTO implements Serializable {
     public static PreventionListItemDTO fromEntity(Prevention p, String preventionDateFormat) {
         Objects.requireNonNull(p, "Prevention entity must not be null for DTO conversion");
         int refusedRaw = p.getRefusedRawValue();
-        char refused = (refusedRaw >= 0 && refusedRaw <= 3) ? (char) ('0' + refusedRaw) : '0';
+        char refused = (refusedRaw >= 0 && refusedRaw <= 3) ? (char) ('0' + refusedRaw) : '?';
         return new PreventionListItemDTO(
                 p.getId(), p.getDemographicId(), p.getPreventionType(),
                 p.getPreventionDate(), p.getCreationDate(), p.getProviderNo(),

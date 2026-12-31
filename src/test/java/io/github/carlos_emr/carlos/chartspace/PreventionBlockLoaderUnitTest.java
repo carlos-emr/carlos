@@ -222,6 +222,18 @@ class PreventionBlockLoaderUnitTest {
     }
 
     @Test
+    void shouldFlagUnknownStatus_whenTheNewestRecordHasNoOutcome() {
+        reads.configure("Flu");
+        var unknown = record("1", 2025, 10, 21);
+        unknown.put("refused", "-1");
+        reads.records.put("Flu", List.of(unknown, record("2", 2024, 10, 1)));
+
+        var item = loader.load(info, 2).items().getFirst();
+        assertThat(item.state()).isEqualTo(State.STATUS_UNKNOWN);
+        assertThat(item.date()).isEqualTo("2025-10-21");
+    }
+
+    @Test
     @DisplayName("should map the newest record to the legacy box's state")
     void shouldMapNewestRecord_toLegacyState() {
         reads.configure("Flu", "Tdap", "HPV", "PAP", "MAM");

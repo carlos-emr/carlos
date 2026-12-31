@@ -95,13 +95,13 @@ public class PreventionItem {
         this.nextDate = pp.getNextDate();
         this.refused = pp.isRefused();
         this.refusedStatus = pp.getRefusedRawValue();
-        this.outcomeKnown = refusedStatus == 0 || refusedStatus == 3;
+        this.outcomeKnown = refusedStatus >= 0;
         this.inelligible = pp.isIneligible();
     }
 
     /** Smoking uses the status as an assessment answer, including former and never smokers. */
     public boolean isPerformed() {
-        return "Smoking".equals(name) || (outcomeKnown && !refused && !inelligible);
+        return outcomeKnown && ("Smoking".equals(name) || (!refused && !inelligible));
     }
 
     public boolean getNeverVal() {

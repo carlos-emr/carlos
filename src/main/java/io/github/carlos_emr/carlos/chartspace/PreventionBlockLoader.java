@@ -148,13 +148,14 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
                 }
                 if (!timingReview && Boolean.parseBoolean(configured.get("catalogueUncertain"))) {
                     state = PreventionBlockDto.State.CATALOGUE_REVIEW;
-                } else if (!timingReview && warnings != null && warnings.containsKey(name)) {
+                } else if (!timingReview && state != PreventionBlockDto.State.STATUS_UNKNOWN
+                        && warnings != null && warnings.containsKey(name)) {
                     state = PreventionBlockDto.State.DUE;
                 }
                 PreventionBlockDto.Item item = new PreventionBlockDto.Item(name, configured.get("desc"), state,
                         date == null ? "" : new SimpleDateFormat("yyyy-MM-dd").format(date));
                 if (state == PreventionBlockDto.State.DUE || state == PreventionBlockDto.State.TIMING_REVIEW
-                        || state == PreventionBlockDto.State.CATALOGUE_REVIEW) {
+                        || state == PreventionBlockDto.State.CATALOGUE_REVIEW || state == PreventionBlockDto.State.STATUS_UNKNOWN) {
                     due.add(item);
                 } else {
                     others.add(new Dated(item, date));
@@ -183,6 +184,9 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
         }
         if ("2".equals(refused)) {
             return PreventionBlockDto.State.INELIGIBLE;
+        }
+        if (!"0".equals(refused) && !"3".equals(refused)) {
+            return PreventionBlockDto.State.STATUS_UNKNOWN;
         }
         String result = extras == null ? null : extras.get("result");
         if (result != null && Ascii.equalsIgnoreCase("pending", result)) {
