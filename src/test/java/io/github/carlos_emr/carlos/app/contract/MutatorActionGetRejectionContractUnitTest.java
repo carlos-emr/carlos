@@ -1047,9 +1047,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // or submit is save intent and needs POST. Covered by
                     // TeleplanCorrectionWcbControllerUnitTest.
                     "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController",
-                    // Appointment: rejects GET when targeting specific mutation URIs
-                    // (appointmentaddrecordprint, groupappt param).
-                    "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentSelfPostController",
                     // Chart entry (#4673): opening a chart permits GET; PEAttach=yes copies a note
                     // into the
                     // chart (the PMM attach popup) and must be a POST. Covered by

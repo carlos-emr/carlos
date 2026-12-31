@@ -56,10 +56,12 @@ async function main({cancellation}={}) {
       await edit.locator('#dateUnitWeek').check();
       return edit;
     }
+    // Each button has the address of its action.
+    const ACTIONS = { 'Create repeats': 'Add', 'Recurring Update': 'Update', 'Recurring Cancel': 'Cancel', 'Recurring Delete': 'Delete' };
     async function submit(page, button, expected) {
       const [response] = await Promise.all([
         page.waitForResponse((r) => r.request().method() === 'POST'
-          && new URL(r.url()).pathname.endsWith('/appointment/appointmenteditrepeatbooking')),
+          && new URL(r.url()).pathname.endsWith(`/appointment/appointmenteditrepeatbooking${ACTIONS[button]}`)),
         page.getByRole('button', { name: button, exact: true }).click(),
       ]);
       assert(response.status() === 200, `${button} returned HTTP ${response.status()}`);

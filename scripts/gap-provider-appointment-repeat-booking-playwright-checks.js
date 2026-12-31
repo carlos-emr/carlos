@@ -4,7 +4,7 @@
  * gap-provider-appointment-repeat-booking — booking a recurring appointment from the NEW appointment
  * popup (appointment/addappointment ▸ Repeat ▸ appointment/appointmentrepeatbooking ▸ Create).
  * appointment-recurrence-playwright-checks drives the repeat form from a SAVED appointment (edit
- * popup); the new-booking route, which forwards to the same form without an appointment number and
+ * popup); the new-booking route, which shows the same form without an appointment number and
  * creates the first booking itself, had no check.
  *
  * User path (throwaway login, its own day sheet): Schedule ▸ empty slot ▸ Add Appointment popup ▸
@@ -86,7 +86,7 @@ async function workflow(s) {
   }
   async function create(popup, expected) {
     const [response] = await Promise.all([
-      popup.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/appointment/appointmenteditrepeatbooking')),
+      popup.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/appointment/appointmenteditrepeatbookingAdd')),
       popup.getByRole('button', { name: /create/i }).click(),
     ]);
     h.assert(response.status() === 200, `Create answered HTTP ${response.status()}`);
@@ -155,10 +155,10 @@ async function workflow(s) {
 
   await s.step('GET against the repeat route is refused and creates nothing', async () => {
     const before = sql.value(`SELECT COUNT(*) FROM appointment WHERE provider_no=${owner}`);
-    const params = new URLSearchParams({ groupappt: 'Add Group Appointment', provider_no: fixture.providerNo, appointment_date: todayIso,
+    const params = new URLSearchParams({ provider_no: fixture.providerNo, appointment_date: todayIso,
       start_time: '12:00', end_time: '12:14', demographic_no: patient, keyword: marker, reason: `${marker} get`, everyNum: '1', everyUnit: 'day',
       endDate: ddmmyyyy(isoDate(today, 2)) });
-    const response = await authenticatedProbe({context, config}, `${config.baseUrl}/appointment/appointmentrepeatbooking?${params}`);
+    const response = await authenticatedProbe({context, config}, `${config.baseUrl}/appointment/appointmenteditrepeatbookingAdd?${params}`);
     h.assert(response.status() === 405, `GET answered HTTP ${response.status()}, not 405`);
     h.assert(sql.value(`SELECT COUNT(*) FROM appointment WHERE provider_no=${owner}`) === before, 'A GET created appointments');
   });

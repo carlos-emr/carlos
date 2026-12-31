@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentEditConflict;
+import io.github.carlos_emr.carlos.appointment.service.RecurringAppointmentService.Operation;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
@@ -53,6 +54,7 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
     private final Appointment anchor = new Appointment();
     private RecurringAppointmentService service;
     private Map<String, String> values;
+    private Operation operation;
 
     @BeforeEach
     void setUp() {
@@ -72,19 +74,23 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
         service = new RecurringAppointmentService(appointments, archives, security, scheduleDates);
         values = new HashMap<>(Map.of("appointment_no", "61", "provider_no", "999998",
                 "appointment_date", "2027-01-31", "start_time", "10:00", "end_time", "10:14",
-                "keyword", "FAKE-PATIENT,Check", "status", "t", "groupappt", "Group Update",
-                "everyNum", "1", "everyUnit", "week"));
+                "keyword", "FAKE-PATIENT,Check", "status", "t", "everyNum", "1", "everyUnit", "week"));
+        operation = Operation.UPDATE;
         values.put("endDate", "14/02/2027");
+    }
+
+    private int apply(int program) {
+        return service.apply(user, operation, AppointmentForms.of(values), AppointmentForms.recurrence(values), program);
     }
 
     @Test
     void shouldLockTheProviderBeforeTheAnchorAndSeries_whenAddingRepeats() {
-        values.put("groupappt", "Add Group Appointment");
+        operation = Operation.ADD;
         anchor.setName(values.get("keyword"));
         anchor.setStatus("t");
         when(scheduleDates.lockProviderForScheduleChange("999998")).thenReturn(true);
 
-        assertThat(service.apply(user, values, 0)).isEqualTo(2);
+        assertThat(apply(0)).isEqualTo(2);
 
         var order = inOrder(scheduleDates, appointments);
         order.verify(scheduleDates).lockProviderForScheduleChange("999998");
@@ -94,16 +100,11 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldUseTheEditFormsVersionField_forTypeContract() {
-        assertThat(RecurringAppointmentService.APPOINTMENT_VERSION).isEqualTo(AppointmentEditConflict.PARAMETER);
-    }
-
-    @Test
     void shouldRefuseGroupUpdate_whenTheFormWasRenderedBeforeAnotherUsersChange() {
         // The form was rendered at version 5000 (status "t"); the appointment has since been cancelled.
-        values.put(RecurringAppointmentService.APPOINTMENT_VERSION, "5000");
+        values.put(AppointmentEditConflict.PARAMETER, "5000");
 
-        assertThatThrownBy(() -> service.apply(user, values, 0))
+        assertThatThrownBy(() -> apply(0))
                 .isInstanceOfSatisfying(AppointmentUpdateException.class, refused ->
                         assertThat(refused.getReason()).isEqualTo(AppointmentUpdateException.Reason.STALE_VERSION));
 
@@ -119,9 +120,9 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
         // the second click of the same page still names 5000.
         anchor.setStatus("t");
         anchor.setName("FAKE-PATIENT,Check");
-        values.put(RecurringAppointmentService.APPOINTMENT_VERSION, "5000");
+        values.put(AppointmentEditConflict.PARAMETER, "5000");
 
-        int updated = service.apply(user, values, 0);
+        int updated = apply(0);
 
         assertThat(updated).isEqualTo(1);
         assertThat(anchor.getStatus()).isEqualTo("t");
@@ -135,9 +136,9 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
         anchor.setStatus("t");
         anchor.setName("FAKE-PATIENT,Check");
         anchor.setReason("Changed by a colleague");
-        values.put(RecurringAppointmentService.APPOINTMENT_VERSION, "5000");
+        values.put(AppointmentEditConflict.PARAMETER, "5000");
 
-        assertThatThrownBy(() -> service.apply(user, values, 0))
+        assertThatThrownBy(() -> apply(0))
                 .isInstanceOfSatisfying(AppointmentUpdateException.class, refused ->
                         assertThat(refused.getReason()).isEqualTo(AppointmentUpdateException.Reason.STALE_VERSION));
         assertThat(anchor.getReason()).isEqualTo("Changed by a colleague");
@@ -148,10 +149,10 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldApplyGroupCancelAgain_whenTheSeriesIsAlreadyCancelled() {
         // The first click cancelled the series (the anchor is stored as "C" in setUp).
-        values.put("groupappt", "Group Cancel");
-        values.put(RecurringAppointmentService.APPOINTMENT_VERSION, "5000");
+        operation = Operation.CANCEL;
+        values.put(AppointmentEditConflict.PARAMETER, "5000");
 
-        int cancelled = service.apply(user, values, 0);
+        int cancelled = apply(0);
 
         assertThat(cancelled).isEqualTo(1);
         assertThat(anchor.getStatus()).isEqualTo("C");
@@ -160,10 +161,10 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseGroupCancel_whenAStaleFormMeetsAnAppointmentThatIsNotCancelled() {
         anchor.setStatus("B");
-        values.put("groupappt", "Group Cancel");
-        values.put(RecurringAppointmentService.APPOINTMENT_VERSION, "5000");
+        operation = Operation.CANCEL;
+        values.put(AppointmentEditConflict.PARAMETER, "5000");
 
-        assertThatThrownBy(() -> service.apply(user, values, 0))
+        assertThatThrownBy(() -> apply(0))
                 .isInstanceOfSatisfying(AppointmentUpdateException.class, refused ->
                         assertThat(refused.getReason()).isEqualTo(AppointmentUpdateException.Reason.STALE_VERSION));
         assertThat(anchor.getStatus()).isEqualTo("B");
@@ -172,9 +173,9 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldApplyGroupUpdate_whenTheFormVersionIsCurrent() {
-        values.put(RecurringAppointmentService.APPOINTMENT_VERSION, "6000");
+        values.put(AppointmentEditConflict.PARAMETER, "6000");
 
-        int updated = service.apply(user, values, 0);
+        int updated = apply(0);
 
         assertThat(updated).isEqualTo(1);
         assertThat(anchor.getStatus()).isEqualTo("t");
@@ -184,7 +185,7 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepUnversionedBehaviour_whenThePageCarriesNoVersion() {
-        int updated = service.apply(user, values, 0);
+        int updated = apply(0);
 
         assertThat(updated).isEqualTo(1);
         verify(appointments).merge(anchor);
@@ -196,7 +197,7 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
         // A Group Update writes the form's fields, the patient among them.
         values.put("demographic_no", "42");
 
-        service.apply(user, values, 0);
+        apply(0);
 
         // Under the appointment and its patient, like the single-appointment popup; never its text.
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(user,
@@ -207,9 +208,9 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNameTheCancellation_whenAGroupCancelIsApplied() {
         anchor.setDemographicNo(42);
-        values.put("groupappt", "Group Cancel");
+        operation = Operation.CANCEL;
 
-        service.apply(user, values, 0);
+        apply(0);
 
         assertThat(anchor.getStatus()).isEqualTo("C");
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(user,
@@ -220,9 +221,9 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldAuditTheRemoval_whenAGroupDeleteIsApplied() {
         anchor.setDemographicNo(42);
-        values.put("groupappt", "Group Delete");
+        operation = Operation.DELETE;
 
-        service.apply(user, values, 0);
+        apply(0);
 
         verify(appointments).remove(61);
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(user,
@@ -233,9 +234,9 @@ class RecurringAppointmentServiceStaleFormUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNotAudit_whenAStaleFormIsRefused() {
         anchor.setDemographicNo(42);
-        values.put(RecurringAppointmentService.APPOINTMENT_VERSION, "5000");
+        values.put(AppointmentEditConflict.PARAMETER, "5000");
 
-        assertThatThrownBy(() -> service.apply(user, values, 0));
+        assertThatThrownBy(() -> apply(0));
 
         logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLog(any(LoggedInInfo.class), anyString(),
                 anyString(), anyString(), org.mockito.ArgumentMatchers.nullable(String.class),

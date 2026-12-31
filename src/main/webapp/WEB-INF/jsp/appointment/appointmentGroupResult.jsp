@@ -1,5 +1,4 @@
 <%--
-
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
@@ -27,10 +26,29 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
---%>
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
 
+    What an action on the Group Appointment page did (AppointmentGroupController). After a save, and again after a
+    repeat of it, the day sheet behind the window is read again and the window closes. The browser keeps whichever
+    answer arrives last, so both show the same page. It echoes nothing of the request.
+
+    Model:
+      stored - whether anything was stored
+
+    @since 2026-12-31
+--%><%@ page contentType="text/html;charset=UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%-- Keep the gated new-booking route, but share the validated recurring form
-     and transactional service with saved appointments. --%>
-<jsp:forward page="/WEB-INF/jsp/appointment/appointmenteditrepeatbooking.jsp"/>
+<c:choose>
+    <c:when test="${stored}">
+        <h1><fmt:message key="appointment.appointmentgrouprecords.msgAddSuccess"/></h1>
+        <script>
+            <%@ include file="refreshScheduleAndClose.jspf" %>
+        </script>
+    </c:when>
+    <c:otherwise>
+        <h1><fmt:message key="appointment.appointmentgrouprecords.msgAddFailure"/></h1>
+    </c:otherwise>
+</c:choose>

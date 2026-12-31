@@ -50,6 +50,12 @@ public class ViewAppointmentWriteController {
         return "appointment/appointmentaddrecordcard";
     }
 
+    /** The page stores the appointment itself, then prints it. */
+    @PostMapping("/appointment/appointmentaddrecordprint")
+    public String addAndPrint() {
+        return "appointment/appointmentaddrecordprint";
+    }
+
     @GetOrPostMapping("/appointment/appointmentcopyrecord")
     public String copy() {
         return "appointment/appointmentcopyrecord";

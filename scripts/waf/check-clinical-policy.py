@@ -1213,7 +1213,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/demographic/DemographicSearchChoosePatient", ("reason", "notes", "location", "resources", "ticklerMessage"), ()),
         ("/carlos/appointment/addappointment", ("reason", "notes", "location", "resources"), ()),
         ("/carlos/appointment/appointmentrepeatbooking", ("reason", "notes", "location", "resources"), ()),
-        ("/carlos/appointment/appointmenteditrepeatbooking", ("reason", "notes", "location", "resources"), ()),
+        *[(f"/carlos/appointment/appointmenteditrepeatbooking{operation}", ("reason", "notes", "location", "resources"), ())
+          for operation in ("", "Add", "Update", "Cancel", "Delete")],
         ("/carlos/demographic/ViewDemographicAddARecordHtm", ("reason", "notes", "location", "resources"), ()),
         ("/carlos/tickler/ViewAddTickler", ("ticklerMessage",), ()),
         *[(f"/carlos/{route}", ("label",), ()) for route in (
@@ -1257,7 +1258,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/email/emailSendAction", ("subjectEmail", "encryptedMessage", "emailPDFPasswordClue"), ()),
         *[(f"/carlos/appointment/{route}", ("location", "resources"), ())
           for route in ("AddRecord", "UpdateRecord", "CutRecord", "appointmentcopyrecord", "DeleteRecord",
-                        "appointmentgrouprecords")],
+                        "appointmentgrouprecords", "appointmentgrouprecordsAdd", "appointmentgrouprecordsUpdate",
+                        "appointmentgrouprecordsCancel", "appointmentgrouprecordsDelete")],
         ("/carlos/demographic/DemographicUpdate", ("waiting_list_note",), ()),
         ("/carlos/demographic/DemographicAddRecord", ("waiting_list_note",), ()),
         ("/carlos/billing/CA/ON/BillingONSave", ("billto", "remitto", "payee"), ()),

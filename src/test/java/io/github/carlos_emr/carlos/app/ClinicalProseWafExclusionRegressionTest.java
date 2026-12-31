@@ -186,7 +186,9 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1127", "/carlos/appointment/CutRecord", "POST", List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1128", "/carlos/appointment/appointmentcopyrecord", "POST", List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1129", "/carlos/appointment/DeleteRecord", "POST", List.of("reason", "notes", "location", "resources")),
-                Arguments.of("1130", "/carlos/appointment/appointmentgrouprecords", "POST", List.of("reason", "notes", "location", "resources")),
+                Arguments.of("1130", "/carlos/appointment/(?:appointmentgrouprecords|appointmentgrouprecordsAdd|"
+                        + "appointmentgrouprecordsUpdate|appointmentgrouprecordsCancel|appointmentgrouprecordsDelete)", "POST",
+                        List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1131", "/carlos/demographic/DemographicUpdate", "POST",
                         List.of("alert", "notes", "phoneComment", "waiting_list_note")),
                 Arguments.of("1132", "/carlos/demographic/DemographicAddRecord", "POST",
@@ -236,7 +238,9 @@ class ClinicalProseWafExclusionRegressionTest {
                         List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1156", "/carlos/appointment/appointmentrepeatbooking", "POST",
                         List.of("reason", "notes", "location", "resources")),
-                Arguments.of("1157", "/carlos/appointment/appointmenteditrepeatbooking", "POST",
+                Arguments.of("1157", "/carlos/appointment/(?:appointmenteditrepeatbooking|appointmenteditrepeatbookingAdd|"
+                        + "appointmenteditrepeatbookingUpdate|appointmenteditrepeatbookingCancel|"
+                        + "appointmenteditrepeatbookingDelete)", "POST",
                         List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1158", "/carlos/demographic/ViewDemographicAddARecordHtm", "POST",
                         List.of("reason", "notes", "location", "resources")),
@@ -263,10 +267,13 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1174", "/carlos/DocumentDescriptionTemplate", "POST", List.of("description")),
                 Arguments.of("1175", "/carlos/eform/uploadHtml", "POST", List.of("formSubject")),
                 Arguments.of("1176", "/carlos/admin/AdminSaveMyGroup", "POST", List.of("mygroup_no")),
-                Arguments.of("1177", "/carlos/schedule/HolidaySettingSave", "POST", List.of("holiday_name")),
+                Arguments.of("1177", "/carlos/schedule/(?:HolidaySettingSave|HolidaySettingDelete)", "POST",
+                        List.of("holiday_name")),
                 Arguments.of("1178", "/carlos/admin/ProviderUpdate", "POST", List.of("address")),
-                Arguments.of("1179", "/carlos/schedule/TemplateCodeSettingSave", "POST", List.of("description")),
-                Arguments.of("1180", "/carlos/schedule/EditTemplateSave", "POST", List.of("summary")),
+                Arguments.of("1179", "/carlos/schedule/(?:TemplateCodeSettingSave|TemplateCodeSettingDelete)", "POST",
+                        List.of("description")),
+                Arguments.of("1180", "/carlos/schedule/(?:EditTemplateSave|EditTemplateDelete)", "POST",
+                        List.of("summary")),
                 Arguments.of("1181", "/carlos/billing/CA/ON/(?:AddEditServiceCodeSearch|AddEditServiceCodeEntry"
                         + "|AddEditServiceCodeSave|AddEditServiceCodeAdd)", "POST", List.of("description")),
                 // Save posts the Active and Inactive lists, each line as "text:" + the line.
