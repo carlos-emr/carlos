@@ -729,7 +729,7 @@ The overlay file approach matches how other CARLOS subsystems handle environment
 | `src/main/webapp/WEB-INF/Owasp.CsrfGuard.properties` | CSRFGuard configuration |
 | `src/main/webapp/WEB-INF/web.xml` | Filter chain and servlet mappings |
 | `pom.xml` | CSRFGuard 4.5.0 + SLF4J bridge dependencies |
-| `docs/JSP-REFACTORING-GUIDE.md` (Step 3.5, 5.3) | JSP developer guidance for forms and AJAX |
+| `docs/architecture/pages.md` | Scripts, events and parts of a page that are loaded later |
 
 ---
 

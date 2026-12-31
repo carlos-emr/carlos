@@ -102,6 +102,40 @@
         </attribute>
     </tag>
 
+    <tag>
+        <description>Links a script file of the application with its integrity value. src is the path below the
+            application. Every other attribute goes into the HTML.</description>
+        <name>script</name>
+        <tag-class>io.github.carlos_emr.carlos.utility.tld.LinkedFileTag$Script</tag-class>
+        <body-content>empty</body-content>
+        <attribute>
+            <name>src</name>
+            <required>true</required>
+            <rtexprvalue>true</rtexprvalue>
+        </attribute>
+        <dynamic-attributes>true</dynamic-attributes>
+    </tag>
+    <tag>
+        <description>Links a style sheet of the application with its integrity value. href is the path below the
+            application. Every other attribute goes into the HTML.</description>
+        <name>stylesheet</name>
+        <tag-class>io.github.carlos_emr.carlos.utility.tld.LinkedFileTag$Stylesheet</tag-class>
+        <body-content>empty</body-content>
+        <attribute>
+            <name>href</name>
+            <required>true</required>
+            <rtexprvalue>true</rtexprvalue>
+        </attribute>
+        <dynamic-attributes>true</dynamic-attributes>
+    </tag>
+    <tag>
+        <description>Declares that the page has all its scripts in files. The browser runs no other. Stands before the
+            first output of a whole page.</description>
+        <name>scriptPolicy</name>
+        <tag-class>io.github.carlos_emr.carlos.utility.tld.ScriptPolicyTag</tag-class>
+        <body-content>empty</body-content>
+    </tag>
+
     <!-- ============================================================
          EL FUNCTIONS: ${carlos:forXxx(value)}
 
@@ -267,5 +301,23 @@
         <name>assetVersion</name>
         <function-class>io.github.carlos_emr.carlos.utility.BuildInfo</function-class>
         <function-signature>java.lang.String assetVersion()</function-signature>
+    </function>
+    <function>
+        <description>A value of the page model as JSON for a script, encoded for a quoted HTML attribute.</description>
+        <name>forJsonAttribute</name>
+        <function-class>io.github.carlos_emr.carlos.utility.tld.JsonAttribute</function-class>
+        <function-signature>java.lang.String of(java.lang.Object)</function-signature>
+    </function>
+    <function>
+        <description>Address of a script or style sheet for the browser: ${carlos:fileAddress(pageContext, '/js/x.js')}.</description>
+        <name>fileAddress</name>
+        <function-class>io.github.carlos_emr.carlos.utility.tld.StaticFiles</function-class>
+        <function-signature>java.lang.String address(jakarta.servlet.jsp.PageContext, java.lang.String)</function-signature>
+    </function>
+    <function>
+        <description>Integrity value of a script or style sheet: ${carlos:fileIntegrity(pageContext, '/js/x.js')}.</description>
+        <name>fileIntegrity</name>
+        <function-class>io.github.carlos_emr.carlos.utility.tld.StaticFiles</function-class>
+        <function-signature>java.lang.String integrity(jakarta.servlet.jsp.PageContext, java.lang.String)</function-signature>
     </function>
 </taglib>

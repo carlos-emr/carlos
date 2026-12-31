@@ -315,6 +315,7 @@ When converting a complete page (not just editing a small section):
 
 - `docs/OSCAR_standard_layout_Example.html` — annotated example of the legacy OSCAR layout
 - `docs/CARLOS_bootstrap_layout_Example.html` — reference Bootstrap 5 equivalent
-- `docs/JSP-REFACTORING-GUIDE.md` — detailed JSP refactoring process (scriptlets, JSTL migration, phased approach)
+- `docs/architecture/pages.md` — the standard for Java, values, scripts and events of a page
+- `docs/JSP-REFACTORING-GUIDE.md` — what has to stay when a page gets a new look
 - `CLAUDE.md` → _OWASP Encoding — XSS Prevention_ section — encoding rules for all output contexts
 - [Web pages](web-pages.md) — conventions of the controller behind a JSP

@@ -114,6 +114,8 @@ public record ClinicNoticeForm(String title, boolean urgent) {
 - The form needs no code for the CSRF token. CARLOS adds it to every form with `method="post"` and a real address.
 - The texts are in the `oscarResources` files, in every language. [The translation standards](I18N-STANDARDS.md) say how
   to name them.
+- The page has no Java and no script inside. [Pages that only draw](architecture/pages.md) is the standard for a page with
+  scripts, windows, parts that are loaded later or more than a few values.
 
 ### The tests
 
@@ -639,6 +641,9 @@ A medical form that is installed as a package needs no controller. The addresses
 
 ## Moving an old JSP page
 
+[Pages that only draw](architecture/pages.md) says what the finished page looks like, how to compare it with the old one
+and which list it leaves. For the address and the controller:
+
 - Capture the workflow and its [compatibility checks](architecture/mvc.md#preserve-the-contract-during-a-refactor)
   before changing it. Preserve what the user sees, including error messages, keyboard behavior and printed output.
 - Convert a whole controller to a stateless singleton `@Controller` with constructor injection. Keep patient, user,
@@ -647,7 +652,7 @@ A medical form that is installed as a package needs no controller. The addresses
   and patients.
 - Bind the submitted names to explicit arguments or a dedicated form record. Check the operation's right, province
   and patient access. Move business rules and related writes into a transactional service. Verify rollback through
-  the Spring bean. Leave the JSP and its includes only the work of rendering the prepared model.
+  the Spring bean. The JSP and its includes only draw the prepared model.
 - Move the JSP below `WEB-INF/jsp` and write a handler for it, also if the page is only shown.
 - Change internal links and form actions to the controller address. Check JSPs, scripts, Java code and settings.
   Preserve addresses that installed forms and external callers use. Route historical page addresses through an

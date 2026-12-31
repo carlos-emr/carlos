@@ -186,4 +186,4 @@ These are the safest candidates for automated conversion.
 - `docs/oscar-to-carlos-bootstrap-conversion.md` — conversion rules and class mapping
 - `docs/CARLOS_bootstrap_layout_Example.html` — reference Bootstrap 5 template
 - `docs/OSCAR_standard_layout_Example.html` — annotated legacy OSCAR layout
-- `docs/JSP-REFACTORING-GUIDE.md` — detailed JSP refactoring process
+- `docs/JSP-REFACTORING-GUIDE.md` — what has to stay when a page gets a new look

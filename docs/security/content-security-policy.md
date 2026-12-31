@@ -37,6 +37,7 @@ Views that render untrusted attachments, clinic-authored documents, or modernize
 
 | Surface | Policy Owner | Effective Restrictions |
 |---------|-------------|------------------------|
+| Pages with `<carlos:scriptPolicy/>` | `ScriptPolicyTag` | `script-src 'self'; script-src-attr 'none'` |
 | Document annotation viewer | `WEB-INF/jsp/documentManager/annotateDocument.jsp` | Enforcing nonce-based `script-src 'self' 'nonce-<per-response>'`, `style-src 'self'`, `default-src 'self'`, `img-src 'self' data: blob:`, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'self'` |
 | eForm stored editor documents | `EFormContentSecurityPolicy.STORED_EDITOR_DOCUMENT` (`DisplayImageController`) | `default-src 'none'; script-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'` |
 | Rendered clinical eForms | `EFormContentSecurityPolicy.RENDERED_FORM` (`efmformadd_data.jsp`, `efmshowform_data.jsp`) | `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'self'` |
@@ -47,7 +48,7 @@ Views that render untrusted attachments, clinic-authored documents, or modernize
 
 ## 3. Staged Transition to Enforcing Nonce-Based `script-src`
 
-New and migrated MVC views follow the [linked script and integrity requirements](../architecture/mvc.md#browser-scripts-and-content-security-policy). The nonce pattern below supports legacy bootstrap code during migration.
+A page whose scripts are all files declares `<carlos:scriptPolicy/>`. It adds the header `script-src 'self'; script-src-attr 'none'`, which browsers intersect with the baseline. No nonce is needed. [Pages that only draw](../architecture/pages.md) says how a page gets there, and `src/test/resources/policy/unfinished-pages.tsv` lists the pages that have not. New pages declare the policy from the beginning. The nonce pattern below supports legacy bootstrap code until then.
 
 Enabling an enforcing nonce-based `script-src` globally today would break legacy OSCAR-lineage JSP views that still contain inline `<script>` blocks and inline `on*` event attributes. The transition is therefore staged per view:
 

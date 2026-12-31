@@ -53,7 +53,7 @@ Choose **Search** beside the mailing or residential street field. Enter a full C
 
 Follow the [CARLOS MVC script contract](architecture/mvc.md#browser-scripts-and-content-security-policy) across the record, registration, edit and their shared fragments.
 
-Use [Ontario billing](billing-ontario-module.md), [layer names](architecture/layer-names.md), [JSP guidance](JSP-REFACTORING-GUIDE.md) and the [proposed ChartSpace MVC guidance](https://github.com/carlos-emr/carlos/blob/d8792191f5a5747f453214086eeec45c68da2faa/docs/architecture/mvc.md). This page does not require the ChartSpace branch. Keep the controller as the HTTP entry point, Spring services as the application and transaction boundary, and JSP as the view.
+Use [Ontario billing](billing-ontario-module.md), [layer names](architecture/layer-names.md), [the page standard](architecture/pages.md) and the [proposed ChartSpace MVC guidance](https://github.com/carlos-emr/carlos/blob/d8792191f5a5747f453214086eeec45c68da2faa/docs/architecture/mvc.md). This page does not require the ChartSpace branch. Keep the controller as the HTTP entry point, Spring services as the application and transaction boundary, and JSP as the view.
 
 ### 1. Patient context and navigation, delivered here
 

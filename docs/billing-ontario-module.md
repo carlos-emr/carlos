@@ -329,7 +329,7 @@ Three constraints drove the layered shape:
    via inline scriptlets calling `SpringUtils.getBean(SomeDao.class)`. Every
    such pattern in `billing/CA/ON/` has been replaced by a ViewModelAssembler +
    ViewModel chain so the JSP renders from `${model.xxx}` only. The recipe is
-   in [`docs/JSP-REFACTORING-GUIDE.md`](JSP-REFACTORING-GUIDE.md).
+   in [`docs/architecture/pages.md`](architecture/pages.md).
 2. **Single-purpose classes over catch-alls.** The legacy `BillingONService`
    grew to 30+ unrelated methods and was deleted; its responsibilities now
    live across `BillingOnClaimLoader`, `BillingOnClaimPersister`,
@@ -1116,7 +1116,7 @@ other fat ON JSPs (`billingONCorrection.jsp`, `billingONReview.jsp`,
 services/loaders and render encoded view-model fields only.
 
 The recipe itself is documented in
-[`docs/JSP-REFACTORING-GUIDE.md`](JSP-REFACTORING-GUIDE.md).
+[`docs/architecture/pages.md`](architecture/pages.md).
 
 ## 10 — Adding a new feature (recipe)
 
@@ -1317,7 +1317,7 @@ Things this module would benefit from but which are not yet done:
 ## 13 — Cross-references
 
 - Layer-naming policy: [`docs/architecture/layer-names.md`](architecture/layer-names.md)
-- JSP refactoring recipe: [`docs/JSP-REFACTORING-GUIDE.md`](JSP-REFACTORING-GUIDE.md)
+- JSP refactoring recipe: [`docs/architecture/pages.md`](architecture/pages.md)
 - Pages, addresses and their tests: [`docs/web-pages.md`](web-pages.md)
 - CSRF protection: [`docs/csrf-protection-architecture.md`](csrf-protection-architecture.md)
 - File path validation: [`docs/path-validation-utils.md`](path-validation-utils.md)

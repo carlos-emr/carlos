@@ -1,0 +1,441 @@
+# Pages that only draw
+
+This page is the standard for every JSP and JSPF of CARLOS. [Web pages](../web-pages.md) says how a request reaches a
+controller and what a handler may do. Here you read what is on the page itself: how it gets its values, how it links
+its scripts, how a control finds its function, and how you prove that a page has stayed the same after you changed it.
+
+Many pages do not follow the standard yet. They are in one list, see [The list](#the-list-of-unfinished-pages).
+
+## What a finished page is
+
+- It has no Java: no `<% %>`, `<%= %>` or `<%! %>`, no bean, no DAO, no session, no question about a right.
+- It draws one prepared, immutable page model with EL, JSTL and the `carlos` tags.
+- It has no script inside: no `<script>` with code, no `on…` attribute, no `javascript:` address.
+- It links its scripts and style sheets with `<carlos:script>` and `<carlos:stylesheet>`.
+- It declares `<carlos:scriptPolicy/>`. The browser then refuses every other script.
+- All parts that it includes follow the same rules.
+
+[`PageSourcePolicyUnitTest`](../../src/test/java/io/github/carlos_emr/carlos/web/PageSourcePolicyUnitTest.java) checks
+every page, every include and every script file.
+
+## Example
+
+```java
+@GetMapping("/lab/Reviews")
+@RequiresPrivilege("_lab")
+public String show(@RequestParam(name = "days", defaultValue = "7") int days, LoggedInInfo user, Locale locale, Model model) {
+    model.addAttribute("page", reviews.assemble(user, days, locale));
+    return "lab/reviews";
+}
+```
+
+```java
+/** What the page of the open reviews shows. */
+public record LabReviewsViewModel(List<Review> reviews, boolean maySign, Settings settings) {
+
+    public LabReviewsViewModel {
+        reviews = List.copyOf(reviews);
+    }
+
+    public record Review(int id, String title, String received) { }
+
+    /** What the script of the page needs. */
+    public record Settings(int refreshSeconds, String signed) { }
+}
+```
+
+```jsp
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<carlos:scriptPolicy/>
+<!DOCTYPE html>
+<html lang="${pageContext.response.locale.language}">
+<head>
+    <title><fmt:message key="lab.reviews.title"/></title>
+    <carlos:stylesheet href="/css/lab/reviews.css"/>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/lab/reviews.js" defer="defer"/>
+</head>
+<body>
+<table data-start="lab.reviews" data-settings="${carlos:forJsonAttribute(page.settings)}">
+    <c:forEach items="${page.reviews}" var="review">
+        <tr>
+            <td><carlos:encode value="${review.title}"/></td>
+            <td><c:if test="${page.maySign}">
+                <button type="button" data-on-click="lab.sign" data-review="${review.id}"><fmt:message key="lab.reviews.sign"/></button>
+            </c:if></td>
+        </tr>
+    </c:forEach>
+</table>
+</body>
+</html>
+```
+
+```js
+(function () {
+    'use strict';
+
+    let settings;
+
+    carlosPage.start('lab.reviews', (table) => {
+        settings = JSON.parse(table.dataset.settings);
+    });
+
+    carlosPage.on('click', {
+        'lab.sign': async (button) => {
+            await sign(button.dataset.review);
+            button.replaceWith(settings.signed);
+        }
+    });
+}());
+```
+
+## Finished pages to look at
+
+| Page | What you can see there |
+| --- | --- |
+| `admin/securitysearchresults.jsp`, `LoginSearchViewModelAssembler` | A list with a search field and `carlosTable.js` |
+| `oscarMDS/SelectProvider.jsp` and `forwardRecipients.jsp`, `js/mds/forwardRecipients.js` | One page as a window and as a dialog, a window that uses a form of the page behind it, texts for the script |
+| `form/formSF36.jsp`, `FormPageViewModelAssembler`, `js/form/questionnaire.js` | A long medical form with values by the names of their columns, several steps on one page, a script that several forms can use |
+
+## The page model
+
+- The handler puts one object into the model, under the name `page`. Only what CARLOS itself adds stands beside it, such
+  as the form object, `fieldErrors` and the messages.
+- The object is a record named `XxxViewModel`. An `XxxViewModelAssembler` (`@Service`) makes it. See
+  [Layer names](layer-names.md). A page that shows two values that its handler has anyway needs no assembler.
+- It holds what the page shows, ready to show: names, formatted dates and amounts, addresses, flags. Lists are copied
+  with `List.copyOf`. It never holds an entity, a DAO, a service, the session or the request.
+- A record is made for one request. Never keep it in the session or in a field.
+- Decisions are made before. The page asks `${page.maySign}` and does not compare roles, provinces or settings.
+- `null` means "there is none". The `carlos` encoders write nothing for it, and `${empty …}` asks for it.
+- A part that is included with `<jsp:include page="/an/address"/>` runs its own controller with its own `page`. The outer
+  one has its own again afterwards. A part that is included as a JSP file reads the `page` of the outer page.
+
+### Where the Java of an old page goes
+
+| In the old page | Now |
+| --- | --- |
+| `request.getParameter(…)` | An argument or a form object of the handler |
+| `session.getAttribute("user")`, `LoggedInInfo.getLoggedInInfoFromSession(request)` | The argument `LoggedInInfo user` |
+| Another `session.getAttribute(…)` | The handler reads it, or it becomes a parameter. If another page writes it, keep the name until that page is finished |
+| `SpringUtils.getBean(XDao.class)`, `<jsp:useBean>` | The assembler has the DAO or service in its constructor |
+| `CarlosProperties.getInstance().getProperty(…)` | The assembler reads it and puts a flag or value into the record |
+| `response.sendRedirect(…); return;` | `return "redirect:/…"` in the handler |
+| A question about a right | [Rights](#rights) |
+| A write | A `@PostMapping` with a transactional service, see [Web pages](../web-pages.md) |
+| `errorPage="…"` | Nothing. CARLOS shows its error page |
+| `<%= x %>` | `<carlos:encode value="${…}"/>` in text, `${carlos:forHtmlAttribute(…)}` in an attribute |
+| `if`, `else`, `switch` | `<c:if>`, `<c:choose>`, or `${a ? 'x' : 'y'}` in an attribute |
+| A loop with a counter | `<c:forEach items="…" var="row" varStatus="line">` with `${line.index}`, `${line.odd}` |
+| `SimpleDateFormat`, `NumberFormat` | The assembler formats. `<fmt:formatDate>` cannot show a `LocalDate` |
+| `<%! String f() { } %>` | A method of the assembler |
+| `bundle.getString(…)` | `<fmt:message key="…"/>` |
+
+An `include` with a name from the request becomes a `<c:choose>` over the known names, or the handler chooses.
+
+### Rights
+
+The mark on the handler decides who may open the page. A block at the top of an old page that sends the user to
+`securityError` repeats it. Before you remove such a block, make sure that the mark asks for the same right or more. If
+the block asks for more, change the mark.
+
+Inside the page a right becomes a flag of the page model:
+
+| In the old page | In the assembler |
+| --- | --- |
+| `<security:oscarSec objectName="_x" rights="r">` | `rights.hasPrivilege(user, "_x", "r", null)` |
+| `rights="r" reverse="true"` | `!rights.hasPrivilege(user, "_x", "r", null)` |
+| `objectName="_x,_y"` | The same with `"_x,_y"`: one of them is enough |
+| `objectName="_demographic$7"` or `"_eChart$7"` with `rights="o"` (the user is locked out) | `!rights.isAllowedAccessToPatientRecord(user, 7)` |
+| Another object with a patient and `rights="o"` | `!rights.hasPrivilege(user, "_x", "r", 7)`. Never ask for `"o"`: the answer is always `false` |
+| `roleName="_principal"` or `"_all"` | Two places in `encounter/Index2.jsp`. They read the policy of everybody, not a right of the user. Keep that question in its own service |
+| `roleName="…"` made from the session | Nothing, `user` has the roles |
+| More than about five such questions | One `rights.readOnlySnapshot(user, List.of("_x", "_y", …))` and ask it |
+
+`rights` is the `SecurityInfoManager`. For the right to one patient, pass the number of the patient, here 7. Hiding a button
+protects nothing. The handler behind the button checks its right itself.
+
+## Shared parts
+
+- A part without values of its own, such as a head that many pages share, is a `.jspf` for `<%@ include %>`.
+- A part that needs values is a tag file, `WEB-INF/tags/<module>/<name>.tag`, with declared attributes. Do not hand
+  values over in `<c:set>` or in request attributes.
+- A part that has its own data and can be loaded alone is a page with its own handler.
+- Do not add a layout while you finish an old page. The page must stay as it is, see
+  [Compare](#compare-a-page-with-the-one-before).
+
+A part that several pages include is finished once, before the pages. Its new form must also work in pages that are not
+finished yet.
+
+## Scripts
+
+### Link them
+
+```jsp
+<carlos:script src="/js/lab/reviews.js" defer="defer"/>
+<carlos:stylesheet href="/css/lab/reviews.css"/>
+```
+
+The path begins below the application. The tags write the address with the version of the build and the integrity value.
+CARLOS calculates that value from the file that it serves, so you never write one down. A path that does not exist fails
+when the page is drawn. For a script that loads a file later, `${carlos:fileAddress(pageContext, '/js/x.js')}` and
+`${carlos:fileIntegrity(pageContext, '/js/x.js')}` give both values. `/csrfguard` answers each session with other bytes,
+so it has no integrity value. CARLOS links it itself.
+
+A page that is not finished can have an integrity value written in its link. Such a value has to be renewed after each
+change of the file, as [MVC architecture](mvc.md#browser-scripts-and-content-security-policy) says. Replace the link with
+the tag when you finish the page.
+
+### Write them
+
+- One file for one page: `lab/reviews.jsp` has `js/lab/reviews.js`. What several pages use has a file of its own.
+- The file is a function that is called at once, with `'use strict'`, as in the example. It adds no names to `window`,
+  except [those that others call](#names-that-others-call).
+- Link it in the head with `defer`. It runs when the whole page has been read, in the order of the links.
+- Text goes into the page with `textContent`, elements with `createElement`. HTML that CARLOS has drawn goes in with
+  `carlosPage.insert`.
+- Not allowed: `eval`, `new Function`, `setTimeout('text')`, HTML with `on…` attributes. A `document.write` into the page
+  itself would now replace the whole page: have the server draw it.
+- A text for the user comes from the page, not from the script.
+
+### Declare the policy
+
+`<carlos:scriptPolicy/>` stands before the first output, in the page and not in an include. The browser then runs only
+script files of CARLOS. The header is added to the policy that all pages have, see
+[Content Security Policy](../security/content-security-policy.md). Add it when nothing of the page is left in the list.
+The test then also checks all parts that the page includes and all scripts that it links.
+
+The policy forbids inline scripts also to a library. If one needs them, replace the library or its option.
+
+## Values for scripts
+
+| What the script needs | How it gets it |
+| --- | --- |
+| One value of one control | `data-review="${review.id}"`, read with `button.dataset.review` |
+| Settings and texts of a part | `data-settings="${carlos:forJsonAttribute(page.settings)}"` on the element with `data-start` |
+| One text | `<fmt:message key="…" var="t"/>` and `data-text="${carlos:forHtmlAttribute(t)}"` |
+| Many rows | JSON from an address of its own with `JsonResponseWriter` |
+| The path of the application | An address that is ready to use: `data-address="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/lab/Reviews"` |
+
+Values of `dataset` are texts. Write `Number(…)` or `=== 'true'`. `carlos:forJsonAttribute` takes records, lists and
+plain values. It refuses an entity, which would send all its columns to the browser. The settings contain nothing that
+the user may not see. The server checks everything again when it comes back.
+
+## Events
+
+A control names its action, and the script says which function belongs to it:
+
+```jsp
+<select data-on-change="lab.days">…</select>
+<form action="…" method="post" data-on-submit="lab.check">…</form>
+```
+
+```js
+carlosPage.on('change', {'lab.days': (select) => show(select.value)});
+carlosPage.on('submit', {'lab.check': (form, event) => {
+    if (!isComplete(form)) event.preventDefault();
+}});
+```
+
+The attribute is `data-on-` and the name of the event. The function gets the control and the event. This also works for a
+control that is added later. The name of an action begins with the name of the module or page. An action that no script
+has is reported in the console, and the browser checks fail on that.
+
+| In the old page | Now |
+| --- | --- |
+| `onclick="f(7, this)"` | `data-on-click="x.f" data-id="7"` and `'x.f': (control) => f(Number(control.dataset.id), control)` |
+| `onclick="return f()"`, `onsubmit="return f()"` | `if (!f()) event.preventDefault();` What the function returns has no meaning |
+| `onclick="return confirm('…')"` | `data-text="…"` and `if (!confirm(control.dataset.text)) event.preventDefault();` |
+| `<a href="javascript:f()">`, `<a href="#" onclick="…">` that opens an address | The real address in `href`. The function calls `event.preventDefault()` if the browser should not follow it |
+| The same, but it does something here | `<button type="button">`. If it must keep the look of a link: `<a href="#" role="button" data-on-click="…">`. A link to `#` never moves the page |
+| `onclick` on a `<td>`, `<img>`, `<span>` | The same element with `role="button" tabindex="0" data-on-click="…"`. Enter and Space then work as well |
+| `<body onload="f()">` | `data-start="x"` on an element and `carlosPage.start('x', (element) => f())` |
+| `onunload`, `onbeforeunload`, `onresize`, `onscroll` on `<body>` | `window.addEventListener('beforeunload', …)` in the script |
+| `onclick="window.close()"` | `data-on-click="close-window"` |
+| `onclick="window.print()"` | `data-on-click="print-page"` |
+| `onclick="history.back()"` | `data-on-click="go-back"` |
+| `onclick="window.open('…', 'labs', 'width=900,height=700')"` | `<a href="…" data-on-click="open-window" data-window="labs" data-window-size="900x700">` |
+| `onload="document.forms[0].keyword.focus()"`, also with `select()` | `data-start="focus"` on the field |
+| `$('#t').DataTable({…})` | `data-start="carlos.table"` on the table, with the options as `data-page-length="25"`, `data-order="[]"`. The page links `/js/carlosTable.js` |
+| A code block that loops over controls to bind them | The attribute on each control |
+| `form.onsubmit()`, `button.onclick()` called by a script | `form.requestSubmit()`, `button.click()` |
+
+Use the keyboard on each control that you changed. All focus, Tab and Enter behaviour stays as it was.
+
+The listener is on the document. If a library stops an event on its way up, bind the function in `carlosPage.start` with
+`addEventListener` on the element itself. Do the same for a widget with events of its own.
+
+## Parts that are loaded later
+
+```js
+await carlosPage.load(document.getElementById('details'), button.dataset.address);
+```
+
+`load` fetches the part, loads the script files that it links and that the page does not have yet, puts the HTML in place
+and starts each new `data-start`. If the user clicks twice, the last answer stays. A refused or failed request throws an error with
+`status`. Show it to the user. For HTML that a script has already, there is `carlosPage.insert(element, html)`. Only when a
+library inserts the HTML itself, call `carlosPage.begin(element)` afterwards.
+
+The part links its scripts itself, with the same tag, so it works in every page that loads it. Put `data-start` on an
+element of the part, never on `<body>`: a page that is loaded into another one loses its `<body>`. The Administration panel
+loads whole pages this way.
+
+A page that is a window of its own and also a part of others has two files: the part, and the window that includes it with
+`<jsp:include page="/WEB-INF/jsp/…"/>`. The handler answers a request for the part (`RequestNegotiation.isAjax`) with the part
+alone. The part links its own scripts, but not jQuery and jQuery UI, which the page around it brings.
+
+A widget looks for the dialog around it when it is made, and the focus needs a visible field. So for a part in a dialog of
+jQuery UI: make the dialog with `autoOpen: false`, insert the part, then open the dialog.
+
+An inline script of a part does not run with `carlosPage.load`. A page can use it only for parts that are finished. The
+loaders `$(…).load()` and `Ajax.Updater` with `evalScripts` stay until then. They also start a finished part.
+
+## Windows
+
+A window tells the one that has opened it what has happened, and that one decides what to do:
+
+```js
+// In the window
+carlosPage.tell('carlos:lab-signed', {review: 17});
+window.close();
+
+// In the page behind it
+window.addEventListener('carlos:lab-signed', (event) => remove(event.detail.review));
+```
+
+`tell` returns `false` if there is no page behind the window any more, or if it shows another site by now. Never write into
+the fields of the other window, and never call `window.opener` without `carlosPage.opener()`, which has the same checks.
+
+While only one of the two pages is finished, the contract between them stays as it is:
+
+- The window is finished, the page behind it is not: call its function with `carlosPage.opener()?.refreshLabs?.()`, or
+  fill in its field as before.
+- The page behind is finished, the window is not: [keep the name](#names-that-others-call).
+
+Pages open windows also with `popup`, `popupPage` and `newWindow` of `Oscar.js` and `global.js`. These follow the setting of
+the user for tabs and windows. Keep the call, and make it in the action.
+
+## Names that others call
+
+A function of a page can be called from outside: by an installed eForm, by a form package, by a window that the page has
+opened, or by the page around a frame. Before you move a function, search for its name in
+
+- `src/main/webapp` with `opener.`, `parent.`, `top.` and `window.frames` before it, and in HTML that Java writes,
+- `docs/eform-oscar19-compatibility.md` and `src/main/webapp/library/eforms`,
+- the packages of [medical forms](../native-forms/spec/runtime.md),
+- `scripts/`, because browser checks use the same names, ids and attributes.
+
+If there is a caller, the script keeps the name, says who calls it, and has a test:
+
+```js
+// Called by the window of efmpatientformlist.jsp.
+window.refreshLabs = () => carlosPage.load(list, list.dataset.address);
+```
+
+The same holds for the ids and field names that somebody else reads or fills in. Without a caller, the function gets no
+global name. The content of an installed eForm is not a page of CARLOS. These rules do not apply to it, and the pages that
+show it (`efmshowform_data.jsp`, `efmformadd_data.jsp`) have [their own policy](../security/content-security-policy.md).
+
+## The list of unfinished pages
+
+`src/test/resources/policy/unfinished-pages.tsv` names every page, include and script file that breaks a rule, with counts:
+
+| Column | Counts |
+| --- | --- |
+| `java` | Scriptlets, declarations, expressions and `jsp:useBean` |
+| `access` | Tags that decide about a right or fetch something, such as `security:oscarSec`, and `sessionScope`, `applicationScope`, `cookie` in EL |
+| `inline` | Script blocks with code |
+| `handlers` | `on…` attributes, also in HTML that a script builds |
+| `addresses` | `javascript:` addresses |
+| `eval` | `eval`, `new Function`, timers with a text |
+| `unpinned` | Links to scripts without an integrity value |
+| `policy` | 1 for a whole page that does not declare the script policy |
+
+The test fails when a count is higher than in the list and also when it is lower. After you have finished something, write
+the list anew. The command refuses a list with a higher sum:
+
+```bash
+mvn test -Dtest=PageSourcePolicyUnitTest -Dcarlos.pages.writeList=true
+```
+
+If two branches have changed the list, take either side of the conflict and run the command. The list goes away with its
+last line.
+
+## Compare a page with the one before
+
+A page must look and work the same after you have changed its inside. Compare it:
+
+1. Before you touch the page, write its test with `JspRenderServer`. Give it the controller, the beans that reach the
+   database and FAKE data, and ask for the address:
+
+   ```java
+   server = JspRenderServer.builder(directory)
+           .bean(SecurityInfoManager.class, rights)
+           .bean(LabReviewDao.class, reviews)
+           .controller(LabReviewsController.class)
+           .start();
+   JspRenderServer.RenderedPage page = server.open("/lab/Reviews").parameter("days", "30").render(request -> { });
+   ```
+
+   `controller(…)` makes the controller and its services from the beans of the test. So the same test runs before and
+   after, although the controller gets other arguments. Cover each branch of the page: with and without rows, each right,
+   each province, values with quotes and tags, a refused form.
+2. Record what the old page answers, change the page, and record again:
+
+   ```bash
+   mvn test -Dtest=LabReviewsPageTest -Dcarlos.pages.record=/tmp/pages/before
+   mvn test -Dtest=LabReviewsPageTest -Dcarlos.pages.record=/tmp/pages/after
+   ```
+3. Compare the two folders. The class needs only jsoup:
+
+   ```bash
+   java -cp target/test-classes:$(find ~/.m2 -name 'jsoup-1*.jar' | tail -1) \
+       io.github.carlos_emr.carlos.test.web.PageComparison /tmp/pages/before /tmp/pages/after
+   ```
+
+The report says `same` if all elements, attributes and texts are the same, apart from what is for scripts. Under each page it
+lists the scripts and the handlers before and after. `CHECK` marks a control that had a handler and names no action now.
+Read the list: each function that a control had must have a successor, or a reason why it has none.
+
+A difference that you want is a decision. Say it in the commit, and have the test check it. Dates of today and random
+numbers differ in every run. Give them to the assembler with a `Clock`, or have the page test ignore them.
+
+The comparison does not run scripts. Run the browser checks of the page, or write one:
+[Clinical workflow browser checks](../ui-tests/clinical-workflow-browser-checks.md).
+
+## The mechanical part
+
+`scripts/finish-page.js` rewrites what is written in a usual way and leaves everything else as it is. It says how much is
+left:
+
+```bash
+node scripts/finish-page.js src/main/webapp/WEB-INF/jsp/lab/reviews.jsp --mark "_lab r"
+# java 41 -> 12, rights 1 -> 0, blocks 2 -> 2, handlers 9 -> 9, addresses 3 -> 3, links 7 -> 0
+```
+
+| Part | What it does |
+| --- | --- |
+| Always | `<%= request.getContextPath() %>` becomes `${pageContext.request.contextPath}`. Links to scripts and style sheets become `<carlos:script>` and `<carlos:stylesheet>` |
+| `--mark "_lab r"` | Removes the block at the top that asks for a right, if the mark of the handler asks for the same or more. Give the mark of the handler, not that of the page. Do not use it for a page that another page includes |
+| `--values props` | For medical forms. `props.getProperty("x", "")` becomes `${page.values.x}` in the same encoder, and the state of a box becomes `${page.checked('x')}` |
+| `--move js/lab/reviews.js` | Moves the first script block without values of the server into a new file. The link has no `defer`, so the block runs at the same moment as before, and its functions keep their global names |
+| `--dry-run` | Changes nothing |
+
+It has no parser for Java or JSP. Compare the page afterwards, as after your own changes. A moved script is still an old
+script: put it into a function, bind its events and add `defer` when you finish the page.
+
+## Finish a page, step by step
+
+1. Look up who uses the page: its controller, the pages that link, include or load it, who calls its functions, and the
+   checks in `scripts/`.
+2. Write the page test against the old page and record it.
+3. Let [the tool](#the-mechanical-part) do what it can. Move the rest of the Java into the assembler and the record, and
+   compare. Commit.
+4. Move the scripts into a file and the events into attributes, and compare. Declare the policy.
+5. Remove what nobody uses any more: functions without a caller, imports, taglibs.
+6. Write the [list](#the-list-of-unfinished-pages) anew. Adapt the checks in `scripts/` that use changed names.
+7. Use the page in a browser with the console open, with the mouse and with the keyboard.

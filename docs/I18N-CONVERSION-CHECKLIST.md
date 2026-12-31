@@ -6,7 +6,7 @@ both fully-hardcoded files (audit category: `none`) and partially-converted file
 
 **Related documents:**
 - [I18N-STANDARDS.md](I18N-STANDARDS.md) — key naming rules, patterns, encoding requirements
-- [JSP-REFACTORING-GUIDE.md](JSP-REFACTORING-GUIDE.md) — full JSP modernization workflow
+- [Pages that only draw](architecture/pages.md) — the standard for a page
 
 ---
 

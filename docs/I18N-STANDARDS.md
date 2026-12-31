@@ -6,7 +6,7 @@ i18n coverage gaps identified by the audit tooling.
 
 **Related documents:**
 - [I18N-CONVERSION-CHECKLIST.md](I18N-CONVERSION-CHECKLIST.md) — per-file conversion checklist
-- [JSP-REFACTORING-GUIDE.md](JSP-REFACTORING-GUIDE.md) — full JSP modernization workflow
+- [Pages that only draw](architecture/pages.md) — the standard for a page
 
 ---
 

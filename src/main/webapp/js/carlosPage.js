@@ -1,0 +1,225 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+/**
+ * What the scripts of the pages have in common: how a control finds its function, how a part of a page
+ * starts its script, how a part is loaded later, and how a window talks to the one that opened it.
+ * The rules and examples are in docs/architecture/pages.md.
+ */
+(function () {
+    'use strict';
+
+    // A part of a page can bring this file along with it. The first one stays.
+    if (window.carlosPage) return;
+
+    /** Event name -> action name -> function. */
+    const actions = new Map();
+    /** Name of a part -> function. */
+    const starters = new Map();
+    /** Element -> the names it has been started for. */
+    const started = new WeakMap();
+    /** Element -> the number of its last load. */
+    const loads = new WeakMap();
+    /** Address of a script file -> the promise of its load. */
+    const files = new Map();
+
+    /** These events happen at one element and do not travel up from it. */
+    const LOCAL = new Set(['focus', 'blur', 'load', 'error', 'scroll', 'invalid', 'toggle', 'mouseenter', 'mouseleave']);
+    /** The browser turns Enter and Space on these into a click by itself. On a link it does so for Enter only. */
+    const CLICKABLE = 'button, input, select, textarea, summary';
+
+    /**
+     * Says which function belongs to which action.
+     *
+     *   <button type="button" data-on-click="notes.sign" data-note="17">
+     *
+     *   carlosPage.on('click', {'notes.sign': (control, event) => sign(control.dataset.note)});
+     *
+     * One listener on the document serves every control, also one that is inserted later. The browser's own
+     * reaction stays unless the function calls event.preventDefault(); what the function returns has no meaning.
+     * Only a link to "#" never moves the page.
+     */
+    function on(type, functions) {
+        if (!actions.has(type)) {
+            actions.set(type, new Map());
+            // Nothing travels up to the document for the local ones, so they are caught on the way down.
+            document.addEventListener(type, run, LOCAL.has(type));
+        }
+        const known = actions.get(type);
+        for (const [name, action] of Object.entries(functions)) {
+            if (typeof action !== 'function') throw new TypeError('The action ' + name + ' is not a function');
+            keep(known, name, action, 'an action for ' + type);
+        }
+    }
+
+    /**
+     * Some panels fetch their parts with jQuery's load(), which runs the script files of a part each time. The
+     * functions of the last run count then. Another function under a name that is taken is a mistake.
+     */
+    function keep(known, name, added, what) {
+        if (known.has(name) && String(known.get(name)) !== String(added)) {
+            throw new Error('Two scripts have ' + what + ' with the name ' + name);
+        }
+        known.set(name, added);
+    }
+
+    function run(event) {
+        const attribute = 'data-on-' + event.type;
+        const path = LOCAL.has(event.type) ? [event.target] : event.composedPath();
+        for (const control of path) {
+            if (event.cancelBubble) return;
+            if (!(control instanceof Element) || !control.hasAttribute(attribute)) continue;
+            // A link that leads nowhere is there for its look only.
+            if (event.type === 'click' && control.matches('a[href="#"]')) event.preventDefault();
+            const name = control.getAttribute(attribute);
+            const action = actions.get(event.type).get(name);
+            if (action) action(control, event);
+            else console.error('No script has the action ' + name + ' for ' + event.type);
+        }
+    }
+
+    /**
+     * Says how a part of a page starts.
+     *
+     *   <div data-start="lab.list" data-settings="${carlos:forJsonAttribute(page.settings)}">
+     *
+     *   carlosPage.start('lab.list', (list) => { const settings = JSON.parse(list.dataset.settings); ... });
+     *
+     * The function runs once for each such element: for those of the page when the page has been read, and for
+     * those of a part that insert() or load() brings when it is in its place.
+     */
+    function start(name, starter) {
+        keep(starters, name, starter, 'a start');
+        if (document.readyState !== 'loading') begin(document);
+    }
+
+    /** Starts what is new below an element. Only for a script that puts HTML into the page without insert(). */
+    function begin(root) {
+        const parts = [...root.querySelectorAll('[data-start]')];
+        if (root instanceof Element && root.hasAttribute('data-start')) parts.unshift(root);
+        for (const part of parts) {
+            const name = part.dataset.start;
+            const done = started.get(part) || new Set();
+            if (!starters.has(name) || done.has(name)) continue;
+            started.set(part, done.add(name));
+            starters.get(name)(part);
+        }
+    }
+
+    /**
+     * Replaces the content of an element with HTML that CARLOS has drawn, and starts it. The script files that
+     * the HTML names are loaded first, each once for the whole page and with its integrity value.
+     */
+    async function insert(target, html) {
+        const turn = (loads.get(target) || 0) + 1;
+        loads.set(target, turn);
+        await place(target, html, turn);
+    }
+
+    /** Fetches a part of the page and inserts it. Of several loads into one element the last one counts. */
+    async function load(target, address) {
+        const turn = (loads.get(target) || 0) + 1;
+        loads.set(target, turn);
+        const answer = await fetch(address, {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin'});
+        if (!answer.ok) throw Object.assign(new Error('The answer has the status ' + answer.status), {status: answer.status});
+        await place(target, await answer.text(), turn);
+    }
+
+    async function place(target, html, turn) {
+        const template = document.createElement('template');
+        template.innerHTML = html;
+        // A script that arrives this way does not run by itself.
+        for (const script of template.content.querySelectorAll('script')) {
+            script.remove();
+            if (script.hasAttribute('src')) await file(script);
+            else if (!/json/.test(script.type)) console.error('A part of a page has an inline script, which does not run');
+        }
+        if (loads.get(target) !== turn) return;
+        target.replaceChildren(template.content);
+        begin(target);
+    }
+
+    /** Without the version: a page that is not finished links the same file without it. */
+    function pathOf(address) {
+        const {origin, pathname} = new URL(address, document.baseURI);
+        return origin + pathname;
+    }
+
+    function file(found) {
+        const address = pathOf(found.getAttribute('src'));
+        const isHere = [...document.scripts].some((script) => script.src && pathOf(script.src) === address);
+        if (!files.has(address)) {
+            files.set(address, isHere ? Promise.resolve() : new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                for (const {name, value} of found.attributes) script.setAttribute(name, value);
+                script.async = false;
+                script.onload = resolve;
+                script.onerror = () => {
+                    // Another try is possible.
+                    files.delete(address);
+                    script.remove();
+                    reject(new Error('A script file could not be loaded: ' + address));
+                };
+                document.head.append(script);
+            }));
+        }
+        return files.get(address);
+    }
+
+    /** The window that opened this one, or null if there is none, it is closed or it shows another site by now. */
+    function opener() {
+        try {
+            const from = window.opener;
+            return from && !from.closed && from.location.origin === window.location.origin ? from : null;
+        } catch {
+            return null;
+        }
+    }
+
+    /**
+     * Tells the window that opened this one what has happened. That window listens with
+     * window.addEventListener('carlos:note-signed', (event) => ... event.detail ...). True if there was one to tell.
+     */
+    function tell(name, detail) {
+        const from = opener();
+        if (!from) return false;
+        // This window can close at once, so the other one gets values of its own.
+        const own = detail === undefined ? null : from.JSON.parse(JSON.stringify(detail));
+        from.dispatchEvent(new from.CustomEvent(name, {detail: own}));
+        return true;
+    }
+
+    on('click', {
+        'close-window': () => window.close(),
+        'print-page': () => window.print(),
+        'go-back': () => window.history.back(),
+        // <a href="..." data-on-click="open-window" data-window="labs" data-window-size="900x700">: width x height
+        'open-window': (link, event) => {
+            // With such a key the browser opens the link where the user wants it.
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            const [width, height] = (link.dataset.windowSize || '900x700').split('x');
+            const opened = window.open(link.href, link.dataset.window || '_blank', 'height=' + height + ',width=' + width
+                + ',location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=0,left=0');
+            if (opened) opened.focus();
+        }
+    });
+
+    // <input data-start="focus">: the field that the user fills in first. A text in it is selected.
+    start('focus', (field) => {
+        field.focus();
+        field.select?.();
+    });
+
+    // An element that is no control, but says that it is a button, is used with the keyboard like one.
+    document.addEventListener('keydown', (event) => {
+        const control = event.target;
+        if ((event.key !== 'Enter' && event.key !== ' ') || !(control instanceof Element)
+                || !control.matches('[role="button"][data-on-click]') || control.matches(CLICKABLE)
+                || (event.key === 'Enter' && control.matches('a[href]'))) return;
+        event.preventDefault();
+        control.click();
+    });
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => begin(document));
+
+    window.carlosPage = Object.freeze({on, start, begin, insert, load, opener, tell});
+}());
