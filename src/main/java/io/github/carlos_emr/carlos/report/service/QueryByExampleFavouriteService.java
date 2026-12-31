@@ -74,17 +74,26 @@ public class QueryByExampleFavouriteService {
         return favourites.findByProviderAndQuery(providerNo, query).stream().findFirst().map(ReportByExamplesFavorite::getName);
     }
 
-    /** Keeps a query under a name, once. Without a query there is nothing to keep. */
+    /**
+     * Keeps a query under a name, once. Without a query there is nothing to keep.
+     * <p>The database finds a favourite without regard to upper and lower case: that one takes over how both are
+     * written now.
+     */
     @Transactional
     public void add(String providerNo, String name, String query) {
-        if (StringUtils.isEmpty(query) || !favourites.findByEverything(providerNo, name, query).isEmpty()) {
+        if (StringUtils.isEmpty(query)) {
             return;
         }
-        ReportByExamplesFavorite added = new ReportByExamplesFavorite();
-        added.setProviderNo(providerNo);
-        added.setName(name);
-        added.setQuery(query);
-        favourites.persist(added);
+        ReportByExamplesFavorite favourite = favourites.findByEverything(providerNo, name, query).stream().findFirst()
+                .orElseGet(ReportByExamplesFavorite::new);
+        favourite.setProviderNo(providerNo);
+        favourite.setName(name);
+        favourite.setQuery(query);
+        if (favourite.getId() == null) {
+            favourites.persist(favourite);
+        } else {
+            favourites.merge(favourite);
+        }
     }
 
     /**

@@ -71,6 +71,15 @@ class QueryByExampleFavouriteServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldTakeOverTheSpelling_whenOnlyTheCaseDiffers() {
+        int first = add(USER, "FAKE mine");
+
+        favourites.add(USER, "FAKE Mine", QUERY);
+
+        assertThat(favourites.all(USER)).containsExactly(new Favourite(first, "FAKE Mine", QUERY));
+    }
+
+    @Test
     void shouldKeepNothing_withoutAQuery() {
         favourites.add(USER, "FAKE empty", "");
 
