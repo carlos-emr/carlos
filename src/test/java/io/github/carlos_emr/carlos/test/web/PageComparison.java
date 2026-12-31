@@ -38,7 +38,7 @@ import org.jsoup.nodes.TextNode;
  * <li>what is for scripts: script elements, event attributes, {@code data-…} attributes, a link that had a
  *     {@code javascript:} address. The report lists it, before and after, and names each control that had a handler
  *     and shows no sign of a new one;</li>
- * <li>what is for the look, such as {@code class} or {@code bgcolor}. The report lists it, and
+ * <li>what is for the look, such as style sheets, {@code class} or {@code bgcolor}. The report lists it, and
  *     {@code scripts/compare-page-look.js} compares the pictures of the two pages;</li>
  * <li>what has been added for keyboards and screen readers.</li>
  * </ul>
@@ -195,6 +195,7 @@ public final class PageComparison {
         Document old = Jsoup.parse(before.body());
         Document now = Jsoup.parse(after.body());
         result.looks(doctype(old), doctype(now));
+        compareStyles(takeStyles(old), takeStyles(now), result);
         List<Part> oldParts = parts(old, result, "before");
         result.scripts().add("before: policy " + (before.policy().isEmpty() ? "none" : before.policy()));
         List<Part> nowParts = parts(now, result, "after");
@@ -207,6 +208,28 @@ public final class PageComparison {
         return page.documentType() == null ? "no doctype" : page.documentType().outerHtml().strip().toLowerCase(Locale.ROOT);
     }
 
+    /** Takes the style sheets and the style elements out of the page. Only the pictures can say what they do. */
+    private static List<String> takeStyles(Document page) {
+        List<String> styles = new ArrayList<>();
+        for (Element style : page.select("style, link[rel~=(?i)\\bstylesheet\\b]")) {
+            Map<String, String> attributes = attributes(style);
+            String media = attributes.containsKey("media") ? " for " + attributes.get("media") : "";
+            styles.add(("style".equals(style.normalName()) ? "style " + spaced(style.data())
+                    : "style sheet " + attributes.get("href")) + media);
+            style.remove();
+        }
+        return styles;
+    }
+
+    private static void compareStyles(List<String> old, List<String> now, Result result) {
+        if (Set.copyOf(old).equals(Set.copyOf(now))) {
+            result.looks("style sheets", old.equals(now) ? "style sheets" : "style sheets in another order");
+            return;
+        }
+        old.stream().filter(style -> !now.contains(style)).forEach(style -> result.looks(cut(style, 100), "nothing"));
+        now.stream().filter(style -> !old.contains(style)).forEach(style -> result.looks("nothing", cut(style, 100)));
+    }
+
     private static List<Part> parts(Document page, Result result, String when) {
         List<Part> parts = new ArrayList<>();
         collect(page, null, parts, result, when);
@@ -217,7 +240,7 @@ public final class PageComparison {
         for (Node child : node.childNodes()) {
             switch (child) {
                 case TextNode text -> collectText(text, parent, parts);
-                case DataNode style -> parts.add(text(parent, spaced(style.getWholeData())));
+                case DataNode data -> parts.add(text(parent, spaced(data.getWholeData())));
                 case Element script when "script".equals(script.normalName()) ->
                         result.scripts().add(when + ": script " + describe(script));
                 case Element element when isForScriptsOnly(element) -> {
@@ -287,7 +310,7 @@ public final class PageComparison {
             String name = attribute.getKey().toLowerCase(Locale.ROOT);
             attributes.put(name, WITHOUT_VALUE.contains(name) ? "" : attribute.getValue());
         }
-        if ("link".equals(element.normalName())) {
+        if (Set.of("link", "style").contains(element.normalName())) {
             attributes.remove("integrity");
             // Both say what holds without them.
             attributes.remove("type", "text/css");

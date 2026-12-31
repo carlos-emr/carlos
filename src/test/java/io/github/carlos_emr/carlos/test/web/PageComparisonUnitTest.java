@@ -130,9 +130,20 @@ class PageComparisonUnitTest {
 
         assertThat(compare(box.formatted("checked='checked'"), box.formatted("checked")).differences()).isEmpty();
         assertThat(compare(box.formatted("checked"), box.formatted("")).differences()).isNotEmpty();
-        String style = "<link rel=stylesheet href=a.css %s>";
-        assertThat(compare(style.formatted("type=text/css media=all"), style.formatted("")).differences()).isEmpty();
-        assertThat(compare(style.formatted("media=print"), style.formatted("")).differences()).isNotEmpty();
+    }
+
+    @Test
+    void shouldNameTheStyleSheets_asWhatIsForTheLook() {
+        String sheet = "<link rel=stylesheet href=a.css %s><p>One</p>";
+        assertThat(compare(sheet.formatted("type=text/css media=all"), sheet.formatted("integrity=x")).look()).isEmpty();
+        assertThat(compare(sheet.formatted("media=print"), sheet.formatted("")).look())
+                .containsOnlyKeys("style sheet a.css for print -> nothing", "nothing -> style sheet a.css");
+
+        String rules = "<style>\np { color: red }\n</style>";
+        PageComparison.Result result = compare(rules + sheet, "<link rel=stylesheet href=b.css>" + sheet);
+        assertThat(result.differences()).isEmpty();
+        assertThat(result.look()).containsOnlyKeys("style p { color: red } -> nothing", "nothing -> style sheet b.css");
+        assertThat(compare(rules + sheet, sheet + rules).look()).containsOnlyKeys("style sheets -> style sheets in another order");
     }
 
     @Test

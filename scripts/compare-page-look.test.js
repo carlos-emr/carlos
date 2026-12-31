@@ -50,6 +50,18 @@ test('scripts run under the policy of the page, with the files of the applicatio
   assert.ok(lines.some((line) => line.startsWith('with its scripts: ')), lines.join('\n'));
 });
 
+test('a page that is not drawn the same each time is compared more than once', async (t) => {
+  const files = {webapp: path.join(folder, 'webapp'), webappBefore: path.join(folder, 'webapp')};
+  const linked = page('<p>Text</p><script src="/carlos/js/x.js"></script>');
+  const read = fs.readFileSync;
+  let answers = ['narrow', 'wide', 'narrow'];
+  t.mock.method(fs, 'readFileSync', (file, ...more) => (file.endsWith('x.js') ? `document.body.append("${answers.shift() ?? 'wide'}")` : read(file, ...more)));
+  assert.deepEqual((await compare(browser, linked, linked, files)).lines, []);
+  answers = Array.from({length: 8}, (_, at) => `always another width ${at}`);
+  assert.match((await compare(browser, linked, linked, files)).lines[0], /^with its scripts: \d+ points differ/);
+  assert.deepEqual(answers, []);
+});
+
 test('an address leads to a file of the application and to nothing else', () => {
   const webapp = path.join(folder, 'webapp');
   assert.equal(fileOf(webapp, 'http://127.0.0.1/carlos/js/x.js?v=1'), path.join(webapp, 'js/x.js'));

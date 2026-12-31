@@ -23,6 +23,7 @@ const VIEW = {width: 1000, height: 800};
 const TYPES = {'.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png',
   '.gif': 'image/gif', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.html': 'text/html'};
 const SHOWN = 12;
+const ATTEMPTS = 4;
 
 /** One answer of a page test. PageRecording.java says what the lines are. */
 function readRecording(file) {
@@ -136,14 +137,30 @@ async function pointsBetween(browser, old, now) {
   }
 }
 
+/**
+ * Opens both pages until a picture of the one is a picture of the other. With its scripts a page need not look the same each
+ * time: a table script that sets the widths of its columns gets others if it is faster than the font.
+ */
+async function openBoth(browser, sides, javaScriptEnabled) {
+  const [olds, nows] = [[], []];
+  let points = '';
+  for (let attempt = 0; attempt < (javaScriptEnabled ? ATTEMPTS : 1); attempt++) {
+    const [was, is] = await Promise.all(sides.map(([recording, webapp]) => open(browser, recording, webapp, javaScriptEnabled)));
+    olds.push(was);
+    nows.push(is);
+    if (olds.some((old) => nows.some((now) => old.picture.equals(now.picture)))) return {was, is, points: ''};
+    points = await pointsBetween(browser, was.picture, is.picture);
+    if (!points) break;
+  }
+  return {was: olds.at(-1), is: nows.at(-1), points};
+}
+
 /** Compares one page. `lines` is empty if it looks the same. */
 async function compare(browser, old, now, {webappBefore = WEBAPP, webapp = WEBAPP} = {}) {
   const lines = [];
   const pictures = [];
   for (const [javaScriptEnabled, view] of [[false, 'as drawn by the server'], [true, 'with its scripts']]) {
-    const was = await open(browser, old, webappBefore, javaScriptEnabled);
-    const is = await open(browser, now, webapp, javaScriptEnabled);
-    const points = was.picture.equals(is.picture) ? '' : await pointsBetween(browser, was.picture, is.picture);
+    const {was, is, points} = await openBoth(browser, [[old, webappBefore], [now, webapp]], javaScriptEnabled);
     if (points) {
       const differences = differencesBetween(was.seen, is.seen);
       lines.push(`${view}: ${points}`, ...differences.slice(0, SHOWN).map((line) => '  ' + line));
