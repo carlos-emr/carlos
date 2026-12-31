@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartClientEntryException;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -88,7 +89,7 @@ public class SmartAdminController {
     public String saveConfig(@RequestParam(defaultValue = "false") boolean smartEnabled,
             @RequestParam(required = false) String fhirBaseUrl, LoggedInInfo user) {
         administration.getObject().savePlatformConfig(user, smartEnabled, fhirBaseUrl);
-        return "redirect:/admin/smart/viewClients?configured=1";
+        return SAVED;
     }
 
     @PostMapping("/admin/smart/saveClient")
@@ -119,8 +120,9 @@ public class SmartAdminController {
     @PostMapping("/admin/smart/rotateKey")
     @RequiresPrivilege(value = SmartPrivileges.SMART_ADMIN, level = SecurityInfoManager.WRITE)
     public String rotateKey(@RequestParam(required = false) String algorithm, LoggedInInfo user) {
-        String chosen = StringUtils.isBlank(algorithm) ? "RS256" : algorithm.trim();
-        if (!"ES384".equals(chosen) && !"RS256".equals(chosen)) {
+        String chosen = StringUtils.isBlank(algorithm)
+                ? SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM : algorithm.trim();
+        if (!SmartKeyEnvelopeService.SIGNING_ALGORITHMS.contains(chosen)) {
             throw new SmartProtocolException(400, "invalid_request", "Unknown signature type");
         }
         administration.getObject().rotateSigningKey(user, chosen);

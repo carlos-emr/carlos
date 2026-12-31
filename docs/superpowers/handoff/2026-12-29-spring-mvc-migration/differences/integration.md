@@ -90,6 +90,9 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 
 - integration-21 Refusals. Before: switching an application that is gone on or off was the page for unexpected errors (500), and a request that did not say "on" or "off" switched it off and ended its access. Now: 404 and 400. A refusal of the
   SMART administration has an incident number in the log, and its status as before. Tests: `SmartAdminControllerUnitTest`.
+- integration-22 Signing keys. Before: the page offers the signature type RS384, and choosing it was answered with 400; "The signing key was withdrawn" was also the answer for a key that does not exist. Now: RS384 makes a key, and an unknown
+  key is 404. A key that was withdrawn before still gets the confirmation, so a double click does no harm. Tests: `SmartAdminControllerUnitTest`, `SmartAdminServiceIntegrationTest`.
+- integration-23 Settings (`/admin/smart/saveConfig`). Before: nothing on the page said that they were saved. Now: "Your change was saved." Test: `SmartAdminControllerUnitTest`.
 
 ## Found, not changed
 

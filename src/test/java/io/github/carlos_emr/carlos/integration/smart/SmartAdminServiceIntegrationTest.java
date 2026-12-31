@@ -166,7 +166,8 @@ class SmartAdminServiceIntegrationTest {
     void shouldKeepTheKeyInUse_whenAnUnknownOneIsWithdrawn() {
         String active = rotate();
         for (String unknown : List.of(" ", "bad id", "a".repeat(65), "smart-unknown")) {
-            service.withdrawSigningKey(administrator, unknown);
+            assertThatThrownBy(() -> service.withdrawSigningKey(administrator, unknown))
+                    .isInstanceOfSatisfying(SmartProtocolException.class, error -> assertThat(error.getHttpStatus()).isEqualTo(404));
         }
         assertThat(service.listActiveSigningKeys(administrator)).extracting(SmartSigningKey::getKid).containsExactly(active);
     }

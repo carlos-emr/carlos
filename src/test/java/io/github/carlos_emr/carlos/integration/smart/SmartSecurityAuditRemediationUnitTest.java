@@ -979,11 +979,12 @@ class SmartSecurityAuditRemediationUnitTest {
         verify(keyDao).markRetiredExcept(created.getKid(), "999998", NOW);
         verify(audit).recordSuccess("999998", null, "SMART_SIGNING_KEY_ROTATED", "ADMIN", null, null, null);
 
-        // M-1: a compromised key is withdrawn at once, and that is recorded; an unknown one changes nothing.
+        // M-1: a compromised key is withdrawn at once, and that is recorded; an unknown one is refused.
         adminSvc.withdrawSigningKey(admin, "FAKE-compromised-kid");
         verify(keyDao).withdraw("FAKE-compromised-kid", "999998", NOW);
         verify(audit).record("999998", null, "SMART_SIGNING_KEY_WITHDRAWN", "ADMIN", null, "SUCCESS", null, null);
-        adminSvc.withdrawSigningKey(admin, "FAKE-unknown-kid");
+        assertThatThrownBy(() -> adminSvc.withdrawSigningKey(admin, "FAKE-unknown-kid"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> assertThat(ex.getHttpStatus()).isEqualTo(404));
         verifyNoMoreInteractions(audit);
     }
 

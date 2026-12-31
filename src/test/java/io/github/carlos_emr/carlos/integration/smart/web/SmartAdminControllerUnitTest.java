@@ -148,6 +148,7 @@ class SmartAdminControllerUnitTest {
 
     @ParameterizedTest
     @CsvSource({"true, true", "'', false"})
+    @DisplayName("should save the settings and let the page say so")
     void shouldSaveTheSettings_asTheFormSendsThem(String checkbox, boolean enabled) throws Exception {
         Map<String, String> settings = new HashMap<>(Map.of("fhirBaseUrl", "https://emr.example.test/carlos/fhir/r4"));
         if (!checkbox.isEmpty()) {
@@ -157,7 +158,7 @@ class SmartAdminControllerUnitTest {
         MockHttpServletResponse answer = post("saveConfig", settings);
 
         verify(service).savePlatformConfig(administrator, enabled, "https://emr.example.test/carlos/fhir/r4");
-        assertThat(answer.getRedirectedUrl()).startsWith(CONTEXT_PATH + VIEW + "?");
+        assertThat(answer.getRedirectedUrl()).isEqualTo(CONTEXT_PATH + VIEW + "?saved=1");
     }
 
     @Test
@@ -255,7 +256,7 @@ class SmartAdminControllerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource(nullValues = "-", value = {"-, RS256", "' ', RS256", "RS256, RS256", "' ES384 ', ES384"})
+    @CsvSource(nullValues = "-", value = {"-, RS256", "' ', RS256", "RS256, RS256", "RS384, RS384", "' ES384 ', ES384"})
     void shouldCreateAKey_ofTheChosenType(String chosen, String algorithm) throws Exception {
         MockHttpServletResponse answer = post("rotateKey", chosen == null ? Map.of() : Map.of("algorithm", chosen));
 

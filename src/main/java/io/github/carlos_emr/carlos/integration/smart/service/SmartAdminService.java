@@ -748,6 +748,9 @@ public class SmartAdminService {
         beginKeyChange(actor);
         Optional<SmartSigningKey> inUse = signingKeyDao.findPrimaryActiveKey();
         if (!signingKeyDao.withdraw(kid, actor, clock.instant())) {
+            if (signingKeyDao.findByKid(kid).isEmpty()) {
+                throw new SmartProtocolException(404, "not_found", "Unknown signing key");
+            }
             return;
         }
         if (inUse.isPresent() && inUse.get().getKid().equals(kid)) {
