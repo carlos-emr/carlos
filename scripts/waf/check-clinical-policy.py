@@ -1656,6 +1656,16 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.append(request_case("report-template-get", 6802, templates + "addTemplate", "xmltext", XSS, method="GET",
                               expect="inbound", signatures=("941100", "941110")))
 
+    # Rules 1401 and 1403 (favourites of Query by Example): each address reads the query from a field of its own.
+    favourite = "/carlos/oscarReport/RptByExamplesFavorite"
+    for address, read, other in ((favourite, "query", "newQuery"), (favourite + "Edit", "newQuery", "query")):
+        page = address.rsplit("/", 1)[1]
+        cases.append(request_case(f"query-favourite-{page}-{read}", 6802, address, read, "1' OR 1=1--"))
+        cases.append(request_case(f"query-favourite-{page}-other-field", 6802, address, other, "1' OR 1=1--",
+                                  expect="inbound", signatures=("942100",)))
+        cases.append(request_case(f"query-favourite-{page}-get", 6802, address, read, "1' OR 1=1--", method="GET",
+                                  expect="inbound", signatures=("942100",)))
+
     # Rule 1142 (ProviderTemplate): unique case-sensitive Save operation with horizontal-whitespace-only \A...\z anchor.
     provider_tpl = "/carlos/admin/ProviderTemplate"
     for label, op in (("plain", "Save"), ("padded-spaces", " Save "), ("padded-tab", "\tSave\t")):

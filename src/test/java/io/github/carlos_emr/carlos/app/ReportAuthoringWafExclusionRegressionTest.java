@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,8 +72,10 @@ class ReportAuthoringWafExclusionRegressionTest {
         return Stream.of(
                 Arguments.of("1400", "/carlos/oscarReport/RptByExample",
                         List.of("attack-sqli;sql"), 1),
-                Arguments.of("1401", "/carlos/oscarReport/RptByExamplesFavorite(?:Edit)?",
-                        List.of("attack-sqli;query", "attack-sqli;newQuery"), 1),
+                Arguments.of("1401", "/carlos/oscarReport/RptByExamplesFavorite",
+                        List.of("attack-sqli;query"), 1),
+                Arguments.of("1403", "/carlos/oscarReport/RptByExamplesFavoriteEdit",
+                        List.of("attack-sqli;newQuery"), 1),
                 Arguments.of("1402", "/carlos/oscarReport/reportByTemplate/(?:addTemplate|updateTemplate)",
                         List.of("attack-sqli;xmltext", "attack-xss;xmltext"), 1));
     }
@@ -121,18 +124,18 @@ class ReportAuthoringWafExclusionRegressionTest {
         assertThat(rule).doesNotContain("ARGS:action");
     }
 
-    @Test
-    @DisplayName("the favourites rule should name only the two addresses that read a query")
-    void shouldNameEditorAndSave_forFavouritesRule() throws IOException {
+    @ParameterizedTest
+    @CsvSource({"1401,RptByExamplesFavorite,RptByExamplesFavoriteEdit", "1403,RptByExamplesFavoriteEdit,RptByExamplesFavorite"})
+    @DisplayName("each favourites rule should name only the address that reads its field")
+    void shouldNameOneAddress_forFavouritesRules(String ruleId, String named, String other) throws IOException {
         // Deleting a favourite sends its number only.
-        Pattern addresses = addresses(readRule("1401"));
+        Pattern addresses = addresses(readRule(ruleId));
         String reports = "/carlos/oscarReport/";
 
-        assertThat(List.of("RptByExamplesFavorite", "RptByExamplesFavoriteEdit", "RptByExamplesFavorite?x=1",
-                "RptByExamplesFavoriteEdit;x=1"))
+        assertThat(List.of(named, named + "?x=1", named + ";x=1"))
                 .allSatisfy(address -> assertThat(addresses.matcher(reports + address).find()).isTrue());
-        assertThat(List.of("RptByExamplesFavoriteDelete", "RptByExamplesFavorites", "RptByExamplesFavoriteEdit/x",
-                "RptByExamplesAllFavorites", "RptViewAllQueryByExamples"))
+        assertThat(List.of(other, "RptByExamplesFavoriteDelete", named + "s", named + "/x", "RptByExamplesAllFavorites",
+                "RptViewAllQueryByExamples"))
                 .allSatisfy(address -> assertThat(addresses.matcher(reports + address).find()).isFalse());
     }
 

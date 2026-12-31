@@ -433,7 +433,7 @@ REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf, ids 1200-1399, one rule per
 form class and route that saves the form or that its "Print" posts it to).
 The two report-authoring tools whose input IS SQL
 -- Query By Example (and its favourites) and the Report by Template editor --
-are exempted from the SQLi family on their specific arguments (ids 1400-1402;
+are exempted from the SQLi family on their specific arguments (ids 1400-1403;
 the template document from the XSS family too). The application checks the
 statement shape itself: before any QBE query runs (a favourite is stored text
 that only ever runs through that same check), and when a template is saved as
