@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewLinkReq2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 18,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "05cde2ac6e34c68cf0005d36e584995447503131"
+    "executableLines": 37,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 90.0,
+    "sourceBlob": "e3a794d0f1a609bbee641b282a31ba27cd321445"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0cc7c79b42e01a3067bc0159b01a538371c9bc0ddf74d258d8f5bba9656959ac"
 }
