@@ -407,7 +407,8 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         // report against all its siblings would return N squared pairs. The semi-join
         // keeps one row per candidate. The window groups equal accessions in SQL.
         return entityManager.createQuery("""
-                select a.labNumber, a.obrDate, cast(min(a.id) over (partition by a.accessionNumber) as Long)
+                select a.labNumber, a.obrDate, cast(min(a.id) over (partition by a.accessionNumber) as Long),
+                       a.healthNumber, a.sendingFacility
                   from Hl7TextInfo a left join Hl7TextMessage ma on ma.id = a.labNumber
                  where coalesce(ma.type, '') not in ('ExcellerisON', 'GDML', 'OLIS_HL7')
                    and a.accessionNumber in (

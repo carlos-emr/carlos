@@ -172,4 +172,24 @@ class ExcellerisOntarioTimesUnitTest {
                 + "OBR|1||FAKEACCN|P1^Synthetic panel|||" + orderTime + "|||||||||||||||||CHEMISTRY|F\r"
                 + "OBX|1|NM|2823-3^Potassium||4.1|mmol/L|||||F|||" + resultTime + "\r";
     }
+
+    @Test
+    void shouldRankCorrectionsAboveLongerCompletedReports_whenScoringOntarioVersions() throws HL7Exception {
+        String report = message("20260612120000", "");
+        String extraResult = "OBX|2|NM|FAKE^Synthetic||5.0|mmol/L|||||F\r";
+        var partial = new ExcellerisOntarioHandler();
+        partial.init(report.replace("CHEMISTRY|F", "CHEMISTRY|A") + extraResult);
+        var complete = new ExcellerisOntarioHandler();
+        complete.init(report + extraResult);
+        var correction = new ExcellerisOntarioHandler();
+        correction.init(report.replace("CHEMISTRY|F", "CHEMISTRY|C"));
+        var dual = new ExcellerisOntarioHandler();
+        dual.init(report + report.substring(report.indexOf("ORC|")).replace("CHEMISTRY|F", "CHEMISTRY|C"));
+
+        assertThat(partial.getOBXFinalResultCount()).isEqualTo(2);
+        assertThat(complete.getOBXFinalResultCount()).isEqualTo(102);
+        assertThat(correction.getOBXFinalResultCount()).isEqualTo(151);
+        assertThat(dual.getOrderStatus()).isEqualTo("Completed/Corrected");
+        assertThat(dual.getOBXFinalResultCount()).isEqualTo(152);
+    }
 }

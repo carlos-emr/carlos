@@ -3075,7 +3075,8 @@ input[id^='acklabel_']{
             }
 
 
-                if (headers.get(i).equals(handler.getOBRCommentHeader(j))) {
+                // Epsilon narrative comments already appear inline with their OBX rows.
+                if (!"EPSILON".equals(handler.getMsgType()) && headers.get(i).equals(handler.getOBRCommentHeader(j))) {
             %>
             <%
                 for (k = 0; k < handler.getOBRCommentCount(j); k++) {

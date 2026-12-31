@@ -43,6 +43,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -209,5 +211,25 @@ class DocumentServiceRegressionTest {
     @SuppressWarnings("unchecked")
     private static Map<String, String> responseEntity(ResponseEntity<?> response) {
         return (Map<String, String>) response.getBody();
+    }
+
+    @Test
+    void shouldRejectPendingUpload_whenBodyIsMissing() {
+        assertThat(service.uploadPendingDocuments(null, null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        verifyNoInteractions(documentManager);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1,-1", "A-2!,A2", "!!!,0"})
+    void shouldPreserveOnlyTheUnassignedSentinel_whenRoutingPendingDocuments(String supplied, String expected)
+            throws Exception {
+        grantPendingDocumentWriteAccess();
+        var document = validPendingDocument();
+        document.setProviderNo(supplied);
+        when(documentManager.createDocument(eq(loggedInInfo), any(Document.class), eq(DEMOGRAPHIC_NO),
+                eq(expected), eq(FILE_CONTENTS))).thenThrow(new FileValidationException("invalid file"));
+
+        assertThat(service.uploadPendingDocuments(document, null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(document.getProviderNo()).isEqualTo(expected);
     }
 }

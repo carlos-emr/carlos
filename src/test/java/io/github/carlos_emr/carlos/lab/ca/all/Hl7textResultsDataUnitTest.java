@@ -500,6 +500,7 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     private static io.github.carlos_emr.carlos.commn.model.Hl7TextInfo infoOf(int labNumber, String fillerOrderNumber) {
         var info = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
         info.setLabNumber(labNumber);
+        info.setHealthNumber("9999999999");
         info.setFillerOrderNum(fillerOrderNumber);
         return info;
     }
@@ -512,9 +513,11 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         when(messages.findTypesByIds(types.keySet())).thenReturn(types);
         var first = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
         first.setLabNumber(51);
+        first.setHealthNumber("9999999999");
         first.setObrDate("2026-12-01 09:00:00");
         var second = new io.github.carlos_emr.carlos.commn.model.Hl7TextInfo();
         second.setLabNumber(54);
+        second.setHealthNumber("9999999999");
         second.setObrDate(first.getObrDate());
         when(infos.findByLabIdViaMagic(51)).thenReturn(List.of(new Object[]{first, first}, new Object[]{second, first}));
 
@@ -672,7 +675,8 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         String date = "2026-12-01 09:00:00";
         when(messages.findTypesByIds(ids)).thenReturn(Map.of(20, "PATHL7", 21, "PATHL7", 22, "CLS"));
         when(infos.findVersionCandidatesByLabIds(Set.of(20, 21))).thenReturn(List.of(
-                new VersionCandidate(20, date, 1L), new VersionCandidate(21, date, 1L)));
+                new VersionCandidate(20, date, 1L, "9999999999", null),
+                new VersionCandidate(21, date, 1L, "9999999999", null)));
         when(infos.findChartVersions(ids)).thenReturn(List.of(
                 new ChartVersion(infoOf(20, ""), 1L, 2L, 1L),
                 new ChartVersion(infoOf(21, ""), 1L, 2L, 1L),
@@ -1453,5 +1457,39 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         String filter = properties.getProperty("HL7_LAB_MEASUREMENT_FILTER");
         assertThat(filter).as("the shipped HL7_LAB_MEASUREMENT_FILTER").isNotBlank();
         return filter;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CDL", "TRUENORTH", "BioTest", "MEDITECH", "Alpha", "CLS"})
+    void shouldIsolateOtherChartsAndConflictingHins_whenAnAccessionIsReused(String type) {
+        var messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        var infos = createAndRegisterMock(Hl7TextInfoDao.class);
+        var routes = createAndRegisterMock(PatientLabRoutingDao.class);
+        var selected = infoOf(20, "");
+        var correction = infoOf(21, "");
+        correction.setHealthNumber("9999999999AB");
+        var conflict = infoOf(22, "");
+        conflict.setHealthNumber("9999999998");
+        var rows = List.of(selected, correction, conflict, infoOf(23, ""), infoOf(24, ""));
+        rows.forEach(row -> row.setObrDate("2026-12-01 09:00:00"));
+        when(infos.findByLabIdViaMagic(20)).thenReturn(rows.stream().map(row -> new Object[]{row, selected}).toList());
+        when(routes.findDemographicNosByLabTypeAndLabNos("HL7", Set.of(20, 21, 22, 23, 24))).thenReturn(Map.of(
+                20, Set.of(42), 21, Set.of(0), 22, Set.of(42), 23, Set.of(43), 24, Set.of(42, 43)));
+        var message = new io.github.carlos_emr.carlos.commn.model.Hl7TextMessage();
+        message.setType(type);
+        when(messages.find(20)).thenReturn(message);
+        when(messages.findVersionSourceById(20)).thenReturn(new Hl7TextMessageDao.VersionSource(type, null));
+        when(messages.findTypesByIds(Set.of(20))).thenReturn(Map.of(20, type));
+        if (!"CLS".equals(type)) {
+            when(infos.findVersionCandidatesByLabIds(Set.of(20))).thenReturn(rows.stream()
+                    .map(row -> new VersionCandidate(row.getLabNumber(), row.getObrDate(), 1L, row.getHealthNumber(), null))
+                    .toList());
+        }
+
+        assertThat(Hl7textResultsData.getMatchingLabsForDisplay("20").labIds()).isEqualTo("20,21");
+        assertThat(Hl7textResultsData.getMatchingLabs("20")).isEqualTo("20,21");
+        assertThat(Hl7textResultsData.getMatchingLabs("20", ignored -> true)).isEqualTo("20,21");
+        assertThat(Hl7textResultsData.preloadInboxVersions(Set.of(20)).history("20")).isEqualTo("20,21");
+        assertThat(Hl7textResultsData.getMatchingLabsForPatientMatch("20")).isEqualTo("20,21");
     }
 }

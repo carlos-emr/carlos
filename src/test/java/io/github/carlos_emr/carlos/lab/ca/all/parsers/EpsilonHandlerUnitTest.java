@@ -108,6 +108,7 @@ class EpsilonHandlerUnitTest {
             assertThat(handler.getHeaders()).containsExactly("FOBT (ColonCancerCheck)");
             assertThat(handler.getOBXValueType(0, 0)).isEqualTo("FT");
             assertThat(handler.getOBXIdentifier(0, 0)).isEqualTo("FOBT (ColonCancerCheck)");
+            assertThat(handler.getOBXName(0, 0)).isEqualTo("FOB3");
             assertThat(handler.getOBXResult(0, 0)).isEqualTo("Negative");
             assertThat(handler.getOBXResultStatus(0, 0)).isEqualTo("Final");
             assertThat(handler.getOBXAbnormalFlag(0, 0)).isEmpty();
@@ -322,5 +323,29 @@ class EpsilonHandlerUnitTest {
             assertThat(handler.getOBXEmbeddedDocumentData(0, 0)).isEqualTo("5.2");
             assertThat(handler.getOBXDocumentEncoding(0, 0)).isNull();
         }
+    }
+
+    @Test
+    void shouldExposeClinicalFields_whenEpsilonSendsFormattedTextResults() throws IOException {
+        var report = handler(fixture("medhealth-general.hl7")
+                .replace("Negative||||||F", "Positive|units|Negative|A|||F"));
+        assertThat(report.getOBXName(0, 0)).isEqualTo("FOB3");
+        assertThat(report.getOBXName(0, 1)).isEqualTo("FOB2");
+        assertThat(report.getOBXAbnormalFlag(0, 0)).isEqualTo("A");
+        assertThat(report.isOBXAbnormal(0, 0)).isTrue();
+        assertThat(report.getOBXUnits(0, 0)).isEqualTo("units");
+        assertThat(report.getOBXReferenceRange(0, 0)).isEqualTo("Negative");
+        assertThat(report.getOBXResultStatus(0, 0)).isEqualTo("Final");
+        assertThat(report.getOBRCommentCount(0)).isZero();
+    }
+
+    @Test
+    void shouldReturnOnlyNarrativeRowsInOrder_whenCommentsFollowAResult(@TempDir Path directory) throws Exception {
+        var report = handler(separateMessages("medhealth-general.hl7", directory).get(1));
+        assertThat(report.getOBRCommentCount(0)).isGreaterThanOrEqualTo(2);
+        assertThat(report.isOBXNameWithheld(0, 1)).isTrue();
+        assertThat(report.getOBRComment(0, 0)).startsWith("10 Year Risk Category");
+        assertThat(report.getOBRComment(0, 1)).startsWith("LDL-C mmol/L");
+        assertThat(report.getOBRComment(0, report.getOBRCommentCount(0))).isEmpty();
     }
 }

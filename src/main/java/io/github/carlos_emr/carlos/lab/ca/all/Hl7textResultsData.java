@@ -648,22 +648,28 @@ public class Hl7textResultsData {
                                               BiPredicate<Hl7TextInfo, Hl7TextInfo> sourceMatches) {
         Hl7TextInfo self = null;
         List<Integer> idList = new ArrayList<>();
+        var rows = currentInfoDao().findByLabIdViaMagic(ConversionUtils.fromIntString(lab_no));
         var matches = sourceMatches.and((candidate, selected) -> includeReport.test(candidate.getLabNumber()));
+        var accessionMatches = matches.and(patientFilter(rows));
 
-        for (Object[] o : currentInfoDao().findByLabIdViaMagic(ConversionUtils.fromIntString(lab_no))) {
+        for (Object[] o : rows) {
             Hl7TextInfo a = (Hl7TextInfo) o[0];
             int labNo = a.getLabNumber();
             if (lab_no.equals(String.valueOf(labNo))) {
                 self = a;
             }
-            if (matches.test(a, (Hl7TextInfo) o[1])) idList.add(labNo);
+            if (accessionMatches.test(a, (Hl7TextInfo) o[1])) idList.add(labNo);
         }
 
         // Glucose tolerance reports can share a filler order number across different accessions.
         if (idList.size() == 1 && self != null && StringUtils.isNotBlank(self.getFillerOrderNum())) {
-            for (Hl7TextInfo info : currentInfoDao().findByFillerOrderNumber(self.getFillerOrderNum())) {
+            var siblings = currentInfoDao().findByFillerOrderNumber(self.getFillerOrderNum());
+            var selected = self;
+            var fillerMatches = matches.and(patientFilter(siblings.stream()
+                    .map(info -> new Object[]{info, selected}).toList()));
+            for (Hl7TextInfo info : siblings) {
                 // A copy delivered by OLIS has its own corrections, even with the same filler number.
-                if (!matches.test(info, self)) continue;
+                if (!fillerMatches.test(info, self)) continue;
                 if (info.getLabNumber() != self.getLabNumber()) {
                     Hl7TextMessage message = currentMessageDao().find(info.getLabNumber());
                     if (message != null && OlisHl7DisplayHandler.MSG_TYPE.equals(message.getType())) continue;
@@ -740,16 +746,85 @@ public class Hl7textResultsData {
     private static final Set<String> SPECIAL_VERSION_SOURCES =
             Set.of("CML", "CLS", "GDML", "ExcellerisON", OlisHl7DisplayHandler.MSG_TYPE);
 
-    /** The selected date and shared accession rows. Filter only when a view visits this chain. */
-    public record OrdinaryHistory(String selectedDate, List<VersionCandidate> candidates) {
-        private static final OrdinaryHistory SINGLE = new OrdinaryHistory(null, List.of());
+    /** Keep the accession rows shared, including across listing batches. */
+    public record OrdinaryHistory(VersionCandidate selected, List<VersionCandidate> candidates,
+                                  Map<Integer, Set<Integer>> routes) {
+        private static final OrdinaryHistory SINGLE = new OrdinaryHistory(null, List.of(), Map.of());
 
         List<Integer> ids(int id) {
-            List<Integer> ids = candidates.stream()
-                    .filter(row -> LabVersionChain.withinVersionWindow(row.obrDate(), selectedDate))
+            if (selected == null) return List.of(id);
+            var window = candidates.stream()
+                    .filter(row -> LabVersionChain.withinVersionWindow(row.obrDate(), selected.obrDate())).toList();
+            var matches = patientFilter(selected, window, routes);
+            List<Integer> ids = window.stream().filter(row -> matches.test(row.labNumber()))
                     .map(VersionCandidate::labNumber).toList();
             return ids.isEmpty() ? List.of(id) : ids;
         }
+    }
+
+    /** Only shared accessions need a routing read. Include off-page siblings in the same batch. */
+    private static Map<Integer, Set<Integer>> versionRoutes(Set<Integer> ids) {
+        return ids.size() < 2 ? Map.of()
+                : currentPatientLabRoutingDao().findDemographicNosByLabTypeAndLabNos(PatientLabRoutingDao.HL7, ids);
+    }
+
+    private static VersionCandidate versionRow(Hl7TextInfo info) {
+        return new VersionCandidate(info.getLabNumber(), info.getObrDate(), null,
+                info.getHealthNumber(), info.getSendingFacility());
+    }
+
+    private static BiPredicate<Hl7TextInfo, Hl7TextInfo> patientFilter(List<Object[]> rows) {
+        var ids = rows.stream().flatMap(row -> Stream.of((Hl7TextInfo) row[0], (Hl7TextInfo) row[1]))
+                .map(Hl7TextInfo::getLabNumber).collect(Collectors.toSet());
+        var routes = versionRoutes(ids);
+        var filters = new HashMap<Hl7TextInfo, IntPredicate>();
+        return (candidate, selected) -> filters.computeIfAbsent(selected, source -> patientFilter(versionRow(source),
+                rows.stream().filter(row -> source.equals(row[1])).map(row -> versionRow((Hl7TextInfo) row[0])).toList(),
+                routes)).test(candidate.getLabNumber());
+    }
+
+    /** A common chart or a common HIN is required. Neither can override a conflict in the other.
+     * An unmatched correction must not bridge two different charts with the same HIN. */
+    private static IntPredicate patientFilter(VersionCandidate selected, List<VersionCandidate> candidates,
+                                              Map<Integer, Set<Integer>> routes) {
+        int id = selected.labNumber();
+        int chart = chartFor(id, routes);
+        String hin = normalizedHin(selected);
+        Set<Integer> matches = new java.util.HashSet<>();
+        int matchedChart = chart;
+        String matchedHin = hin;
+        for (var row : candidates) {
+            if (row.labNumber() == id || !Objects.equals(row.sendingFacility(), selected.sendingFacility())) continue;
+            int other = chartFor(row.labNumber(), routes);
+            if (chart < 0 || other < 0 || (chart > 0 && other > 0 && chart != other)) continue;
+            String otherHin = normalizedHin(row);
+            if (!hin.isEmpty() && !otherHin.isEmpty()) {
+                if (!hin.equals(otherHin)) continue;
+            } else if (chart == 0 || other == 0) {
+                continue;
+            }
+            if (other > 0) {
+                if (matchedChart > 0 && matchedChart != other) return number -> number == id;
+                matchedChart = other;
+            }
+            if (!otherHin.isEmpty()) {
+                if (!matchedHin.isEmpty() && !matchedHin.equals(otherHin)) return number -> number == id;
+                matchedHin = otherHin;
+            }
+            matches.add(row.labNumber());
+        }
+        return number -> number == id || matches.contains(number);
+    }
+
+    private static String normalizedHin(VersionCandidate row) {
+        return LabRoutingLookupDao.hl7HealthNumber(StringUtils.trimToEmpty(row.healthNumber()));
+    }
+
+    private static int chartFor(int id, Map<Integer, Set<Integer>> routes) {
+        Set<Integer> owners = routes.get(id);
+        if (owners == null || owners.isEmpty()) return PatientLabRoutingDao.UNMATCHED;
+        if (owners.size() != 1) return -1;
+        return Objects.requireNonNullElse(owners.iterator().next(), -1);
     }
 
     /** Page-local version histories and the stored types needed by the source-specific readers. */
@@ -985,9 +1060,11 @@ public class Hl7textResultsData {
             if (pending.isEmpty()) continue;
             var candidates = currentInfoDao().findVersionCandidatesByLabIds(pending);
             var byAccession = candidates.stream().collect(Collectors.groupingBy(VersionCandidate::accessionGroup));
+            var routes = versionRoutes(byAccession.values().stream().filter(group -> group.size() > 1)
+                    .flatMap(List::stream).map(VersionCandidate::labNumber).collect(Collectors.toSet()));
             for (VersionCandidate row : candidates) {
                 if (ordinary.contains(row.labNumber())) {
-                    OrdinaryHistory history = new OrdinaryHistory(row.obrDate(), byAccession.get(row.accessionGroup()));
+                    OrdinaryHistory history = new OrdinaryHistory(row, byAccession.get(row.accessionGroup()), routes);
                     if (versions.putIfAbsent(row.labNumber(), history) != null) multiple.add(row.labNumber());
                 }
             }
@@ -1246,15 +1323,19 @@ public class Hl7textResultsData {
         Set<Integer> eligibleOlis = olis ? new java.util.HashSet<>() : Set.of();
 
         boolean gdml = "GDML".equals(msgType);
+        var candidates = versionCandidates(ConversionUtils.fromIntString(lab_no), olis);
         if (gdml || "ExcellerisON".equals(msgType)) {
             sourceMatches = sourceMatches.and((candidate, selected) ->
                     matchesRoutedFeed(candidate, selected, gdml, Hl7textResultsData::routedPatient));
+        } else if (!olis) {
+            sourceMatches = sourceMatches.and(patientFilter(candidates.stream().filter(row ->
+                    LabVersionChain.withinVersionWindow(((Hl7TextInfo) row[0]).getObrDate(),
+                            ((Hl7TextInfo) row[1]).getObrDate())).toList()));
         }
         boolean cml = "CML".equals(msgType);
         java.util.Map<Integer, io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler> cmlVersions = new java.util.LinkedHashMap<>();
         java.util.Set<Integer> seenVersions = new java.util.HashSet<>();
 
-        var candidates = versionCandidates(ConversionUtils.fromIntString(lab_no), olis);
         for (Object[] o : candidates) {
             Hl7TextInfo a = (Hl7TextInfo) o[0];
             Hl7TextInfo b = (Hl7TextInfo) o[1];

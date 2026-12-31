@@ -136,6 +136,7 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         info.setLabNumber(message.getId());
         info.setAccessionNumber(accession);
         info.setSendingFacility(facility);
+        if ("MDS".equals(type)) info.setHealthNumber("9999999999");
         info.setObrDate(date);
         info.setReportStatus("F");
         info.setFinalResultCount(finals);
@@ -151,6 +152,7 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         Hl7TextInfo alternate = new Hl7TextInfo();
         alternate.setLabNumber(first);
         alternate.setAccessionNumber("FAKE-SECONDARY");
+        alternate.setHealthNumber("9999999999");
         alternate.setObrDate(date);
         alternate.setReportStatus("F");
         alternate.setFinalResultCount(1);
@@ -315,8 +317,8 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
             long before = stats.getPrepareStatementCount();
             var batch = Hl7textResultsData.preloadInboxVersions(
                     Set.of(first, correction, recycled, noAccession, otherFeed));
-            // Types, ordinary histories, related IDs and the GDML candidates. No other GDML needs routing.
-            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(4);
+            // Types, ordinary histories, their batched routes, related IDs and the GDML candidates.
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(5);
             var versions = batch.ordinary();
             assertThat(versions).containsOnlyKeys(first, correction, recycled, noAccession);
             assertThat(batch.specializedTypes()).containsExactlyEntriesOf(Map.of(otherFeed, "GDML"));
@@ -339,7 +341,7 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
             long beforeChart = stats.getPrepareStatementCount();
             assertThat(CommonLabResultData.latestVisibleVersions(visible))
                     .containsExactly(visible.get(1), visible.get(2), visible.get(3));
-            assertThat(stats.getPrepareStatementCount() - beforeChart).isEqualTo(2);
+            assertThat(stats.getPrepareStatementCount() - beforeChart).isEqualTo(3);
 
             for (var entry : versions.entrySet()) {
                 String chain = Hl7textResultsData.getMatchingLabs(entry.getKey().toString());

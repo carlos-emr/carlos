@@ -127,7 +127,13 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
     public List<Object[]> findByLabIdViaMagic(Integer labNo);
 
     /** A lightweight history row. The group key uses the database's accession collation. */
-    record VersionCandidate(int labNumber, String obrDate, Long accessionGroup) { }
+    record VersionCandidate(int labNumber, String obrDate, Long accessionGroup,
+                            String healthNumber, String sendingFacility) {
+        @Override
+        public String toString() {
+            return "VersionCandidate[labNumber=" + labNumber + "]";
+        }
+    }
 
     /**
      * Fetches each candidate once per batch in the same order as findByLabIdViaMagic.

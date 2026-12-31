@@ -202,6 +202,8 @@ public final class LabReportPages implements AutoCloseable {
             when(patients.findByLabNoAndLabType(lab, "HL7")).thenReturn(List.of(route));
             infos.findLabId(lab).setObrDate("2026-03-10 08:00:00");
         }
+        when(patients.findDemographicNosByLabTypeAndLabNos("HL7", java.util.Set.of(earlier, current)))
+                .thenReturn(java.util.Map.of(earlier, java.util.Set.of(patient), current, java.util.Set.of(patient)));
         Hl7TextInfo selected = infos.findLabId(current);
         Hl7TextInfo previous = infos.findLabId(earlier);
         when(infos.findByLabIdViaMagic(current)).thenReturn(List.of(

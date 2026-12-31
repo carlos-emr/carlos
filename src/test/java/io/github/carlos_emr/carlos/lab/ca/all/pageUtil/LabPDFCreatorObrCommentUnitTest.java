@@ -65,14 +65,23 @@ class LabPDFCreatorObrCommentUnitTest {
         when(handler.getOBRName(0)).thenReturn("FAKE Chemistry");
         when(handler.getOBRCommentHeader(0)).thenReturn("CHEM");
         when(handler.getOBRCommentCount(0)).thenReturn(1);
-        when(handler.getOBRComment(0, 0)).thenReturn("<p>FAKE-备注 &lt;5 mmol/L</p><p>さくら <b>repeat</b></p>");
+        when(handler.getOBRComment(0, 0)).thenReturn("<p>FAKE-备注 &lt;5 mmol/L</p>"
+                + "<img src='http://127.0.0.1:9876/image'/><img src='file:///etc/passwd'/>"
+                + "<p>さくら <b>repeat</b></p>");
         when(handler.getPatientName()).thenReturn("FAKE-陈, 小明");
 
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         LabPDFCreator creator = new LabPDFCreator();
         creator.setOs(output);
         creator.setHandler(handler);
-        creator.printPdf();
+        // Intercept the OpenPDF entry point for both local files and network URLs.
+        try (var images = org.mockito.Mockito.mockStatic(org.openpdf.text.Image.class)) {
+            creator.printPdf();
+            images.verify(() -> org.openpdf.text.Image.getInstance(org.mockito.ArgumentMatchers.anyString()),
+                    org.mockito.Mockito.never());
+            images.verify(() -> org.openpdf.text.Image.getInstance(org.mockito.ArgumentMatchers.any(java.net.URL.class)),
+                    org.mockito.Mockito.never());
+        }
 
         try (var pdf = Loader.loadPDF(output.toByteArray())) {
             for (var page : pdf.getPages()) {
