@@ -34,14 +34,15 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 
-import jakarta.servlet.http.HttpServletRequest;
-
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PathL7EmbeddedDocumentMessage;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettings;
+import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettingsService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -49,7 +50,6 @@ import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -57,25 +57,25 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * Unit tests for {@link DownloadEmbeddedDocumentFromLabController}, the "Download PDF" route, after
- * it moved onto the shared embedded-document contract: attachment disposition, no size limit,
- * patient-scoped access, and the {@code %PDF-} check the former action lacked.
+ * Unit tests for the "Download PDF" route of {@link EmbeddedLabDocumentController}: attachment
+ * disposition, no size limit, patient-scoped access, and the {@code %PDF-} check.
  *
  * @since 2026-09-30
  */
 @Tag("unit")
 @Tag("lab")
 @Tag("security")
-@DisplayName("DownloadEmbeddedDocumentFromLabController")
+@DisplayName("EmbeddedLabDocumentController, download")
 @ExtendWith(MockInvocationReleaseExtension.class)
-class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
+class EmbeddedLabDocumentDownloadUnitTest extends CarlosUnitTestBase {
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
+    private static final String ADDRESS = "/lab/DownloadEmbeddedDocumentFromLab";
+
+    private final LabPdfPreviewSettingsService previewSettings = mock(LabPdfPreviewSettingsService.class);
     private SecurityInfoManager securityInfoManager;
     private Hl7TextMessageDao hl7TextMessageDao;
     private PatientLabRoutingDao patientLabRoutingDao;
@@ -90,23 +90,27 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
         hl7TextMessageDao = mock(Hl7TextMessageDao.class);
         patientLabRoutingDao = mock(PatientLabRoutingDao.class);
         loggedInInfo = mock(LoggedInInfo.class);
-        request = new MockHttpServletRequest("GET", "/lab/DownloadEmbeddedDocumentFromLab");
+        request = new MockHttpServletRequest("GET", ADDRESS);
         request.setParameter("labNo", "789");
         request.setParameter("segment", "1");
         request.setParameter("group", "0");
         response = new MockHttpServletResponse();
-        loggedInInfoMock = org.mockito.Mockito.mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
     }
 
-    @AfterEach
-    void tearDown() {
-        loggedInInfoMock.close();
+    private EmbeddedLabDocumentController controller() {
+        return new EmbeddedLabDocumentController(securityInfoManager, hl7TextMessageDao, patientLabRoutingDao,
+                previewSettings);
     }
 
-    private DownloadEmbeddedDocumentFromLabController action() {
-        return new DownloadEmbeddedDocumentFromLabController(securityInfoManager, hl7TextMessageDao, patientLabRoutingDao);
+    /** Asks through the page servlet, which also answers what the controller refuses. */
+    private void send() throws Exception {
+        response = IntegrationPages.of(controller(), securityInfoManager).send(ADDRESS, request);
+    }
+
+    /** Asks for the right and calls the handler, so that a refusal of a right is an exception. */
+    private void call() throws Exception {
+        assertThat(PageRequests.answer(controller(), "download", securityInfoManager, request, response)).isNull();
     }
 
     private void storeLab(String hl7) {
@@ -123,20 +127,14 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
         when(patientLabRoutingDao.findByLabNoAndLabType(789, "HL7")).thenReturn(List.of(new PatientLabRouting(789, "HL7", 55)));
         storeLab(PathL7EmbeddedDocumentMessage.message());
 
-        assertThat(action().execute(request, response)).isEqualTo("none");
+        send();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"Lab-789.pdf\"");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getContentAsByteArray()).isEqualTo(PathL7EmbeddedDocumentMessage.PDF);
         logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, LogConst.READ,
-                AbstractEmbeddedLabDocumentController.AUDIT_CONTENT, "789", "55", "segment=1,group=0,disposition=attachment"));
-    }
-
-    @Test
-    @DisplayName("should apply no size limit to downloads")
-    void shouldApplyNoSizeLimit_forDownload() {
-        assertThat(action().maxBytes()).isLessThanOrEqualTo(0);
+                EmbeddedLabDocumentController.AUDIT_CONTENT, "789", "55", "segment=1,group=0,disposition=attachment"));
     }
 
     @Test
@@ -150,11 +148,12 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
                 Base64.getEncoder().encodeToString(PathL7EmbeddedDocumentMessage.PDF),
                 Base64.getEncoder().encodeToString(large)));
 
-        assertThat(action().execute(request, response)).isEqualTo("none");
+        send();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentLength()).isEqualTo(large.length);
         assertThat(response.getContentAsByteArray()).isEqualTo(large);
+        verifyNoInteractions(previewSettings);
     }
 
     @Test
@@ -165,7 +164,7 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
                 Base64.getEncoder().encodeToString(PathL7EmbeddedDocumentMessage.PDF),
                 Base64.getEncoder().encodeToString("MZ not a pdf".getBytes(StandardCharsets.US_ASCII))));
 
-        action().execute(request, response);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(415);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -177,7 +176,7 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any())).thenReturn(true);
         request.setParameter("segment", "one");
 
-        action().execute(request, response);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(400);
     }
@@ -188,19 +187,20 @@ class DownloadEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBa
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)).thenReturn(true);
         when(patientLabRoutingDao.findByLabNoAndLabType(789, "HL7")).thenReturn(List.of(new PatientLabRouting(789, "HL7", 55)));
 
-        assertThatThrownBy(() -> action().execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::call).isInstanceOf(SecurityException.class);
         verifyNoInteractions(hl7TextMessageDao);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
+
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    void refusesCanonicalPatientLockEvenWhenEveryScopedReadPrivilegeIsGranted(String method) throws Exception {
+    void shouldRefuseALockedRecord_whenEveryScopedReadPrivilegeIsGranted(String method) throws Exception {
         request.setMethod(method);
         request.setParameter("demographicNo", "999");
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any())).thenReturn(true);
         when(patientLabRoutingDao.findByLabNoAndLabType(789, "HL7")).thenReturn(List.of(new PatientLabRouting(789, "HL7", 55)));
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 55)).thenReturn(false);
-        assertThatThrownBy(() -> action().execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::call).isInstanceOf(SecurityException.class);
         verifyNoInteractions(hl7TextMessageDao);
         logActionMock.verifyNoInteractions();
         assertThat(response.getContentType()).isNull();
