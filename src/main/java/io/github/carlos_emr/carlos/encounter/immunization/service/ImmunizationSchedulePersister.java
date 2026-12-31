@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.commn.model.ConfigImmunization;
 import io.github.carlos_emr.carlos.commn.model.Immunizations;
 import io.github.carlos_emr.carlos.util.UtilXML;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -50,8 +51,10 @@ import java.util.function.UnaryOperator;
  * Changes the immunization schedule of a patient. Every change stores a new version, by its author, and keeps the
  * version before. A change is only made to the version that its author has seen.
  */
+// The version is read under a lock. With the default isolation MariaDB refuses that read (error 1020) when another save
+// has just ended, instead of showing its version.
 @Service
-@Transactional
+@Transactional(isolation = Isolation.READ_COMMITTED)
 public class ImmunizationSchedulePersister {
 
     public enum Outcome {
