@@ -21,15 +21,12 @@
  */
 package io.github.carlos_emr.carlos.fax.action;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
-import io.github.carlos_emr.carlos.commn.model.EFormData;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -39,10 +36,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.ui.ExtendedModelMap;
 
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.managers.FaxManager.TransactionType;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -60,7 +59,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.fax.action.FaxRequests.pageCount;
+import static io.github.carlos_emr.carlos.fax.action.FaxRequests.prepare;
+import static io.github.carlos_emr.carlos.fax.action.FaxRequests.preview;
+import static io.github.carlos_emr.carlos.fax.action.FaxRequests.previewPage;
+import static io.github.carlos_emr.carlos.fax.action.FaxRequests.queue;
 
 @DisplayName("FaxController authorization unit tests")
 @Tag("unit")
@@ -83,9 +86,9 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         when(eforms.find(77)).thenReturn(eform);
         when(security.hasPrivilege(user, "_eform", SecurityInfoManager.READ, "10")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 10)).thenReturn(true);
-        Map<String, FaxController.FaxPreviewClaim> claims = new ConcurrentHashMap<>();
-        claims.put(request.getParameter("faxFilePath"), new FaxController.FaxPreviewClaim(77, 10, "999998"));
-        request.getSession().setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
+        Map<String, FaxPreviewClaim> claims = new ConcurrentHashMap<>();
+        claims.put(request.getParameter("faxFilePath"), new FaxPreviewClaim(TransactionType.EFORM, 77, 10, "999998", false));
+        request.getSession().setAttribute(FaxPreviewClaims.SESSION_KEY, claims);
     }
 
     @Test
@@ -107,8 +110,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        FaxController action = newController(FaxController.class);
-        action.getPageCount(request, response);
+        pageCount(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
     }
@@ -125,7 +127,8 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("POST");
-        request.setParameter("transactionType", "eform");
+        request.setParameter("transactionType", "EFORM");
+        request.setParameter("transactionId", "42");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         if (request.getParameter("faxFilePath") != null) authorizePreview(request, securityInfoManager);
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -134,65 +137,14 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        FaxController action = newController(FaxController.class);
-        assertThat(action.prepareFax(request, response, new FaxForm())).isEqualTo(FaxController.NONE);
+        assertThat(prepare(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verifyNoInteractions(documentAttachmentManager);
     }
 
     @Test
-    @DisplayName("should reject getPreview when jobId is not numeric")
-    void shouldRejectGetPreview_whenJobIdIsNotNumeric() {
-        FaxManager faxManager = mock(FaxManager.class);
-        DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_fax"), eq("r"), isNull()))
-                .thenReturn(true);
-
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("jobId", "abc");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-        if (request.getParameter("faxFilePath") != null) authorizePreview(request, securityInfoManager);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        registerMock(FaxManager.class, faxManager);
-        registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-
-        FaxController action = newController(FaxController.class);
-        action.getPreview(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-    }
-
-    @Test
-    @DisplayName("should reject getPreview when pageNumber is not numeric")
-    void shouldRejectGetPreview_whenPageNumberIsNotNumeric() {
-        FaxManager faxManager = mock(FaxManager.class);
-        DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_fax"), eq("r"), isNull()))
-                .thenReturn(true);
-
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("pageNumber", "abc");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-        if (request.getParameter("faxFilePath") != null) authorizePreview(request, securityInfoManager);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        registerMock(FaxManager.class, faxManager);
-        registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-
-        FaxController action = newController(FaxController.class);
-        action.getPreview(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-    }
-
-    @Test
     @DisplayName("should serve the image preview with an inline content disposition")
-    void shouldServeImagePreview_withInlineContentDisposition(@TempDir Path tempDir) throws Exception {
+    void shouldServeImagePreview_withInlineContentDisposition(@TempDir Path tempDir) throws IOException {
         FaxManager faxManager = mock(FaxManager.class);
         DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
@@ -206,7 +158,6 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("faxFilePath", APP_TEMP_ROOT + "/fax.pdf");
-        request.setParameter("showAs", "image");
         request.setParameter("pageNumber", "1");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         if (request.getParameter("faxFilePath") != null) authorizePreview(request, securityInfoManager);
@@ -216,11 +167,10 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        FaxController action = newController(FaxController.class);
-        action.getPreview(request, response);
+        previewPage(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        assertThat(response.getContentType()).isEqualTo("image/png");
+        assertThat(response.getContentType()).startsWith("image/png");
         assertThat(response.getHeader("Content-Disposition")).startsWith("inline;");
     }
 
@@ -242,7 +192,6 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("faxFilePath", APP_TEMP_ROOT + "/fax.pdf");
-        request.setParameter("showAs", "image");
         request.setParameter("pageNumber", "1");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         if (request.getParameter("faxFilePath") != null) authorizePreview(request, securityInfoManager);
@@ -252,43 +201,15 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        FaxController action = newController(FaxController.class);
-        action.getPreview(request, response);
+        previewPage(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     @Test
-    @DisplayName("should terminate execute with NONE for the direct-response preview methods")
-    void shouldReturnNone_whenExecuteDispatchesDirectResponseMethods() {
-        FaxManager faxManager = mock(FaxManager.class);
-        DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("method", "getPreview");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-        if (request.getParameter("faxFilePath") != null) authorizePreview(request, securityInfoManager);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        registerMock(FaxManager.class, faxManager);
-        registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-
-        // Direct-response contract: streaming methods must resolve to NONE, never a named
-        // result, whose page would be written into the binary download.
-        assertThat(newController(FaxController.class).execute(request, response, new FaxForm(), new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
-
-        // Fresh response per dispatch: the first sendError commits the mock response.
-        MockHttpServletResponse secondResponse = new MockHttpServletResponse();
-        request.setParameter("method", "getPageCount");
-        assertThat(newController(FaxController.class).execute(request, secondResponse, new FaxForm(), new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
-    }
-
-    @Test
     @DisplayName("should resolve the page count from a validated fax file path")
-    void shouldResolvePageCount_fromValidatedFaxFilePath(@TempDir Path tempDir) throws Exception {
+    void shouldResolvePageCount_fromValidatedFaxFilePath(@TempDir Path tempDir) throws IOException {
         FaxManager faxManager = mock(FaxManager.class);
         DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
@@ -316,7 +237,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        newController(FaxController.class).getPageCount(request, response);
+        pageCount(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentAsString()).contains("\"pageCount\":1");
@@ -324,7 +245,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should answer 403 when page-count path validation raises a security exception")
-    void shouldReturnForbidden_whenPageCountPathValidationFails() throws Exception {
+    void shouldReturnForbidden_whenPageCountPathValidationFails() throws IOException {
         FaxManager faxManager = mock(FaxManager.class);
         DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
@@ -343,14 +264,14 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        newController(FaxController.class).getPageCount(request, response);
+        pageCount(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
     }
 
     @Test
     @DisplayName("should answer 404 when the page-count target is not a readable PDF")
-    void shouldReturnNotFound_whenPageCountTargetNotReadablePdf(@TempDir Path tempDir) throws Exception {
+    void shouldReturnNotFound_whenPageCountTargetNotReadablePdf(@TempDir Path tempDir) throws IOException {
         FaxManager faxManager = mock(FaxManager.class);
         DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
@@ -374,14 +295,14 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        newController(FaxController.class).getPageCount(request, response);
+        pageCount(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
 
     @Test
     @DisplayName("should reject a document-store path supplied directly as faxFilePath for page count")
-    void shouldSend403_whenPageCountPathParamTargetsDocumentStore() throws Exception {
+    void shouldSend403_whenPageCountPathParamTargetsDocumentStore() throws IOException {
         // No jobId is supplied, so this path is taken at face value as a direct request-parameter
         // path. Manage Faxes only ever sends jobId for stored documents; a DOCUMENT_DIR path
         // supplied directly must be rejected before FaxManager ever sees it.
@@ -401,7 +322,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        newController(FaxController.class).getPageCount(request, response);
+        pageCount(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verify(faxManager, never()).resolveAndValidateFilePath(any());
@@ -409,7 +330,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should return 404 instead of an empty 200 when no preview image is available")
-    void shouldReturnNotFound_whenPreviewImageUnavailable() throws Exception {
+    void shouldReturnNotFound_whenPreviewImageUnavailable() {
         FaxManager faxManager = mock(FaxManager.class);
         DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
@@ -422,7 +343,6 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("faxFilePath", APP_TEMP_ROOT + "/fax.pdf");
-        request.setParameter("showAs", "image");
         request.setParameter("pageNumber", "1");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         if (request.getParameter("faxFilePath") != null) authorizePreview(request, securityInfoManager);
@@ -432,8 +352,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        FaxController action = newController(FaxController.class);
-        action.getPreview(request, response);
+        previewPage(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -441,7 +360,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should return 500 when the resolved preview file cannot be streamed")
-    void shouldReturnServerError_whenPreviewStreamingFails() throws Exception {
+    void shouldReturnServerError_whenPreviewStreamingFails() throws IOException {
         FaxManager faxManager = mock(FaxManager.class);
         DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
@@ -462,15 +381,14 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        FaxController action = newController(FaxController.class);
-        action.getPreview(request, response);
+        preview(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
     }
 
     @Test
     @DisplayName("should reject a document-store path supplied directly as faxFilePath for preview")
-    void shouldSend403_whenPreviewPathParamTargetsDocumentStore() throws Exception {
+    void shouldSend403_whenPreviewPathParamTargetsDocumentStore() throws IOException {
         // No jobId is supplied, so getPreview treats faxFilePath as a direct request-parameter
         // path. CoverPage.jsp (the only direct-path caller) only ever names a freshly minted
         // carlos-temp artifact; a DOCUMENT_DIR path supplied directly must be rejected before
@@ -491,8 +409,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        FaxController action = newController(FaxController.class);
-        action.getPreview(request, response);
+        preview(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verify(faxManager, never()).resolveAndValidateFilePath(any());
@@ -501,7 +418,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should serve preview for a carlos-temp path supplied as faxFilePath")
-    void shouldServePreview_whenPathParamIsApplicationTemp(@TempDir Path tempDir) throws Exception {
+    void shouldServePreview_whenPathParamIsApplicationTemp(@TempDir Path tempDir) throws IOException {
         // No jobId: faxFilePath is a direct request-parameter path, but it names a CARLOS-owned
         // temp artifact (the CoverPage.jsp pre-send flow), so it must still stream successfully.
         FaxManager faxManager = mock(FaxManager.class);
@@ -526,90 +443,11 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        FaxController action = newController(FaxController.class);
-        action.getPreview(request, response);
+        preview(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getContentAsByteArray()).isEqualTo(pdfBytes);
-    }
-
-    @Test
-    @DisplayName("should serve preview through a job binding for stored documents")
-    void shouldServePreview_whenJobIdResolvesStoredDocument(@TempDir Path tempDir) throws Exception {
-        // jobId resolves a FaxJob whose file_name lives in the document store (DOCUMENT_DIR); the
-        // job binds that stored document to a queued fax this user is permitted to see, so it must
-        // stream successfully even though the resolved path is outside the temp workspace.
-        FaxManager faxManager = mock(FaxManager.class);
-        DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_fax"), eq("r"), isNull()))
-                .thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(42)))
-                .thenReturn(true);
-
-        Path storedDoc = tempDir.resolve("stored-fax.pdf");
-        byte[] pdfBytes = {'%', 'P', 'D', 'F', '-', '1', '.', '4'};
-        Files.write(storedDoc, pdfBytes);
-
-        FaxJob faxJob = new FaxJob();
-        faxJob.setFile_name("/var/lib/CarlosDocument/carlos/document/stored-fax.pdf");
-        faxJob.setDemographicNo(42);
-        when(faxManager.getFaxJob(any(LoggedInInfo.class), eq(77))).thenReturn(faxJob);
-        when(faxManager.resolveAndValidateFilePath(faxJob.getFile_name())).thenReturn(storedDoc);
-
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("jobId", "77");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-        if (request.getParameter("faxFilePath") != null) authorizePreview(request, securityInfoManager);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        registerMock(FaxManager.class, faxManager);
-        registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-
-        FaxController action = newController(FaxController.class);
-        action.getPreview(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        assertThat(response.getContentType()).isEqualTo("application/pdf");
-        assertThat(response.getContentAsByteArray()).isEqualTo(pdfBytes);
-    }
-
-    @Test
-    @DisplayName("should reject a stored document served through a job bound to another patient's record")
-    void shouldSend403_whenJobDemographicDeniesPatientAccess() throws Exception {
-        // The job binds the file to a queued fax, but that fax carries a demographic outside this
-        // provider's circle of care; job binding alone must not bypass the patient-record check
-        // validateFaxInputs enforces on the send path.
-        FaxManager faxManager = mock(FaxManager.class);
-        DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_fax"), eq("r"), isNull()))
-                .thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(99)))
-                .thenReturn(false);
-
-        FaxJob faxJob = new FaxJob();
-        faxJob.setFile_name("/var/lib/CarlosDocument/carlos/document/other-patient-fax.pdf");
-        faxJob.setDemographicNo(99);
-        when(faxManager.getFaxJob(any(LoggedInInfo.class), eq(88))).thenReturn(faxJob);
-
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setParameter("jobId", "88");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-        if (request.getParameter("faxFilePath") != null) authorizePreview(request, securityInfoManager);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        registerMock(FaxManager.class, faxManager);
-        registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-
-        FaxController action = newController(FaxController.class);
-        action.getPreview(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        verify(faxManager, never()).resolveAndValidateFilePath(any());
     }
 
     @Test
@@ -637,8 +475,8 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         provider.setProviderNo("999998");
         loggedInInfo.setLoggedInProvider(provider);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        request.getSession().setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY,
-                new java.util.HashMap<>(java.util.Map.of(APP_TEMP_ROOT + "/fax.pdf", new FaxController.FaxPreviewClaim(7, 42, "999998"))));
+        request.getSession().setAttribute(FaxPreviewClaims.SESSION_KEY,
+                new java.util.HashMap<>(java.util.Map.of(APP_TEMP_ROOT + "/fax.pdf", new FaxPreviewClaim(TransactionType.EFORM, 7, 42, "999998", false))));
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
         var eformDao = mock(io.github.carlos_emr.carlos.commn.dao.EFormDataDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.EFormDataDao.class, eformDao);
@@ -651,17 +489,16 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
-        FaxController action = newController(FaxController.class);
         FaxForm actionForm = new FaxForm();
-        actionForm.setTransactionType("EFORM");
+        actionForm.setTransactionType(TransactionType.EFORM);
         actionForm.setTransactionId(7);
         actionForm.setDemographicNo(42);
         actionForm.setRecipientFaxNumber("6045550101");
         actionForm.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
 
-        String result = action.queue(request, response, actionForm, new ExtendedModelMap(), PageRequests.messages());
+        String result = queue(request, response, actionForm);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isEqualTo("documentManager/faxNotAvailable");
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("faxSuccessful")).isNull();
         // The action delegates to persistAndLogFaxJobs and never logs directly.

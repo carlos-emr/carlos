@@ -668,11 +668,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // GET.
                     // Targeted guard from PR #2478, covered by CopyFavoritesControllerUnitTest.
                     "io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController",
-                    // Fax: queue/cancel (including the no-method fall-through to cancel) mutate and
-                    // reject
-                    // GET/HEAD; getPreview/getPageCount/prepareFax stay verb-open (see
-                    // FaxControllerMethodGateUnitTest).
-                    "io.github.carlos_emr.carlos.fax.action.FaxController",
                     // BPMH form: method=save and method=print store the form and must be POST;
                     // opening it permits GET.
                     // Focused GET/HEAD cases in BpmhFormRetrieveControllerUnitTest.
@@ -802,10 +797,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.eform.actions.HtmlEditController",
                     "io.github.carlos_emr.carlos.eform.actions.DelEFormController",
                     "io.github.carlos_emr.carlos.eform.actions.SaveEFormAsEDocController",
-                    // Fax slice: the fax package is not in IN_SCOPE_PACKAGE_PREFIXES, so its gated
-                    // mutators register explicitly (clinician queue/cancel plus the two admin
-                    // actions).
-                    "io.github.carlos_emr.carlos.fax.action.FaxController",
                     "io.github.carlos_emr.carlos.commn.web.FlowsheetCreateController",
                     // prescript slice (#3908): re-prescribe staging is POST-only.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",

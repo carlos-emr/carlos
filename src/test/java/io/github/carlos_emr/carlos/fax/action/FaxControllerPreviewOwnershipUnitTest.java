@@ -1,34 +1,14 @@
 /** Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
 package io.github.carlos_emr.carlos.fax.action;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
-import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
-import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
-import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.model.Document;
-import io.github.carlos_emr.carlos.commn.model.CtlDocument;
-import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
-import io.github.carlos_emr.carlos.commn.model.FaxConfig;
-import io.github.carlos_emr.carlos.documentManager.EDoc;
-import io.github.carlos_emr.carlos.documentManager.EDocUtil;
-import io.github.carlos_emr.carlos.managers.NioFileManager;
 import java.io.IOException;
-import java.util.List;
-import java.util.Locale;
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.commn.model.EFormData;
-import io.github.carlos_emr.carlos.commn.model.FaxJob;
-import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
-import io.github.carlos_emr.carlos.managers.FaxManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.junit.jupiter.api.*;
@@ -37,11 +17,36 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.commn.model.CtlDocument;
+import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
+import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.FaxConfig;
+import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.documentManager.EDoc;
+import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.managers.FaxManager.TransactionType;
+import io.github.carlos_emr.carlos.managers.FaxManager;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.fax.action.FaxRequests.pageCount;
+import static io.github.carlos_emr.carlos.fax.action.FaxRequests.prepare;
+import static io.github.carlos_emr.carlos.fax.action.FaxRequests.preview;
+import static io.github.carlos_emr.carlos.fax.action.FaxRequests.previewPage;
 
 @Tag("unit")
 class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
@@ -55,10 +60,10 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo user;
     private Path directory;
     private Path pdf;
-    private Map<String, FaxController.FaxPreviewClaim> claims;
+    private Map<String, FaxPreviewClaim> claims;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() throws IOException {
         Path root = Path.of(System.getProperty("java.io.tmpdir"), "carlos-temp");
         Files.createDirectories(root);
         directory = Files.createTempDirectory(root, "preview-claim-test-");
@@ -67,7 +72,7 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
             document.addPage(new PDPage());
             document.save(pdf.toFile());
         }
-        request = new MockHttpServletRequest("GET", "/fax/faxAction");
+        request = new MockHttpServletRequest("GET", "/fax/PreviewFax");
         response = new MockHttpServletResponse();
         request.setParameter("faxFilePath", pdf.toString());
         user = mock(LoggedInInfo.class);
@@ -91,28 +96,31 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(user, 10)).thenReturn(true);
         when(fax.resolveAndValidateFilePath(pdf.toString())).thenReturn(pdf);
         claims = new ConcurrentHashMap<>();
-        claims.put(pdf.toString(), new FaxController.FaxPreviewClaim(77, 10, "999998"));
-        request.getSession().setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
+        claims.put(pdf.toString(), new FaxPreviewClaim(TransactionType.EFORM, 77, 10, "999998", false));
+        request.getSession().setAttribute(FaxPreviewClaims.SESSION_KEY, claims);
     }
 
     @AfterEach
-    void tearDown() throws Exception {
+    void tearDown() throws IOException {
         if (pdf != null) Files.deleteIfExists(pdf);
         if (directory != null) Files.deleteIfExists(directory);
     }
 
     private void read(String operation) {
-        if ("count".equals(operation)) newController(FaxController.class).getPageCount(request, response);
-        else {
-            if ("image".equals(operation)) request.setParameter("showAs", "image");
-            newController(FaxController.class).getPreview(request, response);
+        switch (operation) {
+            case "count" -> pageCount(request, response);
+            case "image" -> {
+                request.setParameter("pageNumber", "1");
+                previewPage(request, response);
+            }
+            default -> preview(request, response);
         }
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"pdf", "image", "count"})
-    void shouldDenyWarmDocumentPreview_whenARestrictedSecondaryPatientIsLinkedLater(String operation) throws Exception {
-        claims.put(pdf.toString(), new FaxController.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, 77, 10, "999998", false));
+    void shouldDenyWarmDocumentPreview_whenARestrictedSecondaryPatientIsLinkedLater(String operation) {
+        claims.put(pdf.toString(), new FaxPreviewClaim(TransactionType.DOCUMENT, 77, 10, "999998", false));
         EDoc document = new EDoc();
         document.setFileName("owned.pdf");
         document.setModule("demographic");
@@ -150,12 +158,10 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         NioFileManager files = createAndRegisterMock(NioFileManager.class);
         claims.clear();
         try (MockedStatic<EDocUtil> metadata = mockStatic(EDocUtil.class)) {
-            FaxController action = newController(FaxController.class);
-            FaxForm form = new FaxForm();
-            form.setTransactionType("DOCUMENT");
-            form.setTransactionId(77);
-            form.setDemographicNo(10);
-            assertThat(action.prepareFax(request, response, form)).isEqualTo(PageSupport.NONE);
+            request.setParameter("transactionType", "DOCUMENT");
+            request.setParameter("transactionId", "77");
+            request.setParameter("demographicNo", "10");
+            assertThat(prepare(request, response)).isNull();
             assertThat(response.getStatus()).isEqualTo(403);
             metadata.verifyNoInteractions();
             verifyNoInteractions(files);
@@ -165,7 +171,7 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should answer 500 in the viewer's language when a document cannot be staged for faxing")
-    void shouldAnswerInTheViewersLanguage_whenTheDocumentCannotBeStaged() throws Exception {
+    void shouldAnswerInTheViewersLanguage_whenTheDocumentCannotBeStaged() throws IOException {
         request.setMethod("POST");
         request.addHeader("Accept-Language", "fr-CA");
         request.setPreferredLocales(List.of(Locale.CANADA_FRENCH));
@@ -184,12 +190,10 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         properties.setProperty("DOCUMENT_DIR", directory.toString());
         try (MockedStatic<EDocUtil> metadata = mockStatic(EDocUtil.class)) {
             metadata.when(() -> EDocUtil.getDoc("77")).thenReturn(document);
-            FaxController action = newController(FaxController.class);
-            FaxForm form = new FaxForm();
-            form.setTransactionType("DOCUMENT");
-            form.setTransactionId(77);
-            form.setDemographicNo(10);
-            assertThat(action.prepareFax(request, response, form)).isEqualTo(PageSupport.NONE);
+            request.setParameter("transactionType", "DOCUMENT");
+            request.setParameter("transactionId", "77");
+            request.setParameter("demographicNo", "10");
+            assertThat(prepare(request, response)).isEqualTo("documentManager/faxNotAvailable");
         } finally {
             if (previousDocumentDir == null) {
                 properties.remove("DOCUMENT_DIR");
@@ -200,7 +204,7 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         verify(files).createTempFileFrom(eq("owned.pdf"), any());
         assertThat(response.getStatus()).isEqualTo(500);
         // fax.document.msgNotPrepared in oscarResources_fr, not the English it had before #6162.
-        assertThat(response.getErrorMessage())
+        assertThat(request.getAttribute("message"))
                 .isEqualTo("Le document n\u2019a pas pu \u00eatre pr\u00e9par\u00e9 pour la t\u00e9l\u00e9copie.");
         assertThat(claims).isEmpty();
     }
@@ -216,17 +220,17 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
     void shouldDenyEveryUnownedOrRevokedPreviewBeforeFileAccess(String operation) {
         for (String reason : new String[] {"unclaimed", "other-session", "provider", "cancelled",
                 "moved", "deleted", "eform-permission", "patient-permission"}) {
-            claims.put(pdf.toString(), new FaxController.FaxPreviewClaim(77, 10, "999998"));
-            request.getSession().setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
+            claims.put(pdf.toString(), new FaxPreviewClaim(TransactionType.EFORM, 77, 10, "999998", false));
+            request.getSession().setAttribute(FaxPreviewClaims.SESSION_KEY, claims);
             eform.setDemographicId(10);
             when(eforms.find(77)).thenReturn(eform);
             when(security.hasPrivilege(user, "_eform", "r", "10")).thenReturn(true);
             when(security.isAllowedAccessToPatientRecord(user, 10)).thenReturn(true);
             switch (reason) {
                 case "unclaimed" -> claims.clear();
-                case "other-session" -> request.getSession().removeAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY);
-                case "provider" -> claims.put(pdf.toString(), new FaxController.FaxPreviewClaim(77, 10, "999997"));
-                case "cancelled" -> claims.put(pdf.toString(), new FaxController.FaxPreviewClaim(77, 10, "999998", true));
+                case "other-session" -> request.getSession().removeAttribute(FaxPreviewClaims.SESSION_KEY);
+                case "provider" -> claims.put(pdf.toString(), new FaxPreviewClaim(TransactionType.EFORM, 77, 10, "999997", false));
+                case "cancelled" -> claims.put(pdf.toString(), new FaxPreviewClaim(TransactionType.EFORM, 77, 10, "999998", true));
                 case "moved" -> eform.setDemographicId(11);
                 case "deleted" -> when(eforms.find(77)).thenReturn(null);
                 case "eform-permission" -> when(security.hasPrivilege(user, "_eform", "r", "10")).thenReturn(false);
@@ -244,7 +248,7 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"pdf", "count"})
-    void shouldAllowRepeatedOwnedReadsWithoutConsumingTheClaim(String operation) throws Exception {
+    void shouldAllowRepeatedOwnedReadsWithoutConsumingTheClaim(String operation) throws IOException {
         for (int i = 0; i < 2; i++) {
             response = new MockHttpServletResponse();
             read(operation);
@@ -254,104 +258,5 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
             assertThat(claims).hasSize(1);
             assertThat(claims.get(pdf.toString()).cancelled()).isFalse();
         }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"pdf", "count"})
-    void shouldNotFallBackToAPathWhenTheRequestedJobDoesNotExist(String operation) throws Exception {
-        request.setParameter("jobId", "123");
-        read(operation);
-        assertThat(response.getStatus()).isEqualTo(404);
-        verify(fax, never()).resolveAndValidateFilePath(anyString());
-    }
-
-    @Test
-    void shouldDenyPageCountForAnotherPatientsQueuedJob() {
-        request.setParameter("jobId", "123");
-        FaxJob job = new FaxJob();
-        job.setDemographicNo(11);
-        when(fax.getFaxJob(user, 123)).thenReturn(job);
-        newController(FaxController.class).getPageCount(request, response);
-        assertThat(response.getStatus()).isEqualTo(403);
-        verify(fax, never()).getPageCount(any(), anyInt());
-    }
-
-    @Test
-    void shouldCountPages_forQueuedFaxOfUnlinkedDocument() {
-        // Faxing a document no patient is linked to stores demographic 0 on the job. There is
-        // no patient record to check, so Manage Faxes must still count its pages.
-        request.setParameter("jobId", "124");
-        FaxJob job = new FaxJob();
-        job.setDemographicNo(0);
-        when(fax.getFaxJob(user, 124)).thenReturn(job);
-        when(fax.getPageCount(user, 124)).thenReturn(3);
-
-        newController(FaxController.class).getPageCount(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        verify(fax).getPageCount(user, 124);
-        verify(security, never()).isAllowedAccessToPatientRecord(eq(user), anyInt());
-    }
-
-    @Test
-    void shouldPreviewQueuedFax_forUnlinkedDocument() throws Exception {
-        request.setParameter("jobId", "125");
-        FaxJob job = new FaxJob();
-        job.setDemographicNo(0);
-        job.setFile_name(pdf.toString());
-        when(fax.getFaxJob(user, 125)).thenReturn(job);
-
-        newController(FaxController.class).getPreview(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentType()).startsWith("application/pdf");
-        assertThat(response.getContentAsByteArray()).startsWith("%PDF-".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-        verify(fax).resolveAndValidateFilePath(pdf.toString());
-        verify(security, never()).isAllowedAccessToPatientRecord(eq(user), anyInt());
-    }
-
-    @Test
-    void shouldPreviewQueuedFax_withoutDemographic() throws Exception {
-        // Jobs that never carried a patient (e.g. received faxes) have no demographic at all.
-        request.setParameter("jobId", "126");
-        FaxJob job = new FaxJob();
-        job.setFile_name(pdf.toString());
-        when(fax.getFaxJob(user, 126)).thenReturn(job);
-
-        newController(FaxController.class).getPreview(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentType()).startsWith("application/pdf");
-        assertThat(response.getContentAsByteArray()).startsWith("%PDF-".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-        verify(fax).resolveAndValidateFilePath(pdf.toString());
-        verify(security, never()).isAllowedAccessToPatientRecord(eq(user), anyInt());
-    }
-
-    @Test
-    void shouldCountPages_forQueuedFaxWithoutDemographic() {
-        request.setParameter("jobId", "127");
-        when(fax.getFaxJob(user, 127)).thenReturn(new FaxJob());
-        when(fax.getPageCount(user, 127)).thenReturn(2);
-
-        newController(FaxController.class).getPageCount(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        verify(fax).getPageCount(user, 127);
-        verify(security, never()).isAllowedAccessToPatientRecord(eq(user), anyInt());
-    }
-
-    @Test
-    void shouldCountPages_forQueuedFaxOfAccessiblePatient() {
-        request.setParameter("jobId", "128");
-        FaxJob job = new FaxJob();
-        job.setDemographicNo(10);
-        when(fax.getFaxJob(user, 128)).thenReturn(job);
-        when(fax.getPageCount(user, 128)).thenReturn(4);
-
-        newController(FaxController.class).getPageCount(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        verify(security).isAllowedAccessToPatientRecord(user, 10);
-        verify(fax).getPageCount(user, 128);
     }
 }

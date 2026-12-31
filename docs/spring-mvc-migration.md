@@ -269,6 +269,7 @@ refer to the 1,284 of the old version.
 | Dnew-rx-1 | After "Reprint", the footer of a prescription with several drugs showed one print too few until it was opened again. Of two reprints at the same moment, one could be missing from the list of prints | The footer counts the new print, and both are in the list |
 | Dnew-rx-2 | When a quantity, a dose or a frequency gave a course that ends after the year 9999, the prescription was stored without an end date and nobody was told | The card says so, and it is not saved until that is corrected |
 | Dnew-rx-3 | Several drugs that were ticked and renewed together came without the question whether a drug that was discontinued, for example because of an adverse reaction, shall be prescribed again | Each of them asks, as when it is renewed alone |
+| Dnew-documents-7 | A fax that was refused, for example because no account is active or the eForm has another patient now, ended with the general failure page without a reason. A kind of fax that does not exist was a 500 | The page says why nothing was faxed. A kind that does not exist is a 400 |
 
 ### Administrators and packagers
 
@@ -422,6 +423,7 @@ normal clinic.
 | Dnew-documents-2 | `/email/emailSendAction` with three values of `method` and `/admin/ManageEmails` with `fetchEmails`, `resendEmail` and `setResolved`. The browser said which kind of email it was | `POST /email/SendEmail`, `/email/CancelEmail`, `/admin/ManageEmailsSearch`, `…Resend` and `…Resolve`. The server knows the kind from the window it opened. A status or a patient of the search that cannot be read is a 400, before it was an empty list |
 | Dnew-documents-4 | `/admin/ManageFax` with `configure`, `testConnection`, `restartFaxScheduler`, `getFaxSchedularStatus` and `getPendingIncomingFaxes`. A failure while several accounts were saved left the first ones changed | `POST /admin/ConfigureFax`, `/admin/TestFaxConnection`, `/admin/RestartFaxScheduler`, `GET /admin/FaxSchedulerStatus`, `/admin/PendingIncomingFaxes`. All accounts of a form are saved or none |
 | Dnew-documents-5 | `/admin/ManageFaxes` with `fetchFaxStatus`, `viewFax`, `getPageCount`, `CancelFax`, `ResendFax`, `SetCompleted` and `VerifyDelivery` | `POST /admin/ManageFaxesSearch`, `GET /admin/ManageFaxesView`, `GET /admin/ManageFaxesPageCount`, `POST /admin/ManageFaxesCancel`, `…CancelLocally` (a fax on the line of a retired account), `…Resend`, `…Resolve` and `…VerifyDelivery` |
+| Dnew-documents-6 | `/fax/faxAction` with `prepareFax`, `queue`, `cancel`, `cancelStagedEFormFax`, `getPreview` and `getPageCount` | `POST /fax/PrepareFax`, `/fax/QueueFax`, `/fax/CancelFax`, `/fax/CancelStagedEFormFax`, `GET /fax/PreviewFax`, `/fax/PreviewFaxPage` and `/fax/FaxPageCount` |
 
 ## Where things are now
 

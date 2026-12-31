@@ -893,9 +893,8 @@ public class AddEFormController extends PageSupport {
     /** Prepares a narrow POST handoff only after the original protected eForm save. */
     private void prepareFaxHandoff(HttpServletRequest request, HttpServletResponse response,
             String fdid, String demographicNo, String recipient, String recipientFaxNumber, String letterheadFax) {
-        StringBuilder faxForward = new StringBuilder(request.getContextPath()).append("/fax/faxAction");
-        faxForward.append("?method=").append("prepareFax");
-        faxForward.append("&transactionId=").append(URLEncoder.encode(fdid, StandardCharsets.UTF_8));
+        StringBuilder faxForward = new StringBuilder(request.getContextPath()).append("/fax/PrepareFax");
+        faxForward.append("?transactionId=").append(URLEncoder.encode(fdid, StandardCharsets.UTF_8));
         faxForward.append("&transactionType=").append(URLEncoder.encode(TransactionType.EFORM.name(), StandardCharsets.UTF_8));
         faxForward.append("&demographicNo=").append(URLEncoder.encode(demographicNo, StandardCharsets.UTF_8));
 

@@ -4,7 +4,7 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -25,12 +25,16 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
@@ -82,7 +86,6 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(info, 10)).thenReturn(true);
         try (MockedStatic<EDocUtil> metadata = mockStatic(EDocUtil.class)) {
             assertThatThrownBy(this::execute).isInstanceOf(SecurityException.class);
-            assertThat(response.getStatus()).isEqualTo(403);
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
             assertThat(request.getAttribute("preparedFaxTarget")).isNull();
             metadata.verifyNoInteractions();
@@ -93,7 +96,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectPost_whenMethodIsNotGet() throws Exception {
         request.setMethod("POST");
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        assertThat(execute()).isNull();
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -120,22 +123,24 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(faxManager);
     }
 
-    @Test
-    void shouldExplainInvalidId_whenIdCannotParse() throws Exception {
-        request.setParameter("docId", "not-an-id");
-        try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(execute()).isEqualTo("noFax");
-            assertThat(request.getAttribute("message")).isEqualTo("A valid document ID is required.");
-            verifyNoInteractions(faxManager);
-            documents.verifyNoInteractions();
+    @ParameterizedTest
+    @ValueSource(strings = {"", "not-an-id", "42x"})
+    void shouldAnswerBadRequest_forUnreadableNumber(String docId) throws Exception {
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(FaxDocumentController.class)) {
+            when(security.hasPrivilege(any(), anyString(), eq("r"), isNull())).thenReturn(true);
+            MockHttpServletRequest sent = pages.signedIn("GET", "/documentManager/FaxDocument");
+            sent.setParameter("docId", docId);
+
+            assertThat(pages.send(sent).getStatus()).isEqualTo(400);
         }
+        verifyNoInteractions(faxManager);
     }
 
     @Test
     void shouldExplainMissingAccount_whenNoActiveAccountExists() throws Exception {
         when(faxManager.getFaxGatewayAccounts(info)).thenReturn(List.of());
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            assertThat(execute()).isEqualTo("noFax");
+            assertThat(execute()).isEqualTo("documentManager/faxNotAvailable");
             assertThat(request.getAttribute("message")).asString().contains("No active fax accounts");
             documents.verifyNoInteractions();
         }
@@ -146,7 +151,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(new EDoc());
 
-            assertThat(execute()).isEqualTo("noFax");
+            assertThat(execute()).isEqualTo("documentManager/faxNotAvailable");
 
             assertThat(request.getAttribute("message")).isEqualTo("Document not found.");
         }
@@ -158,7 +163,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document);
 
-            assertThat(execute()).isEqualTo("noFax");
+            assertThat(execute()).isEqualTo("documentManager/faxNotAvailable");
 
             assertThat(request.getAttribute("message")).asString().contains("Only PDF documents");
         }
@@ -177,7 +182,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
             when(configuration.getProperty("DOCUMENT_DIR", "/var/lib/OscarDocument/"))
                     .thenReturn(documentDir.toString());
 
-            assertThat(execute()).isEqualTo("noFax");
+            assertThat(execute()).isEqualTo("documentManager/faxNotAvailable");
 
             assertThat(request.getAttribute("message")).isEqualTo("Invalid document path.");
             assertThat(request.getAttribute("preparedFaxTarget")).isNull();
@@ -195,7 +200,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
             when(configuration.getProperty("DOCUMENT_DIR", "/var/lib/OscarDocument/"))
                     .thenReturn(documentDir.toString());
 
-            assertThat(execute()).isEqualTo("noFax");
+            assertThat(execute()).isEqualTo("documentManager/faxNotAvailable");
 
             assertThat(request.getAttribute("message")).isEqualTo("Document file is not available on the server.");
             assertThat(request.getAttribute("preparedFaxTarget")).isNull();
@@ -215,10 +220,10 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
             when(configuration.getProperty("DOCUMENT_DIR", "/var/lib/OscarDocument/"))
                     .thenReturn(documentDir.toString());
 
-            assertThat(execute()).isEqualTo("prepareFax");
+            assertThat(execute()).isEqualTo("eform/EFormFaxPreparation");
 
             assertThat(request.getAttribute("preparedFaxTarget")).isEqualTo(
-                    "/carlos/fax/faxAction?method=prepareFax&transactionType=DOCUMENT&transactionId=42&demographicNo=0");
+                    "/carlos/fax/PrepareFax?transactionType=DOCUMENT&transactionId=42&demographicNo=0");
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
             verify(security, never()).isAllowedAccessToPatientRecord(info, 0);
         }
@@ -279,7 +284,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        return PageRequests.answer(newController(FaxDocumentController.class), "execute", security, request, response);
+        return PageRequests.answer(newController(FaxDocumentController.class), "prepare", security, request, response);
     }
 
     private static EDoc document(String contentType, String filePath) {

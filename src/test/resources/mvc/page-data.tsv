@@ -164,6 +164,7 @@ io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController	edi
 io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController	destFolder:String destination:String method:String provider:String queue:String source:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentRefileController	categorykey:String demographicID:String doctype:String function:String functionid:String queueId:String refileDocumentNo:String viewstatus:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController	categorykey:String curUser:String doctype:String function:String functionid:String source:String undelDocumentNo:String view:String viewstatus:String	-
+io.github.carlos_emr.carlos.documentManager.actions.FaxDocumentController	docId:int	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxAssociationsController	file:MultipartFile replace:Boolean	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController	codeSystem:String keyword:String	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxQuickListController	quickListItems:List quickListName:String selectedCodingSystem:String xml_research1:String xml_research2:String xml_research3:String xml_research4:String xml_research5:String	-
@@ -206,7 +207,7 @@ io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementType
 io.github.carlos_emr.carlos.encounter.pageUtil.EctInsertTemplateController	templateName:String version:String	-
 io.github.carlos_emr.carlos.encounter.pageUtil.EctSaveEncounterController	appointment_no:String btnPressed:String eChartId:String	-
 io.github.carlos_emr.carlos.encounter.pageUtil.FormExistsController	appointmentNo:Integer formname:String	-
-io.github.carlos_emr.carlos.fax.action.FaxController	comments:String copyToRecipients:String[] coverpage:String demographicNo:Integer faxFilePath:String letterheadFax:String recipient:String recipientFaxNumber:String senderFaxNumber:String transactionId:Integer transactionType:String	-
+io.github.carlos_emr.carlos.fax.action.FaxController	comments:String copyToRecipients:String[] coverpage:String demographicNo:Integer faxFilePath:String letterheadFax:String pageNumber:int recipient:String recipientFaxNumber:String renderApproval:String senderFaxNumber:String transactionId:Integer transactionType:TransactionType	-
 io.github.carlos_emr.carlos.fax.action.FaxRecipientSearchController	term:String	-
 io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController	accountName:List activeState:List downloadState:List faxAccountId:Integer faxNumber:List faxPassword:List faxUrl:String faxUser:List id:List inboxQueue:List providerType:List senderEmail:List sitePasswd:String siteUser:String	-
 io.github.carlos_emr.carlos.fax.admin.ManageFaxesController	dateBegin:String dateEnd:String demographic_no:String faxNumber:String jobId:int oscarUser:String outcome:DeliveryOutcome pageNumber:int status:String team:String	-

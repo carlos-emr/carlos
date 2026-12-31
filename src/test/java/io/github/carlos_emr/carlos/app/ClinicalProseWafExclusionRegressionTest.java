@@ -224,7 +224,7 @@ class ClinicalProseWafExclusionRegressionTest {
                         "POST", List.of("comment", "billTo")),
                 Arguments.of("1136", "/carlos/billing/CA/ON/ViewBillingONDisplay", "POST", List.of("comment")),
                 Arguments.of("1137", "/carlos/billing/CA/BC/reprocessBill", "POST", List.of("notes", "messageNotes")),
-                Arguments.of("1138", "/carlos/fax/faxAction", "POST", List.of("comments")),
+                Arguments.of("1138", "/carlos/fax/(?:QueueFax|CancelFax)", "POST", List.of("comments")),
                 // The one GET: the chart launchers' link carries a page-generated reason (the
                 // appointment reason, a fixed label, or empty) in the query string. No launcher
                 // puts typed text on it: the patient page's old custom-reason function had no

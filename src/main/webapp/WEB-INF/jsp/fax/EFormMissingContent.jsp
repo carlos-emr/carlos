@@ -25,16 +25,16 @@
     EFormMissingContent.jsp — informed approval for an incomplete eForm render.
 
     Purpose:
-      Shown by FaxController.prepareFax when required resources, layout, signature content, or timer
+      Shown by FaxController.prepare when required resources, layout, signature content, or timer
       behavior could not be represented. The page shows sanitized issue categories before the
       clinician may approve the exact incomplete render.
 
     Behaviour:
-      The approval action submits a one-time exact-issue capability and re-runs prepareFax. "Cancel"
+      The approval action submits a one-time exact-issue capability and prepares the fax again. "Cancel"
       returns to the prior page. Security and renderer-integrity failures remain non-overridable.
 
     Access control:
-      Reached only as an internal forward from FaxController.prepareFax, which enforces the _fax READ
+      Reached only as an internal forward from FaxController.prepare, which enforces the _fax READ
       security object before returning this result.
 
     @since 2026-07-23
@@ -104,8 +104,7 @@
             <li><fmt:message key="eform.renderIssue.labDecisionSupportStubbed"/>: <fmt:message key="${labDecisionSupportStubbed ? 'eform.renderIssue.yes' : 'eform.renderIssue.no'}"/></li>
         </ul>
         <div class="d-flex gap-2 mt-3">
-            <form id="approve-incomplete-eform-fax" method="post" action="${pageContext.request.contextPath}/fax/faxAction">
-                <input type="hidden" name="method" value="prepareFax">
+            <form id="approve-incomplete-eform-fax" method="post" action="${pageContext.request.contextPath}/fax/PrepareFax">
                 <input type="hidden" name="transactionType" value="<carlos:encode value="${transactionType}" context="htmlAttribute"/>">
                 <input type="hidden" name="transactionId" value="<carlos:encode value="${transactionId}" context="htmlAttribute"/>">
                 <input type="hidden" name="demographicNo" value="<carlos:encode value="${demographicNo}" context="htmlAttribute"/>">
@@ -121,8 +120,7 @@
                 </button>
             </form>
             <output id="approve-incomplete-eform-fax-status" class="visually-hidden" aria-live="polite" form="approve-incomplete-eform-fax"></output>
-            <form id="cancel-incomplete-eform-fax" method="post" action="${pageContext.request.contextPath}/fax/faxAction">
-                <input type="hidden" name="method" value="cancelStagedEFormFax">
+            <form id="cancel-incomplete-eform-fax" method="post" action="${pageContext.request.contextPath}/fax/CancelStagedEFormFax">
                 <input type="hidden" name="transactionId" value="<carlos:encode value="${transactionId}" context="htmlAttribute"/>">
                 <input type="hidden" name="demographicNo" value="<carlos:encode value="${demographicNo}" context="htmlAttribute"/>">
                 <input type="hidden" name="renderApproval" value="<carlos:encode value="${renderApproval}" context="htmlAttribute"/>">

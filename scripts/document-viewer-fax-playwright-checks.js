@@ -5,7 +5,7 @@
  * pressed, so nothing can leave the host.
  *
  * WHY THIS CHECK EXISTS. A clinician faxes a patient document from its viewer (documentManager/FaxDocument). The action
- * hands the document to the shared fax pipeline (fax/faxAction method=prepareFax through EFormFaxPreparation's auto-submit),
+ * hands the document to the shared fax pipeline (fax/PrepareFax through EFormFaxPreparation's auto-submit),
  * which stages a copy and renders the cover page; Cancel (method=cancel) deletes that copy. Only the live-external manual
  * check scripts/e2e/fax/annotate-document drove it; nothing in the suite did. A cover page staging the wrong document, or a
  * Cancel that queues or leaves the copy behind, faxes or keeps patient information it should not.
@@ -66,14 +66,14 @@ async function workflow(s) {
     const faxButton = viewer.locator(`[id="faxBtn_${doc.id}"]`);
     h.assert(await faxButton.isEnabled(), 'The viewer\'s Fax button is disabled for a PDF document');
     const prepared = s.context.waitForEvent('response', { predicate: (r) => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/fax/faxAction'), timeout: TIMEOUT });
+      && new URL(r.url()).pathname.endsWith('/fax/PrepareFax'), timeout: TIMEOUT });
     fax = await clickOpensPopup(viewer, faxButton, { context: s.context, recorder: s.recorder, label: 'document-fax', timeout: TIMEOUT });
     h.assert(faxJobs() === '0', 'Fax queued a fax job before the cover page');
-    // EFormFaxPreparation submits itself to fax/faxAction method=prepareFax, which answers with the cover page.
+    // EFormFaxPreparation submits itself to fax/PrepareFax, which answers with the cover page.
     const preparation = await prepared;
     const sent = new URLSearchParams(new URL(preparation.url()).search);
-    h.assert(sent.get('method') === 'prepareFax' && sent.get('transactionType') === 'DOCUMENT' && sent.get('transactionId') === doc.id
-      && sent.get('demographicNo') === patient, 'The preparation page did not hand exactly this document and patient to prepareFax');
+    h.assert(sent.get('transactionType') === 'DOCUMENT' && sent.get('transactionId') === doc.id
+      && sent.get('demographicNo') === patient, 'The preparation page did not hand exactly this document and patient to PrepareFax');
     cover = fax.locator('#coverPageForm');
     await cover.waitFor({ state: 'attached', timeout: TIMEOUT });
     h.assert(faxJobs() === '0', 'Preparing the fax queued a fax job');
@@ -93,8 +93,7 @@ async function workflow(s) {
   await s.step('Cancel discards the staged copy and queues nothing', async () => {
     const previewHref = await fax.locator('#previewPdfLink').evaluate((a) => a.href);
     const [cancel] = await Promise.all([
-      fax.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/fax/faxAction')
-        && new URLSearchParams(r.request().postData() || '').get('method') === 'cancel', { timeout: TIMEOUT }),
+      fax.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/fax/CancelFax'), { timeout: TIMEOUT }),
       fax.locator('#btnCancel').click(),
     ]);
     h.assert(cancel.status() < 400, `Cancel answered HTTP ${cancel.status()}`);

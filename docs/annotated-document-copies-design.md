@@ -57,9 +57,9 @@ sequenceDiagram
     C-->>V: bytes (verified %PDF, same page count)
     V-->>S: new documentNo N2 (new row, same patient, original untouched)
     S-->>B: {"documentNo": N2}
-    B->>F: GET method=prepareFax&transactionType=DOCUMENT&transactionId=N2&demographicNo=D
+    B->>F: POST /fax/PrepareFax?transactionType=DOCUMENT&transactionId=N2&demographicNo=D
     F-->>B: CoverPage.jsp with claimed app-temp copy
-    B->>F: POST method=queue (cover-page form)
+    B->>F: POST /fax/QueueFax (cover-page form)
     F-->>B: queued; claim consumed
 ```
 
@@ -170,10 +170,10 @@ Fax output is rasterized by the gateway, so the annotated copy on screen and the
 Entry from the viewer or from Show Document is the same URL shape `AddEFormController.redirectToPreparedFax` already uses:
 
 ```
-/fax/faxAction?method=prepareFax&transactionType=DOCUMENT&transactionId=<documentNo>&demographicNo=<n>
+/fax/PrepareFax?transactionType=DOCUMENT&transactionId=<documentNo>&demographicNo=<n>
 ```
 
-`prepareFax`, `DOCUMENT` branch:
+For a `DOCUMENT` (`FaxPreparationService`, `FaxSourceService`):
 
 1. `_fax` read and `_edoc` read.
 2. Load the document; derive the patient from `ctl_document`; compare to the submitted `demographicNo`; reject on mismatch.

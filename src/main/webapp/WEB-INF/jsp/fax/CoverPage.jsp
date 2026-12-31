@@ -249,8 +249,8 @@
 		<div id="page-body">
 		
 			<%-- Send and Cancel have an address each. The fax of a consultation request belongs to the consultation pages. --%>
-			<c:set var="sendAddress" value="${ctx}/fax/faxAction" />
-			<c:set var="cancelAddress" value="${ctx}/fax/faxAction" />
+			<c:set var="sendAddress" value="${ctx}/fax/QueueFax" />
+			<c:set var="cancelAddress" value="${ctx}/fax/CancelFax" />
 			<c:if test="${ transactionType eq 'CONSULTATION' }">
 				<c:set var="sendAddress" value="${ctx}/encounter/oscarConsultationRequest/ConsultationFormFaxQueue" />
 				<c:set var="cancelAddress" value="${ctx}/encounter/oscarConsultationRequest/ConsultationFormFaxCancel" />
@@ -508,13 +508,13 @@
                 <div class="container" id="form-control-buttons">
                     <div class="row">
                         <div class="col-sm-12">
-                            <button type="submit" id="btnSend" class="btn btn-primary btn-md float-end" name="method" value="queue"
+                            <button type="submit" id="btnSend" class="btn btn-primary btn-md float-end"
                                     <c:if test="${ not empty faxCleanupFailed }">disabled="disabled"</c:if>>
                                 <span class="btn-label"><i class="fa-solid fa-paper-plane"></i></span>
                                 <fmt:message key="coverPage.btn.send"/>
                             </button>
                             <button formnovalidate="formnovalidate" formaction='${ cancelAddress }' id="btnCancel" type="submit"
-                                    class="btn btn-danger btn-md float-end" name="method" value="cancel">
+                                    class="btn btn-danger btn-md float-end">
                                 <i class="fa-solid fa-circle-xmark"></i>
                                 <fmt:message key="coverPage.btn.cancel"/>
                             </button>
@@ -533,7 +533,7 @@
                             <p class="text-muted">
                                 Preview shows the generated fax PDF as server-rendered images.
                                 <a id="previewPdfLink"
-                                   href="${ctx}/fax/faxAction?method=getPreview&faxFilePath=${carlos:forUriComponent(faxFilePath)}"
+                                   href="${ctx}/fax/PreviewFax?faxFilePath=${carlos:forUriComponent(faxFilePath)}"
                                    target="_blank" rel="noopener noreferrer">Open PDF</a>
                             </p>
                             <div id="previewStatus" class="text-muted">Loading preview&#8230;</div>
@@ -607,8 +607,7 @@
             return;
         }
 
-        $.post(ctx + "/fax/faxAction", {
-            method: "getPageCount",
+        $.getJSON(ctx + "/fax/FaxPageCount", {
             faxFilePath: faxFilePath
         }).done(function (resultdata) {
             callback(resultdata.pageCount || 0);
@@ -632,14 +631,14 @@
             .append($("<span />").text("Loading page " + pageNumber + "..."));
 
         var image = $("<img />")
-            .attr("src", ctx + "/fax/faxAction?method=getPreview&showAs=image&faxFilePath=" + encodeURIComponent(faxFilePath) + "&pageNumber=" + pageNumber)
+            .attr("src", ctx + "/fax/PreviewFaxPage?faxFilePath=" + encodeURIComponent(faxFilePath) + "&pageNumber=" + pageNumber)
             .attr("alt", "Fax preview page " + pageNumber)
             .attr("loading", "lazy")
             .addClass("img-fluid border rounded bg-white")
             .on("load", function () {
                 spinner.remove();
             })
-            // A user without the _edoc privilege gets a 403 from getPreview for every page image;
+            // A user without the _edoc privilege gets a 403 for every page image;
             // without this handler each broken <img> sits on the page captioned
             // "Showing N pages", which reads as a successful preview instead of a degraded one.
             .on("error", function () {

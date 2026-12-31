@@ -6,7 +6,21 @@
  */
 package io.github.carlos_emr.carlos.fax.action;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
@@ -19,20 +33,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.EformTextOverflowException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletResponse;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.ui.ExtendedModelMap;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.Map;
+import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -44,19 +45,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.fax.action.FaxRequests.answer;
+import static io.github.carlos_emr.carlos.fax.action.FaxRequests.prepare;
 
 @DisplayName("FaxController incomplete eForm render approval")
 @Tag("unit")
 @Tag("fast")
 class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
-    /** The form of the controller that was made last. */
-    private FaxForm lastForm;
-
 
     @Test
     @DisplayName("should inform the clinician and issue an exact approval before faxing incomplete content")
-    void shouldRequireInformedApproval_whenEFormRenderIsIncomplete() throws Exception {
+    void shouldRequireInformedApproval_whenEFormRenderIsIncomplete() throws PDFGenerationException {
         FaxManager faxManager = mock(FaxManager.class);
         DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
@@ -65,7 +64,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         EFormData eFormData = new EFormData();
         eFormData.setDemographicId(123);
         LoggedInInfo loggedInInfo = new LoggedInInfo();
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/faxAction");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/PrepareFax");
         MockHttpServletResponse response = new MockHttpServletResponse();
         EFormRenderCompletenessReport report =
                 new EFormRenderCompletenessReport(2, 1, 0, 0, true, true, false, false);
@@ -95,9 +94,8 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
 
         registerMock(EFormDataDao.class, eFormDataDao);
 
-        FaxController action = eFormAction();
 
-        assertThat(action.prepareFax(request, response, lastForm)).isEqualTo("eFormMissingContent");
+        assertThat(prepareEForm(request, response)).isEqualTo("fax/EFormMissingContent");
 
         assertThat(request.getAttribute("renderApproval")).isEqualTo("exact-approval-token");
         // The fax page's first line (#6162): no Accept-Language gives the English.
@@ -114,7 +112,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should reject an unavailable staged incomplete-render approval before rendering")
-    void shouldRejectUnavailableStagedApproval_beforeRenderingEForm() throws Exception {
+    void shouldRejectUnavailableStagedApproval_beforeRenderingEForm() throws PDFGenerationException {
         FaxManager faxManager = mock(FaxManager.class);
         DocumentAttachmentManager documentAttachmentManager = mock(DocumentAttachmentManager.class);
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
@@ -123,7 +121,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         EFormData eFormData = new EFormData();
         eFormData.setDemographicId(123);
         LoggedInInfo loggedInInfo = new LoggedInInfo();
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/faxAction");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/PrepareFax");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         request.setParameter("renderApproval", "forged-or-expired");
@@ -148,12 +146,11 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
 
         registerMock(EFormDataDao.class, eFormDataDao);
 
-        FaxController action = eFormAction();
 
-        assertThat(action.prepareFax(request, response, lastForm)).isEqualTo(FaxController.NONE);
+        assertThat(prepareEForm(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        assertThat(response.getErrorMessage()).contains("no longer available");
+        assertThat(request.getAttribute("actionErrors")).asString().contains("no longer available");
         verify(documentAttachmentManager, never()).stageEFormPacketForFaxPreview(
                 any(), any(), any());
     }
@@ -169,7 +166,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         EFormData movedEForm = new EFormData();
         movedEForm.setDemographicId(456);
         LoggedInInfo loggedInInfo = new LoggedInInfo();
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/faxAction");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/PrepareFax");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         request.setParameter("renderApproval", "stale-patient-token");
@@ -187,7 +184,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
         registerMock(EFormDataDao.class, eFormDataDao);
 
-        assertThat(eFormAction().prepareFax(request, response, lastForm)).isEqualTo(FaxController.NONE);
+        assertThat(prepareEForm(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verify(approvalService).cancelStagedFaxPreview(
@@ -204,11 +201,11 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         EFormRenderApprovalService approvalService = mock(EFormRenderApprovalService.class);
         EFormDataDao eFormDataDao = mock(EFormDataDao.class);
         LoggedInInfo loggedInInfo = new LoggedInInfo();
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/faxAction");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/PrepareFax");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        request.setMethod("POST");
-        request.setParameter("method", "cancelStagedEFormFax");
+        request.setParameter("transactionId", "42");
+        request.setParameter("demographicNo", "123");
         request.setParameter("renderApproval", "cancel-token");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         when(securityInfoManager.hasPrivilege(
@@ -221,12 +218,11 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
         registerMock(EFormDataDao.class, eFormDataDao);
 
-        assertThat(eFormAction().execute(request, response, lastForm, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(FaxController.NONE);
+        assertThat(answer("cancelStagedEForm", request, response))
+                .isEqualTo("redirect:/eform/efmshowform_data?fdid=42&parentAjaxId=eforms");
 
         verify(approvalService).cancelStagedFaxPreview(
                 request, loggedInInfo, 42, "123", "cancel-token");
-        assertThat(response.getRedirectedUrl())
-                .isEqualTo("/eform/efmshowform_data?fdid=42&parentAjaxId=eforms");
     }
 
     @Test
@@ -245,7 +241,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
             EFormData eFormData = new EFormData();
             eFormData.setDemographicId(123);
             LoggedInInfo loggedInInfo = new LoggedInInfo();
-            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/faxAction");
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/PrepareFax");
             MockHttpServletResponse response = new MockHttpServletResponse();
             EFormRenderCompletenessReport report =
                     new EFormRenderCompletenessReport(1, 0, 0, 0, false, false, false, false);
@@ -273,8 +269,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
             registerMock(EFormRenderApprovalService.class, approvalService);
             registerMock(EFormDataDao.class, eFormDataDao);
 
-            FaxController action = eFormAction();
-            assertThatThrownBy(() -> action.prepareFax(request, response, lastForm))
+            assertThatThrownBy(() -> prepareEForm(request, response))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("cache unavailable");
 
@@ -285,19 +280,17 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private FaxController eFormAction() {
-        FaxController action = newController(FaxController.class);
-        lastForm = new FaxForm();
-        lastForm.setTransactionType("eform");
-        lastForm.setTransactionId(42);
-        lastForm.setDemographicNo(123);
-        return action;
+    private static String prepareEForm(MockHttpServletRequest request, MockHttpServletResponse response) {
+        request.setParameter("transactionType", "EFORM");
+        request.setParameter("transactionId", "42");
+        request.setParameter("demographicNo", "123");
+        return prepare(request, response);
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     @DisplayName("explain clipped text without staging a fax or disclosing renderer details")
-    void shouldHideRendererDetails_whenEFormPdfGenerationFails(boolean clipped) throws Exception {
+    void shouldHideRendererDetails_whenEFormPdfGenerationFails(boolean clipped) throws PDFGenerationException {
         FaxManager faxManager = mock(FaxManager.class);
         DocumentAttachmentManager attachments = mock(DocumentAttachmentManager.class);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
@@ -306,7 +299,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         EFormData form = new EFormData();
         form.setDemographicId(123);
         LoggedInInfo user = new LoggedInInfo();
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/faxAction");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/PrepareFax");
         MockHttpServletResponse response = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         when(security.hasPrivilege(user, "_fax", SecurityInfoManager.READ, null)).thenReturn(true);
@@ -323,8 +316,8 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvals);
         registerMock(EFormDataDao.class, dao);
         try (io.github.carlos_emr.carlos.test.logging.LogCapture capture =
-                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(FaxController.class)) {
-            assertThat(eFormAction().prepareFax(request, response, lastForm)).isEqualTo("eFormError");
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(FaxPreparationService.class)) {
+            assertThat(prepareEForm(request, response)).isEqualTo("fax/EFormFaxError");
             assertThat(request.getAttribute("errorMessage")).asString().contains("No fax was queued")
                     .doesNotContain("SensitiveFixturePatient", "/private/", "attachment.pdf", "fixture-secret");
             assertThat(request.getAttribute("errorMessage").toString().contains("multiline field")).isEqualTo(clipped);
@@ -336,7 +329,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
     }
     @Test
     @DisplayName("capacity waits for the same fax preparation without queuing or losing recipient fields")
-    void shouldWaitOnlyForUnacceptedPreparation_whenRendererAtCapacity() throws Exception {
+    void shouldWaitOnlyForUnacceptedPreparation_whenRendererAtCapacity() throws PDFGenerationException {
         FaxManager faxManager = mock(FaxManager.class);
         DocumentAttachmentManager attachments = mock(DocumentAttachmentManager.class);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
@@ -344,7 +337,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         EFormDataDao dao = mock(EFormDataDao.class);
         EFormData form = new EFormData(); form.setDemographicId(123);
         LoggedInInfo user = new LoggedInInfo();
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/faxAction");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/fax/PrepareFax");
         request.setContextPath("/carlos");
         MockHttpServletResponse response = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
@@ -359,21 +352,19 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
         registerMock(EFormRenderApprovalService.class, approvals);
         registerMock(EFormDataDao.class, dao);
-        FaxController action = eFormAction();
-        lastForm.setRecipient("Owned <recipient>");
-        lastForm.setRecipientFaxNumber("5550100");
-        lastForm.setLetterheadFax("5550101");
-        assertThat(action.prepareFax(request, response, lastForm)).isEqualTo("renderBusy");
+        request.setParameter("recipient", "Owned <recipient>");
+        request.setParameter("recipientFaxNumber", "5550100");
+        request.setParameter("letterheadFax", "5550101");
+        assertThat(prepareEForm(request, response)).isEqualTo("eform/EFormRenderCapacity");
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getHeader("Retry-After")).isEqualTo("2");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        assertThat(request.getAttribute("renderCapacityAction")).isEqualTo("/carlos/fax/faxAction");
+        assertThat(request.getAttribute("renderCapacityAction")).isEqualTo("/carlos/fax/PrepareFax");
         assertThat(request.getAttribute("renderCapacityFields")).isEqualTo(Map.of(
-                "method", "prepareFax", "transactionType", "EFORM", "transactionId", "42",
+                "transactionType", "EFORM", "transactionId", "42",
                 "demographicNo", "123", "recipient", "Owned <recipient>",
                 "recipientFaxNumber", "5550100", "letterheadFax", "5550101"));
         verify(faxManager, never()).persistAndLogFaxJobs(any(), any(), any(), any());
-        assertThat(request.getAttribute("documents")).isNull();
         assertThat(request.getAttribute("renderApproval")).isNull();
     }
 

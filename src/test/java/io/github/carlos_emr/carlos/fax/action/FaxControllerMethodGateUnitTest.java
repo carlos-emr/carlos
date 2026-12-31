@@ -21,243 +21,176 @@
  */
 package io.github.carlos_emr.carlos.fax.action;
 
-import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import java.util.stream.Stream;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.ui.ExtendedModelMap;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
-/**
- * Unit tests for {@link FaxController#execute}'s HTTP-method gate.
- *
- * <p>{@code queue} persists {@link io.github.carlos_emr.carlos.commn.model.FaxJob} rows and
- * promotes files into the outgoing fax queue; {@code cancel} -- including the no-{@code method}
- * fall-through -- deletes temporary files and PHI preview caches. Both are mutations and must be
- * rejected on every non-POST method before dispatch. {@code getPreview} and
- * {@code getPageCount} are reads used by CoverPage image, link, and polling requests.
- * Preparation writes staged files and capabilities and is POST-only;
- * the protected eForm save renders a narrow CSRF-protected POST handoff.
- */
-@DisplayName("FaxController execute() HTTP-method gate unit tests")
+/** The addresses of {@link FaxController} as a browser finds them: HTTP methods, rights and values that cannot be read. */
+@DisplayName("FaxController addresses")
 @Tag("unit")
-@Tag("fast")
+@Tag("fax")
 class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
 
-    private FaxManager faxManager;
-    private DocumentAttachmentManager documentAttachmentManager;
-    private SecurityInfoManager securityInfoManager;
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
+    private static final String PREPARE = "/fax/PrepareFax";
+    private static final String QUEUE = "/fax/QueueFax";
+    private static final String CANCEL = "/fax/CancelFax";
+    private static final String CANCEL_STAGED = "/fax/CancelStagedEFormFax";
+    private static final String PREVIEW = "/fax/PreviewFax";
+    private static final String PREVIEW_PAGE = "/fax/PreviewFaxPage";
+    private static final String PAGE_COUNT = "/fax/FaxPageCount";
 
-    private void setUpCommonMocks() {
-        faxManager = mock(FaxManager.class);
-        documentAttachmentManager = mock(DocumentAttachmentManager.class);
-        securityInfoManager = mock(SecurityInfoManager.class);
+    private FaxManager faxes;
+    private DocumentAttachmentManager attachments;
+    private EFormRenderApprovalService approvals;
+    private SecurityInfoManager rights;
 
-        request = new MockHttpServletRequest();
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-        response = new MockHttpServletResponse();
-
-        registerMock(FaxManager.class, faxManager);
-        registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
+    @BeforeEach
+    void registerCollaborators() {
+        faxes = createAndRegisterMock(FaxManager.class);
+        attachments = createAndRegisterMock(DocumentAttachmentManager.class);
+        approvals = createAndRegisterMock(EFormRenderApprovalService.class);
+        rights = createAndRegisterMock(SecurityInfoManager.class);
     }
 
-    @Test
-    @DisplayName("should send 405 on GET with method queue before any side effect")
-    void shouldSend405_onGetQueue() {
-        setUpCommonMocks();
-        request.setMethod("GET");
-        request.setParameter("method", "queue");
-
-        String result = newController(FaxController.class).execute(request, response, new FaxForm(), new ExtendedModelMap(), PageRequests.messages());
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        verifyNoInteractions(faxManager);
+    private void grant(String level) {
+        when(rights.hasPrivilege(any(), eq("_fax"), eq(level), isNull())).thenReturn(true);
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "post", "PoSt", "PO\u017fT"})
-    @DisplayName("should reject every non-POST mutation before dispatch or side effects")
-    void shouldRejectMutation_whenVerbIsNotPost(String verb) {
-        for (String method : new String[] {"queue", "cancelStagedEFormFax", "cancel", "", "prepareFax"}) {
-            setUpCommonMocks();
-            request.setMethod(verb);
-            if (!method.isEmpty()) request.setParameter("method", method);
-            if ("prepareFax".equals(method)) request.setParameter("renderApproval", "fixture-token");
-            assertThat(newController(FaxController.class).execute(request, response, new FaxForm(), new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            verifyNoInteractions(faxManager, documentAttachmentManager, securityInfoManager);
+    /** Sends values that can be read, except for those that are named: name, value, name, value ... */
+    private static MockHttpServletResponse send(String method, String address, String... fields) throws Exception {
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(FaxController.class)) {
+            MockHttpServletRequest request = pages.signedIn(method, address);
+            request.setParameter("transactionType", "EFORM");
+            request.setParameter("transactionId", "42");
+            request.setParameter("demographicNo", "123");
+            request.setParameter("faxFilePath", "FAKE.pdf");
+            request.setParameter("pageNumber", "1");
+            for (int i = 0; i < fields.length; i += 2) {
+                request.setParameter(fields[i], fields[i + 1]);
+            }
+            return pages.send(request);
         }
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "post", "PoSt", "PO\u017fT"})
-    void shouldRejectDirectPreparationBeforeAnySideEffect(String verb) {
-        setUpCommonMocks();
-        request.setMethod(verb);
-        assertThat(newController(FaxController.class).prepareFax(request, response, new FaxForm())).isEqualTo(PageSupport.NONE);
+    static Stream<Arguments> refusedMethods() {
+        return Stream.concat(
+                Stream.of(PREPARE, QUEUE, CANCEL, CANCEL_STAGED).flatMap(address ->
+                        Stream.of("GET", "HEAD", "PUT", "PATCH", "DELETE", "TRACE", "post", "PoSt", "PO\u017fT")
+                                .map(method -> Arguments.of(address, method, "POST"))),
+                Stream.of(PREVIEW, PREVIEW_PAGE, PAGE_COUNT).flatMap(address ->
+                        Stream.of("POST", "PUT", "DELETE").map(method -> Arguments.of(address, method, "GET,HEAD"))));
+    }
+
+    @ParameterizedTest(name = "{1} {0} is refused with 405")
+    @MethodSource("refusedMethods")
+    void shouldSend405_onEveryOtherMethod(String address, String method, String allowed) throws Exception {
+        MockHttpServletResponse response = send(method, address);
+
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(faxManager, documentAttachmentManager, securityInfoManager);
+        assertThat(response.getHeader("Allow").replace(" ", "").split(",")).containsExactlyInAnyOrder(allowed.split(","));
+        verifyNoInteractions(faxes, attachments, approvals, rights);
     }
 
-    @Test
-    @DisplayName("should send 405 on HEAD with method queue before any side effect")
-    void shouldSend405_onHeadQueue() {
-        setUpCommonMocks();
-        request.setMethod("HEAD");
-        request.setParameter("method", "queue");
+    @ParameterizedTest
+    @ValueSource(strings = {PREPARE, QUEUE, CANCEL, CANCEL_STAGED})
+    void shouldChangeNothing_onOptions(String address) throws Exception {
+        send("OPTIONS", address);
 
-        String result = newController(FaxController.class).execute(request, response, new FaxForm(), new ExtendedModelMap(), PageRequests.messages());
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        verifyNoInteractions(faxManager);
+        verifyNoInteractions(faxes, attachments, approvals);
     }
 
-    @Test
-    @DisplayName("should send 405 on GET fall-through to cancel")
-    void shouldSend405_onGetCancelFallThrough() {
-        setUpCommonMocks();
-        request.setMethod("GET"); // no method param -- execute() falls through to cancel()
+    @ParameterizedTest
+    @CsvSource({"POST," + PREPARE, "POST," + QUEUE, "POST," + CANCEL, "POST," + CANCEL_STAGED, "GET," + PREVIEW,
+            "GET," + PREVIEW_PAGE, "GET," + PAGE_COUNT})
+    void shouldRefuseUser_withoutTheRight(String method, String address) throws Exception {
+        if (QUEUE.equals(address)) {
+            grant("r");
+        }
 
-        String result = newController(FaxController.class).execute(request, response, new FaxForm(), new ExtendedModelMap(), PageRequests.messages());
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        verifyNoInteractions(faxManager);
+        assertThat(send(method, address).getStatus()).isEqualTo(403);
+        verifyNoInteractions(faxes, attachments, approvals);
     }
 
-    @Test
-    @DisplayName("should send 405 on HEAD fall-through to cancel")
-    void shouldSend405_onHeadCancelFallThrough() {
-        setUpCommonMocks();
-        request.setMethod("HEAD"); // no method param -- execute() falls through to cancel()
+    @ParameterizedTest
+    @CsvSource({PREPARE + ",transactionType,NOTHING", PREPARE + ",transactionType,''", PREPARE + ",transactionId,x",
+            PREPARE + ",transactionId,''", PREPARE + ",demographicNo,x", QUEUE + ",transactionType,NOTHING",
+            QUEUE + ",transactionId,x", QUEUE + ",demographicNo,x", CANCEL + ",transactionType,preview",
+            CANCEL + ",transactionId,x", CANCEL_STAGED + ",transactionId,x", CANCEL_STAGED + ",demographicNo,x"})
+    @DisplayName("should refuse a kind that does not exist and a number that cannot be read")
+    void shouldSend400_forUnreadableValue(String address, String field, String value) throws Exception {
+        grant("r");
+        grant("w");
+        when(faxes.getFaxGatewayAccounts(any())).thenReturn(List.of(new FaxConfig()));
 
-        String result = newController(FaxController.class).execute(request, response, new FaxForm(), new ExtendedModelMap(), PageRequests.messages());
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        verifyNoInteractions(faxManager);
+        assertThat(send("POST", address, field, value).getStatus()).isEqualTo(400);
+        verifyNoInteractions(faxes, attachments, approvals);
     }
 
-    @Test
-    @DisplayName("should route POST with method queue past the verb gate and into queue()")
-    void shouldRoutePostQueue_pastVerbGate() {
-        setUpCommonMocks();
-        // Deny the fax write privilege so queue() fails fast inside validateFaxInputs -- this
-        // proves the request reached queue() (not blocked by the verb gate, which would have
-        // sent a 405 and never touched securityInfoManager for this privilege at all).
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_fax"), eq("w"), isNull()))
-                .thenReturn(false);
-        request.setMethod("POST");
-        request.setParameter("method", "queue");
+    @ParameterizedTest
+    @ValueSource(strings = {"x", ""})
+    void shouldSend400_forUnreadablePageNumber(String page) throws Exception {
+        grant("r");
 
-        assertThatThrownBy(() -> newController(FaxController.class).execute(request, response, new FaxForm(), new ExtendedModelMap(), PageRequests.messages()))
-                .isInstanceOf(SecurityException.class);
-
-        assertThat(response.getStatus())
-                .as("POST must not be rejected by the verb gate with a 405")
-                .isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(send("GET", PREVIEW_PAGE, "pageNumber", page).getStatus()).isEqualTo(400);
+        verifyNoInteractions(faxes);
     }
 
-    @Test
-    @DisplayName("should route POST with no method to cancel() past the verb gate")
-    void shouldRoutePostCancelFallThrough_pastVerbGate() {
-        setUpCommonMocks();
-        // cancel() now gates on _fax read; this test is about dispatch reaching cancel(), not
-        // authorization, so grant it. The read-only-method tests keep the mock default (false)
-        // because their "not 405" proof is exactly the 403 their own privilege gates emit.
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_fax"), eq("r"), isNull()))
-                .thenReturn(true);
-        request.setMethod("POST"); // no method param -- execute() falls through to cancel()
+    @ParameterizedTest
+    @ValueSource(strings = {"CONSULTATION", "FORM", "RX"})
+    @DisplayName("should not prepare a kind that is faxed from its own pages or not at all")
+    void shouldSend400_forKindWithOtherPages(String kind) throws Exception {
+        grant("r");
+        when(faxes.getFaxGatewayAccounts(any())).thenReturn(List.of(new FaxConfig()));
 
-        String result = newController(FaxController.class).execute(request, response, new FaxForm(), new ExtendedModelMap(), PageRequests.messages());
-
-        assertThat(response.getStatus())
-                .as("POST must not be rejected by the verb gate with a 405")
-                .isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        // cancel() with no faxFilePath/transactionType set has nowhere to return to and says
-        // so -- the point under test is only that dispatch reached cancel() rather than being
-        // rejected at the verb gate.
-        assertThat(result).isEqualTo(FaxController.NONE);
-        assertThat(response.getErrorMessage()).isEqualTo("Unknown transaction type");
+        assertThat(send("POST", PREPARE, "transactionType", kind).getStatus()).isEqualTo(400);
+        verifyNoInteractions(attachments, approvals);
     }
 
-    @Test
-    @DisplayName("should not 405 a GET for the read-only getPreview method")
-    void shouldNotReject_getGetPreview() {
-        setUpCommonMocks();
-        request.setMethod("GET");
-        request.setParameter("method", "getPreview");
+    @ParameterizedTest
+    @ValueSource(strings = {PREPARE, QUEUE, CANCEL})
+    void shouldSayWhy_whenNothingCanBeFaxed(String address) throws Exception {
+        grant("r");
+        grant("w");
+        when(rights.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(true);
 
-        String result = newController(FaxController.class).execute(request, response, new FaxForm(), new ExtendedModelMap(), PageRequests.messages());
+        MockHttpServletResponse response = send("POST", address, "recipientFaxNumber", "6045550101");
 
-        // getPreview streams directly to the response and always returns NONE; the gate must
-        // not have short-circuited it with a 405 (the missing-privilege 403 below proves
-        // getPreview() itself ran).
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus())
-                .as("getPreview must stay verb-open on GET")
-                .isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        if (PREPARE.equals(address)) {
+            assertThat(response.getStatus()).as("no account").isEqualTo(503);
+            assertThat(response.getForwardedUrl()).endsWith("/documentManager/faxNotAvailable.jsp");
+        } else {
+            assertThat(response.getStatus()).as("not prepared in this session").isEqualTo(403);
+        }
     }
 
-    @Test
-    @DisplayName("should not 405 a GET for the read-only getPageCount method")
-    void shouldNotReject_getGetPageCount() {
-        setUpCommonMocks();
-        request.setMethod("GET");
-        request.setParameter("method", "getPageCount");
-
-        String result = newController(FaxController.class).execute(request, response, new FaxForm(), new ExtendedModelMap(), PageRequests.messages());
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus())
-                .as("getPageCount must stay verb-open on GET")
-                .isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("should reject preparation GET before staging a PDF or session capability")
-    void shouldReject_getPrepareFax() {
-        setUpCommonMocks();
-        request.setMethod("GET");
-        request.setParameter("method", "prepareFax");
-
-        // The eForm handoff now preserves POST through a 307 redirect.
-        String result = newController(FaxController.class).execute(request, response, new FaxForm(), new ExtendedModelMap(), PageRequests.messages());
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus())
-                .isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(documentAttachmentManager);
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "POST"})
+    void shouldNotAnswer_atTheOldAddress(String method) throws Exception {
+        assertThat(send(method, "/fax/faxAction", "method", "queue").getStatus()).isEqualTo(404);
     }
 }

@@ -99,8 +99,7 @@ class AddEFormControllerFaxRedirectTest extends CarlosUnitTestBase {
     void shouldIncludeMandatoryParams_onFaxRedirect() throws Exception {
         String url = redirect("67", "12345", null, null, null);
         assertThat(url)
-            .startsWith("/carlos/fax/faxAction?method=prepareFax")
-            .contains("&transactionId=67")
+            .startsWith("/carlos/fax/PrepareFax?transactionId=67&")
             .contains("&transactionType=EFORM")
             .contains("&demographicNo=12345");
     }

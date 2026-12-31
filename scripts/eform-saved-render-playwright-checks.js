@@ -419,20 +419,23 @@ async function checkOwnedFaxPreview(browser, context, fdid) {
   let csrfToken;
   let cancelled = false;
   let handoffHtml;
-  const endpoint = appUrl('/fax/faxAction');
-  const form = overrides => ({ 'CSRF-TOKEN': csrfToken, method: 'cancel', transactionType: 'EFORM',
+  const prepareAddress = appUrl('/fax/PrepareFax');
+  const cancelAddress = appUrl('/fax/CancelFax');
+  const previewAddress = appUrl('/fax/PreviewFax');
+  const countAddress = appUrl('/fax/FaxPageCount');
+  const form = overrides => ({ 'CSRF-TOKEN': csrfToken, transactionType: 'EFORM',
     transactionId: String(previewTransactionId), demographicNo: String(demographicNo), faxFilePath, ...overrides });
   const readCsrfToken = async tokenPage => {
     await tokenPage.waitForFunction(() => Boolean(document.querySelector('input[name="CSRF-TOKEN"]')?.value));
     return tokenPage.locator('input[name="CSRF-TOKEN"]').first().inputValue();
   };
   try {
-    const parameters = new URLSearchParams({ method: 'prepareFax', transactionType: 'EFORM',
+    const parameters = new URLSearchParams({ transactionType: 'EFORM',
       transactionId: String(fdid), demographicNo: String(demographicNo) });
     await gotoApp(page, `/eform/efmshowform_data?fdid=${encodeURIComponent(fdid)}&parentAjaxId=eforms`);
     csrfToken = await readCsrfToken(page);
     for (const method of ['GET', 'HEAD']) {
-      const rejected = await authenticatedProbe({context, config: {baseUrl}}, `${endpoint}?${parameters}`, { method });
+      const rejected = await authenticatedProbe({context, config: {baseUrl}}, `${prepareAddress}?${parameters}`, { method });
       assert(rejected.status() === 405 && rejected.headers().allow === 'POST',
         'fax preparation must reject GET/HEAD before staging');
       await rejected.dispose();
@@ -448,8 +451,7 @@ async function checkOwnedFaxPreview(browser, context, fdid) {
     const handoffPromise = page.waitForResponse(response => response.status() === 200
       && new URL(response.url()).pathname.endsWith('/eform/addEForm')
       && response.request().method() === 'POST', { timeout: 180000 });
-    const preparedPromise = page.waitForResponse(response => response.url().startsWith(endpoint)
-      && new URL(response.url()).searchParams.get('method') === 'prepareFax'
+    const preparedPromise = page.waitForResponse(response => response.url().startsWith(prepareAddress)
       && response.request().method() === 'POST', { timeout: 180000 });
     const [, prepared] = await Promise.all([
       handoffPromise, preparedPromise, page.locator('#remoteFaxButton').click(),
@@ -472,13 +474,13 @@ async function checkOwnedFaxPreview(browser, context, fdid) {
     assert(faxFilePath.length > 0, 'preview must contain its server-issued path');
     csrfToken = await readCsrfToken(page);
     const preview = async () => {
-      const response = await authenticatedProbe({context, config: {baseUrl}}, endpoint, { params: { method: 'getPreview', faxFilePath } });
+      const response = await authenticatedProbe({context, config: {baseUrl}}, previewAddress, { params: { faxFilePath } });
       assert(response.status() === 200, 'owned preview must remain available');
       assert((await response.body()).subarray(0, 5).toString() === '%PDF-', 'owned preview must remain a PDF');
       await response.dispose();
     };
     await preview();
-    const wrongPatient = await context.request.post(endpoint, { form: form({ demographicNo: String(Number(demographicNo) + 1) }), maxRedirects: 0 });
+    const wrongPatient = await context.request.post(cancelAddress, { form: form({ demographicNo: String(Number(demographicNo) + 1) }), maxRedirects: 0 });
     assert(wrongPatient.status() === 403, 'mismatched patient must not cancel a preview');
     await wrongPatient.dispose();
     await preview();
@@ -489,15 +491,15 @@ async function checkOwnedFaxPreview(browser, context, fdid) {
     await gotoApp(otherLogin, `/encounter/oscarConsultationRequest/ViewConsultationFormRequest?de=${encodeURIComponent(demographicNo)}`);
     const otherToken = await readCsrfToken(otherLogin);
     await otherLogin.close();
-    const otherSession = await otherContext.request.post(endpoint, { form: form({ 'CSRF-TOKEN': otherToken }), maxRedirects: 0 });
+    const otherSession = await otherContext.request.post(cancelAddress, { form: form({ 'CSRF-TOKEN': otherToken }), maxRedirects: 0 });
     assert(otherSession.status() === 403, 'a second authenticated session must not cancel another session preview');
     await otherSession.dispose();
-    for (const method of ['getPreview', 'getPageCount']) {
-      const deniedRead = await authenticatedProbe({context: otherContext, config: {baseUrl}}, endpoint, { params: { method, faxFilePath } });
+    for (const address of [previewAddress, countAddress]) {
+      const deniedRead = await authenticatedProbe({context: otherContext, config: {baseUrl}}, address, { params: { faxFilePath } });
       assert(deniedRead.status() === 403, 'another session must not read a claimed PDF or its page count');
       await deniedRead.dispose();
     }
-    const ownedCount = await authenticatedProbe({context, config: {baseUrl}}, endpoint, { params: { method: 'getPageCount', faxFilePath } });
+    const ownedCount = await authenticatedProbe({context, config: {baseUrl}}, countAddress, { params: { faxFilePath } });
     assert(ownedCount.status() === 200 && (await ownedCount.json()).pageCount > 0,
       'the owning session must be able to read its page count without consuming the claim');
     await ownedCount.dispose();
@@ -508,10 +510,10 @@ async function checkOwnedFaxPreview(browser, context, fdid) {
       page.locator('#btnCancel').click(),
     ]);
     cancelled = true;
-    const replay = await context.request.post(endpoint, { form: form({}), maxRedirects: 0 });
+    const replay = await context.request.post(cancelAddress, { form: form({}), maxRedirects: 0 });
     assert(replay.status() === 403, 'successful cancellation must consume the owned claim');
     await replay.dispose();
-    const cancelledRead = await authenticatedProbe({context, config: {baseUrl}}, endpoint, { params: { method: 'getPreview', faxFilePath } });
+    const cancelledRead = await authenticatedProbe({context, config: {baseUrl}}, previewAddress, { params: { faxFilePath } });
     assert(cancelledRead.status() === 403, 'a cancelled claim must not authorize a preview read');
     await cancelledRead.dispose();
     assert(pageErrors.length === 0, 'fax preview cancellation must not produce browser script errors');
@@ -520,7 +522,7 @@ async function checkOwnedFaxPreview(browser, context, fdid) {
     // Only the exact preview created by this check is eligible for cleanup; never queue a fax.
     try {
       if (faxFilePath && !cancelled) {
-        const cleanup = await context.request.post(endpoint, { form: form({}), maxRedirects: 0 });
+        const cleanup = await context.request.post(cancelAddress, { form: form({}), maxRedirects: 0 });
         const status = cleanup.status();
         await cleanup.dispose();
         assert([302, 303].includes(status), 'owned test preview cleanup must succeed');

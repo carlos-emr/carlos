@@ -765,7 +765,7 @@
 /documentManager/DocumentRefile	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentRefileController#execute	right:_edoc:w	-
 /documentManager/DocumentTextBoxes	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentTextBoxesController#execute	right:_edoc:r	-
 /documentManager/DocumentUndelete	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController#execute	right:_admin.edocdelete,_edoc:w	-
-/documentManager/FaxDocument	GET	io.github.carlos_emr.carlos.documentManager.actions.FaxDocumentController#execute	right:_edoc:r	noFax=view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp prepareFax=view:/WEB-INF/jsp/eform/EFormFaxPreparation.jsp
+/documentManager/FaxDocument	GET	io.github.carlos_emr.carlos.documentManager.actions.FaxDocumentController#prepare	right:_edoc:r	view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp view:/WEB-INF/jsp/eform/EFormFaxPreparation.jsp
 /documentManager/ManageDocument	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController#execute	sign-in on-failure:error	displaySingleDoc=view:/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp error=view:/WEB-INF/jsp/error/failure.jsp nextIncomingDoc=view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
 /documentManager/SaveAnnotatedDocument	POST	io.github.carlos_emr.carlos.documentManager.actions.SaveAnnotatedDocumentController#execute	sign-in	-
 /documentManager/SplitDocument	POST	io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutationController#execute	sign-in	-
@@ -1059,8 +1059,14 @@
 /ereferral/viewWorkqueue	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkqueueController#show	sign-in only:ONTARIO	view:/WEB-INF/jsp/integration/ereferral/workqueue.jsp
 /errorpage	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showError	sign-in	view:/WEB-INF/jsp/error/errorpage.jsp
 /failure	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showFailure	sign-in	view:/WEB-INF/jsp/error/failure.jsp
+/fax/CancelFax	POST	io.github.carlos_emr.carlos.fax.action.FaxController#cancel	right:_fax:r	redirect:/documentManager/ManageDocument redirect:/eform/efmshowform_data view:/WEB-INF/jsp/fax/CoverPage.jsp
+/fax/CancelStagedEFormFax	POST	io.github.carlos_emr.carlos.fax.action.FaxController#cancelStagedEForm	right:_fax:r	redirect:/eform/efmshowform_data
+/fax/FaxPageCount	GET	io.github.carlos_emr.carlos.fax.action.FaxController#pageCount	right:_fax:r	-
+/fax/PrepareFax	POST	io.github.carlos_emr.carlos.fax.action.FaxController#prepare	right:_fax:r	view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp view:/WEB-INF/jsp/fax/CoverPage.jsp view:/WEB-INF/jsp/fax/EFormFaxError.jsp view:/WEB-INF/jsp/fax/EFormMissingContent.jsp
+/fax/PreviewFax	GET	io.github.carlos_emr.carlos.fax.action.FaxController#preview	right:_fax:r	-
+/fax/PreviewFaxPage	GET	io.github.carlos_emr.carlos.fax.action.FaxController#previewPage	right:_fax:r	-
+/fax/QueueFax	POST	io.github.carlos_emr.carlos.fax.action.FaxController#queue	right:_fax:w	view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp view:/WEB-INF/jsp/fax/CoverPage.jsp view:/WEB-INF/jsp/fax/FaxSubmissionUncertain.jsp
 /fax/SearchFaxRecipient	GET	io.github.carlos_emr.carlos.fax.action.FaxRecipientSearchController#search	sign-in	-
-/fax/faxAction	GET,POST	io.github.carlos_emr.carlos.fax.action.FaxController#execute	sign-in	eFormError=view:/WEB-INF/jsp/fax/EFormFaxError.jsp eFormMissingContent=view:/WEB-INF/jsp/fax/EFormMissingContent.jsp error=view:/WEB-INF/jsp/error/errorpage.jsp faxUncertain=view:/WEB-INF/jsp/fax/FaxSubmissionUncertain.jsp preview=view:/WEB-INF/jsp/fax/CoverPage.jsp renderBusy=view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp
 /forcepasswordreset	GET	io.github.carlos_emr.carlos.login.gate.ViewForcePasswordResetController#show	public	redirect:/loginfailed?errorCode=* view:/WEB-INF/jsp/login/forcepasswordreset.jsp
 /forcepasswordresetSubmit	GET,POST	io.github.carlos_emr.carlos.login.Login2Action#execute	public	error=view:/WEB-INF/jsp/login/loginfailed.jsp mfaHandler=view:/WEB-INF/jsp/mfa/mfa_handler.jsp provider=redirect:/provider/providercontrol
 /form/*	GET,POST	io.github.carlos_emr.carlos.form.gate.ViewFormController#show	sign-in	computed:Optional.orElse

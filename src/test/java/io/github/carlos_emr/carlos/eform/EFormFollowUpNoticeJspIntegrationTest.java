@@ -50,7 +50,7 @@ class EFormFollowUpNoticeJspIntegrationTest {
 
     @Test
     void shouldWaitForTheReader_beforeTheFax() throws Exception {
-        String address = "/carlos/fax/faxAction?method=prepareFax&transactionId=42&recipient=%22FAKE%22";
+        String address = "/carlos/fax/PrepareFax?transactionId=42&recipient=%22FAKE%22";
 
         Document page = notice("preparedFaxTarget", address);
 
