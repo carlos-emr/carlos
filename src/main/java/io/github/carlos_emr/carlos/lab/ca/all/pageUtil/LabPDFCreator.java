@@ -50,7 +50,6 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
-import jakarta.servlet.http.HttpServletRequest;
 
 import org.openpdf.text.*;
 import org.openpdf.text.Font;
@@ -123,13 +122,6 @@ public class LabPDFCreator extends PdfPageEventHelper {
 
     public LabPDFCreator() {
         // Default constructor.
-    }
-
-    /**
-     * Creates a new instance of LabPDFCreator
-     */
-    public LabPDFCreator(HttpServletRequest request, OutputStream os) {
-        this(os, (request.getParameter("segmentID") != null ? request.getParameter("segmentID") : (String) request.getAttribute("segmentID")), (request.getParameter("providerNo") != null ? request.getParameter("providerNo") : (String) request.getAttribute("providerNo")));
     }
 
     public LabPDFCreator(OutputStream os, String segmentId, String providerNo) {

@@ -14,6 +14,7 @@
  */
 package io.github.carlos_emr.carlos.lab.pageUtil;
 
+import java.io.IOException;
 import java.util.Objects;
 import java.util.stream.Stream;
 
@@ -29,16 +30,22 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPrintoutComposer;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.MDSResultsData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
- * Shows one lab report, each kind on the page that knows its layout.
+ * Shows one lab report, each kind on the page that knows its layout, and prints it.
  *
  * <p>The right to read labs does not open the report of a patient whose record is closed to the user. That is decided
  * for the patients under whom the report and the versions beside it are filed, never for one that the request names.
@@ -51,10 +58,13 @@ public class LabDisplayController {
 
     private final SecurityInfoManager rights;
     private final PatientLabRoutingDao routings;
+    private final LabPrintoutComposer printouts;
 
-    public LabDisplayController(SecurityInfoManager rights, PatientLabRoutingDao routings) {
+    public LabDisplayController(SecurityInfoManager rights, PatientLabRoutingDao routings,
+                                LabPrintoutComposer printouts) {
         this.rights = rights;
         this.routings = routings;
+        this.printouts = printouts;
     }
 
     /**
@@ -86,6 +96,17 @@ public class LabDisplayController {
     public String showInInbox(@RequestParam(required = false) String segmentID, LoggedInInfo user) {
         requireReport(user, StringUtils.trim(segmentID), LabResultData.HL7TEXT);
         return "lab/CA/ALL/labDisplayAjax";
+    }
+
+    /** Prints a report in HL7. Both pages send the form with the acknowledgement of the report for it. */
+    @GetOrPostMapping("/lab/CA/ALL/PrintPDF")
+    @RequiresPrivilege("_lab")
+    public void print(@RequestParam(required = false) String segmentID, LoggedInInfo user,
+                      HttpServletRequest request, HttpServletResponse response) throws IOException {
+        int report = requireReport(user, segmentID, LabResultData.HL7TEXT);
+        LogAction.addLog(user.getLoggedInProviderNo(), LogConst.READ, LogConst.CON_HL7_LAB, segmentID,
+                request.getRemoteAddr(), LabPatientAccess.auditPatient(routings, report, LabResultData.HL7TEXT));
+        printouts.write(report, response);
     }
 
     /** A report of CML in Ontario. The page links its other versions and shows what was written to them. */

@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -36,12 +37,16 @@ import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.integration.IntegrationPages;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPrintoutComposer;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.io.IOException;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * Who may open the pages of a lab report, and how they are answered. Which reports are closed to a user is in
@@ -55,32 +60,33 @@ class LabDisplayControllerUnitTest extends CarlosUnitTestBase {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final PatientLabRoutingDao routings = mock(PatientLabRoutingDao.class);
-    private final LabDisplayController controller = new LabDisplayController(rights, routings);
+    private final LabPrintoutComposer printouts = mock(LabPrintoutComposer.class);
+    private final LabDisplayController controller = new LabDisplayController(rights, routings, printouts);
 
     @ParameterizedTest
-    @ValueSource(strings = {"show", "showInInbox", "showCml", "showPathNet", "showMds"})
+    @ValueSource(strings = {"show", "showInInbox", "print", "showCml", "showPathNet", "showMds"})
     void shouldNeedTheRightToReadLabs_forEachReport(String handler) {
         DeclaredRights.assertNeeds(controller, handler, SecurityInfoManager.READ, "_lab");
     }
 
-    /** The Inbox includes the pages with the method of its own request. */
+    /** The Inbox includes the pages with the method of its own request; the printing gets a form or a link. */
     @ParameterizedTest
-    @ValueSource(strings = {"showInInbox", "showCml", "showPathNet", "showMds"})
+    @ValueSource(strings = {"showInInbox", "print", "showCml", "showPathNet", "showMds"})
     void shouldAnswerGetAndPost_forReportsInTheInbox(String handler) {
         assertThat(DeclaredMethods.of(LabDisplayController.class, handler)).contains("GET", "POST");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/lab/CA/ALL/ViewLabDisplay", "/lab/CA/ALL/ViewLabDisplayAjax",
+    @ValueSource(strings = {"/lab/CA/ALL/ViewLabDisplay", "/lab/CA/ALL/ViewLabDisplayAjax", "/lab/CA/ALL/PrintPDF",
             "/lab/CA/ON/ViewCMLDisplay", "/lab/CA/BC/ViewLabDisplay", "/oscarMDS/ViewSegmentDisplay"})
     void shouldAnswer400_whenTheAddressNamesNoReport(String address) throws Exception {
         assertThat(signedIn().get(address, "segmentID", "seven").getStatus()).isEqualTo(400);
 
-        verifyNoInteractions(routings);
+        verifyNoInteractions(routings, printouts);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/lab/CA/ALL/ViewLabDisplay", "/lab/CA/ALL/ViewLabDisplayAjax",
+    @ValueSource(strings = {"/lab/CA/ALL/ViewLabDisplay", "/lab/CA/ALL/ViewLabDisplayAjax", "/lab/CA/ALL/PrintPDF",
             "/lab/CA/ON/ViewCMLDisplay", "/lab/CA/BC/ViewLabDisplay", "/oscarMDS/ViewSegmentDisplay"})
     void shouldAnswer403_whenTheReportIsFiledUnderAPatientWhoseRecordIsClosed(String address) throws Exception {
         when(routings.findByLabNoAndLabType(eq(77), anyString()))
@@ -90,6 +96,20 @@ class LabDisplayControllerUnitTest extends CarlosUnitTestBase {
         assertThat(pages.get(address, "segmentID", "77").getStatus()).isEqualTo(403);
 
         assertThat(pages.page()).isEqualTo("error/securityError");
+        verifyNoInteractions(printouts);
+    }
+
+    /** Without its own answer, a failure would reach the user as a file that no program can open. */
+    @Test
+    void shouldShowTheErrorPage_whenTheReportCannotBePrinted() throws Exception {
+        doThrow(new IOException("FAKE failure")).when(printouts).write(eq(77), any());
+        IntegrationPages pages = signedIn();
+
+        MockHttpServletResponse answer = pages.post("/lab/CA/ALL/PrintPDF", "segmentID", "77");
+
+        assertThat(answer.getStatus()).isEqualTo(500);
+        assertThat(answer.getHeader("Content-Disposition")).isNull();
+        assertThat(answer.getContentType()).isNotEqualTo("application/pdf");
     }
 
     private IntegrationPages signedIn() {

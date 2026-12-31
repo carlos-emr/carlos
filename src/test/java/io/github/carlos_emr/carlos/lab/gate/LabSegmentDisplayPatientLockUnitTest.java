@@ -14,6 +14,7 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.LabPatientPhysicianInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPrintoutComposer;
 import io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.MDSResultsData;
@@ -121,7 +122,7 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(Gate gate) throws Exception {
-        LabDisplayController reports = new LabDisplayController(security, routings);
+        LabDisplayController reports = new LabDisplayController(security, routings, new LabPrintoutComposer());
         return PageRequests.answer(reports, gate.handler, security, request, response);
     }
 
