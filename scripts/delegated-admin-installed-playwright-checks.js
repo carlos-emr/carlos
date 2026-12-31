@@ -228,8 +228,8 @@ async function workflow(s) {
     await s.step('Provider Privilege writes need full _admin write', async () => {
       const where = `roleUserGroup=${U}`;
       const before = sql.value(`SELECT COUNT(*) FROM secObjPrivilege WHERE ${where}`);
-      await refused(await post(admin.ctx, '/admin/ProviderPrivilege', {
-        submit: 'Add', roleUserGroup: unlockRole, 'object$_report': 'on', 'privilege$_report$r': 'on',
+      await refused(await post(admin.ctx, '/admin/ProviderPrivilegeAdd', {
+        roleUserGroup: unlockRole, 'object$_report': 'on', 'privilege$_report$r': 'on',
         'priority$_report': '0', 'CSRF-TOKEN': admin.token,
       }), 'secObjPrivilege', where, before, 'delegated secObjPrivilege add');
     });

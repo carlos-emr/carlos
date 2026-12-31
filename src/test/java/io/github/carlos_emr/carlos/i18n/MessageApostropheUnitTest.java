@@ -59,7 +59,9 @@ class MessageApostropheUnitTest {
     private static final Set<String> FORMATTED_THROUGH_A_VARIABLE = Set.of("errors.billing.ca.on.database",
             "error.billingReport.invalidPatientName", "error.billingReport.notSelectivePatientName",
             "admin.providerrole.msgAdded", "admin.providerrole.msgNotAdded", "admin.providerrole.msgUpdated",
-            "admin.providerrole.msgNotUpdated", "admin.providerrole.msgDeleted", "admin.providerrole.msgNotDeleted");
+            "admin.providerrole.msgNotUpdated", "admin.providerrole.msgDeleted", "admin.providerrole.msgNotDeleted",
+            "admin.providerPrivilege.msgAdded", "admin.providerPrivilege.msgUpdated", "admin.providerPrivilege.msgUpdateFailed",
+            "admin.providerPrivilege.msgDeleted", "admin.providerPrivilege.msgDeleteFailed");
     private static final Set<String> SHOWN_AS_TYPED_THROUGH_A_VARIABLE = Set.of(
             "oscarMDS.patientSearch.errorInvalidDate", "oscarMDS.patientSearch.errorDatabase",
             "oscarMDS.patientSearch.errorInvalidParams");

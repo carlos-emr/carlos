@@ -60,8 +60,8 @@ The change does not rename existing accounts or rewrite privilege rows.
 
 ## Concurrent changes
 
-Role assignments (`ProviderRoleUpdateService`), role rights (`ProviderPrivilegeService`), login creation,
-edits and removal, and MFA resets each run in one transaction that first takes the shared administration
+Role assignments (`ProviderRoleUpdateService`), role names (`RoleCatalogueService`), role rights
+(`ProviderPrivilegeService`), login creation, edits and removal, and MFA resets each run in one transaction that first takes the shared administration
 lock (`SecRoleDao.lockRoleAdministration`). The role and login paths then recheck the acting
 administrator's own `_admin` / `_admin.userAdmin` write authority
 (`UserAdminTargetValidator.lockForStaffAdministration`) and the target under that lock, so a
@@ -101,7 +101,7 @@ stays unrestricted.
 ## Related checks
 
 - Unit and integration tests: `UserAdminTargetValidatorUnitTest`,
-  `UserAdminTargetValidatorIntegrationTest`, `ProviderPrivilegeServiceUnitTest`,
+  `UserAdminTargetValidatorIntegrationTest`, `ProviderPrivilegeServiceUnitTest`, `RoleControllerUnitTest`,
   `ProviderRoleUpdateServiceUnitTest`, `AdminPrivilegeBoundaryAndMultisiteUnitTest`,
   `ClinicRoleAdministrationConcurrencyIntegrationTest`.
 - `scripts/delegated-admin-installed-playwright-checks.js` runs against an installed deployment. It

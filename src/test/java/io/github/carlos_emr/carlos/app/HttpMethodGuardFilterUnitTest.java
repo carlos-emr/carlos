@@ -1419,25 +1419,13 @@ class HttpMethodGuardFilterUnitTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"GET", "HEAD"})
-        @DisplayName("should block the privilege-row Update when it is not posted")
-        void shouldBlock_forProviderPrivilegeButtonUpdate(String httpMethod) throws Exception {
-            // The working exploit recorded in #2862: privilege bits rewritten from a link.
-            MockHttpServletResponse res = doFilter(httpMethod, "/admin/ProviderPrivilege",
-                    "buttonUpdate", "Update", "roleUserGroup", "doctor", "objectName", "_casemgmt",
-                    "privileger", "on", "privilegew", "on", "priority", "5");
-
-            assertThat(res.getStatus()).isEqualTo(405);
-            assertThat(res.getHeader("Allow")).isEqualTo("POST");
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @Test
-        @DisplayName("should block a message delete sent by GET")
-        void shouldBlock_forHandleMessagesDelete() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/messenger/HandleMessages",
+        @DisplayName("should block a message delete that is not posted")
+        void shouldBlock_forHandleMessagesDelete(String httpMethod) throws Exception {
+            MockHttpServletResponse res = doFilter(httpMethod, "/messenger/HandleMessages",
                     "messageNo", "1", "delete", "Delete");
 
             assertThat(res.getStatus()).isEqualTo(405);
+            assertThat(res.getHeader("Allow")).isEqualTo("POST");
             verify(chain, never()).doFilter(any(), any());
         }
 
@@ -1487,7 +1475,7 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should match the route and the parameter name case-insensitively")
         void shouldBlock_forDifferentlyCasedRouteAndParameter() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/admin/providerprivilege", "BUTTONUPDATE", "x");
+            MockHttpServletResponse res = doFilter("GET", "/messenger/handlemessages", "DELETE", "x");
 
             assertThat(res.getStatus()).isEqualTo(405);
         }
@@ -1495,7 +1483,7 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should block the write parameter even when its value is empty")
         void shouldBlock_forEmptyWriteParameter() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/admin/ProviderPrivilege", "submit", "");
+            MockHttpServletResponse res = doFilter("GET", "/messenger/HandleMessages", "delete", "");
 
             assertThat(res.getStatus()).isEqualTo(405);
         }
@@ -1503,14 +1491,14 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should block the write parameter on a path that needs normalizing")
         void shouldBlock_forWriteParameterOnUnnormalizedPath() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/x/../admin//ProviderPrivilege;jsessionid=1",
-                    "buttonUpdate", "Update");
+            MockHttpServletResponse res = doFilter("GET", "/x/../messenger//HandleMessages;jsessionid=1",
+                    "delete", "Delete");
 
             assertThat(res.getStatus()).isEqualTo(405);
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"/admin/ProviderPrivilege", "/messenger/HandleMessages",
+        @ValueSource(strings = {"/messenger/HandleMessages",
                 "/billing/CA/BC/GenerateTeleplanFile", "/admin/ViewKeygenCreateKey"})
         @DisplayName("should pass a bare GET that only opens the page")
         void shouldPassThrough_forBareGet(String route) throws Exception {
@@ -1544,7 +1532,7 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should pass a POST that carries a write parameter")
         void shouldPassThrough_forPostedWrite() throws Exception {
-            MockHttpServletResponse res = doFilter("POST", "/admin/ProviderPrivilege", "buttonUpdate", "Update");
+            MockHttpServletResponse res = doFilter("POST", "/messenger/HandleMessages", "delete", "Delete");
 
             assertThat(res.getStatus()).isEqualTo(200);
             verify(chain).doFilter(any(), any());
@@ -1565,12 +1553,12 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should label the refusal with the parameter's name and never its value")
         void shouldLabelRefusal_withWriteParameterNameOnly() throws Exception {
             try (LogCapture logs = LogCapture.forLogger(HttpMethodGuardFilter.class)) {
-                doFilter("GET", "/admin/ProviderPrivilege", "buttonUpdate", "FAKE-VALUE-NOT-LOGGED");
+                doFilter("GET", "/messenger/HandleMessages", "delete", "FAKE-VALUE-NOT-LOGGED");
 
                 assertThat(logs.messages()).hasSize(1);
                 assertThat(logs.messages().get(0))
-                        .contains("/admin/ProviderPrivilege")
-                        .contains("(write parameter buttonUpdate)")
+                        .contains("/messenger/HandleMessages")
+                        .contains("(write parameter delete)")
                         .doesNotContain("FAKE-VALUE-NOT-LOGGED");
             }
         }

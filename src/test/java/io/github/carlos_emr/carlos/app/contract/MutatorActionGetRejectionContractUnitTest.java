@@ -444,6 +444,27 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.admin.web.ProviderRoleController#setPrimary",
                         "_admin",
                         "w"),
+                // The names of the roles, and what a role or a provider may do.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.RoleController#addName",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.RoleController#renameRole",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.RoleController#addPrivileges",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.RoleController#updatePrivilege",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.RoleController#deletePrivilege",
+                        "_admin",
+                        "w"),
                 // An entry of a lookup list, and the end of one.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.admin.web.LookupListController#addItem",
@@ -1224,11 +1245,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // HttpMethodGuardFilter.MUTATION_INTENT_PARAMS_BY_ROUTE, which
                     // shouldRejectGetAndHead_forEveryFilterListedWriteParameter drives against the
                     // action.
-                    // Provider Privilege: opening the page permits GET; submit (Add/Delete) or
-                    // buttonUpdate rewrites
-                    // privilege rows and must be a POST. Covered by
-                    // ProviderPrivilegeRoleWriteGuardUnitTest.
-                    "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController",
                     // Dx registry report: the reports permit GET; method=editDesc rewrites a shared
                     // code description
                     // and must be a POST. Covered by DxresearchReportControllerTest
@@ -1545,8 +1561,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     // admin.web and commn.web are not in IN_SCOPE_PACKAGE_PREFIXES; these gate
                     // writes named by
                     // parameters other than `method` (#3394; conditional mutators).
-                    "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController",
                     "io.github.carlos_emr.carlos.admin.web.ProviderRoleController",
+                    "io.github.carlos_emr.carlos.admin.web.RoleController",
                     "io.github.carlos_emr.carlos.commn.web.DxresearchReportController",
                     // admin.gate is not in IN_SCOPE_PACKAGE_PREFIXES; Key Manager Create Key
                     // registers explicitly (conditional on `name`, #6321).
@@ -1751,8 +1767,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_dashboardManager", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                             new String[] {"_rx", "u"}),
-                    Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController",
-                            new String[] {"_admin", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController",
                             new String[] {"_msg", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessagesController",

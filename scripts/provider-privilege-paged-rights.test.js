@@ -25,10 +25,10 @@ const objects = Array.from({ length: 20 }, (_, i) => `_fake.object${String(i + 1
 const row = (name) => `<tr><td></td><td><input type="checkbox" name="object$${name}"> ${name}</td>
   <td>${['r', 'w', 'x'].map((right) => `<input type="checkbox" name="privilege$${name}$${right}">`).join('')}</td>
   <td><select name="priority$${name}"><option value="">-</option><option value="5">5</option><option value="0" selected>0</option></select></td>
-  <td><input type="submit" name="submit" value="Add"></td></tr>`;
+  <td><input type="submit" value="Add" class="add-privilege"></td></tr>`;
 const markup = `<!DOCTYPE html><html><head><script src="/jquery.js"></script><script src="/datatables.js"></script>
   ${scripts.map((code) => `<script>${code}</script>`).join('')}</head><body>
-  <form name="myform2" action="/carlos/admin/ProviderPrivilege" method="POST">
+  <form name="myform2" action="/carlos/admin/ProviderPrivilegeAdd" method="POST">
   <select name="roleUserGroup" onChange="onChangeSelect()"><option value="">-</option><option value="FAKE role">FAKE role</option></select>
   <select name="roleUserGroup1"><option value="">-</option></select>
   <table id="addtbl"><thead><tr><th>Role</th><th>Object</th><th>Privilege</th><th>Priority</th><th>Action</th></tr></thead>
@@ -61,7 +61,7 @@ async function postedAfter(steps) {
     await page.locator('#addtbl_paginate').waitFor();
     await page.locator('select[name="roleUserGroup"]').selectOption('FAKE role');
     await steps(page);
-    await page.locator('#addtbl input[name="submit"]').first().click();
+    await page.locator('#addtbl input.add-privilege').first().click();
     await page.locator('#saved').waitFor();
     return posted;
   } finally {

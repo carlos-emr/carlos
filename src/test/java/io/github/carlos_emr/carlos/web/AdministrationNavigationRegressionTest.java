@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.web;
 
-import io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -300,20 +299,13 @@ class AdministrationNavigationRegressionTest {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/providerPrivilege.jsp"));
         String gate = jsp.substring(0, jsp.indexOf("if (!authed)"));
 
-        // Deny by default; each object's write grant admits on its own, as in ProviderPrivilegeController.
+        // Deny by default; each object's write grant admits on its own, as in RoleController#showPrivileges.
         assertThat(gate)
                 .contains("boolean authed = false;")
                 .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin\" rights=\"w\">")
                 .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin.userAdmin\" rights=\"w\">")
                 .doesNotContain("rights=\"*\"")
                 .doesNotContainPattern("objectName=\"[^\"]*,");
-    }
-
-    @Test
-    @DisplayName("Assign Role/Rights to Object page should show the message its handler leaves in the request")
-    void shouldShowTheHandlersMessage_onTheRoleRightsPage() throws IOException {
-        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/providerPrivilege.jsp")))
-                .contains("request.getAttribute(\"" + ProviderPrivilegeController.MESSAGE_ATTRIBUTE + "\")");
     }
 
     /**

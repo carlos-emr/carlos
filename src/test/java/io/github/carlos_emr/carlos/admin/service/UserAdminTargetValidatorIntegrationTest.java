@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.admin.service;
 
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 import jakarta.persistence.EntityManager;
@@ -68,6 +67,8 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDao;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
+import io.github.carlos_emr.carlos.admin.service.RoleCatalogueService.NameSearch;
+import io.github.carlos_emr.carlos.admin.service.RoleCatalogueService.NameState;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -97,6 +98,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Isolated("Temporarily sets multisites and multioffice.admin.role.name properties")
 class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
 
+    private static final String IP = "192.0.2.10";
     private static final String[] PROPS = {"multisites", UserAdminTargetValidator.MULTIOFFICE_ADMIN_ROLE_PROP};
 
     @Autowired
@@ -219,7 +221,7 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
             assertThat(status.isRollbackOnly()).isFalse();
             assertThatThrownBy(() -> transactionalService.addPrivileges(admin, "siteadmin6860",
                     List.of(new ProviderPrivilegeService.PrivilegeGrant("_admin.reporting", "r", "0")),
-                    "192.0.2.10", Locale.ENGLISH))
+                    IP))
                     .isInstanceOf(IllegalStateException.class).hasMessage("withdrawal failed");
             assertThat(status.isRollbackOnly()).isTrue();
             status.setRollbackOnly();
@@ -243,7 +245,7 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             assertThat(status.isRollbackOnly()).isFalse();
-            assertThatThrownBy(() -> changes.add(admin, "686004", "reporting6860", 10016L, "192.0.2.10"))
+            assertThatThrownBy(() -> changes.add(admin, "686004", "reporting6860", 10016L, IP))
                     .isInstanceOf(IllegalStateException.class).hasMessage("FAKE failure");
             assertThat(status.isRollbackOnly()).isTrue();
             status.setRollbackOnly();
@@ -386,8 +388,8 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
 
         ProviderRoleUpdateService roleChanges = roleChanges(org.mockito.Mockito.mock(ProgramProviderDAO.class));
         mergeRole(686009, "nurse");
-        roleChanges.add(delegated, "686004", "nurse", null, "192.0.2.10");
-        assertThatThrownBy(() -> roleChanges.add(delegated, "686001", "nurse", null, "192.0.2.10"))
+        roleChanges.add(delegated, "686004", "nurse", null, IP);
+        assertThatThrownBy(() -> roleChanges.add(delegated, "686001", "nurse", null, IP))
                 .isInstanceOf(SecurityException.class);
         assertThat(secuserroleDao.findActiveByProviderNo("686004")).hasSize(2);
         assertThat(secuserroleDao.findActiveByProviderNo("686001")).hasSize(1);
@@ -400,8 +402,7 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
                 delegated,
                 "delegated_ua6860",
                 List.of(new ProviderPrivilegeService.PrivilegeGrant("_admin", "x", "0")),
-                "192.0.2.10",
-                Locale.ENGLISH))
+                IP))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
     }
@@ -447,7 +448,7 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
                 .doesNotContain("686005", "686007");
 
         assertThatThrownBy(() -> privilegeService.deletePrivilege(
-                siteAdminA, "siteadmin6860", "_site_access_privacy", "192.0.2.10", Locale.ENGLISH))
+                siteAdminA, "siteadmin6860", "_site_access_privacy", IP))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
     }
@@ -476,8 +477,8 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         assertThat(validator.mayAssignSite(superAdmin, activeSiteB)).isTrue();
         assertThat(privilegeService.addPrivileges(superAdmin, "siteadmin6860",
                 List.of(new ProviderPrivilegeService.PrivilegeGrant("_admin.reporting", "r", "0")),
-                "192.0.2.10", Locale.ENGLISH).message())
-                .isNotEmpty();
+                IP).changed())
+                .isTrue();
         assertThat(secObjPrivilegeDao.find(new SecObjPrivilegePrimaryKey("siteadmin6860", "_admin.reporting")))
                 .isNotNull();
 
@@ -495,33 +496,52 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
         savePrivilege("OldGrant", "_appointment", "r");
         assignRole("686004", "OldAssignment");
         entityManager.flush();
-        assertThat(catalogue.save(actor, "addCare Team", "Care Team")).isTrue();
+        assertThat(catalogue.add(actor, "Care Team", IP)).isTrue();
         for (String name : new String[]{"", "A", "123", "-123", "１２３", "12 34", "AB7068", "ab7068", "_all",
                 "_principal", "Admin", "SiteRoot6860", "OldGrant", "oldgrant", "oldassignment", "Care Team",
                 "care TEAM", "CareTeam", " Care Team", "Care  Team", "Care,Admin", "Care$Team",
                 "ABCDEFGHIJKLMNOPQRSTUVWXYZ12345"}) {
-            assertThat(catalogue.save(actor, "add" + name, name)).as("add %s", name).isFalse();
-            assertThat(catalogue.save(actor, "editCare Team", name)).as("rename to %s", name).isFalse();
+            assertThat(catalogue.add(actor, name, IP)).as("add %s", name).isFalse();
+            assertThat(catalogue.rename(actor, "Care Team", name, IP)).as("rename to %s", name).isFalse();
         }
-        assertThat(catalogue.save(actor, "editCare Team", "Intake")).isTrue();
+        assertThat(catalogue.rename(actor, "Care Team", "Intake", IP)).isTrue();
         entityManager.flush();
         entityManager.clear();
         assertThat(secRoleDao.findByName("Care Team")).isNull();
         assertThat(secRoleDao.findByName("Intake").getDescription()).isEqualTo("Intake");
+        assertThat(entityManager.createQuery("select concat(l.action, '|', l.contentId, '|', l.ip) from OscarLog l"
+                + " where l.providerNo = '686002' and l.content = 'role'", String.class).getResultList())
+                .containsExactlyInAnyOrder("add|Care Team|" + IP, "update|Intake|" + IP);
     }
 
     @Test
     void shouldPreserveProtectedAndReferencedRoles_whenEditingCatalogue() {
         RoleCatalogueService catalogue = new RoleCatalogueService(secRoleDao, validator);
         LoggedInInfo actor = actorInfo("686001");
-        for (String operation : new String[]{"editadmin", "editsiteroot6860", "editdoctor", "editreporting6860",
-                "editmissing", "edit", "addOther", "delete", null}) {
-            assertThat(catalogue.save(actor, operation, "Intake")).as("operation %s", operation).isFalse();
+        for (String original : new String[]{"admin", "siteroot6860", "doctor", "reporting6860", "missing", ""}) {
+            assertThat(catalogue.rename(actor, original, "Intake", IP)).as("rename %s", original).isFalse();
         }
         assertThat(secRoleDao.findByName("Intake")).isNull();
         CarlosProperties.getInstance().setProperty("multisites", "on");
-        assertThat(catalogue.save(actorInfo("686003"), "addIntake", "Intake")).isFalse();
-        assertThatThrownBy(() -> catalogue.save(actorInfo("686004"), "addIntake", "Intake"))
-                .isInstanceOf(SecurityException.class);
+        for (String mayNot : new String[]{"686003", "686004"}) {
+            assertThatThrownBy(() -> catalogue.add(actorInfo(mayNot), "Intake", IP)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> catalogue.rename(actorInfo(mayNot), "doctor", "Intake", IP))
+                    .isInstanceOf(SecurityException.class);
+        }
+        assertThat(secRoleDao.findByName("Intake")).isNull();
+    }
+
+    @Test
+    void shouldSayWhatANameIsGoodFor_whenItIsLookedUp() {
+        RoleCatalogueService catalogue = new RoleCatalogueService(secRoleDao, validator);
+        LoggedInInfo actor = actorInfo("686002");
+        mergeRole(686009, "Care Team");
+
+        assertThat(catalogue.search(actor, "C", true)).isEqualTo(new NameSearch("C", NameState.TOO_SHORT));
+        assertThat(catalogue.search(actor, "Intake", true)).isEqualTo(new NameSearch("Intake", NameState.FREE));
+        assertThat(catalogue.search(actor, "Care  Team", true)).isEqualTo(new NameSearch("Care  Team", NameState.BLOCKED));
+        assertThat(catalogue.search(actor, "Care Team", true)).isEqualTo(new NameSearch("Care Team", NameState.EDITABLE));
+        assertThat(catalogue.search(actor, "doctor", true)).isEqualTo(new NameSearch("doctor", NameState.BLOCKED));
+        assertThat(catalogue.search(actor, "doctor", false)).isEqualTo(new NameSearch("doctor", NameState.EDITABLE));
     }
 }

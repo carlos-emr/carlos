@@ -624,7 +624,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 				</c:if>
 						
 						
-				<%-- Same gate as ProviderPrivilegeController and providerPrivilege.jsp: write on either object. --%>
+				<%-- Same gate as RoleController#showPrivileges and providerPrivilege.jsp: write on either object. --%>
 				<c:set var="canManageRoleRights" value="${false}" />
 				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
 					<c:set var="canManageRoleRights" value="${true}" />

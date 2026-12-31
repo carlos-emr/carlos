@@ -64,6 +64,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -83,9 +84,6 @@
 %>
 
 <%
-    Object actionMsg = request.getAttribute("providerPrivilegeMsg");
-    String msg = actionMsg instanceof String ? (String) actionMsg : "";
-
 // get role from database (all configured roles for filtering; assignable roles for write forms)
     Set<String> allRoleNamesSet = new HashSet<String>();
     for (SecRole secRole : secRoleDao.findAllOrderByRole()) {
@@ -265,10 +263,11 @@
 <form name="myform" action="${pageContext.request.contextPath}/admin/ProviderPrivilege" method="POST">
     <table width="100%">
         <tr>
-            <th><% if (msg.length() > 1) {%>
-                <div class="alert" style="width:100%; text-align:center"><%=msg%>
+            <th><c:if test="${not empty privilegeResults}">
+                <div class="alert" style="width:100%; text-align:center">
+                    <c:forEach items="${privilegeResults}" var="result" varStatus="row"><c:if test="${not row.first}"><br></c:if><carlos:encode value="${result}"/></c:forEach>
                 </div>
-                <% } %></th>
+                </c:if></th>
             <th style="width: 600px"><fmt:message key="admin.providerPrivilege.objectNameRoleName"/> <input type="text" name="keyword"
                                                                    value="<carlos:encode value='<%= keyword %>' context="htmlAttribute"/>"> <input
                     type="submit" name="search" class="btn btn-secondary"
@@ -373,8 +372,8 @@
                         type="hidden" name="keyword" value="<carlos:encode value='<%= keyword %>' context="htmlAttribute"/>"> <input
                         type="hidden" name="objectName" value="<%=obj %>"> <input
                         type="hidden" name="roleUserGroup" value="<%=roleUser %>"> <input
-                        type="submit" name="buttonUpdate" value="<fmt:message key="admin.providerPrivilege.update"/>" class="btn btn-secondary"> <input
-                        type="submit" name="submit" value="<fmt:message key="admin.providerPrivilege.delete"/>" class="btn btn-secondary"> <% } %>
+                        type="submit" formaction="${pageContext.request.contextPath}/admin/ProviderPrivilegeUpdate" value="<fmt:message key="admin.providerPrivilege.update"/>" class="btn btn-secondary update-privilege"> <input
+                        type="submit" formaction="${pageContext.request.contextPath}/admin/ProviderPrivilegeDelete" value="<fmt:message key="admin.providerPrivilege.delete"/>" class="btn btn-secondary delete-privilege"> <% } %>
                 </td>
             </tr>
         </form>
@@ -387,7 +386,7 @@
 <% if (isFullAdmin) { %>
 <h4><fmt:message key="admin.providerPrivilege.addRolePrivilege"/></h4>
 <div class="card card-body bg-body-tertiary">
-    <form name="myform2" action="${pageContext.request.contextPath}/admin/ProviderPrivilege" method="POST">
+    <form name="myform2" action="${pageContext.request.contextPath}/admin/ProviderPrivilegeAdd" method="POST">
         <fmt:message key="admin.providerPrivilege.for"/>
         <select name="roleUserGroup"
                 onChange="onChangeSelect()">
@@ -480,7 +479,7 @@
                 </select></td>
                 <td>
                     <input type="submit"
-                           name="submit" value="<fmt:message key="admin.providerPrivilege.add"/>" class="btn btn-secondary"></td>
+                           value="<fmt:message key="admin.providerPrivilege.add"/>" class="btn btn-secondary add-privilege"></td>
             </tr>
             <% }%>
 
@@ -518,7 +517,7 @@
                     <% }%>
                 </select></td>
                 <td><input type="submit"
-                           name="submit" value="<fmt:message key="admin.providerPrivilege.add"/>" class="btn btn-secondary"></td>
+                           value="<fmt:message key="admin.providerPrivilege.add"/>" class="btn btn-secondary add-privilege"></td>
 
             </tr>
             </tbody>

@@ -27,7 +27,7 @@
  * in to a real deployment and proves the server-side refusals. It asserts:
  *   1. setLabRecallPrefs.jsp (#6811) offers the providers of the shared active sites, with their
  *      numbers and names encoded, and only to a user with the preference and the lab privilege.
- *   2. providerPrivilege.jsp / ProviderPrivilegeController (#6602) keeps all DB
+ *   2. providerPrivilege.jsp / RoleController (#6602) keeps all DB
  *      writes in ProviderPrivilegeService, hides mutation forms for delegated
  *      _admin.userAdmin callers, and rejects _admin / admin-role mutations with 403.
  *   3. Multisite admin views and writes (#6546, #6603, #6612, #6726) filter
@@ -98,8 +98,9 @@ function verifySourceContracts() {
   );
   assert(
     providerPrivilegeJsp.includes('UserAdminTargetValidator')
-      && providerPrivilegeJsp.includes('request.getAttribute("providerPrivilegeMsg")'),
-    'providerPrivilege.jsp must read status from ProviderPrivilegeController and scope UI via UserAdminTargetValidator',
+      && providerPrivilegeJsp.includes('<c:forEach items="${privilegeResults}" var="result"')
+      && providerPrivilegeJsp.includes('<carlos:encode value="${result}"/>'),
+    'providerPrivilege.jsp must show the results of RoleController encoded and scope UI via UserAdminTargetValidator',
   );
 
   // #6603 / #6546: every change of a role has its own address, so a request cannot ask for two of them, and

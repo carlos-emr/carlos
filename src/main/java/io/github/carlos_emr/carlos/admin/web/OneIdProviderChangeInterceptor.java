@@ -181,7 +181,7 @@ public final class OneIdProviderChangeInterceptor implements HandlerInterceptor 
 
     /**
      * Looks up ONE ID's lifecycle service where ONE ID can run: an Ontario billing region with the
-     * service wired. {@code ProviderPrivilegeController} applies the same condition.
+     * service wired. {@code PrivilegeChangeNotificationService} applies the same condition.
      *
      * @return OneIdLifecycleInvalidationService the service, or {@code null} where ONE ID is off
      */

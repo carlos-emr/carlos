@@ -208,8 +208,6 @@ public class HttpMethodGuardFilter implements Filter {
     public static final Map<String, Set<String>> MUTATION_INTENT_PARAMS_BY_ROUTE = Map.ofEntries(
             Map.entry("/rx/favoriteGroups", Set.of("command")),
             Map.entry("/carlosrx/favoriteGroups", Set.of("command")),
-            // providerPrivilege.jsp: submit=Add|Delete writes a privilege row, buttonUpdate merges one.
-            Map.entry("/admin/ProviderPrivilege", Set.of("submit", "buttonUpdate")),
             // ViewMessage.jsp's Delete button; reply, replyAll and forward only open the compose page.
             Map.entry("/messenger/HandleMessages", Set.of("delete")),
             Map.entry("/messenger/DisplayMessages", Set.of("btnDelete", "btnRead", "btnUnread")),
