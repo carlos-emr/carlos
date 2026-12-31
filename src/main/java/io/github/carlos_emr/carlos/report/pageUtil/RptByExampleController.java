@@ -95,8 +95,13 @@ public class RptByExampleController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptByExample.jsp")
     public String execute(HttpServletRequest request, @ModelAttribute RptByExampleForm form)
             throws ServletException, IOException {
-        LoggedInInfo loggedInInfo = SignedInUser.require(request);
+        fillPage(request, form, SignedInUser.require(request));
+        return SUCCESS;
+    }
 
+    /** Fills the page: always the saved queries, and for a sent query its rows or the reason why there are none. */
+    private void fillPage(HttpServletRequest request, RptByExampleForm form, LoggedInInfo loggedInInfo)
+            throws ServletException, IOException {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         RptByExampleQueryBeanHandler hd = new RptByExampleQueryBeanHandler();
@@ -112,21 +117,21 @@ public class RptByExampleController extends PageSupport {
             if (isEnabled(properties) && !ReportingConnectionService.isConfigured(properties)) {
                 request.setAttribute("queryReportingUnavailable", true);
             }
-            return SUCCESS;
+            return;
         }
 
         if (!isEnabled(properties)) {
             request.setAttribute("queryDisabled", true);
             RptByExampleData.audit(providerNo, form.getSql(), 0, 0, RptByExampleData.OUTCOME_DISABLED);
             RptByExampleData.auditRow(loggedInInfo, form.getSql(), 0, 0, RptByExampleData.OUTCOME_DISABLED);
-            return SUCCESS;
+            return;
         }
 
         if (form.getSql().isBlank()) {
             request.setAttribute("queryValidationError", true);
             RptByExampleData.audit(providerNo, form.getSql(), 0, 0, RptByExampleData.OUTCOME_REJECTED);
             RptByExampleData.auditRow(loggedInInfo, form.getSql(), 0, 0, RptByExampleData.OUTCOME_REJECTED);
-            return SUCCESS;
+            return;
         }
 
         long startedAt = System.nanoTime();
@@ -163,8 +168,6 @@ public class RptByExampleController extends PageSupport {
                 RptByExampleData.auditRow(loggedInInfo, form.getSql(), (System.nanoTime() - startedAt) / 1_000_000L, 0, outcome);
             }
         }
-
-        return SUCCESS;
     }
 
     /** The outcome of one query run, and its result when the query ran ({@code null} otherwise). */

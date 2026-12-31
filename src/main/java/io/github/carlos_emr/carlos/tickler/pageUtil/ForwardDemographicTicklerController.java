@@ -78,8 +78,12 @@ public class ForwardDemographicTicklerController extends PageSupport {
     @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.UPDATE)
     @Outcome(view = "/WEB-INF/jsp/tickler/ticklerAdd.jsp")
     public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        fillPage(request, LoggedInInfo.getLoggedInInfoFromSession(request));
+        return SUCCESS;
+    }
 
+    /** Names the person of the new tickler, and keeps the document that the link came from. */
+    private void fillPage(HttpServletRequest request, LoggedInInfo loggedInInfo) {
         String demoNo = request.getParameter("demographic_no");
         String providerNo = request.getParameter("providerNo");
 
@@ -89,7 +93,7 @@ public class ForwardDemographicTicklerController extends PageSupport {
         // rule the save uses to attach it; HRM, lab and plain forwards are unchanged.
         if (demoNo != null && !demoNo.trim().isEmpty() && !keepsForwardedPatient(request, loggedInInfo, demoNo)) {
             request.setAttribute(PATIENT_DROPPED_FOR_DOCUMENT, Boolean.TRUE);
-            return SUCCESS;
+            return;
         }
         
         // Ensure that both demographic number of patient and provier number are both not null
@@ -119,7 +123,6 @@ public class ForwardDemographicTicklerController extends PageSupport {
           request.setAttribute("docType", docType);
           request.setAttribute("docId", docId);
         }
-        return SUCCESS;
     }
 
     /**
