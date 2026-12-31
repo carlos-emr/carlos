@@ -19,23 +19,24 @@
  * This software was written for the CARLOS EMR Project.
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.lab.ca.all.util;
+package io.github.carlos_emr.carlos.admin.service;
 
+import io.github.carlos_emr.carlos.admin.service.LabKeyPairService.ClientKeyStatus;
+import io.github.carlos_emr.carlos.admin.service.LabKeyPairService.ClientKeys;
 import io.github.carlos_emr.carlos.commn.dao.OscarKeyDao;
 import io.github.carlos_emr.carlos.commn.dao.PublicKeyDao;
 import io.github.carlos_emr.carlos.commn.model.OscarKey;
 import io.github.carlos_emr.carlos.commn.model.PublicKey;
-import io.github.carlos_emr.carlos.lab.ca.all.util.KeyPairGen.ClientKeyStatus;
-import io.github.carlos_emr.carlos.lab.ca.all.util.KeyPairGen.ClientKeys;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
+import java.security.interfaces.RSAPublicKey;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -43,42 +44,37 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link KeyPairGen#createClientKeys(String, String)}: a client key pair is stored
- * only once the CARLOS ("oscar") key pair exists, so a refused attempt leaves the service name
- * free for a retry (issue #6009).
- *
- * <p>Kept apart from {@code KeyPairGenUnitTest}, which covers key size and {@code getPublic()}.</p>
+ * The key pair of a program is stored only once the key pair of CARLOS exists and works, so that a refused attempt
+ * leaves the name free for a retry (#6009).
  *
  * @since 2026-11-09
  */
 @Tag("unit")
 @Tag("fast")
 @Tag("lab")
-@DisplayName("KeyPairGen.createClientKeys")
-class KeyPairGenCreateClientKeysUnitTest extends CarlosUnitTestBase {
+@DisplayName("Key pairs of the programs that upload labs")
+class LabKeyPairServiceUnitTest {
 
     private static final String SERVICE = "fake-lab.client";
     // A real pair: the server's key is tried out before a client key is stored.
     private static String carlosPublicKey;
     private static String carlosPrivateKey;
 
-    @Mock
-    private PublicKeyDao mockPublicKeyDao;
-
-    @Mock
-    private OscarKeyDao mockOscarKeyDao;
+    private final PublicKeyDao mockPublicKeyDao = mock(PublicKeyDao.class);
+    private final OscarKeyDao mockOscarKeyDao = mock(OscarKeyDao.class);
+    private final LabKeyPairService keys = new LabKeyPairService(mockOscarKeyDao, mockPublicKeyDao);
 
     @BeforeAll
     static void generateCarlosFixtureKeys() throws NoSuchAlgorithmException {
@@ -91,13 +87,6 @@ class KeyPairGenCreateClientKeysUnitTest extends CarlosUnitTestBase {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
         return generator.generateKeyPair();
-    }
-
-    @BeforeEach
-    void setUp() {
-        MockitoAnnotations.openMocks(this);
-        registerMock(PublicKeyDao.class, mockPublicKeyDao);
-        registerMock(OscarKeyDao.class, mockOscarKeyDao);
     }
 
     private static OscarKey carlosKey(String publicKey) {
@@ -114,8 +103,8 @@ class KeyPairGenCreateClientKeysUnitTest extends CarlosUnitTestBase {
         when(mockOscarKeyDao.find("oscar")).thenReturn(null);
 
         ClientKeys result;
-        try (LogCapture logs = LogCapture.forLogger(KeyPairGen.class)) {
-            result = KeyPairGen.createClientKeys(SERVICE, "CML");
+        try (LogCapture logs = LogCapture.forLogger(LabKeyPairService.class)) {
+            result = keys.createClientKeys(SERVICE, "CML");
             // An install that has not created its CARLOS key yet is an expected state, not an error.
             assertThat(logs.events()).isEmpty();
         }
@@ -123,7 +112,7 @@ class KeyPairGenCreateClientKeysUnitTest extends CarlosUnitTestBase {
         assertThat(result.status()).isEqualTo(ClientKeyStatus.CARLOS_KEY_MISSING);
         assertThat(result.clientPrivateKey()).isNull();
         assertThat(result.carlosPublicKey()).isNull();
-        verifyNoInteractions(mockPublicKeyDao);
+        verify(mockPublicKeyDao, never()).persist(any());
     }
 
     @Test
@@ -131,7 +120,7 @@ class KeyPairGenCreateClientKeysUnitTest extends CarlosUnitTestBase {
     void shouldReturnBothKeys_whenCarlosKeyExists() {
         when(mockOscarKeyDao.find("oscar")).thenReturn(carlosKey(carlosPublicKey));
 
-        ClientKeys result = KeyPairGen.createClientKeys(SERVICE, "CML");
+        ClientKeys result = keys.createClientKeys(SERVICE, "CML");
 
         assertThat(result.status()).isEqualTo(ClientKeyStatus.CREATED);
         ArgumentCaptor<PublicKey> stored = ArgumentCaptor.forClass(PublicKey.class);
@@ -148,9 +137,9 @@ class KeyPairGenCreateClientKeysUnitTest extends CarlosUnitTestBase {
     void shouldCreateClientKey_whenRetriedAfterCarlosKeyCreated() {
         when(mockOscarKeyDao.find("oscar")).thenReturn(null, carlosKey(carlosPublicKey));
 
-        ClientKeys refused = KeyPairGen.createClientKeys(SERVICE, "CML");
-        verifyNoInteractions(mockPublicKeyDao);
-        ClientKeys retried = KeyPairGen.createClientKeys(SERVICE, "CML");
+        ClientKeys refused = keys.createClientKeys(SERVICE, "CML");
+        verify(mockPublicKeyDao, never()).persist(any());
+        ClientKeys retried = keys.createClientKeys(SERVICE, "CML");
 
         assertThat(refused.status()).isEqualTo(ClientKeyStatus.CARLOS_KEY_MISSING);
         assertThat(retried.status()).isEqualTo(ClientKeyStatus.CREATED);
@@ -163,8 +152,8 @@ class KeyPairGenCreateClientKeysUnitTest extends CarlosUnitTestBase {
         when(mockOscarKeyDao.find("oscar")).thenReturn(carlosKey(otherPublicKey));
 
         ClientKeys result;
-        try (LogCapture logs = LogCapture.forLogger(KeyPairGen.class)) {
-            result = KeyPairGen.createClientKeys(SERVICE, "CML");
+        try (LogCapture logs = LogCapture.forLogger(LabKeyPairService.class)) {
+            result = keys.createClientKeys(SERVICE, "CML");
             // No key material and no provider detail reaches the log.
             assertThat(logs.events()).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.ERROR);
@@ -173,30 +162,21 @@ class KeyPairGenCreateClientKeysUnitTest extends CarlosUnitTestBase {
             });
         }
 
-        assertThat(result.status()).isEqualTo(ClientKeyStatus.FAILED);
+        assertThat(result.status()).isEqualTo(ClientKeyStatus.CARLOS_KEY_UNUSABLE);
         assertThat(result.clientPrivateKey()).isNull();
         assertThat(result.carlosPublicKey()).isNull();
-        verifyNoInteractions(mockPublicKeyDao);
+        verify(mockPublicKeyDao, never()).persist(any());
     }
 
+    /** A failed look-up is no missing key: the page must not ask for a key pair that may exist. */
     @Test
-    @DisplayName("should report a failure, not a missing key, when the CARLOS key cannot be read")
-    void shouldReportFailure_whenCarlosKeyLookupFails() {
-        IllegalStateException failure = new IllegalStateException("Synthetic database failure");
+    void shouldFail_whenTheCarlosKeyCannotBeRead() {
+        IllegalStateException failure = new IllegalStateException("FAKE database failure");
         when(mockOscarKeyDao.find("oscar")).thenThrow(failure);
 
-        ClientKeys result;
-        try (LogCapture logs = LogCapture.forLogger(KeyPairGen.class)) {
-            result = KeyPairGen.createClientKeys(SERVICE, "CML");
-            assertThat(logs.events()).singleElement().satisfies(event -> {
-                assertThat(event.getLevel()).isEqualTo(Level.ERROR);
-                assertThat(event.getMessage().getFormattedMessage()).isEqualTo("Could not read the CARLOS key pair");
-                assertThat(event.getThrown()).isSameAs(failure);
-            });
-        }
+        assertThatThrownBy(() -> keys.createClientKeys(SERVICE, "CML")).isSameAs(failure);
 
-        assertThat(result.status()).isEqualTo(ClientKeyStatus.FAILED);
-        verifyNoInteractions(mockPublicKeyDao);
+        verify(mockPublicKeyDao, never()).persist(any());
     }
 
     @ParameterizedTest
@@ -207,8 +187,8 @@ class KeyPairGenCreateClientKeysUnitTest extends CarlosUnitTestBase {
         when(mockOscarKeyDao.find("oscar")).thenReturn(carlosKey(publicKey));
 
         ClientKeys result;
-        try (LogCapture logs = LogCapture.forLogger(KeyPairGen.class)) {
-            result = KeyPairGen.createClientKeys(SERVICE, "CML");
+        try (LogCapture logs = LogCapture.forLogger(LabKeyPairService.class)) {
+            result = keys.createClientKeys(SERVICE, "CML");
             assertThat(logs.events()).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.ERROR);
                 assertThat(event.getMessage().getFormattedMessage())
@@ -216,28 +196,62 @@ class KeyPairGenCreateClientKeysUnitTest extends CarlosUnitTestBase {
             });
         }
 
-        assertThat(result.status()).isEqualTo(ClientKeyStatus.FAILED);
+        assertThat(result.status()).isEqualTo(ClientKeyStatus.CARLOS_KEY_UNUSABLE);
         assertThat(result.carlosPublicKey()).isNull();
-        verifyNoInteractions(mockPublicKeyDao);
+        verify(mockPublicKeyDao, never()).persist(any());
     }
 
     @Test
-    @DisplayName("should report a failure without keys when the client key cannot be stored")
-    void shouldReportFailure_whenClientKeyNotStored() {
+    void shouldFail_whenTheClientKeyCannotBeStored() {
         when(mockOscarKeyDao.find("oscar")).thenReturn(carlosKey(carlosPublicKey));
-        doThrow(new IllegalStateException("Synthetic duplicate service")).when(mockPublicKeyDao).persist(any(PublicKey.class));
+        IllegalStateException failure = new IllegalStateException("FAKE database failure");
+        doThrow(failure).when(mockPublicKeyDao).persist(any(PublicKey.class));
 
-        ClientKeys result = KeyPairGen.createClientKeys(SERVICE, "CML");
+        assertThatThrownBy(() -> keys.createClientKeys(SERVICE, "CML")).isSameAs(failure);
+    }
 
-        assertThat(result.status()).isEqualTo(ClientKeyStatus.FAILED);
-        assertThat(result.clientPrivateKey()).isNull();
-        assertThat(result.carlosPublicKey()).isNull();
+    @Test
+    void shouldKeepTheStoredKey_whenTheNameIsTaken() {
+        when(mockOscarKeyDao.find("oscar")).thenReturn(carlosKey(carlosPublicKey));
+        when(mockPublicKeyDao.find(SERVICE)).thenReturn(new PublicKey());
+
+        assertThat(keys.createClientKeys(SERVICE, "CML").status()).isEqualTo(ClientKeyStatus.NAME_TAKEN);
+
+        verify(mockPublicKeyDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldCreateTheCarlosKeyPair_onlyOnce() {
+        when(mockOscarKeyDao.find("oscar")).thenReturn(null, new OscarKey());
+
+        assertThat(keys.createCarlosKeys()).isTrue();
+        assertThat(keys.createCarlosKeys()).isFalse();
+
+        ArgumentCaptor<OscarKey> stored = ArgumentCaptor.forClass(OscarKey.class);
+        verify(mockOscarKeyDao).persist(stored.capture());
+        assertThat(stored.getValue().getName()).isEqualTo("oscar");
+        assertThat(stored.getValue().getPrivateKey()).isNotBlank();
+        assertThat(stored.getValue().getPublicKey()).isNotBlank();
+    }
+
+    /** The minimum of NIST SP 800-131A. */
+    @Test
+    void shouldGenerateRsaKeys_withAtLeast2048Bits() throws Exception {
+        when(mockOscarKeyDao.find("oscar")).thenReturn(carlosKey(carlosPublicKey));
+
+        keys.createClientKeys(SERVICE, "CML");
+
+        ArgumentCaptor<PublicKey> stored = ArgumentCaptor.forClass(PublicKey.class);
+        verify(mockPublicKeyDao).persist(stored.capture());
+        byte[] encoded = Base64.getDecoder().decode(stored.getValue().getBase64EncodedPublicKey());
+        RSAPublicKey key = (RSAPublicKey) KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(encoded));
+        assertThat(key.getModulus().bitLength()).isGreaterThanOrEqualTo(2048);
     }
 
     @Test
     @DisplayName("should refuse the oscar service name, which names the CARLOS key pair")
     void shouldRefuseOscarName_forClientKeys() {
-        assertThatThrownBy(() -> KeyPairGen.createClientKeys("oscar", "CML"))
+        assertThatThrownBy(() -> keys.createClientKeys("oscar", "CML"))
                 .isInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(mockOscarKeyDao, mockPublicKeyDao);
@@ -248,7 +262,7 @@ class KeyPairGenCreateClientKeysUnitTest extends CarlosUnitTestBase {
     void shouldOmitPrivateKey_fromToString() {
         when(mockOscarKeyDao.find("oscar")).thenReturn(carlosKey(carlosPublicKey));
 
-        ClientKeys result = KeyPairGen.createClientKeys(SERVICE, "CML");
+        ClientKeys result = keys.createClientKeys(SERVICE, "CML");
 
         assertThat(result.toString()).isEqualTo("ClientKeys[status=CREATED]")
                 .doesNotContain(result.clientPrivateKey());
@@ -264,12 +278,12 @@ class KeyPairGenCreateClientKeysUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ClientKeys(ClientKeyStatus.CARLOS_KEY_MISSING, "FAKE-client-private-key", null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new ClientKeys(ClientKeyStatus.FAILED, null, carlosPublicKey))
+        assertThatThrownBy(() -> new ClientKeys(ClientKeyStatus.CARLOS_KEY_UNUSABLE, null, carlosPublicKey))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ClientKeys(null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        assertThat(new ClientKeys(ClientKeyStatus.FAILED, null, null).status()).isEqualTo(ClientKeyStatus.FAILED);
+        assertThat(new ClientKeys(ClientKeyStatus.CARLOS_KEY_UNUSABLE, null, null).status()).isEqualTo(ClientKeyStatus.CARLOS_KEY_UNUSABLE);
         assertThat(new ClientKeys(ClientKeyStatus.CREATED, "FAKE-client-private-key", carlosPublicKey).carlosPublicKey())
                 .isEqualTo(carlosPublicKey);
     }

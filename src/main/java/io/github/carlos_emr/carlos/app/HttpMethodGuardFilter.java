@@ -216,9 +216,6 @@ public class HttpMethodGuardFilter implements Filter {
             // Generate Teleplan File: providers (the Create Report form's physician) writes an MSP batch; the menu
             // item and the year archive links open the page without it (#4439 D3).
             Map.entry("/billing/CA/BC/GenerateTeleplanFile", Set.of("providers")),
-            // Key Manager Create Key: createKey.jsp creates a key pair for any request that names a
-            // service; the Create New Key button opens the form without it (#6321).
-            Map.entry("/admin/ViewKeygenCreateKey", Set.of("name")),
             // Ontario ONE ID dual-method GET/POST flows: bare GET renders the read-only form, while
             // write-intent submission parameters MUST be refused on GET/HEAD at both filter and action.
             Map.entry("/oneId/linkConfirm", Set.of("decision")),

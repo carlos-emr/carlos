@@ -13,8 +13,7 @@
  * pairs with the stored public key, and audits the read. Last (fails today): its two
  * buttons must reach routes inside the application context and save/open.
  * Last (app-findings-log.md finding 163, fixed by #6321): a GET of admin/ViewKeygenCreateKey that
- * names a service must be refused and register no key pair; the page's own form posts, and
- * createKey.jsp creates the pair for any request that carries a name.
+ * names a service must be refused and register no key pair; only the page's own form, a POST, creates one.
  * Fixtures: the client is created through the UI; the publicKeys row is seeded with a
  * fresh RSA-2048 pair (Create New Key has no working entry). Cleanup deletes only the
  * marker rows (ServiceClient, publicKeys incl. the one a GET may create, their audit rows) and asserts they are gone.
@@ -46,7 +45,7 @@ async function workflow(s) {
   const ownedClient = `id>${clientHigh} AND name LIKE ${h.sqlString(marker + '%')}`;
   const service = marker;
   const createdService = `${marker}-ui-created`;
-  // The service name the GET probe of finding 163 sends; createKey.jsp accepts letters, digits, . _ -
+  // The service name the GET probe of finding 163 sends; the page accepts letters, digits, . _ -
   const probeService = `${marker}-get`;
   const ownedServices = `service IN (${h.sqlString(service)},${h.sqlString(probeService)},${h.sqlString(createdService)})`;
   const keyAudit = `action='read' AND content='PublicKey' AND contentId IN (${h.sqlString(service)},${h.sqlString(createdService)})`;
@@ -164,7 +163,7 @@ async function workflow(s) {
   /** Prepare the independent read-control key and verify its native retrieval. */
   async function prepareKeyManager() {
     // ---- Key Pair Generator --------------------------------------------------
-    // Seeded the way KeyPairGen stores a pair (unchunked base64 X.509 / PKCS#8 DER):
+    // Seeded the way LabKeyPairService stores a pair (unchunked base64 X.509 / PKCS#8 DER):
     // the Create New Key button does not reach its route (asserted last).
     const pair = crypto.generateKeyPairSync('rsa', {modulusLength: 2048,
       publicKeyEncoding: {type: 'spki', format: 'der'}, privateKeyEncoding: {type: 'pkcs8', format: 'der'}});
@@ -355,16 +354,16 @@ async function workflow(s) {
 
     // Finding 163 (fixed by #6321): holds only that assertion. The route is the one the Create New Key
     // button opened in the step above (so it exists and is served by the application); the request is
-    // the same address with a name, sent as a GET. assertRefused requires the application's 403/405 and
-    // an unchanged publicKeys row count together, and never echoes the body (a created key's private
-    // half is in it).
+    // the same address with a name, sent as a GET. The page takes a name only from its form: 400, with an
+    // unchanged publicKeys row count. The body is never echoed (a created key's private half would be in it).
     await s.step('a GET of Create Key that names a service is refused and registers no key pair', async () => {
       const owned = `service=${h.sqlString(probeService)}`;
       const before = sql.value(`SELECT COUNT(*) FROM publicKeys WHERE ${owned}`);
       const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/admin/ViewKeygenCreateKey'),
         {params: {name: probeService, type: 'FAKEPW'}, maxRedirects: 0, failOnStatusCode: false});
-      await h.assertRefused(s, {response, table: 'publicKeys', where: owned, before,
-        label: 'GET admin/ViewKeygenCreateKey?name='});
+      h.assert(sql.value(`SELECT COUNT(*) FROM publicKeys WHERE ${owned}`) === before,
+        'GET admin/ViewKeygenCreateKey?name= registered a key pair');
+      h.assert(response.status() === 400, `GET admin/ViewKeygenCreateKey?name= answered HTTP ${response.status()}, not 400`);
     });
   }
   await (creationOnly ? creationOnlySteps : defaultSteps)();

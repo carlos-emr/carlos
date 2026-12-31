@@ -19,17 +19,16 @@
  * This software was written for the CARLOS EMR Project.
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.lab.ca.all.util;
+package io.github.carlos_emr.carlos.admin.service;
 
+import io.github.carlos_emr.carlos.admin.service.LabKeyPairService.ClientKeyStatus;
+import io.github.carlos_emr.carlos.admin.service.LabKeyPairService.ClientKeys;
 import io.github.carlos_emr.carlos.commn.dao.OscarKeyDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarKeyDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PublicKeyDao;
 import io.github.carlos_emr.carlos.commn.dao.PublicKeyDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.OscarKey;
 import io.github.carlos_emr.carlos.commn.model.PublicKey;
-import io.github.carlos_emr.carlos.lab.ca.all.util.KeyPairGen.ClientKeyStatus;
-import io.github.carlos_emr.carlos.lab.ca.all.util.KeyPairGen.ClientKeys;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -41,7 +40,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.orm.jpa.JpaTransactionManager;
@@ -59,18 +57,14 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mockStatic;
 
 /**
- * Integration test for {@link KeyPairGen#createClientKeys(String, String)} against a real
- * database: refusing a client key because the CARLOS ("oscar") key is missing must leave no
- * {@code publicKeys} row, so a retry with the same service name succeeds (issue #6009).
+ * Refusing a program because the key pair of CARLOS is missing or damaged leaves no {@code publicKeys} row, so that a
+ * retry with the same name succeeds (#6009).
  *
- * <p>Like {@code PregnancyTransactionIntegrationTest}, this uses an isolated harness instead of
- * the full {@code CarlosTestBase} context, whose persistence unit does not map {@link OscarKey}:
- * a unique H2 database (MySQL mode), the production DAO classes behind real Spring transaction
- * proxies, and real commits. Only the static {@link SpringUtils} lookup that {@link KeyPairGen}
- * uses is substituted, and it answers with those real DAOs.</p>
+ * <p>This uses an isolated harness instead of the full {@code CarlosTestBase} context, whose persistence unit does not
+ * map {@link OscarKey}: a unique H2 database (MySQL mode), the production classes behind real Spring transaction
+ * proxies, and real commits.</p>
  *
  * <p>The two tables are the {@code CREATE TABLE} statements of the Flyway baseline, as in
  * {@code FrmRecordCheckboxRoundTripIntegrationTest}, not a schema Hibernate generates from the
@@ -81,10 +75,9 @@ import static org.mockito.Mockito.mockStatic;
  * @since 2026-11-09
  */
 @Tag("integration")
-@Tag("dao")
 @Tag("lab")
-@DisplayName("KeyPairGen.createClientKeys against a real database")
-class KeyPairGenCreateClientKeysIntegrationTest {
+@DisplayName("Key pairs of the programs that upload labs, against a real database")
+class LabKeyPairServiceIntegrationTest {
 
     private static final String SERVICE = "fake-lab.integration";
     private static final Path BASELINE = Path.of("database/mysql/migration/common/V1__baseline_schema.sql");
@@ -94,11 +87,11 @@ class KeyPairGenCreateClientKeysIntegrationTest {
     private static EntityManagerFactory factory;
     private static AnnotationConfigApplicationContext context;
 
-    private MockedStatic<SpringUtils> springUtils;
+    private LabKeyPairService keys;
 
     /** Turns on the {@code @Transactional} proxies the DAO classes rely on in production. */
     @Configuration
-    @EnableTransactionManagement
+    @EnableTransactionManagement(proxyTargetClass = true)
     static class TransactionConfig {
     }
 
@@ -126,6 +119,7 @@ class KeyPairGenCreateClientKeysIntegrationTest {
         context.register(TransactionConfig.class);
         context.registerBean(PublicKeyDaoImpl.class);
         context.registerBean(OscarKeyDaoImpl.class);
+        context.registerBean(LabKeyPairService.class);
         context.refresh();
     }
 
@@ -161,15 +155,12 @@ class KeyPairGenCreateClientKeysIntegrationTest {
     }
 
     @BeforeEach
-    void routeSpringLookupsToRealDaos() {
-        springUtils = mockStatic(SpringUtils.class);
-        springUtils.when(() -> SpringUtils.getBean(PublicKeyDao.class)).thenReturn(context.getBean(PublicKeyDao.class));
-        springUtils.when(() -> SpringUtils.getBean(OscarKeyDao.class)).thenReturn(context.getBean(OscarKeyDao.class));
+    void findTheService() {
+        keys = context.getBean(LabKeyPairService.class);
     }
 
     @AfterEach
     void clearKeys() {
-        springUtils.close();
         var em = factory.createEntityManager();
         try {
             em.getTransaction().begin();
@@ -206,8 +197,8 @@ class KeyPairGenCreateClientKeysIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"?", "\r\n"})
     void shouldReturnCanonicalServerPublicKey_whenStoredTextContainsExtraCharacters(String separator) {
-        assertThat(KeyPairGen.createKeys("oscar", null)).isEqualTo("success");
-        String canonicalPublicKey = KeyPairGen.getPublic();
+        assertThat(keys.createCarlosKeys()).isTrue();
+        String canonicalPublicKey = context.getBean(OscarKeyDao.class).find("oscar").getPublicKey();
         var em = factory.createEntityManager();
         try {
             em.getTransaction().begin();
@@ -218,7 +209,7 @@ class KeyPairGenCreateClientKeysIntegrationTest {
             em.close();
         }
 
-        ClientKeys result = KeyPairGen.createClientKeys(SERVICE, "CML");
+        ClientKeys result = keys.createClientKeys(SERVICE, "CML");
 
         assertThat(result.status()).isEqualTo(ClientKeyStatus.CREATED);
         assertThat(result.carlosPublicKey()).isEqualTo(canonicalPublicKey);
@@ -226,7 +217,7 @@ class KeyPairGenCreateClientKeysIntegrationTest {
     }
 
     private void verifyDamageRefusesClientKey(Consumer<OscarKey> damage) {
-        assertThat(KeyPairGen.createKeys("oscar", null)).isEqualTo("success");
+        assertThat(keys.createCarlosKeys()).isTrue();
         var em = factory.createEntityManager();
         try {
             em.getTransaction().begin();
@@ -236,30 +227,27 @@ class KeyPairGenCreateClientKeysIntegrationTest {
             em.close();
         }
 
-        ClientKeys result = KeyPairGen.createClientKeys(SERVICE, "CML");
+        ClientKeys result = keys.createClientKeys(SERVICE, "CML");
 
-        assertThat(result.status()).isEqualTo(ClientKeyStatus.FAILED);
+        assertThat(result.status()).isEqualTo(ClientKeyStatus.CARLOS_KEY_UNUSABLE);
         assertThat(result.clientPrivateKey()).isNull();
         assertThat(result.carlosPublicKey()).isNull();
-        assertThat(KeyPairGen.checkName(SERVICE)).isFalse();
         assertThat(clientKeyRows()).isZero();
     }
 
     @Test
     @DisplayName("should leave no client key row and allow a retry once the CARLOS key exists")
     void shouldAllowRetry_whenFirstAttemptFoundNoCarlosKey() {
-        ClientKeys refused = KeyPairGen.createClientKeys(SERVICE, "CML");
+        ClientKeys refused = keys.createClientKeys(SERVICE, "CML");
 
         assertThat(refused.status()).isEqualTo(ClientKeyStatus.CARLOS_KEY_MISSING);
         assertThat(clientKeyRows()).isZero();
-        assertThat(KeyPairGen.checkName(SERVICE)).as("the refused name must still be free").isFalse();
 
-        assertThat(KeyPairGen.createKeys("oscar", null)).isEqualTo("success");
-        ClientKeys retried = KeyPairGen.createClientKeys(SERVICE, "CML");
+        assertThat(keys.createCarlosKeys()).isTrue();
+        ClientKeys retried = keys.createClientKeys(SERVICE, "CML");
 
         assertThat(retried.status()).isEqualTo(ClientKeyStatus.CREATED);
         assertThat(clientKeyRows()).isOne();
-        assertThat(KeyPairGen.checkName(SERVICE)).isTrue();
 
         var em = factory.createEntityManager();
         try {
@@ -274,16 +262,15 @@ class KeyPairGenCreateClientKeysIntegrationTest {
     }
 
     @Test
-    @DisplayName("should report a failure and keep the first key when the service name is already stored")
-    void shouldReportFailure_whenServiceNameAlreadyStored() {
-        assertThat(KeyPairGen.createKeys("oscar", null)).isEqualTo("success");
-        ClientKeys first = KeyPairGen.createClientKeys(SERVICE, "CML");
+    @DisplayName("should refuse the name and keep the first key when the service name is already stored")
+    void shouldKeepTheFirstKey_whenServiceNameAlreadyStored() {
+        assertThat(keys.createCarlosKeys()).isTrue();
+        ClientKeys first = keys.createClientKeys(SERVICE, "CML");
 
-        // The page checks the name first; this is the race a double submission can still reach.
-        ClientKeys second = KeyPairGen.createClientKeys(SERVICE, "CML");
+        ClientKeys second = keys.createClientKeys(SERVICE, "CML");
 
         assertThat(first.status()).isEqualTo(ClientKeyStatus.CREATED);
-        assertThat(second.status()).isEqualTo(ClientKeyStatus.FAILED);
+        assertThat(second.status()).isEqualTo(ClientKeyStatus.NAME_TAKEN);
         assertThat(clientKeyRows()).isOne();
         var em = factory.createEntityManager();
         try {

@@ -1254,10 +1254,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController",
                     // MsgHandleMessagesControllerDeleteGuardUnitTest.
                     "io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessagesController",
-                    // Key Manager Create Key: a GET without `name` opens the form; a request that
-                    // names a service creates a key pair and must be a POST (#6321). Covered by
-                    // KeygenCreateKeyMethodUnitTest.
-                    "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKeyController",
                     // Update Demographic Provider: GET opens the form; ?update=... mutates and needs POST (#2863).
                     "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                     // Manage eForm: GET serves exportEForm(); method=importEForm must be POST (#4531).
@@ -1560,9 +1556,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.admin.web.ProviderRoleController",
                     "io.github.carlos_emr.carlos.admin.web.RoleController",
                     "io.github.carlos_emr.carlos.commn.web.DxresearchReportController",
-                    // admin.gate is not in IN_SCOPE_PACKAGE_PREFIXES; Key Manager Create Key
-                    // registers explicitly (conditional on `name`, #6321).
-                    "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKeyController",
                     "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController",
@@ -1771,8 +1764,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_form", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",
                             new String[] {"_billing", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKeyController",
-                            new String[] {"_admin", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                             new String[] {"_report", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
