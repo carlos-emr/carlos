@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/transfer_objects/ProviderTransfer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 80,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
+    "executableLines": 2,
     "sourceBlob": "0fbeea858ef83ab87e2611f9e6b992f3af196580"
   },
-  "evidenceSha256": "810f3237a52e69021e144af3e3cbd2ae59abaaa977c5e1209b80a1d46c48011a"
+  "evidenceSha256": "08f4bbe0a2cddbba47e95100646ca95172c7f049b1d6177d1516172017b5afd8"
 }

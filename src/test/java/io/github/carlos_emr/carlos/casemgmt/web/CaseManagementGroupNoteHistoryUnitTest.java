@@ -58,6 +58,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
         security = mock(SecurityInfoManager.class);
         ReflectionTestUtils.setField(action, "securityInfoManager", security);
         when(security.hasPrivilege(user, "_demographic", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(user, "_eChart", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(user, "_casemgmt.notes", "r", "101")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
         groups = createAndRegisterMock(GroupNoteDao.class);
@@ -191,7 +192,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"_demographic", "_casemgmt.notes"})
+    @ValueSource(strings = {"_demographic", "_eChart", "_casemgmt.notes"})
     void shouldRefuseBeforeClinicalAccess_whenActiveRolesDoNotGrantRecipientRead(String object) {
         request.getSession().setAttribute("userrole", "custom_no_notes");
         // SecurityInfoManager resolves active assignments; its refusal must stop the read.

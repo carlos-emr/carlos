@@ -40,6 +40,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -127,7 +128,7 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
         }
 
         String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
-        Set<String> readIds = findReadReportIds(providerNo, documents);
+        Optional<Set<String>> readIds = findReadReportIds(providerNo, documents);
 
         List<QuickOpenEntry> quickOpenEntries = new ArrayList<>();
         Map<String, Integer> reportsPerKey = new HashMap<>();
@@ -167,7 +168,7 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
                     + (shownDate.isEmpty() ? "" : "(" + shownDate + ")");
 
             // The chart's style sheet paints over the row colour, so the mark is text, as for unread labs.
-            boolean unread = readIds != null && !readIds.contains(reportId);
+            boolean unread = readIds.isPresent() && !readIds.get().contains(reportId);
             String unreadMark = unread ? "*" : "";
             String bgColour = unread ? UNREAD_BG_COLOUR : DEFAULT_BG_COLOUR;
             item.setTitle(unreadMark + SafeEncode.forHtmlContent(truncatedTitle) + unreadMark);
@@ -195,10 +196,10 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
         return isPositiveAsciiDigits(id) ? id : null;
     }
 
-    /** An empty set means no reports were read. A null result keeps the display neutral. */
-    private static Set<String> findReadReportIds(String providerNo, List<? extends Map<String, ?>> documents) {
+    /** An absent result keeps the display neutral. A present but empty set marks every report unread. */
+    private static Optional<Set<String>> findReadReportIds(String providerNo, List<? extends Map<String, ?>> documents) {
         if (providerNo == null || providerNo.isBlank()) {
-            return null;
+            return Optional.empty();
         }
         Set<String> reportIds = new LinkedHashSet<>();
         for (Map<String, ?> document : documents) {
@@ -208,13 +209,13 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
             }
         }
         if (reportIds.isEmpty()) {
-            return null;
+            return Optional.empty();
         }
         try {
-            OscarLogDao logDao = SpringUtils.getBean(OscarLogDao.class);
-            return logDao == null ? null : logDao.findReadContentIds(providerNo, "hrm", reportIds);
+            return Optional.ofNullable(SpringUtils.getBean(OscarLogDao.class))
+                    .map(logDao -> logDao.findReadContentIds(providerNo, "hrm", reportIds));
         } catch (RuntimeException ignored) {
-            return null;
+            return Optional.empty();
         }
     }
 

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/util/UtilDateUtilities.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 121,
-    "lines": 67.15,
-    "instructions": 63.83,
-    "branches": 41.49,
+    "lines": 100.0,
+    "instructions": 98.65771812080537,
+    "branches": 85.0,
+    "executableLines": 24,
     "sourceBlob": "e466ca028a27755e41fece198448ccfada54b668"
   },
-  "evidenceSha256": "810f3237a52e69021e144af3e3cbd2ae59abaaa977c5e1209b80a1d46c48011a"
+  "evidenceSha256": "0d11e1a77d592af1998444f14b9828ada2184fcf2ebc89ef693ac6fa5a6be89a"
 }

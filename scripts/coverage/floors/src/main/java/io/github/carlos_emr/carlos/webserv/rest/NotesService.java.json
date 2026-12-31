@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/NotesService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 958,
     "lines": 82.28228228228228,
     "instructions": 79.30434782608695,
     "branches": 63.70967741935484,
+    "executableLines": 349,
     "sourceBlob": "8a1663eb0366929890a2eddbd290c060288b0af1"
   },
-  "evidenceSha256": "810f3237a52e69021e144af3e3cbd2ae59abaaa977c5e1209b80a1d46c48011a"
+  "evidenceSha256": "08f4bbe0a2cddbba47e95100646ca95172c7f049b1d6177d1516172017b5afd8"
 }

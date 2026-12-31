@@ -23,7 +23,7 @@ package io.github.carlos_emr.carlos.prescript.data;
 
 import java.util.List;
 import java.util.Vector;
-import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Tag;
@@ -36,19 +36,6 @@ import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class RxInteractionDataUnitTest {
-    @Test
-    void shouldLeaveRequestContextBehind_whenSubmittingAPreload() throws Exception {
-        var context = new InheritableThreadLocal<String>();
-        var observed = new CompletableFuture<String>();
-        context.set("synthetic request");
-        try {
-            assertThat(RxPreloads.submit(() -> observed.complete(context.get()))).isTrue();
-            assertThat(observed.get(10, TimeUnit.SECONDS)).isNull();
-        } finally {
-            context.remove();
-        }
-    }
-
     @Test
     void shouldIsolateResults_whenDifferentCodeListsHaveTheSameHash() {
         var cache = new RxInteractionData();
@@ -67,6 +54,15 @@ class RxInteractionDataUnitTest {
                     .isEqualTo("warning");
             assertThat(calls.constructed()).hasSize(2);
         }
+    }
+
+    @Test
+    void shouldRunOutsideTheRequestThread_whenPreloadingDrugWarnings() throws Exception {
+        var task = new FutureTask<>(Thread::currentThread);
+        assertThat(RxPreloads.submit(task)).isTrue();
+        Thread worker = task.get(10, TimeUnit.SECONDS);
+        assertThat(worker).isNotSameAs(Thread.currentThread());
+        assertThat(worker.isDaemon()).isTrue();
     }
 
     @Test

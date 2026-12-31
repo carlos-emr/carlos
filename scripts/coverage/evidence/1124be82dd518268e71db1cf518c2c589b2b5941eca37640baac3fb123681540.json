@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "31c5a8cf777752b5b20601aebaab91d1e605bca8",
+  "comparisonSha256": "35d711271e2c73155c3d1ffd9c393e54e149126ea16df25c4c522e9c256a49f5",
+  "baselineCommit": "77a074b3715910c0c3d8e34393d53bea8768c0c6",
+  "baselineSourceTree": "31c5a8cf777752b5b20601aebaab91d1e605bca8",
+  "baselineReportSha256": "d8a7ae26d09921fb734ff7c753f1b63006c4df300c7ce5927244056f9c6ced11",
+  "baselineTestReportsSha256": "ff51df6de4f434979ceb74fcab29914913fa42fb7cba84d3e303f9189cf8f742",
+  "baselineLane": "PR #7921 focused chart action verification after the release merge, Surefire tests on Ubuntu 26.04, OpenJDK 25, JaCoCo 0.8.16. 614 test cases in 6 reports, 0 skipped, zero failures or errors. Local build excluded unavailable OpenSAML dependencies from WSS4J. Higher prior floors retained. This run covers source freshness only.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "lines": 68.4154175588865,
+      "instructions": 68.5530679933665,
+      "branches": 57.104194857916106,
+      "executableLines": 934,
+      "sourceBlob": "31c9ccfb0a39b4b8ecc28e451d96842182a17a01"
+    }
+  }
+}
