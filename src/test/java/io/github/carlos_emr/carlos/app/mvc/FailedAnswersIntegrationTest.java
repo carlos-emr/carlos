@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.app.mvc;
 
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.util.List;
@@ -13,8 +14,10 @@ import java.util.List;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import org.apache.logging.log4j.Level;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -24,9 +27,12 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -53,7 +59,7 @@ class FailedAnswersIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        server = PageTomcat.in(directory).controllers(Downloads.class, SendsOn.class)
+        server = PageTomcat.in(directory).controllers(Downloads.class, SendsOn.class, Refused.class)
                 .filter(new ResponseSanitizationFilter(), "/*")
                 .servlet("error", new Page("the error page"), "/WEB-INF/jsp/error/errorpage.jsp")
                 .servlet("refusal", new Page("the refusal page"), "/WEB-INF/jsp/error/securityError.jsp")
@@ -74,13 +80,7 @@ class FailedAnswersIntegrationTest {
 
         @GetMapping("/announced")
         public String announced(HttpServletResponse response) {
-            response.setContentType("application/pdf");
-            response.setHeader("Accept-Ranges", "bytes");
-            response.setHeader("Content-Disposition", "attachment; filename=FAKE.pdf");
-            response.setHeader("Content-Encoding", "gzip");
-            response.setHeader("Content-Range", "bytes 0-99/100000");
-            response.setHeader("ETag", "\"FAKE\"");
-            response.setDateHeader("Last-Modified", 0);
+            announceFile(response);
             response.setContentLength(100_000);
             throw new IllegalStateException("FAKE detail");
         }
@@ -135,6 +135,84 @@ class FailedAnswersIntegrationTest {
         }
     }
 
+    /** Announces a file and then cannot deliver it. */
+    @Controller
+    @PublicPage
+    public static class Refused {
+
+        @GetMapping("/refused")
+        public void open(@RequestParam String why, HttpServletRequest request, HttpServletResponse response)
+                throws IOException {
+            HttpSession session = request.getSession();
+            announceFile(response);
+            response.setContentLength(100_000);
+            response.getWriter().write(LINE);
+            fail(why, session);
+        }
+
+        @GetMapping("/refusedStream")
+        public void stream(@RequestParam String why, HttpServletRequest request, HttpServletResponse response)
+                throws IOException {
+            HttpSession session = request.getSession();
+            announceFile(response);
+            response.setContentLength(100_000);
+            response.getOutputStream().write(37);
+            fail(why, session);
+        }
+
+        /** A part of the file has left, which the filter in front does not say. */
+        @GetMapping("/refusedHalfWay")
+        public void halfWay(@RequestParam String why, @RequestParam String type, HttpServletRequest request,
+                            HttpServletResponse response) throws IOException {
+            HttpSession session = request.getSession();
+            response.setContentType(type);
+            PrintWriter out = response.getWriter();
+            for (int line = 0; line < LINES; line++) {
+                out.write(LINE);
+            }
+            fail(why, session);
+        }
+
+        @GetMapping("/refusedStreamHalfWay")
+        public void streamHalfWay(@RequestParam String why, HttpServletRequest request, HttpServletResponse response)
+                throws IOException {
+            HttpSession session = request.getSession();
+            announceFile(response);
+            response.getOutputStream().write(37);
+            response.flushBuffer();
+            fail(why, session);
+        }
+
+        @GetMapping("/sentOnAndSignedOut")
+        public void sentOn(HttpServletRequest request, HttpServletResponse response) throws IOException {
+            HttpSession session = request.getSession();
+            response.sendRedirect("/carlos/reads?text=1");
+            fail("signedOut", session);
+        }
+
+        private static void fail(String why, HttpSession session) {
+            switch (why) {
+                case "signedOut" -> {
+                    session.invalidate();
+                    session.getAttribute("user");
+                }
+                case "undecodable" -> throw new InvalidParameterException("FAKE detail");
+                case "unknown" -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+                default -> throw new IllegalArgumentException(why);
+            }
+        }
+    }
+
+    private static void announceFile(HttpServletResponse response) {
+        response.setContentType("application/pdf");
+        response.setHeader("Accept-Ranges", "bytes");
+        response.setHeader("Content-Disposition", "attachment; filename=FAKE.pdf");
+        response.setHeader("Content-Encoding", "gzip");
+        response.setHeader("Content-Range", "bytes 0-99/100000");
+        response.setHeader("ETag", "\"FAKE\"");
+        response.setDateHeader("Last-Modified", 0);
+    }
+
     /** Stands for a page. */
     static class Page extends HttpServlet {
         private static final long serialVersionUID = 1L;
@@ -164,8 +242,64 @@ class FailedAnswersIntegrationTest {
         assertThat(answer.statusCode()).isEqualTo(500);
         assertThat(answer.body()).isEqualTo("[the error page]");
         assertThat(answer.headers().firstValue("Content-Type")).hasValue("text/html;charset=UTF-8");
+        assertNothingAnnounced(answer);
+    }
+
+    private static void assertNothingAnnounced(HttpResponse<String> answer) {
         assertThat(answer.headers().map()).doesNotContainKeys("accept-ranges", "content-disposition",
                 "content-encoding", "content-range", "etag", "last-modified");
+    }
+
+    /** A signed-out user with the session of before. */
+    private static HttpRequest.Builder signedOut(String address, String accept) {
+        return server.request(address).header("Cookie", "JSESSIONID=FAKE").header("Accept", accept);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "/refused,       unknown,     text/html,        404",
+            "/refused,       undecodable, text/html,        400",
+            "/refused,       signedOut,   text/html,        302",
+            "/refused,       signedOut,   application/json, 401",
+            "/refusedStream, unknown,     text/html,        404",
+            "/refusedStream, undecodable, text/html,        400",
+            "/refusedStream, signedOut,   text/html,        302",
+            "/refusedStream, signedOut,   application/json, 401"})
+    @DisplayName("should answer a refusal without the file that was announced and begun")
+    void shouldDropFile_fromRefusal(String address, String why, String accept, int status) throws Exception {
+        HttpResponse<String> answer = server.send(signedOut("/carlos" + address + "?why=" + why, accept));
+
+        assertThat(answer.statusCode()).isEqualTo(status);
+        assertThat(answer.body()).doesNotContain("%", LINE.strip());
+        assertNothingAnnounced(answer);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "/refusedHalfWay?type=text/csv&why=unknown",
+            "/refusedHalfWay?type=text/csv&why=undecodable",
+            "/refusedHalfWay?type=text/csv&why=signedOut",
+            "/refusedHalfWay?type=text/html&why=signedOut",
+            "/refusedStreamHalfWay?why=unknown",
+            "/refusedStreamHalfWay?why=undecodable",
+            "/refusedStreamHalfWay?why=signedOut"})
+    @DisplayName("should cut the connection when a refusal without a page comes after a part of the answer")
+    void shouldCutConnection_whenRefusedHalfWay(String address) {
+        try (LogCapture log = LogCapture.forLogger(PageDispatcherServlet.class)) {
+            assertThatThrownBy(() -> server.send(signedOut("/carlos" + address, "text/html")))
+                    .isInstanceOf(IOException.class);
+
+            assertThat(warnings(log)).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("should keep a redirect that was sent before the session ended")
+    void shouldKeepRedirect_whenSessionEndsAfterIt() throws Exception {
+        HttpResponse<String> answer = server.send(signedOut("/carlos/sentOnAndSignedOut", "text/html"));
+
+        assertThat(answer.statusCode()).isEqualTo(302);
+        assertThat(answer.headers().firstValue("Location").orElse("")).endsWith("/carlos/reads?text=1");
     }
 
     @ParameterizedTest

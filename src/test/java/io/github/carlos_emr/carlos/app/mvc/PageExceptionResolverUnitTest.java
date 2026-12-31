@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
@@ -263,6 +264,22 @@ class PageExceptionResolverUnitTest {
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getErrorMessage()).isNull();
+            assertThat(firstLine()).startsWith("Handled " + McedtResourceIdException.class.getName());
+        }
+    }
+
+    @Test
+    @DisplayName("should cut a file off, and log the unknown mailbox resource once, when a part of it has left")
+    void shouldCutFileOff_forUnknownMailboxResourceHalfWay() throws Exception {
+        String address = "/mcedt/info";
+        try (PageServletFixture mailbox = throwing(PageRoutes.of(address), new McedtResourceIdException())) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            response.setContentType("application/pdf");
+            response.flushBuffer();
+
+            assertThatThrownBy(() -> mailbox.servlet().service(mailbox.signedIn("GET", address), response))
+                    .isInstanceOf(ServletException.class).hasNoCause();
+
             assertThat(firstLine()).startsWith("Handled " + McedtResourceIdException.class.getName());
         }
     }

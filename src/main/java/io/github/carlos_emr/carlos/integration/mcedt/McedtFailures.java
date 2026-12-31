@@ -26,6 +26,8 @@ public final class McedtFailures {
     public void invalidId(McedtResourceIdException failure, HandlerMethod handler, HttpServletRequest request,
                           HttpServletResponse response) throws IOException {
         IncidentLog.expected(failure, handler, request);
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        if (!response.isCommitted()) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        }
     }
 }

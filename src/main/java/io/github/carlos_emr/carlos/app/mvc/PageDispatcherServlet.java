@@ -219,21 +219,21 @@ public final class PageDispatcherServlet extends DispatcherServlet {
             // The connection is closed or about to be. Nobody reads an answer; the outermost filter takes note.
             throw failure;
         }
-        ModelAndView answer = Objects.requireNonNull(failures.resolveException(request, response, handler, failure),
+        boolean included = PagePath.isIncluded(request);
+        // Before anybody answers: a refusal or a redirect must not carry what was meant for a file either.
+        boolean fresh = included || startOver(response);
+        HttpServletResponse target = fresh ? response : new SentResponse(response);
+        ModelAndView answer = Objects.requireNonNull(failures.resolveException(request, target, handler, failure),
                 "No answer to a failure");
+        if (!fresh && (answer.isEmpty() ? !isWhole(response) : !isHtml(response))) {
+            // Half an answer is on its way. Without a word, or with an error page at the end of a file, it would look
+            // complete; leaving with an exception makes the container cut the connection.
+            throw new CutOffException();
+        }
         if (answer.isEmpty()) {
             return;
         }
-        HttpServletResponse target = response;
-        boolean included = PagePath.isIncluded(request);
-        if (!included && !startOver(response)) {
-            if (!isHtml(response)) {
-                // Half a file is on its way. An error page at its end would make it look complete;
-                // leaving with an exception makes the container cut the connection.
-                throw new CutOffException();
-            }
-            target = new SentResponse(response);
-        } else if (!included && isPage(answer) && isStreamOpen(response)) {
+        if (fresh && !included && isPage(answer) && isStreamOpen(response)) {
             // No page can be written any more. The container can, because it starts from scratch.
             sendError(response);
             return;
@@ -271,6 +271,11 @@ public final class PageDispatcherServlet extends DispatcherServlet {
         }
         FILE_HEADERS.forEach(header -> response.setHeader(header, null));
         return true;
+    }
+
+    /** Whether what has left is a redirect or an error, to which nothing is missing. */
+    private static boolean isWhole(HttpServletResponse response) {
+        return response.getStatus() >= HttpServletResponse.SC_MULTIPLE_CHOICES;
     }
 
     /** Whether the controller has opened the stream for its file. A page needs the writer, and only one is given. */
