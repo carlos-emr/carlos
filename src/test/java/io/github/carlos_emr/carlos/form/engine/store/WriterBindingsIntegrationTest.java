@@ -136,10 +136,13 @@ class WriterBindingsIntegrationTest {
 
     @Test
     void shouldReopenAnExactRelease_whenTheReadOnlyCliStartsAfterASave() {
-        SampleGeneration.ofSamples(directory);
-        database.grant(INVENTORY);
-        assertThat(activate().problem()).isNull();
-        var plan = mapping.genericWriter();
+        var generation = new SampleGeneration(directory, 1);
+        String digest = generation.add(SamplePackage.of("shape-map"), "active", SampleGeneration::grantShapes);
+        generation.use();
+        var site = SampleGeneration.open(directory, SamplePackage.compiler(), database.inventory, "ON");
+        var plan = site.active(mapping.id()).orElseThrow();
+        assertThat(plan.manifest()).isEqualTo(digest);
+        assertThat(plan.numbering()).isEqualTo(mapping.id());
         var answers = new Answers(Map.of("remark", Answer.of("FAKE saved text")), Map.of());
         var saved = database.save(database.generic, plan, StoreDatabase.revision(null, answers, Map.of(), NOW));
         var cli = InstalledForms.readOnly(SamplePackage.compiler(), database.inventory, directory.toString(), "ON");
