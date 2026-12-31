@@ -713,94 +713,24 @@ public class Utility {
      * specified reference date, returning a human-readable age string such as "2 months",
      * "4 years", or "not born yet" based on the provided locale.
      *
-     * <p>The age is calculated using calendar year/month/day arithmetic and formatted using
-     * localized resource strings retrieved via {@link #getOscarBundle(Locale)}.
+     * <p>Uses the same local calendar days and completed months as the prevention display.
+     * Missing anniversaries fall on the last day of that month only.
      *
      * @param DOB the patient's date of birth; if null, returns null
-     * @param pointInTime the reference date for age calculation (e.g., current date or a future appointment date);
-     *                    if before DOB, returns a localized "not born yet" message
+     * @param pointInTime the reference date, or today if null. Only a local day before the birth
+     *                    date gives the localized "not born yet" message.
      * @param locale the locale for formatting age strings; if null, uses the current context locale;
      *               {@link ResourceBundle#getBundle(String, Locale)} handles further locale fallback
      * @return formatted age string at the specified date (e.g., "45 years", "3 months", "not born yet"),
      *         or null if DOB is null
      */
     public static String calcAgeAtDate(Date DOB, Date pointInTime, Locale locale) {
-
         if (DOB == null) {
             return null;
         }
-        
-        if (pointInTime == null) {
-            pointInTime = new Date();
-        }
-    
-        ResourceBundle bundle = getOscarBundle(locale);
-    
-        if (pointInTime.before(DOB)) {
-            return bundle.getString("global.notBorn");
-        }
-
-        GregorianCalendar now = new GregorianCalendar();
-        now.setTime(pointInTime);
-        int curYear = now.get(Calendar.YEAR);
-        int curMonth = now.get(Calendar.MONTH) + 1;
-        int curDay = now.get(Calendar.DAY_OF_MONTH);
-
-        GregorianCalendar birthDate = new GregorianCalendar();
-        birthDate.setTime(DOB);
-        int birthYear = birthDate.get(Calendar.YEAR);
-        int birthMonth = birthDate.get(Calendar.MONTH) + 1;
-        int birthDay = birthDate.get(5);
-
-        int ageInYears = curYear - birthYear;
-        String result = ageInYears
-                + " "
-                + bundle.getString("global.years");
-
-        if (curMonth > birthMonth || curMonth == birthMonth
-                && curDay >= birthDay) {
-            ageInYears = curYear - birthYear;
-            result = ageInYears
-                    + " "
-                    + bundle.getString("global.years");
-        } else {
-            ageInYears = curYear - birthYear - 1;
-            result = ageInYears
-                    + " "
-                    + bundle.getString("global.years");
-        }
-        if (ageInYears < 2) {
-            int yearDiff = curYear - birthYear;
-            int ageInDays;
-            if (yearDiff == 2) {
-                ageInDays = (birthDate.getActualMaximum(Calendar.DAY_OF_YEAR) - birthDate
-                        .get(Calendar.DAY_OF_YEAR))
-                        + now.get(Calendar.DAY_OF_YEAR) + 365;
-            } else if (yearDiff == 1) {
-                ageInDays = (birthDate.getActualMaximum(Calendar.DAY_OF_YEAR) - birthDate
-                        .get(Calendar.DAY_OF_YEAR))
-                        + now.get(Calendar.DAY_OF_YEAR);
-            } else {
-                ageInDays = now.get(Calendar.DAY_OF_YEAR)
-                        - birthDate.get(Calendar.DAY_OF_YEAR);
-            }
-            if (ageInDays / 7 > 9) {
-                result = ageInDays
-                        / 30
-                        + " "
-                        + bundle.getString("global.months");
-            } else if (ageInDays >= 14) {
-                result = ageInDays
-                        / 7
-                        + " "
-                        + bundle.getString("global.weeks");
-            } else {
-                result = ageInDays
-                        + " "
-                        + bundle.getString("global.days");
-            }
-        }
-        return result;
+        Locale resolved = locale != null ? locale : org.springframework.context.i18n.LocaleContextHolder.getLocale();
+        return io.github.carlos_emr.carlos.util.UtilDateUtilities.calcAgeAtDate(
+                DOB, pointInTime != null ? pointInTime : new Date(), resolved);
     }
 
     /**
