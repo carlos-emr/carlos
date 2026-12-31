@@ -76,7 +76,7 @@ class PageComparisonUnitTest {
                 "class=\"c\"", "title=\"d\"",
                 "name=\"save\" ", "",
                 "<p>Three</p>", "<p>Three</p><p>Four</p>",
-                "href=\"/carlos/css/a.css?v=0123456789\"", "href=\"/carlos/css/b.css\"",
+                "<title>List</title>", "<title>Other</title>",
                 "src=\"x.gif\"", "src=\"x.gif\" title=\"\"",
                 "<p>One</p><p>Two</p>", "<p>One<p>Two</p></p>",
                 "<div hidden data-settings=\"{}\"></div>", "<div data-settings=\"{}\"></div>",
