@@ -2,11 +2,21 @@
 SPDX-FileCopyrightText: 2026 CARLOS Contributors
 SPDX-License-Identifier: CC-BY-4.0
 -->
-# From Struts to Spring MVC: handover, 29 December 2026
+# From Struts to Spring MVC, updated 31 December 2026
 
 Pull request [#7678](https://github.com/carlos-emr/carlos/pull/7678), branch `claude/fervent-wozniak-c3t9dk`, target `release/xray`. This folder goes before the pull request leaves draft.
 
-## Where it stands
+## Start here on 31 December
+
+**Keep #7678 in draft.** Read the live PR first, then this README, [rules](rules.md), [answers](answers.md), [access findings](security-findings.md) and [Web pages](../../../web-pages.md), in that order. Continue with these three files.
+
+1. [Restart, history and ordered plan](CONTINUE.md) identifies the code through `a6ef7ce9ce5` and gives the checksums and extraction commands for **both** [work.tar.xz](work.tar.xz) and [resume.tar.xz](resume.tar.xz).
+2. [Validation and open comparisons](VALIDATION.md) distinguishes old results from current gates. Five of the 30 HTTP groups have reconciled historical Ontario evidence. The other 25 and D164’s model checks remain. All final proofs are still due.
+3. [Design and independent review criteria](DESIGN.md) covers per-operation handlers, stateless controllers, private views and narrow compatibility adapters. The document trial has overlapping routing and must stay isolated until the old owner retires.
+
+The following sections preserve the 29 December plan and open owner decisions. The newer files above supersede historical counts, CI, release position and evidence. The prompt at the end is current.
+
+## Where it stood on 29 December
 
 - **Struts is gone.** Library, configuration, filters, tags and all 965 action classes. Every address is answered by Spring MVC, with its HTTP methods and its right declared at the handler. `scripts/lint/check-no-struts.sh` keeps it so.
 - **1,315 addresses** in `src/test/resources/mvc/page-routes.tsv`. **37 of about 790** operations behind `?method=` have an address of their own in the branch; most of the others wait in the patches below.
@@ -61,6 +71,8 @@ Each applies alone to e9dbbbf60b, numbered ones in their order. After each: writ
 
 ## Plan
 
+Follow this sequence using the current commits and progress in [CONTINUE.md](CONTINUE.md). Step 1 already includes 75114ad4de. Check the latest release head before any further integration.
+
 1. **CI of the last push green.** Read CodeQL, SonarCloud and GitGuardian first. Then take in `release/2026.08` at 75114ad4de: move `release/xray` forward, merge, `make lock`, checksums. *Done when all checks but GitGuardian are green.*
 2. **Compare the branch with the Struts version** (`notes/golden.md`): both provinces, then Ontario with one right missing. The recordings are gone, the tools are here. *Done when every difference is in the register or repaired.*
 3. **Put the finished patches in**: frame, std-1, std-2, rx-1, rx-2, group-2, on-billing-1, the firewall tests. Push, CI.
@@ -93,17 +105,9 @@ Push only to `claude/fervent-wozniak-c3t9dk`; `release/xray` only moves forward 
 ## Prompt for the next agent
 
 ```text
-Continue the move of CARLOS EMR from Struts to Spring MVC in carlos-emr/carlos.
+Continue CARLOS EMR’s Struts-to-Spring MVC migration to verified completion on carlos-emr/carlos draft PR #7678. Use only the existing claude/fervent-wozniak-c3t9dk branch targeting release/xray. Read the live PR body first, then docs/superpowers/handoff/2026-12-29-spring-mvc-migration/README.md, rules.md, answers.md and security-findings.md, then docs/web-pages.md. Read CONTINUE.md, VALIDATION.md and DESIGN.md in the handover folder. Verify and extract BOTH archives outside the checkout. Confirm the handoff and a6ef7ce9ce5 are in your history. Use the supplied Git bundle if necessary. Check the actual refs, open reviews and current CI before acting.
 
-Pull request #7678 (draft), branch claude/fervent-wozniak-c3t9dk, target release/xray. Read first, in this order: the text of the pull request; docs/superpowers/handoff/2026-12-29-spring-mvc-migration/README.md on that branch, with rules.md, answers.md and security-findings.md beside it; docs/web-pages.md. Unfinished patches, drafts and tools are in work.tar.xz in the same folder.
+Follow the checkpoint in order. Finish CI, track and integrate the latest release/2026.08 via a fast-forward-only release/xray, complete the Struts comparisons, integrate and finish the operation patches, convert whole features to stateless Spring controllers, remove the transitional framework and guessed-write filter, and prove the final design. Preserve the clinical UI and published eForm and API contracts. One canonical handler per verb and path. Only proven legacy selectors get narrow compatibility adapters. No business endpoints in JSPs. Validate both provinces, the complete browser suite, package lifecycles, concurrency, rights, failures, load and all differences. Get independent non-author reviews, repair and rerun, update the PR and enduring docs, then remove the handover folder. Leave draft only when all gates are verified. Do not merge the PR.
 
-Finish the plan in that README, in its order, until the pull request can leave draft:
-1. Subscribe to the activity of #7678 and get the CI of the last push green. Then take in release/2026.08 at 75114ad4de.
-2. Compare the branch with the Struts version. Nothing after 2d758bd153 has been compared yet.
-3. Put in the finished patches, then finish the others: every ?method= operation gets its own address, HTTP method and right.
-4. Bring all controllers to the standard Spring form, join the one-page classes by feature, remove the older form and the filter that guesses writes.
-5. Prove the end state: complete comparison in both provinces, complete browser suite, packages in Ontario and BC.
-6. Have the result reviewed for organization and design by agents who wrote none of it, repair what they find, delete the handover folder.
-
-Rules: all in this one pull request. Use several agents and work trees. Push only to claude/fervent-wozniak-c3t9dk; release/xray only moves forward to newer commits of release/2026.08. Never base on or merge develop. No force push, no rewritten history. Do not merge the pull request; I do that. Never skip or weaken a test. A clear defect is fixed, not copied, with a test and an entry in the list of differences. Addresses that eForms or outside systems use stay. Leave database/, CLAUDE.md, GEMINI.md and .claude/ alone until I say so. FAKE data only. Say plainly what was not checked. Go on without asking about routine choices; the open questions for me are in the README.
+Use multiple agents and detached worktrees. FAKE data only. Never skip or weaken tests. Fix defects with tests and registered differences. Leave database/, CLAUDE.md, GEMINI.md and .claude/ untouched. No develop, new branches or PRs, force push or history rewriting. Sign off commits. Push only to the specified PR branch after checks. Keep going without routine questions. Report exact revisions, actual results, blockers and anything unchecked.
 ```
