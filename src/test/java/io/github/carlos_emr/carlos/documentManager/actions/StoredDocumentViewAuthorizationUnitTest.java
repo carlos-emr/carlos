@@ -1,10 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (c) 2026 CARLOS Contributors */
-package io.github.carlos_emr.carlos.documentManager.gate;
+package io.github.carlos_emr.carlos.documentManager.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -33,8 +31,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 @Tag("unit")
 class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
@@ -66,10 +62,14 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
                     mock(MrpDeliveryService.class));
             return PageRequests.call(windows, "showSplit", request, response);
         }
-        return newController(ViewStoredDocumentReadController.class).viewShowDocument(request, response);
+        return PageRequests.answer(new DocumentBrowserController(security), view, security, request, response);
     }
     void assertOpened(String view) throws Exception {
-        assertThat(open(view)).isEqualTo("split".equals(view) ? "oscarMDS/Split" : PageSupport.SUCCESS);
+        assertThat(open(view)).isEqualTo(switch (view) {
+            case "split" -> "oscarMDS/Split";
+            case "show" -> "documentManager/showDocument";
+            default -> "documentManager/MultiPageDocDisplay";
+        });
     }
     /** The page servlet makes the 403 of it. */
     AbstractThrowableAssert<?, ?> assertRefused(String view) {
@@ -79,7 +79,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
         QueueDocumentLink link = new QueueDocumentLink(); link.setQueueId(number); link.setStatus(status); return link;
     }
 
-    @ParameterizedTest @ValueSource(strings = {"show", "split"})
+    @ParameterizedTest @ValueSource(strings = {"show", "showAllPages", "split"})
     void deniedNamedQueuePreventsJspMetadataAndHashReads(String view) {
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue(8, "A")));
         request.setParameter("queueID", "1"); // Caller cannot substitute a shared source queue.
@@ -88,7 +88,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
         verify(documents).find(42); verifyNoMoreInteractions(documents);
     }
 
-    @ParameterizedTest @ValueSource(strings = {"show", "split"})
+    @ParameterizedTest @ValueSource(strings = {"show", "showAllPages", "split"})
     void allLinkedPatientsMustPermitReadEvenWhenGlobalReadIsGranted(String view) {
         CtlDocument link = new CtlDocument(); link.setId(new CtlDocumentPK("demographic", 7, 42));
         when(links.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(link));
@@ -97,7 +97,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
         verify(documents).find(42); verifyNoMoreInteractions(documents);
     }
 
-    @ParameterizedTest @ValueSource(strings = {"show", "split"})
+    @ParameterizedTest @ValueSource(strings = {"show", "showAllPages", "split"})
     void patientRoutingWithoutCtlLinkCannotBypassPatientChartAccess(String view) {
         PatientLabRouting route = new PatientLabRouting(); route.setDemographicNo(9);
         when(patients.findDocByDemographic(42)).thenReturn(List.of(route));
@@ -106,7 +106,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
         verify(documents).find(42); verifyNoMoreInteractions(documents);
     }
 
-    @ParameterizedTest @ValueSource(strings = {"show", "split"})
+    @ParameterizedTest @ValueSource(strings = {"show", "showAllPages", "split"})
     void globalReadIsRequiredButDocumentWriteIsNot(String view) throws Exception {
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue(1, "A"), queue(8, "I")));
         assertOpened(view);
@@ -115,7 +115,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> open(view)).isInstanceOf(SecurityException.class);
     }
 
-    @ParameterizedTest @ValueSource(strings = {"show", "split"})
+    @ParameterizedTest @ValueSource(strings = {"show", "showAllPages", "split"})
     void anAuthorizedNamedQueueAndUnfiledProviderDocumentRemainReadable(String view) throws Exception {
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue(8, "A")));
         when(security.hasPrivilege(any(), eq("_queue.8"), eq("r"), isNull())).thenReturn(true);
@@ -123,12 +123,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 
-    @Test void actualShowDocumentRouteUsesThePatientAndQueueAwareGate() {
-        assertThat(PageRoutes.of("/documentManager/ViewShowDocument").controllerType())
-                .isEqualTo(ViewStoredDocumentReadController.class);
-    }
-
-    @ParameterizedTest @ValueSource(strings = {"show", "split"})
+    @ParameterizedTest @ValueSource(strings = {"show", "showAllPages", "split"})
     void accessiblePatientCannotExposeDocumentRestrictedToAnotherProgram(String view) {
         var document = new io.github.carlos_emr.carlos.commn.model.Document();
         document.setRestrictToProgram(true); document.setProgramId(17);

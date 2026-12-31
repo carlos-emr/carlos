@@ -1,5 +1,5 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
-package io.github.carlos_emr.carlos.documentManager.gate;
+package io.github.carlos_emr.carlos.documentManager.actions;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import org.junit.jupiter.api.Tag;
@@ -16,7 +16,7 @@ class MultiPageDocDisplayAccessPolicyUnitTest {
     @Test
     void shouldUseStoredDocumentReadGate_forTheDirectPopupRoute() {
         assertThat(PageRoutes.of("/documentManager/ViewMultiPageDocDisplay").controllerType())
-                .isEqualTo(ViewStoredDocumentReadController.class);
+                .isEqualTo(DocumentBrowserController.class);
         assertThat(PageRoutes.of("/documentManager/DocumentDelete").page("closePopup"))
                 .isEqualTo("/WEB-INF/jsp/common/closenreload.jsp");
     }
