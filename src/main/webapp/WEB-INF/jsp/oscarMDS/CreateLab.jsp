@@ -129,7 +129,7 @@
                 return li.appendTo(ul);
             };
 
-            var url2 = "<%= request.getContextPath() %>/provider/SearchProvider?method=labSearch";
+            var url2 = "<%= request.getContextPath() %>/provider/SearchProviderForLab";
 
             $("#pLastname").autocomplete({
                 source: url2,

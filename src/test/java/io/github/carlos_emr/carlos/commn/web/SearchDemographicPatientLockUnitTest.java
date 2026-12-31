@@ -8,6 +8,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -26,11 +27,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Exercises the schedule quick search / patient typeahead ({@code demographic/SearchDemographic}):
@@ -46,8 +45,9 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("demographic")
 class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
     private static final String PROVIDER = "999998";
-    private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/demographic/SearchDemographic");
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
+    private PageServletFixture pages;
     private final DemographicDao demographics = mock(DemographicDao.class);
     private final DemographicCustDao customFields = mock(DemographicCustDao.class);
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
@@ -65,6 +65,8 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, security);
         registerMock(ProviderDao.class, mock(ProviderDao.class));
         when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        pages = PageServletFixture.withRegisteredMocks(DemographicLookupController.class);
+        request = pages.signedIn("GET", "/demographic/SearchDemographic");
         request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", user);
         when(security.hasPrivilege(user, "_demographic", "r", null)).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(eq(user), anyInt())).thenReturn(true);
@@ -76,6 +78,7 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void restoreRequestAndProperties() {
+        pages.close();
         if (previousWorkflowEnhance == null) {
             CarlosProperties.getInstance().remove("workflow_enhance");
         } else {
@@ -116,7 +119,8 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private List<Map<String, Object>> search() throws Exception {
-        assertThat(newController(SearchDemographicAutoCompleteController.class).execute(request, response)).isNull();
+        response = pages.send(request);
+        assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("application/json");
         return new ObjectMapper().readValue(response.getContentAsString(), new TypeReference<>() { });
     }
@@ -177,7 +181,7 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
         stubEverySearch(openLockedOpen());
         lockPatientSeven();
 
-        newController(SearchDemographicAutoCompleteController.class).execute(request, response);
+        response = pages.send(request);
 
         Map<String, List<Map<String, Object>>> envelope = new ObjectMapper()
                 .readValue(response.getContentAsString(), new TypeReference<>() { });
@@ -202,13 +206,11 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldFailClosed_whenPrivilegeMetadataIsMissing() {
+    void shouldFailClosed_whenPrivilegeMetadataIsMissing() throws Exception {
         when(security.getSecurityObjects(user)).thenReturn(null);
 
-        assertThatThrownBy(() -> newController(SearchDemographicAutoCompleteController.class).execute(request, response))
-                .isInstanceOf(SecurityException.class);
+        assertThat(pages.send(request).getStatus()).isEqualTo(403);
 
-        assertThat(response.getContentAsByteArray()).isEmpty();
         verifyNoInteractions(demographics, customFields, appointments);
     }
 

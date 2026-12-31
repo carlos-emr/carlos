@@ -29,10 +29,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.service.AddressPhoneHistoryLoader;
 import io.github.carlos_emr.carlos.demographic.service.CountryProvinceLoader;
+import io.github.carlos_emr.carlos.demographic.service.PatientSearchLoader;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /** The lists, the history and the check for duplicates that the registration page and the master record ask for. */
@@ -55,7 +58,8 @@ class DemographicLookupControllerUnitTest {
     void prepare() throws IOException {
         CountryProvinceLoader provinces = new CountryProvinceLoader();
         pages = PageServletFixture.with(rights, DemographicLookupController.class,
-                () -> new DemographicLookupController(provinces, histories, patients));
+                () -> new DemographicLookupController(provinces, histories, patients,
+                        new PatientSearchLoader(patients, mock(DemographicCustDao.class), mock(ProviderDao.class)), rights));
         allow("r");
         allow("w");
         when(rights.isAllowedAccessToPatientRecord(any(), eq(7))).thenReturn(true);
@@ -86,16 +90,16 @@ class DemographicLookupControllerUnitTest {
     void shouldListTheCountries_withoutACountry() throws Exception {
         JsonNode countries = json(send("GET", CODES, Map.of()));
 
-        assertThat(countries).contains(new ObjectMapper().readTree("{\"value\":\"CA\",\"label\":\"Canada\"}"));
-        assertThat(countries).hasSizeGreaterThan(200);
+        assertThat(countries).contains(new ObjectMapper().readTree("{\"value\":\"CA\",\"label\":\"Canada\"}"))
+                .hasSizeGreaterThan(200);
     }
 
     @Test
     void shouldListTheProvinces_ofACountry() throws Exception {
         JsonNode provinces = json(send("GET", CODES, Map.of("country", "CA")));
 
-        assertThat(provinces).contains(new ObjectMapper().readTree("{\"value\":\"CA-ON\",\"label\":\"Ontario\"}"));
-        assertThat(provinces).allMatch(province -> province.get("value").asText().startsWith("CA-"));
+        assertThat(provinces).contains(new ObjectMapper().readTree("{\"value\":\"CA-ON\",\"label\":\"Ontario\"}"))
+                .allMatch(province -> province.get("value").asText().startsWith("CA-"));
     }
 
     @Test

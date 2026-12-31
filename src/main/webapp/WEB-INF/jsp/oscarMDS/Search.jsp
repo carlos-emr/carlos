@@ -103,7 +103,7 @@
         $(function () {
 
             $("#autocompleteprov").autocomplete({
-                source: "<%= request.getContextPath() %>/provider/SearchProvider?method=labSearch",
+                source: "<%= request.getContextPath() %>/provider/SearchProviderForLab",
                 minLength: 2,
                 focus: function (event, ui) {
                     $("#autocompleteprov").val(ui.item.label);
