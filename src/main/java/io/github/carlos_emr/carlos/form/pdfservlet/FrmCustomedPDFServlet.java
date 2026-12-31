@@ -827,12 +827,23 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                                  String hin, String chartNo) {
     }
 
-    private record PrescriptionHeader(String doctorName, String practitionerNo, String date, PdfPTable reprintFooter) {
+    private record PrescriptionHeader(String doctorName, String practitionerNo, String date, PdfPTable signatureFooter) {
     }
 
     /** The signed-in clinician may be reprinting another provider's signed prescription. */
-    private static PdfPTable reprintFooter(HttpServletRequest request, LoggedInInfo caller, Locale locale, BaseFont font) {
-        if (!"true".equals(request.getParameter(PARAM_RX_REPRINT))) return null;
+    private static PdfPTable signatureFooter(HttpServletRequest request, LoggedInInfo caller, Locale locale,
+                                             BaseFont font, String prescriber) {
+        // The frame ends at x=285. Leave x=254..280 for the page number on every sheet.
+        PdfPTable footer = new PdfPTable(1);
+        footer.setTotalWidth(236f);
+        PdfPCell nameCell = new PdfPCell(PdfFonts.phrase(nz(prescriber), new Font(font, 10)));
+        nameCell.setBorder(Rectangle.NO_BORDER);
+        nameCell.setPadding(0);
+        nameCell.setPaddingLeft(72f); // Start under the signature line at x=90.
+        nameCell.setPaddingBottom(3f);
+        nameCell.setLeading(12f, 0);
+        footer.addCell(nameCell);
+        if (!"true".equals(request.getParameter(PARAM_RX_REPRINT))) return footer;
         String name = RxReprintWorkspace.reprintedBy(caller);
         String date = request.getParameter(PARAM_ORIGINAL_PRINT_DATE);
         String count = request.getParameter(PARAM_PRINT_COUNT);
@@ -843,9 +854,6 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         String text = LocaleUtils.getMessage(locale, "RxPreview.msgReprintBy") + " " + name
                 + "; " + LocaleUtils.getMessage(locale, "RxPreview.msgOrigPrinted") + ": " + date
                 + "; " + LocaleUtils.getMessage(locale, "RxPreview.msgTimesPrinted") + ": " + count;
-        // Wrap within the prescription frame, leaving the page number clear even on A6.
-        PdfPTable footer = new PdfPTable(1);
-        footer.setTotalWidth(236f);
         PdfPCell cell = new PdfPCell(PdfFonts.phrase(text, new Font(font, 6)));
         cell.setBorder(Rectangle.NO_BORDER);
         cell.setPadding(0);
@@ -886,7 +894,9 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         private String pracNo;
         private String sigDoctorName;
         private String rxDate;
-        private PdfPTable reprintFooter;
+        private PdfPTable signatureFooter;
+        private PdfPTable prescriberHeading;
+        private float patientTop = PATIENT_HEADER_TOP_OFFSET;
         private byte[] signatureImage;
         private final PdfPTable disclaimer = new PdfPTable(1);
         private Paragraph overflowDisclaimer;
@@ -923,7 +933,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             this.patientDOB = patient.dob();
             this.sigDoctorName = nz(prescription.doctorName());
             this.rxDate = prescription.date();
-            this.reprintFooter = prescription.reprintFooter();
+            this.signatureFooter = prescription.signatureFooter();
             this.signatureImage = signatureImage;
             this.patientHIN = nz(patient.hin());
             this.patientChartNo = nz(patient.chartNo());
@@ -1021,12 +1031,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
 
         /**
          * Distance from the page top to the narrow-page pharmacy block. The block keeps its
-         * historical 170-point position unless the measured patient heading (which starts at
-         * {@code PATIENT_HEADER_TOP_OFFSET}) reaches further down; then it moves below the
-         * heading so the two never overlap.
+         * historical position unless the measured patient heading reaches further down.
          */
         private float narrowPharmacyTopOffset() throws DocumentException, IOException {
-            float patientBottom = PATIENT_HEADER_TOP_OFFSET + createPatientHeadingTable().getTotalHeight();
+            float patientBottom = patientTop + createPatientHeadingTable().getTotalHeight();
             return Math.max(NARROW_PHARMACY_TOP_OFFSET, patientBottom + NARROW_PHARMACY_GAP);
         }
 
@@ -1035,9 +1043,12 @@ public class FrmCustomedPDFServlet extends HttpServlet {
          * heading reaches further down. On A6 and half-letter the pharmacy sits below the patient
          * heading, so there the body starts beneath the pharmacy block's measured bottom.
          */
-        private float bodyTopMargin(Rectangle page) throws DocumentException, IOException {
+        private float bodyTopMargin(Rectangle page, BaseFont bf) throws DocumentException, IOException {
+            // The same long name can also push the clinic details into the patient heading.
+            prescriberHeading = createPrescriberHeadingTable(bf, System.lineSeparator());
+            patientTop = Math.max(PATIENT_HEADER_TOP_OFFSET, 13f + prescriberHeading.getTotalHeight() + NARROW_PHARMACY_GAP);
             if (pharmacyInfo == null || page.getWidth() >= 400f) {
-                float patientBottom = PATIENT_HEADER_TOP_OFFSET + createPatientHeadingTable().getTotalHeight();
+                float patientBottom = patientTop + createPatientHeadingTable().getTotalHeight();
                 return Math.max(DEFAULT_BODY_TOP_MARGIN, patientBottom + NARROW_PHARMACY_GAP);
             }
             float pharmacyTop = narrowPharmacyTopOffset();
@@ -1062,8 +1073,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         }
 
         private float belowSignatureLine() {
-            return reprintFooter == null ? BELOW_SIGNATURE_LINE
-                    : Math.max(BELOW_SIGNATURE_LINE, 16f + reprintFooter.getTotalHeight());
+            return Math.max(BELOW_SIGNATURE_LINE, signatureFooter.getTotalHeight() + 4f);
         }
 
         private float fixedFooterHeight() {
@@ -1083,6 +1093,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 disclaimer.addCell(cell);
             }
             float fixedHeight = fixedFooterHeight();
+            // Never print a clipped prescription when the repeated blocks exhaust the sheet.
+            if (page.getHeight() - topMargin - fixedHeight < 24f) {
+                throw new DocumentException("Prescription headings and signature exceed the available page height");
+            }
             // Keep room for medication lines and a legible QR code on narrow paper.
             // A long disclaimer flows after the prescription instead of consuming every page.
             if (disclaimer.getTotalHeight() > 0 && page.getHeight() - topMargin - fixedHeight - disclaimer.getTotalHeight() < MIN_BODY_HEIGHT) {
@@ -1126,8 +1140,6 @@ public class FrmCustomedPDFServlet extends HttpServlet {
             Rectangle page = document.getPageSize();
             float height = page.getHeight();
             PdfContentByte cb = writer.getDirectContent();
-            String newline = System.getProperty(LINE_SEPARATOR_PROPERTY);
-
             try {
                 BaseFont bf = PdfFonts.createFont(BaseFont.HELVETICA, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
 
@@ -1153,11 +1165,10 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                     }
                 }
 
-                PdfPTable prescriberHeadingTable = createPrescriberHeadingTable(bf, newline);
-                prescriberHeadingTable.writeSelectedRows(0, -1, 80f, height - 13f, cb);
+                prescriberHeading.writeSelectedRows(0, -1, 80f, height - 13f, cb);
 
                 PdfPTable patientHeadingTable = createPatientHeadingTable();
-                patientHeadingTable.writeSelectedRows(0, -1, 13f, height - PATIENT_HEADER_TOP_OFFSET, cb);
+                patientHeadingTable.writeSelectedRows(0, -1, 13f, height - patientTop, cb);
                 patientHeadingTable.setSpacingAfter(10f);
 
                 // Keep-together can move the first medication to the next sheet.
@@ -1185,11 +1196,7 @@ public class FrmCustomedPDFServlet extends HttpServlet {
                 if (signatureImage != null) {
                     cb.addImage(Image.getInstance(signatureImage), 185f, 0, 0, SIGNATURE_HEIGHT, 75f, signatureLine + 2f);
                 }
-                PdfFonts.showTextAligned(cb, PdfContentByte.ALIGN_LEFT, sigDoctorName, new Font(bf, 10),
-                        90, signatureLine - 10f, 0);
-                if (reprintFooter != null) {
-                    reprintFooter.writeSelectedRows(0, -1, 18f, signatureLine - 13f, cb);
-                }
+                signatureFooter.writeSelectedRows(0, -1, 18f, signatureLine, cb);
                 PdfFonts.showTextAligned(cb, PdfContentByte.ALIGN_RIGHT, String.valueOf(writer.getPageNumber()),
                         new Font(bf, 10), 280, frameBottom + 3f, 0);
                 disclaimer.writeSelectedRows(0, -1, 13f, disclaimer.getTotalHeight() + BOTTOM_CLEARANCE, cb);
@@ -2027,11 +2034,11 @@ public class FrmCustomedPDFServlet extends HttpServlet {
         EndPage pageHeader = new EndPage(new ClinicHeader(clinicName, clinicTel, clinicFax),
                 new PatientHeader(patientName, patientDOB, patientPhone, patientAddress, patientCityPostal,
                         patientHIN, patientChartNo),
-                new PrescriptionHeader(sigDoctorName, pracNo, rxDate, reprintFooter(req, loggedInInfo, locale, bf)),
+                new PrescriptionHeader(sigDoctorName, pracNo, rxDate, signatureFooter(req, loggedInInfo, locale, bf, sigDoctorName)),
                 signatureImage, locale, pharmacyInfo);
         // The prescription body is 270 points wide; narrow paper places the pharmacy below
         // the patient header instead of outside the page, and reserves that block's full height.
-        float topMargin = pageHeader.bodyTopMargin(pageSize);
+        float topMargin = pageHeader.bodyTopMargin(pageSize, bf);
         document.setMargins(15, pageSize.getWidth() - 285f + 5f, topMargin,
                 pageHeader.prepareFooter(pageSize, bf, topMargin));
         writer.setPageEvent(pageHeader);
