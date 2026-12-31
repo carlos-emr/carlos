@@ -33,7 +33,9 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultationMrpOptionDto;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -220,6 +222,26 @@ class ConsultationControllerUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("consultListFilterProviderNo")).isNull();
         assertThat(request.getAttribute("consultListConsultantId")).isNull();
         assertThat(request.getAttribute("consultListMrpOptions")).isEqualTo(List.of(MRP_IN_SCOPE, MRP_OUT_OF_SCOPE));
+    }
+
+    /** The list opens without the unreadable date, and says so. What was typed can be anything, so the log has none of it. */
+    @ParameterizedTest
+    @CsvSource({"startDate,endDate", "endDate,startDate"})
+    void shouldSayThatADateWasNotUsed_whenItIsNotReadable(String unreadable, String readable) throws Exception {
+        try (LogCapture log = LogCapture.forLogger(ConsultationController.class)) {
+            assertThat(send(unreadable, "FAKE 604-555-0100", readable, "2026-01-31").getForwardedUrl()).isEqualTo(LIST_PAGE);
+
+            assertThat(request.getAttribute(unreadable)).isNull();
+            assertThat(request.getAttribute(readable)).hasToString(new java.text.SimpleDateFormat("yyyy-MM-dd")
+                    .parse("2026-01-31").toString());
+            assertThat(request.getAttribute("actionErrors")).asInstanceOf(InstanceOfAssertFactories.LIST).hasSize(1);
+            assertThat(log.messages()).noneMatch(message -> message.contains("555-0100"));
+        }
+    }
+
+    @Test
+    void shouldShowTheMessages_onTheListPage() throws Exception {
+        assertThat(Files.readString(Path.of("src/main/webapp" + LIST_PAGE))).contains("<carlos:messages value=\"${actionErrors}\"");
     }
 
     @Test

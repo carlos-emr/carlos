@@ -792,6 +792,7 @@
                 <% } %>
             </div>
 
+            <carlos:messages value="${actionErrors}" cssClass="alert alert-warning"/>
             <% if (!consultationListLoaded) { %>
             <div class="alert alert-danger" role="alert" id="consultationListLoadFailed">
                 <fmt:message key="encounter.oscarConsultationRequest.ViewConsultationRequests.msgListLoadFailed"/>

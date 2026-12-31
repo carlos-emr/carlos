@@ -44,6 +44,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -59,6 +60,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class ConsultationController {
 
     private static final String LIST = "encounter/oscarConsultationRequest/ViewConsultationRequests";
+    private static final String LIST_TEXTS = "encounter.oscarConsultationRequest.ViewConsultationRequests.";
 
     private final ConsultationListFilterResolver listFilters;
     private final ConsultationPacketAssemblerService packets;
@@ -78,9 +80,10 @@ public class ConsultationController {
 
     @GetOrPostMapping("/encounter/ViewConsultation")
     @RequiresPrivilege("_con")
-    public String showList(@ModelAttribute ConsultationListForm form, Model model, LoggedInInfo user) {
-        model.addAttribute("startDate", readDate(form.startDate()));
-        model.addAttribute("endDate", readDate(form.endDate()));
+    public String showList(@ModelAttribute ConsultationListForm form, Model model, LoggedInInfo user,
+                           PageMessages messages) {
+        model.addAttribute("startDate", readDate(form.startDate(), "msgStart", messages));
+        model.addAttribute("endDate", readDate(form.endDate(), "msgEnd", messages));
         // The page only asks whether this is present and reads the tick box from the request itself.
         model.addAttribute("includeCompleted", Boolean.FALSE);
         model.addAttribute("teamVar", form.sendTo());
@@ -105,13 +108,14 @@ public class ConsultationController {
         return packets.assembleAndStream(user, request, response) ? null : "forward:/encounter/ViewRequest?error=true";
     }
 
-    private static Date readDate(String text) {
+    private static Date readDate(String text, String label, PageMessages messages) {
         if (StringUtils.isEmpty(text)) {
             return null;
         }
         try {
             return new SimpleDateFormat("yyyy-MM-dd").parse(text);
         } catch (ParseException _) {
+            messages.addError(LIST_TEXTS + "msgDateNotRead", messages.text(LIST_TEXTS + label));
             return null;
         }
     }
