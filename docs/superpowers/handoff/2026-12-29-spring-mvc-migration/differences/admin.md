@@ -5,7 +5,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 
 **True for all entries.** An operation that a parameter chose has an address of its own (`src/test/resources/mvc/moved-operations.tsv`). The old address shows the page, refuses the old parameter with 400 and, unless the page itself is also reached by POST, a POST with 405, so a page that was open during
 the update cannot look saved. After a successful write the answer is a redirect to the page unless the entry says otherwise, so a reload does not write again (Dnew-admin-1). A number that is missing or cannot be read is a 400; before, mostly the error
-page with 500 (Dnew-admin-33). A write that fails leads to the error page with an incident number. A missing right is the 403 page. The rights of the addresses are those of before.
+page with 500 (Dnew-admin-33). A write that fails leads to the error page with an incident number, unless the page had a word of its own for it before: text templates of the chart, scratch pad, default document queue, signature image, appointment types, flowsheets, repeats of an appointment and REST clients still say that nothing was saved. A missing right is the 403 page. The rights of the addresses are those of before.
 **The recordings have not been compared yet.** The lines in `tables/later/admin.tsv` are written from the source.
 
 ## Preferences of a provider
@@ -14,7 +14,7 @@ page with 500 (Dnew-admin-33). A write that fails leads to the error page with a
   consultation team, billing forms, favourite eForm group). Consultation team and workload form are lists. The states of the United States can be chosen as health card issuers. A cleared default quantity stays cleared. Without a stored age the page
   shows twelve months for old notes, the value the chart uses. Test: `ProviderPreferenceSettingsJspIntegrationTest`, `ProviderPreferenceDxCodeJspIntegrationTest`.
 - admin-2 The windows for one preference each (`PreferenceWindows`, `LabPreferences`) [Dnew-admin-4 to 7]. Printers: the boxes for printing without asking are stored; before, the setting could not be switched on. Document queue: the list opens with the
-  stored queue; before with "None", so Submit without a choice removed it. A queue that cannot be created: the error page, before no word. Recall settings: a refused form keeps what was typed; Delete works when the chosen colleague has left; an empty form
+  stored queue; before with "None", so Submit without a choice removed it. A queue that cannot be stored: the form comes back with "has NOT been saved" and the typed name, before the sentence alone. Recall settings: a refused form keeps what was typed; Delete works when the chosen colleague has left; an empty form
   says "not saved". The lists of colleagues have active providers only. Drug list: the label is "Inactive", before "Expired". `/EditPrinter` and `/setProviderColour` with values by GET only show the page; HEAD of `/EditPrinter` is 200.
   Filing window without the right: the 403 page, before a redirect. Test: `PreferenceWindowsControllerUnitTest`, `PreferenceWindowsJspIntegrationTest`, `LabPreferencesControllerUnitTest`, `LabPreferencesJspIntegrationTest`, `SelectableProviderLoaderUnitTest`.
 - admin-3 Chart summary (`/provider/CppPreferences`, save `/provider/CppPreferencesSave`). The labels are in the language of the browser. The audit row has the login number as well. Test: `CppPreferencesControllerUnitTest`, `CppPreferencesJspIntegrationTest`.
@@ -60,10 +60,10 @@ page with 500 (Dnew-admin-33). A write that fails leads to the error page with a
 ## Administration
 
 - admin-18 Unlock Account [Dnew-admin-23]. The button is offered only to who may unlock. The results are in the language of the user. Test: `UnLockControllerUnitTest`, `UnLockControllerLockListIntegrationTest`, `UnLockJspIntegrationTest`.
-- admin-19 Text templates of the chart. "Edit" without a template to choose shows the empty form. Enter in the name saves. The field `pattern`, which nothing checked, is gone. Test: `ProviderTemplateControllerUnitTest`, `ProviderTemplateJspIntegrationTest`.
+- admin-19 Text templates of the chart. "Edit" without a template to choose shows the empty form. Enter in the name saves. The field `pattern`, which nothing checked, is gone. A template that could not be saved or deleted: the page says so, now in the language of the user, and keeps the typed name and text, before the text was lost. Test: `ProviderTemplateControllerUnitTest`, `ProviderTemplateJspIntegrationTest`.
 - admin-20 Clinic messages and issues [Dnew-admin-24, 25]. A form sent twice stores one record; a form that was changed after it had been saved is refused with 409. After Save the list comes. The messages exist in all five languages. The values `delete`, `cancel` and
   `list` of `/issueAdmin?method=` had no caller and are gone. Test: `ClinicMessageControllerUnitTest`, `ClinicMessageJspIntegrationTest`, `IssueAdminControllerUnitTest`, `IssueAdminJspIntegrationTest`.
-- admin-21 Clinic numbers and REST clients. The pages answer GET only. `nbr` is a number. An unknown client: "Client not found". Test: `ClinicNumberControllerUnitTest`, `ApiClientControllerUnitTest`, `RestClientAndClinicNumberJspIntegrationTest`.
+- admin-21 Clinic numbers and REST clients. The pages answer GET only. `nbr` is a number. An unknown client, also number 0 or a negative one: "Client not found", before "Invalid client identifier." for the last two. Test: `ClinicNumberControllerUnitTest`, `ApiClientControllerUnitTest`, `RestClientAndClinicNumberJspIntegrationTest`.
 - admin-22 Lookup lists [Dnew-admin-26]. Every administrator sees the lists; before, the page was empty for one whose role also has an entry for `_admin.*`. Changing the order had no caller and is gone. A missing list name: 400. Test: `LookupListControllerUnitTest`,
   `LookupListManagerUnitTest`, `LookupListJspIntegrationTest`.
 - admin-23 Roles of the providers (`/admin/ProviderRole`) [Dnew-admin-27, 28]. After a change the list comes back with its filter and at its place, as before. The primary role does not go to a role that was just deleted. "Add" pressed twice stores the role once; before two rows, of
@@ -104,6 +104,18 @@ Read in the source, not run, unless an entry says so.
 - The entry for the backups is commented out in the menu (`leftNav.jspf`).
 
 ## Addresses that go
+
+Who called them on the Struts version, from a search of the pages, scripts, configuration, tests and `docs/` of CARLOS and of the repositories for forms, form packages, `carlos-ctl` and the portal. No page outside the row itself, no eForm and no form package names one of them, so none keeps an answer.
+
+| address | named by |
+|---|---|
+| `/EditAddress`, `/EditFaxNum`, `/EditPhoneNum` | only the form on its own page; `/EditAddress` also by the check `xss-issue-3056` |
+| `/provider/UserPreference` | only its own page, a firewall rule, the check `xss-encoding` and a sentence in `docs/Password_System.md` |
+| `/Provider/showPersonal` | `scripts/lib/authz-read-routes.js` |
+| `/provider/ViewProviderColourErr`, `/provider/ViewProviderFaxErr` | nothing |
+| `/provider/providerSignatureStamp?method=check` | a plan in `docs/fax-showdocument-implementation-plan.md`; no page or script calls it |
+| operations of `/setProviderStaleDate` that have no window of their own | only their own windows `provider/set*.jsp`, to which no page led |
+
 
 | address | what it did | why it goes | where its work is done now |
 |---|---|---|---|

@@ -93,7 +93,15 @@ These answer 404 now. No page of CARLOS led to them, or it uses the other addres
 | `/oscarResearch/dxresearch/dxResearchUpdate` | `/oscarResearch/oscarDxResearch/dxResearchUpdate`, which does the same |
 | `/rx/managePharmacy2` | `/rx/managePharmacy`, the same page. Its operations stand in the list of moved operations |
 | `/carlosrx/managePharmacy2` | `/carlosrx/managePharmacy`, in the same way |
-| `/provider/UserPreference`, `/Provider/showPersonal`, `/EditAddress`, `/EditFaxNum`, `/EditPhoneNum` | `/provider/ViewProviderPreference`, which shows and stores the same values |
+| `/provider/UserPreference` | `/provider/ViewProviderPreference`. Nothing read what the old page stored |
+| `/Provider/showPersonal` | `/provider/ViewProviderPreference`. The mark that it set in the session was read by nothing |
+| `/EditAddress` | `/provider/ViewProviderPreference`, which shows and stores the address |
+| `/EditFaxNum` | `/provider/ViewProviderPreference`, which shows and stores the fax number |
+| `/EditPhoneNum` | `/provider/ViewProviderPreference`, which shows and stores the telephone number |
+| `/provider/ViewProviderFaxErr` | `/provider/ViewProviderPreference`, which says itself that a fax number is refused |
+| `/provider/ViewProviderColourErr` | `/setProviderColour`, which says itself that a colour is refused |
+| `/provider/providerSignatureStamp?method=check` | `/provider/ViewProviderPreference`, which shows the stored signature image. The other operations of this address stand in the list of moved operations |
+| `/setProviderStaleDate`, alone and with `method` = `view`, `save`, `remove` or the `view…` and `save…` of one setting of the main preference page, for example `viewDefaultSex`, `saveRxPageSize` or `viewPatientNameLength` | `/provider/ViewProviderPreference`, which shows and stores all these settings. The operations with a window of their own stand in the list of moved operations |
 
 An address whose operations have all moved can be gone as well. Then it stands in the list of moved operations only.
 
