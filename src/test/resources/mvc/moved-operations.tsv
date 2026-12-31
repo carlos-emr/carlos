@@ -1,6 +1,7 @@
 old address	parameter=value	new address	old address	firewall
 /PageMonitoringService	method=cancel	/PageMonitoringCancel	-	-
 /PageMonitoringService	method=update	/PageMonitoringUpdate	-	-
+/admin/TriggerHrmPoll	retrySkipped=true	/admin/TriggerHrmPollRetrySkipped	-	-
 /billing/CA/BC/BillingCodeNewUpdate	update=Confirm	/billing/CA/BC/BillingCodeNewConfirm	-	-
 /billing/CA/BC/BillingDigNewUpdate	update=Confirm	/billing/CA/BC/BillingDigNewConfirm	-	-
 /billing/CA/BC/ViewBillingReferCodeUpdate	update=Confirm	/billing/CA/BC/BillingReferCodeConfirm	-	-

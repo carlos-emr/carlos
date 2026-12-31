@@ -30,11 +30,11 @@
 /Provider/showPersonal	GET,POST	io.github.carlos_emr.carlos.provider.web.DisplayPersonalInfoAppointmentController#execute	right:_demographic:r	-
 /RunClinicalReport	GET,POST	io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController#execute	right:_report:r	error=view:/WEB-INF/jsp/error/errorpage.jsp success=view:/WEB-INF/jsp/report/ClinicalReports.jsp
 /Scratch	GET,POST	io.github.carlos_emr.carlos.scratch.ScratchController#execute	sign-in	scratchPadVersion=view:/WEB-INF/jsp/scratch/version.jsp success=view:/WEB-INF/jsp/scratch/index.jsp
-/admin/AcknowledgeHrmAlert	POST	io.github.carlos_emr.carlos.integration.hrm.web.AcknowledgeHrmAlertController#execute	right:_hrm.administrator,_admin.hrm:w	-
+/admin/AcknowledgeHrmAlert	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController#acknowledgeAlert	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmConfig
 /admin/AdminNewGroup	GET,POST	io.github.carlos_emr.carlos.admin.web.AdminNewGroupController#execute	right:_admin.schedule.groupCreate:w	success=view:/WEB-INF/jsp/admin/adminnewgroup.jsp
 /admin/AdminSaveMyGroup	POST	io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#saveGroup	right:_admin.schedule.groupCreate:w	view:/WEB-INF/jsp/admin/adminsavemygroup.jsp
 /admin/BillingSettings	GET,POST	io.github.carlos_emr.carlos.admin.web.BillingSettingsController#execute	right:_admin:r	success=view:/WEB-INF/jsp/admin/billingSettings.jsp
-/admin/DeleteHrmSubClassMapping	POST	io.github.carlos_emr.carlos.integration.hrm.web.DeleteHrmSubClassMappingController#execute	right:_hrm.administrator,_admin.hrm:w	-
+/admin/DeleteHrmSubClassMapping	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmCategoryController#deleteMapping	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmCategories?outcome=MAPPING_DELETED redirect:/admin/ViewHrmCategories?outcome=MAPPING_NOT_FOUND
 /admin/DemographicMergeRecord	GET,POST	io.github.carlos_emr.carlos.admin.web.DemographicMergeRecordController#execute	right:_demographic:w	success=view:/WEB-INF/jsp/admin/demographicmergerecord.jsp
 /admin/DisplayDocumentDescriptionTemplate	GET,POST	io.github.carlos_emr.carlos.admin.web.DisplayDocumentDescriptionTemplateController#execute	sign-in	success=view:/WEB-INF/jsp/admin/displayDocumentDescriptionTemplate.jsp
 /admin/EchartDisplaySettings	GET,POST	io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController#execute	right:_admin:r	success=view:/WEB-INF/jsp/admin/echartDisplaySettings.jsp
@@ -66,14 +66,15 @@
 /admin/ProviderTemplate	GET,POST	io.github.carlos_emr.carlos.admin.web.ProviderTemplateController#execute	right:_newCasemgmt.templates:w	success=view:/WEB-INF/jsp/admin/providertemplate.jsp
 /admin/ProviderUpdate	POST	io.github.carlos_emr.carlos.admin.web.ProviderUpdateController#execute	right:_admin,_admin.userAdmin:w	phoneError=view:/WEB-INF/jsp/common/phoneFormError.jsp success=view:/WEB-INF/jsp/admin/providerupdate.jsp
 /admin/ResourceBaseUrl	GET,POST	io.github.carlos_emr.carlos.admin.web.ResourceBaseUrlController#execute	right:_admin:w	success=view:/WEB-INF/jsp/admin/resourcebaseurl.jsp
-/admin/SaveHrmCategory	POST	io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmCategoryController#execute	right:_hrm.administrator,_admin.hrm:w	input=view:/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp
-/admin/SaveHrmConfig	POST	io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmConfigController#execute	right:_hrm.administrator,_admin.hrm:w	input=view:/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp
-/admin/SaveHrmSubClassMapping	POST	io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmSubClassMappingController#execute	right:_hrm.administrator,_admin.hrm:w	input=view:/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp
+/admin/SaveHrmCategory	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmCategoryController#saveCategory	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmCategories?outcome=CATEGORY_SAVED view:/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp
+/admin/SaveHrmConfig	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController#save	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmConfig?outcome=SAVED view:/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp
+/admin/SaveHrmSubClassMapping	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmCategoryController#saveMapping	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmCategories?outcome=MAPPING_SAVED view:/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp
 /admin/SecurityAddSecurity	POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#add	right:_admin,_admin.userAdmin:w	view:/WEB-INF/jsp/admin/securityaddsecurity.jsp
 /admin/SecurityDelete	POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#delete	right:_admin,_admin.userAdmin:w	view:/WEB-INF/jsp/admin/securitydelete.jsp
 /admin/SecuritySearchResults	GET,POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#search	right:_admin,_admin.userAdmin:r	view:/WEB-INF/jsp/admin/securitysearchresults.jsp
 /admin/SecurityUpdate	POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#update	right:_admin,_admin.userAdmin:w	view:/WEB-INF/jsp/admin/securityupdate.jsp
-/admin/TriggerHrmPoll	POST	io.github.carlos_emr.carlos.integration.hrm.web.TriggerHrmPollController#execute	right:_hrm.administrator,_admin.hrm:w	-
+/admin/TriggerHrmPoll	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController#poll	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmConfig
+/admin/TriggerHrmPollRetrySkipped	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController#retrySkippedFiles	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmConfig
 /admin/UnLock	GET,POST	io.github.carlos_emr.carlos.admin.web.UnLockController#execute	right:_admin,_admin.userAdmin,_admin.unlockAccount:r	success=view:/WEB-INF/jsp/admin/unLock.jsp
 /admin/UpdateDemographicProvider	GET,POST	io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController#execute	right:_admin.misc:r	success=view:/WEB-INF/jsp/admin/updatedemographicprovider.jsp
 /admin/ViewAddQueue	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewAddQueueController#execute	right:_admin:r	success=view:/WEB-INF/jsp/admin/addQueue.jsp
@@ -85,8 +86,8 @@
 /admin/ViewConfigureEmail	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewConfigureEmailController#execute	right:_admin:r	success=view:/WEB-INF/jsp/admin/configureEmail.jsp
 /admin/ViewConfigureFax	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewConfigureFaxController#execute	right:_admin.fax:w	success=view:/WEB-INF/jsp/admin/configureFax.jsp
 /admin/ViewEformReportTool	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewEformReportToolController#execute	right:_admin,_admin.reporting:w	success=view:/WEB-INF/jsp/admin/eformReportTool/eformReportTool.jsp
-/admin/ViewHrmCategories	GET	io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmCategoriesController#execute	right:_hrm.administrator,_admin.hrm:r	success=view:/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp
-/admin/ViewHrmConfig	GET	io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmConfigController#execute	right:_hrm.administrator,_admin.hrm:r	success=view:/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp
+/admin/ViewHrmCategories	GET	io.github.carlos_emr.carlos.integration.hrm.web.HrmCategoryController#show	right:_hrm.administrator,_admin.hrm:r only:ONTARIO	view:/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp
+/admin/ViewHrmConfig	GET	io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController#show	right:_hrm.administrator,_admin.hrm:r only:ONTARIO	view:/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp
 /admin/ViewJobTypes	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewJobTypesController#execute	right:_admin:r	success=view:/WEB-INF/jsp/admin/jobTypes.jsp
 /admin/ViewJobs	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewJobsController#execute	right:_admin:r	success=view:/WEB-INF/jsp/admin/jobs.jsp
 /admin/ViewKeygenCreateKey	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKeyController#execute	right:_admin:w	success=view:/WEB-INF/jsp/admin/keygen/createKey.jsp
@@ -909,12 +910,12 @@
 /formBPMH	GET,POST	io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController#execute	sign-in	submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp
 /getProfessionalSpecialist	GET,POST	io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistController#get	right:_con:r	-
 /hospitalReportManager/Display	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayController#execute	sign-in	display=view:/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp
-/hospitalReportManager/FetchReports	POST	io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReportsController#execute	right:_hrm:r	-
+/hospitalReportManager/FetchReports	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchController#fetch	right:_hrm:r only:ONTARIO	redirect:/hospitalReportManager/ViewFetchReports redirect:/hospitalReportManager/ViewFetchReports?failed=true
 /hospitalReportManager/HRMDownloadFile	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownloadController#execute	right:_hrm:r	-
 /hospitalReportManager/Modify	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#execute	right:_hrm:w	-
 /hospitalReportManager/PrintHRMReport	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.PrintHRMReportController#execute	right:_hrm:r	-
 /hospitalReportManager/ViewDocList	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.gate.ViewHRMDocListController#execute	right:_hrm:r	success=view:/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp
-/hospitalReportManager/ViewFetchReports	GET	io.github.carlos_emr.carlos.integration.hrm.web.ViewFetchHrmReportsController#execute	right:_hrm:r	success=view:/WEB-INF/jsp/hospitalReportManager/fetchReports.jsp
+/hospitalReportManager/ViewFetchReports	GET	io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchController#show	right:_hrm:r only:ONTARIO	view:/WEB-INF/jsp/hospitalReportManager/fetchReports.jsp
 /hospitalReportManager/hrm	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#execute	sign-in	-
 /index	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#index	public	success=view:/WEB-INF/jsp/login/index.jsp
 /issueAdmin	GET,POST	io.github.carlos_emr.carlos.www.IssueAdminController#execute	right:_admin,_admin.issueEditor:r	edit=view:/WEB-INF/jsp/admin/issues/issueAdminForm.jsp input=status:400 list=view:/WEB-INF/jsp/admin/issues/issueAdminList.jsp

@@ -133,6 +133,9 @@ io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageContro
 io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralAuditLogController	after:String demographicNo:String	-
 io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController	serviceRequestId:String	-
 io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController	after:String demographicNo:String includeClosed:boolean	-
+io.github.carlos_emr.carlos.integration.hrm.web.HrmCategoryController	categoryId:Integer categoryName:String className:String hrmCategoryId:Integer mappingId:Integer outcome:Outcome sendingFacilityId:String subClassDescription:String subClassMnemonic:String subClassName:String subClassNameMnemonic:String	-
+io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController	aesDecryptionKeyHex:String alertId:Long alertsPage:Long clearKnownHosts:boolean clearSshPassphrase:boolean deleteRemoteAfterCommit:boolean demoMatchingMode:String enabled:boolean hostKeyFingerprint:String knownHostsEntry:String maxFileSizeBytes:Integer outageAlertThreshold:Integer outcome:Outcome pollIntervalMinutes:Integer pollStatus:RunStatus remoteDirectory:String sftpHost:String sftpPort:Integer sftpUsername:String sshPassphrase:String sshPrivateKeyPem:String	-
+io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchController	failed:boolean run:Long	-
 io.github.carlos_emr.carlos.integration.mcedt.ResourceController	pageNo:Integer resourceType:String serviceId:String status:ResourceStatus	-
 io.github.carlos_emr.carlos.integration.mcedt.UpdateController	content:MultipartFile	-
 io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadController	pageNo:Integer serviceId:String	-

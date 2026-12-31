@@ -24,8 +24,7 @@
         Lets anyone who may read hospital reports fetch them from HRM at once, and tells how it ended.
 
     Parameters:
-        Reads only the "hrmFetchReports" request attribute (HrmFetchReportsViewModel) set by
-        ViewFetchHrmReportsController, which checks the _hrm right.
+        Reads only the "hrmFetchReports" request attribute (HrmFetchReportsViewModel) of HrmFetchController.
 
     @since 2026-12-25
 --%>
