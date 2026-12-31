@@ -193,16 +193,9 @@ When the converted file is a `.jsp` (not a static `.html`):
 
 3. **CSRF tokens are auto-injected** by `CsrfGuardScriptInjectionFilter` — do not manually add
    hidden `<input name="CSRF-TOKEN">` elements in JSP markup; the filter handles injection
-   automatically for standard form submits. However, if you convert a form submit to
-   `fetch()` or XHR, you must read the auto-injected token and include it explicitly:
-   ```javascript
-   const csrfToken = document.querySelector('input[name="CSRF-TOKEN"]')?.value;
-   // include csrfToken in the request body or as a header
-   ```
-   
-   A shared `getCsrfToken()` helper is available in
-   `src/main/webapp/share/javascript/oscarMDSIndex.js` and is the recommended pattern for
-   fetch/XHR CSRF inclusion.
+   automatically for standard form submits. If you convert a form submit to a request from a
+   script, send it with `carlosPage.send`, which adds the token. See
+   [Requests from a script](architecture/pages.md#requests-from-a-script).
 
 4. **Preserve all `name` attributes** on form fields exactly — the controllers read these by name.
 
@@ -273,10 +266,7 @@ to all rules in `CLAUDE.md`**:
 
 8. **Preserve the CSRF token behaviour.** Do not manually add hidden CSRF token `<input>`
    elements in JSP markup — they are auto-injected by `CsrfGuardScriptInjectionFilter` for
-   standard form submits. If converting a form to `fetch()` or XHR, read the injected token
-   via `document.querySelector('input[name="CSRF-TOKEN"]')?.value` and include it in the
-   request body or header. Use the `getCsrfToken()` helper from
-   `src/main/webapp/share/javascript/oscarMDSIndex.js` where available.
+   standard form submits. If a script sends the form, use `carlosPage.send`.
 
 9. **Preserve GPL copyright headers** at the top of JSP files. Do not remove or alter them.
 

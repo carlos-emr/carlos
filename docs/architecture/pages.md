@@ -28,6 +28,13 @@ public String show(@RequestParam(name = "days", defaultValue = "7") int days, Lo
     model.addAttribute("page", reviews.assemble(user, days, locale));
     return "lab/reviews";
 }
+
+@PostMapping("/lab/ReviewSign")
+@RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
+public void sign(@RequestParam("review") int review, LoggedInInfo user, HttpServletResponse response) {
+    signatures.sign(user, review);
+    response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+}
 ```
 
 ```java
@@ -38,10 +45,10 @@ public record LabReviewsViewModel(List<Review> reviews, boolean maySign, Setting
         reviews = List.copyOf(reviews);
     }
 
-    public record Review(int id, String title, String received) { }
+    public record Review(int id, String title) { }
 
-    /** What the script of the page needs. */
-    public record Settings(int refreshSeconds, String signed) { }
+    /** What the script of the page needs: an address, and texts from LocaleUtils.getMessage(locale, …). */
+    public record Settings(String signAddress, String signed, String notSigned, String signedOut) { }
 }
 ```
 
@@ -57,20 +64,28 @@ public record LabReviewsViewModel(List<Review> reviews, boolean maySign, Setting
 <head>
     <title><fmt:message key="lab.reviews.title"/></title>
     <carlos:stylesheet href="/css/lab/reviews.css"/>
+    <carlos:script src="/share/javascript/carlosCsrfForm.js" defer="defer"/>
     <carlos:script src="/js/carlosPage.js" defer="defer"/>
     <carlos:script src="/js/lab/reviews.js" defer="defer"/>
 </head>
 <body>
-<table data-start="lab.reviews" data-settings="${carlos:forJsonAttribute(page.settings)}">
-    <c:forEach items="${page.reviews}" var="review">
+<div data-start="lab.reviews" data-settings="${carlos:forJsonAttribute(page.settings)}">
+    <p><output></output></p>
+    <table>
         <tr>
-            <td><carlos:encode value="${review.title}"/></td>
-            <td><c:if test="${page.maySign}">
-                <button type="button" data-on-click="lab.sign" data-review="${review.id}"><fmt:message key="lab.reviews.sign"/></button>
-            </c:if></td>
+            <th scope="col"><fmt:message key="lab.reviews.review"/></th>
+            <th scope="col"><fmt:message key="lab.reviews.signature"/></th>
         </tr>
-    </c:forEach>
-</table>
+        <c:forEach items="${page.reviews}" var="review">
+            <tr>
+                <td><carlos:encode value="${review.title}"/></td>
+                <td><c:if test="${page.maySign}">
+                    <button type="button" data-on-click="lab.sign" data-review="${carlos:forHtmlAttribute(review.id)}"><fmt:message key="lab.reviews.sign"/></button>
+                </c:if></td>
+            </tr>
+        </c:forEach>
+    </table>
+</div>
 </body>
 </html>
 ```
@@ -80,19 +95,35 @@ public record LabReviewsViewModel(List<Review> reviews, boolean maySign, Setting
     'use strict';
 
     let settings;
+    let message;
 
-    carlosPage.start('lab.reviews', (table) => {
-        settings = JSON.parse(table.dataset.settings);
+    carlosPage.start('lab.reviews', (part) => {
+        settings = JSON.parse(part.dataset.settings);
+        message = part.querySelector('output');
     });
 
     carlosPage.on('click', {
         'lab.sign': async (button) => {
-            await sign(button.dataset.review);
-            button.replaceWith(settings.signed);
+            try {
+                await carlosPage.send(settings.signAddress, {review: button.dataset.review});
+            } catch (error) {
+                message.textContent = error.status === 401 ? settings.signedOut : settings.notSigned;
+                return;
+            }
+            message.textContent = '';
+            const signed = document.createElement('span');
+            signed.textContent = settings.signed;
+            signed.tabIndex = -1;
+            // The keyboard keeps its place, and a screen reader reads the new text.
+            const hasFocus = document.activeElement === button;
+            button.replaceWith(signed);
+            if (hasFocus) signed.focus();
         }
     });
 }());
 ```
+
+The script only shows what has happened. The handler decides whether the user may sign.
 
 ## Finished pages to look at
 
@@ -219,8 +250,8 @@ The policy forbids inline scripts also to a library. If one needs them, replace 
 | One value of one control | `data-review="${review.id}"`, read with `button.dataset.review` |
 | Settings and texts of a part | `data-settings="${carlos:forJsonAttribute(page.settings)}"` on the element with `data-start` |
 | One text | `<fmt:message key="…" var="t"/>` and `data-text="${carlos:forHtmlAttribute(t)}"` |
-| Many rows | JSON from an address of its own with `JsonResponseWriter` |
-| The path of the application | An address that is ready to use: `data-address="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/lab/Reviews"` |
+| Many rows | JSON from an address of its own with `JsonResponseWriter`, [read with `carlosPage.get`](#requests-from-a-script) |
+| The path of the application | An address that is ready to use: `data-address="${pageContext.request.contextPath}/lab/Reviews"` |
 
 Values of `dataset` are texts. Write `Number(…)` or `=== 'true'`. `carlos:forJsonAttribute` takes records, lists and
 plain values. It refuses an entity, which would send all its columns to the browser. The settings contain nothing that
@@ -243,19 +274,25 @@ carlosPage.on('submit', {'lab.check': (form, event) => {
 ```
 
 The attribute is `data-on-` and the name of the event. The function gets the control and the event. This also works for a
-control that is added later. The name of an action begins with the name of the module or page. An action that no script
-has is reported in the console, and the browser checks fail on that.
+control that is added later. The name of an action begins with the name of the module or page.
+
+A control whose action no script has does nothing. So the console names each unknown `data-on-…` and `data-start` as soon as
+the page or a new part has been read, and the browser checks fail on that. Before that, `PageSourcePolicyUnitTest` looks for each
+name of a finished page in the scripts that the page links.
 
 | In the old page | Now |
 | --- | --- |
 | `onclick="f(7, this)"` | `data-on-click="x.f" data-id="7"` and `'x.f': (control) => f(Number(control.dataset.id), control)` |
 | `onclick="return f()"`, `onsubmit="return f()"` | `if (!f()) event.preventDefault();` What the function returns has no meaning |
 | `onclick="return confirm('…')"` | `data-text="…"` and `if (!confirm(control.dataset.text)) event.preventDefault();` |
+| `onclick="this.form.what.value='print'"` on one of several submit buttons | The same with `data-on-click`: it runs before the form is sent. An action of the form knows the pressed button as `event.submitter` |
 | `<a href="javascript:f()">`, `<a href="#" onclick="…">` that opens an address | The real address in `href`. The function calls `event.preventDefault()` if the browser should not follow it |
-| The same, but it does something here | `<button type="button" class="link-button" data-on-click="…">`, which looks like a link |
+| The same, but it does something here | `<button type="button" class="link-button" data-on-click="…">`, which looks like a link. Without `type="button"` it sends the form around it |
 | `onclick` on an `<img>`, `<span>`, `<td>` | `<button type="button" class="plain-button" data-on-click="…">` around the picture or the text. It looks like what is inside it, and the keyboard reaches it |
 | `<body onload="f()">` | `data-start="x"` on an element and `carlosPage.start('x', (element) => f())` |
+| The same in a page that measures itself or prints at once | `window.addEventListener('load', …)` in the script. It waits for the pictures, `data-start` does not |
 | `onunload`, `onbeforeunload`, `onresize`, `onscroll` on `<body>` | `window.addEventListener('beforeunload', …)` in the script |
+| `onerror` on an `<img>` | `data-on-error`. A picture can fail before the script runs, so ask `image.complete && !image.naturalWidth` in `carlosPage.start` as well |
 | `onclick="window.close()"` | `data-on-click="close-window"` |
 | `onclick="window.print()"` | `data-on-click="print-page"` |
 | `onclick="history.back()"` | `data-on-click="go-back"` |
@@ -265,14 +302,77 @@ has is reported in the console, and the browser checks fail on that.
 | A code block that loops over controls to bind them | The attribute on each control |
 | `form.onsubmit()`, `button.onclick()` called by a script | `form.requestSubmit()`, `button.click()` |
 
-The classes `link-button` and `plain-button` are in `/css/carlosPage.css`. A `<button>` is a field of its form, an `<a>` is
-not: a script that counts `form.elements` finds other places. Have it ask for names.
+The classes `link-button` and `plain-button` are in `/css/carlosPage.css`. A `<button>` or `<output>` is a field of its form, an
+`<a>` is not: a script that counts `form.elements` finds other places. Have it ask for names.
 
 Use the keyboard on each control that you changed. What it could do before, it still does. A picture that only the mouse
-could press is now a button, so Tab stops there as well.
+could press is now a button, so Tab stops there as well. When a control goes away that had the focus, give the focus to what
+stands in its place, as the [example](#example) does.
 
-The listener is on the document. If a library stops an event on its way up, bind the function in `carlosPage.start` with
+The listener is on the document. So an action runs after the listeners that a script or library has added to the element
+itself, while an old `on…` attribute ran before them. That matters for a form with a check of its own and another listener for
+`submit`. If the order counts, or if a library stops the event on its way up, bind the function in `carlosPage.start` with
 `addEventListener` on the element itself. Do the same for a widget with events of its own.
+## Requests from a script
+
+| What for | Call |
+| --- | --- |
+| To save something, or to start an action | `carlosPage.send(address, data)`: a POST with the CSRF token |
+| To read data | `carlosPage.get(address)` |
+| To show a part of the page | `carlosPage.load(element, address)`, see [Parts that are loaded later](#parts-that-are-loaded-later) |
+
+```js
+const {count} = await (await carlosPage.send(settings.saveAddress, new FormData(form))).json();
+```
+
+`send` and `get` give the `Response` of the browser. The data are an object, in which a list stands for several values of one
+name, or
+
+- `new FormData(form)`: the fields of a form, also with files,
+- `[['kind', 'a'], ['kind', 'b']]`: pairs of name and value,
+- `new Blob([JSON.stringify(rows)], {type: 'application/json'})`: JSON, if the handler reads that.
+
+The page links `/share/javascript/carlosCsrfForm.js`, which knows the token.
+
+These three take the place of `CarlosAjax` (`carlos-ajax.js`), `getCsrfToken()` and `postForm()` (`oscarMDSIndex.js`),
+`csrf-token.jspf` with `csrfTokenReady`, and every `fetch`, `$.ajax` or `XMLHttpRequest` of the page itself. A finished page uses
+nothing else. If a library wants to ask by itself, as autocomplete does, give it a function that calls `carlosPage.get`.
+`carlosPostForm` and `carlosSubmitForm` stay for a POST whose answer is a page or a new window.
+
+### When it fails
+
+Each call throws an error if there is no answer to its question. So each has a `catch` and a message for the user:
+
+| `error.status` | What has happened |
+| --- | --- |
+| 401 | The session has ended, and the server has sent the script to the page for signing in. The text is `error.refusal.loginRequired` |
+| 403 | The user may not do it. Or the session has ended before this request, and with it the token |
+| Another number | The answer of the handler, for example 409 for a record that somebody else has changed |
+| None | The server could not be reached, or there was no token |
+
+The message goes into an `<output>` that is on the page from the beginning, empty. It has the role `status`, so a screen reader
+reads each new text. Never show a success before the answer is there.
+
+A second click sends a second time. Either it does no harm, because a review that is signed stays signed, or the page uses
+[the guard for forms](../form-submission-guard.md).
+
+### Requests that wait, and requests at the end
+
+An old request with `async: false` holds the whole browser until the answer is there. Now the function waits for it. A form
+goes on its way before that, so stop it first:
+
+```js
+'x.save': async (form, event) => {
+    event.preventDefault();
+    if (await isFree(form)) form.submit();
+}
+```
+
+`form.submit()` does not ask again, and it leaves out the name of the pressed button. If the handler reads that name, add it
+as a hidden field.
+
+`navigator.sendBeacon` and requests in `onunload` become `carlosPage.send(address, data, {keepalive: true})` in a listener for
+`pagehide`. They arrive although the page is gone.
 
 ## Parts that are loaded later
 
@@ -281,9 +381,10 @@ await carlosPage.load(document.getElementById('details'), button.dataset.address
 ```
 
 `load` fetches the part, loads the script files that it links and that the page does not have yet, puts the HTML in place
-and starts each new `data-start`. If the user clicks twice, the last answer stays. A refused or failed request throws an error with
-`status`. Show it to the user. For HTML that a script has already, there is `carlosPage.insert(element, html)`. Only when a
-library inserts the HTML itself, call `carlosPage.begin(element)` afterwards.
+and starts each new `data-start`. If the user clicks twice, the last answer stays. A failure is
+[an error with `status`](#when-it-fails), and the old content stays in place. Show it to the user. For HTML that a script has
+already, there is `carlosPage.insert(element, html)`. Only when a library inserts the HTML itself, call
+`carlosPage.begin(element)` afterwards.
 
 The part links its scripts itself, with the same tag, so it works in every page that loads it. Put `data-start` on an
 element of the part, never on `<body>`: a page that is loaded into another one loses its `<body>`. The Administration panel
@@ -299,7 +400,7 @@ jQuery UI: make the dialog with `autoOpen: false`, insert the part, then open th
 An inline script of a part does not run with `carlosPage.load`. A page can use it only for parts that are finished. The
 loaders `$(…).load()` and `Ajax.Updater` with `evalScripts` stay until then. They also start a finished part.
 
-## Windows
+## Windows and frames
 
 A window tells the one that has opened it what has happened, and that one decides what to do:
 
@@ -312,8 +413,9 @@ window.close();
 window.addEventListener('carlos:lab-signed', (event) => remove(event.detail.review));
 ```
 
-`tell` returns `false` if there is no page behind the window any more, or if it shows another site by now. Never write into
-the fields of the other window, and never call `window.opener` without `carlosPage.opener()`, which has the same checks.
+A page in a frame tells the page around it in the same way. `tell` returns `false` if there is no such page any more, or if it
+shows another site by now. Never write into the fields of the other page, and never call `window.opener` or `window.parent`
+without `carlosPage.opener()`, which has the same checks.
 
 While only one of the two pages is finished, the contract between them stays as it is:
 
@@ -492,7 +594,7 @@ change the name of a field or an address, leave the code and say why in the pull
 2. Write the page test against the old page and record it.
 3. Let [the tool](#the-mechanical-part) do what it can. Move the rest of the Java into the assembler and the record, and
    compare. Commit.
-4. Move the scripts into a file and the events into attributes, and compare. Declare the policy.
+4. Move the scripts into a file, the events into attributes and the requests to `carlosPage`, and compare. Declare the policy.
 5. Remove what nobody uses any more: functions without a caller, imports, taglibs.
 6. Repair the [findings of SonarCloud](#without-findings-of-sonarcloud), and compare the pictures. This is a commit of its own.
 7. Write the [list](#the-list-of-unfinished-pages) anew. Adapt the checks in `scripts/` that use changed names.

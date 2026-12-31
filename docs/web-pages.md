@@ -556,8 +556,9 @@ bills. Pass them the `Locale` of the handler only for a text that the user just 
 - `<rewrite:reWrite jspPage="/module/page"/>` adds the context path as well. Its target starts with a slash.
   `FullPathReWriteJspRegressionTest` fails for a relative target and for one that no controller has.
 - A form that writes has `method="post"` and a real address in `action`. The script that adds the CSRF token is put into
-  complete documents, with `<head>` and `<body>`; a fragment finds it in the page around it. For requests from scripts
-  see [CSRF protection](csrf-protection-architecture.md).
+  complete documents, with `<head>` and `<body>`; a fragment finds it in the page around it.
+- A script saves, reads and loads through `carlosPage`, which also adds the token and notices the end of the session. See
+  [Requests from a script](architecture/pages.md#requests-from-a-script).
 
 ### Addresses of sections
 

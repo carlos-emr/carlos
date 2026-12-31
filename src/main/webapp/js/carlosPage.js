@@ -1,8 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /**
  * What the scripts of the pages have in common: how a control finds its function, how a part of a page
- * starts its script, how a part is loaded later, and how a window talks to the one that opened it.
- * The rules and examples are in docs/architecture/pages.md.
+ * starts its script, how a part is loaded later, how data goes to the server and comes from it, and how a
+ * window talks to the one that opened it. The rules and examples are in docs/architecture/pages.md.
  */
 (function () {
     'use strict';
@@ -22,7 +22,15 @@
     const files = new Map();
 
     /** These events happen at one element and do not travel up from it. */
-    const LOCAL = new Set(['focus', 'blur', 'load', 'error', 'scroll', 'invalid', 'toggle', 'mouseenter', 'mouseleave']);
+    const LOCAL = new Set(['focus', 'blur', 'load', 'error', 'scroll', 'invalid', 'toggle', 'beforetoggle', 'close', 'cancel',
+        'mouseenter', 'mouseleave', 'pointerenter', 'pointerleave']);
+
+    /** Where the server sends every request when the session has ended. Before it there is only the path of the application. */
+    const SIGNED_OUT = /^(\/[^/]+)?\/(logoutPage|index|login)$/;
+
+    /** Scripts with defer run before this is true. After it every name of the page is known. */
+    let isRead = document.readyState === 'complete'
+        || performance.getEntriesByType('navigation')[0]?.domContentLoadedEventStart > 0;
 
     /**
      * Says which function belongs to which action.
@@ -64,10 +72,24 @@
         for (const control of path) {
             if (event.cancelBubble) return;
             if (!(control instanceof Element) || !control.hasAttribute(attribute)) continue;
-            const name = control.getAttribute(attribute);
-            const action = actions.get(event.type).get(name);
+            const action = actionOf(event.type, control.getAttribute(attribute));
             if (action) action(control, event);
-            else console.error('No script has the action ' + name + ' for ' + event.type);
+        }
+    }
+
+    function actionOf(type, name) {
+        const action = actions.get(type)?.get(name);
+        if (!action) console.error('No script has the action ' + name + ' for ' + type);
+        return action;
+    }
+
+    /** A control without its function does nothing. The console says so before somebody needs it. */
+    function reportUnknown(root) {
+        for (const element of [root, ...root.querySelectorAll('*')]) {
+            for (const {name, value} of element.attributes ?? []) {
+                if (name.startsWith('data-on-')) actionOf(name.slice('data-on-'.length), value);
+                else if (name === 'data-start' && !starters.has(value)) console.error('No script has the start ' + value);
+            }
         }
     }
 
@@ -78,16 +100,21 @@
      *
      *   carlosPage.start('lab.list', (list) => { const settings = JSON.parse(list.dataset.settings); ... });
      *
-     * The function runs once for each such element: for those of the page when the page has been read, and for
-     * those of a part that insert() or load() brings when it is in its place.
+     * The function runs once for each such element: for those of the page when all its script files have run, and
+     * for those of a part that insert() or load() brings when it is in its place.
      */
     function start(name, starter) {
         keep(starters, name, starter, 'a start');
-        if (document.readyState !== 'loading') begin(document);
+        if (isRead) startIn(document);
     }
 
     /** Starts what is new below an element. Only for a script that puts HTML into the page without insert(). */
     function begin(root) {
+        startIn(root);
+        reportUnknown(root);
+    }
+
+    function startIn(root) {
         const parts = [...root.querySelectorAll('[data-start]')];
         if (root instanceof Element && root.hasAttribute('data-start')) parts.unshift(root);
         for (const part of parts) {
@@ -109,32 +136,71 @@
      * the HTML names are loaded first, each once for the whole page and with its integrity value.
      */
     async function insert(target, html) {
-        const turn = (loads.get(target) || 0) + 1;
-        loads.set(target, turn);
-        await place(target, html, turn);
+        await place(target, () => html);
     }
 
-    /** Fetches a part of the page and inserts it. Of several loads into one element the last one counts. */
+    /** Fetches a part of the page and inserts it. An answer that is none throws an error with its status, see send(). */
     async function load(target, address) {
-        const turn = (loads.get(target) || 0) + 1;
-        loads.set(target, turn);
-        const answer = await fetch(address, {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin'});
-        if (!answer.ok) throw Object.assign(new Error('The answer has the status ' + answer.status), {status: answer.status});
-        await place(target, await answer.text(), turn);
+        await place(target, async () => (await get(address)).text());
     }
 
-    async function place(target, html, turn) {
-        const template = document.createElement('template');
-        template.innerHTML = html;
-        // A script that arrives this way does not run by itself.
-        for (const script of template.content.querySelectorAll('script')) {
-            script.remove();
-            if (script.hasAttribute('src')) await file(script);
-            else if (!/json/.test(script.type)) console.error('A part of a page has an inline script, which does not run');
+    /** Of several parts for one element the last one counts. How the others end, nobody needs to know. */
+    async function place(target, read) {
+        const turn = (loads.get(target) || 0) + 1;
+        loads.set(target, turn);
+        const isLast = () => loads.get(target) === turn;
+        try {
+            const template = document.createElement('template');
+            template.innerHTML = await read();
+            // A script that arrives this way does not run by itself.
+            for (const script of template.content.querySelectorAll('script')) {
+                script.remove();
+                if (script.hasAttribute('src')) await file(script);
+                else if (!/json/.test(script.type)) console.error('A part of a page has an inline script, which does not run');
+            }
+            if (!isLast()) return;
+            target.replaceChildren(template.content);
+            begin(target);
+        } catch (failure) {
+            if (isLast()) throw failure;
         }
-        if (loads.get(target) !== turn) return;
-        target.replaceChildren(template.content);
-        begin(target);
+    }
+
+    /**
+     * Sends data with a POST and gives the answer of the server, a Response:
+     *
+     *   const {signed} = await (await carlosPage.send(button.dataset.address, {review: 17})).json();
+     *
+     * The data are an object, in which a list stands for several values of one name, or pairs of name and value, the
+     * FormData of a form, or a Blob, for example with JSON. An answer that is none throws an error with its status, 401
+     * when the session has ended. The page links share/javascript/carlosCsrfForm.js, which knows the token.
+     * With {keepalive: true} the data arrive also when the page is closed at once.
+     */
+    async function send(address, data = {}, {keepalive = false} = {}) {
+        if (!window.CarlosCsrf) throw new Error('A page that sends data links /share/javascript/carlosCsrfForm.js');
+        const token = await window.CarlosCsrf.token();
+        return ask(address, {method: 'POST', headers: {'CSRF-TOKEN': token}, body: bodyOf(data), keepalive});
+    }
+
+    /** Reads data: const rows = await (await carlosPage.get(list.dataset.address)).json(). Its errors are those of send(). */
+    async function get(address) {
+        return ask(address);
+    }
+
+    /** As a form sends it: only with a file it has to be in parts. */
+    function bodyOf(data) {
+        if (data instanceof Blob) return data;
+        const pairs = Symbol.iterator in data ? [...data] : Object.entries(data);
+        if (data instanceof FormData && pairs.some(([, value]) => value instanceof File)) return data;
+        return new URLSearchParams(pairs.flatMap(([name, value]) => [value].flat().map((one) => [name, one ?? ''])));
+    }
+
+    async function ask(address, {headers, ...options} = {}) {
+        const answer = await fetch(address, {...options, headers: {...headers, 'X-Requested-With': 'XMLHttpRequest'}});
+        const isSignedOut = answer.redirected && SIGNED_OUT.test(new URL(answer.url).pathname);
+        const status = isSignedOut ? 401 : answer.status;
+        if (isSignedOut || !answer.ok) throw Object.assign(new Error('The answer has the status ' + status), {status});
+        return answer;
     }
 
     /** Without the version: a page that is not finished links the same file without it. */
@@ -164,10 +230,13 @@
         return files.get(address);
     }
 
-    /** The window that opened this one, or null if there is none, it is closed or it shows another site by now. */
+    /**
+     * The window that opened this one, for a page in a frame the page around it. Null if there is none, it is closed or it
+     * shows another site by now.
+     */
     function opener() {
         try {
-            const from = window.opener;
+            const from = window.opener ?? (window.parent === window ? null : window.parent);
             return from && !from.closed && from.location.origin === window.location.origin ? from : null;
         } catch {
             return null;
@@ -175,7 +244,7 @@
     }
 
     /**
-     * Tells the window that opened this one what has happened. That window listens with
+     * Tells the page behind this window or around this frame what has happened. That page listens with
      * window.addEventListener('carlos:note-signed', (event) => ... event.detail ...). True if there was one to tell.
      */
     function tell(name, detail) {
@@ -203,13 +272,21 @@
         }
     });
 
-    // <input data-start="focus">: the field that the user fills in first. A text in it is selected.
-    start('focus', (field) => {
+    // <input data-start="focus">: the field that the user fills in first.
+    start('focus', (field) => field.focus());
+    start('focus-and-select', (field) => {
         field.focus();
-        field.select?.();
+        field.select();
     });
 
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => begin(document));
+    if (!isRead) {
+        document.addEventListener('DOMContentLoaded', () => {
+            isRead = true;
+            startIn(document);
+            // Another script can wait for the same event before it gives its names.
+            setTimeout(reportUnknown, 0, document);
+        });
+    }
 
-    window.carlosPage = Object.freeze({on, start, begin, insert, load, opener, tell});
+    window.carlosPage = Object.freeze({on, start, begin, insert, load, send, get, opener, tell});
 }());

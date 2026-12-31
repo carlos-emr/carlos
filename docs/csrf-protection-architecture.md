@@ -225,9 +225,10 @@ The `csrfguard.js` script (served by the JavascriptServlet) automatically handle
   script after the form has run.
 - **No manual token handling is needed for `<form>` submissions or `XMLHttpRequest` calls**
 - **`fetch()` calls require manual CSRF token inclusion** — CSRFGuard (as of 4.5) does
-  **not** auto-intercept `fetch()`. Use the `getCsrfToken()` helper from `oscarMDSIndex.js`
-  or the `postForm()` wrapper which handles this automatically. See
-  `src/main/webapp/share/javascript/oscarMDSIndex.js` for the implementation.
+  **not** auto-intercept `fetch()`. New and finished pages send with
+  [`carlosPage.send`](architecture/pages.md#requests-from-a-script), which adds the token. Older pages
+  also use `getCsrfToken()` or the `postForm()` wrapper of
+  `src/main/webapp/share/javascript/oscarMDSIndex.js`.
 
 ### CARLOS patches to the client template
 
@@ -604,7 +605,9 @@ The login flow creates the session and generates tokens on the first GET to a pr
 3. CSRFGuard's `csrfguard.js` patches `XMLHttpRequest.prototype.open` and `send` — if a
    library replaces these after the script loads, injection breaks
 4. For `fetch()` API calls: CSRFGuard 4.5 does **not** auto-intercept `fetch()`. Use
-   `XMLHttpRequest` or manually include the token (see JSP Refactoring Guide, Step 5.3)
+   `carlosPage.send`, which includes the token (see [Requests from a script](architecture/pages.md#requests-from-a-script))
+5. A 403 can also mean that the session has ended: the token goes with it. The first request after the end is
+   sent to `/logoutPage` instead
 
 ### No CSRF log messages appearing
 
@@ -729,7 +732,8 @@ The overlay file approach matches how other CARLOS subsystems handle environment
 | `src/main/webapp/WEB-INF/Owasp.CsrfGuard.properties` | CSRFGuard configuration |
 | `src/main/webapp/WEB-INF/web.xml` | Filter chain and servlet mappings |
 | `pom.xml` | CSRFGuard 4.5.0 + SLF4J bridge dependencies |
-| `docs/architecture/pages.md` | Scripts, events and parts of a page that are loaded later |
+| `src/main/webapp/js/carlosPage.js` | `send`, `get` and `load`: the requests of the scripts of a page, see [Requests from a script](architecture/pages.md#requests-from-a-script) |
+| `src/main/webapp/share/javascript/carlosCsrfForm.js` | Knows the token of the session; forms that a script builds |
 
 ---
 

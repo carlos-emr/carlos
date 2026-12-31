@@ -14,9 +14,10 @@ const webapp = (file) => fs.readFileSync(path.join(__dirname, '../src/main/webap
 const carlosPage = webapp('js/carlosPage.js');
 const sri = (text) => 'sha384-' + createHash('sha384').update(text).digest('base64');
 
-/** Address -> what the server answers; a function is asked at each request. */
+/** Address -> what the server answers. */
 const answers = new Map();
-let browser, server, base, page, problems, asked;
+/** asked: the addresses; posted: what came with each POST. */
+let browser, server, base, page, problems, asked, posted;
 
 const html = (body, scripts = '') => `<!DOCTYPE html><html><head><script src="/carlosPage.js"></script>${scripts}</head><body>${body}</body></html>`;
 
@@ -24,12 +25,20 @@ before(async () => {
   browser = await launchTestChromium();
   server = http.createServer(async (request, response) => {
     asked.push(request.url);
+    let sent = '';
+    for await (const piece of request) sent += piece;
+    if (request.method === 'POST') {
+      posted.push({address: request.url, token: request.headers['csrf-token'], by: request.headers['x-requested-with'],
+        type: request.headers['content-type'].split(';')[0], body: sent});
+    }
     const answer = answers.get(request.url);
-    const {status = 200, body, wait} = typeof answer === 'string' ? {body: answer} : answer ?? {status: 404, body: ''};
+    const {status = 200, body, wait, location} = typeof answer === 'string' ? {body: answer} : answer ?? {status: 404, body: ''};
     if (wait) await wait;
-    response.writeHead(status, {
+    if (status === 0) return void request.socket.destroy();
+    response.writeHead(location ? 302 : status, {
       'Content-Type': request.url.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8',
       'Content-Security-Policy': POLICY,
+      ...(location && {Location: location}),
     });
     response.end(body);
   });
@@ -47,8 +56,7 @@ beforeEach(async () => {
   answers.clear();
   answers.set('/carlosPage.js', carlosPage);
   answers.set('/favicon.ico', '');
-  asked = [];
-  problems = [];
+  [asked, posted, problems] = [[], [], []];
   await page?.context().close();
   page = await (await browser.newContext()).newPage();
   page.setDefaultTimeout(10000);
@@ -93,6 +101,26 @@ test('the browser goes on unless the function prevents it, whatever that returns
   await page.waitForURL(base + '/sent?');
 });
 
+test('a dialog that closes and a pointer that enters are heard', async () => {
+  await open(`<dialog id="d" data-on-close="closed" data-on-cancel="cancelled"><button id="x">x</button></dialog>
+      <div data-on-pointerenter="outer"><p id="p" data-on-pointerenter="enter" data-on-pointerleave="leave">p</p></div><p id="q">q</p>
+      <div id="o" popover data-on-beforetoggle="toggling">o</div>`,
+    `const note = (name) => () => seen.push(name);
+     carlosPage.on('close', {closed: note('close')});
+     carlosPage.on('cancel', {cancelled: note('cancel')});
+     carlosPage.on('beforetoggle', {toggling: note('beforetoggle')});
+     carlosPage.on('pointerenter', {enter: note('enter'), outer: note('outer')});
+     carlosPage.on('pointerleave', {leave: note('leave')});`);
+  await page.evaluate(() => { document.getElementById('o').showPopover(); document.getElementById('o').hidePopover(); });
+  await page.hover('#p');
+  await page.hover('#q');
+  await page.evaluate(() => document.getElementById('d').showModal());
+  await page.click('#x');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.seen.includes('close'));
+  assert.deepEqual(await seen(), ['beforetoggle', 'beforetoggle', 'outer', 'enter', 'leave', 'cancel', 'close']);
+});
+
 test('focus, blur and a failed picture reach only the element where they happen', async () => {
   await open('<div data-on-focus="outer"><input id="field" data-on-focus="enter" data-on-blur="leave"></div><input id="next">'
       + '<img data-on-error="missing" data-src="/none.png">',
@@ -106,8 +134,22 @@ test('focus, blur and a failed picture reach only the element where they happen'
   assert.deepEqual(await seen(), ['IMG', 'enter', 'leave']);
 });
 
-test('an action that no script has is reported', async () => {
-  await open('<button id="b" data-on-click="nobody">x</button>');
+test('each name that no script has is reported, before somebody needs it', async () => {
+  answers.set('/part', '<p data-start="lab.lost"><select data-on-change="lab.lost"></select></p>');
+  await open(`<form data-on-submit="lab.chekc"><button id="b" data-on-click="nobody">x</button></form>
+      <p data-start="lab.lsit"></p><p data-start="known"></p><b data-on-click="late" data-start="late"></b><div id="here"></div>`,
+    `carlosPage.start('known', () => {});
+     document.addEventListener('DOMContentLoaded', () => { carlosPage.on('click', {late: () => {}}); carlosPage.start('late', () => {}); });`);
+  // The report waits for what the other scripts do when the page has been read. A later timer runs after it.
+  await page.evaluate(() => new Promise((done) => { setTimeout(done, 0); }));
+  assert.deepEqual(problems, ['No script has the action lab.chekc for submit', 'No script has the action nobody for click', 'No script has the start lab.lsit']);
+  await page.evaluate(() => carlosPage.load(document.getElementById('here'), '/part'));
+  assert.deepEqual(problems.slice(3), ['No script has the start lab.lost', 'No script has the action lab.lost for change']);
+});
+
+test('an element that comes later is reported when somebody uses it', async () => {
+  await open('<div id="here"></div>');
+  await page.evaluate(() => { document.getElementById('here').innerHTML = '<button id="b" data-on-click="nobody">x</button>'; });
   await page.click('#b');
   assert.deepEqual(problems, ['No script has the action nobody for click']);
 });
@@ -147,6 +189,17 @@ test('each part starts once with its settings', async () => {
     `carlosPage.start('list', (list) => seen.push(JSON.parse(list.dataset.settings).size));
      document.addEventListener('DOMContentLoaded', () => carlosPage.begin(document));`);
   assert.deepEqual(await seen(), [2, 3]);
+});
+
+test('a part starts when all script files have run, not in the middle of its own', async () => {
+  answers.set('/second.js', "seen.push('second file');");
+  answers.set('/page.js', `'use strict'; window.seen = [];
+    carlosPage.start('list', () => seen.push(text));
+    const text = 'started';`);
+  answers.set('/page', html('<p data-start="list"></p>', '<script defer src="/page.js"></script><script defer src="/second.js"></script>'));
+  await page.goto(base + '/page');
+  assert.deepEqual(await seen(), ['second file', 'started']);
+  assert.deepEqual(problems, []);
 });
 
 test('a part that cannot start is reported and does not keep the others from starting', async () => {
@@ -215,11 +268,156 @@ test('of two loads the later one stays, also when its answer comes first', async
   assert.equal(await page.textContent('#here'), 'fast');
 });
 
+test('a load that fails after a later one is shown says nothing', async () => {
+  let release;
+  answers.set('/slow', {status: 500, body: 'slow', wait: new Promise((resolve) => { release = resolve; })});
+  answers.set('/slow-part', {body: '<script src="/gone.js"></script>'});
+  answers.set('/gone.js', {status: 404, body: '', wait: new Promise((resolve) => { release = ((before) => () => { before(); resolve(); })(release); })});
+  answers.set('/fast', 'fast');
+  await open('<div id="here"></div>', `window.three = () => { const here = document.getElementById('here');
+    window.older = Promise.all([carlosPage.load(here, '/slow'), carlosPage.load(here, '/slow-part')]); return carlosPage.load(here, '/fast'); };`);
+  await page.evaluate(() => three());
+  release();
+  assert.equal(await page.evaluate(() => older.then(() => 'quiet', (error) => error.message)), 'quiet');
+  assert.equal(await page.textContent('#here'), 'fast');
+});
+
 test('a refused load changes nothing and tells its status', async () => {
   answers.set('/refused', {status: 403, body: 'no'});
   await open('<div id="here">before</div>');
   assert.equal(await page.evaluate(() => carlosPage.load(document.getElementById('here'), '/refused').catch((error) => error.status)), 403);
   assert.equal(await page.textContent('#here'), 'before');
+});
+
+/** A page that sends data. Its token comes from the page if it has one, otherwise from the address of CSRFGuard. */
+async function openSender(body = '<input type="hidden" name="CSRF-TOKEN" value="T-1">') {
+  answers.set('/share/javascript/carlosCsrfForm.js', webapp('share/javascript/carlosCsrfForm.js'));
+  answers.set('/page', html(body, '<script defer src="/share/javascript/carlosCsrfForm.js"></script>'));
+  await page.goto(base + '/page');
+}
+const failure = (address) => page.evaluate((to) => carlosPage.send(to).then(() => 'sent', (error) => error.status ?? error.message), address);
+
+test('data goes to the server with the token and in the form that a form has', async () => {
+  answers.set('/lab/Sign', '{"signed": 1}');
+  await openSender();
+  const answer = await page.evaluate(async () => (await carlosPage.send('/lab/Sign', {review: 17, text: 'a & b', kinds: ['x', 'y'], none: null, no: undefined})).json());
+  assert.deepEqual(answer, {signed: 1});
+  assert.deepEqual(posted, [{address: '/lab/Sign', token: 'T-1', by: 'XMLHttpRequest', type: 'application/x-www-form-urlencoded',
+    body: 'review=17&text=a+%26+b&kinds=x&kinds=y&none=&no='}]);
+});
+
+test('a form, a form with a file, pairs of values and JSON can be sent as well', async () => {
+  answers.set('/save', 'saved');
+  answers.set('/csrfguard', 'var masterTokenValue = "T-2";');
+  await openSender('<form id="f"><input name="a" value="1"><input name="a" value="2"></form>');
+  await page.evaluate(async () => {
+    const form = () => new FormData(document.getElementById('f'));
+    await carlosPage.send('/save', form());
+    const withFile = form();
+    withFile.append('file', new File(['FAKE'], 'fake.txt'));
+    await carlosPage.send('/save', withFile);
+    await carlosPage.send('/save', [['b', 1], ['b', 2]]);
+    await carlosPage.send('/save', new Blob([JSON.stringify({c: 3})], {type: 'application/json'}));
+    await carlosPage.send('/save');
+  });
+  assert.deepEqual(posted.map((one) => one.token), ['T-2', 'T-2', 'T-2', 'T-2', 'T-2']);
+  assert.deepEqual(posted.map((one) => one.type.replace('application/', '')), ['x-www-form-urlencoded', 'multipart/form-data', 'x-www-form-urlencoded', 'json', 'x-www-form-urlencoded']);
+  assert.deepEqual([0, 2, 3, 4].map((one) => posted[one].body), ['a=1&a=2', 'b=1&b=2', '{"c":3}', '']);
+  assert.match(posted[1].body, /filename="fake\.txt"[^]*FAKE/);
+});
+
+test('data that a script reads come the same way', async () => {
+  answers.set('/lab/ReviewsData?days=30', '[{"id": 17}]');
+  answers.set('/lab/Refused', {status: 403, body: 'no'});
+  answers.set('/lab/Ended', {location: '/logoutPage'});
+  answers.set('/logoutPage', 'signed out');
+  await open('');
+  const read = (address) => page.evaluate((from) => carlosPage.get(from).then((answer) => answer.json(), (error) => error.status), address);
+  assert.deepEqual([await read('/lab/ReviewsData?days=30'), await read('/lab/Refused'), await read('/lab/Ended')], [[{id: 17}], 403, 401]);
+  assert.deepEqual(posted, []);
+});
+
+test('data arrive also when the page is closed at once', async () => {
+  answers.set('/other', 'other');
+  answers.set('/lock/Release', '');
+  await openSender();
+  await page.evaluate(() => { window.addEventListener('pagehide', () => { carlosPage.send('/lock/Release', {note: 5}, {keepalive: true}); }); });
+  await page.goto(base + '/other');
+  for (let tries = 0; posted.length === 0 && tries < 50; tries++) await page.waitForTimeout(100);
+  assert.deepEqual(posted.map(({address, token, body}) => [address, token, body]), [['/lock/Release', 'T-1', 'note=5']]);
+});
+
+test('a refused or lost request is an error, never a silent nothing', async () => {
+  answers.set('/refused', {status: 403, body: 'no'});
+  answers.set('/lost', {status: 0});
+  await openSender();
+  assert.equal(await failure('/refused'), 403);
+  assert.equal(await failure('/lost'), 'Failed to fetch');
+});
+
+test('without a token nothing is sent', async () => {
+  await openSender('');
+  assert.match(await failure('/save'), /CSRFGuard request failed with status 404/);
+  assert.deepEqual(posted, []);
+});
+
+test('the page has to link the file that knows the token', async () => {
+  await open('');
+  assert.equal(await failure('/save'), 'A page that sends data links /share/javascript/carlosCsrfForm.js');
+});
+
+test('the way to the page for signing in means that the session has ended', async () => {
+  for (const [from, to] of [['/a', '/logoutPage'], ['/b', '/carlos/index'], ['/c', '/carlos/login?x=1'], ['/d', '/carlos/administration/index'], ['/e', '/lab/Saved']]) {
+    answers.set(from, {location: to});
+    answers.set(to, 'some page');
+  }
+  await openSender('<div id="here">before</div><input type="hidden" name="CSRF-TOKEN" value="T-1">');
+  const load = (address) => page.evaluate((from) => carlosPage.load(document.getElementById('here'), from).then(() => 'loaded', (error) => error.status), address);
+  assert.deepEqual([await failure('/a'), await failure('/b'), await failure('/c'), await failure('/d'), await failure('/e')], [401, 401, 401, 'sent', 'sent']);
+  assert.deepEqual([await load('/a'), await load('/b'), await load('/c')], [401, 401, 401]);
+  assert.equal(await page.textContent('#here'), 'before');
+  assert.equal(await load('/e'), 'loaded');
+});
+
+test('the example in the standard does what the user expects', async () => {
+  const standard = fs.readFileSync(path.join(__dirname, '../docs/architecture/pages.md'), 'utf8');
+  const script = standard.split('\n## Example\n')[1].split('```js\n')[1].split('```')[0];
+  answers.set('/reviews.js', script);
+  answers.set('/carlosCsrfForm.js', webapp('share/javascript/carlosCsrfForm.js'));
+  const settings = JSON.stringify({signAddress: '/lab/ReviewSign', signed: 'Signed', notSigned: 'Not signed', signedOut: 'Sign in again'});
+  answers.set('/reviews', html(`<div data-start="lab.reviews" data-settings='${settings}'><output id="message"></output>
+      <button id="a" data-on-click="lab.sign" data-review="17">Sign</button><button id="b" data-on-click="lab.sign" data-review="18">Sign</button></div>
+      <input id="note"><input type="hidden" name="CSRF-TOKEN" value="T-1">`, '<script defer src="/carlosCsrfForm.js"></script><script defer src="/reviews.js"></script>'));
+  await page.goto(base + '/reviews');
+  const message = () => page.textContent('#message');
+  const press = async (id) => {
+    const answered = page.waitForResponse((response) => response.request().method() === 'POST');
+    await page.focus('#' + id);
+    await page.keyboard.press('Enter');
+    await answered;
+  };
+
+  answers.set('/lab/ReviewSign', {status: 500, body: ''});
+  await press('a');
+  await page.waitForFunction(() => document.getElementById('message').textContent);
+  assert.equal(await message(), 'Not signed');
+  answers.set('/lab/ReviewSign', {location: '/logoutPage'});
+  answers.set('/logoutPage', '');
+  await press('a');
+  await page.waitForFunction(() => document.getElementById('message').textContent === 'Sign in again');
+
+  let go;
+  answers.set('/lab/ReviewSign', '');
+  await press('a');
+  await page.waitForSelector('#a', {state: 'detached'});
+  assert.deepEqual([await message(), await page.evaluate(() => document.activeElement.textContent)], ['', 'Signed']);
+  answers.set('/lab/ReviewSign', {body: '', wait: new Promise((resolve) => { go = resolve; })});
+  await page.click('#b');
+  await page.focus('#note');
+  go();
+  await page.waitForSelector('#b', {state: 'detached'});
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'note');
+  assert.deepEqual(posted.map(({token, body}) => [token, body]), [...Array(3).fill(['T-1', 'review=17']), ['T-1', 'review=18']]);
 });
 
 test('a window opened by a link tells the page behind it and closes', async () => {
@@ -233,6 +431,14 @@ test('a window opened by a link tells the page behind it and closes', async () =
   await Promise.all([child.waitForEvent('close'), child.click('#done')]);
   assert.deepEqual(await seen(), [{note: 17, tags: ['a']}]);
   assert.equal(page.url(), base + '/page');
+});
+
+test('a page in a frame tells the page around it', async () => {
+  answers.set('/inside', html('<button id="done" data-on-click="inside.done">x</button>', '<script defer src="/inside.js"></script>'));
+  answers.set('/inside.js', "carlosPage.on('click', {'inside.done': () => carlosPage.tell('carlos:saved', {id: 3})});");
+  await open('<iframe src="/inside"></iframe>', "window.addEventListener('carlos:saved', (event) => seen.push(event.detail));");
+  await page.frameLocator('iframe').locator('#done').click();
+  assert.deepEqual(await seen(), [{id: 3}]);
 });
 
 test('without a window behind it, telling does nothing', async () => {
@@ -251,9 +457,12 @@ test('a window whose opener shows another site by now gets no hold of it', async
   assert.deepEqual(await child.evaluate(() => [carlosPage.opener(), carlosPage.tell('carlos:x')]), [null, false]);
 });
 
-test('the first field of a page gets the focus, with its text selected', async () => {
+test('the first field of a page gets the focus, and its text is selected only if the page says so', async () => {
   await open('<input id="other"><input id="field" value="FAKE" data-start="focus">');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'field');
+  await page.keyboard.type('x');
+  assert.match(await page.inputValue('#field'), /^(xFAKE|FAKEx)$/);
+  await open('<input id="other"><input id="field" value="FAKE" data-start="focus-and-select">');
   await page.keyboard.type('x');
   assert.equal(await page.inputValue('#field'), 'x');
 });

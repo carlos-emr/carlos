@@ -59,7 +59,7 @@
                                value="search_providerno" aria-labelledby="by-provider-no"> <span id="by-provider-no"><fmt:message key="admin.securityrecord.formProviderNo"/></span></td>
                     <td style="vertical-align:middle; text-align:left">
                         <div class="input-group" name="keywordwrap">
-                            <input type="text" name="keyword" class="form-control" maxlength="100" aria-labelledby="criteria" data-start="focus">
+                            <input type="text" name="keyword" class="form-control" maxlength="100" aria-labelledby="criteria" data-start="focus-and-select">
                             <button type="submit" name="button" class="btn input-group-text" style="height:30px; width:30px;">
                                 <i class="fa-solid fa-magnifying-glass"
                                    title="<fmt:message key="admin.securitysearchrecordshtm.btnSearch"/>"></i></button>
