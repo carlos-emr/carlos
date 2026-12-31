@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.commn.model.ClinicNbr;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnCorrectionVersion;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyRecordService;
@@ -128,7 +129,7 @@ public class BillingOnCorrectionRenderComposer {
      * Populate the render-context fields on the builder.
      *
      * @param b builder being assembled by {@link BillingOnCorrectionViewModelAssembler#assemble}
-     * @param request the in-flight request — needed only for {@code request.getLocale()}
+     * @param request the in-flight request — needed only for the language of the page
      * @param loggedInInfo session principal — needed for the Save-button privilege gate
      * @param bCh1 already-loaded bill record (or {@code null} when no bill is requested)
      * @param billNo same value the assembler set as {@code billingNo} on the builder
@@ -287,7 +288,7 @@ public class BillingOnCorrectionRenderComposer {
             if (bExtDueDate == null) {
                 int numDaysTilDue = Integer.parseInt(
                         CarlosProperties.getInstance().getProperty("invoice_due_date", "0"));
-                dueDateStr = DateUtils.sumDate(bCh1.getBillingDate(), numDaysTilDue, request.getLocale());
+                dueDateStr = DateUtils.sumDate(bCh1.getBillingDate(), numDaysTilDue, LocaleUtils.resolveBundleLocale(request));
             } else {
                 dueDateStr = nullToEmpty(bExtDueDate.getValue());
             }

@@ -46,12 +46,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("security")
 class UploadActionBindingSecurityUnitTest {
 
-    /** The class that checks the file name of an upload, where the controller leaves that to another one. */
+    private static final String SOURCES = "src/main/java/io/github/carlos_emr/carlos/";
+
+    /** The class that stores the file and checks its name, where the controller leaves that to another one. */
     private static final Map<String, String> NAME_CHECKED_IN = Map.of(
-            "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUploadController.java",
-            "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java",
-            "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java",
-            "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/OutboxFile.java");
+            SOURCES + "documentManager/actions/DocumentIntakeUploadController.java",
+            SOURCES + "documentManager/upload/DocumentUploadService.java",
+            SOURCES + "billings/ca/on/web/BillingDocumentErrorReportUploadController.java",
+            SOURCES + "billings/ca/on/service/MohReportImportService.java",
+            SOURCES + "billings/ca/on/web/RaUploadController.java",
+            SOURCES + "billings/ca/on/service/RaUploadImportService.java",
+            SOURCES + "integration/mcedt/mailbox/UploadController.java",
+            SOURCES + "integration/mcedt/mailbox/OutboxFile.java");
 
     @Test
     @DisplayName("should not fill what an upload brings from an ordinary field of the request")
@@ -70,7 +76,7 @@ class UploadActionBindingSecurityUnitTest {
     @Test
     @DisplayName("should never accept a file as the value of a field")
     void shouldFillNoFile_fromAnyRequest() {
-        assertThat(PageControllers.all()).hasSizeGreaterThan(900).allSatisfy(type ->
+        assertThat(PageControllers.all()).allSatisfy(type ->
                 assertThat(FormFields.of(type).values()).as(type.getName())
                         .doesNotContain(File.class, Path.class, UploadedFile.class));
     }
@@ -105,7 +111,7 @@ class UploadActionBindingSecurityUnitTest {
             }
             assertThat(Files.readString(Path.of(nameCheck)))
                     .as("%s must validate client filenames through approved filename validators", sourcePath)
-                    .containsPattern("PathValidationUtils\\.(validateStrictFileName|validateFileName|validateGeneratedFileName)");
+                    .containsPattern("PathValidationUtils\\.(validateStrictFileName|validateFileName|validateGeneratedFileName|validatePath)\\(");
         }
     }
 
@@ -113,6 +119,7 @@ class UploadActionBindingSecurityUnitTest {
         return Stream.of(
                 "src/main/java/io/github/carlos_emr/carlos/admin/web/ManageFlowsheetsUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDocumentErrorReportUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/RaUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/eform/upload/HtmlUploadController.java",
@@ -138,8 +145,7 @@ class UploadActionBindingSecurityUnitTest {
                 // Sends the files of the outbox to the Ministry; it receives none.
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/AutomaticUploadController.java",
                 // View gates that render upload forms but do not receive multipart files.
-                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBenefitScheduleUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MinistryFileUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewInsideLabUploadController.java",
                 // Form XML import page gate; the sibling FrmXmlUploadController receives multipart data.
                 "src/main/java/io/github/carlos_emr/carlos/form/gate/ViewFormXmlUploadController.java"

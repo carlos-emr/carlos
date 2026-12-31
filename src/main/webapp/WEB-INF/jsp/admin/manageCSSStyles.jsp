@@ -219,8 +219,6 @@
                 return false;
             }
 
-            getEl("method").value = "save";
-
             return true;
 
         }
@@ -231,11 +229,7 @@
                 return false;
             }
 
-            if (confirm("<fmt:message key="admin.manageCodeStyles.confirmDelete"/>")) {
-                getEl("method").value = "delete";
-                return true;
-            }
-            return false;
+            return confirm("<fmt:message key="admin.manageCodeStyles.confirmDelete"/>");
         }
 
         function applyStyle() {
@@ -296,9 +290,7 @@
         }
     %>
 
-    <form action="${pageContext.request.contextPath}/admin/manageCSSStyles" method="post" accept-charset="UTF-8">
-        <input type="hidden" id="method" name="method" value="save"/>
-
+    <form action="${pageContext.request.contextPath}/admin/manageCSSStylesSave" method="post" accept-charset="UTF-8">
         <div class="row card card-body bg-body-tertiary"><!--select existing styles-->
 
             <fmt:message key="admin.manageCodeStyles.CurrentStyles"/><br/>
@@ -313,7 +305,8 @@
 
             <input class="btn btn-secondary" type="button" onclick="edit();return false;"
                    value="<fmt:message key="admin.manageCodeStyles.Edit"/>"/>
-            <input type="submit" name="submit" value="<fmt:message key="admin.manageCodeStyles.Delete"/>" class="btn btn-secondary" onclick="return deleteStyle();"/>
+            <input type="submit" name="submit" value="<fmt:message key="admin.manageCodeStyles.Delete"/>" class="btn btn-secondary" onclick="return deleteStyle();"
+                   formaction="${pageContext.request.contextPath}/admin/manageCSSStylesDelete"/>
 
 
         </div>

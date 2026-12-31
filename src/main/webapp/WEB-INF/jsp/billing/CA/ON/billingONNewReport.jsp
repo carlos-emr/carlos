@@ -33,7 +33,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%-- Data assembly runs in ViewBillingOnNewReportController via
+<%-- Data assembly runs in BillingReportController via
      BillingOnNewReportViewModelAssembler. The view model is stashed on the request
      as ${model}; this JSP only renders. The four inline JDBC queries (unbilled
      / billed / paid / unpaid) and the multisite + provider dropdown lookups
@@ -125,7 +125,7 @@
         </h4>
     </div>
 
-    <form name="serviceform" method="post" action="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONReport">
+    <form name="serviceform" method="post" action="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONNewReport">
         <div class="d-flex flex-wrap align-items-center gap-2" style="margin-bottom:10px;">
             <div class="form-check form-check-inline">
                 <input class="form-check-input" type="radio" name="reportAction" value="unbilled" ${model.reportAction == 'unbilled' ? 'checked' : ''}>

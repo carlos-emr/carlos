@@ -6,28 +6,20 @@ in the repository are `admin/web/LoginRecordController` with `LoginRecordForm`, 
 
 ## State
 
-Two patches on the final base; the second one needs the first. Apply them with `git apply`. If only the generated tables do
-not fit because another patch changed them: `--exclude='src/test/resources/mvc/page-*.tsv'`, then next step 1.
+Both patches are in the branch, with their conflicts resolved on `release/xray`.
 
-- **`group-1-simulation.patch`, finished.** Its tests ran only together with the second patch. The address `/billing/CA/ON/ViewGenSimulation` goes with its controller, its page
-  and the code that only it used.
-- **`group-2-ontario-billing.patch`, complete, but not proven to the end.** The other 57 one-page classes of Ontario billing
-  are 14 controllers. Main code and tests compile.
+- **`group-1-simulation.patch`.** The address `/billing/CA/ON/ViewGenSimulation` goes with its controller, its page and the code
+  that only it used.
+- **`group-2-ontario-billing.patch`.** The other 57 one-page classes of Ontario billing are 14 controllers. Taken over from the
+  release since: a remittance summary without bills keeps its stored totals (#7019), an INR row without a provider bills with
+  the provider `null` as before, the values and the `maxlength` of the GST page, and the refusal of a request whose session has
+  ended (now in `SignedInUserArgumentResolver`, for every handler).
+- Nineteen addresses that only links open answer GET and HEAD only (GR-6 in `differences/group.md`).
 - Address table: written again and compared with the one before. Every address keeps its methods, right, flags and pages. The
   only differences are the address that goes and three redirects of the service code forms, which the table can show now because
   the handlers return them.
-- **Tests, on both patches together:** one run each, on the merged state.
-  - The 20 new test classes: 231 passed, 10 failed.
-  - 39 classes that were touched or stand beside them: 770 passed, 15 failed. The three test classes that ask about the
-    simulation patch are among those that passed.
-  - Causes, all repaired and compiled, but **the repairs have not run again**:
-    a real defect (`InrClaimPersister` handed on a list that cannot change, so every INR claim for the Ministry would have
-    ended in an error; proof is `InrBatchBillingIntegrationTest`); `InrBillPersisterUnitTest` and
-    `OhipClaimFileControllerUnitTest` (slips in their set-up); `MutatorActionGetRejectionContractUnitTest` (an address may
-    have a handler for GET and one for POST); `FormSubmissionGuardWiringRegressionTest` (asks for the refusal page among all
-    pages of an address); `GstControlJspIntegrationTest` (names the page that it draws);
-    `SecurityUpdateJspIntegrationTest` (the render server, repaired outside these patches).
-  - The list tests in `app/mvc` have never run on these patches.
+- **Tests:** a defect of the patch was found by its own tests and repaired in it (`InrClaimPersister` handed on a list that cannot
+  change, so every INR claim for the Ministry would have ended in an error; proof is `InrBatchBillingIntegrationTest`).
 
 | New controller | Old class (without `Controller`) and its handler now |
 |---|---|
@@ -37,7 +29,8 @@ not fit because another patch changed them: `--exclude='src/test/resources/mvc/p
 | `ThirdPartyInvoiceController` | ViewBillingOnThirdPartyInvoice `show`, AddThirdPartyPayment `addPayment` |
 | `BillingOnCodeSearchController` | ViewBillingCodeSearch `showServiceCodes`, ViewBillingDiagSearch `showDiagnoses`, ViewBillingOnDiagDesc `describeDiagnosis`, ViewBillingCodeSearchAjax `searchServiceCodes`, ViewBillingDiagSearchAjax `searchDiagnoses`, ViewBillingResearchCodeSearch `showResearchCodes` |
 | `OhipClaimFileController` | ViewBillingOnMri `show`, ViewOnReportRegeneration `createAgain`, ViewOnReportGeneration `create`, ViewGenSimulation gone, ViewGenGroupReport `createForGroup`, ViewGenReport `createReport` |
-| `RemittanceAdviceController` | ViewOnGenRa `show`, ViewOnGenRaError `showErrors`, ViewOnGenRaSettle `settle`, ViewOnGenRaSettle35 `settleWithErrorCode35`, ViewGenRaSummary `showSummary`, ViewGenRaSummaryDetail `showSummaryInDetail`, ViewGenRaDesc `showMessages`, ViewOnGenRaSummary `showSummaryOfProvider` |
+| `RemittanceAdviceController` | ViewOnGenRa `show`, ViewOnGenRaError `showErrors`, ViewOnGenRaSettle `settle`, ViewOnGenRaSettle35 `settleWithErrorCode35` |
+| `RemittanceAdviceSummaryController` | ViewGenRaSummary `showSummary`, ViewGenRaSummaryDetail `showSummaryInDetail`, ViewGenRaDesc `showMessages`, ViewOnGenRaSummary `showSummaryOfProvider` |
 | `BillingClipboardController` | ViewBillingClipboard `show`, ViewPrintBillingClipboard `print` |
 | `MinistryFileUploadController` | BillingOnUpload `show`, ViewBillingOBECEA `showEligibilityForm` |
 | `InrBillingController` | InrBillingUpdate `showEditForm`, ViewInrReport `showReport`, InrBillingCreate `create`, ViewInrBillingGeneration `generate`, ViewOnInrBillingGeneration `generateForOhip` |
@@ -57,7 +50,7 @@ not fit because another patch changed them: `--exclude='src/test/resources/mvc/p
 
 ## Not finished
 
-- **Not run:** the other tests of Ontario billing (assemblers, services, validators), a browser, a packaged server.
+- **Not run:** a browser, a packaged server.
 - **Coverage floors:** the floors of the 57 deleted classes are deleted. New ones have to be measured for every new class
   named above, for the changed `InrBatchBillingService`, `PaymentTypeController`, `OhipReportGenerationService`,
   `OhipClaimExtractService`, and for `LoginRecordController` and `LoginRecordForm`.
@@ -73,19 +66,14 @@ not fit because another patch changed them: `--exclude='src/test/resources/mvc/p
 
 ## Next steps
 
-1. Apply the two patches and write the generated tables again, now and after every merge, because lines of both sides can
-   stand in them: `mvn test -Dtest='PageRouteTableUnitTest,PageDataUnitTest' -Dcarlos.updateRouteSnapshot=true`. The run that
-   writes fails once, the next one passes. Compare with `compare-address-table.py <old> <new>` (drafts of this branch).
-2. Run first the seven classes named above under "Causes" and the list tests in `app/mvc` and `sec/PublicPagesUnitTest`, then
-   all tests of Ontario billing (`mvn test -Dgroups=billing`). Then open in a browser: a bill from the schedule up to its
-   save, the bill of an appointment, the history, the invoice list, the two code searches, INR billing with one and with two
-   rows, the claim files, the remittance advice, the settings of forms and payment types, the end of year statement as PDF.
-   INR deserves the closest look: its rules moved from the page into `InrBatchBillingService` and two persisters.
-3. The patch of the Ontario billing module changes files that are deleted here: `ViewBillingOnStatusController` and tests of
-   one-page classes. Leave those parts out. Its change of the status page (no cache headers of its own) is already in
-   `InvoiceStatusController.show`, with the test `shouldKeepTheCacheHeaders_thatEveryPageGets`.
-   `UpdateBillingOnCorrectionController` belongs to that module; here only the name of its result changed to the name of the
-   page, because `CommittedBillingView` returns page names.
+1. Write the generated tables again after every merge, because lines of both sides can stand in them:
+   `mvn test -Dtest='PageRouteTableUnitTest,PageDataUnitTest' -Dcarlos.updateRouteSnapshot=true`. The run that writes fails once,
+   the next one passes.
+2. Open in a browser: a bill from the schedule up to its save, the bill of an appointment, the history, the invoice list, the two
+   code searches, INR billing with one and with two rows, the claim files, the remittance advice, the settings of forms and
+   payment types, the end of year statement as PDF. INR deserves the closest look: its rules moved from the page into
+   `InrBatchBillingService` and two persisters.
+3. The module of Ontario billing goes on from these classes; its notes are `on-billing.md`.
 4. The other controllers of this part, one commit for each area, in any order. Nothing of them is written yet:
 
 | New controller | Old class, handler, address |

@@ -5552,7 +5552,7 @@
       "env": [
         "BILLING_CORRECTION_CODE"
       ],
-      "notes": "Ontario invoice correction (Billing History \u25b8 Edit) \u25b8 Save&Correct Another: posts the update for exactly the first owned invoice and saves its units, fee (schedule fee x units), dx and header total with one item audit snapshot; the correction page comes back (closeReload) with an empty invoice lookup and no invoice loaded. Looking up the second owned invoice there loads it as stored with nothing from the first; saving a dx change on it changes only the second invoice, and the first keeps its correction.",
+      "notes": "Ontario invoice correction (Billing History \u25b8 Edit) \u25b8 Save&Correct Another: posts the update for exactly the first owned invoice and saves its units, fee (schedule fee x units), dx and header total with one item audit snapshot; the correction page comes back with an empty invoice lookup and no invoice loaded. Looking up the second owned invoice there loads it as stored with nothing from the first; saving a dx change on it changes only the second invoice, and the first keeps its correction.",
       "fixtures": "Two owned open OHIP (HCP) bills for the owned FAKE- patient through seedOwnedBill (billing-on-invoice-third-party), whose cleanup removes every row the bills and their corrections write, by id and marker, and asserts them gone."
     },
     {
@@ -10870,7 +10870,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Creates three throwaway logins (doctor, nurse, Field Note Admin); no other rows; reads only; cleanup asserts removal.",
-      "notes": "Expected to FAIL at the last step 'administration pages are refused without their menu object and served with it': encounter/oscarMeasurements/View* configuration pages and billing/CA/ON/BillingONPayment are served to a nurse. Steps 1-5 pass. The step also listed eform/fieldNoteReport/* (served to a doctor, HTTP 500 for the Field Note Admin role) until the 2026.08 line; on the 2026.08.0-beta1 package (PR #5067) it no longer does. The doctor's /administration is expected, since the doctor holds _admin.flowsheet (#4623).",
+      "notes": "Expected to FAIL at the last step 'administration pages are refused without their menu object and served with it': encounter/oscarMeasurements/View* configuration pages are served to a nurse. billing/CA/ON/BillingONPayment is refused: it asks for the rights of its menu entry. Steps 1-5 pass. The step also listed eform/fieldNoteReport/* (served to a doctor, HTTP 500 for the Field Note Admin role) until the 2026.08 line; on the 2026.08.0-beta1 package (PR #5067) it no longer does. The doctor's /administration is expected, since the doctor holds _admin.flowsheet (#4623).",
       "expectedFailure": {
         "finding": 342,
         "step": "administration pages are refused without their menu object and served with it (lists every route that is not)"
@@ -13593,7 +13593,7 @@
         "DOCUMENT_DIR"
       ],
       "fixtures": "No file or patient fixtures. Uses the authenticated workflow session and requires configured directories to exist; the random missing basename must not exist.",
-      "notes": "Issue #4569 and #6604. Arms BackupDownload via MOH and OscarDownload via ViewBillingONMRI (ohipdownload) to require HTTP 404 for a missing basename, and verifies OscarDownload OBEC refuses an unissued missing basename with HTTP 403."
+      "notes": "Issue #4569 and #6604. Opens the MOH files page and ViewBillingONMRI and requires of BackupDownload and OhipFileDownload HTTP 404 for a missing basename, and verifies OscarDownload OBEC refuses an unissued missing basename with HTTP 403."
     },
     {
       "name": "direct-response-contract",
@@ -13618,7 +13618,7 @@
       "mutates": [
         "file:download-marker-files"
       ],
-      "notes": "Direct-response contract for /servlet/BackupDownload, /servlet/OscarDownload, billing/CA/ON/moveMOHFiles?download=, admin/ViewAdminBackupDownload and admin/ViewOscarLogging. Since #7271 the MOH listing downloads through moveMOHFiles?download= and BackupDownload serves only the configured backup_path. Verifies exact bytes on authorized backup_path, MOH and OHIP downloads, 401/403 role enforcement, 400 traversal rejection, and finding 202 (#6604) resolution where OscarDownload OBEC refuses unissued OBEC markers and stored DOCUMENT_DIR files with 403 (session-issued OBEC downloads from DOCUMENT_DIR/obec are verified end-to-end by report-obec-file).",
+      "notes": "Direct-response contract for /servlet/BackupDownload, /servlet/OscarDownload, billing/CA/ON/OhipFileDownload, billing/CA/ON/MOHFilesDownload?download=, admin/ViewAdminBackupDownload and admin/ViewOscarLogging. Since #7271 the MOH listing downloads through moveMOHFiles?download= and BackupDownload serves only the configured backup_path. Verifies exact bytes on authorized backup_path, MOH and OHIP downloads, 401/403 role enforcement, 400 traversal rejection, and finding 202 (#6604) resolution where OscarDownload OBEC refuses unissued OBEC markers and stored DOCUMENT_DIR files with 403 (session-issued OBEC downloads from DOCUMENT_DIR/obec are verified end-to-end by report-obec-file).",
       "fixtures": "Five throwaway logins (doctor, nurse, receptionist, and two holding a custom secRole the check creates, FAKEPW<hex>R1 with exactly _report r and FAKEPW<hex>R2 with exactly _admin.reporting r; own provider rows, lib/authz-read-fixture.js) and FAKE marker files written into server directories the application serves from: the EDT inbox (ONEDT_INBOX), DOCUMENT_DIR (an OBEC-shaped file, a stored-document-named file and a nested file in a marker sub-directory), the OHIP claim disk (OHIP_DISK_DIR / HOME_DIR, an OHIP-shaped file and a nested file) and, where the installed properties give the service a readable one, backup_path and LOGGING_PATH (never overwriting: a file that already exists fails the seed, and a file is removed only while it still holds the bytes the run wrote). Cleanup removes every file and sub-directory it created and asserts them gone, then the logins and the two roles with their privilege rows; the residue audit does not diff files, so list the directories after a run. A crash between the seed and the cleanup leaves marker files in those directories. It writes into directories every document and billing check shares, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). It never changes a property and never restarts the service."
     },
     {

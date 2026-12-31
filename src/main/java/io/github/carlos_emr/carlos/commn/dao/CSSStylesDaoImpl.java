@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
@@ -107,6 +108,19 @@ public class CSSStylesDaoImpl extends AbstractDaoImpl<CssStyle> implements CSSSt
             return copyList(results);
         }
         return results;
+    }
+
+    @Override
+    public CssStyle findActiveForUpdate(Integer id) {
+        if (id == null) {
+            return null;
+        }
+        // Reads the table and not the cache: the caller writes the whole row back.
+        List<CssStyle> found = entityManager
+                .createQuery("select css from CssStyle css where css.id = ?1 and css.status = ?2", CssStyle.class)
+                .setParameter(1, id).setParameter(2, CssStyle.ACTIVE)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+        return found.isEmpty() ? null : found.get(0);
     }
 
     private static List<CssStyle> copyList(List<CssStyle> source) {

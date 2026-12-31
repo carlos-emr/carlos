@@ -26,6 +26,7 @@ import java.lang.reflect.Field;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
@@ -42,7 +43,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -54,6 +55,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -76,12 +78,14 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("billing")
 class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
+    private static final String PROVIDER = "999998";
 
     private BillingDao billingDao;
     private BillingDetailDao billingDetailDao;
     private BillingServiceDao billingServiceDao;
     private BillingPercLimitDao billingPercLimitDao;
     private BillingClaimSubmissionService submissionService;
+    private final DemographicManager patients = mock(DemographicManager.class);
     private BillingShortcutPg2Service service;
     private String previousNewBilling;
 
@@ -95,7 +99,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         billingPercLimitDao = mock(BillingPercLimitDao.class);
         service = new BillingShortcutPg2Service(billingDao, billingDetailDao, mock(ProviderDao.class),
                 mock(DemographicDao.class), billingServiceDao, billingPercLimitDao,
-                submissionService);
+                submissionService, new BillingPatientNameLoader(patients));
         when(submissionService.addBillingRecord(any()))
                 .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 1));
         // Every fee these tests price is in force on its date.
@@ -137,23 +141,16 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         request.setParameter("serviceDate1", "E409A");
         request.setParameter("serviceUnit1", percentageUnit);
         request.setParameter("billDate", "2026-04-02");
-        request.setParameter("submit", "Next");
         request.setParameter("xml_billtype", "ODP | Bill OHIP");
         return request;
-    }
-
-    private static void confirm(MockHttpServletRequest request) {
-        request.setParameter("addition", "Confirm");
-        request.setParameter("button", "Save");
     }
 
     @Test
     void shouldStorePercentageLineOnce_whenPercentageCodeHasUnitCount() {
         CarlosProperties.getInstance().setProperty("isNewONbilling", "true");
         MockHttpServletRequest request = baseRequest("3");
-        confirm(request);
 
-        service.assemble(request, mock(LoggedInInfo.class));
+        service.save(request, PROVIDER, null);
 
         ArgumentCaptor<List<BillingServiceLine>> lines = ArgumentCaptor.forClass(List.class);
         verify(submissionService).getHospitalSubmission(any(), eq("2026-04-02"), eq("45.00"), lines.capture());
@@ -169,7 +166,6 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("isNewONbilling", "true");
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("billDate", "2026-06-15\n2026-07-15");
-        confirm(request);
 
         BillingPercLimit june = new BillingPercLimit();
         june.setMin("0.00");
@@ -186,7 +182,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-07-15")))
                 .thenReturn(List.of(july));
 
-        service.assemble(request, mock(LoggedInInfo.class));
+        service.save(request, PROVIDER, null);
 
         ArgumentCaptor<List<BillingServiceLine>> lines = ArgumentCaptor.forClass(List.class);
         verify(submissionService).getHospitalSubmission(any(), eq("2026-06-15"), eq("120.00"), lines.capture());
@@ -202,9 +198,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         patient.setDemographicNo(123);
         patient.setLastName("Doe");
         patient.setFirstName("Jane");
-        DemographicManager patientManager = mock(DemographicManager.class);
-        when(patientManager.getDemographic(any(), eq(123))).thenReturn(patient);
-        registerMock(DemographicManager.class, patientManager);
+        when(patients.getDemographic(any(), eq(123))).thenReturn(patient);
         doAnswer(call -> {
             Field id = Billing.class.getDeclaredField("id");
             id.setAccessible(true);
@@ -221,7 +215,6 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(code("E410A", "", "0.1")));
         request.setParameter("serviceDate2", "E410A");
         request.setParameter("serviceUnit2", "1");
-        confirm(request);
         request.setParameter("clinic_no", "1");
         request.setParameter("demographic_no", "123");
         request.setParameter("appointment_no", "0");
@@ -230,7 +223,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         request.setParameter("xml_visittype", "00| Clinic");
         request.setParameter("dxCode", "401");
 
-        service.assemble(request, mock(LoggedInInfo.class));
+        service.save(request, PROVIDER, null);
 
         ArgumentCaptor<BillingDetail> details = ArgumentCaptor.forClass(BillingDetail.class);
         verify(billingDetailDao, org.mockito.Mockito.times(3)).persist(details.capture());
@@ -244,7 +237,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldWarnThatUnitWasIgnored_whenPercentageCodeHasUnitCount() {
-        BillingShortcutPg2ViewModel model = service.assemble(baseRequest("3"), mock(LoggedInInfo.class));
+        BillingShortcutPg2ViewModel model = service.review(baseRequest("3"));
 
         assertThat(model.getCombinedMsgs()).contains(
                 "Warning: percentage code E409A is billed once; its unit count was ignored.");
@@ -262,7 +255,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
             request.setParameter("perc_xml_E409A", "0.5");
         }
 
-        var model = service.assemble(request, mock(LoggedInInfo.class));
+        var model = service.review(request);
 
         assertThat(model.getTotalAmount()).isEqualTo("45.00");
         assertThat(model.getCalculationHtml()).contains("E409A (1)", "15.00");
@@ -271,9 +264,24 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldNotWarn_whenPercentageUnitIsOne() {
-        BillingShortcutPg2ViewModel model = service.assemble(baseRequest("01"), mock(LoggedInInfo.class));
+        BillingShortcutPg2ViewModel model = service.review(baseRequest("01"));
 
         assertThat(model.getCombinedMsgs()).doesNotContain("billed once");
+    }
+
+    @Test
+    void shouldTellTheClaimOfTheConfirmation_beforeTheBillIsPriced() {
+        MockHttpSession session = new MockHttpSession();
+        String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.BILLING_ON_HOSPITAL_SAVE, "42");
+        FormSubmissionGuard.Claim claim = FormSubmissionGuard.attempt(session, token,
+                FormSubmissionGuard.Scope.BILLING_ON_HOSPITAL_SAVE, "42", 0).claim();
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("billDate", "unused");
+
+        assertThatThrownBy(() -> service.save(request, PROVIDER, claim)).isInstanceOf(BillingValidationException.class);
+
+        // This test has no transaction, so the claim knows that a save began, not how it ended.
+        assertThat(claim.canRetry()).isFalse();
     }
 
     @Test
@@ -281,9 +289,8 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         // Once skipped, which saved no claim yet reported "Billing records were added" (#7300).
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("billDate", "unused");
-        confirm(request);
 
-        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOf(BillingValidationException.class)
                 .extracting(refused -> ((BillingValidationException) refused).publicReason())
                 .isEqualTo(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED);
@@ -298,12 +305,11 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("billDate", "2026-06-15\n2026-07-15");
         request.setParameter("serviceUnit0", "100");
-        confirm(request);
         when(billingServiceDao.findByServiceCodeAndLatestDate("A007A",
                 io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-06-15")))
                 .thenReturn(List.of());
 
-        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("whole number from 1 to 99");
         verify(submissionService, never()).getHospitalSubmission(any(), eq("2026-07-15"), any(), any());
@@ -318,7 +324,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("serviceUnit0", unit);
 
-        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+        BillingShortcutPg2ViewModel model = service.review(request);
 
         assertThat(model.getCombinedMsgs()).contains(UNIT_ERROR);
     }
@@ -328,7 +334,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("serviceUnit0", "0");
 
-        assertThat(service.assemble(request, mock(LoggedInInfo.class)).getCombinedMsgs()).contains(UNIT_ERROR);
+        assertThat(service.review(request).getCombinedMsgs()).contains(UNIT_ERROR);
     }
 
     @Test
@@ -336,9 +342,8 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("isNewONbilling", "true");
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("serviceUnit0", "100");
-        confirm(request);
 
-        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("whole number from 1 to 99");
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
@@ -350,9 +355,8 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("isNewONbilling", "false");
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("serviceUnit0", "0");
-        confirm(request);
 
-        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOf(BillingValidationException.class);
         verify(billingDao, never()).persist(any());
     }
@@ -362,7 +366,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("serviceUnit0", "");
 
-        assertThat(service.assemble(request, mock(LoggedInInfo.class)).getCombinedMsgs())
+        assertThat(service.review(request).getCombinedMsgs())
                 .doesNotContain("whole number");
     }
 
@@ -381,7 +385,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         request.setParameter("serviceUnit2", "1");
         request.setParameter("rulePerc", rule);
 
-        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+        BillingShortcutPg2ViewModel model = service.review(request);
 
         assertThat(model.getCalculationHtml()).contains("Percentage : " + percentage);
         assertThat(model.getTotalAmount()).isEqualTo(total);
@@ -398,7 +402,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         request.setParameter("serviceUnit2", "1");
         request.setParameter("rulePerc", "onlyAboveCode");
 
-        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+        BillingShortcutPg2ViewModel model = service.review(request);
 
         assertThat(model.getCalculationHtml()).contains("Percentage : 30.00 x 0.50 = 15.00");
         assertThat(model.getTotalAmount()).isEqualTo("55.00");
@@ -415,7 +419,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         request.setParameter("serviceUnit3", "1");
         request.setParameter("rulePerc", "onlyAboveCode");
 
-        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+        BillingShortcutPg2ViewModel model = service.review(request);
 
         assertThat(model.getCalculationHtml())
                 .contains("Percentage : 30.00 x 0.50 = 15.00", "Percentage : 30.00 x 0.75 = 22.50");
@@ -444,7 +448,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         request.setParameter("rulePerc", "onlyAboveCode");
         request.setParameter("billDate", "2026-04-02\n2026-04-03\n");
 
-        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+        BillingShortcutPg2ViewModel model = service.review(request);
 
         assertThat(model.getCombinedMsgs())
                 .containsOnlyOnce(TICKED_PERCENTAGE_ERROR)
@@ -466,7 +470,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         request.setParameter("code_xml_A007A", "checked");
         request.setParameter("rulePerc", "onlyAboveCode");
 
-        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+        BillingShortcutPg2ViewModel model = service.review(request);
 
         assertThat(model.getCombinedMsgs()).doesNotContain("Error");
         assertThat(model.getCalculationHtml()).doesNotContain("Percentage :", "Not priced");
@@ -479,9 +483,8 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         CarlosProperties.getInstance().setProperty("isNewONbilling", "true");
         MockHttpServletRequest request = tickE409A(baseRequest("1"), "1");
         request.setParameter("rulePerc", "onlyAboveCode");
-        confirm(request);
 
-        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOfSatisfying(BillingValidationException.class, refused -> assertThat(refused.publicReason())
                         .isEqualTo(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED));
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
@@ -497,7 +500,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         request.setParameter("serviceUnit2", "1");
         request.setParameter("rulePerc", "allAboveCode");
 
-        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+        BillingShortcutPg2ViewModel model = service.review(request);
 
         assertThat(model.getCalculationHtml()).contains("Percentage : 40.00 x 0.50 = 20.00");
         assertThat(model.getTotalAmount()).isEqualTo("60.00");
@@ -514,7 +517,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         request.setParameter("code_xml_E410A", "checked");
         request.setParameter("rulePerc", "onlyAboveCode");
 
-        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+        BillingShortcutPg2ViewModel model = service.review(request);
 
         assertThat(model.getCalculationHtml())
                 .contains("Percentage : 30.00 x 0.50 = 15.00", "Percentage : 30.00 x 0.75 = 22.50");
@@ -541,7 +544,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
             request.setParameter("serviceUnit0", unit);
         }
 
-        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+        BillingShortcutPg2ViewModel model = service.review(request);
 
         assertThat(model.getCombinedMsgs()).contains(UNIT_NUMBER_ERROR).doesNotContain("whole number");
         assertThat(model.getCalculationHtml()).isEmpty();
@@ -554,9 +557,8 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = baseRequest("1");
         request.setParameter("xml_billtype", "PAT | Bill Patient");
         request.setParameter("serviceUnit0", "x");
-        confirm(request);
 
-        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessage(BillingShortcutPg2Service.UNIT_NUMBER_SAVE_REJECTED);
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
@@ -570,7 +572,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         request.setParameter("xml_billtype", "PAT | Bill Patient");
         request.setParameter("serviceUnit0", "1.5");
 
-        assertThat(service.assemble(request, mock(LoggedInInfo.class)).getCombinedMsgs())
+        assertThat(service.review(request).getCombinedMsgs())
                 .doesNotContain("whole number");
     }
 }

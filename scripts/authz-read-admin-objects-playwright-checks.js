@@ -23,8 +23,8 @@
  *     (holds _admin.fieldnote only) is refused;
  *   - encounter/oscarMeasurements/View* configuration pages sit behind the chart gate (_eChart r),
  *     so a nurse, who holds neither _admin nor _admin.measurements, opens them although their
- *     Setup* siblings answer 403;
- *   - billing/CA/ON/BillingONPayment (Payment Received report) checks _tasks r.
+ *     Setup* siblings answer 403.
+ * billing/CA/ON/BillingONPayment (Payment Received report) asks for the rights of its menu entry, so it is refused.
  *
  * Fixtures: three throwaway logins (own provider rows); nothing else. Reads only; removed and
  * verified by authzReadFixture.cleanup().

@@ -25,10 +25,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnMohFileTransferService;
 import io.github.carlos_emr.carlos.billings.ca.on.support.OnEdtFolder;
-import io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnMohFilesViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnMohFilesViewModel.MohFileEntryDto;
-import io.github.carlos_emr.carlos.util.zip;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -53,130 +51,48 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
  * View-model assembler for {@code /WEB-INF/jsp/billing/CA/ON/viewMOHFiles.jsp}.
  *
- * <p>Optionally executes authorized POST archive extraction, snapshots regular non-symlink,
- * non-dot-prefixed files with a single {@code Files.readAttributes(..., NOFOLLOW_LINKS)} call per
- * entry before sorting newest-first, and atomically pops session flash messages into immutable
- * lists.</p>
+ * <p>Snapshots regular non-symlink, non-dot-prefixed files with a single
+ * {@code Files.readAttributes(..., NOFOLLOW_LINKS)} call per entry before sorting newest-first, and
+ * atomically pops session flash messages into immutable lists.</p>
  *
  * @since 2026-12-19
  */
 @Service
 public class OnMohFilesViewModelAssembler {
 
-    /** Generic non-PHI notice displayed when archive extraction cannot be performed safely. */
-    public static final String GENERIC_UNZIP_FAILURE_MESSAGE =
-            "Unable to extract the selected Ontario MOH archive file.";
-
     private static final Logger logger = MiscUtils.getLogger();
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
-    private final OnMohFilenameValidator filenameValidator;
-
     /**
-     * Constructs the assembler with the shared Ontario MOH filename validator.
+     * Assembles the immutable {@link OnMohFilesViewModel} for the selected folder, atomically
+     * popping session flash messages.
      *
-     * @param filenameValidator OnMohFilenameValidator shared pure-Java validator
-     */
-    @Autowired
-    public OnMohFilesViewModelAssembler(OnMohFilenameValidator filenameValidator) {
-        this.filenameValidator = filenameValidator;
-    }
-
-    /**
-     * Assembles the immutable {@link OnMohFilesViewModel} for the selected folder, performing
-     * validated archive extraction when requested via authorized POST and atomically popping
-     * session flash messages.
-     *
-     * @param displayFolder OnEdtFolder folder to list (defaults to {@link OnEdtFolder#INBOX} if null)
-     * @param unzipFileName String optional archive filename to extract
-     * @param performUnzip boolean {@code true} only when an authorized POST requested extraction
+     * @param folder OnEdtFolder folder to list
      * @param locale Locale resolved message-bundle locale
-     * @param session HttpSession current HTTP session for flash message retrieval (may be null)
+     * @param session HttpSession current HTTP session for flash message retrieval
      * @return OnMohFilesViewModel immutable view model for {@code viewMOHFiles.jsp}
      */
-    public OnMohFilesViewModel assemble(
-            OnEdtFolder displayFolder,
-            String unzipFileName,
-            boolean performUnzip,
-            Locale locale,
-            HttpSession session) {
-        OnEdtFolder effectiveFolder = displayFolder != null ? displayFolder : OnEdtFolder.INBOX;
-        Optional<String> configuredRoot = effectiveFolder.resolveConfiguredPath();
-        String unzipMessage = "";
-
+    public OnMohFilesViewModel assemble(OnEdtFolder folder, Locale locale, HttpSession session) {
+        Optional<String> configuredRoot = folder.resolveConfiguredPath();
         if (configuredRoot.isEmpty()) {
-            logger.warn("Ontario MOH EDT directory is not configured for {}", effectiveFolder.propertyKey());
-            unzipMessage = failureMessageIfUnzipRequested(performUnzip, unzipFileName);
-            return buildViewModel(effectiveFolder, Optional.empty(), unzipMessage, locale, session);
+            logger.warn("Ontario MOH EDT directory is not configured for {}", folder.propertyKey());
+            return buildViewModel(folder, Optional.empty(), locale, session);
         }
 
         File configuredDir;
         try {
-            configuredDir = PathValidationUtils.resolveConfiguredDirectory(
-                    configuredRoot.get(), effectiveFolder.propertyKey());
+            configuredDir = PathValidationUtils.resolveConfiguredDirectory(configuredRoot.get(), folder.propertyKey());
         } catch (SecurityException e) {
             logger.error("Invalid Ontario MOH EDT directory configuration for {}: {}",
-                    effectiveFolder.folderCode(), LogSafe.exceptionTrace(e));
-            return buildViewModel(effectiveFolder, Optional.empty(),
-                    failureMessageIfUnzipRequested(performUnzip, unzipFileName), locale, session);
+                    folder.folderCode(), LogSafe.exceptionTrace(e));
+            return buildViewModel(folder, Optional.empty(), locale, session);
         }
-
-        if (performUnzip && unzipFileName != null && !unzipFileName.isBlank()) {
-            unzipMessage = effectiveFolder.directAccessPermitted()
-                    ? extractArchive(configuredDir, unzipFileName, locale, session)
-                    : OnMohFileTransferService.formatLocalized(
-                            locale, "billing.moveMohFiles.error.invalidFolder");
-        }
-
-        return buildViewModel(
-                effectiveFolder, snapshotRegularFiles(effectiveFolder, configuredDir), unzipMessage, locale, session);
-    }
-
-    private static String failureMessageIfUnzipRequested(boolean performUnzip, String unzipFileName) {
-        return (performUnzip && unzipFileName != null && !unzipFileName.isBlank())
-                ? GENERIC_UNZIP_FAILURE_MESSAGE
-                : "";
-    }
-
-    private String extractArchive(
-            File configuredDir, String unzipFileName, Locale locale, HttpSession session) {
-        if (!filenameValidator.isValidZipFilename(unzipFileName)) {
-            logger.warn("Rejected invalid Ontario MOH unzip filename: {}",
-                    LogSafe.sanitize(unzipFileName));
-            return GENERIC_UNZIP_FAILURE_MESSAGE;
-        }
-        try {
-            PathValidationUtils.validatePathComponent(unzipFileName, "unzipfile");
-            File validatedZip = PathValidationUtils.validatePath(unzipFileName, configuredDir);
-            if (!Files.isRegularFile(validatedZip.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-                logger.warn("Rejected non-regular Ontario MOH unzip target: {}",
-                        LogSafe.sanitize(unzipFileName));
-                return GENERIC_UNZIP_FAILURE_MESSAGE;
-            }
-            boolean extracted = zip.unzipXML(configuredDir.getAbsolutePath(), unzipFileName);
-            if (extracted) {
-                if (session != null) {
-                    WebUtils.addInfoMessage(
-                            session,
-                            OnMohFileTransferService.formatLocalized(
-                                    locale, "billing.moveMohFiles.info.unzipped", unzipFileName));
-                }
-                return "";
-            }
-            logger.warn("Ontario MOH archive extraction returned false for {}",
-                    LogSafe.sanitize(unzipFileName));
-            return GENERIC_UNZIP_FAILURE_MESSAGE;
-        } catch (SecurityException e) {
-            logger.warn("Blocked unsafe Ontario MOH unzip request: {}",
-                    LogSafe.exceptionTrace(e));
-            return GENERIC_UNZIP_FAILURE_MESSAGE;
-        }
+        return buildViewModel(folder, snapshotRegularFiles(folder, configuredDir), locale, session);
     }
 
     /**
@@ -239,7 +155,6 @@ public class OnMohFilesViewModelAssembler {
     private static OnMohFilesViewModel buildViewModel(
             OnEdtFolder folder,
             Optional<List<MohFileEntryDto>> listing,
-            String unzipMessage,
             Locale locale,
             HttpSession session) {
         List<String> errorMessages = new ArrayList<>(popFlashMessages(session, WebUtils.ERROR_MESSAGE_SESSION_KEY));
@@ -258,14 +173,10 @@ public class OnMohFilesViewModelAssembler {
                 listing.isPresent(),
                 listing.orElse(List.of()),
                 errorMessages,
-                infoMessages,
-                unzipMessage);
+                infoMessages);
     }
 
     private static List<String> popFlashMessages(HttpSession session, String sessionKey) {
-        if (session == null) {
-            return List.of();
-        }
         ArrayList<String> popped = WebUtils.popMessages(session, sessionKey);
         return popped == null ? List.of() : List.copyOf(popped);
     }

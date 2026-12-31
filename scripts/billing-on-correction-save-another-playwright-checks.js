@@ -7,7 +7,7 @@
  * WHY THIS CHECK EXISTS. The correction page opened from Billing History has two save buttons. billing-on-correction-delete
  * presses Save (units, dx, status, unbill) and gap-billing-correction-admin-actions covers the Administration page's Save,
  * Rebill, Settle All and Reprint. Nothing pressed Save&Correct Another, which posts the same update
- * (billing/CA/ON/UpdateBillingONCorrection) and then renders the correction page again (the closeReload result) for the
+ * (at billing/CA/ON/UpdateBillingONCorrectionCorrectAnother) and then renders the correction page again for the
  * clinician to look up the next invoice. A save that silently fails there, or a page that comes back still holding the
  * first invoice, sends a wrong claim to OHIP.
  *
@@ -61,8 +61,8 @@ async function workflow(s) {
 
   const updates = [];
   const watchUpdates = (page) => page.on('request', (request) => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/billing/CA/ON/UpdateBillingONCorrection')) {
-      updates.push(new URLSearchParams(request.postData() || ''));
+    if (request.method() === 'POST' && new URL(request.url()).pathname.includes('/billing/CA/ON/UpdateBillingONCorrection')) {
+      updates.push({ route: new URL(request.url()).pathname, form: new URLSearchParams(request.postData() || '') });
     }
   });
 
@@ -78,12 +78,12 @@ async function workflow(s) {
     await popup.locator('input[name="billingunit0"]').fill('2');
     await popup.locator('input[name="xml_diagnostic_detail"]').fill('401');
     const [response] = await Promise.all([
-      awaitResponse(s.context, '/billing/CA/ON/UpdateBillingONCorrection'),
+      awaitResponse(s.context, '/billing/CA/ON/UpdateBillingONCorrectionCorrectAnother'),
       popup.locator(`${CORRECTION_FORM} input[type="submit"][value="Save&Correct Another"]`).click(),
     ]);
     h.assert(response.status() === 200, `Save&Correct Another answered HTTP ${response.status()}`);
-    h.assert(updates.length === 1 && updates[0].get('xml_billing_no') === first.headerId
-      && updates[0].get('submit') === 'Save&Correct Another',
+    h.assert(updates.length === 1 && updates[0].form.get('xml_billing_no') === first.headerId
+      && updates[0].route.endsWith('/UpdateBillingONCorrectionCorrectAnother'),
     'Save&Correct Another did not post one update for exactly the first invoice');
     await expectValue(sql, `SELECT CONCAT_WS('|', ser_num, fee, dx, status) FROM billing_on_item WHERE id=${first.itemId}`,
       `2|${feeTimesTwo}|401|O`, 'Save&Correct Another did not save the first invoice\'s units, fee and dx');
@@ -130,7 +130,7 @@ async function workflow(s) {
       popup.locator(`${CORRECTION_FORM} input[type="submit"][value="Save"]`).click(),
     ]);
     h.assert(response.status() === 200, `The second invoice's Save answered HTTP ${response.status()}`);
-    h.assert(updates.length === 2 && updates[1].get('xml_billing_no') === second.headerId,
+    h.assert(updates.length === 2 && updates[1].form.get('xml_billing_no') === second.headerId,
       'Save did not post one update for exactly the second invoice');
     await expectValue(sql, `SELECT CONCAT_WS('|', ser_num, dx, status) FROM billing_on_item WHERE id=${second.itemId}`,
       '1|493|O', 'Save did not store the second invoice\'s dx');

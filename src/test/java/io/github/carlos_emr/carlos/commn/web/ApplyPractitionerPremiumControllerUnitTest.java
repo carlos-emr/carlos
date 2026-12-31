@@ -28,14 +28,8 @@ import java.util.List;
 import java.util.Map;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.GenerateRaDescriptionViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.service.RaHeaderTotalsPersister;
-import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.GenerateRaDescriptionViewModel;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ViewGenRaDescController;
 import io.github.carlos_emr.carlos.commn.dao.BillingONPremiumDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONPremium;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -55,7 +49,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -81,8 +74,6 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo login;
     private BillingONPremiumDao premiums;
     private ProviderDao providers;
-    private RaHeaderTotalsPersister totals;
-    private GenerateRaDescriptionViewModelAssembler assembler;
     private final Map<Integer, State> persisted = new LinkedHashMap<>();
     private final List<Integer> writes = new ArrayList<>();
 
@@ -96,8 +87,6 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
         security = mock(SecurityInfoManager.class);
         premiums = mock(BillingONPremiumDao.class);
         providers = mock(ProviderDao.class);
-        totals = mock(RaHeaderTotalsPersister.class);
-        assembler = mock(GenerateRaDescriptionViewModelAssembler.class);
         registerMock(SecurityInfoManager.class, security);
         registerMock(BillingONPremiumDao.class, premiums);
         registerMock(ProviderDao.class, providers);
@@ -126,44 +115,6 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
         }).when(premiums).merge(any(BillingONPremium.class));
     }
 
-    private String executeWithActualSuccessChain() throws Exception {
-        String result = PageRequests.answer(newController(ApplyPractitionerPremiumController.class), "execute", security, request, response);
-        if (PageSupport.SUCCESS.equals(result)) {
-            // SUCCESS is forwarded to this real controller (/billing/CA/ON/ViewGenRADesc); same request method.
-            return PageRequests.answer(new ViewGenRaDescController(assembler, totals), "execute", security, request, response);
-        }
-        return result;
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRefuseBeforePremiumReadOrWriteEvenWhenTheSuccessChainWouldReturn405(String method) throws Exception {
-        request.setMethod(method);
-        request.setParameter("providerNo" + APPLIED, PROVIDER);
-        Map<Integer, State> before = new LinkedHashMap<>(persisted);
-        String result = executeWithActualSuccessChain();
-        // Synthetic map diagnostics prove actual mutation ordering in the old RED action.
-        System.out.println("SYNTHETIC_PREMIUM_PROOF method=" + method + " before=" + before
-                + " after=" + persisted + " mergeCalls=" + writes.size() + " finalStatus=" + response.getStatus());
-        assertThat(persisted).isEqualTo(before);
-        assertThat(writes).isEmpty();
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(premiums, providers, assembler, totals);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRefuseReadVerbsWithoutParsingMissingRaOrTouchingDao(String method) throws Exception {
-        request.setMethod(method);
-        request.removeParameter("rano");
-        DeclaredMethods.refuse(newController(ApplyPractitionerPremiumController.class), "execute", request, response);
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(premiums, providers);
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "POST"})
     void shouldRetainAuthorizationBeforeRefusalOrMutation(String method) {
@@ -173,7 +124,7 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_billing");
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Allow")).isNull();
-        verifyNoInteractions(premiums, providers, assembler, totals);
+        verifyNoInteractions(premiums, providers);
     }
 
     @Test
@@ -222,20 +173,6 @@ class ApplyPractitionerPremiumControllerUnitTest extends CarlosUnitTestBase {
         assertThat(persisted.get(APPLIED)).isEqualTo(new State(false, null, "777.77"));
         assertThat(persisted.get(UNAPPLIED)).isEqualTo(new State(false, null, "555.55"));
         assertThat(writes).containsExactly(APPLIED);
-    }
-
-    @Test
-    void shouldPreserveAuthorizedPostSuccessChainAndActualReportModel() throws Exception {
-        request.setMethod("POST");request.setParameter("providerNo" + UNAPPLIED, PROVIDER);
-        request.setParameter("choosePremium" + UNAPPLIED, "Y");
-        GenerateRaDescriptionViewModel model = mock(GenerateRaDescriptionViewModel.class);
-        when(assembler.assemble(request, login)).thenReturn(model);
-        assertThat(executeWithActualSuccessChain()).isEqualTo(PageSupport.SUCCESS);
-        verify(totals).refreshDescriptionHeaderAndPremiums(eq(login), eq(RA), eq(request.getLocale()));
-        verify(assembler).assemble(request, login);
-        assertThat(request.getAttribute("raDescModel")).isSameAs(model);
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(persisted.get(UNAPPLIED).applied()).isTrue();
     }
 
     @Test

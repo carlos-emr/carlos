@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 @Transactional
 public class ServiceCodePersister {
 
+    private static final String REFUSED = "danger";
     public static final String SEARCH_PROMPT = "Type in a service code and search first to see if it is available.";
     /** Marks a private code in the table. The pages show the code without it. */
     public static final String PRIVATE_CODE_PREFIX = "_";
@@ -88,11 +89,11 @@ public class ServiceCodePersister {
     public PrivateCodeResult savePrivateCode(PrivateServiceCodeForm form) {
         String serviceCode = PRIVATE_CODE_PREFIX + form.service_code();
         if (!isSearched(form.searchedCode(), form.service_code())) {
-            return new PrivateCodeResult("danger", searchFirst(serviceCode), form.service_code());
+            return new PrivateCodeResult(REFUSED, searchFirst(serviceCode), form.service_code());
         }
         List<BillingService> rows = dao.findByServiceCode(serviceCode);
         if (rows.isEmpty()) {
-            return new PrivateCodeResult("danger", SafeEncode.forHtml(serviceCode) + " was not found. Nothing was saved.",
+            return new PrivateCodeResult(REFUSED, SafeEncode.forHtml(serviceCode) + " was not found. Nothing was saved.",
                     form.service_code());
         }
         for (BillingService b : rows) {
@@ -115,7 +116,7 @@ public class ServiceCodePersister {
     public PrivateCodeResult addPrivateCode(PrivateServiceCodeForm form) {
         String serviceCode = PRIVATE_CODE_PREFIX + form.service_code();
         if (!isSearched(form.searchedCode(), form.service_code())) {
-            return new PrivateCodeResult("danger", searchFirst(serviceCode), form.service_code());
+            return new PrivateCodeResult(REFUSED, searchFirst(serviceCode), form.service_code());
         }
         BillingService b = new BillingService();
         b.setServiceCompositecode("");
@@ -128,7 +129,7 @@ public class ServiceCodePersister {
         b.setSliFlag(false);
         b.setTerminationDate(ConversionUtils.fromDateString("9999-12-31"));
         if (!dao.persistPrivateCodeIfAbsent(b)) {
-            return new PrivateCodeResult("danger", searchFirst(serviceCode), form.service_code());
+            return new PrivateCodeResult(REFUSED, searchFirst(serviceCode), form.service_code());
         }
         return new PrivateCodeResult("info", SafeEncode.forHtml(serviceCode) + " is added.<br>" + SEARCH_PROMPT,
                 form.service_code());
@@ -138,7 +139,7 @@ public class ServiceCodePersister {
         String serviceCode = PRIVATE_CODE_PREFIX + code;
         List<BillingService> rows = dao.findByServiceCode(serviceCode);
         if (rows.isEmpty()) {
-            return new PrivateCodeResult("danger", SafeEncode.forHtml(serviceCode) + " was not found. Nothing was deleted.",
+            return new PrivateCodeResult(REFUSED, SafeEncode.forHtml(serviceCode) + " was not found. Nothing was deleted.",
                     code);
         }
         for (BillingService b : rows) {
@@ -148,36 +149,33 @@ public class ServiceCodePersister {
     }
 
     /**
-     * Bulk-update the description on every {@link BillingService} row sharing
-     * a service code. Used by the {@code billingCodeUpdate.jsp} popup's
-     * "update &lt;code&gt;" branch.
+     * Gives every entry of a service code, one for each date of its fee, the same description.
      *
-     * @param serviceCode    String 5-char service code (e.g. {@code "A001A"})
-     * @param newDescription String replacement description
-     * @return int count of rows merged
+     * @return the number of entries, 0 for an unknown code
      */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int updateDescriptionByServiceCode(String serviceCode, String newDescription) {
+        // An entry is written back whole, so nobody may change its fee between the search and the write.
+        dao.lockForDatedFeeWrite();
         List<BillingService> bs = dao.findByServiceCode(serviceCode);
-        int updated = 0;
         for (BillingService b : bs) {
             b.setDescription(newDescription);
             dao.merge(b);
-            updated++;
         }
-        return updated;
+        return bs.size();
     }
 
     /** Saves the values over the entry that the user has chosen. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AddEditServiceCodeResult saveEntry(ServiceCodeForm form) {
         if (!isSearched(form.searchedCode(), form.service_code())) {
-            return searchAgain("danger", searchFirst(form.service_code()), form.service_code());
+            return searchAgain(REFUSED, searchFirst(form.service_code()), form.service_code());
         }
         String serviceCode = form.service_code();
         dao.lockForDatedFeeWrite();
         BillingService bs = findChosenEntry(form);
         if (bs == null) {
-            return new AddEditServiceCodeResult("danger",
+            return new AddEditServiceCodeResult(REFUSED,
                     SafeEncode.forHtml(serviceCode) + " is not updated. Action failed! Try edit it again.",
                     null, typedValues(form), Map.of());
         }
@@ -232,7 +230,7 @@ public class ServiceCodePersister {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AddEditServiceCodeResult addEntry(ServiceCodeForm form) {
         if (!isSearched(form.searchedCode(), form.service_code())) {
-            return searchAgain("danger", searchFirst(form.service_code()), form.service_code());
+            return searchAgain(REFUSED, searchFirst(form.service_code()), form.service_code());
         }
         String serviceCode = form.service_code();
         Date issueDate = parseIssuedDate(form.billingservice_date());
@@ -247,7 +245,7 @@ public class ServiceCodePersister {
         List<BillingService> sameDate = dao.findByServiceCodeAndDate(serviceCode, issueDate).stream()
                 .filter(ServiceCodePersister::isOntarioFee).toList();
         if (sameDate.size() > 1) {
-            return searchAgain("danger", "Several fees have this issue date. Search and choose the entry to edit.", serviceCode);
+            return searchAgain(REFUSED, "Several fees have this issue date. Search and choose the entry to edit.", serviceCode);
         }
         if (!sameDate.isEmpty()) {
             return refuse(form, MSG_SAME_DATE_EXISTS, sameDate.getFirst());
@@ -380,7 +378,7 @@ public class ServiceCodePersister {
             prop.setProperty("billingservice_no", entryNo);
             codes = Map.of(entryNo, MyDateFormat.getMyStandardDate(entry.getBillingserviceDate()));
         }
-        return new AddEditServiceCodeResult("danger", message, form.service_code(), prop, codes);
+        return new AddEditServiceCodeResult(REFUSED, message, form.service_code(), prop, codes);
     }
 
     /** Shows the code alone. It has to be searched before the next change. */

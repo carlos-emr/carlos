@@ -41,6 +41,9 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import java.util.ArrayList;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -97,6 +100,22 @@ class BillingOnLookupServiceUnitTest {
         when(providerDao.getProvider("1234")).thenReturn(billableProvider("1234", "123"));
 
         assertThat(service.getProviderObj("1234").getBillingGroupNo()).isEqualTo("0123");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "4711"})
+    void shouldFindNoProvider_whenNobodyHasTheNumber(String providerNo) {
+        assertThat(service.getProviderObj(providerNo)).isNull();
+    }
+
+    @Test
+    void shouldFindNoProvider_whenTheProviderIsInactive() {
+        var retired = billableProvider("1234", "123");
+        retired.setStatus("0");
+        when(providerDao.getProvider("1234")).thenReturn(retired);
+
+        assertThat(service.getProviderObj("1234")).isNull();
     }
 
     @Test

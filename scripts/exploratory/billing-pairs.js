@@ -483,8 +483,8 @@ async function payments(c, correction, r, target, events) {
     for (const [id, code] of items) {
       const index = await form
         .locator('input[name^=itemId]')
-        .evaluateAll((els, id) => els.find((e) => e.value === id)?.name.slice(6), id);
-      assert.match(index, /^\d+$/);
+        .evaluateAll((els, id) => els.findIndex((e) => e.value === id), id);
+      assert.ok(index >= 0);
       await p.locator('#sel' + index).selectOption(action);
       const amount = p.locator('#payment' + index);
       await amount.fill(code === 'X731A' ? first : second);

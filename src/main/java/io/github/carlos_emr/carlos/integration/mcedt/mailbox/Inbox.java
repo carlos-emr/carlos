@@ -59,7 +59,7 @@ final class Inbox {
                 CarlosProperties.getInstance().getProperty("ONEDT_INBOX"), "ONEDT_INBOX");
         // Keep the ministry filename as delivered (bare description). Ontario MOH consumers parse it
         // positionally — OnMohLReportController selects its stylesheet on substring(2,4)=="OU",
-        // BillingDocumentErrorReportUploadController dispatches on startsWith("L") — so a <resourceID>_
+        // MohReportImportService dispatches on startsWith("L") — so a <resourceID>_
         // prefix silently breaks both. validatePath re-confines the name to inboxDir and strips traversal.
         String name = PathValidationUtils.validatePath(file.getDescription(), inboxDir).getName();
         String saved = MohFileStore.storeDownload(file.getContent(), name, inboxDir);

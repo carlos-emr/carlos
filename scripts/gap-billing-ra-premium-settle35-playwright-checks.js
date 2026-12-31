@@ -125,7 +125,7 @@ async function workflow(s) {
     await frame.locator('input[name="file1"]').setInputFiles({ name: raName, mimeType: 'text/plain', buffer: Buffer.from(text, 'latin1') });
     const [response] = await settleOperations([
       admin.waitForResponse(r => r.request().method() === 'POST'
-        && new URL(r.url()).pathname.endsWith('/servlet/io.github.carlos_emr.DocumentUploadServlet'), { timeout: 60000 }),
+        && new URL(r.url()).pathname.endsWith('/billing/CA/ON/RaUpload'), { timeout: 60000 }),
       frame.locator('input[type="submit"][value="Create Report"]').click(),
     ]);
     h.assert(response.status() === 200, `The RA upload answered HTTP ${response.status()}`);

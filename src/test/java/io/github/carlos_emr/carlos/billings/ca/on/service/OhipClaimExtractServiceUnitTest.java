@@ -72,7 +72,6 @@ class OhipClaimExtractServiceUnitTest {
         assertThatThrownBy(() -> extract.dbQueryForProvider(" ")).isInstanceOf(IllegalArgumentException.class);
         org.mockito.Mockito.verifyNoInteractions(bills);
 
-        extract.seteFlag("0");
         extract.setOhipVer("V03");
         extract.setProviderNo("123456");
         extract.setOhipCenter("T");
@@ -114,7 +113,6 @@ class OhipClaimExtractServiceUnitTest {
                 .thenReturn(List.of(detail));
 
         OhipClaimExtractService extract = new OhipClaimExtractService(billingDao, billingDetailDao);
-        extract.seteFlag("0");
         extract.setOhipVer("V03");
         extract.setProviderNo("123456");
         extract.setOhipCenter("T");

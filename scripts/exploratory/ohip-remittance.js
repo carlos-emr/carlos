@@ -55,7 +55,7 @@ demo.prepare(async () => {
   assert.ok(lines.every(line=>line.length===79));
   const admin = await openAdministration(s);
   const {status} = await uploadMohFile(s,admin,name,lines.join('\r\n')+'\r\n',
-    '/servlet/io.github.carlos_emr.DocumentUploadServlet');
+    '/billing/CA/ON/RaUpload');
   assert.equal(status,200);
   assert.equal(ids().length,1,'Remittance import');
   header = ids()[0];

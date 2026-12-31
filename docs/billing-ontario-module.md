@@ -85,7 +85,7 @@ claims for Ontario-resident patients. It implements:
   reconcile payments and rejects. The Ministry names an RA after the month,
   group and a sequence, so a later RA can arrive under the name of one already
   stored, and the RA views read a stored RA's file again by name.
-  `DocumentUploadServlet` therefore stores an upload under its own name only
+  `RaUploadImportService` therefore stores an upload under its own name only
   when that name is free or already holds the same bytes (a repeated upload,
   which the import treats as already imported); otherwise it stores it as
   `name-2`, `name-3`, … within the 30-character `raheader.filename`, claims
@@ -132,7 +132,7 @@ claims for Ontario-resident patients. It implements:
   an unverifiable original, a possible legacy duplicate, or a copy reused by
   another request on this server leaves the affected file in place.
   The billing report upload stores the same way (`MohFileStore`, shared with
-  `DocumentUploadServlet`): an unsupported prefix or a missing folder writes
+  `RaUploadImportService`): an unsupported prefix or a missing folder writes
   nothing, and an inbox name holding a different file is reported, never
   overwritten.
 - **MCEDT download** — a file downloaded into `ONEDT_INBOX` never replaces a
@@ -189,7 +189,7 @@ src/main/java/io/github/carlos_emr/carlos/billings/
 │       ├── FeeCodeSuffixExceptions.java     top-level SOB §4.11 list: fee codes whose B/C suffixes are flat
 │       │                                    fees of their own, priced from the fee schedule file (#7154 D2)
 │       ├── MohFileStore.java                top-level utility (stores MOH return files in DOCUMENT_DIR and the
-│       │                                    MOH inbox without overwriting; shared with DocumentUploadServlet)
+│       │                                    MOH inbox without overwriting; shared with RaUploadImportService)
 │       ├── OhipDateTokens.java              top-level OHIP date-token utility
 │       ├── OhipScheduleDates.java           top-level Schedule of Benefits date normalizer
 │       ├── assembler/                       *ViewModelAssembler classes + composers/loaders
@@ -211,11 +211,11 @@ Class and member names use Java-style acronym casing:
 
 | Official/domain term | Identifier form | Example |
 |---|---|---|
-| Ontario / ON | `On` | `ViewBillingOnController` |
+| Ontario / ON | `On` | `BillingOnClaimLoader` |
 | OHIP | `Ohip` | `OhipClaimFileService` |
 | RA / remittance advice | `Ra` | `BillingOnRaService` |
 | MOH | `Moh` | `OnMohFilesController` |
-| INR | `Inr` | `InrBillingUpdateController` |
+| INR | `Inr` | `InrBillingController` |
 | GST | `Gst` | `GstSettingsService` (shared CA service) |
 | MRI | `Mri` | `BillingOnMriViewModel` |
 | EDT / OBEC | `Edt`, `Obec` | `BillingEdtObecOutputSpecificationParser` |
@@ -264,7 +264,7 @@ only when nothing more specific applies.
 
 | Role | Suffix | Examples in this module |
 |---|---|---|
-| HTTP entry point | `*Controller` | `BillingOnSaveController`, `ViewBillingOnReviewController` |
+| HTTP entry point | `*Controller` | `BillingEntryController`, `InvoiceStatusController` |
 | View-model builder | `*ViewModelAssembler` | `BillingOnFormViewModelAssembler`, `BillingOnCorrectionViewModelAssembler` |
 | Immutable presentation DTO | `*ViewModel` | `BillingOnFormViewModel`, `BillingOnStatusViewModel` |
 | Typed write/validation input | `*Command` | `BillingCorrectionSubmitCommand`, `BillingSpecialistClaimCommand` |
@@ -354,7 +354,7 @@ GET/POST /carlos/billing?billRegion=ON&demographic_no=…
   │     └── forwards inside the server, with all parameters
   │
   ├─► ON  →  forward:/billing/CA/ON/billingView
-  │     └── ViewBillingOnController  →  /WEB-INF/jsp/billing/CA/ON/billingON.jsp
+  │     └── BillingEntryController  →  /WEB-INF/jsp/billing/CA/ON/billingON.jsp
   │
   └─► BC  →  forward:/billing/CA/BC/billingSetup
         └── BillingBCSetupController   →  /WEB-INF/jsp/billing/CA/BC/billingBC.jsp
@@ -364,7 +364,7 @@ Why the router lives at `ca.pageUtil` and not `ca.bc.pageUtil`: the cross-
 province decision must not have BC-specific imports. The dedicated BC
 setup controller carries the BC-only coupling (`BillingSessionBean`,
 `BillingGuidelines`, `BillingCreateBilling2Form`), and the ON path is forwarded
-to its own `ViewBillingOnController`.
+to `BillingEntryController`.
 
 Region resolution rules (`BillingController`):
 
@@ -377,15 +377,8 @@ Region resolution rules (`BillingController`):
    `PROPERTY_DEFAULTS`, which registers only `hibernate.dialect` and
    `ColourClass`, so an unregistered key like `billregion` still resolves
    to null. The reason to read raw is the log noise, not a wrong value.
-3. Anything not equal to `"ON"` (including null) routes to BC. Historical
-   behaviour: BC was the original deployment.
-
-The router still null-checks `CarlosProperties.getInstance()` before reading
-the property, but that is a defensive guard rather than a state production
-reaches: the singleton is eagerly initialized (`private static CarlosProperties
-carlosProperties = new CarlosProperties();`), so the instance itself is never
-null. What is genuinely absent is the `billregion` *value*, which reads back
-null on an install that never set it — rule 3 then routes to BC.
+3. `ON` and `on` route to Ontario; anything else (including null) routes to BC.
+   Historical behaviour: BC was the original deployment.
 
 **Every Ontario link into `/billing` must carry `billRegion=ON`.** Rule 3 above
 means an omitted region routes to BC, and on an Ontario install `billingBC.jsp`
@@ -497,7 +490,7 @@ posts (issue #4538). Its three callers:
   database returns an appointment's claims in no set order, so checking only
   the last one is not enough).
 - The replace step when a corrected bill is saved
-  (`BillingDeleteWithBillNoController`) — `unbillClaim` on the claim the form
+  (`ReplacedBillRemovalService`) — `unbillClaim` on the claim the form
   names in `billNo_old`, and only that claim. Under new Ontario billing the
   legacy `billing` table is never searched by appointment for a claim to
   replace: its ids are not claim ids, and appointment `0` (a bill made without
@@ -666,9 +659,11 @@ them when changing the code around them.
   `StyledReportText.escapeKeepingBreaks` escapes `&`, `<` and `>` and keeps only
   those breaks, so "Forms & letters" prints as typed and a stored tag is
   printed, never applied. A custom `billing_template_file` is not changed.
-- **A private bill saved from the review page records its typed payment.**
-  The payment is recorded when `billingAction` is `SAVE`, `SAVE_ADD_ANOTHER` or
-  `SAVE_PRINT`, or when the post carries a legacy submit label
+- **A bill saved from the review page records its payment.** The review page has
+  one address for each way to save: `BillingONSave`, `BillingONSaveAddAnother`
+  and `BillingONSavePrint` record the payment that was typed
+  (`Payment.AS_ENTERED`), `BillingONSettlePrint` records that a third-party bill
+  is paid in full (`Payment.IN_FULL`), and the amounts then come from the items
   (`BillingClaimSubmissionService`).
 - **The payments window accepts payments on active third-party bills.** Saving
   or deleting a payment on a Ministry or deleted bill returns a refusal.
@@ -843,14 +838,16 @@ known operation.
 
 | Class | Role | What it does |
 |---|---|---|
+| `BatchBillingEntryPersister` | Persister | Puts a patient on the batch billing list, or updates the entry that the patient has for the service code |
 | `BatchBillingRemovalService` | Service | Transactional removal of selected batch-billing rows |
 | `BatchBillingSubmissionService` | Service | Transactional batch-billing submission |
 | `BillingAdmissionDateLoader` | Loader | Admission-date lookup for inpatient billing defaults |
 | `BillingClaimBatchAcknowledgementReportParser` | Parser | Fixed-width batch acknowledgement report parsing |
-| `BillingClaimSubmissionService` | Service | Save-side orchestration (legacy; mixed) |
+| `BillingClaimSubmissionService` | Service | Builds a claim from the posted bill and stores its rows (legacy; mixed) |
 | `BillingClaimsErrorReportImportService` | Import service | Claims error report upload/import workflow |
 | `BillingClaimsErrorReportParser` | Parser | Fixed-width claims error report parsing |
 | `BillingCodeLookupService` | Service | Legacy billing-code search and admin edit facade |
+| `BillingCodeStyleService` | Service | The styles of the service codes; a deleted one is taken from its codes |
 | `BillingDataLoadException` | Exception | Typed read/load failure with phase and PHI-safe context |
 | `BillingCorrectionRecordService` | Service | Loads correction-record graph and applies operator edits |
 | `BillingCorrectionReviewPreparationService` | Service | Builds correction-review draft state after validation |
@@ -883,15 +880,13 @@ known operation.
 | `BillingRaLookupService` | Service | RA detail lookup, error-code checks, and typed amount-paid totals |
 | `BillingRaReportService` | Service | RA summary/desc report data prep |
 | `BillingReviewLoader` | Loader | Review-page service-code + percentage/dx queries |
-| `BillingShortcutPg2Service` | Service | Shortcut page 2 assembly, validation, and persistence workflow |
+| `BillingShortcutPg2Service` | Service | Hospital bill: prices each service date, checks the bill and saves one claim per date |
 | `BillingSiteIdService` | Service | Site-list and suggested-site lookup helpers |
 | `BillingSpecialistClaimService` | Service | Specialist-billing workflow |
 | `BillingStatusLoader` | Loader | Param-normalising facade over `BillingOnClaimLoader` for the status page |
 | `BillingThirdPartyService` | Service | Third-party billing workflow |
 | `BillingThirdPartyRecordService` | Service | Third-party record lifecycle |
-| `CssStyleDeletionService` | Service | Transactional CSS style deletion with billing-service cleanup |
-| `DiagDescriptionUpdateException` | Exception | Typed diagnostic-code description update failure |
-| `DiagCodeDescriptionPersister` | Persister | Diagnostic-code description update writes for `billingDigUpdate.jsp` |
+| `DiagCodeDescriptionPersister` | Persister | Changes the description of a diagnostic code from the search window of a bill |
 | `FeeScheduleImportService` | Service | Schedule of Benefits preview/apply workflow |
 | `FluBillingPersistenceService` | Service | Transactional flu billing header/detail persistence |
 | `GstReportService` | Service | GST report query workflow |
@@ -906,6 +901,8 @@ known operation.
 | `RaAlreadyImportedException` | Exception | Renamed copy of an imported RA; rolls the import back |
 | `RaDescriptionFileParser` | Parser | Fixed-width OHIP RA description file parsing and RA content XML fragment generation |
 | `RaHeaderTotalsPersister` | Persister | RA header totals/content writes and lazy RA premium population for RA description/summary pages |
+| `ReplacedBillRemovalService` | Service | Marks the bill as deleted that a new bill replaces |
+| `ReviewedBillService` | Service | Transaction of a bill saved from the review page: claim, appointment status, replaced bill |
 | `ServiceCodeLoader` | Loader | `billing_service` table reads (code attrs, dropdown desc) |
 | `ServiceCodePersister` | Persister | `billing_service` writes: the dated entries of the OHIP codes, the private codes of the clinic |
 
@@ -933,31 +930,25 @@ Every billing entry point is a `*Controller` class with Spring's `@Controller`.
 The general rules are in [Web pages](web-pages.md); this section has what is
 special for Ontario billing.
 
-`ViewBillingOnReviewController` is the canonical shape, without the comments
-and the imports:
+A controller serves one feature. `BillingEntryController` is a good example: it
+has the pages that begin a bill. Two of its handlers, without the comments:
 
 ```java
 @Controller
-public class ViewBillingOnReviewController {
+public class BillingEntryController {
 
-    private final BillingOnReviewDiagPersister dxPersister;
-    private final BillingOnReviewViewModelAssembler assembler;
-
-    public ViewBillingOnReviewController(BillingOnReviewDiagPersister dxPersister,
-                                         BillingOnReviewViewModelAssembler assembler) {
-        this.dxPersister = dxPersister;
-        this.assembler = assembler;
+    @GetOrPostMapping("/billing/CA/ON/billingView")
+    @RequiresPrivilege("_billing")
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
+        model.addAttribute("formModel", form.assemble(request, user));
+        return "billing/CA/ON/billingON";
     }
 
     @PostMapping("/billing/CA/ON/ViewBillingONReview")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
-        String userNo = user.getLoggedInProviderNo();
-        if (userNo == null || userNo.isEmpty()) {
-            throw new SecurityException("missing provider in session");
-        }
-        dxPersister.persistIfRequested(request, userNo);
-        model.addAttribute("reviewModel", assembler.assemble(request, user));
+    public String review(HttpServletRequest request, LoggedInInfo user, Model model) {
+        diagnoses.persistIfRequested(request, user.getLoggedInProviderNo());
+        model.addAttribute("reviewModel", review.assemble(request, user));
         model.addAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
                 FormSubmissionGuard.Scope.BILLING_ON_SAVE, request.getParameter("demographic_no")));
         return "billing/CA/ON/billingONReview";
@@ -965,12 +956,12 @@ public class ViewBillingOnReviewController {
 }
 ```
 
-Notes on this template:
+Notes on this example:
 
 - The review page is **POST-only** because it triggers a clinical-write side
-  effect (`BillingOnReviewDiagPersister`). Read-only pages
-  (e.g., `ViewBillingOnController`) accept GET, HEAD and POST. The servlet
-  answers every other method with 405 and an `Allow` header.
+  effect (`BillingOnReviewDiagPersister`). Pages that only read, such as the
+  form, accept GET, HEAD and POST. The servlet answers every other method with
+  405 and an `Allow` header.
 - The right is declared. It is checked before the handler runs, so the handler
   does not check it again, and `LoggedInInfo` is never null there.
 - The write runs **before** the view model is built. A failed write then ends in
@@ -1036,7 +1027,7 @@ Notes on this template:
 Each JSP-backed page has exactly one ViewModelAssembler and one ViewModel:
 
 ```
-ViewBillingOnReviewController          ← gate
+BillingEntryController                 ← gate
   └─► BillingOnReviewViewModelAssembler  ← composes data
         └─► BillingOnReviewViewModel ← immutable record consumed by the JSP
               └─► billingONReview.jsp
@@ -1198,15 +1189,16 @@ A controller is a plain object. A test makes it with mocks and calls the handler
 void shouldShowReview_whenDiagnosisWasSaved() {
     LoggedInInfo user = mock(LoggedInInfo.class);
     when(user.getLoggedInProviderNo()).thenReturn("999998");
-    BillingOnReviewDiagPersister dxPersister = mock(BillingOnReviewDiagPersister.class);
-    BillingOnReviewViewModelAssembler assembler = mock(BillingOnReviewViewModelAssembler.class);
+    BillingOnReviewDiagPersister diagnoses = mock(BillingOnReviewDiagPersister.class);
+    BillingEntryController controller = new BillingEntryController(mock(BillingOnFormViewModelAssembler.class),
+            mock(BillingEditWithApptNoViewModelAssembler.class), mock(BillingShortcutPg1ViewModelAssembler.class),
+            diagnoses, mock(BillingOnReviewViewModelAssembler.class));
     MockHttpServletRequest request = new MockHttpServletRequest();
 
-    String page = new ViewBillingOnReviewController(dxPersister, assembler)
-            .show(request, user, new ExtendedModelMap());
+    String page = controller.review(request, user, new ExtendedModelMap());
 
     assertThat(page).isEqualTo("billing/CA/ON/billingONReview");
-    verify(dxPersister).persistIfRequested(request, "999998");
+    verify(diagnoses).persistIfRequested(request, "999998");
 }
 ```
 

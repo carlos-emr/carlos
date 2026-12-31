@@ -94,11 +94,13 @@ public final class FormSubmissionGuard {
          * Cancel and Group Delete on the Group Appointment page.
          */
         APPOINTMENT_GROUP,
-        /** {@code billing/CA/ON/BillingONSave} from the Ontario bill review page. */
+        /** The Ontario bill review page: Save, Save &amp; Add Another, Save &amp; Print and Settle &amp; Print. */
         BILLING_ON_SAVE,
+        /** The confirmation of the Ontario hospital bill: Save, and Save and Back. */
+        BILLING_ON_HOSPITAL_SAVE,
         /**
-         * {@code billing/CA/ON/billingON3rdPayments?method=savePayment} from the Ontario invoice's
-         * payments window (Save, and Save &amp; settle), bound to the invoice number.
+         * {@code billing/CA/ON/billingON3rdPaymentsSave} from the Ontario invoice's payments window (Save, and
+         * Save &amp; settle), bound to the invoice number.
          */
         BILLING_ON_PAYMENT,
         /**

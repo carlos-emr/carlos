@@ -21,22 +21,13 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Purpose: Supports billingDigUpdate in the Ontario billing workflow.
+  Purpose: The answer after the description of a diagnosis was changed.
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    // BillingDiagUpdateController enforces _billing w + POST and runs the
-    // DiagnosticCodeDao.merge mutation through a persister; this JSP just
-    // shows the success/error banner. Defensive fallback: if a caller forwards
-    // here without going through the controller, show the error banner — never
-    // re-trigger the mutation.
-    %>
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -54,23 +45,7 @@
 <body onload="start()">
 
 <center>
-    <table border="0" cellspacing="0" cellpadding="0" width="90%">
-        <tr bgcolor="#486ebd">
-            <th align="CENTER"><font face="Helvetica" color="#FFFFFF">
-                ADD A BILLING RECORD</font></th>
-        </tr>
-    </table>
-
-    <c:choose>
-        <c:when test="${not digUpdateModel.error}">
-            <p>
-            <h1>Successful Addition of a billing Record.</h1></p>
-        </c:when>
-        <c:otherwise>
-            <p>
-            <h1>Sorry, addition has failed.</h1></p>
-        </c:otherwise>
-    </c:choose>
+    <p><fmt:message key="billing.bc.codeList.msgSaved"/></p>
     <p></p>
     <hr width="90%"></hr>
     <form><input type="button" value="Close this window"

@@ -73,24 +73,4 @@ public record FeeScheduleChange(
         }
         return warning;
     }
-
-    /** Rehydrate a preview row that was posted back from the legacy warning table. */
-    public static FeeScheduleChange fromWarningMap(Map<?, ?> warning) {
-        Object oldPriceValue = warning.get("oldprice");
-        boolean newCode = "--".equals(String.valueOf(oldPriceValue));
-        BigDecimal oldPrice = newCode ? null : BillingMoney.amount(String.valueOf(oldPriceValue));
-        BigDecimal newPrice = BillingMoney.amount(String.valueOf(warning.get("newprice")));
-        BigDecimal diff = newCode ? null : newPrice.subtract(oldPrice);
-        return new FeeScheduleChange(
-                String.valueOf(warning.get("feeCode")),
-                oldPrice,
-                newPrice,
-                diff,
-                String.valueOf(warning.get("prices")),
-                String.valueOf(warning.get("effectiveDate")),
-                String.valueOf(warning.get("terminationDate")),
-                String.valueOf(warning.get("description")),
-                0,
-                newCode);
-    }
 }

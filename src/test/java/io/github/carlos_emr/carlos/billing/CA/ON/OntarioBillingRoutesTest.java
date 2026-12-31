@@ -74,7 +74,7 @@ class OntarioBillingRoutesTest {
     void shouldShowItsBillingErrorPage_forAFailureTheOperatorCanActOn(Exception failure, String page) throws Exception {
         String address = PageRoutes.of(OnMohLReportController.class).getFirst().address();
         OnMohLReportController controller = mock(OnMohLReportController.class);
-        when(controller.execute(any(), any())).thenThrow(failure);
+        when(controller.show(any(), any(), any(), any(), any(), any())).thenThrow(failure);
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), eq("_admin.billing"), eq(SecurityInfoManager.WRITE), isNull(String.class)))
                 .thenReturn(true);

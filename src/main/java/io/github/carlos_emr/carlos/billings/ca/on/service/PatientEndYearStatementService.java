@@ -70,9 +70,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *       non-deleted PAT billings in the date range, walk their items, and tally
  *       invoiced/paid totals into a {@link PatientEndYearStatementSummary}.</li>
  *   <li>{@link #writePdfResponse} — render the JasperReports PDF to the response
- *       output stream. This is the path that previously held a
- *       JDBC call inside
- *       {@code PatientEndYearStatementController}; the renderer now consumes detached rows.</li>
+ *       output stream.</li>
  * </ul>
  *
  * @since 2026-04-26

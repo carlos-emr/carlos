@@ -139,7 +139,7 @@ class WebXmlServletMappingUnitTest {
             /billing/CA/ON/billingLreport,                 pages
             /billing/CA/ON/BillingDocumentErrorReportUpload, pages
             /billing/CA/ON/InrUpdateINRbilling,            pages
-            /billing/CA/ON/DbUpdateINRbilling,             pages
+            /billing/CA/ON/inr/DbUpdateINRbilling,         pages
             /eform/efmformrtl_templates.jsp,               pages
             /library/eforms/signatureControl.jsp,          pages
             /tickler/ticklerAdd.jsp,                       jsp

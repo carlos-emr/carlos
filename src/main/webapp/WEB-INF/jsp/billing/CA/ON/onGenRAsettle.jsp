@@ -28,28 +28,15 @@
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%-- ViewOnGenRaSettleController enforces _billing w + POST and runs the settle
-     mutation via OnRaSettlementService — the 3 inline DAO lookups
-     (RaHeaderDao, BillingDao, RaDetailDao) the JSP body used to perform
-     are now in the assembler. This page is rendered after the mutation;
-     it just closes the popup and refreshes the parent. --%>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%-- Opened as a popup (the legacy admin menu), refresh the opener and close.
      Opened in the Administration panel's frame or a tab there is no opener,
      the unguarded self.opener.refresh() threw and left a blank page after a
-     settle that had already succeeded (issue #4130); return to the RA list --
-     the RA_FORWORD route the admin menus open, when it is a root-relative path
-     -- which now shows the remittance's new status. --%>
-<%
-    String raListRoute = io.github.carlos_emr.CarlosProperties.getInstance()
-            .getProperty("RA_FORWORD", "/billing/CA/ON/ViewGenRA");
-    if (raListRoute == null || !raListRoute.startsWith("/") || raListRoute.startsWith("//")) {
-        raListRoute = "/billing/CA/ON/ViewGenRA";
-    }
-%>
+     settle that had already succeeded (issue #4130); return to the RA list,
+     which now shows the remittance's new status. --%>
 <script LANGUAGE="JavaScript">
     (function () {
-        var raList = '${carlos:forJavaScript(pageContext.request.contextPath)}<%= io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(raListRoute) %>';
+        var raList = '${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/ON/ViewGenRA';
         try {
             if (self.opener && !self.opener.closed && typeof self.opener.refresh === 'function') {
                 self.opener.refresh();

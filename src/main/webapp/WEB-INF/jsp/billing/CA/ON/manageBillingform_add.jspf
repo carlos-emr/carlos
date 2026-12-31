@@ -46,30 +46,30 @@
 				<font color="red">
 				<fmt:setBundle basename="oscarResources"/><fmt:message key="billing.manageBillingform_add.formServiceID"/> : </font></td>
 				<td width="50%" class="white"><input type="text" name="typeid"
-					maxlength="3"></td>
+					maxlength="3" value="${carlos:forHtmlAttribute(newForm.typeid)}"></td>
 			</tr>
 			<tr>
 				<td class="white"><fmt:setBundle basename="oscarResources"/><fmt:message key="billing.manageBillingform_add.formServiceName"/> :</td>
-				<td class="white"><input type="text" name="type"
-					value='<fmt:setBundle basename="oscarResources"/><fmt:message key="billing.manageBillingform_add.formServiceName"/>'>
+				<td class="white"><fmt:message key="billing.manageBillingform_add.formServiceName" var="defaultText"/><input type="text" name="type"
+					value="${carlos:forHtmlAttribute(empty newForm ? defaultText : newForm.type)}">
 				</td>
 			</tr>
 			<tr>
 				<td class="white"><fmt:setBundle basename="oscarResources"/><fmt:message key="billing.manageBillingform_add.formGroup1Name"/> :</td>
-				<td class="white"><input type="text" name="group1"
-					value='<fmt:setBundle basename="oscarResources"/><fmt:message key="billing.manageBillingform_add.formGroup1Name"/>'>
+				<td class="white"><fmt:message key="billing.manageBillingform_add.formGroup1Name" var="defaultText"/><input type="text" name="group1"
+					value="${carlos:forHtmlAttribute(empty newForm ? defaultText : newForm.group1)}">
 				</td>
 			</tr>
 			<tr>
 				<td class="white"><fmt:setBundle basename="oscarResources"/><fmt:message key="billing.manageBillingform_add.formGroup2Name"/> :</td>
-				<td class="white"><input type="text" name="group2"
-					value='<fmt:setBundle basename="oscarResources"/><fmt:message key="billing.manageBillingform_add.formGroup2Name"/>'>
+				<td class="white"><fmt:message key="billing.manageBillingform_add.formGroup2Name" var="defaultText"/><input type="text" name="group2"
+					value="${carlos:forHtmlAttribute(empty newForm ? defaultText : newForm.group2)}">
 				</td>
 			</tr>
 			<tr>
 				<td class="white"><fmt:setBundle basename="oscarResources"/><fmt:message key="billing.manageBillingform_add.formGroup3Name"/> :</td>
-				<td class="white"><input type="text" name="group3"
-					value='<fmt:setBundle basename="oscarResources"/><fmt:message key="billing.manageBillingform_add.formGroup3Name"/>'>
+				<td class="white"><fmt:message key="billing.manageBillingform_add.formGroup3Name" var="defaultText"/><input type="text" name="group3"
+					value="${carlos:forHtmlAttribute(empty newForm ? defaultText : newForm.group3)}">
 				</td>
 			</tr>
 			<tr>
@@ -78,16 +78,16 @@
 			<tr>
 				<td class="white"><fmt:setBundle basename="oscarResources"/><fmt:message key="billing.manageBillingform_add.formDefaultBillType"/> :</td>
 				<td class="white"><select name="billtype">
-					<option value="no" selected>-- no --</option>
-					<option value="ODP">Bill OHIP</option>
-					<option value="WCB">WSIB</option>
-					<option value="NOT">Do Not Bill</option>
-					<option value="IFH">IFH</option>
-					<option value="PAT">3rd Party</option>
-					<option value="OCF">-OCF</option>
-					<option value="ODS">-ODSP</option>
-					<option value="CPP">-CPP</option>
-					<option value="STD">-STD/LTD</option>
+					<option value="no" <c:if test="${newForm.billtype eq 'no'}">selected</c:if>>-- no --</option>
+					<option value="ODP" <c:if test="${newForm.billtype eq 'ODP'}">selected</c:if>>Bill OHIP</option>
+					<option value="WCB" <c:if test="${newForm.billtype eq 'WCB'}">selected</c:if>>WSIB</option>
+					<option value="NOT" <c:if test="${newForm.billtype eq 'NOT'}">selected</c:if>>Do Not Bill</option>
+					<option value="IFH" <c:if test="${newForm.billtype eq 'IFH'}">selected</c:if>>IFH</option>
+					<option value="PAT" <c:if test="${newForm.billtype eq 'PAT'}">selected</c:if>>3rd Party</option>
+					<option value="OCF" <c:if test="${newForm.billtype eq 'OCF'}">selected</c:if>>-OCF</option>
+					<option value="ODS" <c:if test="${newForm.billtype eq 'ODS'}">selected</c:if>>-ODSP</option>
+					<option value="CPP" <c:if test="${newForm.billtype eq 'CPP'}">selected</c:if>>-CPP</option>
+					<option value="STD" <c:if test="${newForm.billtype eq 'STD'}">selected</c:if>>-STD/LTD</option>
 				</select></td>
 			</tr>
 			<tr>
@@ -97,12 +97,12 @@
 				<td class="white">&nbsp;</td>
 			</tr>
 
-			<c:if test="${not empty manageBillingformModel.requestParamEchoes['errorMessage']}">
+			<c:if test="${not empty actionErrors}">
 				<tr>
 				    <td class="white">&nbsp;</td>
 					<td width="50%" class="white">
 					<font color="red" size="2">
-						<carlos:encode value="${manageBillingformModel.requestParamEchoes['errorMessage']}" context="html"/>
+						<carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
 					</font></td>
 
 				</tr>
@@ -122,8 +122,8 @@
 			</tr>
 
 			<c:choose>
-				<c:when test="${not manageBillingformModel.uniqueServiceTypesLoaded}">
-						<tr><td colspan="2">Unable to load billing service types.</td></tr>
+				<c:when test="${empty manageBillingformModel.uniqueServiceTypes}">
+						<tr><td colspan="2"><fmt:message key="billing.manageBillingform_add.msgNoTypes"/></td></tr>
 				</c:when>
 				<c:otherwise>
 					<%-- manageType(...) receives the service-type id/name pair exactly as

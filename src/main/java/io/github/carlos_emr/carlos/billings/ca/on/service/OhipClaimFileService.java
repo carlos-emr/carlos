@@ -92,8 +92,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *       — dry-run preview ({@code eFlag="0"}).</li>
  *   <li>{@link BillingOnDiskService} — actual disk creation /
  *       regeneration ({@code eFlag="1"}).</li>
- *   <li>{@code ViewOnReportGenerationController} / {@code ViewOnReportRegenerationController}
- *       — the two report-generation pages.</li>
  * </ul>
  *
  * <p><strong>Scope:</strong> {@code prototype}. Unlike most services in
@@ -121,6 +119,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @org.springframework.context.annotation.Scope("prototype")
 public class OhipClaimFileService {
 
+    private static final String HOME_DIR_SETTING = "HOME_DIR";
     private static final Logger _logger = MiscUtils.getLogger();
 
     private String errorFatalMsg = "";
@@ -1528,7 +1527,7 @@ public class OhipClaimFileService {
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public void readInBillingNo() {
-        String home_dir = CarlosProperties.getInstance().getProperty("HOME_DIR");
+        String home_dir = CarlosProperties.getInstance().getProperty(HOME_DIR_SETTING);
         java.io.File safeOhipFile = io.github.carlos_emr.carlos.utility.PathValidationUtils.validatePath(
                 ohipFilename, new java.io.File(home_dir));
         BillingImportedFiles.requireResolved(diskNameDao.importedFilenameReviews(ohipFilename),
@@ -1602,9 +1601,9 @@ public class OhipClaimFileService {
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public void renameFile() {
         String home_dir;
-        home_dir = CarlosProperties.getInstance().getProperty("HOME_DIR");
+        home_dir = CarlosProperties.getInstance().getProperty(HOME_DIR_SETTING);
         // PathValidationUtils for consistency with the rest of the billing
-        // module (OnMohFilesController, BillingDocumentErrorReportUploadController).
+        // module (OnMohFilesController, MohReportImportService).
         // The filenames here are server-derived (not user input) so the
         // immediate risk is low; the validation closes any path-traversal
         // hole that would surface if a future caller wired filename through
@@ -1732,7 +1731,7 @@ public class OhipClaimFileService {
         try {
             // Everything that can fail stays inside: the caller has already committed
             // the regeneration, and an escaping exception would report it as uncertain.
-            File homeDirFile = new File(CarlosProperties.getInstance().getProperty("HOME_DIR"));
+            File homeDirFile = new File(CarlosProperties.getInstance().getProperty(HOME_DIR_SETTING));
             File retained = io.github.carlos_emr.carlos.utility.PathValidationUtils.validatePath(retainedName, homeDirFile);
             try {
                 java.nio.file.Files.move(lastRenamedBackupFile.toPath(), retained.toPath(),

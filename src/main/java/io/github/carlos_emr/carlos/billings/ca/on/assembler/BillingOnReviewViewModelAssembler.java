@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.appt.ApptUtil;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.GstReportService;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
@@ -76,6 +77,12 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingReviewLoader;
 @org.springframework.stereotype.Service
 public class BillingOnReviewViewModelAssembler {
 
+    private static final String SERVICE_DATE_PARAMETER = "service_date";
+    private static final String PROVIDER_PARAMETER = "xml_provider";
+    private static final String SITE_PARAMETER = "siteId";
+    private static final String BILL_TYPE_PARAMETER = "xml_billtype";
+    private static final String ASSIGNED_PROVIDER_PARAMETER = "assgProvider_no";
+
     private final DemographicDao demographicDao;
     private final ProviderDao providerDao;
     private final BillingReviewLoader reviewPrep;
@@ -86,6 +93,7 @@ public class BillingOnReviewViewModelAssembler {
     private final GstSettingsService gstSettingsService;
     private final GstReportService gstReport;
     private final BillingOnClaimLoader claimLoader;
+    private final BillingPatientNameLoader patientNames;
 
     public BillingOnReviewViewModelAssembler(DemographicDao demographicDao,
                                  ProviderDao providerDao,
@@ -96,7 +104,8 @@ public class BillingOnReviewViewModelAssembler {
                                  SiteDao siteDao,
                                  GstSettingsService gstSettingsService,
                                  GstReportService gstReport,
-                                 BillingOnClaimLoader claimLoader) {
+                                 BillingOnClaimLoader claimLoader,
+                                 BillingPatientNameLoader patientNames) {
         this.demographicDao = demographicDao;
         this.providerDao = providerDao;
         this.reviewPrep = reviewPrep;
@@ -107,6 +116,7 @@ public class BillingOnReviewViewModelAssembler {
         this.gstSettingsService = gstSettingsService;
         this.gstReport = gstReport;
         this.claimLoader = claimLoader;
+        this.patientNames = patientNames;
     }
 
     public BillingOnReviewViewModel assemble(HttpServletRequest request, LoggedInInfo loggedInInfo) {
@@ -122,7 +132,7 @@ public class BillingOnReviewViewModelAssembler {
         loadDemographic(demoNo, request.getParameter("DemoSex"), b);
 
         String billRefDate = firstNonEmpty(
-                request.getParameter("service_date"),
+                request.getParameter(SERVICE_DATE_PARAMETER),
                 request.getParameter("appointment_date"),
                 request.getParameter("billReferalDate"));
         BillingOnReviewValidator.Result validation = validator.validate(request, demoNo, billRefDate);
@@ -160,7 +170,7 @@ public class BillingOnReviewViewModelAssembler {
 
     private void loadProvider(HttpServletRequest request, BillingOnReviewViewModel.Builder b) {
         String providerNo = BillingOnRequestParameters.extractProviderNo(
-                request.getParameter("xml_provider"),
+                request.getParameter(PROVIDER_PARAMETER),
                 request.getParameter("providerview"));
         b.providerView(providerNo);
 
@@ -275,11 +285,11 @@ public class BillingOnReviewViewModelAssembler {
         Map<String, String> echoes = new LinkedHashMap<>();
         String[] keys = {
                 "url_back", "billNo_old", "billStatus_old", "billForm",
-                "service_date", "referralDocName", "referralCode", "site",
-                "siteId", "xml_billtype", "xml_visittype", "xml_location",
+                SERVICE_DATE_PARAMETER, "referralDocName", "referralCode", "site",
+                SITE_PARAMETER, BILL_TYPE_PARAMETER, "xml_visittype", "xml_location",
                 "xml_slicode", "xml_vdate", "m_review", "appointment_no",
                 "demographic_no", "apptProvider_no",
-                "assgProvider_no", "checkFlag"
+                ASSIGNED_PROVIDER_PARAMETER, "checkFlag"
         };
         for (String k : keys) {
             String v = request.getParameter(k);
@@ -290,7 +300,7 @@ public class BillingOnReviewViewModelAssembler {
 
     private void populateLabelFields(HttpServletRequest request,
                                      BillingOnReviewViewModel.Builder b) {
-        b.demoName(nullToEmpty(io.github.carlos_emr.carlos.billing.CA.BillingPatientContext.name(request)));
+        b.demoName(nullToEmpty(patientNames.name(request)));
         b.multisitesEnabled(IsPropertiesOn.isMultisitesEnable());
         b.mReview(request.getParameter("m_review") != null);
         b.siteName(nullToEmpty(request.getParameter("site")));
@@ -299,7 +309,7 @@ public class BillingOnReviewViewModelAssembler {
         b.visitTypeLabel(extractAfterPipe(request.getParameter("xml_visittype")));
         b.locationLabel(extractAfterPipe(request.getParameter("xml_location")));
         b.sliCodeLabel(BillingOnRequestParameters.sliLabel(request.getParameter("xml_slicode")));
-        String xmlBilltype = request.getParameter("xml_billtype");
+        String xmlBilltype = request.getParameter(BILL_TYPE_PARAMETER);
         b.billTypeLabel(extractAfterPipe(xmlBilltype));
         b.billType(extractBeforePipe(xmlBilltype));
 
@@ -307,7 +317,7 @@ public class BillingOnReviewViewModelAssembler {
         b.publicPayer(publicPayer);
         b.privatePayer(xmlBilltype != null && !publicPayer);
 
-        String xmlProvider = request.getParameter("xml_provider");
+        String xmlProvider = request.getParameter(PROVIDER_PARAMETER);
         String physicianNo = "";
         if (xmlProvider != null) {
             int sep = xmlProvider.indexOf("|");
@@ -315,8 +325,8 @@ public class BillingOnReviewViewModelAssembler {
         }
         b.billingPhysicianLabel(resolveProviderDisplay(request, physicianNo));
 
-        String assgProviderNo = nullToEmpty(request.getParameter("assgProvider_no"));
-        if (request.getParameter("assgProvider_no") == null) {
+        String assgProviderNo = nullToEmpty(request.getParameter(ASSIGNED_PROVIDER_PARAMETER));
+        if (request.getParameter(ASSIGNED_PROVIDER_PARAMETER) == null) {
             b.mrpLabel("N/A");
         } else {
             b.mrpLabel(resolveProviderDisplay(request, assgProviderNo));
@@ -338,7 +348,7 @@ public class BillingOnReviewViewModelAssembler {
         b.wrongMessage(wrong);
 
         List<String> serviceDateLines = new ArrayList<>();
-        String serviceDate = request.getParameter("service_date");
+        String serviceDate = request.getParameter(SERVICE_DATE_PARAMETER);
         if (serviceDate != null) {
             for (String line : serviceDate.split("\\n")) {
                 serviceDateLines.add(line);
@@ -356,7 +366,7 @@ public class BillingOnReviewViewModelAssembler {
         // or GST percent fails strict parsing, so the JSP can banner-warn
         // and gate Submit.
         boolean[] parseFailed = {false};
-        boolean privatePayer = isPrivatePayer(request.getParameter("xml_billtype"));
+        boolean privatePayer = isPrivatePayer(request.getParameter(BILL_TYPE_PARAMETER));
         BigDecimal currentGst;
         try {
             currentGst = gstSettingsService.getCurrentPercent();
@@ -496,7 +506,7 @@ public class BillingOnReviewViewModelAssembler {
                                                     boolean codeValid,
                                                     Map<String, BillingOnReviewViewModel.ProviderName> providerNames,
                                                     String loggedInUserNo) {
-        String xmlBilltype = request.getParameter("xml_billtype");
+        String xmlBilltype = request.getParameter(BILL_TYPE_PARAMETER);
         boolean publicPayer = isPublicPayer(xmlBilltype);
         boolean privatePayer = isPrivatePayer(xmlBilltype);
         boolean bMultisites = IsPropertiesOn.isMultisitesEnable();
@@ -507,8 +517,8 @@ public class BillingOnReviewViewModelAssembler {
                 CarlosProperties props = CarlosProperties.getInstance();
                 boolean bMoreAddr = !props.getProperty("scheduleSiteID", "").isEmpty();
                 if (bMoreAddr) {
-                    tempLoc = request.getParameter("siteId") != null
-                            ? request.getParameter("siteId").trim() : "";
+                    tempLoc = request.getParameter(SITE_PARAMETER) != null
+                            ? request.getParameter(SITE_PARAMETER).trim() : "";
                 } else {
                     tempLoc = props.getProperty("BILLING_NOTE", "");
                 }
@@ -541,7 +551,7 @@ public class BillingOnReviewViewModelAssembler {
             b.clinicAddress(clinicAddress.value())
                     .clinicAddressUnavailable(clinicAddress.unavailable());
 
-            String providerNo = request.getParameter("xml_provider");
+            String providerNo = request.getParameter(PROVIDER_PARAMETER);
             if (providerNo != null) {
                 int sep = providerNo.indexOf("|");
                 if (sep >= 0) providerNo = providerNo.substring(0, sep);
@@ -595,7 +605,7 @@ public class BillingOnReviewViewModelAssembler {
                         + "\nTel: " + s.getPhone() + "\nFax: " + s.getFax(), false);
             }
 
-            String siteID = request.getParameter("siteId");
+            String siteID = request.getParameter(SITE_PARAMETER);
             CarlosProperties props2 = CarlosProperties.getInstance();
             if (siteID != null && props2.getProperty("clinicSatelliteCity") != null) {
                 String[] clinicCity = props2.getProperty("clinicSatelliteCity", "").split("\\|");

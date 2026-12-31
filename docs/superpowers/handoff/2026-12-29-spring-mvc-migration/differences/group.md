@@ -12,3 +12,9 @@ One entry for each answer that is not exactly the old one, with the test that sh
 - GR-4 `/billing/CA/ON/DbManageBillingform{Dx,Premium,PremiumDelete,Delete}`: a write that fails gives the usual 500 page with an incident number; before, 500 with a sentence of its own. Test: `PageExceptionResolverUnitTest`
   (general). Recordings: nothing.
 - GR-5 `/billing/CA/ON/ViewInrGenINRbilling`: if the script that closes the window cannot be sent, the failure goes on as an error; before, it was only logged. The bills are saved in both cases. Test: none.
+- GR-6 Nineteen pages of Ontario billing answer a POST with 405; before, they showed the page: `/admin/GstReport` and, below `/billing/CA/ON/`,
+  `ViewBillingONHistory`, `ViewBillingOB2`, `ViewBillingON3rdInv`, `ViewBillingCodeSearch`, `ViewBillingCodeSearchAjax`, `ViewBillingDigSearchAjax`,
+  `ViewBillingONDxDesc`, `ViewBillingResearchCodeSearch`, `ViewOnGenRAError`, `ViewBillingClipboard`, `BillingONUpload`, `ViewBillingOBECEA`,
+  `ViewInrReportINR`, `InrUpdateINRbilling`, `managePaymentType`, `EditBillingPaymentType`, `ManageBillingformBilltype`, `endYearStatement`.
+  Links, menu entries, scripts with GET and redirects open them; no form or script posts to them, and no handler forwards a POST to them. The addresses that keep both methods say why in the Javadoc of their handler.
+  Test: the table of the addresses (`PageRouteTableUnitTest`). Recordings: only a phase that posts to every address.

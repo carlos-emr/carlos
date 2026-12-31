@@ -36,7 +36,7 @@ Do not revive legacy compressed names such as `3rd`, `Dig`, `Db`, `Obj`,
 
 | Suffix | Lifecycle | What it does | Example |
 |---|---|---|---|
-| `*Controller` | `@Controller`, one object for all requests | Declares the address, verb and permission of a page, takes the params, delegates, returns the page. **No business logic, no state.** | `ViewBillingOnController` |
+| `*Controller` | `@Controller`, one object for all requests | Declares the address, verb and permission of a page, takes the params, delegates, returns the page. **No business logic, no state.** | `BillingEntryController` |
 | `*Form` | record or bean, one per request | The values that one HTML form may fill in. Never an entity. | See [Web pages](../web-pages.md#form-objects) |
 | `*ViewModelAssembler` | `@Service` | Builds the `*ViewModel` for **exactly one** JSP. Read-only orchestration. | `BillingOnFormViewModelAssembler` |
 | `*ViewModel` | DTO/record | Immutable view-state for one JSP. No behavior beyond accessors. | `BillingOnFormViewModel` |

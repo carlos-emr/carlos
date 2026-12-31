@@ -160,7 +160,7 @@ async function workflow(s) {
     h.assert(/^\d{4}-\d{2}-\d{2}$/.test(billDate), 'The batch service date is not prefilled as YYYY-MM-DD');
     const clinic = await batch.locator('select[name="clinic_view"]').inputValue();
     await batch.locator(`input[name="bill"][value*=";${patient};"]`).check();
-    await frameNavigation(admin, batch, () => batch.locator('input[type="button"].btn-primary').click());
+    await frameNavigation(admin, batch, () => batch.locator('input[type="submit"].btn-primary').click());
     await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`, '1',
       'Submitting the batch did not create exactly one claim for the ticked patient');
     h.assert(sql.value(`SELECT CONCAT_WS('|', provider_no, pay_program, total, status, billing_date, creator, facilty_num,
@@ -181,7 +181,7 @@ async function workflow(s) {
     await batch.locator(`input[name="bill"][value*=";${ids.other};"]`).check();
     let dialogs;
     await frameNavigation(admin, batch, async () => {
-      dialogs = await h.withExpectedDialogs(admin, () => batch.locator('input[type="button"].btn-secondary').click());
+      dialogs = await h.withExpectedDialogs(admin, () => batch.locator('input[type="submit"].btn-secondary').click());
     });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm' && dialogs[0].text === REMOVE_CONFIRM,
       'Remove did not ask for confirmation exactly once');
@@ -195,11 +195,11 @@ async function workflow(s) {
 
   await s.step('GET against the batch submit and remove mutators is refused and writes nothing', async () => {
     const value = `${CODE};${DX};${patient};${ids.providerNo}`;
-    for (const method of ['doBatchBill', 'remove']) {
-      const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/billing/CA/ON/BatchBill'), {
-        params: { method, bill: value, providers: ids.providerNo, service_code: 'all' }, maxRedirects: 0,
+    for (const operation of ['BatchBillGenerate', 'BatchBillRemove']) {
+      const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, `/billing/CA/ON/${operation}`), {
+        params: { bill: value, providers: ids.providerNo, service_code: 'all' }, maxRedirects: 0,
       });
-      h.assert(response.status() === 405 && response.headers().allow === 'POST', `GET ${method} was not refused with 405`);
+      h.assert(response.status() === 405 && response.headers().allow === 'POST', `GET ${operation} was not refused with 405`);
     }
     h.assert(claims(patient) === '1' && queueRow(patient) === `${fee}|${billDate}`, 'A refused GET changed the batch state');
   });

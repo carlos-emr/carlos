@@ -21,24 +21,14 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Purpose: Supports billingON3rdPayments in the Ontario billing workflow.
-  Expected request model data includes: paymentsViewModel.
-  Keep request setup in the controller and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  The payments window of a third-party invoice: the form of a new payment and the payments so far.
+  Model: paymentsViewModel (BillingOnThirdPartyPaymentsViewModel), formSubmissionToken.
 --%>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-        if (request.getAttribute("__roleName3rd") == null) {
-        Object userRole = session.getAttribute("userrole");
-        Object userId = session.getAttribute("user");
-        request.setAttribute("__roleName3rd", String.valueOf(userRole) + "," + String.valueOf(userId));
-    }
-%>
 
 <html>
 <head>
@@ -67,148 +57,74 @@
         }
 
         function onViewPayment(id) {
-            popupPage(500, 500, "${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPayments?method=viewPayment_ext&billPaymentId=" + id);
+            popupPage(500, 500, "${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPaymentsView?billPaymentId=" + id);
         }
 
-        function clickSaveAndSettle() {
-            var validInput = true;
-
-            elem = document.getElementById('paymentDate');
-            if (elem.value == null || elem.value == '') {
+        /** @param status the status that the invoice gets with the payment, null to leave it as it is */
+        function savePayment(status) {
+            var date = document.getElementById('paymentDate');
+            if (date.value === '') {
                 alert('Payment Date is required');
-                validInput = false;
-            } else if (!elem.reportValidity()) {
-                // The calendar has marked the date as unreadable. It stops a form submission, not this request.
-                validInput = false;
+                return;
             }
-
-            if (validInput) {
-                jQuery.ajax({
-                    url: "${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPayments",
-                    type: "POST",
-                    async: false,
-                    timeout: 30000,
-                    data: jQuery("#editPayment").serialize() + "&status=S",
-                    dataType: "json",
-                    success: function (data) {
-                        if (data == null) {
-                            alert("Error happened after getting response!");
-                            return;
-                        }
-                        if (data.ret == 0) {
-                            alert("Save payments successfully!");
-                        } else {
-                            alert(data.reason);
-                        }
-                        location.reload(true);
-                    },
-                    error: function () {
-                        alert("Error happened while saving payments!");
+            // The calendar has marked the date as unreadable. It stops a form submission, not this request.
+            if (!date.reportValidity()) {
+                return;
+            }
+            var form = jQuery("#editPayment");
+            jQuery.ajax({
+                url: form.attr("action"),
+                type: "POST",
+                async: false,
+                timeout: 30000,
+                data: form.serialize() + (status ? "&status=" + status : ""),
+                dataType: "json",
+                success: function (data) {
+                    if (data == null) {
+                        alert("Error happened after getting response!");
+                        return;
                     }
-                });
-            }
-        }
-
-        function checkInput() {
-            var validInput = true;
-
-            elem = document.getElementById('paymentDate');
-            if (elem.value == null || elem.value == '') {
-                alert('Payment Date is required');
-                validInput = false;
-            } else if (!elem.reportValidity()) {
-                // The calendar has marked the date as unreadable. It stops a form submission, not this request.
-                validInput = false;
-            }
-            if (validInput) {
-                // document.forms['editPayment'].submit();
-                jQuery.ajax({
-                    url: "${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPayments",
-                    type: "POST",
-                    async: false,
-                    timeout: 30000,
-                    data: jQuery("#editPayment").serialize(),
-                    dataType: "json",
-                    success: function (data) {
-                        if (data == null) {
-                            alert("Error happened after getting response!");
-                            return;
-                        }
-                        if (data.ret == 0) {
-                            alert("Save payments successfully!");
-                        } else {
-                            alert(data.reason);
-                        }
-                        location.reload(true);
-                    },
-                    error: function () {
-                        alert("Error happened while saving payments!");
+                    if (data.ret == 0) {
+                        alert("Save payments successfully!");
+                    } else {
+                        alert(data.reason);
                     }
-                });
-            }
+                    location.reload(true);
+                },
+                error: function () {
+                    alert("Error happened while saving payments!");
+                }
+            });
         }
 
-        function setStatus(selIndex, idx) {
-            if (selIndex == 0) {
-                document.getElementById("discount" + idx).disabled = false;
-            } else {
-                document.getElementById("discount" + idx).disabled = true;
-            }
+        // Read-only and not disabled: the form sends every field of every row, and the rows are read by their position.
+        function allowDiscount(selection, row) {
+            document.getElementById("discount" + row).readOnly = selection.value !== "payment";
         }
 
-        function validatePaymentNumberic(idx) {
-            var oldVal = "0.00";
-            var val = document.getElementById("payment" + idx).value;
-            if (val.length == 0) {
-                document.getElementById("payment" + idx).value = "0.00";
-                oldVal = "0.00";
-                return;
-            }
-            //var regexNumberic = /^([1-9]\d*|0)(\.\d{1,2})?$/;
-            var regexNumberic = /^([1-9]\d{0,9}|0)(\.\d{1,2})?$/;
-            if (!regexNumberic.test(val)) {
-                document.getElementById("payment" + idx).value = oldVal;
+        function checkAmount(field) {
+            if (field.value === "") {
+                field.value = "0.00";
+            } else if (!/^([1-9]\d{0,9}|0)(\.\d{1,2})?$/.test(field.value)) {
+                field.value = "0.00";
                 alert("Please enter digital numbers !");
-                return;
             }
-            oldVal = val;
-        }
-
-        function validateDiscountNumberic(idx) {
-            var oldVal = "0.00";
-            var val = document.getElementById("discount" + idx).value;
-            if (val.length == 0) {
-                document.getElementById("discount" + idx).value = "0.00";
-                oldVal = "0.00";
-                return;
-            }
-            //var regexNumberic = /^([1-9]\d*|0)(\.\d{1,2})?$/;
-            var regexNumberic = /^([1-9]\d{0,9}|0)(\.\d{1,2})?$/;
-            if (!regexNumberic.test(val)) {
-                document.getElementById("discount" + idx).value = oldVal;
-                alert("Please enter digital numbers !");
-                return;
-            }
-            oldVal = val;
         }
 
     </script>
     <title><fmt:message key="admin.admin.editBillPaymentList"/></title>
+    <style>
+        input[readonly] { background-color: #eee; color: #545454; }
+    </style>
 </head>
-<security:oscarSec roleName="${__roleName3rd}" objectName="_billing" rights="w">
 <body bgcolor="ivory" text="#000000" topmargin="0" leftmargin="0" rightmargin="0">
 
-<c:if test="${not empty paymentTypeList}">
-    <%-- The save expects one payment/discount pair per rendered item row,
-         indexed by varStatus in the original page order. Keep the hidden/input
-         naming convention aligned with the assembler and the controller. --%>
-    <form name="editPayment" id="editPayment" method="POST" action="${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPayments">
-        <input type="hidden" name="method" value="savePayment"/>
+<c:if test="${not empty paymentsViewModel.paymentTypes}">
+    <form name="editPayment" id="editPayment" method="POST" action="${pageContext.request.contextPath}/billing/CA/ON/billingON3rdPaymentsSave">
         <input type="hidden" name="billingNo" value="<carlos:encode value='${paymentsViewModel.billingNo}' context='htmlAttribute'/>"/>
-        <%-- One save per rendering (issue #4225): the controller issues this token, and the window
-             reloads after every answer, so each save is sent with a fresh one. --%>
+        <%-- One save per rendering (issue #4225): the window reloads after every answer, so each
+             save is sent with a fresh token. --%>
         <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/>
-        <input type="hidden" name="id" id="paymentId" value=""/>
         <table border=0 cellspacing=0 cellpadding=0 width="100%">
             <tr bgcolor="#CCCCFF">
                 <th><font face="Helvetica">ADD / EDIT PAYMENT</font></th>
@@ -220,7 +136,7 @@
                 <tr id="itemPayment<carlos:encode value='${rowItem.id}' context='htmlAttribute'/>" BGCOLOR="#EEEEFF">
                     <td width="30%">
                         <div align="right">
-                            <select id="sel${itr.index}" name="sel${itr.index}" onchange="setStatus(this.selectedIndex,${itr.index});">
+                            <select id="sel${itr.index}" name="sel" onchange="allowDiscount(this, ${itr.index})">
                                 <option value="payment">Payment</option>
                                 <option value="credit">Refund Credit / Overpayment</option>
                                 <option value="refund">Refund / Write off</option>
@@ -228,10 +144,10 @@
                         </div>
                     </td>
                     <td width="70%" align="left">
-                        <input type="text" name="payment${itr.index}" id="payment${itr.index}" value="0.00" WIDTH="8" HEIGHT="20"
-                               border="0" hspace="2" maxlength="50" onchange="validatePaymentNumberic(${itr.index})"/>
-                        Discount <input type="text" id="discount${itr.index}" name="discount${itr.index}" value="0.00"
-                                        onchange="validateDiscountNumberic(${itr.index})">
+                        <input type="text" name="payment" id="payment${itr.index}" value="0.00" WIDTH="8" HEIGHT="20"
+                               border="0" hspace="2" maxlength="50" onchange="checkAmount(this)"/>
+                        Discount <input type="text" id="discount${itr.index}" name="discount" value="0.00"
+                                        onchange="checkAmount(this)">
                     </td>
                 </tr>
                 <tr BGCOLOR="#EEEEFF">
@@ -240,41 +156,41 @@
                     </td>
                     <td align="left">
                         Service Code:&nbsp;<b><carlos:encode value='${rowItem.serviceCode}' context='html'/>&nbsp;$<carlos:encode value='${rowItem.fee}' context='html'/>&nbsp;
-                        Paid:&nbsp;<carlos:encode value='${rowItem.realPaidDisplay}' context='html'/>&nbsp;
+                        Paid:&nbsp;<carlos:encode value='${rowItem.paidDisplay}' context='html'/>&nbsp;
                         Balance:&nbsp;<carlos:encode value='${rowItem.balanceDisplay}' context='html'/>
-                        <c:if test="${rowItem.amountUnreadable}">
+                        <c:if test="${rowItem.feeUnreadable}">
                             <span style="color:#b00020;">Amount unreadable</span>
                         </c:if>
                         </b>
-                        <input type="hidden" name="itemId${itr.index}" value="<carlos:encode value='${rowItem.id}' context='htmlAttribute'/>"/>
+                        <input type="hidden" name="itemId" value="<carlos:encode value='${rowItem.id}' context='htmlAttribute'/>"/>
                     </td>
                 </tr>
-                <c:if test="${itr.last}">
-                    <tr BGCOLOR="#EEEEFF">
-                        <td>
-                            <div align="right"><font face="arial">Payment Type:</font></div>
-                        </td>
-                        <td align="left">
-                            <table width="100%">
-                                <c:forEach var="billingPaymentType" items="${paymentTypeList}" varStatus="ttr">
-                                    <c:if test="${ttr.index % 2 == 0}">
-                                        <tr>
-                                    </c:if>
-                                    <td width="50%">
-                                        <input type="radio" name="paymentType"
-                                            id="paymentType${billingPaymentType.id}"
-                                            value="${billingPaymentType.id}" ${ttr.index == 0 ? "checked" : ""}/>
-                                        ${carlos:forHtml(billingPaymentType.paymentType)}
-                                    </td>
-                                    <c:if test="${ttr.index % 2 != 0}">
-                                        </tr>
-                                    </c:if>
-                                </c:forEach>
-                            </table>
-                        </td>
-                    </tr>
-                </c:if>
             </c:forEach>
+            <c:if test="${not empty paymentsViewModel.items}">
+                <tr BGCOLOR="#EEEEFF">
+                    <td>
+                        <div align="right"><font face="arial">Payment Type:</font></div>
+                    </td>
+                    <td align="left">
+                        <table width="100%">
+                            <c:forEach var="billingPaymentType" items="${paymentsViewModel.paymentTypes}" varStatus="ttr">
+                                <c:if test="${ttr.index % 2 == 0}">
+                                    <tr>
+                                </c:if>
+                                <td width="50%">
+                                    <input type="radio" name="paymentType"
+                                        id="paymentType${billingPaymentType.id}"
+                                        value="${billingPaymentType.id}" ${ttr.index == 0 ? "checked" : ""}/>
+                                    ${carlos:forHtml(billingPaymentType.paymentType)}
+                                </td>
+                                <c:if test="${ttr.index % 2 != 0}">
+                                    </tr>
+                                </c:if>
+                            </c:forEach>
+                        </table>
+                    </td>
+                </tr>
+            </c:if>
         </table>
 
         <table border="0" cellpadding="0" cellspacing="0" width="100%">
@@ -283,17 +199,23 @@
                     <input type="text" name="paymentDate" id="paymentDate" onDblClick="calToday(this)" size="10"
                            value="<carlos:encode value='${paymentsViewModel.today}' context='htmlAttribute'/>">
                     <a id="btn_date"><img title="Calendar" src="${pageContext.request.contextPath}/images/cal.gif" alt="Calendar" border="0"/></a>
-                    <input type="button" id="saveBtn" name="submitBtn" value="    Save  "
-                           onClick="checkInput(); return false;"/>
-                    <input type="button" id="saveAndSettleBtn" value="Save & settle"
-                           onClick="clickSaveAndSettle(); return false;"/>
+                    <input type="button" id="saveBtn" value="    Save  " onclick="savePayment(null)"/>
+                    <input type="button" id="saveAndSettleBtn" value="Save & settle" onclick="savePayment('S')"/>
                 </td>
             </tr>
         </table>
-        <input type="hidden" name="size" value="${paymentsViewModel.itemCount}">
     </form>
+    <script type="text/javascript">
+        Calendar.setup({
+            inputField: "paymentDate",
+            ifFormat: "%Y-%m-%d",
+            showsTime: false,
+            button: "btn_date",
+            singleClick: true,
+            step: 1
+        });
+    </script>
 </c:if>
-</security:oscarSec>
 
 <table border=0 cellspacing=0 cellpadding=0 width="100%">
     <tr bgcolor="#CCCCFF">
@@ -318,12 +240,12 @@
         <c:forEach var="payRow" items="${paymentsViewModel.payments}" varStatus="ctr">
             <tr>
                 <td>${ctr.index + 1}</td>
-                <td><carlos:encode value='${payRow.totalPayment}' context='html'/></td>
-                <td><carlos:encode value='${payRow.paymentTypeName}' context='html'/></td>
-                <td><carlos:encode value='${payRow.paymentDateFormatted}' context='html'/></td>
-                <td><carlos:encode value='${payRow.totalDiscount}' context='html'/></td>
-                <td><carlos:encode value='${payRow.totalCredit}' context='html'/></td>
-                <td><carlos:encode value='${payRow.totalRefund}' context='html'/></td>
+                <td><carlos:encode value='${payRow.paid}' context='html'/></td>
+                <td><carlos:encode value='${payRow.paymentType}' context='html'/></td>
+                <td><carlos:encode value='${payRow.paymentDate}' context='html'/></td>
+                <td><carlos:encode value='${payRow.discount}' context='html'/></td>
+                <td><carlos:encode value='${payRow.credit}' context='html'/></td>
+                <td><carlos:encode value='${payRow.refund}' context='html'/></td>
                 <td><carlos:encode value='${payRow.balanceDisplay}' context='html'/></td>
                 <td>
                     <a href="javascript:onViewPayment('<carlos:encode value="${payRow.id}" context="javaScript"/>')" >view</a>
@@ -351,21 +273,6 @@
         records. The balances include them.</p>
 </c:if>
 
-<c:forEach var="errMsg" items="${paymentsViewModel.errors}">
-    Error: <carlos:encode value='${errMsg}' context='html'/><br>
-</c:forEach>
-
+<carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
 </body>
 </html>
-<security:oscarSec roleName="${__roleName3rd}" objectName="_billing" rights="w">
-    <script type="text/javascript">
-        Calendar.setup({
-            inputField: "paymentDate",
-            ifFormat: "%Y-%m-%d",
-            showsTime: false,
-            button: "btn_date",
-            singleClick: true,
-            step: 1
-        });
-    </script>
-</security:oscarSec>

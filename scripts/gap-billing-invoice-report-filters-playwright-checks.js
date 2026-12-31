@@ -5,8 +5,8 @@
  * and claim number filters, the RA columns (paid, adjustment, messages), the footer totals, sorting
  * and the CSV export.
  *
- * User path: Schedule ▸ Administration ▸ Billing ▸ Invoice Reports (ViewBillStatus ▸
- * ViewBillingONStatus in the #dynamic-content iframe) ▸ filters ▸ Create Report; Export to CSV.
+ * User path: Schedule ▸ Administration ▸ Billing ▸ Invoice Reports (ViewBillingONStatus in the
+ * #dynamic-content iframe) ▸ filters ▸ Create Report; Export to CSV.
  * billing-on-payment-status drives the status, date, provider and patient filters; this check
  * drives the others against owned submitted (B) claims with owned Remittance Advice rows.
  *
@@ -106,7 +106,7 @@ async function workflow(s) {
       (${raNo}, ${q(owned.ohipNo)}, ${two.id}, 'A001A', '01', '', ${q(feeB)}, '0.00', ${q(compact)}, 'AD', 'HCP', ${q(claimTwo)})`);
 
   const admin = await openAdministration(s);
-  const frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillStatus', 'form[name="serviceform"]');
+  const frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillingONStatus', 'form[name="serviceform"]');
   const form = 'form[name="serviceform"]';
   const ids = [one.id, two.id, three.id];
 

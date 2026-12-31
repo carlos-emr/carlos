@@ -106,7 +106,8 @@ public interface BillingServiceDao extends AbstractDao<BillingService> {
 
     String getUnitPercentage(String bcode, Date date);
 
-    List<BillingService> findBillingCodesByFontStyle(Integer styleId);
+    /** Takes the style from all service codes that have it. */
+    void clearDisplayStyle(Integer styleId);
 
     List<BillingService> findByRegionGroupAndType(String billRegion, String serviceGroup, String serviceType);
 

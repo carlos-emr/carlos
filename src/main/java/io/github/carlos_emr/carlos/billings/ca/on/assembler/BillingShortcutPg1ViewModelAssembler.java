@@ -36,6 +36,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
@@ -80,6 +81,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @org.springframework.stereotype.Service
 public class BillingShortcutPg1ViewModelAssembler {
 
+    private static final String BILLING_NO = "billing_no";
+    private static final String VISIT_DATE = "visitdate";
+    private static final String VISIT_TYPE = "visitType";
+    private static final String CLINIC_REF_CODE = "clinic_ref_code";
+    private static final String DIAGNOSTIC_CODE = "diagnostic_code";
+    private static final String SERVICE_CODE = "serviceCode";
+
     private final DemographicDao demographicDao;
     private final ProviderDao providerDao;
     private final BillingDao billingDao;
@@ -96,6 +104,7 @@ public class BillingShortcutPg1ViewModelAssembler {
     private final io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao diagnosticCodeDao;
     private final io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao clinicNbrDao;
     private final BillingOnClaimLoader billingClaimQueryService;
+    private final BillingPatientNameLoader patientNames;
 
     public BillingShortcutPg1ViewModelAssembler(DemographicDao demographicDao,
                                     ProviderDao providerDao,
@@ -108,8 +117,10 @@ public class BillingShortcutPg1ViewModelAssembler {
                                     io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao ctlBillingServiceDao,
                                     io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao diagnosticCodeDao,
                                     io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao clinicNbrDao,
-                                    BillingOnClaimLoader billingClaimQueryService) {
+                                    BillingOnClaimLoader billingClaimQueryService,
+                                    BillingPatientNameLoader patientNames) {
         this.demographicDao = demographicDao;
+        this.patientNames = patientNames;
         this.providerDao = providerDao;
         this.billingDao = billingDao;
         this.billingDetailDao = billingDetailDao;
@@ -140,7 +151,7 @@ public class BillingShortcutPg1ViewModelAssembler {
         String visitType = "02";
 
         String apptNo = nullToEmpty(request.getParameter("appointment_no"));
-        String demoName = nullToEmpty(io.github.carlos_emr.carlos.billing.CA.BillingPatientContext.name(request));
+        String demoName = nullToEmpty(patientNames.name(request));
         String demoNo = nullToEmpty(request.getParameter("demographic_no"));
         String apptProviderNo = nullToEmpty(request.getParameter("apptProvider_no"));
         String apptDate = nullToEmpty(request.getParameter("appointment_date"));
@@ -202,12 +213,12 @@ public class BillingShortcutPg1ViewModelAssembler {
                     Object capturedBillId = b.getId();
                     try {
                         Properties p = new Properties();
-                        p.setProperty("billing_no", "" + b.getId());
-                        p.setProperty("visitdate", ConversionUtils.toDateString(b.getVisitDate()));
+                        p.setProperty(BILLING_NO, "" + b.getId());
+                        p.setProperty(VISIT_DATE, ConversionUtils.toDateString(b.getVisitDate()));
                         p.setProperty("billing_date", ConversionUtils.toDateString(b.getBillingDate()));
                         p.setProperty("update_date", ConversionUtils.toDateString(b.getUpdateDate()));
-                        p.setProperty("visitType", nullToEmpty(b.getVisitType()));
-                        p.setProperty("clinic_ref_code", nullToEmpty(b.getClinicRefCode()));
+                        p.setProperty(VISIT_TYPE, nullToEmpty(b.getVisitType()));
+                        p.setProperty(CLINIC_REF_CODE, nullToEmpty(b.getClinicRefCode()));
                         billingHistory.add(p);
 
                         if (firstReferral && "checked".equals(SxmlMisc.getXmlContent(b.getContent(), "xml_referral"))) {
@@ -226,7 +237,7 @@ public class BillingShortcutPg1ViewModelAssembler {
                 }
 
                 for (Properties hist : billingHistory) {
-                    String billingNo = hist.getProperty("billing_no", "");
+                    String billingNo = hist.getProperty(BILLING_NO, "");
                     // Build the comma-joined dx and service-code summaries for one
                     // bill, deduplicating against the FULL accumulated set rather
                     // than just the last entry. The legacy JSP did `last.equals(...)`
@@ -252,7 +263,7 @@ public class BillingShortcutPg1ViewModelAssembler {
                     }
                     Properties detail = new Properties();
                     detail.setProperty("service_code", String.join(", ", serSeen));
-                    detail.setProperty("diagnostic_code", String.join(", ", dxSeen));
+                    detail.setProperty(DIAGNOSTIC_CODE, String.join(", ", dxSeen));
                     billingHistoryDetails.add(detail);
                 }
             } else {
@@ -271,17 +282,17 @@ public class BillingShortcutPg1ViewModelAssembler {
                         // boundaries so the JSP iteration can pair them
                         // positionally.
                         Properties p = new Properties();
-                        p.setProperty("billing_no", nullToEmpty(String.valueOf(obj.getId())));
+                        p.setProperty(BILLING_NO, nullToEmpty(String.valueOf(obj.getId())));
                         p.setProperty("billing_date", nullToEmpty(obj.billingDate()));
-                        p.setProperty("visitdate", obj.admissionDate() == null ? "" : obj.admissionDate());
-                        p.setProperty("visitType", nullToEmpty(obj.visitType()));
-                        p.setProperty("clinic_ref_code", nullToEmpty(obj.facilityNumber()));
+                        p.setProperty(VISIT_DATE, obj.admissionDate() == null ? "" : obj.admissionDate());
+                        p.setProperty(VISIT_TYPE, nullToEmpty(obj.visitType()));
+                        p.setProperty(CLINIC_REF_CODE, nullToEmpty(obj.facilityNumber()));
                         String updateDt = obj.updateDateTime();
                         p.setProperty("update_date", updateDt != null && updateDt.length() >= 10 ? updateDt.substring(0, 10) : nullToEmpty(updateDt));
 
                         Properties detail = new Properties();
                         detail.setProperty("service_code", nullToEmpty(iobj.serviceCode()));
-                        detail.setProperty("diagnostic_code", nullToEmpty(iobj.getDx()));
+                        detail.setProperty(DIAGNOSTIC_CODE, nullToEmpty(iobj.getDx()));
 
                         billingHistory.add(p);
                         billingHistoryDetails.add(detail);
@@ -350,17 +361,17 @@ public class BillingShortcutPg1ViewModelAssembler {
         }
 
         // Default-value resolution for dxCode / visitType / clinicView / visitdate
-        String dxCode = getDefaultValue(request.getParameter("dxCode"), billingHistoryDetails, "diagnostic_code");
+        String dxCode = getDefaultValue(request.getParameter("dxCode"), billingHistoryDetails, DIAGNOSTIC_CODE);
 
-        String xmlVisitType = getDefaultValue(request.getParameter("xml_visittype"), billingHistory, "visitType");
+        String xmlVisitType = getDefaultValue(request.getParameter("xml_visittype"), billingHistory, VISIT_TYPE);
         if (!xmlVisitType.isEmpty()) {
             visitType = xmlVisitType;
         }
-        String xmlLocation = getDefaultValue(request.getParameter("xml_location"), billingHistory, "clinic_ref_code");
+        String xmlLocation = getDefaultValue(request.getParameter("xml_location"), billingHistory, CLINIC_REF_CODE);
         if (!xmlLocation.isEmpty()) {
             clinicView = xmlLocation;
         }
-        String xmlVdate = getDefaultValue(request.getParameter("xml_vdate"), billingHistory, "visitdate");
+        String xmlVdate = getDefaultValue(request.getParameter("xml_vdate"), billingHistory, VISIT_DATE);
         String visitDate = xmlVdate.isEmpty() ? "" : xmlVdate;
 
         // Service-code grid (3 columns) + premium flags
@@ -450,7 +461,7 @@ public class BillingShortcutPg1ViewModelAssembler {
         // Per-service-code echoes (code_xml_<code> = "checked", unit_xml_<code> = unit count).
         for (List<Properties> grid : java.util.Arrays.asList(g1.entries, g2.entries, g3.entries)) {
             for (Properties p : grid) {
-                String code = p.getProperty("serviceCode", "");
+                String code = p.getProperty(SERVICE_CODE, "");
                 if (code.isEmpty()) continue;
                 String codeKey = "code_xml_" + code;
                 String unitKey = "unit_xml_" + code;
@@ -603,7 +614,7 @@ public class BillingShortcutPg1ViewModelAssembler {
                 billingServiceDao.findBillingServiceAndCtlBillingServiceByMagic(ctlBillForm, serviceGroup, billReferenceDate)) {
             Properties p = new Properties();
             headerTitle = row.serviceGroupName();
-            p.setProperty("serviceCode", row.serviceCode());
+            p.setProperty(SERVICE_CODE, row.serviceCode());
             p.setProperty("serviceDesc", row.description());
             p.setProperty("serviceDisp", row.value());
             p.setProperty("servicePercentage", Misc.getStr(row.percentage(), ""));
@@ -613,7 +624,7 @@ public class BillingShortcutPg1ViewModelAssembler {
         if (!entries.isEmpty()) {
             List<String> svcCodes = new ArrayList<>();
             for (Properties p : entries) {
-                svcCodes.add(p.getProperty("serviceCode"));
+                svcCodes.add(p.getProperty(SERVICE_CODE));
             }
             for (CtlBillingServicePremium pr : ctlBillingServicePremiumDao.findByServceCodes(svcCodes)) {
                 propPremium.put(pr.getServiceCode(), "A");

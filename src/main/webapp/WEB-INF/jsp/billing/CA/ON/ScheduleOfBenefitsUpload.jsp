@@ -89,9 +89,9 @@
             function checkAll(formId) {
                 var f = document.getElementById(formId);
                 var val = f.checkA.checked;
-                for (i = 0; i < f.change.length; i++) {
-                    f.change[i].checked = val;
-                }
+                f.querySelectorAll('input[name="change"]').forEach(function (box) {
+                    box.checked = val;
+                });
             }
         </script>
     </head>

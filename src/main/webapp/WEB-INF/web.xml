@@ -740,16 +740,6 @@
 		<servlet-class>io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.ScatterPlotChartServlet</servlet-class>
 	</servlet>
 	<servlet>
-		<servlet-name>DocumentUploadServlet</servlet-name>
-		<servlet-class>io.github.carlos_emr.DocumentUploadServlet</servlet-class>
-		<load-on-startup>0</load-on-startup>
-		<multipart-config>
-			<max-file-size>52428800</max-file-size>
-			<max-request-size>52428800</max-request-size>
-			<file-size-threshold>1048576</file-size-threshold>
-		</multipart-config>
-	</servlet>
-	<servlet>
 		<servlet-name>PatientListByAppt</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.report.data.PatientListByAppt</servlet-class>
 	</servlet>
@@ -852,10 +842,6 @@
 	<servlet-mapping>
 		<servlet-name>ScatterPlotChartServlet</servlet-name>
 		<url-pattern>/servlet/io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.ScatterPlotChartServlet</url-pattern>
-	</servlet-mapping>
-	<servlet-mapping>
-		<servlet-name>DocumentUploadServlet</servlet-name>
-		<url-pattern>/servlet/io.github.carlos_emr.DocumentUploadServlet</url-pattern>
 	</servlet-mapping>
 	<servlet-mapping>
 		<servlet-name>PatientListByAppt</servlet-name>

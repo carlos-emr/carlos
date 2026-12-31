@@ -39,12 +39,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.eq;
@@ -53,6 +56,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -215,33 +219,46 @@ class BillingFormConfigurationServiceUnitTest extends CarlosUnitTestBase {
         verify(premiumDao).remove(31);
     }
 
-    // ---- addBillingForm -------------------------------------------------
+    // ---- add -------------------------------------------------------------
 
     @Test
-    void shouldPersistServicesSeedDiagAndType_whenOptionalBillingTypeProvided() {
-        CtlBillingService s1 = new CtlBillingService();
-        CtlBillingService s2 = new CtlBillingService();
-        CtlBillingService s3 = new CtlBillingService();
-        CtlDiagCode seed = new CtlDiagCode();
-        CtlBillingType type = new CtlBillingType();
+    void shouldAddACodeForEachGroup_withOneDiagnosisAndTheTypeOfBill() {
+        assertThat(svc.add("Z01", "Name", List.of("One", "Two", "Three"), "PAT")).isTrue();
 
-        svc.addBillingForm(List.of(s1, s2, s3), seed, type);
-
-        verify(serviceDao, times(3)).persist(org.mockito.ArgumentMatchers.any(CtlBillingService.class));
-        verify(diagDao).persist(same(seed));
-        verify(typeDao).persist(same(type));
+        ArgumentCaptor<CtlBillingService> codes = ArgumentCaptor.captor();
+        ArgumentCaptor<CtlDiagCode> diagnosis = ArgumentCaptor.captor();
+        ArgumentCaptor<CtlBillingType> type = ArgumentCaptor.captor();
+        verify(serviceDao, times(3)).persist(codes.capture());
+        verify(diagDao).persist(diagnosis.capture());
+        verify(typeDao).persist(type.capture());
+        assertThat(codes.getAllValues())
+                .extracting(CtlBillingService::getServiceType, CtlBillingService::getServiceTypeName,
+                        CtlBillingService::getServiceGroup, CtlBillingService::getServiceGroupName,
+                        CtlBillingService::getServiceCode, CtlBillingService::getServiceOrder, CtlBillingService::getStatus)
+                .containsExactly(tuple("Z01", "Name", "Group1", "One", "A007A", 1, "A"),
+                        tuple("Z01", "Name", "Group2", "Two", "A007A", 1, "A"),
+                        tuple("Z01", "Name", "Group3", "Three", "A007A", 1, "A"));
+        assertThat(diagnosis.getValue())
+                .extracting(CtlDiagCode::getServiceType, CtlDiagCode::getDiagnosticCode, CtlDiagCode::getStatus)
+                .containsExactly("Z01", "000", "A");
+        assertThat(type.getValue()).extracting(CtlBillingType::getId, CtlBillingType::getBillType).containsExactly("Z01", "PAT");
     }
 
     @Test
-    void shouldSkipBillingTypePersist_whenOptionalBillingTypeIsNull() {
-        CtlBillingService s1 = new CtlBillingService();
-        CtlDiagCode seed = new CtlDiagCode();
+    void shouldAddNoTypeOfBill_whenThereIsNone() {
+        assertThat(svc.add("Z01", "Name", List.of("One", "Two", "Three"), "no")).isTrue();
 
-        svc.addBillingForm(List.of(s1), seed, null);
+        verifyNoInteractions(typeDao);
+    }
 
-        verify(serviceDao).persist(same(s1));
-        verify(diagDao).persist(same(seed));
-        verify(typeDao, never()).persist(org.mockito.ArgumentMatchers.any(CtlBillingType.class));
+    @Test
+    void shouldAddNothing_whenTheIdIsTaken() {
+        when(serviceDao.findByServiceTypeId("Z01")).thenReturn(List.of(new CtlBillingService()));
+
+        assertThat(svc.add("Z01", "Name", List.of("One", "Two", "Three"), "PAT")).isFalse();
+
+        verify(serviceDao, never()).persist(any());
+        verifyNoInteractions(diagDao, typeDao);
     }
 
     // ---- saveLocations --------------------------------------------------

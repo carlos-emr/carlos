@@ -1,0 +1,111 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.billings.ca.on.web;
+
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.SearchRefDocViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ClaimUnbillService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ReferralDoctorSuggestionLoader;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ReplacedBillRemovalService;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+@Tag("integration")
+@Tag("billing")
+@DisplayName("The small windows of the Ontario billing pages")
+class ClaimUnbillPagesJspIntegrationTest {
+
+    private static final String PAGES = "/WEB-INF/jsp/billing/CA/ON/";
+
+    @TempDir
+    static Path directory;
+    private static final ClaimUnbillService bills = mock(ClaimUnbillService.class);
+    private static JspRenderServer server;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        ProfessionalSpecialist doctor = new ProfessionalSpecialist();
+        doctor.setReferralNo("123456");
+        doctor.setLastName("FAKE-<O'Neil>");
+        doctor.setFirstName("FAKE-Ann");
+        ProfessionalSpecialistDao doctors = mock(ProfessionalSpecialistDao.class);
+        when(doctors.findByLastName("FAKE")).thenReturn(List.of(doctor));
+        var unbill = new ClaimUnbillController(bills, mock(ReplacedBillRemovalService.class));
+        var search = new ReferralDoctorSearchController(new SearchRefDocViewModelAssembler(doctors),
+                mock(ReferralDoctorSuggestionLoader.class));
+        server = JspRenderServer.builder(directory).grantRole("doctor", "x", rights)
+                .controller(ClaimUnbillController.class, () -> unbill)
+                .controller(ReferralDoctorSearchController.class, () -> search)
+                .jsp(PAGES + "billingDeleteNoAppt.jsp", PAGES + "billingDeleteWithoutNo.jsp",
+                        PAGES + "billingCannotDelete.jsp", PAGES + "searchRefDoc.jsp")
+                .start();
+    }
+
+    @AfterAll
+    static void stopServer() throws Exception {
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DELETED, Successful deletion of a billing record.",
+            "REFUSED_BILLED_OR_SETTLED, 'Sorry, cannot delete billed items.'",
+            "NOT_FOUND, Unable to delete billing record."})
+    void shouldSayWhatBecameOfTheBill_afterUnbill(UnbillOutcome outcome, String text) throws Exception {
+        when(bills.unbill(anyInt(), any())).thenReturn(outcome);
+
+        assertThat(server.open("/billing/CA/ON/BillingDeleteNoAppt").post().parameter("billing_no", "42")
+                .render(request -> { }).assertOk().document().select("h1").text()).isEqualTo(text);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DELETED, Successfully removed billing record.",
+            "REFUSED_BILLED_OR_SETTLED, 'Sorry, cannot delete billed items.'",
+            "NOT_FOUND, Unable to delete billing record."})
+    void shouldSayWhatBecameOfTheAppointment_afterUnbill(UnbillOutcome outcome, String text) throws Exception {
+        when(bills.unbillAppointment(anyInt(), any(), any())).thenReturn(outcome);
+
+        assertThat(server.open("/billing/CA/ON/BillingDeleteWithoutNo").post().parameter("appointment_no", "456")
+                .render(request -> { }).assertOk().document().select("h1").text()).isEqualTo(text);
+    }
+
+    @Test
+    void shouldListTheDoctorsAndFillTheCallingPage_inTheSearchWindow() throws Exception {
+        var page = server.open("/billing/CA/ON/ViewSearchRefDoc").parameter("keyword", "FAKE")
+                .parameter("param", "document.forms[0].elements['rdohip'].value")
+                .parameter("param2", "document.forms[0].elements['rd'].value").render(request -> { }).assertOk().document();
+
+        assertThat(page.select("#tblDocs tbody tr")).singleElement().satisfies(row -> {
+            assertThat(row.select("td").eachText()).startsWith("123456", "FAKE-<O'Neil>", "FAKE-Ann");
+            assertThat(row.attr("onclick")).isEqualTo("typeInData2('123456','" + SafeEncode.forJavaScript("FAKE-<O'Neil>,FAKE-Ann") + "')");
+        });
+        assertThat(page.html())
+                .contains("opener.document.forms[0].elements[\"" + SafeEncode.forJavaScriptBlock("rdohip") + "\"]");
+    }
+}

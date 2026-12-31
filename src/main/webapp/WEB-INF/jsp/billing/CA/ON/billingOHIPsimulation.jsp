@@ -93,10 +93,8 @@
     <h3><fmt:message key="admin.admin.btnSimulationOHIPDiskette"/></h3>
 
     <form name="serviceform" id="serviceform"
-          action="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingOHIPsimulation">
+          action="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingOHIPsimulationReport">
         <div class="row card card-body bg-body-tertiary d-print-none">
-
-            <input type="hidden" name="submit" value="Create Report">
 
             Bill Center:
             <input type="hidden" name="billcenter" value="<carlos:encode value='${simulationModel.billCenter}' context='htmlAttribute'/>">
@@ -162,7 +160,7 @@
 
                 <div class="col-md-2">
                     <br>
-                    <button class="btn btn-primary" type="submit" name="submit" value="Create Report"
+                    <button class="btn btn-primary" type="submit"
                             <c:if test="${empty simulationModel.providers}">disabled</c:if>>Create Report
                     </button>
                 </div>

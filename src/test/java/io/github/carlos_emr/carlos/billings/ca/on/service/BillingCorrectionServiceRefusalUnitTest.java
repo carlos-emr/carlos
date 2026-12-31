@@ -256,7 +256,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         request.setParameter("billingunit0", "2");
         request.setParameter("billingamount0", " ");
 
-        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+        service.updateInvoice(operator, request);
 
         assertThat(bill.getBillingItems()).singleElement().satisfies(item -> {
             assertThat(item.getServiceCount()).isEqualTo("2");
@@ -269,7 +269,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
     void shouldStoreTheTrimmedAmount_whenATypedAmountHasSpaces() {
         request.setParameter("billingamount0", " 45.00 ");
 
-        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+        service.updateInvoice(operator, request);
 
         assertThat(bill.getBillingItems()).singleElement()
                 .satisfies(item -> assertThat(item.getFee()).isEqualTo("45.00"));
@@ -306,7 +306,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         request.removeParameter("oldStatus");
         request.setParameter("correctionVersion", BillingOnCorrectionVersion.of(legacy, null, null, null));
 
-        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+        service.updateInvoice(operator, request);
 
         verify(audit, never()).createBillingONCHeader1Entry(any(), any());
         verify(headers).merge(legacy);
@@ -320,7 +320,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         request.setParameter("correctionVersion", BillingOnCorrectionVersion.of(bill, null, null, null));
         request.setParameter("xml_appointment_date", "");
 
-        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+        service.updateInvoice(operator, request);
 
         assertThat(bill.getBillingItems()).singleElement().satisfies(item -> {
             assertThat(item.getFee()).isEqualTo("50.00");
@@ -405,7 +405,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
     void shouldUpdateTheHeader_whenOnlyTheStatusChanges() {
         request.setParameter("status", "B");
 
-        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+        service.updateInvoice(operator, request);
 
         verify(audit).createBillingONCHeader1Entry(eq(bill), any());
         assertThat(bill.getStatus()).isEqualTo("B");
@@ -415,7 +415,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
     void shouldUpdateTheHeader_whenOnlyTheVisitDateChanges() {
         request.setParameter("xml_vdate", "2026-03-01");
 
-        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+        service.updateInvoice(operator, request);
 
         verify(audit).createBillingONCHeader1Entry(eq(bill), any());
     }
@@ -425,7 +425,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         when(providers.getProvider("999997")).thenReturn(provider("999997", "654321", "0002"));
         request.setParameter("provider_no", "999997");
 
-        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+        service.updateInvoice(operator, request);
 
         assertThat(bill.getProviderNo()).isEqualTo("999997");
         assertThat(bill.getProviderOhipNo()).isEqualTo("654321");
@@ -489,7 +489,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         request.setParameter("xml_diagnostic_detail", "4019");
         request.setParameter("billingamount0", "51.00");
 
-        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+        service.updateInvoice(operator, request);
 
         assertThat(bill.getProvince()).isEqualTo("NL");
         assertThat(bill.correctionItems()).extracting(BillingONItem::getDx).containsExactly("250", "4019");
@@ -499,7 +499,7 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepFourthCharacter_whenDiagnosisIsEdited() {
         request.setParameter("xml_diagnostic_detail", "2501");
-        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+        service.updateInvoice(operator, request);
         assertThat(bill.correctionItems().getFirst().getDx()).isEqualTo("2501");
         verify(audit).createBillingONItemEntry(any(), any());
     }

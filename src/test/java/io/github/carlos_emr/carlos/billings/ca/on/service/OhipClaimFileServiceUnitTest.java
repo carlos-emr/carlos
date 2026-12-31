@@ -63,6 +63,7 @@ import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONFilename;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONHeader;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipSimulationViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.web.OhipSimulationForm;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.ClaimDiskLink;
@@ -1084,14 +1085,11 @@ class OhipClaimFileServiceUnitTest {
         when(reviews.getProviderBillingStr()).thenReturn(List.of(
                 new io.github.carlos_emr.carlos.billings.ca.on.dto.ProviderDropdownEntry(
                         "999998", "FAKE", "Doctor", ohipNo, "0000", "00")));
-        var request = new org.springframework.mock.web.MockHttpServletRequest();
-        request.setParameter("submit", "Create Report");
-        request.setParameter("providers", "999998");
-        request.setParameter("xml_appointment_date", "2026-04-30");
+        var form = new OhipSimulationForm("999998", null, "2026-04-30", null, null);
         try (var settings = org.mockito.Mockito.mockStatic(IsPropertiesOn.class)) {
             settings.when(IsPropertiesOn::isMultisitesEnable).thenReturn(multisites);
             return new BillingOhipSimulationViewModelAssembler(reviews, lookupService, this::newWriter)
-                    .assemble(request, loggedInInfo, false, false, false).getPreview();
+                    .simulate(form, loggedInInfo, new BillingOnProviderScope(false, false, false), "").getPreview();
         }
     }
 

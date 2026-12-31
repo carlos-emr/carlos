@@ -28,8 +28,7 @@
 <%--
     Ontario Billing clipboard print preview. Receives `textfield` and
     `textfield1` POST parameters from billingClipboard.jsp and renders
-    them as a printable <pre> block. ViewPrintBillingClipboardController
-    enforces _billing r.
+    them as a printable <pre> block.
 
     @since 2006
 --%>

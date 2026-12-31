@@ -22,171 +22,160 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
-import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-
-import jakarta.servlet.http.HttpServletRequest;
+import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
+
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-
-import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
-import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportRequest;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleApplyResult;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportResult;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleSelectedChange;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleValidationError;
 import io.github.carlos_emr.carlos.billings.ca.on.service.FeeScheduleImportService;
-import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+
 /**
- * Admin upload gate for an OHIP Schedule of Benefits fee-schedule file.
- * Validates the upload through {@link PathValidationUtils} and delegates
- * preview rendering to {@link FeeScheduleImportService} ({@link
- * FeeScheduleImportRequest} in, {@link FeeScheduleImportResult} out).
- * The actual apply step is the sibling {@code ScheduleOfBenefitsUpdateController}.
- * Requires {@code _admin.billing w}.
+ * Brings the fees of the Schedule of Benefits, a file of the Ministry, into the service codes: the page lists what would
+ * change, and the user ticks what is to be changed. With "force update" all is changed at once.
  */
-@PageController
-public class ScheduleOfBenefitsUploadController extends PageSupport implements UploadReceiver {
-    private final FeeScheduleImportService feeScheduleImportService;
+@Controller
+@RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+public class ScheduleOfBenefitsUploadController {
 
-    public ScheduleOfBenefitsUploadController(FeeScheduleImportService feeScheduleImportService) {
-        this.feeScheduleImportService = feeScheduleImportService;
+    private static final Logger LOGGER = MiscUtils.getLogger();
+    private static final String FORM = "/billing/CA/ON/ViewBenefitScheduleUpload";
+    private static final String UPLOAD = "/billing/CA/ON/benefitScheduleUpload";
+    private static final String PAGE = "billing/CA/ON/ScheduleOfBenefitsUpload";
+    /** What a sent fee code may look like before the page shows it. */
+    private static final Pattern FEE_CODE = Pattern.compile("\\w{1,12}");
+
+    private final FeeScheduleImportService fees;
+
+    public ScheduleOfBenefitsUploadController(FeeScheduleImportService fees) {
+        this.fees = fees;
     }
 
-    Logger _logger = MiscUtils.getLogger();
-
-    boolean checkBox(String str) {
-        boolean check = false;
-        if (str != null && str.equals("on")) {
-            check = true;
-        }
-        return check;
+    @GetMapping(FORM)
+    public String show() {
+        return PAGE;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @GetOrPostMapping("/billing/CA/ON/benefitScheduleUpload")
-    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "input", view = "/WEB-INF/jsp/billing/CA/ON/ScheduleOfBenefitsUpload.jsp")
-    @Outcome(name = "view", redirect = "/billing/CA/ON/ViewBenefitScheduleUpload")
-    @Outcome(name = "forceUpdate", forward = "/billing/CA/ON/benefitScheduleChange")
-    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/ScheduleOfBenefitsUpload.jsp")
-    @Outcome(name = "exception", view = "/WEB-INF/jsp/billing/CA/ON/ScheduleOfBenefitsUpload.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request) throws java.io.IOException {
-        // POST-only for multipart file upload + fee preview. Legacy GET
-        // bookmarks for this URL are read-only form requests; route those to
-        // the sibling view action instead of returning 405.
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            return "view";
-        }
-
-        List warnings = new ArrayList();
-        String outcome = "";
-
-        boolean forceUpdate = false;
-        try {
-            boolean updateAssistantFees = checkBox(request.getParameter("updateAssistantFees"));
-            boolean updateAnaesthetistFees = checkBox(request.getParameter("updateAnaesthetistFees"));
-            BigDecimal updateAssistantFeesValue = updateAssistantFees ? getBDValue(request.getParameter("updateAssistantFeesValue")) : null;
-            BigDecimal updateAnaesthetistFeesValue = updateAnaesthetistFees ? getBDValue(request.getParameter("updateAnaesthetistFeesValue")) : null;
-
-            importFile = PathValidationUtils.validateUpload(importFile);
-            String codeChanges = request.getParameter("showChangedCodes");
-            String newCodes = request.getParameter("showNewCodes");
-
-            boolean showNewCodes = checkBox(newCodes);
-            boolean showChangedCodes = checkBox(codeChanges);
-            forceUpdate = checkBox(request.getParameter("forceUpdate"));
-
-            FeeScheduleImportRequest importRequest = new FeeScheduleImportRequest(showNewCodes, showChangedCodes,
-                    forceUpdate, updateAssistantFeesValue, updateAnaesthetistFeesValue);
-            try (InputStream is = new java.io.FileInputStream(importFile)) { // codeql[java/path-injection] -- importFile is reassigned from PathValidationUtils.validateUpload(importFile) immediately before this open
-                FeeScheduleImportResult result = feeScheduleImportService.preview(is, importRequest);
-                warnings = result.warningMaps();
-                request.setAttribute("feeScheduleChanges", result.changes());
-                request.setAttribute("validationErrors", result.validationErrors());
-                request.setAttribute("previewLineErrors", lineErrorViews(result.validationErrors()));
-                outcome = result.validationErrors().isEmpty() ? "success" : "exception";
-                // All or nothing (#7154 D3): "Force update" applies the preview without a review
-                // step, so a file with any unreadable line applies nothing. The page names the
-                // lines instead, as the selected-change apply does for refused rows.
-                forceUpdate = result.forceUpdate() && result.validationErrors().isEmpty();
-            }
-
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Failed to preview Schedule of Benefits upload {}",
-                    LogSafe.sanitize(importFileFileName), e);
-            outcome = "exception";
-            forceUpdate = false;
-        }
-        MiscUtils.getLogger().debug("warnings " + warnings.size());
-        request.setAttribute("warnings", warnings);
-        request.setAttribute("outcome", outcome);
-        request.setAttribute("forceUpdate", forceUpdate);
-        if (forceUpdate) {
-            return "forceUpdate";
-        }
-        return "exception".equals(outcome) ? "exception" : SUCCESS;
+    /** Bookmarks name the address that takes the file. */
+    @GetMapping(UPLOAD)
+    public String showForBookmark() {
+        return "redirect:" + FORM;
     }
 
     /**
-     * The preview's line errors as the page shows them: the 1-based file line number as text
-     * (so the message format does not group it as "1,186") and the reason. Errors not tied to a
-     * line (an unreadable file) are covered by the page's generic upload-error banner.
+     * Lists what a file would change. "Force update" changes it without a review, so one line that cannot be read keeps the
+     * whole file from being applied; the page names the line.
      */
-    static List<Map<String, String>> lineErrorViews(List<FeeScheduleValidationError> errors) {
-        List<Map<String, String>> views = new ArrayList<>();
-        for (FeeScheduleValidationError error : errors) {
-            if (error.lineNumber() > 0) {
-                views.add(Map.of("line", String.valueOf(error.lineNumber()),
-                        "reason", Objects.toString(error.message(), "")));
+    @PostMapping(UPLOAD)
+    public String upload(@RequestParam(name = "importFile", required = false) MultipartFile file,
+                         @ModelAttribute ScheduleOfBenefitsUploadForm form, Model model) {
+        if (file != null) {
+            // Nothing is stored under this name. One with a path is refused here as for every other upload.
+            PathValidationUtils.validateStrictFileName(file.getOriginalFilename());
+        }
+        FeeScheduleImportResult preview = preview(file, form);
+        boolean isReadable = preview != null && preview.validationErrors().isEmpty();
+        model.addAttribute("outcome", isReadable ? "success" : "exception");
+        if (preview != null) {
+            model.addAttribute("previewLineErrors", lineErrorViews(preview.validationErrors()));
+        }
+        if (isReadable && preview.forceUpdate()) {
+            addResult(fees.applyAll(preview.changes()), model);
+        } else if (preview != null) {
+            model.addAttribute("warnings", preview.warningMaps());
+        }
+        return PAGE;
+    }
+
+    /** Changes the ticked fees, or none of them if one cannot be read. */
+    @PostMapping("/billing/CA/ON/benefitScheduleChange")
+    public String apply(@RequestParam(name = "change", required = false) List<String> ticked, Model model) {
+        if (ticked == null) {
+            return PAGE;
+        }
+        List<FeeScheduleSelectedChange> changes = new ArrayList<>();
+        List<Map<String, String>> unreadable = new ArrayList<>();
+        LocalDate today = fees.importDate();
+        for (String change : ticked) {
+            try {
+                changes.add(FeeScheduleSelectedChange.fromSubmittedValue(change, today));
+            } catch (IllegalArgumentException | BillingValidationException _) {
+                unreadable.add(unreadableChangeView(change, changes.size() + unreadable.size() + 1));
             }
         }
-        return views;
-    }
-
-    private BigDecimal getBDValue(String value) {
-        if (value == null || value.trim().equals("")) {
-            return BigDecimal.ZERO;
+        if (unreadable.isEmpty()) {
+            addResult(fees.applySelected(changes), model);
+        } else {
+            model.addAttribute("invalidChanges", unreadable);
         }
-        return BillingMoney.amount(value);
+        return PAGE;
     }
 
+    @ExceptionHandler
+    public String refused(UploadRefusedException refused, PageMessages messages) {
+        messages.addErrors(refused);
+        return PAGE;
+    }
 
-    private File importFile;          // 上传的文件
-    private String importFileFileName; // 上传文件的名称
-
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    @Override
-    public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
-        if (uploadedFiles != null && !uploadedFiles.isEmpty()) {
-            UploadedFile uploaded = uploadedFiles.get(0);
-            this.importFile = PathValidationUtils.validateUpload(new File(uploaded.getAbsolutePath()));
-            this.importFileFileName = PathValidationUtils.validateStrictFileName(uploaded.getOriginalName());
+    /** @return {@code null} if the file or one of the typed fees cannot be read */
+    private FeeScheduleImportResult preview(MultipartFile file, ScheduleOfBenefitsUploadForm form) {
+        if (file == null) {
+            return null;
+        }
+        try (InputStream lines = file.getInputStream()) {
+            return fees.preview(lines, form.toRequest());
+        } catch (IOException | RuntimeException failure) {
+            LOGGER.error("The Schedule of Benefits could not be read: {}", LogSafe.exceptionTrace(failure));
+            return null;
         }
     }
 
-    public File getImportFile() {
-        return importFile;
+    private static void addResult(FeeScheduleApplyResult result, Model model) {
+        model.addAttribute("changes", result.viewMaps());
+        model.addAttribute("skippedChanges", result.validationErrors());
     }
 
-    public String getImportFileFileName() {
-        return importFileFileName;
+    /**
+     * The lines that cannot be read. The number is a text, because the page would write 1186 as "1,186". An error without a
+     * line, for example a file that breaks off, has no entry: the page says anyway that the upload failed.
+     */
+    static List<Map<String, String>> lineErrorViews(List<FeeScheduleValidationError> errors) {
+        return errors.stream().filter(error -> error.lineNumber() > 0)
+                .map(error -> Map.of("line", String.valueOf(error.lineNumber()), "reason", Objects.toString(error.message(), "")))
+                .toList();
+    }
+
+    /**
+     * Names a ticked change by its fee code or, if it has none, by its position among the ticked ones. The table with the
+     * boxes is no longer on the page then, so the position alone would say little.
+     */
+    static Map<String, String> unreadableChangeView(String change, int position) {
+        String code = change.split("\\|", 2)[0].trim();
+        return Map.of("code", FEE_CODE.matcher(code).matches() ? code : "", "position", String.valueOf(position));
     }
 }

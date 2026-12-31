@@ -336,13 +336,13 @@ async function workflow(s) {
 
   await step('dx code search: numerically named controls get a token and Update posts with it', async () => {
     const page = await open(s, '/billing/CA/ON/ViewBillingDigSearch?codedesc=25');
-    const token = await page.locator('#diagcode input[name="CSRF-TOKEN"]').inputValue().catch(() => '');
+    const token = await page.locator('#diagcode input[name="CSRF-TOKEN"]').first().inputValue().catch(() => '');
     h.assert(token, 'the dx update form has no CSRF token (the numeric control names broke injection)');
     // A code with exactly one row, so re-submitting its own description changes nothing.
-    // Description inputs are named desc_<code>: a bare numeric name broke CSRFGuard's
-    // form.elements lookup (BillingDiagUpdateController still accepts the bare name).
-    const codes = await page.locator('#diagcode input[type="text"][name^="desc_"]')
-      .evaluateAll(inputs => inputs.map(i => i.name.slice('desc_'.length)));
+    // Every code has a form of its own, with the fields code and description: a control named with a bare
+    // number broke CSRFGuard's form.elements lookup.
+    const codes = await page.locator('#diagcode input[name="code"]')
+      .evaluateAll(inputs => inputs.map(i => i.value));
     let code = '';
     for (const candidate of codes) {
       if (/^[0-9A-Z]{3,5}$/.test(candidate)
@@ -357,10 +357,10 @@ async function workflow(s) {
     s.cleanup(() => sql.execute(`UPDATE diagnosticcode SET description=${h.sqlString(before)}
       WHERE diagnostic_code=${h.sqlString(code)}`));
     const update = page.waitForResponse(r => r.url().includes('/BillingDigUpdate') && r.request().method() === 'POST');
-    await page.locator(`#diagcode input[name="update"][value$=" ${code}"]`).click();
+    await page.locator(`#diagcode input[type="submit"][value$=" ${code}"]`).click();
     h.assert((await update).status() === 200, 'the dx update was not accepted');
     await page.waitForLoadState('networkidle').catch(() => {});
-    h.assert(/Successful/i.test(await page.locator('body').innerText()), 'the dx update did not report success');
+    h.assert(/The description has been saved/i.test(await page.locator('body').innerText()), 'the dx update did not report success');
     h.assert(sql.value(`SELECT description FROM diagnosticcode WHERE diagnostic_code=${h.sqlString(code)}`).trim() === before.trim(),
       'the dx description changed although it was re-submitted unchanged');
     await page.close();

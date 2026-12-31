@@ -43,6 +43,7 @@ import org.springframework.mock.web.MockHttpSession;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines;
 import io.github.carlos_emr.carlos.entities.WCB;
@@ -90,6 +91,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
         var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
         patient.setLastName("FAKE-Canonical"); patient.setFirstName("Patient");
         when(patients.getDemographic(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(patient);
+        registerMock(BillingPatientNameLoader.class, new BillingPatientNameLoader(patients));
         security = createAndRegisterMock(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");

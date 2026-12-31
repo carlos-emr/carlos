@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
-import io.github.carlos_emr.carlos.utility.DateRange;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -53,13 +52,17 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Builds fixed-width OHIP claim extracts and companion HTML previews from
  * Ontario billing rows. The prototype instance holds the current provider,
- * date range, output filenames, running totals, and generated file content.
+ * output filenames, running totals, and generated file content.
  */
 
 @org.springframework.stereotype.Service
 @org.springframework.context.annotation.Scope("prototype")
 public class OhipClaimExtractService implements Serializable {
 
+    private static final String MINISTRY_DATE_FORMAT = "yyyyMMdd";
+    private static final String HOME_DIR_SETTING = "HOME_DIR";
+    private static final String NEXT_CELL = "</td><td class='bodytext'>";
+    private static final String NEXT_AMOUNT_CELL = "</td><td align='right' class='bodytext'>";
     private static final long serialVersionUID = 1L;
 
     private static Logger logger = MiscUtils.getLogger();
@@ -75,13 +78,11 @@ public class OhipClaimExtractService implements Serializable {
     private String billingUnit;
     private String content;
     private int count = 0;
-    private DateRange dateRange = null;
     public String[] dbParam;
     private String demoName;
     private String demoSex = "";
     private String diagcode;
     private String dob;
-    private String eFlag = "";
     public String errorMsg = "";
     public String errorPartMsg = "";
     private String fee;
@@ -145,7 +146,7 @@ public class OhipClaimExtractService implements Serializable {
     public OhipClaimExtractService(BillingDao billingDao, BillingDetailDao billingDetailDao) {
         this.billingDao = billingDao;
         this.billingDetailDao = billingDetailDao;
-        formatter = new SimpleDateFormat("yyyyMMdd"); //yyyyMMddHmm");
+        formatter = new SimpleDateFormat(MINISTRY_DATE_FORMAT); //yyyyMMddHmm");
         today = new java.util.Date();
         output = formatter.format(today);
     }
@@ -180,7 +181,7 @@ public class OhipClaimExtractService implements Serializable {
             referral = "";
             referralDoc = space(6);
         }
-        outPatientDateValue = (visitDate == null) ? space(8) : UtilDateUtilities.DateToString(visitDate, "yyyyMMdd");
+        outPatientDateValue = (visitDate == null) ? space(8) : UtilDateUtilities.DateToString(visitDate, MINISTRY_DATE_FORMAT);
         spec = (specCode != null && specCode.equals("O")) ? "HCP" : "WCB";
         hin = (hin.length() < 12) ? (hin + space(12 - hin.length())) : hin.substring(0, 12);
         hin = hin.toUpperCase();
@@ -227,7 +228,7 @@ public class OhipClaimExtractService implements Serializable {
     private String buildHTMLContentHeader() {
         // Patient/provider data flows into HTML body content; encode each
         // interpolation with SafeEncode.forHtmlContent so a malformed name
-        // or HIN cannot inject markup or script into genSimulation.jsp.
+        // or HIN cannot inject markup or script into the report.
         String ret = null;
         ret = "\n<table width='100%' border='0' cellspacing='0' cellpadding='0'>\n"
                 + "<tr><td colspan='4' class='bodytext'>OHIP Invoice for OHIP No." + SafeEncode.forHtmlContent(providerNo)
@@ -244,12 +245,12 @@ public class OhipClaimExtractService implements Serializable {
         String ret = null;
         if (invCount == 0) {
             ret = "\n<tr><td class='bodytext'>" + SafeEncode.forHtmlContent(invNo)
-                    + "</td><td class='bodytext'>" + SafeEncode.forHtmlContent(demoName)
-                    + "</td><td class='bodytext'>" + SafeEncode.forHtmlContent(hcHin)
-                    + "</td><td class='bodytext'>" + SafeEncode.forHtmlContent(apptDate)
-                    + "</td><td class='bodytext'>" + SafeEncode.forHtmlContent(serviceCode)
-                    + "</td><td align='right' class='bodytext'>" + SafeEncode.forHtmlContent(fee)
-                    + "</td><td align='right' class='bodytext'>" + SafeEncode.forHtmlContent(diagcode)
+                    + NEXT_CELL + SafeEncode.forHtmlContent(demoName)
+                    + NEXT_CELL + SafeEncode.forHtmlContent(hcHin)
+                    + NEXT_CELL + SafeEncode.forHtmlContent(apptDate)
+                    + NEXT_CELL + SafeEncode.forHtmlContent(serviceCode)
+                    + NEXT_AMOUNT_CELL + SafeEncode.forHtmlContent(fee)
+                    + NEXT_AMOUNT_CELL + SafeEncode.forHtmlContent(diagcode)
                     + "</td><td class='bodytext'> &nbsp; &nbsp;"
                     + SafeEncode.forHtmlContent(referral)
                     + SafeEncode.forHtmlContent(hcFlag)
@@ -258,8 +259,8 @@ public class OhipClaimExtractService implements Serializable {
             ret = "\n<tr><td class='bodytext'>&nbsp;</td> <td class='bodytext'>&nbsp;</td>"
                     + "<td class='bodytext'>&nbsp;</td> <td class='bodytext'>&nbsp;</td>" + "<td class='bodytext'>"
                     + SafeEncode.forHtmlContent(serviceCode)
-                    + "</td><td align='right' class='bodytext'>" + SafeEncode.forHtmlContent(fee)
-                    + "</td><td align='right' class='bodytext'>" + SafeEncode.forHtmlContent(diagcode)
+                    + NEXT_AMOUNT_CELL + SafeEncode.forHtmlContent(fee)
+                    + NEXT_AMOUNT_CELL + SafeEncode.forHtmlContent(diagcode)
                     + "</td><td class='bodytext'>&nbsp;</td></tr>";
         }
         return ret;
@@ -363,9 +364,8 @@ public class OhipClaimExtractService implements Serializable {
     }
 
     /**
-     * Loads eligible claims for the configured provider/date range, builds the
-     * extract content in this instance, and marks claims billed when
-     * {@code eFlag} is {@code "1"}.
+     * Loads the open claims of the configured provider, builds the extract content
+     * in this instance and marks the claims as billed.
      */
     public void dbQuery() {
         loadClaims(null);
@@ -391,12 +391,11 @@ public class OhipClaimExtractService implements Serializable {
 
             List<String> statuses = List.of("O", "W");
             List<Billing> claims = billingProviderNo == null
-                    ? billingDao.findByProviderStatusAndDates(providerNo, statuses, dateRange)
-                    : billingDao.findByProviderStatusAndDates(providerNo, billingProviderNo, statuses, dateRange);
+                    ? billingDao.findByProviderStatusAndDates(providerNo, statuses, null)
+                    : billingDao.findByProviderStatusAndDates(providerNo, billingProviderNo, statuses, null);
             for (Billing b : claims) {
                 patientCount++;
                 invNo = "" + b.getId();
-                //   ohipVer = b.getorganization_spec_code");
                 inPatient = "" + b.getClinicNo();
                 // if there is no clinic no for a clinic, it should be an empty str
                 inPatient = "0".equals(inPatient) ? "    " : inPatient;
@@ -420,10 +419,9 @@ public class OhipClaimExtractService implements Serializable {
                     diagcode = bd.getDiagnosticCode();
                     // changed the following line for the no need of diagcode 
                     diagcode = ":::".equals(diagcode) ? "   " : diagcode;
-                    //appt = rs2.getDate("appointment_date").toString();
                     billingUnit = bd.getBillingUnit();
                     count = 6 - fee.length();
-                    apptDate = UtilDateUtilities.DateToString(bd.getAppointmentDate(), "yyyyMMdd");
+                    apptDate = UtilDateUtilities.DateToString(bd.getAppointmentDate(), MINISTRY_DATE_FORMAT);
                     bdFee = BillingMoney.amount(fee);
                     BigTotal = BigTotal.add(bdFee);
                     checkItem();
@@ -434,9 +432,7 @@ public class OhipClaimExtractService implements Serializable {
                 }
                 checkNoDetailRecord(invCount);
                 htmlContent += printErrorPartMsg();
-                if (eFlag.compareTo("1") == 0) {
-                    setAsBilled(invNo);
-                }
+                setAsBilled(invNo);
             }
             hcCount = hcCount + healthcardCount;
             pCount = pCount + patientCount;
@@ -474,10 +470,6 @@ public class OhipClaimExtractService implements Serializable {
 
     public String getHtmlCode() {
         return htmlCode;
-    }
-
-    public String getHtmlValue() {
-        return htmlValue;
     }
 
     public String getInvNo() {
@@ -532,15 +524,6 @@ public class OhipClaimExtractService implements Serializable {
         batchCount = newBatchCount;
     }
 
-    public synchronized void setDateRange(DateRange newDateRange) {
-        dateRange = newDateRange;
-    }
-
-    /** Sets whether extracted claims remain unchanged ({@code "0"}) or are marked billed ({@code "1"}). */
-    public synchronized void seteFlag(String neweFlag) {
-        eFlag = neweFlag;
-    }
-
     public synchronized void setGroupNo(String newGroupNo) {
         groupNo = newGroupNo;
     }
@@ -586,10 +569,10 @@ public class OhipClaimExtractService implements Serializable {
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public void writeFile(String value1) {
-        String home_dir = CarlosProperties.getInstance().getProperty("HOME_DIR");
+        String home_dir = CarlosProperties.getInstance().getProperty(HOME_DIR_SETTING);
         File safeFile;
         try {
-            File homeDir = PathValidationUtils.validateConfiguredDirectory(home_dir, "HOME_DIR");
+            File homeDir = PathValidationUtils.validateConfiguredDirectory(home_dir, HOME_DIR_SETTING);
             safeFile = PathValidationUtils.validatePath(ohipFilename, homeDir);
         } catch (SecurityException e) {
             logger.error("Path traversal attempt detected for OHIP file: {}", LogSafe.exceptionTrace(e));
@@ -617,10 +600,10 @@ public class OhipClaimExtractService implements Serializable {
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public void writeHtml(String htmlvalue1) {
-        String home_dir1 = CarlosProperties.getInstance().getProperty("HOME_DIR");
+        String home_dir1 = CarlosProperties.getInstance().getProperty(HOME_DIR_SETTING);
         File safeFile;
         try {
-            File homeDir = PathValidationUtils.validateConfiguredDirectory(home_dir1, "HOME_DIR");
+            File homeDir = PathValidationUtils.validateConfiguredDirectory(home_dir1, HOME_DIR_SETTING);
             safeFile = PathValidationUtils.validatePath(htmlFilename, homeDir);
         } catch (SecurityException e) {
             logger.error("Path traversal attempt detected for HTML file: {}", LogSafe.exceptionTrace(e));

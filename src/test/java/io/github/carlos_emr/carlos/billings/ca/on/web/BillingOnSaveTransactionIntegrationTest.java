@@ -2,8 +2,16 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingEditWithApptNoViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnReviewViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService.Payment;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnReviewDiagPersister;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ReplacedBillRemovalService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ReviewedBillService;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Billing;
@@ -18,18 +26,22 @@ import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.ui.ExtendedModelMap;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** Real database commit/rollback at the action's transaction boundary, including token retry. */
+/** The bill, the appointment and the replaced bill in a real database: all stored or nothing, and once more after a failure. */
 @Tag("integration") @Tag("billing")
 class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
     @ParameterizedTest
-    @ValueSource(strings={"appointment-exception","appointment-false","cleanup-exception","cleanup-refused"})
+    @ValueSource(strings={"appointment-exception","appointment-false","cleanup-exception","cleanup-refused","claim-refused","claim-exception"})
     void shouldRollbackWholeOperationAndAllowOneSuccessfulRetry_afterDependentWriteFailure(String failure) {
         var dataSource=new JdbcDataSource();dataSource.setURL("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1");
         var jdbc=new JdbcTemplate(dataSource);
@@ -39,20 +51,18 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
         jdbc.update("insert into appointment_state values (880,'t')");
         jdbc.update("insert into old_bill_state values (9,'O')");
         var transactions=new DataSourceTransactionManager(dataSource);
-        var security=mock(SecurityInfoManager.class);when(security.hasPrivilege(any(),eq("_billing"),eq("w"),isNull())).thenReturn(true);
         var bills=mock(BillingDao.class);var service=mock(BillingClaimSubmissionService.class);
         var request=new MockHttpServletRequest("POST","/billing/CA/ON/billingONSave");
         var response=new MockHttpServletResponse();var user=mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),user);
-        request.setParameter("demographic_no","101");request.setParameter("billingAction","SAVE");
+        request.setParameter("demographic_no","101");
         request.setParameter("xml_billtype","HCP");request.setParameter("appointment_no","880");
         request.setParameter("billNo_old","9");request.setParameter("billStatus_old","O");
         request.setParameter(FormSubmissionGuard.PARAMETER,FormSubmissionGuard.issue(request.getSession(),
                 FormSubmissionGuard.Scope.BILLING_ON_SAVE,"101"));
-        when(service.getSubmission(request)).thenReturn(new BillingClaimSubmissionService.BillingClaimSubmission(
+        when(service.getSubmission(request,Payment.AS_ENTERED)).thenReturn(new BillingClaimSubmissionService.BillingClaimSubmission(
                 new io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto(),List.of()));
-        when(service.saveBillingWithExtAndPayee(any(),eq(request),eq("HCP"),any())).thenAnswer(call->{
+        when(service.saveBillingWithExtAndPayee(any(),eq(request),eq("HCP"),any(),eq(Payment.AS_ENTERED))).thenAnswer(call->{
             jdbc.update("insert into claims default values");
             return new BillingClaimSubmissionService.SaveResult(true,jdbc.queryForObject("select max(id) from claims",Integer.class));
         });
@@ -65,30 +75,49 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
             }
             return true;
         });
-        when(bills.find(9)).thenAnswer(call->{var bill=new Billing();bill.setStatus("O");return bill;});
+        when(bills.findForUpdate(9)).thenAnswer(call->{var bill=new Billing();bill.setStatus("O");return bill;});
         doAnswer(call->{
             jdbc.update("update old_bill_state set state='D' where id=9");
             if(failure.equals("cleanup-exception") && inject.getAndSet(false)) throw new IllegalStateException("Synthetic cleanup failure");
             return null;
         }).when(bills).merge(any());
         if(failure.equals("cleanup-refused")) request.setParameter("billStatus_old","B");
-        var props=mock(CarlosProperties.class);when(props.getProperty("isNewONbilling","")).thenReturn("false");
-        var action=new BillingOnSaveController(mock(UserPropertyDAO.class),bills,service,
-                mock(BillingCorrectionRecordService.class),transactions);
+        var claims=mock(BillingCorrectionRecordService.class);
+        when(claims.unbillClaim(9,"999998")).thenAnswer(call->{
+            jdbc.update("update old_bill_state set state='D' where id=9");
+            if(inject.getAndSet(false)) {
+                if(failure.endsWith("refused")) return UnbillOutcome.REFUSED_BILLED_OR_SETTLED;
+                throw new IllegalStateException("Synthetic claim failure");
+            }
+            return UnbillOutcome.DELETED;
+        });
+        var props=mock(CarlosProperties.class);when(props.getProperty("isNewONbilling","")).thenReturn(String.valueOf(failure.startsWith("claim")));
+        // With the transaction that Spring puts around it: it has to join the one of the new bill.
+        var proxy=new ProxyFactory(new ReplacedBillRemovalService(bills,claims));proxy.setProxyTargetClass(true);
+        proxy.addAdvice(new TransactionInterceptor(transactions,new AnnotationTransactionAttributeSource()));
+        var controller=new BillingEntryController(mock(BillingOnFormViewModelAssembler.class),
+                mock(BillingEditWithApptNoViewModelAssembler.class),
+                mock(BillingOnReviewDiagPersister.class),mock(BillingOnReviewViewModelAssembler.class),
+                new ReviewedBillService(service,(ReplacedBillRemovalService)proxy.getProxy(),transactions),mock(UserPropertyDAO.class),
+                mock(SecurityInfoManager.class));
         try(var properties=mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(props);
-            if(failure.endsWith("exception")) assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(IllegalStateException.class);
-            else assertThat(action.execute(request, response)).isEqualTo("failure");
+            var failed=new ExtendedModelMap();
+            if(failure.endsWith("exception")) assertThatThrownBy(() -> controller.save(request, response, user, failed)).isInstanceOf(IllegalStateException.class);
+            else {controller.save(request, response, user, failed);assertThat(failed).containsEntry("billingFailed",true);}
             assertThat(jdbc.queryForObject("select count(*) from claims",Integer.class)).isZero();
             assertThat(jdbc.queryForObject("select state from appointment_state where id=880",String.class)).isEqualTo("t");
             assertThat(jdbc.queryForObject("select state from old_bill_state where id=9",String.class)).isEqualTo("O");
             request.setParameter("billStatus_old","O");
-            assertThat(action.execute(request, response)).isEqualTo("success");
-            assertThat(action.execute(request, response)).isEqualTo("success");
+            for(int press=0;press<2;press++) {
+                var saved=new ExtendedModelMap();
+                assertThat(controller.save(request, response, user, saved)).isEqualTo("billing/CA/ON/billingONSave");
+                assertThat(saved).containsKey("billingNo").doesNotContainKey("billingFailed");
+            }
             assertThat(jdbc.queryForObject("select count(*) from claims",Integer.class)).isEqualTo(1);
             assertThat(jdbc.queryForObject("select state from appointment_state where id=880",String.class)).isEqualTo("b");
             assertThat(jdbc.queryForObject("select state from old_bill_state where id=9",String.class)).isEqualTo("D");
-            verify(service,times(2)).saveBillingWithExtAndPayee(any(),eq(request),eq("HCP"),any());
+            verify(service,times(2)).saveBillingWithExtAndPayee(any(),eq(request),eq("HCP"),any(),any());
         } finally {jdbc.execute("drop all objects");}
     }
 }

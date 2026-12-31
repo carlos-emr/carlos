@@ -50,9 +50,9 @@ class AdministrationBillingMenuIntegrationTest {
             "billing/CA/BC/GenerateTeleplanFile", "billing/CA/BC/ManageTeleplan", "billing/CA/BC/ViewBillingTA",
             "billing/CA/BC/ViewReconcileReports", "billing/CA/BC/ViewBillingAccountReports");
     private static final Set<String> ON_BILLING_READ = Set.of("billing/CA/ON/ViewBillingOHIPsimulation",
-            "billing/CA/ON/ViewBillingOHIPreport", "billing/CA/ON/ViewInrReportINR", "billing/CA/ON/ViewGenRA",
-            "billing/CA/ON/ViewBillStatus", "billing/CA/ON/endYearStatement");
-    private static final Set<String> ON_BILLING_WRITE = Set.of("billing/CA/ON/ViewBillingCorrection",
+            "billing/CA/ON/ViewBillingONMRI", "billing/CA/ON/ViewInrReportINR", "billing/CA/ON/ViewGenRA",
+            "billing/CA/ON/ViewBillingONStatus", "billing/CA/ON/endYearStatement");
+    private static final Set<String> ON_BILLING_WRITE = Set.of("billing/CA/ON/BillingONCorrection",
             "billing/CA/ON/BatchBill", "billing/CA/ON/managePaymentType");
 
     private static final JspAccountRights ACCOUNT = new JspAccountRights();

@@ -23,13 +23,11 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.util.List;
 
-import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
  * Write access for diagnostic-code description edits from
@@ -46,59 +44,16 @@ public class DiagCodeDescriptionPersister {
     }
 
     /**
-     * The diagnostic code an Update button's value names. The search page labels
-     * each button "{@code <localised Update> <code>}", and codes contain no spaces,
-     * so the code is the text after the last space: all of it, whether it has
-     * three characters or four. Taking only the last three characters, as this
-     * once did, turned {@code 2740} into {@code 740} and rewrote the wrong code.
-     * A value with no space (the old {@code update001} form) keeps that legacy
-     * last-three-characters reading.
+     * Gives every entry of a diagnostic code the same description.
      *
-     * @param submitValue the {@code update} request parameter
-     * @return the code, or {@code null} when the value cannot carry one
+     * @return the number of entries, 0 for an unknown code
      */
-    public static String codeFromSubmitValue(String submitValue) {
-        if (submitValue == null) {
-            return null;
+    public int updateDescription(String code, String newDescription) {
+        List<DiagnosticCode> entries = diagnosticCodeDao.findByDiagnosticCode(code);
+        for (DiagnosticCode entry : entries) {
+            entry.setDescription(newDescription);
+            diagnosticCodeDao.merge(entry);
         }
-        int space = submitValue.lastIndexOf(' ');
-        if (space >= 0) {
-            String code = submitValue.substring(space + 1);
-            return code.isEmpty() ? null : code;
-        }
-        return submitValue.length() < 3 ? null : submitValue.substring(submitValue.length() - 3);
-    }
-
-    public boolean updateDescription(String submitValue, String newDescription) {
-        String code = codeFromSubmitValue(submitValue);
-        if (code == null) {
-            throw new DiagDescriptionUpdateException("", "missing diagnostic code");
-        }
-        if (newDescription == null) {
-            // No description field reached the server for this code; writing
-            // null would blank the stored text rather than leave it unchanged.
-            throw new DiagDescriptionUpdateException(code, "missing description");
-        }
-        try {
-            List<DiagnosticCode> matches = diagnosticCodeDao.findByDiagnosticCode(code);
-            if (matches == null || matches.isEmpty()) {
-                throw new DiagDescriptionUpdateException(code, "diagnostic code not found");
-            }
-            for (DiagnosticCode dcode : matches) {
-                dcode.setDescription(newDescription);
-                diagnosticCodeDao.merge(dcode);
-            }
-            return true;
-        } catch (RuntimeException ex) {
-            if (ex instanceof DiagDescriptionUpdateException) {
-                throw ex;
-            }
-            Logger logger = MiscUtils.getLogger();
-            if (logger.isErrorEnabled()) {
-                logger.error("Diagnostic code update failed; diagnostic code omitted from log; causeType={}",
-                        ex.getClass().getName());
-            }
-            throw new DiagDescriptionUpdateException(code, ex);
-        }
+        return entries.size();
     }
 }

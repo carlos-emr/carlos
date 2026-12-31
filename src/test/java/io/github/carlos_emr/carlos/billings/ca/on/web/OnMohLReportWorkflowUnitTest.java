@@ -27,24 +27,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnMohLReportViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import javax.xml.XMLConstants;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
@@ -56,7 +53,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -75,8 +71,6 @@ class OnMohLReportWorkflowUnitTest {
 
     private String previousInbox;
     private String previousArchive;
-    private SecurityInfoManager security;
-    private LoggedInInfo loggedInInfo;
     private OnMohFilenameValidator validator;
     private OnMohLReportViewModelAssembler assembler;
 
@@ -85,9 +79,6 @@ class OnMohLReportWorkflowUnitTest {
         CarlosProperties props = CarlosProperties.getInstance();
         previousInbox = props.getProperty("ONEDT_INBOX");
         previousArchive = props.getProperty("ONEDT_ARCHIVE");
-        security = mock(SecurityInfoManager.class);
-        loggedInInfo = mock(LoggedInInfo.class);
-        when(security.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
         validator = new OnMohFilenameValidator();
         assembler = new OnMohLReportViewModelAssembler(validator);
     }
@@ -100,18 +91,13 @@ class OnMohLReportWorkflowUnitTest {
 
     @Test
     void shouldThrowSecurityException_whenAdminBillingWritePrivilegeDenied() {
-        when(security.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(false);
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/billing/CA/ON/billingLreport");
+        OnMohLReportController controller = new OnMohLReportController(validator, assembler);
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        MockHttpServletRequest request = new MockHttpServletRequest();
 
-        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                    .thenReturn(loggedInInfo);
-
-            OnMohLReportController action = new OnMohLReportController(validator, assembler);
-            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin.billing)");
-        }
+        assertThatThrownBy(() -> DeclaredRights.check(controller, "show", security, request))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.billing)");
     }
 
     @Test
@@ -130,13 +116,7 @@ class OnMohLReportWorkflowUnitTest {
         request.setParameter("filename", "L1ES9999.xml");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                    .thenReturn(loggedInInfo);
-
-            OnMohLReportController action = new OnMohLReportController(validator, assembler);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-        }
+        assertThat(show(request, response)).isEqualTo("billing/CA/ON/billingLreport");
 
         OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReportController.VIEW_MODEL_ATTR);
         assertThat(vm.getFileName()).isEqualTo("L1OU1234.xml");
@@ -165,13 +145,7 @@ class OnMohLReportWorkflowUnitTest {
         request.setParameter("filename", "L1ES0001.xml");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                    .thenReturn(loggedInInfo);
-
-            OnMohLReportController action = new OnMohLReportController(validator, assembler);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-        }
+        assertThat(show(request, response)).isEqualTo("billing/CA/ON/billingLreport");
 
         OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReportController.VIEW_MODEL_ATTR);
         assertThat(vm.getStylesheetName()).isEqualTo("ES");
@@ -210,13 +184,7 @@ class OnMohLReportWorkflowUnitTest {
         request.setParameter("filename", "L1ESLINK.xml");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                    .thenReturn(loggedInInfo);
-
-            OnMohLReportController action = new OnMohLReportController(validator, assembler);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-        }
+        assertThat(show(request, response)).isEqualTo("billing/CA/ON/billingLreport");
 
         OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReportController.VIEW_MODEL_ATTR);
         assertThat(vm.getReportXml()).isEmpty();
@@ -231,13 +199,7 @@ class OnMohLReportWorkflowUnitTest {
         request.setParameter("filename", "L1ES0002.xml");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                    .thenReturn(loggedInInfo);
-
-            OnMohLReportController action = new OnMohLReportController(validator, assembler);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-        }
+        assertThat(show(request, response)).isEqualTo("billing/CA/ON/billingLreport");
 
         OnMohLReportViewModel vm = (OnMohLReportViewModel) request.getAttribute(OnMohLReportController.VIEW_MODEL_ATTR);
         assertThat(vm.getReportXml()).isEmpty();
@@ -355,16 +317,15 @@ class OnMohLReportWorkflowUnitTest {
 
     private void executeAndAssertBadRequest(
             MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
-        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                    .thenReturn(loggedInInfo);
+        assertThat(show(request, response)).isNull();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(request.getAttribute(OnMohLReportController.VIEW_MODEL_ATTR)).isNull();
+        assertThat(request.getAttribute(OnMohLReportController.ERROR_MESSAGE_ATTR)).isNull();
+    }
 
-            OnMohLReportController action = new OnMohLReportController(validator, assembler);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-            assertThat(request.getAttribute(OnMohLReportController.VIEW_MODEL_ATTR)).isNull();
-            assertThat(request.getAttribute(OnMohLReportController.ERROR_MESSAGE_ATTR)).isNull();
-        }
+    private String show(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
+        return PageRequests.call(new OnMohLReportController(validator, assembler), "show", request, response,
+                Locale.ENGLISH);
     }
 
     private static String transformXml(Path xslPath, String xml) throws Exception {

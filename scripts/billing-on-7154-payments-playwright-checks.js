@@ -37,7 +37,7 @@ const { pageCount, pageText } = require('./lib/pdf-graph');
 const NAME = 'billing-on-7154-payments';
 const STEPS = 11;
 const PAYMENT = '/billing/CA/ON/billingON3rdPayments';
-const STATUS = '/billing/CA/ON/ViewBillStatus';
+const STATUS = '/billing/CA/ON/ViewBillingONStatus';
 const RECEIVED = '/billing/CA/ON/BillingONPayment';
 const PAYMENT_TYPES = '/billing/CA/ON/managePaymentType';
 const LIST_PRINT = '/BillingInvoiceListPrint';
@@ -265,7 +265,7 @@ async function verifyPaymentForm(page, bill) {
   const form = page.locator('#editPayment');
   await form.waitFor();
   check(await form.locator('input[name="billingNo"]').inputValue() === bill.id, 'The payment form is for another invoice');
-  check(await form.locator('input[name="itemId0"]').inputValue() === bill.items[0], 'The payment form is for another line');
+  check(await form.locator('input[name="itemId"]').inputValue() === bill.items[0], 'The payment form is for another line');
 }
 
 async function openPaymentAction(s, bill) {
@@ -276,23 +276,29 @@ async function openPaymentAction(s, bill) {
   return page;
 }
 
-async function post(s, route, form, timeout = 30000) {
+async function post(s, route, form, { timeout = 30000, redirectTo } = {}) {
   const params = new URLSearchParams();
   for (const [field, raw] of Object.entries(form)) {
     for (const value of Array.isArray(raw) ? raw : [raw]) params.append(field, value);
   }
   return authenticatedProbe(s, h.appUrl(s.config.baseUrl, route), {
-    method: 'POST', allowPost: true, mutatingPost: true, timeout,
+    method: 'POST', allowPost: true, mutatingPost: true, timeout, redirectTo,
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     data: params.toString(),
   });
 }
 
+/** Returns the payments list that a refusal shows, and an empty text after a deletion. */
 async function removePayment(s, bill, id) {
-  const response = await post(s, PAYMENT, { method: 'deletePayment', billingNo: bill.id, id });
+  const response = await post(s, PAYMENT + 'Delete', { billingNo: bill.id, id }, { redirectTo: PAYMENT });
   try {
+    if (response.status() === 302) {
+      check(new URL(response.headers().location, s.config.baseUrl).search === '?billingNo=' + bill.id,
+        'Payment deletion did not lead back to the payments of its invoice');
+      return '';
+    }
     check(response.status() === 200 && response.headers()['content-type']?.includes('text/html'),
-      'Payment deletion did not return its HTML payments list');
+      'A refused payment deletion did not return its HTML payments list');
     const html = await response.text();
     check(html.includes('PAYMENTS LIST'), 'The returned page was not the payments list');
     return html;
@@ -680,7 +686,7 @@ async function badDebtSettlement(s, f) {
     [response] = await stage('Capture the native Save & settle response and reload', () => Promise.all([
       page.waitForResponse(candidate => {
         const request = candidate.request();
-        if (request.method() !== 'POST' || !new URL(candidate.url()).pathname.endsWith(PAYMENT)) return false;
+        if (request.method() !== 'POST' || !new URL(candidate.url()).pathname.endsWith(PAYMENT + 'Save')) return false;
         const submitted = new URLSearchParams(request.postData() || '');
         return submitted.get('billingNo') === bill.id && submitted.get('status') === 'S';
       }, { timeout: 20000 }),
@@ -716,9 +722,9 @@ async function statusRefusals(s, f) {
     const page = await openPaymentAction(s, bill);
     const token = await page.locator('#editPayment input[name="carlosFormSubmission"]').inputValue();
     check(token, 'The actual payment form gave no submission token');
-    const response = await post(s, PAYMENT, {
-      method: 'savePayment', billingNo: bill.id, size: '1', itemId0: bill.items[0], sel0: 'payment',
-      payment0: '10.00', discount0: '0.00', paymentType: f.payType, paymentDate: f.day,
+    const response = await post(s, PAYMENT + 'Save', {
+      billingNo: bill.id, itemId: bill.items[0], sel: 'payment', payment: '10.00', discount: '0.00',
+      paymentType: f.payType, paymentDate: f.day,
       carlosFormSubmission: token,
     });
     try {
@@ -749,7 +755,7 @@ async function impossiblePaymentDate(s, f) {
   const failures = [];
   let sent = 0;
   page.on('request', request => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith(PAYMENT)) sent++;
+    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith(PAYMENT + 'Save')) sent++;
   });
   const date = page.locator('#paymentDate');
   await page.locator('#payment0').fill('10.00');
@@ -766,9 +772,9 @@ async function impossiblePaymentDate(s, f) {
     if (await page.locator('#payment0').inputValue() !== '10.00') failures.push(name + ' discarded the typed amount');
     sent = 0;
   }
-  const response = await post(s, PAYMENT, {
-    method: 'savePayment', billingNo: bill.id, size: '1', itemId0: bill.items[0], sel0: 'payment',
-    payment0: '10.00', discount0: '0.00', paymentType: f.payType, paymentDate: '2026-02-31',
+  const response = await post(s, PAYMENT + 'Save', {
+    billingNo: bill.id, itemId: bill.items[0], sel: 'payment', payment: '10.00', discount: '0.00',
+    paymentType: f.payType, paymentDate: '2026-02-31',
     carlosFormSubmission: await page.locator('#editPayment input[name="carlosFormSubmission"]').inputValue(),
   });
   try {
@@ -874,7 +880,7 @@ async function bulkPrint(s, f, context, directory) {
 
     // An over-limit POST is a business-boundary request using only owned invoices.
     const response = await stage('Submit the oversized 101-invoice form by POST',
-      () => post(s, LIST_PRINT, { invoiceAction: ids }, 120000));
+      () => post(s, LIST_PRINT, { invoiceAction: ids }, { timeout: 120000 }));
     let serverRefused;
     let boundaryStatus;
     try {
@@ -917,7 +923,7 @@ async function bulkPrint(s, f, context, directory) {
         () => statusReport(s, context, { day: pairDate, admin }));
       bytes = await printNativeSelection(freshReport, selected);
     } else {
-      const positive = await post(s, LIST_PRINT, { invoiceAction: selectedIds }, 120000);
+      const positive = await post(s, LIST_PRINT, { invoiceAction: selectedIds }, { timeout: 120000 });
       try {
         check(positive.status() === 200 && positive.headers()['content-type']?.includes('application/pdf'),
           'The frozen two-invoice POST control did not deliver a PDF');

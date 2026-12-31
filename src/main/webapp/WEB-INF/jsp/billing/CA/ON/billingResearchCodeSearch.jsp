@@ -31,12 +31,6 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    // ViewBillingResearchCodeSearchController enforces _billing r and assembles
-    // the view model with the IchppccodeDao lookup the JSP body used to
-    // perform. Defensive fallback: empty stub if forwarded here without the
-    // canonical action.
-    %>
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -78,7 +72,7 @@
 
         <tr bgcolor="<carlos:encode value='${__color}' context='htmlAttribute'/>">
             <td width="12%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><input type="checkbox" name="code_<carlos:encode value='${__row.code}' context='htmlAttribute'/>"><carlos:encode value="${__row.code}" context="html"/>
+                                  size="2"><input type="checkbox" name="selected" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"><carlos:encode value="${__row.code}" context="html"/>
             </font></td>
             <td width="88%"><font face="Arial, Helvetica, sans-serif"
                                   size="2"><carlos:encode value="${__row.description}" context="html"/>
@@ -101,7 +95,7 @@
         </script>
         </c:if>
     </table>
-    <input type="submit" name="submit" value="Confirm"><input
+    <input type="submit" value="Confirm"><input
         type="button" name="cancel" value="Cancel"
         onclick="javascript:window.close()">
     <p></p>

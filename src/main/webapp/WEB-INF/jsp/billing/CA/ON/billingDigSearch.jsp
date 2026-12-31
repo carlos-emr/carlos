@@ -33,13 +33,6 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%
-    // ViewBillingDiagSearchController enforces _billing r and assembles the
-    // view model with the DiagnosticCodeDao lookups + name2 JS-path
-    // parsing the JSP body used to perform inline. Defensive fallback:
-    // empty stub if forwarded here without the canonical action.
-    %>
-
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -122,9 +115,7 @@
                value="<fmt:message key="billing.billingDigSearch.btnSearch"/>"/>
     </form>
 
-    <form name="diagcode" id="diagcode" method="post"
-          action="${pageContext.request.contextPath}/billing/CA/ON/BillingDigUpdate">
-        <table style="width:800px; margin:auto" class="table-striped table-sm">
+        <table id="diagcode" style="width:800px; margin:auto" class="table-striped table-sm">
             <thead>
             <tr>
                 <th style="width:12%"><b><fmt:message key="billing.billingDigSearch.formCode"/></b></th>
@@ -137,15 +128,11 @@
                 <td style="width:12%"><a
                         href="javascript:CodeAttach('<carlos:encode value='${__row.code}' context='javaScriptAttribute'/>|<carlos:encode value='${__row.description}' context='javaScriptAttribute'/>')"><carlos:encode value="${__row.code}" context="html"/>
                 </a></td>
-                <%-- Prefixed name: a control named with a bare numeric dx code made
-                     CSRFGuard's form.elements[...] lookup resolve it as an index and
-                     throw, so the update form never received its token (#4130).
-                     BillingDiagUpdateController reads desc_<code>. --%>
-                <td style="width:88%"><input type="text" class="form-control" style="margin-bottom: 0px;"
-                                             name="desc_<carlos:encode value='${__row.code}' context='htmlAttribute'/>"
-                                             value="<carlos:encode value='${__row.description}' context='htmlAttribute'/>">&nbsp;<input type="submit" class="btn btn-secondary"
-                                                                                 name="update"
-                                                                                 value="<fmt:message key="billing.billingDigSearch.btnUpdate"/> <carlos:encode value='${__row.code}' context='htmlAttribute'/>">
+                <td style="width:88%"><form method="post" action="${pageContext.request.contextPath}/billing/CA/ON/BillingDigUpdate"><input
+                        type="hidden" name="code" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"><input
+                        type="text" class="form-control" style="margin-bottom: 0px;" name="description" aria-label="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"
+                        value="<carlos:encode value='${__row.description}' context='htmlAttribute'/>">&nbsp;<input type="submit" class="btn btn-secondary"
+                        value="<fmt:message key="billing.billingDigSearch.btnUpdate"/> <carlos:encode value='${__row.code}' context='htmlAttribute'/>"></form>
                 </td>
             </tr>
             </c:forEach>
@@ -165,7 +152,6 @@
             </c:if>
             </tbody>
         </table>
-    </form>
     <p>&nbsp;</p>
     </body>
 </html>

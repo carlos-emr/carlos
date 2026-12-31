@@ -32,6 +32,7 @@ import java.io.File;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -46,20 +47,23 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 /**
  * Finds the clinic's invoice letterhead: the active document of the {@code invoice_head_logo_doctype} type
- * ("invoice letterhead" by default), stored in DOCUMENT_DIR. {@link DisplayInvoiceLogoController} serves it, and
+ * ("invoice letterhead" by default), stored in DOCUMENT_DIR. {@code ThirdPartyInvoiceController} serves it, and
  * the Ontario third-party invoice asks here whether it can show it.
  */
 @Service
 public class InvoiceLetterheadResolver {
+
+    private static final String JPEG = "image/jpeg";
+
     /** The letterhead file extensions the invoice can show (any case), and the type each is served as. */
     private static final Map<String, String> IMAGE_TYPES;
 
     static {
         Map<String, String> types = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         types.put("png", "image/png");
-        types.put("jpg", "image/jpeg");
-        types.put("jpeg", "image/jpeg");
-        types.put("jpe", "image/jpeg");
+        types.put("jpg", JPEG);
+        types.put("jpeg", JPEG);
+        types.put("jpe", JPEG);
         types.put("gif", "image/gif");
         types.put("bmp", "image/bmp");
         IMAGE_TYPES = Collections.unmodifiableMap(types);
@@ -78,23 +82,28 @@ public class InvoiceLetterheadResolver {
      * @return true when the invoice should show the letterhead instead of the clinic's details
      */
     public boolean hasServableLogo() {
+        return servableLogo().isPresent();
+    }
+
+    /** The file of the letterhead, if the invoice can show it. */
+    public Optional<File> servableLogo() {
         String logoPath = getLogoImgAbsPath();
         if (logoPath.isEmpty()) {
-            return false;
+            return Optional.empty();
         }
         File file = trustedFile(logoPath);
-        return imageContentType(file.getName()) != null && file.isFile();
+        return imageContentType(file.getName()) != null && file.isFile() ? Optional.of(file) : Optional.empty();
     }
 
     // FindSecBugs PATH_TRAVERSAL_IN: logoPath is the containment-validated path returned by getLogoImgAbsPath()
     // (validated within DOCUMENT_DIR there); resolveTrustedPath only canonicalizes the already-validated value.
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "logoPath is already containment-validated within DOCUMENT_DIR by getLogoImgAbsPath(); resolveTrustedPath only canonicalizes a trusted value")
-    static File trustedFile(String logoPath) {
+    private static File trustedFile(String logoPath) {
         return PathValidationUtils.resolveTrustedPath(new File(logoPath));
     }
 
     /** The content type to serve a letterhead file as, or null when the invoice cannot show it. */
-    static String imageContentType(String fileName) {
+    public static String imageContentType(String fileName) {
         int dot = fileName.lastIndexOf('.');
         return dot < 0 ? null : IMAGE_TYPES.get(fileName.substring(dot + 1));
     }

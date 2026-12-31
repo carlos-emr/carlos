@@ -131,14 +131,14 @@
                     }
                     const prefix = decoded.charAt(0).toUpperCase();
                     if (prefix === 'P' || prefix === 'S') {
-                        filenameInput.value = rawEncoded;
-                        viewForm.action = contextPath + '/servlet/io.github.carlos_emr.DocumentUploadServlet';
+                        filenameInput.value = decoded;
+                        viewForm.action = contextPath + '/billing/CA/ON/RaImportFromInbox';
                     } else if (prefix === 'L') {
                         filenameInput.value = decoded;
                         viewForm.action = contextPath + '/billing/CA/ON/billingLreport';
                     } else {
                         filenameInput.value = decoded;
-                        viewForm.action = contextPath + '/oscarBilling/DocumentErrorReportUpload';
+                        viewForm.action = contextPath + '/oscarBilling/DocumentErrorReportOpen';
                     }
                     reportFolderInput.value = folderSelect ? folderSelect.value : 'inbox';
                     await ensureFormCsrfToken(viewForm);

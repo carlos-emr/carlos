@@ -26,7 +26,7 @@
     View fragment for FluBillingAddController.
     Renders success/failure confirmation and closes the popup.
 
-    Request Attributes (set by FluBillingAddController):
+    Request attributes:
     - billSaved (Boolean): true if billing was saved successfully
 
     @since 2026-04-05

@@ -4,8 +4,12 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleAppliedChange;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleApplyResult;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleChange;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportRequest;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportResult;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleSelectedChange;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleValidationError;
 import io.github.carlos_emr.carlos.billings.ca.on.service.FeeScheduleImportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -16,6 +20,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
@@ -35,6 +40,7 @@ import org.mockito.ArgumentCaptor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -45,6 +51,9 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class ScheduleOfBenefitsUploadJspIntegrationTest {
     private static final String UPLOAD = "/billing/CA/ON/benefitScheduleUpload";
+    private static final String CHANGE = "/billing/CA/ON/benefitScheduleChange";
+    private static final FeeScheduleApplyResult APPLIED = new FeeScheduleApplyResult(
+            List.of(new FeeScheduleAppliedChange("A001A", new BigDecimal("33.70"))), List.of());
     private static final FeeScheduleImportService IMPORT = mock(FeeScheduleImportService.class);
 
     @TempDir
@@ -58,7 +67,6 @@ class ScheduleOfBenefitsUploadJspIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .controller(ScheduleOfBenefitsUploadController.class,
                         () -> new ScheduleOfBenefitsUploadController(IMPORT))
-                .controller(ViewBenefitScheduleUploadController.class, () -> new ViewBenefitScheduleUploadController())
                 .grantRole("admin", "x", security)
                 .start();
     }
@@ -130,6 +138,64 @@ class ScheduleOfBenefitsUploadJspIntegrationTest {
                 .startsWith("There was a problem uploading this SOB file")
                 .endsWith("No fees were changed. Correct these lines in the file and upload it again.");
         assertThat(page.select("ul.errorMessage")).isEmpty();
+    }
+
+    @Test
+    void shouldLeadABookmarkToTheForm_whenItNamesTheAddressOfTheUpload() throws Exception {
+        var answer = server.open(UPLOAD).render(ScheduleOfBenefitsUploadJspIntegrationTest::signIn);
+
+        assertThat(answer.status()).isEqualTo(302);
+        assertThat(answer.header("Location").orElseThrow()).endsWith("/billing/CA/ON/ViewBenefitScheduleUpload");
+    }
+
+    @Test
+    void shouldOfferEachChangeForReview_andTakeTheTickedOnes() throws Exception {
+        when(IMPORT.preview(any(), any())).thenReturn(new FeeScheduleImportResult(List.of(new FeeScheduleChange("A001A",
+                new BigDecimal("30.00"), new BigDecimal("33.70"), new BigDecimal("3.70"), "FAKE prices", "20260428",
+                "99999999", "FAKE, minor <b>assessment</b>", 1, false)), List.of(), false));
+
+        Document review = server.open(UPLOAD).parameter("showChangedCodes", "on")
+                .file("importFile", "FAKE.txt", "text/plain", "FAKE fees")
+                .render(ScheduleOfBenefitsUploadJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(review.select(".alert-success")).hasSize(1);
+        assertThat(review.select("form input[type=file]")).isEmpty();
+        assertThat(review.select("#sbForm").attr("action")).endsWith("/billing/CA/ON/benefitScheduleChange");
+        String ticked = review.select("#sbForm input[name=change]").attr("value");
+        assertThat(ticked).isEqualTo("A001A|33.70|20260428|99999999|FAKE, minor <b>assessment</b>");
+
+        when(IMPORT.applySelected(any())).thenReturn(APPLIED);
+        Document result = server.open(CHANGE).post().parameter("change", ticked)
+                .render(ScheduleOfBenefitsUploadJspIntegrationTest::signIn).assertOk().document();
+
+        verify(IMPORT).applySelected(List.of(new FeeScheduleSelectedChange("A001A", new BigDecimal("33.70"), "20260428",
+                "99999999", "FAKE, minor <b>assessment</b>")));
+        assertThat(result.select("ul > li").text()).startsWith("A001A").contains("33.70");
+        assertThat(result.select("form input[type=file][name=importFile]")).hasSize(1);
+    }
+
+    @Test
+    void shouldShowTheChangedFees_ofAForcedUpdate() throws Exception {
+        when(IMPORT.preview(any(), any())).thenReturn(new FeeScheduleImportResult(List.of(), List.of(), true));
+        when(IMPORT.applyAll(any())).thenReturn(APPLIED);
+
+        Document page = server.open(UPLOAD).parameter("forceUpdate", "on")
+                .file("importFile", "FAKE.txt", "text/plain", "FAKE fees")
+                .render(ScheduleOfBenefitsUploadJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(page.select(".alert-success")).hasSize(1);
+        assertThat(page.select("ul > li").text()).startsWith("A001A").contains("33.70");
+        assertThat(page.select("#sbForm")).isEmpty();
+        assertThat(page.select("form input[type=file][name=importFile]")).hasSize(1);
+    }
+
+    @Test
+    void shouldNameARefusedChange_byItsFeeCode() throws Exception {
+        Document page = server.open(CHANGE).post().parameter("change", "A765A|16.55|20250601|20261301|FAKE")
+                .render(ScheduleOfBenefitsUploadJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(page.select(".alert-danger li").text()).contains("A765A");
+        verify(IMPORT, never()).applySelected(any());
     }
 
     /** The page asks for "12.34" in every language, also where a decimal comma is usual. */

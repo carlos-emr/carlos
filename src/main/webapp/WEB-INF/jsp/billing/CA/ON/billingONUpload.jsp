@@ -27,11 +27,8 @@
 --%>
 <!DOCTYPE html>
 <%--
-    Authentication / authorization is enforced by BillingOnUploadController
-    (address billing/CA/ON/billingONUpload), which gates _admin.billing
-    w privilege before forwarding to this page. The form's onSubmit handler
-    reroutes the multipart POST to the appropriate upload endpoint
-    (DocumentUploadServlet for MOH diskette files, DocumentErrorReportUpload
+    The form's onSubmit handler sends the file to the endpoint for its kind
+    (RaUpload for a remittance advice, DocumentErrorReportUpload
     for error reports), so this page does not post to its own address.
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -75,11 +72,11 @@
             }
             if (val1.substring(0, 1) == "P" || val1.substring(0, 1) == "S") {
                 if (document.all) {
-                    document.all.form1.action = "${pageContext.request.contextPath}/servlet/io.github.carlos_emr.DocumentUploadServlet";
+                    document.all.form1.action = "${pageContext.request.contextPath}/billing/CA/ON/RaUpload";
                     attachCsrfToken(document.all.form1);
                     document.all.form1.submit();
                 } else {
-                    document.getElementById('form1').action = "${pageContext.request.contextPath}/servlet/io.github.carlos_emr.DocumentUploadServlet";
+                    document.getElementById('form1').action = "${pageContext.request.contextPath}/billing/CA/ON/RaUpload";
                     attachCsrfToken(document.getElementById('form1'));
                     document.getElementById('form1').submit();
                 }

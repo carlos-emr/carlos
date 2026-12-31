@@ -7,7 +7,7 @@
  * redirects disabled so a refusal probe cannot leak them to another origin.
  */
 async function prepareRead(session, target, options, requireSessionCookie) {
-  const {allowSecurityErrorRedirect = false, allowPost = false, mutatingPost = false, ...requestOptions} = options;
+  const {allowSecurityErrorRedirect = false, redirectTo = null, allowPost = false, mutatingPost = false, ...requestOptions} = options;
   if(mutatingPost&&(!requireSessionCookie||allowPost!==true||options.method!=='POST'))throw new Error('Mutating probe requires an explicitly enabled authenticated POST');
   const base = session.config.baseUrl;
   const url = new URL(target, base);
@@ -46,7 +46,8 @@ async function prepareRead(session, target, options, requireSessionCookie) {
     return cookies.map(cookie=>`${cookie.name}=${cookie.value}`).join('; ');
   };
   const targetCookie=cookieHeader(url);
-  return {base,url,cookieHeader,allowSecurityErrorRedirect,requestOptions,
+  return {base,url,cookieHeader,
+    allowedRedirects:[...(allowSecurityErrorRedirect?['/securityError','/noRights.html']:[]),...(redirectTo?[redirectTo]:[])],requestOptions,
     headers:{...Object.fromEntries(Object.entries(options.headers||{}).filter(([name])=>name.toLowerCase()!=='cookie')),
       ...(targetCookie?{Cookie:targetCookie}:{})}};
 }
@@ -58,7 +59,7 @@ async function authenticationStateProbe(session,target,options={}) {
 }
 
 async function authenticatedProbe(session,target,options={}) {
-  const {base,url,cookieHeader,allowSecurityErrorRedirect,requestOptions,headers}=await prepareRead(session,target,options,true);
+  const {base,url,cookieHeader,allowedRedirects,requestOptions,headers}=await prepareRead(session,target,options,true);
   // A retained cookie is not proof of a live server-side session. The method
   // guard can answer 405 even after logout or a service restart. Verify the
   // actual session immediately before EACH probe using this same transport.
@@ -107,13 +108,14 @@ async function authenticatedProbe(session,target,options={}) {
   const status = response.status();
   if (status >= 300 && status < 400) {
     // A few least-privilege preconditions deliberately inspect the application's
-    // security-error redirects. Accept only the exact local routes when requested;
-    // a login redirect must still fail even in those callers.
+    // security-error redirects, and a write leads to the page that the caller names
+    // in redirectTo. Accept only these exact local routes; a login redirect must
+    // still fail even in those callers.
     const location = response.headers?.().location;
-    if (allowSecurityErrorRedirect && location) {
+    if (allowedRedirects.length && location) {
       const destination = new URL(location, url);
       if (destination.origin === base.origin && !destination.username && !destination.password
-          && ['/securityError','/noRights.html'].some(path=>destination.pathname===base.pathname.replace(/\/$/,'')+path)) return response;
+          && allowedRedirects.some(path=>destination.pathname===base.pathname.replace(/\/$/,'')+path)) return response;
     }
     throw new Error(`Authenticated probe redirected for ${options.method || 'GET'} ${url.pathname} `
       + `(HTTP ${status}); session/refusal evidence is inconclusive`);

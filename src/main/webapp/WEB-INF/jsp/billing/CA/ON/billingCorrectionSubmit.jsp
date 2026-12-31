@@ -27,7 +27,7 @@
 --%>
 <%--
     billingCorrectionSubmit.jsp (view) - Ontario billing correction result page.
-    Displayed after BillingCorrectionSubmitController completes the correction.
+    Shows how the save by BillingCorrectionReviewController ended.
     @since 2026
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -65,7 +65,7 @@
     </c:if>
 </table>
 
-<form action="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCorrection">
+<form action="${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection">
     <input type="hidden" name="billing_no" value="">
     <c:if test="${empty correctionError}">
         <input type="submit" value="<fmt:message key='billing.billingCorrectionSubmit.btnCorrectAnother'/>" name="submit">

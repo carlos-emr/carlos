@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Date-range inclusivity of the Ontario billing reports (wave 6, boundary values, Part 2).
- * User path: Schedule > Administration > Billing > Invoice Reports (ViewBillStatus) > start / end date >
+ * User path: Schedule > Administration > Billing > Invoice Reports (ViewBillingONStatus) > start / end date >
  * Create Report; Administration > Billing > Simulation OHIP Diskette (ViewBillingOHIPsimulation) > provider +
  * start / end date > Create Report.
  * Asserts, with open claims dated on 2004-02-28, the leap day 2004-02-29, 2004-03-01 and the edges of a
@@ -69,7 +69,7 @@ async function workflow(s) {
   }
   let frame;
   await s.step('Invoice Reports list a claim dated exactly on the start date and exactly on the end date', async () => {
-    frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillStatus', 'form[name="serviceform"]');
+    frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillingONStatus', 'form[name="serviceform"]');
     const got = await invoiceWindow(frame, DAYS.start, DAYS.end);
     h.assert(got === 'end,start', `Window ${DAYS.start}..${DAYS.end} listed [${got}], expected [end,start] (a claim on the end or the start date is missing, or one outside it was listed)`);
   });
@@ -90,9 +90,9 @@ async function workflow(s) {
     await fillDate(form, admin, '#xml_vdate', start);
     await fillDate(form, admin, '#xml_appointment_date', end);
     await Promise.all([
-      admin.waitForResponse(r => new URL(r.url()).pathname.endsWith('/billing/CA/ON/ViewBillingOHIPsimulation')
-        && new URL(r.url()).searchParams.get('submit') === 'Create Report', { timeout: 60000 }),
-      form.locator('button[type="submit"][value="Create Report"]').click(),
+      admin.waitForResponse(r => new URL(r.url()).pathname.endsWith('/billing/CA/ON/ViewBillingOHIPsimulationReport'),
+        { timeout: 60000 }),
+      form.locator('button[type="submit"]', { hasText: 'Create Report' }).click(),
     ]);
     await admin.locator('#dynamic-content td', { hasText: /RECORDS PROCESSED|No data|0 RECORDS/i }).first().waitFor({ timeout: 30000 }).catch(() => {});
     await admin.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});

@@ -84,11 +84,8 @@ class BillingOnJspRoutingTest {
                 .contains("var billingContextPath =")
                 .contains("self.location.href = billingContextPath + \"/billing\" + a;");
 
-        // reportINR.jsp was refactored from a scriptlet-built `inrBillingAction`
-        // to a ViewModel-supplied `reportInrModel.inrBillingActionUrl` rendered
-        // through `${carlos:forHtmlAttribute(...)}`. The original
-        // /billing/CA/ON/ViewInr* routes are still constructed (now in the
-        // ViewInrReportController assembler) and remain context-path-aware.
+        // The addresses that bill the selected rows come from BillingInrReportViewModelAssembler,
+        // which writes the context path in front of them.
         String reportInr = readJspContent(BILLING_ON_JSP_DIR.resolve("inr/reportINR.jsp"));
         assertThat(reportInr).contains("${carlos:forHtmlAttribute(reportInrModel.inrBillingActionUrl)}");
     }

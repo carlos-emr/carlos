@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The Ontario Billing Report Center as a user who is neither an administrator nor a doctor sees it.
- * Those two roles skip it for the new-report dashboard (ViewBillingReportCenterController), which is
+ * Those two roles skip it for the new-report dashboard (BillingReportController), which is
  * what billing-on-reports-inr-eoy drives; anyone else with report rights (a clinic's own billing-clerk
  * role, for instance) gets the Report Center, whose Billed, Unsettled, OB and Flu reports no check ran.
  *

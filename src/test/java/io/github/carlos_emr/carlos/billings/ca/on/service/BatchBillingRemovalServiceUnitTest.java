@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BatchBillingRow;
 import io.github.carlos_emr.carlos.commn.dao.BatchBillingDAO;
 import io.github.carlos_emr.carlos.commn.model.BatchBilling;
 
@@ -43,20 +44,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Pins the typed-exception contract on
- * {@link BatchBillingRemovalService#removeAll}.
- *
- * <p>A row that does not exist is no {@code NullPointerException}: the
- * service throws {@link BatchBillingRemovalService.RemovalRowMissingException}
- * carrying the offending {@link BatchBillingRemovalService.Row}, which the
- * caller surfaces as a 404. The exception type also lets Spring's
- * {@code @Transactional} roll back any prior removes in the batch;
- * the rollback itself does not show here, because a plain {@code new …()}
- * instance has no transaction proxy.</p>
+ * A selected entry that is no longer in the list stops the removal and is named by its place, so the page can say what
+ * happened. That the entries before it stay in the list is the work of the transaction, which no plain object has.
  *
  * @since 2026-04-30
  */
-@DisplayName("BatchBillingRemovalService loop semantics")
+@DisplayName("BatchBillingRemovalService")
 @Tag("unit")
 @Tag("billing")
 class BatchBillingRemovalServiceUnitTest {
@@ -70,7 +63,11 @@ class BatchBillingRemovalServiceUnitTest {
         service = new BatchBillingRemovalService(dao);
     }
 
-    private static BatchBilling row(int id) {
+    private static BatchBillingRow row(int demographicNo, String serviceCode) {
+        return new BatchBillingRow(serviceCode, "250", demographicNo, "999998");
+    }
+
+    private static BatchBilling entry(int id) {
         BatchBilling bb = new BatchBilling();
         bb.setId(id);
         return bb;
@@ -78,12 +75,12 @@ class BatchBillingRemovalServiceUnitTest {
 
     @Test
     void shouldRemoveEachMatchedRow_withMatchedRows() {
-        when(dao.find(1, "A007")).thenReturn(List.of(row(11)));
-        when(dao.find(2, "A008")).thenReturn(List.of(row(22)));
+        when(dao.find(1, "A007")).thenReturn(List.of(entry(11)));
+        when(dao.find(2, "A008")).thenReturn(List.of(entry(22)));
 
         service.removeAll(List.of(
-                new BatchBillingRemovalService.Row(1, "A007"),
-                new BatchBillingRemovalService.Row(2, "A008")));
+                row(1, "A007"),
+                row(2, "A008")));
 
         verify(dao).remove(eq(11));
         verify(dao).remove(eq(22));
@@ -92,21 +89,16 @@ class BatchBillingRemovalServiceUnitTest {
 
     @Test
     void shouldThrowTyped_whenLookupReturnsEmpty() {
-        when(dao.find(1, "A007")).thenReturn(List.of(row(11)));
+        when(dao.find(1, "A007")).thenReturn(List.of(entry(11)));
         when(dao.find(2, "MISSING")).thenReturn(List.of());
 
-        BatchBillingRemovalService.Row missing =
-                new BatchBillingRemovalService.Row(2, "MISSING");
-
-        assertThatThrownBy(() -> service.removeAll(List.of(
-                new BatchBillingRemovalService.Row(1, "A007"),
-                missing)))
+        assertThatThrownBy(() -> service.removeAll(List.of(row(1, "A007"), row(2, "MISSING"))))
                 .isInstanceOf(BatchBillingRemovalService.RemovalRowMissingException.class)
-                .hasMessageContaining("demographicNo=2")
-                .hasMessageContaining("serviceCode=MISSING");
+                .hasMessage("Nothing removed: row 2 of 2 is no longer in the batch billing list")
+                .as("the message goes into the log, so it names neither the patient nor the code")
+                .satisfies(missing -> assertThat(missing.getMessage()).doesNotContain("MISSING"));
 
-        // First row was removed before the throw — the @Transactional
-        // boundary (not exercisable here) is what actually rolls it back.
+        // The transaction, which does not exist here, takes this one back.
         verify(dao).remove(eq(11));
     }
 
@@ -115,27 +107,10 @@ class BatchBillingRemovalServiceUnitTest {
         when(dao.find(7, "X")).thenReturn(null);
 
         assertThatThrownBy(() -> service.removeAll(List.of(
-                new BatchBillingRemovalService.Row(7, "X"))))
+                row(7, "X"))))
                 .isInstanceOf(BatchBillingRemovalService.RemovalRowMissingException.class);
 
         verify(dao, never()).remove(any(Integer.class));
-    }
-
-    @Test
-    void shouldExposeRowOnException_forCallerLogging() {
-        when(dao.find(99, "BAD")).thenReturn(List.of());
-
-        BatchBillingRemovalService.Row badRow =
-                new BatchBillingRemovalService.Row(99, "BAD");
-
-        try {
-            service.removeAll(List.of(badRow));
-            assertThat(false).as("expected RemovalRowMissingException").isTrue();
-        } catch (BatchBillingRemovalService.RemovalRowMissingException ex) {
-            assertThat(ex.row()).isEqualTo(badRow);
-            assertThat(ex.row().demographicNo()).isEqualTo(99);
-            assertThat(ex.row().serviceCode()).isEqualTo("BAD");
-        }
     }
 
     @Test

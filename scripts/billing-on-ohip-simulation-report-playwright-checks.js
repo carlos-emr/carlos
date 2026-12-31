@@ -7,7 +7,7 @@
  * User path: Schedule ▸ Administration ▸ Billing ▸ Simulation OHIP Diskette
  * (ViewBillingOHIPsimulation, AJAX panel) ▸ provider + window ▸ Create Report,
  * then Summary View; Administration ▸ Billing ▸ Generate OHIP Diskette
- * (ViewBillingOHIPreport → ViewBillingONMRI in the #dynamic-content iframe) ▸
+ * (ViewBillingONMRI in the #dynamic-content iframe) ▸
  * provider + window ▸ Create Report (ViewOngenreport) ▸ download the OHIP file.
  *
  * Asserts: the simulation lists exactly the owned in-window open claims (codes,
@@ -234,9 +234,9 @@ async function runSimulation(s, admin, owned, { summary = false } = {}) {
   await fillDate(form, admin, '#xml_appointment_date', WINDOW.end);
   if (summary) await form.locator('#summaryView').check();
   const [response] = await Promise.all([
-    admin.waitForResponse(r => new URL(r.url()).pathname.endsWith('/billing/CA/ON/ViewBillingOHIPsimulation')
-      && new URL(r.url()).searchParams.get('submit') === 'Create Report', { timeout: 60000 }),
-    form.locator('button[type="submit"][value="Create Report"]').click(),
+    admin.waitForResponse(r => new URL(r.url()).pathname.endsWith('/billing/CA/ON/ViewBillingOHIPsimulationReport'),
+      { timeout: 60000 }),
+    form.locator('button[type="submit"]', { hasText: 'Create Report' }).click(),
   ]);
   h.assert(response.status() === 200, `The simulation answered HTTP ${response.status()}`);
   await admin.locator('#dynamic-content td', { hasText: 'RECORDS PROCESSED' }).first().waitFor({ timeout: 30000 });
@@ -352,7 +352,7 @@ async function workflow(s) {
 
   let frame;
   await s.step('GET against the OHIP generator is refused with 405 and bills nothing', async () => {
-    frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillingOHIPreport', 'form[name="form1"]');
+    frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillingONMRI', 'form[name="form1"]');
     const probe = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/billing/CA/ON/ViewOngenreport'), {
       params: { providers: owned.providerNo, xml_vdate: WINDOW.start, xml_appointment_date: WINDOW.end, Submit: 'Create Report' },
       maxRedirects: 0,
@@ -385,7 +385,7 @@ async function workflow(s) {
       if (!(await frame.locator('body').innerText()).includes('already in progress')) break;
       h.assert(Date.now() < lockDeadline, 'The OHIP disk lock was still held when the retry deadline passed');
       await frame.waitForTimeout(5000);
-      frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillingOHIPreport', 'form[name="form1"]');
+      frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillingONMRI', 'form[name="form1"]');
     }
     await frame.locator('form[name="form1"]').waitFor({ state: 'visible', timeout: 30000 });
     h.assert(statuses() === 'B|B|D|O', 'Generation did not bill exactly the in-window open claims');

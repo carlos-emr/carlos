@@ -21,42 +21,42 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
-import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.GregorianCalendar;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-
-import jakarta.servlet.http.HttpServletRequest;
-
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BatchBillingRow;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BatchBillingViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BatchBillingForm;
 import io.github.carlos_emr.carlos.commn.dao.BatchBillingDAO;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.BatchBilling;
-import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.util.DateUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Service;
 
 /**
- * Assembles {@link BatchBillingViewModel} for {@code batchBilling.jsp}, the
- * provider/service-code-filtered batch-billing review page. Owns the four
- * inline {@code SpringUtils.getBean} lookups the JSP body used to perform
- * (BatchBillingDAO, ProviderDao, ClinicLocationDao, DemographicDao) plus
- * the legacy {@link CarlosProperties} reads, the {@link GregorianCalendar}
- * "now" formatting, and the per-row provider/demographic resolution loop.
+ * Builds the batch billing page: its filters, and the entries of the batch billing list that they show.
  *
  * @since 2026-04-25
  */
-@org.springframework.stereotype.Service
+@Service
 public final class BatchBillingViewModelAssembler {
 
-    public static final String REMOVED_ROW_LABEL_KEY = "billing.batchbilling.rowRemoved";
+    private static final String ALL = "all";
+    private static final String NO_PROVIDER = "#";
+    private static final String NOT_BILLED_YET = "N/A";
 
     private final BatchBillingDAO batchBillingDao;
     private final ProviderDao providerDao;
@@ -74,208 +74,103 @@ public final class BatchBillingViewModelAssembler {
     }
 
     /**
-     * Build the view model from {@code request}.
+     * The page as the user opens it.
      *
-     * @param request the current {@link HttpServletRequest}; reads the
-     *                {@code provider_no} and {@code service_code}
-     *                parameters and the {@code user} session attribute
-     * @return populated view model
+     * @param provider    the billing provider whose entries to show, {@code all}, or null before the user chose one
+     * @param serviceCode the fee code whose entries to show, {@code all}, or null before the user chose one
      */
-    public BatchBillingViewModel assemble(HttpServletRequest request) {
-        return assemble(request, request.getParameter("provider_no"), null, null, null);
+    public BatchBillingViewModel list(String provider, String serviceCode) {
+        return page(provider, serviceCode, null, null)
+                .rows(rows(entries(provider, serviceCode), Set.of(), Set.of()))
+                .build();
     }
 
     /**
-     * A submitted batch refused, nothing in it billed: the rows the refusal is about, by the value of their
-     * checkbox, and what the page says about them.
+     * The page as the user sent it, when nothing in the batch was billed or removed, so nothing has to be chosen again. The
+     * refused rows are marked and not ticked: the next batch is the rest.
      *
-     * @param message            why the batch was refused; names rows by count only, never by patient or fee code
-     * @param selected           submitted checkbox values in order, including any repeated value
-     * @param refused            the rows it was refused for, marked and left unticked; empty when it was refused
-     *                           as a whole
-     * @param refusedRowLabelKey the message key of the label beside each refused row; {@code null} when none are
+     * @param refusedRows     the places of the refused rows among the ticked ones, counted from 1
+     * @param refusedRowLabel the key of the text beside each refused row
      */
-    public record Refusal(String message, List<String> selected, Set<String> refused, String refusedRowLabelKey) {
-        public Refusal {
-            selected = List.copyOf(selected);
-            refused = Set.copyOf(refused);
-        }
-    }
+    public BatchBillingViewModel afterRefusal(BatchBillingForm form, List<Integer> refusedRows, String refusedRowLabel) {
+        String provider = filterShowing(form.rows(), BatchBillingRow::providerNo, StringUtils.trim(form.providers()));
+        String serviceCode = filterShowing(form.rows(), BatchBillingRow::serviceCode, form.service_code());
+        Set<String> refused = refusedRows.stream().map(place -> form.bill().get(place - 1)).collect(Collectors.toSet());
 
-    /**
-     * The form again after a submitted batch was refused and nothing in it billed, so the user can bill the rest
-     * without choosing them all again: filtered, dated and located as it was submitted (the form posts its
-     * provider filter as {@code providers}), with the refusal's message, its rows ticked again, and the rows it was
-     * refused for marked and left unticked.
-     *
-     * @param request the refused submit
-     * @param refusal what was refused and why
-     * @return populated view model
-     */
-    public BatchBillingViewModel assembleAfterRefusal(HttpServletRequest request, Refusal refusal) {
-        return assemble(request, request.getParameter("providers"), request.getParameter("BillDate"),
-                request.getParameter("clinic_view"), refusal);
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private BatchBillingViewModel assemble(HttpServletRequest request, String providerParam, String submittedBillDate,
-                                           String submittedClinicView, Refusal refusal) {
-        BatchBillingViewModel.Builder b = BatchBillingViewModel.builder();
-
-        String userNo = (String) request.getSession().getAttribute("user");
-        b.userNo(nullToEmpty(userNo));
-
-        GregorianCalendar now = new GregorianCalendar();
-        int curYear = now.get(Calendar.YEAR);
-        int curMonth = now.get(Calendar.MONTH) + 1;
-        int curDay = now.get(Calendar.DAY_OF_MONTH);
-        // Mirrors the legacy date format: "Y/M/D" with no zero-padding (e.g.
-        // "2026/4/9"). Used to populate the hidden curDate form field.
-        String nowDate = curYear + "/" + curMonth + "/" + curDay;
-        String nowTime = now.get(Calendar.HOUR_OF_DAY) + ":" + now.get(Calendar.MINUTE) + ":" + now.get(Calendar.SECOND);
-        b.nowDate(nowDate).nowTime(nowTime);
-        // The visible BillDate input pre-fills with today in "YYYY-MM-DD"
-        // (no zero-padding either, matching legacy).
-        // After a refusal, the service date the batch was submitted with, so a second submit bills the same day.
-        b.defaultBillDate(submittedBillDate == null || submittedBillDate.isBlank()
-                ? curYear + "-" + curMonth + "-" + curDay : submittedBillDate);
-
-        String clinicView = submittedClinicView != null ? submittedClinicView
-                : CarlosProperties.getInstance().getProperty("clinic_view");
-        if (clinicView == null) clinicView = "";
-        b.clinicView(clinicView);
-
-        String serviceCodeParam = request.getParameter("service_code");
-        String providerView = providerParam;
-        if (providerView == null) providerView = "";
-        if (refusal != null) {
-            // The service code list, and the provider list's "Provider" heading, change no rows until the page
-            // reloads, so a refused batch can hold ticked rows its submitted filters leave out. Each such filter shows
-            // all, so every ticked row is ticked again and the lists say which rows are shown.
-            if (!filterShowsEveryRow(serviceCodeParam, refusal.selected(), SERVICE_CODE_FIELD)) serviceCodeParam = "all";
-            if (!filterShowsEveryRow(providerView.trim(), refusal.selected(), PROVIDER_FIELD)) providerView = "all";
-        }
-        b.providerView(providerView);
-        b.serviceCode(nullToEmpty(serviceCodeParam));
-
-        // Provider dropdown
-        List<BatchBillingViewModel.ProviderOption> providers = new ArrayList<>();
-        for (Provider p : providerDao.getBillableProviders()) {
-            providers.add(new BatchBillingViewModel.ProviderOption(
-                    p.getProviderNo(), p.getFirstName(), p.getLastName()));
-        }
-        b.providers(providers);
-
-        // Service-code dropdown
-        b.serviceCodes(batchBillingDao.findDistinctServiceCodes());
-
-        // Clinic-location dropdown
-        List<BatchBillingViewModel.ClinicOption> clinics = new ArrayList<>();
-        for (ClinicLocation cl : clinicLocationDao.findByClinicNo(1)) {
-            clinics.add(new BatchBillingViewModel.ClinicOption(
-                    cl.getClinicLocationNo(), cl.getClinicLocationName()));
-        }
-        b.clinicLocations(clinics);
-
-        // Filter the batch-billing rows by the same combinations the legacy
-        // scriptlet supported. The "filterApplied" flag distinguishes "user
-        // hasn't selected yet" (renders "Nothing to report") from "user
-        // selected but no rows match" (renders "Make selection above to
-        // generate batch billing"), which the JSP differentiates inline.
-        List<BatchBilling> batchBillings = null;
-        boolean filterApplied = false;
-        if (!"#".equalsIgnoreCase(providerView) && !providerView.isEmpty() && serviceCodeParam != null) {
-            filterApplied = true;
-            if ("all".equals(providerView)) {
-                if ("all".equals(serviceCodeParam)) {
-                    batchBillings = batchBillingDao.findAll();
-                } else {
-                    batchBillings = batchBillingDao.findByServiceCode(serviceCodeParam);
-                }
-            } else {
-                if ("all".equals(serviceCodeParam)) {
-                    batchBillings = batchBillingDao.findByProvider(providerView.trim());
-                } else {
-                    batchBillings = batchBillingDao.findByProvider(providerView.trim(), serviceCodeParam);
-                }
+        List<BatchBillingViewModel.Row> rows = rows(entries(provider, serviceCode), Set.copyOf(form.bill()), refused);
+        Set<String> shown = rows.stream().map(BatchBillingViewModel.Row::getCheckboxValue).collect(Collectors.toSet());
+        for (int place : refusedRows) {
+            String value = form.bill().get(place - 1);
+            if (!shown.contains(value)) {
+                rows.add(BatchBillingViewModel.Row.removedSelection(value, place));
             }
         }
-        b.filterApplied(filterApplied);
+        return page(provider, serviceCode, form.BillDate(), form.clinic_view())
+                .rows(rows)
+                .refusedRowLabelKey(refusedRowLabel)
+                .build();
+    }
 
-        Set<String> selected = refusal == null ? Set.of() : Set.copyOf(refusal.selected());
+    /**
+     * The filter, or {@code all} when it leaves out a ticked row. A new choice in a filter does not change the rows until
+     * the page is loaded again, so the user can tick rows, choose another filter and send both.
+     */
+    private static String filterShowing(List<BatchBillingRow> ticked, Function<BatchBillingRow, String> column,
+                                        String filter) {
+        return ticked.stream().map(column).allMatch(value -> value.equals(filter)) ? filter : ALL;
+    }
+
+    private BatchBillingViewModel.Builder page(String provider, String serviceCode, String serviceDate, String location) {
+        return BatchBillingViewModel.builder()
+                .providerView(provider)
+                .serviceCode(serviceCode)
+                .filterApplied(isChosen(provider, serviceCode))
+                .defaultBillDate(StringUtils.isBlank(serviceDate) ? LocalDate.now(ZoneId.systemDefault()).toString() : serviceDate)
+                .clinicView(Objects.requireNonNullElseGet(location,
+                        () -> CarlosProperties.getInstance().getProperty("clinic_view", "")))
+                .providers(providerDao.getBillableProviders().stream()
+                        .map(billable -> new BatchBillingViewModel.ProviderOption(
+                                billable.getProviderNo(), billable.getFirstName(), billable.getLastName()))
+                        .toList())
+                .serviceCodes(batchBillingDao.findDistinctServiceCodes())
+                .clinicLocations(clinicLocationDao.findByClinicNo(1).stream()
+                        .map(clinic -> new BatchBillingViewModel.ClinicOption(
+                                clinic.getClinicLocationNo(), clinic.getClinicLocationName()))
+                        .toList());
+    }
+
+    private static boolean isChosen(String provider, String serviceCode) {
+        return StringUtils.isNotEmpty(provider) && !NO_PROVIDER.equals(provider) && serviceCode != null;
+    }
+
+    private List<BatchBilling> entries(String provider, String serviceCode) {
+        if (!isChosen(provider, serviceCode)) {
+            return List.of();
+        }
+        if (ALL.equals(provider)) {
+            return ALL.equals(serviceCode) ? batchBillingDao.findAll() : batchBillingDao.findByServiceCode(serviceCode);
+        }
+        return ALL.equals(serviceCode) ? batchBillingDao.findByProvider(provider.trim())
+                : batchBillingDao.findByProvider(provider.trim(), serviceCode);
+    }
+
+    private List<BatchBillingViewModel.Row> rows(List<BatchBilling> entries, Set<String> ticked, Set<String> refused) {
         List<BatchBillingViewModel.Row> rows = new ArrayList<>();
-        if (batchBillings != null) {
-            for (BatchBilling bb : batchBillings) {
-                Provider provider = providerDao.getProvider(bb.getBillingProviderNo());
-                String providerName = provider == null ? "" : provider.getFullName();
-                Demographic demographic = demographicDao.getDemographic(String.valueOf(bb.getDemographicNo()));
-                String demoName = demographic == null ? "" : demographic.getFormattedName();
-                String billingAmount = bb.getBillingAmount() == null ? "N/A" : bb.getBillingAmount();
-                String billDate;
-                if (bb.getLastBilledDate() == null) {
-                    billDate = "N/A";
-                } else {
-                    billDate = DateUtils.format("yyyy-MM-dd", bb.getLastBilledDate(), request.getLocale());
-                }
-                String checkboxValue = nullToEmpty(bb.getServiceCode()) + ";"
-                        + nullToEmpty(bb.getDxcode()) + ";"
-                        + bb.getDemographicNo() + ";"
-                        + nullToEmpty(bb.getBillingProviderNo());
-                rows.add(new BatchBillingViewModel.Row(
-                        checkboxValue,
-                        demoName,
-                        providerName,
-                        bb.getServiceCode(),
-                        billingAmount,
-                        bb.getDxcode(),
-                        billDate,
-                        selected.contains(checkboxValue),
-                        refusal != null && refusal.refused().contains(checkboxValue)));
-            }
+        for (BatchBilling entry : entries) {
+            Demographic patient = demographicDao.getDemographic(String.valueOf(entry.getDemographicNo()));
+            Provider provider = providerDao.getProvider(entry.getBillingProviderNo());
+            String value = new BatchBillingRow(entry.getServiceCode(), entry.getDxcode(), entry.getDemographicNo(),
+                    entry.getBillingProviderNo()).value();
+            rows.add(new BatchBillingViewModel.Row(value,
+                    patient == null ? "" : patient.getFormattedName(),
+                    provider == null ? "" : provider.getFullName(),
+                    entry.getServiceCode(),
+                    Objects.requireNonNullElse(entry.getBillingAmount(), NOT_BILLED_YET),
+                    entry.getDxcode(),
+                    entry.getLastBilledDate() == null ? NOT_BILLED_YET
+                            : DateUtils.format("yyyy-MM-dd", entry.getLastBilledDate()),
+                    ticked.contains(value), refused.contains(value)));
         }
-        if (refusal != null) {
-            addRemovedSelections(rows, refusal);
-            b.refusalMessage(refusal.message()).refusedRowLabelKey(refusal.refusedRowLabelKey());
-        }
-        b.rows(rows).rowsAvailable(!rows.isEmpty());
-        return b.build();
+        return rows;
     }
-
-    private static void addRemovedSelections(List<BatchBillingViewModel.Row> rows, Refusal refusal) {
-        if (!REMOVED_ROW_LABEL_KEY.equals(refusal.refusedRowLabelKey())) {
-            return;
-        }
-        Set<String> visible = new HashSet<>();
-        for (BatchBillingViewModel.Row row : rows) {
-            visible.add(row.getCheckboxValue());
-        }
-        int selectionNumber = 0;
-        for (String selected : refusal.selected()) {
-            selectionNumber++;
-            if (refusal.refused().contains(selected) && !visible.contains(selected)) {
-                rows.add(BatchBillingViewModel.Row.removedSelection(selected, selectionNumber));
-            }
-        }
-    }
-
-    /** A row checkbox's fields: service code, diagnosis code, patient and billing provider, separated by ';'. */
-    private static final int SERVICE_CODE_FIELD = 0;
-    private static final int PROVIDER_FIELD = 3;
-
-    /**
-     * Whether a row filter set to {@code filter} ({@code all}, or one value) shows each of the ticked rows
-     * {@code selected}, by field {@code field} of their checkbox value. A value that is not a row's checkbox value
-     * matches no row whatever the filter, so it is passed over.
-     */
-    private static boolean filterShowsEveryRow(String filter, List<String> selected, int field) {
-        if ("all".equals(filter)) return true;
-        for (String row : selected) {
-            String[] fields = row.split(";", -1);
-            if (fields.length == 4 && !fields[field].equals(filter)) return false;
-        }
-        return true;
-    }
-
-    private static String nullToEmpty(String s) { return s == null ? "" : s; }
 }

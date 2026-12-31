@@ -2,7 +2,7 @@
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
 
-    The "correctionRefused" result of billing/CA/ON/UpdateBillingONCorrection:
+    The answer of BillingCorrectionController to a correction that is refused:
     the page a biller reads when BillingCorrectionService refused a bill
     correction (BillingCorrectionRefusedException) for a reason they can act
     on, for example a settle that would leave more paid than the corrected
@@ -10,7 +10,7 @@
     and the service's transaction rolled the whole correction back: nothing in
     the submission was saved.
 
-    Request attributes (set by UpdateBillingOnCorrectionController):
+    Request attributes (set by BillingCorrectionController):
       correctionRefusalKey       bundle key of the reason
                                  (billing.billingCorrection.refused.*)
       correctionRefusalArgument  the reason's {0}: a service code, or null.

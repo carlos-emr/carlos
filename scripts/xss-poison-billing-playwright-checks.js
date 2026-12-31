@@ -95,7 +95,7 @@ async function workflow(s) {
   let admin;
   await step('Invoice Reports lists the claim and Billing Correction shows stored values as text', async () => {
     admin = await openAdministration(s);
-    const frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillStatus', 'form[name="serviceform"]');
+    const frame = await openAdminFrame(admin, '/billing/CA/ON/ViewBillingONStatus', 'form[name="serviceform"]');
     const form = 'form[name="serviceform"]';
     await frame.locator(`${form} input[name="demographicNo"]`).fill(String(s.patient));
     for (const sel of ['#xml_vdate', '#xml_appointment_date']) {

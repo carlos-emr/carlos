@@ -1258,8 +1258,11 @@ def build_cases(phrases, corpus, repo=ROOT):
                         "appointmentgrouprecords")],
         ("/carlos/demographic/DemographicUpdate", ("waiting_list_note",), ()),
         ("/carlos/demographic/DemographicAddRecord", ("waiting_list_note",), ()),
-        ("/carlos/billing/CA/ON/BillingONSave", ("billto", "remitto", "payee"), ()),
-        ("/carlos/billing/CA/ON/UpdateBillingONCorrection", ("billTo",), ()),
+        *[(f"/carlos/billing/CA/ON/{operation}", ("billto", "remitto", "payee"), ())
+          for operation in ("BillingONSave", "BillingONSaveAddAnother", "BillingONSavePrint", "BillingONSettlePrint",
+                            "billingView")],
+        *[(f"/carlos/billing/CA/ON/{operation}", ("billTo",), ())
+          for operation in ("UpdateBillingONCorrection", "UpdateBillingONCorrectionCorrectAnother")],
         ("/carlos/admin/ProviderTemplate", ("name",), (("dboperation", " Save "),)),
     )
     shape_text = "\n".join(text for _, text in SECOND_PASS_SHAPES)

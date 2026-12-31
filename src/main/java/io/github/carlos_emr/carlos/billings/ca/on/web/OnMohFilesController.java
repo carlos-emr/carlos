@@ -23,202 +23,136 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohFilesViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnMohFileTransferService;
-import io.github.carlos_emr.carlos.billings.ca.on.service.OnMohFileTransferService.ArchiveOutcome;
+import io.github.carlos_emr.carlos.billings.ca.on.service.OnMohFileTransferService.TransferOutcome;
 import io.github.carlos_emr.carlos.billings.ca.on.support.OnEdtFolder;
-import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnMohFilesViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.WebUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Struts 7 Pattern-2 prototype action serving {@code billing/CA/ON/moveMOHFiles}.
- *
- * <p>Handles listing of Ontario MOH EDT folders, secure file download on GET, and archiving or
- * unzipping exclusively on POST after verifying {@code _admin.billing} write privilege.</p>
+ * The files that are exchanged with the Ministry of Health: the list of one folder, the download of a file, moving
+ * files to the archive and unpacking a ZIP file. A write answers with a redirect to the list; what it has to say waits
+ * in the session, from which the list takes it.
  *
  * @since 2026-12-19
  */
-@PageController
-public class OnMohFilesController extends PageSupport {
+@Controller
+@RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+public class OnMohFilesController {
 
     /** Request attribute storing the immutable {@code OnMohFilesViewModel}. */
     public static final String VIEW_MODEL_ATTR = "mohFilesViewModel";
 
-    /** Request attribute storing the session-derived role string for JSP defense-in-depth checks. */
-    public static final String ROLE_NAME_ATTR = "roleName";
-
     /** Request attribute storing the resolved ISO language code for {@code <html lang>}. */
     public static final String PAGE_LANG_ATTR = "pageLang";
 
-    private final transient OnMohFileTransferService fileTransferService;
-    private final transient OnMohFilesViewModelAssembler viewModelAssembler;
+    private static final String LIST = "/billing/CA/ON/moveMOHFiles";
 
-    /**
-     * Creates the controller with its collaborators.
-     *
-     * @param fileTransferService OnMohFileTransferService download and archive transfer collaborator
-     * @param viewModelAssembler OnMohFilesViewModelAssembler directory snapshot and view-model builder
-     */
-    public OnMohFilesController(
-            OnMohFileTransferService fileTransferService,
-            OnMohFilesViewModelAssembler viewModelAssembler) {
-        this.fileTransferService = fileTransferService;
-        this.viewModelAssembler = viewModelAssembler;
+    private final OnMohFileTransferService files;
+    private final OnMohFilesViewModelAssembler pages;
+
+    public OnMohFilesController(OnMohFileTransferService files, OnMohFilesViewModelAssembler pages) {
+        this.files = files;
+        this.pages = pages;
     }
 
-    /**
-     * Authorizes the request, enforces POST for mutations, handles GET downloads, or renders the
-     * Ontario MOH EDT folder view.
-     *
-     * @return String {@link #SUCCESS} to render {@code viewMOHFiles.jsp}, or {@link #NONE} for direct responses
-     * @throws IOException if writing an HTTP error or file stream fails
-     */
-    @GetOrPostMapping("/billing/CA/ON/moveMOHFiles")
-    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/viewMOHFiles.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        List<String> selectedFiles = collectNonBlankValues(request.getParameterValues("mohFile"));
-        String unzipFile = request.getParameter("unzipfile");
-        boolean hasUnzipIntent = unzipFile != null && !unzipFile.isBlank();
-        boolean hasMutationIntent = !selectedFiles.isEmpty() || hasUnzipIntent;
-        boolean isPost = isPostMethod(request.getMethod());
-
-        if (!isPost && hasMutationIntent) {
-            response.setHeader("Allow", "POST");
-            response.sendError(
-                    HttpServletResponse.SC_METHOD_NOT_ALLOWED,
-                    "POST is required for MOH file modifications.");
-            return NONE;
-        }
-
-        String downloadParam = request.getParameter("download");
-        if (!isPost && downloadParam != null) {
-            OnEdtFolder downloadFolder = resolveFolderForDownload(request.getParameter("folder"));
-            fileTransferService.downloadFile(downloadFolder, downloadParam, loggedInInfo, response);
-            return NONE;
-        }
-
-        Locale locale = LocaleUtils.resolveBundleLocale(request);
-        String folderParam = request.getParameter("folder");
-        HttpSession session = request.getSession(true);
-        OnEdtFolder displayFolder = OnEdtFolder.INBOX;
-        boolean performUnzip = false;
-
-        if (isPost) {
-            if (folderParam == null || folderParam.isBlank()) {
-                WebUtils.addErrorMessage(
-                        session,
-                        OnMohFileTransferService.formatLocalized(
-                                locale, "billing.moveMohFiles.error.folderRequired"));
-            } else {
-                Optional<OnEdtFolder> parsed = OnEdtFolder.parse(folderParam);
-                if (parsed.isEmpty()) {
-                    WebUtils.addErrorMessage(
-                            session,
-                            OnMohFileTransferService.formatLocalized(
-                                    locale, "billing.moveMohFiles.error.invalidFolder"));
-                } else {
-                    displayFolder = parsed.get();
-                    if (!hasMutationIntent) {
-                        WebUtils.addErrorMessage(
-                                session,
-                                OnMohFileTransferService.formatLocalized(
-                                        locale, "billing.moveMohFiles.error.fileRequired"));
-                    } else {
-                        if (!selectedFiles.isEmpty()) {
-                            ArchiveOutcome outcome = fileTransferService.archiveFiles(
-                                    displayFolder, selectedFiles, locale);
-                            for (String errorMsg : outcome.errorMessages()) {
-                                WebUtils.addErrorMessage(session, errorMsg);
-                            }
-                            for (String infoMsg : outcome.infoMessages()) {
-                                WebUtils.addInfoMessage(session, infoMsg);
-                            }
-                        }
-                        if (hasUnzipIntent) {
-                            if (displayFolder.directAccessPermitted()) {
-                                performUnzip = true;
-                            } else {
-                                WebUtils.addErrorMessage(
-                                        session,
-                                        OnMohFileTransferService.formatLocalized(
-                                                locale, "billing.moveMohFiles.error.invalidFolder"));
-                            }
-                        }
-                    }
-                }
+    /** @param folder the folder to show; without one the inbox */
+    @GetMapping(value = LIST, params = {"!download", "!mohFile", "!unzipfile"})
+    public String show(@RequestParam(required = false) String folder, Locale locale, HttpServletRequest request,
+            Model model) {
+        HttpSession session = request.getSession();
+        OnEdtFolder shown = OnEdtFolder.INBOX;
+        if (StringUtils.isNotBlank(folder)) {
+            Optional<OnEdtFolder> named = OnEdtFolder.parse(folder);
+            if (named.isEmpty()) {
+                addError(session, locale, "billing.moveMohFiles.error.invalidFolder");
             }
-        } else if (folderParam != null && !folderParam.isBlank()) {
-            Optional<OnEdtFolder> parsed = OnEdtFolder.parse(folderParam);
-            if (parsed.isEmpty()) {
-                WebUtils.addErrorMessage(
-                        session,
-                        OnMohFileTransferService.formatLocalized(
-                                locale, "billing.moveMohFiles.error.invalidFolder"));
-                displayFolder = OnEdtFolder.INBOX;
-            } else {
-                displayFolder = parsed.get();
-            }
+            shown = named.orElse(OnEdtFolder.INBOX);
         }
-
-        OnMohFilesViewModel viewModel = viewModelAssembler.assemble(
-                displayFolder, unzipFile, performUnzip, locale, session);
-        request.setAttribute(VIEW_MODEL_ATTR, viewModel);
-        request.setAttribute(ROLE_NAME_ATTR, buildRoleName(session));
-        request.setAttribute(PAGE_LANG_ATTR, locale.getLanguage());
-        return SUCCESS;
+        model.addAttribute(VIEW_MODEL_ATTR, pages.assemble(shown, locale, session));
+        model.addAttribute(PAGE_LANG_ATTR, locale.getLanguage());
+        return "billing/CA/ON/viewMOHFiles";
     }
 
-    private static boolean isPostMethod(String method) {
-        return method != null && "POST".equals(method.toUpperCase(Locale.ROOT));
+    /** Sends one file of the inbox or the archive; without a folder it is one of the inbox. */
+    @GetMapping("/billing/CA/ON/MOHFilesDownload")
+    public void download(@RequestParam(required = false) String folder, @RequestParam(required = false) String download,
+            LoggedInInfo user, HttpServletResponse response) throws IOException {
+        OnEdtFolder source = StringUtils.isBlank(folder) ? OnEdtFolder.INBOX : OnEdtFolder.parse(folder).orElse(null);
+        files.downloadFile(source, download, user, response);
     }
 
-    private static List<String> collectNonBlankValues(String[] rawValues) {
-        if (rawValues == null || rawValues.length == 0) {
-            return List.of();
+    @PostMapping("/billing/CA/ON/MOHFilesArchive")
+    public String archive(@RequestParam(required = false) String folder,
+            @RequestParam(required = false) List<String> mohFile, Locale locale, HttpServletRequest request) {
+        HttpSession session = request.getSession();
+        Optional<OnEdtFolder> source = folderToChange(folder, session, locale);
+        if (source.isEmpty()) {
+            return list(OnEdtFolder.INBOX);
         }
-        List<String> filtered = new ArrayList<>(rawValues.length);
-        for (String value : rawValues) {
-            if (value != null && !value.isBlank()) {
-                filtered.add(value);
-            }
+        List<String> names = mohFile == null ? List.of() : mohFile.stream().filter(StringUtils::isNotBlank).toList();
+        if (names.isEmpty()) {
+            addError(session, locale, "billing.moveMohFiles.error.fileRequired");
+        } else {
+            keepForTheList(files.archiveFiles(source.get(), names, locale), session);
         }
-        return filtered;
+        return list(source.get());
     }
 
-    private static OnEdtFolder resolveFolderForDownload(String rawFolder) {
-        if (rawFolder == null || rawFolder.isBlank()) {
-            return OnEdtFolder.INBOX;
+    @PostMapping("/billing/CA/ON/MOHFilesUnzip")
+    public String unzip(@RequestParam(required = false) String folder,
+            @RequestParam(required = false) String unzipfile, Locale locale, HttpServletRequest request) {
+        HttpSession session = request.getSession();
+        Optional<OnEdtFolder> source = folderToChange(folder, session, locale);
+        if (source.isEmpty()) {
+            return list(OnEdtFolder.INBOX);
         }
-        return OnEdtFolder.parse(rawFolder).orElse(null);
+        if (StringUtils.isBlank(unzipfile)) {
+            addError(session, locale, "billing.moveMohFiles.error.fileRequired");
+        } else {
+            keepForTheList(files.unzipFile(source.get(), unzipfile, locale), session);
+        }
+        return list(source.get());
     }
 
-    private static String buildRoleName(HttpSession session) {
-        if (session == null) {
-            return ",";
+    /** The folder whose files are to be changed. Unlike the list, a write never takes the inbox for a missing one. */
+    private static Optional<OnEdtFolder> folderToChange(String folder, HttpSession session, Locale locale) {
+        Optional<OnEdtFolder> named = OnEdtFolder.parse(folder);
+        if (named.isEmpty()) {
+            addError(session, locale, StringUtils.isBlank(folder)
+                    ? "billing.moveMohFiles.error.folderRequired" : "billing.moveMohFiles.error.invalidFolder");
         }
-        Object userRole = session.getAttribute("userrole");
-        Object user = session.getAttribute("user");
-        return (userRole != null ? userRole.toString() : "")
-                + ","
-                + (user != null ? user.toString() : "");
+        return named;
     }
+
+    private static void keepForTheList(TransferOutcome outcome, HttpSession session) {
+        outcome.errorMessages().forEach(message -> WebUtils.addErrorMessage(session, message));
+        outcome.infoMessages().forEach(message -> WebUtils.addInfoMessage(session, message));
+    }
+
+    private static void addError(HttpSession session, Locale locale, String key) {
+        WebUtils.addErrorMessage(session, OnMohFileTransferService.formatLocalized(locale, key));
+    }
+
+    private static String list(OnEdtFolder folder) {
+        return "redirect:" + LocalAddress.of(LIST).with("folder", folder.folderCode());
+    }
+
 }
