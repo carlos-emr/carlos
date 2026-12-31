@@ -60,7 +60,7 @@ public class AutomaticUploadController {
         return page(upload, messages);
     }
 
-    @GetMapping(value = "/mcedt/openAutoUpload", params = "!method")
+    @GetMapping("/mcedt/openAutoUpload")
     public String show(HttpServletRequest request, PageMessages messages) {
         return page(shown(request), messages);
     }

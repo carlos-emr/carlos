@@ -22,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -54,7 +55,7 @@ class MailboxOperationUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void closeMailbox() {
-        try (var service = delegates; var outbox = files) {
+        try (var _ = delegates; var _ = files) {
             if (pages != null) {
                 pages.close();
             }
@@ -64,7 +65,6 @@ class MailboxOperationUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({
             "GET, kaimcedt, loadSentList, 400",
-            "GET, openAutoUpload, loadDownloadList, 400",
             "GET, upload, addNew, 400",
             "GET, upload, '', 400",
             "GET, kaichpass, changePassword, 400",
@@ -96,6 +96,24 @@ class MailboxOperationUnitTest extends CarlosUnitTestBase {
         assertThat(request.getSession().getAttribute("mcedtAutomaticDownload")).isSameAs(download);
         assertThat(download.getCurrent()).isEqualTo(download.getFiles().getFirst());
         assertThat(download.errors()).containsExactly("FAKE error");
+        assertThat(request.getSession().getAttribute("mcedtAutomaticUpload")).isSameAs(upload);
+        delegates.verifyNoInteractions();
+        files.verifyNoInteractions();
+    }
+
+    /** The page of the automatic upload never had an operation, so it reads none. */
+    @ParameterizedTest
+    @ValueSource(strings = {"loadSentList", "loadDownloadList", "changeDisplay", "unknown"})
+    void shouldOnlyShowTheAutomaticUpload_whateverOperationIsNamed(String operation) throws Exception {
+        MockHttpServletRequest request = pages.signedIn("GET", "/mcedt/openAutoUpload");
+        request.setParameter("method", operation);
+        var upload = new AutomaticUpload(List.of(), true);
+        request.getSession().setAttribute("mcedtAutomaticUpload", upload);
+
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp");
         assertThat(request.getSession().getAttribute("mcedtAutomaticUpload")).isSameAs(upload);
         delegates.verifyNoInteractions();
         files.verifyNoInteractions();

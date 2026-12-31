@@ -41,6 +41,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - What was wrong: claim files get the same names every year. A file sent by hand stayed in the outbox when ONEDT_SENT had one with its name, and the page said not to send it again. The automatic upload deleted the older file.
   - What is right now: both keep the older file under a name with its date (`HA123456.001` becomes `HA123456-2025-06-15.001`), and the new one takes its place.
   - Tests: `UploadControllerUnitTest`, `AutomaticUploadControllerUnitTest`.
+- integration-48 HTTP methods and rights of the MCEDT addresses, both interfaces.
+  - Before: nearly every address took GET and POST, and an operation that sends, stores or deletes asked for the right to write itself, after the request had been read.
+  - What is right now: a page is opened with GET, an operation is sent with POST; only `/mcedt/mcedt` takes both, because operations end there. The address of such an operation needs the right to write, before the request is read.
+    Only `/mcedt/addUploadFile` and `/mcedt/updateAddRequest` take a file. `/mcedt/openAutoUpload` never had an operation and no longer looks for one (before: 400).
+  - Tests: `MailboxOperationUnitTest`, `UploadControllerUnitTest`, `PageRouteTableUnitTest`.
 
 ## Pages of one province
 
