@@ -467,6 +467,18 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(projections);
     }
 
+    @ParameterizedTest
+    @CsvSource({"printDocuments,_edoc", "printHRM,_hrm"})
+    void shouldRefuseTheSection_whenOnlyThePatientPrivilegeIsPresent(String section, String object) throws Exception {
+        request.setParameter("notes2print", "ALL_NOTES");
+        request.setParameter(section, "true");
+        when(security.hasPrivilege(login, object, "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, object, "r", null)).thenReturn(false);
+        entry.print();
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(projections);
+    }
+
     @Test
     void shouldRejectRecordOptions_whenPrintingExplicitNotes() throws Exception {
         request.setParameter("printDocuments", "true");

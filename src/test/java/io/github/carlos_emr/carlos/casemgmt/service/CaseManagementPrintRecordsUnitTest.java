@@ -167,6 +167,9 @@ class CaseManagementPrintRecordsUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> print(selection, false)).isInstanceOf(IOException.class);
         Files.writeString(directory.resolve("1.PDF"), "FAKE damaged content");
         assertThatThrownBy(() -> print(selection, false)).isInstanceOf(IOException.class);
+        missing.setContenttype("application/pdf");
+        missing.setDocfilename(null);
+        assertThatThrownBy(() -> print(selection, false)).isInstanceOf(IOException.class);
         assertThat(output.size()).isZero();
         assertThat(directory.resolve("1.PDF")).isRegularFile();
     }
@@ -199,6 +202,44 @@ class CaseManagementPrintRecordsUnitTest extends CarlosUnitTestBase {
         try (var parser = mockStatic(HRMReportParser.class)) {
             assertThatThrownBy(() -> print(new ChartPrintRecords(false, true), true)).isInstanceOf(IOException.class);
             parser.verify(() -> HRMReportParser.parseReport(login, "11.xml"));
+        }
+        assertThat(output.size()).isZero();
+    }
+
+    @Test
+    void shouldNotPrintAnUnmarkedResult_whenACancellationCannotBeOrdered() {
+        var filed = List.of(link(10, 101), link(11, 101));
+        when(links.findByDemographicNo("101")).thenReturn(filed);
+        when(links.findByHrmDocumentIds(anyCollection())).thenReturn(filed);
+        var current = report(11, DAY);
+        current.setParentReport(10);
+        when(reports.findByIds(anyCollection())).thenReturn(List.of(report(10, DAY), current));
+        HRMReport cancelled = mock(HRMReport.class);
+        when(cancelled.getResultStatus()).thenReturn("X");
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            parser.when(() -> HRMReportParser.parseReport(login, "10.xml")).thenReturn(cancelled);
+            parser.when(() -> HRMReportParser.parseReport(login, "11.xml")).thenReturn(mock(HRMReport.class));
+            assertThatThrownBy(() -> print(new ChartPrintRecords(false, true), true)).isInstanceOf(IOException.class);
+            org.mockito.Mockito.verify(links, org.mockito.Mockito.never()).findByHrmDocumentId(11);
+        }
+        assertThat(output.size()).isZero();
+    }
+
+    @Test
+    void shouldWithholdThePrint_whenHospitalReportRenderingFails() {
+        var filed = List.of(link(11, 101));
+        when(links.findByDemographicNo("101")).thenReturn(filed);
+        when(links.findByHrmDocumentIds(anyCollection())).thenReturn(filed);
+        when(links.findByHrmDocumentId(11)).thenReturn(filed);
+        var current = report(11, DAY);
+        when(reports.findByIds(anyCollection())).thenReturn(List.of(current));
+        when(reports.findById(11)).thenReturn(List.of(current));
+        var emptyAttachment = mock(HRMReport.class);
+        when(emptyAttachment.isBinary()).thenReturn(true);
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            parser.when(() -> HRMReportParser.parseReport(login, "11.xml")).thenReturn(emptyAttachment);
+            assertThatThrownBy(() -> print(new ChartPrintRecords(false, true), false)).isInstanceOf(IOException.class);
+            org.mockito.Mockito.verify(reports).findById(11);
         }
         assertThat(output.size()).isZero();
     }
