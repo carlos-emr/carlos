@@ -95,7 +95,11 @@ a type, then `; name=value` for each parameter, with no space beside the equals 
 value without quotes has only the characters of a token, and one with quotes holds
 neither a backslash nor a semicolon. A firewall in front of CARLOS therefore finds the
 same boundary. Otherwise the answer is **400**. Browsers and the usual HTTP clients write
-the header this way; `MultipartBoundaryUnitTest` lists what they send. A declared body
+the header this way; `MultipartBoundaryUnitTest` lists what they send. A boundary that
+itself contains `boundary=` is refused too: a simple reader would take the rest of it for
+the boundary. So is every request, with or without a body, that has more than one
+`Content-Type` header, because Tomcat goes by the first and another program perhaps by the
+last. The packaged firewall refuses both as well (rules 200002 and 10090). A declared body
 over the 50 MiB limit results in **413**. If no length is announced, the wrapper stops
 at the limit while it reads the form, and the answer is the same. The form is read when
 the token is looked for in it, or after the token in the header has proved valid.

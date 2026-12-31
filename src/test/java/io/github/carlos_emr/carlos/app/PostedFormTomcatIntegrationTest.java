@@ -238,6 +238,19 @@ class PostedFormTomcatIntegrationTest {
                 .contains("parts: 2\n");
     }
 
+    /** Tomcat goes by the first of them, a program in front of it perhaps by the last. */
+    @ParameterizedTest
+    @ValueSource(strings = {"text/plain", PostedForm.TYPE, "multipart/form-data; boundary=other"})
+    @DisplayName("should refuse a request that states its content type twice")
+    void shouldRefuseRequest_withTwoContentTypes(String second) throws Exception {
+        String form = new String(PostedForm.body(text(TOKEN, token)), StandardCharsets.UTF_8);
+        String head = "POST /parts HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nCookie: " + cookie
+                + "\r\nContent-Length: " + form.length() + "\r\nContent-Type: " + PostedForm.TYPE + "\r\n";
+
+        assertThat(server.sendRaw(head + "\r\n" + form)).startsWith("HTTP/1.1 200");
+        assertThat(server.sendRaw(head + "content-type: " + second + "\r\n\r\n" + form)).startsWith("HTTP/1.1 400");
+    }
+
     private HttpRequest.Builder request(String address) {
         return server.request(address).header("Cookie", cookie).header("Content-Type", PostedForm.TYPE);
     }

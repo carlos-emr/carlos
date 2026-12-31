@@ -44,6 +44,7 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.util.Enumeration;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -141,6 +142,12 @@ public class CarlosCsrfGuardFilter implements Filter {
 
         if (!csrfGuard.isEnabled()) {
             filterChain.doFilter(request, response);
+            return;
+        }
+
+        if (statesSeveralContentTypes(httpRequest)) {
+            LOGGER.warn("Refusing a {} request with several Content-Type headers", LogSafe.sanitize(httpRequest.getMethod()));
+            httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return;
         }
 
@@ -389,6 +396,16 @@ public class CarlosCsrfGuardFilter implements Filter {
 
     private static boolean isWebServicePath(HttpServletRequest request) {
         return ContainerRequestPath.of(request).startsWith("/ws/");
+    }
+
+    /** The container goes by the first one, and a program in front of it perhaps by another. */
+    private static boolean statesSeveralContentTypes(HttpServletRequest request) {
+        Enumeration<String> stated = request.getHeaders("Content-Type");
+        if (stated == null || !stated.hasMoreElements()) {
+            return false;
+        }
+        stated.nextElement();
+        return stated.hasMoreElements();
     }
 
     /**

@@ -43,6 +43,9 @@ public final class MultipartBoundary {
     private static final Pattern VALID =
             Pattern.compile("[0-9A-Za-z'()+_,./:=? -]{0,69}[0-9A-Za-z'()+_,./:=?-]");
 
+    /** Text inside the boundary that a simple reader would take for the parameter. The bare word is in that of most browsers. */
+    private static final Pattern NAME_INSIDE = Pattern.compile(NAME + " *=", Pattern.CASE_INSENSITIVE);
+
     private MultipartBoundary() {
     }
 
@@ -70,6 +73,7 @@ public final class MultipartBoundary {
                 return Optional.empty();
             }
         }
-        return Optional.ofNullable(boundary).filter(text -> VALID.matcher(text).matches());
+        return Optional.ofNullable(boundary)
+                .filter(text -> VALID.matcher(text).matches() && !NAME_INSIDE.matcher(text).find());
     }
 }

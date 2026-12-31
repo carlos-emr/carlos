@@ -74,7 +74,8 @@ class MultipartBoundaryUnitTest {
             "multipart/form-data; boundary*0=a", "multipart/form-data; x=\"y; boundary=a\"; boundary=b",
             "multipart/form-data; x=\"foo; boundary=FAKE; bar=baz\"", "multipart/form-data; boundary=b; x=\"foo; bar=baz\"",
             "multipart/form-data; x=\"boundary=a\"; boundary=b", "multipart/form-data; boundary=b; x=\"Boundary=a\"",
-            "multipart/form-data; xboundary=a; boundary=b"})
+            "multipart/form-data; xboundary=a; boundary=b", "multipart/form-data; boundary=\"a boundary=b\"",
+            "multipart/form-data; boundary=\"a, Boundary =b\"", "multipart/form-data; boundary=\"boundary=\""})
     @DisplayName("should find none where two readers could find two different ones")
     void shouldFindNone_whenAmbiguous(String contentType) {
         assertThat(MultipartBoundary.of(contentType)).isEmpty();
