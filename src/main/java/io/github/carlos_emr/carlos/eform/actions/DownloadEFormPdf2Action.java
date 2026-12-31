@@ -143,6 +143,16 @@ public class DownloadEFormPdf2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
+        if ((!eformData.isPatientIndependent() || eformData.getDemographicId() > 0)
+                && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, eformData.getDemographicId())) {
+            throw new SecurityException("Patient record access denied");
+        }
+        String role = org.apache.commons.lang3.StringUtils.trimToNull(eformData.getRoleType());
+        if (role != null && !"null".equals(role)
+                && !securityInfoManager.hasPrivilege(loggedInInfo, "_eform." + role, SecurityInfoManager.READ, null)) {
+            throw new SecurityException("Restricted eForm");
+        }
+
         // Only a ticket matching this provider, session, form, patient and operation yields an
         // approval. A null one is not by itself an error — the gate simply refuses again.
         String approvalToken = request.getParameter("renderApproval");

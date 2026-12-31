@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -154,7 +155,14 @@ public class BillingReProcessBill2Action extends ActionSupport {
         boolean singleSave = request.getParameter("billingmasterNo") != null;
         if (!massEdit && !singleSave) {
             String opened = request.getParameter("billingmaster_no");
-            return opened != null && BILL_NUMBER.matcher(opened).matches() ? SUCCESS : LIST;
+            if (opened == null || !BILL_NUMBER.matcher(opened).matches()) return LIST;
+            Integer invoice = billingmasterDAO.invoiceNumberForClaim(Integer.parseInt(opened));
+            Billing bill = invoice == null ? null : billingDao.find(invoice);
+            if (bill == null) return LIST;
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                    String.valueOf(bill.getDemographicNo()), "_billing", "w");
+            request.setAttribute("billingmaster_no", opened);
+            return SUCCESS;
         }
         // HTTP method names are case-sensitive (RFC 9110), so only an exact POST may save.
         if (!"POST".equals(request.getMethod())) {
@@ -614,6 +622,8 @@ public class BillingReProcessBill2Action extends ActionSupport {
         if (bill == null || billingmaster == null || billingmaster.getBillingNo() != invoiceNumber) {
             return null;
         }
+        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                String.valueOf(bill.getDemographicNo()), "_billing", "w");
         return new StoredBill(billingmaster, bill, String.valueOf(bill.getDemographicNo()),
                 String.valueOf(billingmaster.getBillingNo()));
     }

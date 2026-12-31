@@ -4021,6 +4021,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         // Scoped grants and locks use the same canonical patient key as the database.
         String patient = demographicId.toString();
         if (!securityInfoManager.hasPrivilege(login, "_demographic", "r", patient)
+                || !securityInfoManager.hasPrivilege(login, "_eChart", "r", patient)
                 || !securityInfoManager.hasPrivilege(login, "_casemgmt.notes", "r", patient)
                 || !securityInfoManager.isAllowedAccessToPatientRecord(login, demographicId.intValue())) {
             return null;

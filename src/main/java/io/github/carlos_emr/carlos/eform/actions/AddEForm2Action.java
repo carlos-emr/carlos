@@ -31,6 +31,9 @@
 
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.eform.EFormStampSigner;
+import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import org.apache.logging.log4j.Logger;
@@ -475,6 +478,14 @@ public class AddEForm2Action extends ActionSupport {
         }
 
         EForm curForm = new EForm(fid, demographicNo, providerNo);
+        int signerIndex = paramNames.indexOf(EFormStampSigner.FIELD);
+        if (signerIndex >= 0) {
+            if (submittedValues.containsKey(EFormStampSigner.FIELD)) {
+                throw new SecurityException("Ambiguous eForm signature stamp");
+            }
+            curForm.setStampSigner(verifiedSigner(paramValues.get(signerIndex), providerNo, claim.copySource(),
+                    formId, patientId));
+        }
         curForm.setContextPath(request.getContextPath());
 		curForm.setRealPath(request.getServletContext().getRealPath(File.separator));
 		curForm.setImagePath(request.getContextPath());
@@ -752,6 +763,21 @@ public class AddEForm2Action extends ActionSupport {
         return closeWithPdfPreview(loggedInInfo, demographicNo, fdid);
 	}
 	
+    private static String verifiedSigner(String requested, String actor, EFormSubmissionGuard.CopySource source,
+                                         int formId, int patientId) {
+        if (source == null || requested.isBlank() || requested.equals(actor)) {
+            return EFormStampSigner.verify(requested, actor, null, null);
+        }
+        // Only the server-issued submission claim identifies the prior revision.
+        var prior = SpringUtils.getBean(EFormDataDao.class).find(source.fdid());
+        if (prior == null || !Integer.valueOf(formId).equals(prior.getFormId())
+                || !Integer.valueOf(patientId).equals(prior.getDemographicId())) {
+            throw new SecurityException("Invalid eForm signature source");
+        }
+        var value = SpringUtils.getBean(EFormValueDao.class).findByFormDataIdAndKey(source.fdid(), EFormStampSigner.FIELD);
+        return EFormStampSigner.verify(requested, actor, prior, value == null ? null : value.getVarValue());
+    }
+
     /**
      * Whether the submitted form tells its reader that a tickler will be set. Both of the visual
      * editor's named fields must have been sent, blank or not. The forms of the older generator post their

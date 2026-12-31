@@ -63,7 +63,9 @@ public class ProviderWs extends AbstractWs {
     }
 
     public ProviderTransfer[] getProviders2(Boolean active) {
-        List<Provider> tempResults = providerManager.getProviders(getLoggedInInfo(), active);
+        LoggedInInfo loggedInInfo = getLoggedInInfo();
+        requirePrivilege(loggedInInfo, "_admin", "r");
+        List<Provider> tempResults = providerManager.getProviders(loggedInInfo, active);
         ProviderTransfer[] results = ProviderTransfer.toTransfers(tempResults);
         return (results);
     }

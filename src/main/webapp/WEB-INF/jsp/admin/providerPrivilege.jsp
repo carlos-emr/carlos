@@ -369,7 +369,7 @@
                                 || (!targetValidator.isPrivilegedRoleGroup(rawRoleUser)
                                         && !targetValidator.isProtectedSecurityObject(rawObj)
                                         && (!isSiteScoped || !isGlobalRoleRow)));
-                        if (canMutateRow && !rawRoleUser.equals("admin") && !rawObj.equals("_admin")) {
+                        if (canMutateRow && !(rawRoleUser.equals("admin") && rawObj.equals("_admin"))) {
                     %> <input
                         type="hidden" name="keyword" value="<carlos:encode value='<%= keyword %>' context="htmlAttribute"/>"> <input
                         type="hidden" name="objectName" value="<%=obj %>"> <input

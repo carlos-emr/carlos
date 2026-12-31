@@ -164,6 +164,8 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
 
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_billing", "w", "1")).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1)).thenReturn(true);
         CarlosProperties properties = org.mockito.Mockito.mock(CarlosProperties.class);
         when(properties.getProperty("billregion", "")).thenReturn("BC");
         when(properties.getProperty("billregion")).thenReturn("BC");
@@ -205,9 +207,15 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     void shouldOpenAdjustBillPage_forEditLinkWithBillingmasterNo() throws Exception {
         request.setMethod("GET");
         request.addParameter("billingmaster_no", "41");
+        Billing invoice = new Billing();
+        invoice.setDemographicNo(1);
+        when(mockBillingmasterDao.invoiceNumberForClaim(41)).thenReturn(7);
+        when(mockBillingDao.find(7)).thenReturn(invoice);
 
         assertThat(new BillingReProcessBill2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
-        verifyNoInteractions(mockBillingmasterDao, mockBillingDao, mockBillingHistoryDao);
+        verifyNoInteractions(mockBillingHistoryDao);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1)).thenReturn(false);
+        assertThatThrownBy(new BillingReProcessBill2Action()::execute).isInstanceOf(SecurityException.class);
     }
 
     @ParameterizedTest(name = "billingmaster_no=[{0}]")

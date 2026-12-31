@@ -54,7 +54,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Pins {@code _tasks/r} privilege gate, the missing-session guard, and
+ * Pins {@code invoice administration} privilege gate, the missing-session guard, and
  * the POST-required-on-save contract for the payment screen.
  *
  * @since 2026-04-29
@@ -99,9 +99,10 @@ class BillingOnPayment2ActionUnitTest {
         if (mockitoCloseable != null) mockitoCloseable.close();
     }
 
-    @Test
-    void shouldRenderForm_whenPrivilegeGrantedAndGet() throws Exception {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_tasks"), eq("r"), isNull()))
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"_admin", "_admin.billing", "_admin.invoices"})
+    void shouldScopeReport_whenPrivilegeGranted(String privilege) throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(privilege), eq("r"), isNull()))
                 .thenReturn(true);
         when(mockAssembler.assemble(any(HttpServletRequest.class), any(LoggedInInfo.class), anyBoolean(), anyBoolean()))
                 .thenReturn(mockViewModel);
@@ -110,6 +111,7 @@ class BillingOnPayment2ActionUnitTest {
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("paymentModel")).isSameAs(mockViewModel);
+        verify(mockAssembler).assemble(mockRequest, mockLoggedInInfo, "_admin.invoices".equals(privilege), false);
     }
 
     @Test
@@ -125,21 +127,21 @@ class BillingOnPayment2ActionUnitTest {
     }
 
     @Test
-    void shouldThrowSecurityException_whenPrivilegeMissing() {
+    void shouldThrowSecurityException_whenOnlyTasksGranted() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_tasks"), eq("r"), isNull()))
-                .thenReturn(false);
+                .thenReturn(true);
 
         BillingOnPayment2Action action = new BillingOnPayment2Action(mockSecurityInfoManager, mockAssembler);
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_tasks");
+                .hasMessageContaining("_admin.invoices");
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class), any(LoggedInInfo.class), anyBoolean(), anyBoolean());
     }
 
     @Test
     void shouldReturn405_whenSaveOnGet() throws Exception {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_tasks"), eq("r"), isNull()))
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(true);
         mockRequest.setParameter("savePayment", "1");
 

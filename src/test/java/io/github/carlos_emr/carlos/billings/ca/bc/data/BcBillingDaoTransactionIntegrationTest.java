@@ -131,6 +131,8 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         var user = Mockito.mock(LoggedInInfo.class);
         var access = Mockito.mock(SecurityInfoManager.class);
         Mockito.when(access.hasPrivilege(user, "_billing", "w", null)).thenReturn(true);
+        Mockito.when(access.hasPrivilege(org.mockito.Mockito.eq(user), org.mockito.Mockito.eq("_billing"), org.mockito.Mockito.eq("w"), org.mockito.Mockito.anyString())).thenReturn(true);
+        Mockito.when(access.isAllowedAccessToPatientRecord(org.mockito.Mockito.eq(user), org.mockito.Mockito.anyInt())).thenReturn(true);
         var demo = new Demographic();
         demo.setFirstName("FAKE");
         demo.setLastName("TEST");
@@ -180,6 +182,8 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         var user = Mockito.mock(LoggedInInfo.class);
         var access = Mockito.mock(SecurityInfoManager.class);
         Mockito.when(access.hasPrivilege(user, "_billing", "w", null)).thenReturn(true);
+        Mockito.when(access.hasPrivilege(org.mockito.Mockito.eq(user), org.mockito.Mockito.eq("_billing"), org.mockito.Mockito.eq("w"), org.mockito.Mockito.anyString())).thenReturn(true);
+        Mockito.when(access.isAllowedAccessToPatientRecord(org.mockito.Mockito.eq(user), org.mockito.Mockito.anyInt())).thenReturn(true);
         var demo = new Demographic();
         demo.setFirstName("FAKE");
         demo.setLastName("TEST");

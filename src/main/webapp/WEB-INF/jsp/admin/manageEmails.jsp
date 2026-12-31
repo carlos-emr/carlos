@@ -277,9 +277,9 @@
         }
 
         function resend(emailLogId) {
-            const url = $("#emailSearchForm").attr("action");
-            const data = "method=resendEmail&logId=" + emailLogId;
-            window.open(url + "?" + data, "_blank", "width=1100,height=1000");
+            const form = document.getElementById("resendEmailForm");
+            form.elements.namedItem("logId").value = emailLogId;
+            form.requestSubmit();
         }
 
         function resetForm() {
@@ -297,6 +297,10 @@
 <div id="bodyrow" class="container-fluid">
     <div id="bodycolumn" class="col-sm-12">
 
+        <form id="resendEmailForm" action="${ctx}/admin/ManageEmails" method="post" target="_blank">
+            <input type="hidden" name="method" value="resendEmail">
+            <input type="hidden" name="logId">
+        </form>
         <form id="emailSearchForm" action="${ctx}/admin/ManageEmails" onsubmit="ShowSpin(true);">
 
             <input type="hidden" name="method" value="fetchEmails"/>

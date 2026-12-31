@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
 
@@ -201,9 +202,10 @@ public class Demographic2Action extends ActionSupport {
     public String getAddressAndPhoneHistoryAsJson()
             throws Exception {
 
-        String demographicNo = request.getParameter("demographicNo");
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", null)) {
+        String demographicNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(request.getParameter("demographicNo"));
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (demographicNo == null || !securityInfoManager.hasPrivilege(login, "_demographic", "r", demographicNo)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(login, Integer.valueOf(demographicNo))) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
