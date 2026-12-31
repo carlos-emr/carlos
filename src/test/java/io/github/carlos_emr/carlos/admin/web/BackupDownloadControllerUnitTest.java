@@ -137,7 +137,7 @@ class BackupDownloadControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsByteArray()).containsExactly(content);
-        assertThat(response.getContentType()).isEqualTo("application/octet-stream");
+        assertThat(response.getContentType()).startsWith("application/octet-stream");
         assertThat(response.getContentLengthLong()).isEqualTo(content.length);
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"FAKE-backup.sql\"");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");

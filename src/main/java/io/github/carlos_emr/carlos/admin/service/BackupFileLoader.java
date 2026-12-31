@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.admin.service;
 
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 
@@ -39,6 +40,7 @@ import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.FileSortByDate;
+import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.StoredFileDownload;
 import io.github.carlos_emr.carlos.utility.StoredFileDownload.OpenFile;
@@ -99,22 +101,24 @@ public class BackupFileLoader {
     }
 
     /**
-     * Opens a backup for sending. The caller has found {@link #isConfigured()}, and closes the file.
+     * Where a backup of this name lies, if there is one. The caller has found {@link #isConfigured()}.
      *
-     * @param name the result of {@link #requireName(String)}
-     * @throws FileNotFoundException if there is no such file, or none that can be read
+     * @param requested the name as it is: it was given to the backup outside CARLOS, with blanks for example
+     * @throws FileValidationException if it is no plain name of a file, or that of a program such as a JSP
      */
-    public OpenFile open(String name) throws FileNotFoundException {
-        File directory = new File(configuredDirectory());
-        return StoredFileDownload.open(directory, PathValidationUtils.validatePath(name, directory).toPath());
+    public Path locate(String requested) {
+        String name = PathValidationUtils.validatePathComponent(requested, "backup");
+        return PathValidationUtils.validatePath(name, new File(configuredDirectory())).toPath();
     }
 
     /**
-     * @return the same name: a backup has the name that was given to it outside CARLOS, with blanks for example
-     * @throws io.github.carlos_emr.carlos.utility.FileValidationException if it is no plain name of a file
+     * Opens a backup for sending. The caller closes it.
+     *
+     * @param backup the result of {@link #locate(String)}
+     * @throws FileNotFoundException if there is no such file, or none that can be read
      */
-    public String requireName(String requested) {
-        return PathValidationUtils.validatePathComponent(requested, "backup");
+    public OpenFile open(Path backup) throws FileNotFoundException {
+        return StoredFileDownload.open(backup.getParent().toFile(), backup);
     }
 
     private static int newestFirst(File one, File other) {

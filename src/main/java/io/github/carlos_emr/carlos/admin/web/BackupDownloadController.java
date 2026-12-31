@@ -51,6 +51,7 @@ package io.github.carlos_emr.carlos.admin.web;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.nio.file.Path;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -92,20 +93,20 @@ public class BackupDownloadController {
     /** Sends one of the files that the page lists. The audit log names whoever asks, also for a file that is gone. */
     @GetMapping("/servlet/BackupDownload")
     public void send(@RequestParam String filename, LoggedInInfo user, HttpServletResponse response) throws IOException {
-        String name;
+        if (!backups.isConfigured()) {
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Backup storage is not configured.");
+            return;
+        }
+        Path file;
         try {
-            name = backups.requireName(filename);
+            file = backups.locate(filename);
         } catch (FileValidationException _) {
             // A name that no backup can have is a mistake in the request, not a refused right.
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid filename parameter.");
             return;
         }
-        if (!backups.isConfigured()) {
-            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Backup storage is not configured.");
-            return;
-        }
         LogAction.addLogSynchronous(user, "BackupDownload", "Authorized download requested");
-        try (OpenFile backup = backups.open(name)) {
+        try (OpenFile backup = backups.open(file)) {
             response.setHeader("Cache-Control", "no-store");
             StoredFileDownload.send(response, backup);
         }
