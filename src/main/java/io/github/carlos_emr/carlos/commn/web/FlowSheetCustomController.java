@@ -41,6 +41,7 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -178,6 +179,17 @@ public class FlowSheetCustomController {
         return answer(changes.takeBack(target, id), "Cannot remove customization: created at", form, model);
     }
 
+    /**
+     * The editor after a change. It asks for the rights of the change and no other one, so that whoever changed something
+     * sees it. Links open {@code ViewEditFlowsheet}, which belongs to the chart and asks for the right to that.
+     */
+    @GetMapping("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomEditor")
+    public String showEditor(@ModelAttribute FlowSheetChangeForm form, LoggedInInfo user) {
+        requireNamedPatient(form, user);
+        authorizedTarget(form, user);
+        return EDITOR;
+    }
+
     /** The right to change the patient's record, or patients' records in general, and for the clinic the right to administer. */
     private Target authorizedTarget(FlowSheetChangeForm form, LoggedInInfo user) {
         Target target = form.target(user.getLoggedInProviderNo());
@@ -254,9 +266,11 @@ public class FlowSheetCustomController {
         return EDITOR;
     }
 
+    /** After a change for the clinic the editor shows the clinic, also when the change came from the chart of a patient. */
     private static String editor(FlowSheetChangeForm form) {
-        LocalAddress editor = LocalAddress.of("/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet")
-                .with("flowsheet", form.flowsheet()).withOptional("demographic", form.patient()).withOptional("scope", form.scope());
+        LocalAddress editor = LocalAddress.of("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomEditor")
+                .with("flowsheet", form.flowsheet()).withOptional("demographic", form.isForClinic() ? null : form.patient())
+                .withOptional("scope", form.scope());
         if (form.htracker() != null) {
             editor.with("htracker", form.htracker()).withOptional("appointmentNo", form.appointmentNo());
         }

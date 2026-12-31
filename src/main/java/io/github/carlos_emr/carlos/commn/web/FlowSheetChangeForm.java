@@ -50,12 +50,16 @@ public record FlowSheetChangeForm(String flowsheet, String measurement, Integer 
         return StringUtils.isNoneBlank(flowsheet, measurement);
     }
 
+    boolean isForClinic() {
+        return "clinic".equals(scope);
+    }
+
     Integer patient() {
         return demographic == null || demographic == 0 ? null : demographic;
     }
 
     Target target(String userNo) {
-        if ("clinic".equals(scope)) {
+        if (isForClinic()) {
             return new Target(flowsheet, ScopeLevel.CLINIC, null, userNo);
         }
         return new Target(flowsheet, patient() == null ? ScopeLevel.PROVIDER : ScopeLevel.PATIENT, patient(), userNo);

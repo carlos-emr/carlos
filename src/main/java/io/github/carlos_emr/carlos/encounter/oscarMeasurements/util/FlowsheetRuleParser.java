@@ -30,6 +30,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.util;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -121,7 +122,12 @@ public final class FlowsheetRuleParser {
         return targets;
     }
 
+    /**
+     * The numbers of the lines that have this field, in the order of the page: the pages number their lines from top to
+     * bottom. The order counts, because the last colour whose conditions are met is the one that a value gets.
+     */
     private static List<String> lines(Map<String, String> form, String field) {
-        return form.keySet().stream().filter(name -> name.startsWith(field)).map(name -> name.substring(field.length())).toList();
+        return form.keySet().stream().filter(name -> name.startsWith(field)).map(name -> name.substring(field.length()))
+                .filter(number -> number.matches("\\d{1,4}")).sorted(Comparator.comparingInt(Integer::parseInt)).toList();
     }
 }

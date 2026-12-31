@@ -31,6 +31,7 @@ import static org.mockito.Mockito.when;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,6 +55,8 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSh
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -66,7 +69,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 class FlowSheetCustomControllerTest extends CarlosUnitTestBase {
 
     private static final String CHANGE = "/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustom";
-    private static final String EDITOR = "/carlos/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet?flowsheet=tracker";
+    private static final String EDITOR = "/carlos/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomEditor?flowsheet=tracker";
     private static final String REFUSED = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp";
     private static final Map<String, String> WEIGHT = Map.of("measurement", "WT", "measurement_type", "WT",
             "display_name", "Weight", "guideline", "", "graphable", "yes", "value_name", "Weight");
@@ -275,12 +278,22 @@ class FlowSheetCustomControllerTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"AddMeasurement,add", "HideMeasurement,hide", "RestoreMeasurement,restore"})
-    void shouldRefuseTheChange_whenTheClinicDecided(String change, String word) throws Exception {
-        String action = "add".equals(word) ? FlowSheetCustomization.ADD : FlowSheetCustomization.DELETE;
-        when(stored.findHigherLevelCustomization("tracker", "WT", action, "999998", "42")).thenReturn(row(3, action, "", "0"));
+    @CsvSource({"HideMeasurement,hide", "RestoreMeasurement,restore"})
+    void shouldRefuseTheChange_whenTheClinicHidTheMeasurement(String change, String word) throws Exception {
+        when(stored.findHigherLevelCustomization("tracker", "WT", FlowSheetCustomization.DELETE, "999998", "42"))
+                .thenReturn(row(3, FlowSheetCustomization.DELETE, "", "0"));
 
         assertRefused(send(change, "demographic", "42"), "Cannot " + word + " measurement: blocked at clinic level");
+    }
+
+    @Test
+    void shouldRefuseToAdd_whatTheClinicHasAdded() throws Exception {
+        FlowSheetCustomization clinic = row(3, FlowSheetCustomization.ADD, "", "0");
+        clinic.setMeasurement("BP");
+        clinic.setPayload("<item measurement_type=\"WT\"/>");
+        when(stored.getFlowSheetCustomizations("tracker", "999998")).thenReturn(List.of(clinic));
+
+        assertRefused(send("AddMeasurement", "demographic", "42"), "Cannot add measurement: blocked at clinic level");
     }
 
     @ParameterizedTest
@@ -343,7 +356,7 @@ class FlowSheetCustomControllerTest extends CarlosUnitTestBase {
                     }, condition -> assertThat(condition.getType()).isEqualTo("isMale"));
         });
         assertThat(reloaded.getTargetColour()).flatExtracting(target -> target.getTargetConditions())
-                .satisfiesExactlyInAnyOrder(condition -> {
+                .satisfiesExactly(condition -> {
                     assertThat(condition.getType()).isEqualTo("isMale");
                     assertThat(condition.getValue()).isNull();
                 }, condition -> {
@@ -360,6 +373,77 @@ class FlowSheetCustomControllerTest extends CarlosUnitTestBase {
         assertThat(reloaded.getItemName()).isEqualTo("WT");
         assertThat(reloaded.getRecommendations()).singleElement()
                 .satisfies(rule -> assertThat(rule.getText()).isEqualTo("Review weight"));
+    }
+
+    /** The last colour whose conditions are met counts, so the order of the page has to stay. */
+    @Test
+    void shouldKeepTheOrderOfThePage_forTargetsAndReminders() throws Exception {
+        List<String> lines = IntStream.rangeClosed(1, 12).mapToObj(Integer::toString).toList();
+        Map<String, String> fields = new Hashtable<>(WEIGHT);
+        for (String line : lines) {
+            fields.putAll(Map.of("col" + line, "FAKE " + line, "targettype" + line + "c1", "getDataAsDouble",
+                    "targetvalue" + line + "c1", ">" + line, "strength" + line, "warning", "text" + line, "FAKE " + line,
+                    "type" + line + "c1", "monthrange", "param" + line + "c1", "WT", "value" + line + "c1", ">" + line));
+        }
+        send("POST", "UpdateMeasurement", fields);
+
+        var reloaded = templates.getItemFromString(added().getPayload());
+        assertThat(reloaded.getTargetColour()).extracting(TargetColour::getIndicationColor)
+                .containsExactlyElementsOf(lines.stream().map("FAKE "::concat).toList());
+        assertThat(reloaded.getRecommendations()).extracting(Recommendation::getText)
+                .containsExactlyElementsOf(lines.stream().map("FAKE "::concat).toList());
+    }
+
+    @Test
+    void shouldKeepTheOrderOfThePage_forTheRemindersOfANewMeasurement() throws Exception {
+        send("AddMeasurement", "monthrange1", ">3", "strength1", "recommendation", "text1", "FAKE 1",
+                "monthrange2", ">6", "strength2", "warning", "text2", "FAKE 2",
+                "monthrange3", ">9", "strength3", "warning", "text3", "FAKE 3");
+
+        assertThat(templates.getItemFromString(added().getPayload()).getRecommendations())
+                .extracting(Recommendation::getText).containsExactly("FAKE 1", "FAKE 2", "FAKE 3");
+    }
+
+    // ---- The editor after a change ----
+
+    @Test
+    void shouldShowTheEditor_withTheRightsOfTheChangeAlone() throws Exception {
+        when(security.hasPrivilege(any(), eq("_eChart"), anyString(), any())).thenReturn(false);
+        String editor = send("HideMeasurement", "demographic", "42").getRedirectedUrl();
+
+        request = pages.signedIn("GET", editor.substring("/carlos".length(), editor.indexOf('?')));
+        request.setParameter("flowsheet", "tracker");
+        request.setParameter("demographic", "42");
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo(REFUSED);
+        assertThat(request.getAttribute("errorMessage")).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"_flowsheet,,", "_demographic,,", "_demographic,42,", "_admin,,clinic", "record,42,", "record,42,clinic"})
+    void shouldNotShowTheEditor_withoutTheRightsOfTheChange(String missing, String patient, String scope) throws Exception {
+        allow("_admin");
+        when(security.hasPrivilege(any(), eq(missing), anyString(), any())).thenReturn(false);
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(!"record".equals(missing));
+
+        request = pages.signedIn("GET", CHANGE + "Editor");
+        request.setParameter("flowsheet", "tracker");
+        if (patient != null) request.setParameter("demographic", patient);
+        if (scope != null) request.setParameter("scope", scope);
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(403);
+        verifyNoInteractions(stored);
+    }
+
+    @Test
+    void shouldShowTheClinic_afterAChangeForItThatAlsoNamedAPatient() throws Exception {
+        allow("_admin");
+
+        assertThat(send("HideMeasurement", "scope", "clinic", "demographic", "42").getRedirectedUrl())
+                .isEqualTo(EDITOR + "&scope=clinic");
+        assertThat(added().getDemographicNo()).isEqualTo("0");
     }
 
     // ---- Taking changes back ----
