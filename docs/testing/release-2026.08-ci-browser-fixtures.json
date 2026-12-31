@@ -87,7 +87,7 @@
         "scripts/tablet-signature-browser-check.js"
       ],
       "source": "scripts/tablet-signature-browser-check.js",
-      "sourceSha256": "a7d02c7ea44ef91a3c8041e90ce3c76c1bbbe100662cf797c4bac2d19c557e91",
+      "sourceSha256": "81214af3da307b039ce086c8b97ccce0115af878a4f7061954c03477d022ad83",
       "minimumAssertions": 98
     },
     {
@@ -303,7 +303,7 @@
         "scripts/inboxhub-patients-browser-check.js"
       ],
       "source": "scripts/inboxhub-patients-browser-check.js",
-      "sourceSha256": "00efe64a73955a0855ac823a3c2b18bd0cbbf398c9404e4ba82455abdc3a0ad4",
+      "sourceSha256": "cf667f5c7758168f553c97db66b45bec50169251e72c8ef6f48d8057206bcf6f",
       "minimumAssertions": 44
     },
     {

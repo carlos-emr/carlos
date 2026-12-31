@@ -3,25 +3,17 @@
  * Copyright (C) 2026 CARLOS Contributors
  */
 /**
- * Installed Ontario bonus indicator fixtures and browser checks for #7154 D8.
+ * Installed Ontario saved indicator fixtures and browser checks for #7154 D8.
  * @since 2026-12-10
  */
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
 const h = require('./playwright-harness');
 const ui = require('./playwright-ui');
 const { check } = require('./billing-on-step-runner');
 const { throwawayLoginFixture } = require('./throwaway-login-fixture');
 
-const TEMPLATE_DIR = '/usr/share/carlos-emr/webapp/carlos/WEB-INF/classes/indicatorXMLTemplates';
 const GRANTS = [['_dashboardDisplay', 'x'], ['_dashboardDrilldown', 'x'], ['_dashboardManager', 'w'], ['_dashboardChgUser', 'r']];
-const TEMPLATES = [
-  ['breast', 'breast_cancer_bonus.xml'],
-  ['colorectal', 'colorectal_cancer_bonus.xml'],
-  ['childhood', 'childhood_immunization_bonus.xml'],
-];
 
 function idOf(value) {
   check(/^[1-9]\d*$/.test(value), 'The installed dashboard fixture could not be created');
@@ -103,10 +95,50 @@ function seedBonusBill(s, provider, patient, date, code) {
   return { id, item };
 }
 
-function seedDashboard(s, provider) {
+// Each owned patient has at most one prevention and one diagnosis. Any active diagnosis
+// excludes that row from both counts. These fixture rules have no clinical meaning.
+function indicatorXml(key, patients, year) {
+  const scope = `FROM demographic d
+    LEFT JOIN preventions p ON p.demographic_no = d.demographic_no
+    LEFT JOIN dxresearch x ON x.demographic_no = d.demographic_no AND x.status = 'A'
+    WHERE d.provider_no = '\${provider}' AND d.demographic_no IN (${patients.map(idOf).join(',')})`;
+  const params = '<params><parameter id="provider" name="provider_no" value="loggedInProvider" /></params>';
+  const eligible = 'x.dxresearch_no IS NULL AND p.id IS NOT NULL';
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<indicatorTemplateXML>
+  <heading>
+    <category>Test</category>
+    <subCategory>Billing</subCategory>
+    <name>Synthetic ${key}</name>
+    <definition>Owned patients by screening status</definition>
+    <framework>CARLOS EMR</framework>
+    <frameworkVersion>01-01-2026</frameworkVersion>
+    <notes>Disposable Ontario billing fixture</notes>
+  </heading>
+  <indicatorQuery>
+    <version>01-01-2026</version>
+    ${params}
+    <query>SELECT SUM(IF(${eligible}, 1, 0)) AS "Eligible",
+      SUM(IF(x.dxresearch_no IS NULL AND p.id IS NULL, 1, 0)) AS "Ineligible" ${scope}</query>
+  </indicatorQuery>
+  <drillDownQuery>
+    <version>01-01-2026</version>
+    ${params}
+    <displayColumns>
+      <column id="demographic" name="d.demographic_no" title="Patient Id" primary="true" />
+      <column id="status" name="IF(${eligible}, 'Eligible', 'Ineligible')" title="Status" />
+      <column id="months" name="ROUND(DATEDIFF('${year}-09-30', p.prevention_date) * 12 / 365.25, 1)" title="Sept 30" />
+      <column id="service" name="(SELECT i.service_code FROM billing_on_item i JOIN billing_on_cheader1 b ON b.id = i.ch1_id
+        WHERE b.demographic_no = d.demographic_no ORDER BY i.service_date DESC, i.id DESC LIMIT 1)" title="Service Code" />
+    </displayColumns>
+    <query>SELECT d.demographic_no ${scope} ORDER BY d.demographic_no</query>
+  </drillDownQuery>
+</indicatorTemplateXML>`;
+}
+
+function seedDashboard(s, provider, roster, year) {
   const { sql, marker } = s;
-  const xml = TEMPLATES.map(([key, file]) => [key, fs.readFileSync(path.join(TEMPLATE_DIR, file), 'utf8')]);
-  check(xml.every(([, source]) => source.includes('<indicatorTemplateXML>')), 'The three templates were not found in the installed WAR');
+  const cohorts = { excluded: [roster.breast], mixed: Object.values(roster), unscreened: [roster.childhood] };
   for (const [object, right] of GRANTS) {
     sql.execute(`INSERT INTO secObjPrivilege (roleUserGroup, objectName, privilege, priority, provider_no)
       VALUES (?, ?, ?, 0, ?)`, [provider, object, right, s.provider]);
@@ -122,15 +154,15 @@ function seedDashboard(s, provider) {
     check(sql.value('SELECT COUNT(*) FROM dashboard WHERE id=?', [dashboardId]) === '0', 'The owned dashboard remained');
   });
   const definitions = {};
-  for (const [key, source] of xml) {
+  for (const [key, patients] of Object.entries(cohorts)) {
     const name = marker + ' ' + key;
     const id = idOf(sql.insertId(`INSERT INTO indicatorTemplate (dashboardId, name, category, subCategory, framework, frameworkVersion,
       definition, notes, template, active, locked, shared)
       VALUES (?, ?, ?, ?, 'CARLOS EMR', '2026-01-01', 'Synthetic', 'Synthetic', ?, 1, 0, 0)`,
-    [dashboardId, name, marker, name, source]));
+    [dashboardId, name, marker, name, indicatorXml(key, patients, year)]));
     s.cleanup(() => {
       sql.execute('DELETE FROM indicatorTemplate WHERE id=? AND dashboardId=? AND name=?', [id, dashboardId, name]);
-      check(sql.value('SELECT COUNT(*) FROM indicatorTemplate WHERE id=?', [id]) === '0', 'An installed template copy remained');
+      check(sql.value('SELECT COUNT(*) FROM indicatorTemplate WHERE id=?', [id]) === '0', 'An owned indicator remained');
     });
     definitions[key] = id;
   }
@@ -155,7 +187,7 @@ async function readDrilldown(page, id) {
       && new URL(candidate.url()).pathname.endsWith('/web/dashboard/display/DrilldownDisplay')),
     page.locator(`#getDrilldown_${id}`).click(),
   ]);
-  check(response.ok(), 'An Ontario bonus indicator drill-down request failed');
+  check(response.ok(), 'An Ontario billing indicator drill-down request failed');
   const table = page.locator('#drilldownTable');
   await table.waitFor();
   return table.evaluate(data => {
@@ -177,8 +209,8 @@ function plotCounts(plots) {
   const pairs = plots?.[0];
   if (!Array.isArray(pairs)) return null;
   const counts = Object.fromEntries(pairs.filter(pair => Array.isArray(pair) && pair.length === 2));
-  if (!Number.isFinite(counts['% Eligible']) || !Number.isFinite(counts['% Ineligible'])) return null;
-  return [counts['% Eligible'], counts['% Ineligible']];
+  if (!Number.isFinite(counts.Eligible) || !Number.isFinite(counts.Ineligible)) return null;
+  return [counts.Eligible, counts.Ineligible];
 }
 
 async function stepD8(s) {
@@ -206,17 +238,17 @@ async function stepD8(s) {
       WHERE id=? AND service_code='G538A'`, [latest.id]);
   check(conflicting === '0', 'The child fixture does not distinguish header and service item IDs');
   const grace = s.sql.value('SELECT ROUND(DATEDIFF(?, ?) / 365.25 * 12, 1)', [year + '-09-30', date]);
-  const definitions = seedDashboard(s, provider);
+  const definitions = seedDashboard(s, provider, roster, year);
   const context = await h.newContext(s.context.browser(), s.config);
   context.on('page', page => h.wireStrictPage(page, '7154-D8 indicator', s.recorder));
   try {
     const schedule = await h.login(context, { ...s.config, testUser: login.username }, s.recorder);
     const failures = [];
-    // An excluded patient is on the list but in neither count: the bonus rate leaves her out.
+    // Excluded patients still appear in the drill-down.
     const expected = [
-      ['breast', [0, 0], [roster.breast]],
-      ['colorectal', [1, 1], [roster.breast, roster.colorectal, roster.colonoscopy]],
-      ['childhood', [0, 1], [roster.childhood]],
+      ['excluded', [0, 0], [roster.breast]],
+      ['mixed', [1, 1], [roster.breast, roster.colorectal, roster.colonoscopy, roster.childhood]],
+      ['unscreened', [0, 1], [roster.childhood]],
     ];
     let dashboard = await openIndicatorDashboard(s, context, schedule);
     for (const [key, counts, ids] of expected) {
@@ -229,19 +261,19 @@ async function stepD8(s) {
       }
       const rows = await readDrilldown(dashboard, id);
       if (JSON.stringify(rows.map(row => row.id).sort()) !== JSON.stringify([...ids].sort())) failures.push(key + ' drill-down has the wrong roster');
-      // An in-window, non-refused prevention with a registry exclusion: since ac53d625886 the drill-down's status
-      // checks exclusions first, so it reads Ineligible.
-      if (key === 'breast' && !rows.some(row => row.id === roster.breast && row.status === 'Ineligible')) {
-        failures.push('breast drill-down does not show the excluded patient as Ineligible');
+      if (key === 'excluded' && !rows.some(row => row.id === roster.breast && row.status === 'Ineligible')) {
+        failures.push('excluded patient missing or incorrectly shown as Eligible');
       }
-      if (key === 'colorectal') {
-        if (!rows.some(row => row.id === roster.colorectal && row.status === 'Ineligible')) failures.push('colorectal drill-down does not show the excluded patient as Ineligible');
-        if (!rows.some(row => row.id === roster.colonoscopy && Number(row.grace) === Number(grace))) failures.push('colonoscopy Sept 30 omitted the six-month grace interval');
+      if (key === 'mixed') {
+        if (!rows.some(row => row.id === roster.colorectal && row.status === 'Ineligible')) failures.push('mixed drill-down lost a registry exclusion');
+        if (!rows.some(row => row.id === roster.colonoscopy && row.status === 'Eligible' && Number(row.grace) === Number(grace))) {
+          failures.push('mixed drill-down lost the eligible patient or the Sept 30 interval');
+        }
       }
-      if (key === 'childhood' && !rows.some(row => row.id === roster.childhood && row.code === 'G538A')) {
-        failures.push('childhood drill-down omitted the latest claimed service code');
+      if (key === 'unscreened' && !rows.some(row => row.id === roster.childhood && row.code === 'G538A')) {
+        failures.push('unscreened drill-down omitted the latest claimed service code');
       }
-      if (key !== 'childhood') {
+      if (key !== 'unscreened') {
         await dashboard.close();
         dashboard = await openIndicatorDashboard(s, context, schedule);
       }

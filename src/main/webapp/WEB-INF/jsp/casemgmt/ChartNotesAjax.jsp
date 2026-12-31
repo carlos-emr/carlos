@@ -608,7 +608,7 @@
             </div>
             <%
             } else if (note.isEmailNote()) {
-                String url = request.getContextPath() + "/admin/ManageEmails?method=resendEmail&logId=" + SafeEncode.forUriComponent(dispDocNo);
+                String url = request.getContextPath() + "/email/ViewSentEmail?logId=" + SafeEncode.forUriComponent(dispDocNo);
 							if (fulltxt) {
 								%>
 									<img title='Minimize Display' id='readOnlyQuitImg<%=globalNoteId%>' style='float: right;' alt='Minimize Display' data-note-action="minReadOnly" data-note-id="<carlos:encode value='<%= globalNoteId %>' context="htmlAttribute"/>" src='<%=ctx %>/encounter/graphics/triangle_up.gif'>

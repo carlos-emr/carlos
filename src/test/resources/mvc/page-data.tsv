@@ -6,7 +6,6 @@
 # Do not edit a row by hand: mvn test -Dtest=PageDataUnitTest -Dcarlos.updateRouteSnapshot=true
 #
 # controller	takes: name:type (first letter in either case)	gives: name
-io.github.carlos_emr.carlos.admin.web.LoginRecordController	b_ExpireSet:Integer b_LocalLockSet:Integer b_RemoteLockSet:Integer conPassword:String date_ExpireDate:String enableMfa:String forcePasswordReset:String keyword:String lockFlagsEditable:String password:String pin:String provider_no:String search_mode:String securityVersion:String security_no:String user_name:String	-
 io.github.carlos_emr.carlos.admin.web.ApiClientController	id:int lifetime:String name:String uri:String	-
 io.github.carlos_emr.carlos.admin.web.BackupDownloadController	filename:String	-
 io.github.carlos_emr.carlos.admin.web.BillingSettingsController	auto_populate_refer:boolean bc_default_service_location:String default_billing_form:String invoice_custom_clinic_info:String invoice_use_custom_clinic_info:boolean	-
@@ -19,7 +18,7 @@ io.github.carlos_emr.carlos.admin.web.HelpLinkController	address:String html:Str
 io.github.carlos_emr.carlos.admin.web.LabDisplaySettingsController	lab_pdf_inline_preview:boolean maxMegabytes:String	-
 io.github.carlos_emr.carlos.admin.web.LabKeyController	id:String name:String otherType:String professionalSpecialistId:Integer type:String	-
 io.github.carlos_emr.carlos.admin.web.LogReportController	content:String endDate:String providerNo:String reportDate:String reportType:String startDate:String	-
-io.github.carlos_emr.carlos.admin.web.LoginRecordController	b_ExpireSet:Integer b_LocalLockSet:Integer b_RemoteLockSet:Integer conPassword:String date_ExpireDate:String enableMfa:String forcePasswordReset:String keyword:String lockFlagsEditable:String password:String pin:String provider_no:String securityVersion:String security_no:String user_name:String	-
+io.github.carlos_emr.carlos.admin.web.LoginRecordController	b_ExpireSet:Integer b_LocalLockSet:Integer b_RemoteLockSet:Integer conPassword:String date_ExpireDate:String enableMfa:String forcePasswordReset:String keyword:String lockFlagsEditable:String password:String pin:String provider_no:String search_mode:String securityVersion:String security_no:String user_name:String	-
 io.github.carlos_emr.carlos.admin.web.LookupListController	listName:String lookupListId:int lookupListItemId:int lookupListItemLabel:String	-
 io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController	flowsheet_file:MultipartFile name:String problem:String	-
 io.github.carlos_emr.carlos.admin.web.ProviderLinkingRulesController	enabled:String saved:String	-
@@ -113,11 +112,9 @@ io.github.carlos_emr.carlos.commn.web.EpisodeController	episode.code:String epis
 io.github.carlos_emr.carlos.commn.web.PageMonitoringController	pageId:String timeout:int	-
 io.github.carlos_emr.carlos.commn.web.SitesManageController	site.address:String site.bgColor:String site.city:String site.fax:String site.name:String site.phone:String site.postal:String site.providerIdFrom:Integer site.providerIdTo:Integer site.province:String site.shortName:String site.siteId:Integer site.siteLogoDesc:String site.siteLogoId:Integer site.siteUrl:String site.status:byte	site
 io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistController	id:String keyword:String	-
-io.github.carlos_emr.carlos.dashboard.admin.ExportResultsController	indicatorId:Integer sharedMetricLabel:String	-
-io.github.carlos_emr.carlos.decision.AnnualReviewController	checklist:String formId:int patient:int revision:String	-
-io.github.carlos_emr.carlos.decision.AntenatalPlannerController	checklist:String formId:int patient:int	-
 io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController	active:String dashboardId:Integer dashboardRevision:String description:String name:String	-
 io.github.carlos_emr.carlos.dashboard.admin.DrilldownPatientsController	demographics:String dxUpdateICD9Code:String indicatorId:Integer patientIds:String	-
+io.github.carlos_emr.carlos.dashboard.admin.ExportResultsController	indicatorId:Integer sharedMetricLabel:String	-
 io.github.carlos_emr.carlos.dashboard.display.DashboardController	dashboardId:Integer indicatorId:Integer indicatorTemplateId:Integer providerNo:String sharedMetricSetLabel:String sharedMetricSetName:String	-
 io.github.carlos_emr.carlos.decision.AnnualReviewController	checklist:String formId:int patient:int revision:String	-
 io.github.carlos_emr.carlos.decision.AntenatalPlannerController	checklist:String formId:int patient:int	-
@@ -141,8 +138,6 @@ io.github.carlos_emr.carlos.documentManager.actions.DocumentRefileController	cat
 io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController	categorykey:String curUser:String doctype:String function:String functionid:String source:String undelDocumentNo:String view:String viewstatus:String	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxAssociationsController	file:MultipartFile replace:Boolean	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController	codeSystem:String keyword:String	-
-io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchController	demographicNo:String did:String forward:String providerNo:String quickList:String selectedCodingSystem:String startdate:String status:String xml_research1:String xml_research2:String xml_research3:String xml_research4:String xml_research5:String xml_research:List	-
-io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchLoadAssociationsController	replace:boolean	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxQuickListController	quickListItems:List quickListName:String selectedCodingSystem:String xml_research1:String xml_research2:String xml_research3:String xml_research4:String xml_research5:String	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchController	demographicNo:Integer did:Integer forward:String providerNo:String quickList:String selectedCodingSystem:String startdate:String status:String ticked:List xml_research1:String xml_research2:String xml_research3:String xml_research4:String xml_research5:String xml_research:List	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchLoadQuickListItemsController	quickListName:String	-
@@ -173,10 +168,9 @@ io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementEntr
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementGraphController	drug:String[] identifier:String labType:String testName:String timeline:String type2:String type:String	-
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementGroupController	groupName:String htmlName:String selectedAddTypes:List selectedDeleteTypes:List selectedGroupName:String styleSheet:String	-
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementHistoryController	deleteCheckbox:List historyPage:int type:String	-
-io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementMapController	id:int identifier:String loincCode:String name:String type:String	-
+io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementMapController	id:Integer identifier:String loincCode:String name:String type:String	-
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementStyleSheetController	deleteCheckbox:List file:MultipartFile groupName:String styleSheet:Integer	-
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementTypeController	deleteCheckbox:List measuringInstrc:String type:String typeDesc:String typeDisplayName:String validation:String	-
-io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.MeasurementMapController	id:Integer identifier:String loincCode:String name:String type:String	-
 io.github.carlos_emr.carlos.encounter.pageUtil.EctInsertTemplateController	templateName:String version:String	-
 io.github.carlos_emr.carlos.encounter.pageUtil.EctSaveEncounterController	appointment_no:String btnPressed:String eChartId:String	-
 io.github.carlos_emr.carlos.encounter.pageUtil.FormExistsController	appointmentNo:Integer formname:String	-
@@ -236,35 +230,25 @@ io.github.carlos_emr.carlos.integration.oneid.web.OneIdLoginController	oneIdLaun
 io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogoutController	state:String	-
 io.github.carlos_emr.carlos.integration.oneid.web.OneIdStatusController	reason:String ref:String	-
 io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController	selectedUaoUpi:String	-
-io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController	clientId:String demographicNo:Integer	-
-io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController	scope:String targetClientId:String targetProviderNo:String	-
-io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKeyController	actionMode:String algorithm:String deactivateKid:String	-
-io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientController	actionMode:String allowedScopes:String authMethod:String clientId:String clientSecret:String displayName:String enabled:Boolean jwksJson:String jwksUri:String redirectUris:String	-
-io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfigController	fhirBaseUrl:String smartEnabled:boolean	-
-io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledController	clientId:String enabled:boolean	-
-io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController	kid:String	-
-io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController	importFiles:List otherType:String type:String	-
-io.github.carlos_emr.carlos.lab.ca.all.pageUtil.PrintLabsController	providerNo:String segmentID:String	-
-io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController	providerNo:String providerNums:List recipient:String status:String	-
-io.github.carlos_emr.carlos.lab.pageUtil.LabEntryController	accession:String billingNo:String cc:String dob:String firstname:String hin:String id:String labname:String lastname:String pFirstname:String pLastname:String phone:String requestedOn:String sex:String submission:String testCount:String	-
-io.github.carlos_emr.carlos.lab.pageUtil.LabLabelController	labNo:Integer label:String	-
-io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController	chk:List demo_id:Integer notes:String pid:Integer	-
-io.github.carlos_emr.carlos.lab.pageUtil.RequisitionLinkController	demographicNo:String linkReqId:String reqid:Integer rptid:Integer table:String	-
-io.github.carlos_emr.carlos.login.Login2Action	code:String confirmPassword:String mfaRegistrationFlow:boolean newPassword:String oldPassword:String password:String pin:String propname:String username:String	-
-io.github.carlos_emr.carlos.mds.pageUtil.ReportForwardController	ajax:String flaggedLabs:String searchProviderNo:String selectedFavorites:String selectedProviders:String status:String	-
 io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController	algorithm:String allowedScopes:String authMethod:String clientId:String clientSecret:String displayName:String enabled:boolean fhirBaseUrl:String jwksJson:String jwksUri:String kid:String redirectUris:String revoked:String rotated:String saved:String smartEnabled:boolean targetClientId:String targetProviderNo:String withdrawn:String	-
 io.github.carlos_emr.carlos.integration.smart.web.SmartLaunchController	clientId:String demographicNo:Integer	-
 io.github.carlos_emr.carlos.lab.ca.all.pageUtil.EmbeddedLabDocumentController	group:String labNo:String legacy:String segment:String	-
+io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController	importFiles:List otherType:String type:String	-
 io.github.carlos_emr.carlos.lab.ca.all.pageUtil.SignedLabUploadController	importFile:MultipartFile key:String service:String signature:String use_http_response_code:String	-
 io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.PathNetLabUploadController	importFile:MultipartFile	-
 io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.CmlLabUploadController	importFile:MultipartFile key:String	-
+io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController	providerNo:String providerNums:List recipient:String status:String	-
 io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController	all:String multiID:String segmentID:String	-
-io.github.carlos_emr.carlos.lab.pageUtil.LabEntryController	id:String submission:String	-
+io.github.carlos_emr.carlos.lab.pageUtil.LabEntryController	accession:String billingNo:String cc:String dob:String firstname:String hin:String id:String labname:String lastname:String pFirstname:String pLastname:String phone:String requestedOn:String sex:String submission:String testCount:String	-
+io.github.carlos_emr.carlos.lab.pageUtil.LabLabelController	labNo:Integer label:String	-
 io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController	assignmentRevision:String demographicNo:int labNo:Integer labType:String name:String reason:String segmentID:Integer	-
 io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController	demo:String demographicNo:String demographic_no:String	-
+io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController	chk:List demo_id:Integer notes:String pid:Integer	-
+io.github.carlos_emr.carlos.lab.pageUtil.RequisitionLinkController	demographicNo:String linkReqId:String reqid:Integer rptid:Integer table:String	-
 io.github.carlos_emr.carlos.login.Login2Action	code:String confirmPassword:String mfaRegistrationFlow:boolean newPassword:String oldPassword:String password:String pin:String propname:String username:String	-
 io.github.carlos_emr.carlos.login.UploadLoginTextController	foreverFrom:String importFile:MultipartFile validDurationNumber:String validDurationPeriod:String validForever:String	-
 io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController	demoId:int demoName:String docLabId:String docLabType:String document:String queueID:String	-
+io.github.carlos_emr.carlos.mds.pageUtil.ReportForwardController	ajax:String flaggedLabs:String searchProviderNo:String selectedFavorites:String selectedProviders:String status:String	-
 io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController	ajaxcall:String comment:String demographicNo:String labType:String multiID:String name:String segmentID:String status:String	-
 io.github.carlos_emr.carlos.measurements.web.MeasurementDataController	appointmentNo:Integer dateObserved:String instruction:String measurementType:String type:String value:String	-
 io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController	group:int groupName:String member:String parentId:int	-
@@ -309,14 +293,6 @@ io.github.carlos_emr.carlos.provider.web.ProviderPreferencesController	name:Stri
 io.github.carlos_emr.carlos.provider.web.ProviderScheduleController	appointment:int curProvider:String curProviderName:String currentstatus:String day:String displaymode:String month:String provider:String scheduleView:String status:String statusch:String view:String viewWeek:String viewall:String x:String y:String year:String	-
 io.github.carlos_emr.carlos.provider.web.ProviderSignatureController	image:MultipartFile signature:String signatureData:String	-
 io.github.carlos_emr.carlos.providers.gate.SaveDemographicAccessoryController	demographic_no:String xml_Alert:List xml_Family_Social_History:List xml_Medication:List xml_Problem_List:List	-
-io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.RptInitializeFrequencyOfRelevantTestsCDMReportController	endDateA:String endDateD:String[] exactly:int[] frequencyCheckbox:String[] lessThan:int[] moreThan:int[] patientSeenCheckbox:String[] startDateA:String startDateD:String[]	-
-io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.RptInitializePatientsInAbnormalRangeCDMReportController	abnormalCheckbox:String[] endDateA:String endDateC:String[] lowerBound:String[] patientSeenCheckbox:String[] startDateA:String startDateC:String[] upperBound:String[]	-
-io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.RptInitializePatientsMetGuidelineCDMReportController	aboveBelow:String endDateA:String endDateB:String[] guidelineB:String[] guidelineCheckbox:String[] idB:String[] patientSeenCheckbox:String[] startDateA:String startDateB:String[]	-
-io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.RptSelectCDMReportController	forward:String	-
-io.github.carlos_emr.carlos.report.pageUtil.DbManageProviderController	action:String provider:List	-
-io.github.carlos_emr.carlos.report.pageUtil.ObecController	numDays:Integer xml_vdate:String	-
-io.github.carlos_emr.carlos.report.pageUtil.RptByExampleController	sql:String	-
-io.github.carlos_emr.carlos.report.pageUtil.RptByExamplesFavoriteController	favoriteName:String id:String newName:String newQuery:String query:String toDelete:String	-
 io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportController	key:String	-
 io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportExportController	exportToken:String id:String key:String	-
 io.github.carlos_emr.carlos.report.gate.ConfiguredReportController	id:int	-
@@ -326,6 +302,7 @@ io.github.carlos_emr.carlos.report.gate.ReportFormController	id:int name:String 
 io.github.carlos_emr.carlos.report.gate.ReportFormFieldsController	caption:String id:int name:String nameSelected:int save:String selConfig:Integer selField:List selTable:String tableName:String target:int	-
 io.github.carlos_emr.carlos.report.gate.ReportProvidersController	providerId:String role:String	-
 io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.CdmReportController	abnormalCheckbox:List endDateA:String endDateB:List endDateC:List endDateD:List exactly:List frequencyCheckbox:List guidelineB:List guidelineCheckbox:List lessThan:List lowerBound:List moreThan:List patientSeenCheckbox:String startDateA:String startDateB:List startDateC:List startDateD:List upperBound:List value(CDMgroup):String	-
+io.github.carlos_emr.carlos.report.pageUtil.DbManageProviderController	action:String provider:List	-
 io.github.carlos_emr.carlos.report.pageUtil.DemographicReportController	age:String ageStyle:String asofDate:String demoIds:String endYear:String firstName:String lastName:String orderBy:String patientStatus:String[] providerNo:String[] queryFavourite:List queryName:String resultNum:String rosterStatus:String[] savedQuery:Integer select:String[] setName:String sex:String startYear:String	-
 io.github.carlos_emr.carlos.report.pageUtil.ObecController	filename:String numDays:Integer xml_vdate:String	-
 io.github.carlos_emr.carlos.report.pageUtil.PatientLetterTemplatesController	reportFile:MultipartFile reportID:String reportName:String	-
@@ -348,11 +325,8 @@ io.github.carlos_emr.carlos.schedule.web.ScheduleHolidaySettingController	day:Li
 io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateApplyingController	providerNo:String provider_name:String provider_no:String start:String	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSettingController	bookinglimit:Integer code:String color:String confirm:String description:String duration:String	-
 io.github.carlos_emr.carlos.scratch.ScratchController	historyDay:String id:int limit:int offset:int scratchpad:String	-
-io.github.carlos_emr.carlos.signature.action.TabletSignatureController	demographicNo:String moduleType:String signatureRequestId:String	-
-io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController	assignedToProviders:String newMessage:String parentAjaxId:String priority:PRIORITY status:STATUS ticklerNo:Integer ticklerVersion:String xml_appointment_date:String	-
-io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController	activeText:List inactiveText:List suggestionValueFormat:String	-
-io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController	checkbox:List demoview:String parentAjaxId:String scheduleNav:String sort_column:String sort_order:String ticklerRendered:String updateParent:String	-
 io.github.carlos_emr.carlos.security.MfaController	securityId:int	-
+io.github.carlos_emr.carlos.signature.action.TabletSignatureController	demographicNo:String moduleType:String signatureRequestId:String	-
 io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController	assignedToProviders:String newMessage:String parentAjaxId:String priority:PRIORITY status:STATUS ticklerNo:Integer ticklerVersion:String xml_appointment_date:String	-
 io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController	activeText:List inactiveText:List suggestionValueFormat:String	-
 io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController	checkbox:List demoview:String parentAjaxId:String scheduleNav:String sort_column:String sort_order:String ticklerRendered:String updateParent:String	-

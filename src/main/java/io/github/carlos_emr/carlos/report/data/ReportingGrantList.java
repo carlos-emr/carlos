@@ -76,6 +76,12 @@ final class ReportingGrantList {
     // racing here both parse the same file, which is harmless.
     private static final AtomicReference<ReportingGrantList> CLASSPATH_LIST = new AtomicReference<>();
 
+    /**
+     * Tables that nearly every saved report joins, often with {@code *}. The one column of CARLOS that they hide,
+     * the comments, is left out of the {@code *}. Any other table that hides such a column needs its columns named.
+     */
+    private static final Set<String> STAR_WITHOUT_HIDDEN_COLUMN = Set.of("provider", "providerArchive");
+
     /** One classification row. */
     record Entry(String table, String access, Set<String> excludedColumns, String reason) {
         boolean reportable() {
@@ -86,6 +92,11 @@ final class ReportingGrantList {
         boolean hidesOnlyImportArchives() {
             return excludedColumns.contains(ARCHIVE_COLUMNS)
                     && excludedColumns.stream().allMatch(column -> column.startsWith(ARCHIVE_COLUMNS));
+        }
+
+        /** Whether {@code *} may be written out as the granted columns, without the hidden ones. */
+        boolean writesOutStar() {
+            return hidesOnlyImportArchives() || STAR_WITHOUT_HIDDEN_COLUMN.contains(table);
         }
 
         /**

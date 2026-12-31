@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.managers.*;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.GetMapping;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
@@ -78,8 +79,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * requests via the "method" parameter to different handler methods. The main entry
  * point {@link #execute} delegates to specialized methods based on the requested operation.</p>
  *
- * <p>Security: All operations require _admin.email and _email and maintain
- * audit trails through the LoggedInInfo context.</p>
+ * <p>Security: All operations of the administration page require _admin.email and _email. The chart opens
+ * a sent email with _email alone ({@link #viewEmail}).</p>
  *
  * @see EmailManager
  * @see EmailComposeManager
@@ -331,6 +332,31 @@ public class ManageEmailsController extends PageSupport {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
+        return openSentEmail(request, response, loggedInInfo, false);
+    }
+
+    /**
+     * Opens a sent email from its note in the chart.
+     *
+     * <p>The link in the chart is shown to everyone with {@code _email} READ, so this asks for the same. Whoever
+     * also has {@code _email} WRITE can send the email again from here. For anyone else the page only shows it,
+     * without the encrypted message and the password: nothing is staged for a send, and without a staging key
+     * {@code EmailSendController} sends nothing.</p>
+     *
+     * @return "compose", or as {@link #resendEmail} for a log that cannot be opened
+     * @throws SecurityException if the user may not open the patient's record
+     */
+    @GetMapping("/email/ViewSentEmail")
+    @RequiresPrivilege(EMAIL_SECURITY_OBJECT)
+    @Outcome(name = "compose", view = "/WEB-INF/jsp/email/emailCompose.jsp")
+    public String viewEmail(HttpServletRequest request, HttpServletResponse response) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        return openSentEmail(request, response, loggedInInfo, !securityInfoManager.hasPrivilege(
+                loggedInInfo, EMAIL_SECURITY_OBJECT, SecurityInfoManager.WRITE, null));
+    }
+
+    private String openSentEmail(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo,
+            boolean viewOnly) {
         String emailLogId = request.getParameter("logId");
         if (!StringUtils.isInteger(emailLogId)) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -356,10 +382,13 @@ public class ManageEmailsController extends PageSupport {
             JSONUtil.jsonResponse(response, ERROR_MESSAGE_KEY, LocaleUtils.getMessage(request, STILL_SENDING_KEY));
             return NONE;
         }
+        List<EmailAttachment> currentAttachments = emailComposeManager.currentAttachments(emailLog);
+        request.setAttribute("emailAttachmentsLeftOut", emailLog.getEmailAttachments() != null
+                && currentAttachments.size() < emailLog.getEmailAttachments().size());
         List<EmailAttachment> emailAttachmentList = new ArrayList<>();
         boolean attachmentsRefreshed = false;
         try {
-            emailAttachmentList = refreshEmailAttachments(request, response, emailLog);
+            emailAttachmentList = refreshEmailAttachments(request, response, emailLog, currentAttachments);
             attachmentsRefreshed = true;
         } catch (SecurityException e) {
             // A refusal is not a preparation failure: it goes to the access-denied page.
@@ -384,7 +413,8 @@ public class ManageEmailsController extends PageSupport {
         request.setAttribute("demographicId", demographicNo);
         request.setAttribute("transactionType", TransactionType.DIRECT);
         // The patient may have the first one: the compose page says so and asks before it sends the copy.
-        request.setAttribute("isUnconfirmedEmailCopy", emailLog.getStatus() == EmailStatus.UNCONFIRMED);
+        request.setAttribute("isUnconfirmedEmailCopy", !viewOnly && emailLog.getStatus() == EmailStatus.UNCONFIRMED);
+        request.setAttribute("emailViewOnly", viewOnly);
         request.setAttribute("emailConsentName", emailConsent[0]);
         request.setAttribute("emailConsentStatus", emailConsent[1]);
         request.setAttribute("receiverName", receiverName);
@@ -395,18 +425,28 @@ public class ManageEmailsController extends PageSupport {
         request.setAttribute("senderEmail", emailLog.getFromEmail());
         request.setAttribute("subjectEmail", emailLog.getSubject());
         request.setAttribute("bodyEmail", emailLog.getBody());
-        request.setAttribute("encryptedMessageEmail", emailLog.getEncryptedMessage());
-        boolean proposePassword = EmailComposeManager.clueGivesPasswordAway(emailLog.getPasswordClue());
-        request.setAttribute("emailPDFPassword",
-                proposePassword ? emailComposeManager.createEmailPDFPassword() : emailLog.getPassword());
-        request.setAttribute("emailPDFPasswordClue", proposePassword
-                ? LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request), "email.compose.text.passwordClue")
-                : emailLog.getPasswordClue());
-        request.setAttribute("emailPasswordProposed", proposePassword);
+        boolean replacePassword = EmailComposeManager.clueGivesPasswordAway(emailLog.getPasswordClue());
+        if (viewOnly) {
+            // What was encrypted is for those who may write email: the message, the password, and a clue that
+            // says how to work the password out. The page tells the user so.
+            request.setAttribute("emailPDFPasswordClue", replacePassword ? null : emailLog.getPasswordClue());
+        } else {
+            request.setAttribute("encryptedMessageEmail", emailLog.getEncryptedMessage());
+            request.setAttribute("emailPDFPassword",
+                    replacePassword ? emailComposeManager.createEmailPDFPassword() : emailLog.getPassword());
+            request.setAttribute("emailPDFPasswordClue", replacePassword
+                    ? LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request), "email.compose.text.passwordClue")
+                    : emailLog.getPasswordClue());
+        }
+        request.setAttribute("emailPasswordProposed", replacePassword && !viewOnly);
         request.setAttribute("isEmailEncrypted", emailLog.getIsEncrypted());
         request.setAttribute("isEmailAttachmentEncrypted", emailLog.getIsAttachmentEncrypted());
         request.setAttribute("emailPatientChartOption", emailLog.getChartDisplayOption().getValue());
         request.setAttribute("emailAdditionalParams", emailLog.getAdditionalParams());
+        if (viewOnly) {
+            request.setAttribute("emailAttachmentList", emailAttachmentList);
+            return "compose";
+        }
         // Stage the resend's attachments under this window's own key, bound to the logged email's
         // patient, exactly as a compose does (#4425). A session-wide list would let a compose or
         // resend in another window replace what this window sends. A failed refresh stages nothing:
@@ -425,7 +465,7 @@ public class ManageEmailsController extends PageSupport {
     /**
      * Refreshes email attachments by re-rendering documents to PDF format.
      *
-     * This private helper method processes all attachments associated with an email log,
+     * This private helper method processes the given attachments of an email log,
      * regenerating PDF versions of various document types. It is used when resending emails
      * to ensure that all attachments are current and accessible.
      *
@@ -449,17 +489,18 @@ public class ManageEmailsController extends PageSupport {
      *
      * @param request HttpServletRequest containing the user session with LoggedInInfo
      * @param response HttpServletResponse for potential error handling
-     * @param emailLog EmailLog containing the list of attachments to refresh
-     * @return List<EmailAttachment> the updated list of email attachments with refreshed PDF paths and sizes
+     * @param emailLog EmailLog the logged email, whose patient the forms are rendered for
+     * @param emailAttachmentList List<EmailAttachment> the attachments to refresh
+     * @return List<EmailAttachment> the same attachments with refreshed PDF paths and sizes
      * @throws PDFGenerationException if any document cannot be rendered to PDF
      * @see DocumentAttachmentManager#renderDocument
      * @see FormsManager#renderForm
      * @see DocumentType
      */
-    private List<EmailAttachment> refreshEmailAttachments(HttpServletRequest request, HttpServletResponse response, EmailLog emailLog) throws PDFGenerationException {
+    private List<EmailAttachment> refreshEmailAttachments(HttpServletRequest request, HttpServletResponse response,
+            EmailLog emailLog, List<EmailAttachment> emailAttachmentList) throws PDFGenerationException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        List<EmailAttachment> emailAttachmentList = emailLog.getEmailAttachments();
         for (EmailAttachment emailAttachment : emailAttachmentList) {
             switch (emailAttachment.getDocumentType()) {
                 case EFORM:

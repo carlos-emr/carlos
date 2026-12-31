@@ -67,10 +67,14 @@ public final class ViewBillingCorrectionController extends PageSupport {
         // did not record would be checked only from the validation step on.
         Integer billingNo = BcCorrectionStaging.invoiceNumber(request.getParameter("billing_no"));
         if (billingNo != null) {
-            BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager,
-                    LoggedInInfo.getLoggedInInfoFromSession(request), submitService, billingNo);
+            String rowState = submitService.rowState(billingNo);
+            // A mistyped number has no invoice to protect: the page comes back empty, to type it again.
+            if (rowState != null) {
+                BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager,
+                        LoggedInInfo.getLoggedInInfoFromSession(request), submitService, billingNo);
+            }
             request.setAttribute(BcCorrectionStaging.INVOICE_NUMBER_ATTRIBUTE, billingNo);
-            request.setAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, submitService.rowState(billingNo));
+            request.setAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, rowState);
         }
         return SUCCESS;
     }

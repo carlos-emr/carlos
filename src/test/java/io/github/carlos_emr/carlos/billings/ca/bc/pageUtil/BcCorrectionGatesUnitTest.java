@@ -142,6 +142,25 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldShowTheEmptyPage_whenNoInvoiceHasTheTypedNumber() throws Exception {
+        request.setParameter("billing_no", "999");
+
+        assertThat(entryPage().execute(request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(request.getAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE)).isNull();
+        assertThat(request.getAttribute(BcCorrectionStaging.INVOICE_NUMBER_ATTRIBUTE)).isEqualTo(999);
+    }
+
+    @Test
+    void shouldRefuseTheInvoice_whenItNamesNoPatient() {
+        request.setParameter("billing_no", "77");
+        when(submitService.rowState(77)).thenReturn(STATE);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> entryPage().execute(request))
+                .isInstanceOf(SecurityException.class);
+        assertThat(request.getAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE)).isNull();
+    }
+
+    @Test
     void shouldReadNoInvoice_whenTheNumberIsPastTheLargestInvoiceNumber() throws Exception {
         request.setParameter("billing_no", "2147483648");
 
@@ -234,10 +253,11 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNotOpenTheInvoice_whenItsPatientIsLocked() {
         request.setParameter("billing_no", "4242");
+        when(submitService.rowState(4242)).thenReturn(STATE);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(false);
 
         assertThatThrownBy(() -> entryPage().execute(request)).isInstanceOf(SecurityException.class);
-        verify(submitService, never()).rowState(anyInt());
+        assertThat(request.getAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE)).isNull();
         assertThat(request.getAttribute(BcCorrectionStaging.INVOICE_NUMBER_ATTRIBUTE)).isNull();
     }
 

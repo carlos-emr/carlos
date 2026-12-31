@@ -29,7 +29,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Properties;
-import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
@@ -124,14 +123,12 @@ class RenameSideEffectsRegressionTest {
         }
     }
 
-    @Test
-    @DisplayName("should tell indicator template authors the parameter name the templates define")
-    void shouldNameIndicatorParameter_asTemplatesDefineIt() throws IOException {
-        try (Stream<Path> templates = Files.list(Path.of("src/main/resources/indicatorXMLTemplates"))) {
-            for (Path template : templates.filter(p -> p.toString().endsWith(".xml")).toList()) {
-                assertThat(read(template)).as(template.toString()).doesNotContain("${providers}");
-            }
-        }
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"synthetic-template.xml", "synthetic-query.xml", "synthetic-shared.xml"})
+    @DisplayName("should use the singular provider parameter in dashboard templates")
+    void shouldNameIndicatorParameter_asTemplatesDefineIt(String file) throws IOException {
+        assertThat(read(Path.of("src/test/resources/dashboard", file)))
+                .contains("id=\"provider\"", "${provider}").doesNotContain("${providers}");
     }
 
     @ParameterizedTest

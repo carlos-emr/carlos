@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.lab.service;
 
 import java.sql.Date;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -27,11 +29,13 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRequestReportLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.EFormGroup;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
 import io.github.carlos_emr.carlos.lab.service.RequisitionLinkService.Requisition;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -60,6 +64,7 @@ class RequisitionLinkServiceIntegrationTest extends CarlosTestBase {
 
     private final FormsDao forms = mock(FormsDao.class);
     private final EFormDataDao filled = mock(EFormDataDao.class);
+    private final PatientLabRoutingDao filings = mock(PatientLabRoutingDao.class);
     private final Map<String, Object> staticDaos = new HashMap<>();
     private final Map<String, Object> settings = new HashMap<>();
     private RequisitionLinkService requisitions;
@@ -85,7 +90,7 @@ class RequisitionLinkServiceIntegrationTest extends CarlosTestBase {
         patient.setFirstName("Patient");
         DemographicDao demographics = mock(DemographicDao.class);
         when(demographics.getDemographicById(4410)).thenReturn(patient);
-        requisitions = new RequisitionLinkService(forms, groups, eforms, filled, demographics);
+        requisitions = new RequisitionLinkService(forms, groups, eforms, filled, demographics, filings);
 
         EFormData eform = new EFormData();
         ReflectionTestUtils.setField(eform, "id", 99);
@@ -173,5 +178,68 @@ class RequisitionLinkServiceIntegrationTest extends CarlosTestBase {
         assertThat(requisitions.link(REPORTS, REPORT, reference)).isFalse();
 
         assertLinkedWith("formLabReq10", 13, "2026-01-02");
+    }
+
+    private void file(String type, Integer... patients) {
+        when(filings.findByLabNoAndLabType(REPORT, type)).thenReturn(Arrays.stream(patients).map(patient -> {
+            PatientLabRouting filing = new PatientLabRouting();
+            filing.setDemographicNo(patient);
+            return filing;
+        }).toList());
+    }
+
+    /** The patient of the report decides, whatever patient the request names. */
+    @ParameterizedTest
+    @CsvSource({"hl7TextMessage,HL7,4411", "hl7TextMessage,HL7,", "labPatientPhysicianInfo,CML,4411"})
+    void shouldOfferTheRequisitions_ofThePatientOfTheReport(String table, String type, String named) {
+        file(type, 4410);
+
+        assertThat(requisitions.findRequisitionsFor(table, REPORT, named)).extracting(Requisition::reference)
+                .containsExactly("eform_data:99");
+    }
+
+    @Test
+    void shouldOfferThoseOfTheNamedPatient_whenTheReportIsFiledUnderSeveral() {
+        file("HL7", 4411, 4410);
+
+        assertThat(requisitions.findRequisitionsFor(REPORTS, REPORT, "4410")).hasSize(1);
+        assertThat(requisitions.findRequisitionsFor(REPORTS, REPORT, "4412")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"eform_data:99,true", "formLabReq10:13,true", "eform_data:98,false", "formLabReq10:14,false"})
+    void shouldLinkOnlyTheRequisitions_ofThePatientOfTheReport(String reference, boolean linked) {
+        file("HL7", 4410);
+        EFormData other = new EFormData();
+        other.setDemographicId(4411);
+        when(filled.find((Object) 98)).thenReturn(other);
+        when(forms.findFormCreatedFromFormLabReq10ById(14)).thenReturn(List.of(Date.valueOf("2026-01-02")));
+        when(forms.findIdFormCreatedAndPatientNameFromFormLabReq10("4410"))
+                .thenReturn(List.<Object[]>of(new Object[]{13, null, "FAKE, Patient"}));
+
+        assertThat(requisitions.link(REPORTS, REPORT, reference)).isEqualTo(linked);
+
+        assertThat(links.findByReportTableAndReportId(REPORTS, REPORT)).hasSize(linked ? 1 : 0);
+    }
+
+    /** An unmatched report has a row for patient 0. */
+    @Test
+    void shouldOfferAndLinkEveryRequisition_forAReportWithoutAPatient() {
+        file("HL7", 0, null);
+
+        assertThat(requisitions.findRequisitionsFor(REPORTS, REPORT, null)).hasSize(1);
+        assertThat(requisitions.link(REPORTS, REPORT, "eform_data:99")).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"HL7TEXTMESSAGE,9841300", "FAKE,9841300", "hl7TextMessage,0", "hl7TextMessage,-1"})
+    void shouldChangeNothing_whenTheRequestNamesNoReport(String table, int report) {
+        requisitions.link(REPORTS, REPORT, "eform_data:99");
+
+        assertThat(requisitions.link(table, report, "formLabReq10:13")).isFalse();
+        assertThat(requisitions.unlink(table, report)).isFalse();
+
+        assertThat(links.findAll(0, 100)).noneMatch(link -> table.equals(link.getReportTable()) && link.getReportId() == report);
+        assertLinkedWith("eform_data", 99, "2026-03-04");
     }
 }

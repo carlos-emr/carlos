@@ -22,8 +22,6 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
-import java.util.Map;
-import java.util.EnumMap;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -144,22 +142,32 @@ public class EmailComposeManager {
                 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, emailLog.getDemographic().getDemographicNo()))) {
             throw new SecurityException("Email patient access denied");
         }
-        if (emailLog != null && emailLog.getEmailAttachments() != null) {
-            // Check the whole set before refreshing even the first attachment. As on send, native
-            // forms are rendered for the log's patient by FormsManager rather than by document id.
-            Map<DocumentType, List<Integer>> ids = new EnumMap<>(DocumentType.class);
-            for (EmailAttachment attachment : emailLog.getEmailAttachments()) {
-                DocumentType type = attachment.getDocumentType();
-                if (type == null) throw new SecurityException("Unknown attachment type");
-                if (type != DocumentType.FORM) {
-                    ids.computeIfAbsent(type, key -> new ArrayList<>()).add(attachment.getDocumentId());
-                }
-            }
-            if (!attachmentOwnershipService.allBelongToDemographic(ids, emailLog.getDemographic().getDemographicNo())) {
-                throw new SecurityException("Email attachment access denied");
+        return emailLog;
+    }
+
+    /**
+     * The attachments of a logged email that are still in its patient's chart, in their order. One that was deleted,
+     * or filed under another patient, since the email went out is left out, so that it is neither shown nor sent
+     * again. The log itself keeps the full record of what was sent.
+     *
+     * @param emailLog EmailLog the logged email
+     * @return List&lt;EmailAttachment&gt; a new list of the attachments to prepare again
+     */
+    public List<EmailAttachment> currentAttachments(EmailLog emailLog) {
+        List<EmailAttachment> current = new ArrayList<>();
+        if (emailLog.getEmailAttachments() == null) {
+            return current;
+        }
+        Integer demographicNo = emailLog.getDemographic().getDemographicNo();
+        for (EmailAttachment attachment : emailLog.getEmailAttachments()) {
+            DocumentType type = attachment.getDocumentType();
+            // As on send, native forms are rendered for the log's patient by FormsManager rather than by document id.
+            if (type == DocumentType.FORM || (type != null && attachmentOwnershipService.allBelongToDemographic(
+                    type, demographicNo, Collections.singletonList(attachment.getDocumentId())))) {
+                current.add(attachment);
             }
         }
-        return emailLog;
+        return current;
     }
 
     /**

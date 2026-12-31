@@ -28,9 +28,10 @@ import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.SelectItem;
 
 /**
- * Writes out {@code *} for a table where an OSCAR 19 import left columns that reports may not read. MariaDB refuses
- * {@code *} there, although the report asked for nothing private. The columns written out are the ones the reporting
- * account may read, in table order, so a report shows the same columns before and after an import.
+ * Writes out {@code *} for a table where an OSCAR 19 import left columns that reports may not read, and for the
+ * provider tables, whose comments are hidden. MariaDB refuses {@code *} there, although the report asked for nothing
+ * private. The columns written out are the ones the reporting account may read, in table order, so a report shows the
+ * same columns before and after an import.
  */
 final class OscarReportProjection {
     // The star of these tables is always written out, also offline. Keep both profiles in Flyway
@@ -279,13 +280,13 @@ final class OscarReportProjection {
     }
 
     /**
-     * Until an import adds a column, MariaDB allows the star and it runs as written. Afterwards MariaDB refuses it,
-     * and the columns the account may read take its place. If there are none, the star stays and is refused.
+     * As long as the table has no hidden column, MariaDB allows the star and it runs as written. Otherwise MariaDB
+     * refuses it, and the columns the account may read take its place. If there are none, the star stays and is refused.
      */
     private String[] importedColumns(String table) throws SQLException {
         if (connection == null) return NO_COLUMNS;
         var listed = QueryByExampleSqlValidator.reportingGrants().find(table, true)
-                .filter(ReportingGrantList.Entry::hidesOnlyImportArchives);
+                .filter(ReportingGrantList.Entry::writesOutStar);
         return listed.isEmpty() || allowsStar(listed.get()) ? NO_COLUMNS : liveColumns(table, NO_COLUMNS);
     }
 
@@ -309,6 +310,7 @@ final class OscarReportProjection {
     private String[] liveColumns(String table, String[] stock) throws SQLException {
         var fields = new ArrayList<String>();
         var missing = new HashSet<String>();
+        var listed = QueryByExampleSqlValidator.reportingGrants().find(table, true);
         for (String name : stock) missing.add(Ascii.toLowerCase(name));
         try (var statement = connection.prepareStatement(REPORT_COLUMNS)) {
             statement.setQueryTimeout(RptByExampleData.QUERY_TIMEOUT_SECONDS);
@@ -318,7 +320,7 @@ final class OscarReportProjection {
                 while (columns.next()) {
                     String name = columns.getString(1);
                     String lower = Ascii.toLowerCase(name);
-                    if (lower.startsWith(ReportingGrantList.ARCHIVE_COLUMNS)) continue;
+                    if (listed.filter(entry -> entry.hides(name)).isPresent()) continue;
                     missing.remove(lower);
                     fields.add("`" + name.replace("`", "``") + "`");
                 }

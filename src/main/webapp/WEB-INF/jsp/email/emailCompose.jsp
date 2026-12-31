@@ -298,6 +298,11 @@
                     <fmt:message key="email.compose.msg.unconfirmedCopy"/>
                 </div>
             </c:if>
+            <c:if test="${ emailAttachmentsLeftOut }">
+                <div class="alert alert-warning" role="alert" id="emailAttachmentsLeftOutMessage">
+                    <fmt:message key="email.compose.msg.attachmentsLeftOut"/>
+                </div>
+            </c:if>
             <c:if test="${ not empty emailLengthViolations }">
                 <%-- EmailSendController rejected the submission before persisting or sending it
                      because a field would not fit the emailLog table (issue #3905). It re-renders
@@ -316,6 +321,7 @@
             <input type="hidden" name="emailRejectedForLength" id="emailRejectedForLength"
                    value="${ not empty emailLengthViolations }"/>
             <input type="hidden" name="isEmailError" id="isEmailError" value="${isEmailError}"/>
+            <input type="hidden" id="isEmailViewOnly" value="${ emailViewOnly eq true }"/>
             <input type="hidden" name="emailErrorMessage" id="emailErrorMessage" value="${carlos:forHtmlAttribute(emailErrorMessage)}"/>
             <input type="hidden" name="isEmailSuccessful" id="isEmailSuccessful" value="${isEmailSuccessful}"/>
             <input type="hidden" name="emailPatientChartOption" id="emailPatientChartOption"
@@ -535,6 +541,11 @@
                     </div>
                     <div class="card-body ${ isEmailEncrypted ? '' : 'd-none' }" id="encryptionOptions">
                         <div class="container">
+                            <c:choose>
+                            <c:when test="${ emailViewOnly }">
+                            <p id="encryptedPartNotShownMessage"><fmt:message key="email.compose.msg.encryptedPartNotShown"/></p>
+                            </c:when>
+                            <c:otherwise>
                             <div class="row">
                                 <div class="col-sm-12 mb-3">
                                     <label for="encryptedMessage">${emailComposeEncryptedMessageLabel} <span id="encryptedMessageInfo" class="fa-solid fa-circle-info"
@@ -561,6 +572,8 @@
                                     </c:if>
                                 </div>
                             </div>
+                            </c:otherwise>
+                            </c:choose>
                             <div class="row mt-3 mb-3 align-items-center">
                                 <div class="col-sm-3">
                                     <label class="col-form-label" for="emailPDFPasswordClue">${emailComposeClueLabel} <span id="clueInfo" class="fa-solid fa-circle-info" data-bs-toggle="tooltip"
@@ -702,16 +715,24 @@
                 <div class="container mt-4" id="form-control-buttons">
                     <div class="row">
                         <div class="col-sm-12">
-                            <button type="submit" id="btnSend" class="btn btn-primary btn-md float-end" value="${emailComposeSend}">
-                                <span class="btn-label"><i class="fa-solid fa-location-arrow"></i></span>
-                                ${emailComposeSend}
-                            </button>
-                            <button type="button" id="btnCancel"
-                                    class="btn btn-danger btn-md float-end" value="${emailComposeCancel}" name="close"
-                                    onclick="cancelEmail()">
-                                <span class="btn-label"><i class="fa-solid fa-xmark"></i></span>
-                                ${emailComposeCancel}
-                            </button>
+                            <c:choose>
+                                <c:when test="${ emailViewOnly }">
+                                    <button type="button" id="btnClose" class="btn btn-danger btn-md float-end"
+                                            name="close" onclick="window.close()">${emailComposeClose}</button>
+                                </c:when>
+                                <c:otherwise>
+                                    <button type="submit" id="btnSend" class="btn btn-primary btn-md float-end" value="${emailComposeSend}">
+                                        <span class="btn-label"><i class="fa-solid fa-location-arrow"></i></span>
+                                        ${emailComposeSend}
+                                    </button>
+                                    <button type="button" id="btnCancel"
+                                            class="btn btn-danger btn-md float-end" value="${emailComposeCancel}" name="close"
+                                            onclick="cancelEmail()">
+                                        <span class="btn-label"><i class="fa-solid fa-xmark"></i></span>
+                                        ${emailComposeCancel}
+                                    </button>
+                                </c:otherwise>
+                            </c:choose>
                         </div>
                     </div>
                 </div>
@@ -751,6 +772,12 @@
 
 <script type="text/javascript">
     document.addEventListener("DOMContentLoaded", function () {
+        // Lock a sent email that is only viewed first: nothing below can then leave its fields open.
+        const isViewOnly = document.getElementById('isEmailViewOnly').value === 'true';
+        if (isViewOnly) {
+            lockEmailFields();
+        }
+
         // Initialize BS5 tooltips
         document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
             new bootstrap.Tooltip(el);
@@ -784,7 +811,9 @@
         convertAttachmentSize();
 
         // Display an error if there are 0 senders, 0 recipients, or if the recipients' addresses are invalid.
-        displayErrorOnInvalidEmail();
+        if (!isViewOnly) {
+            displayErrorOnInvalidEmail();
+        }
 
         // Show encryption options
         showEncryptionOptions();
@@ -797,6 +826,10 @@
 
 	// Toggle internal note text area
 	toggleInternalTextArea();
+
+        if (isViewOnly) {
+            return;
+        }
 
         if (document.getElementById('emailRejectedForLength').value === 'true') {
             // The server refused the last send. Mark the fields it reported (where the page can
@@ -1076,6 +1109,14 @@
                 control.disabled = true;
             }
         }
+    }
+
+    // A sent email opened from the chart: its text can be selected and its attachments opened, nothing changed.
+    function lockEmailFields() {
+        const form = document.getElementById('emailComposeForm');
+        form.querySelectorAll('input, textarea').forEach((field) => { field.readOnly = true; });
+        form.querySelectorAll('select, input[type="checkbox"], input[type="radio"], #receiverEmailsContainer button, #additionalParams button')
+            .forEach((field) => { field.disabled = true; });
     }
 
     function openDemographicPage(event) {

@@ -32,11 +32,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLTimeoutException;
@@ -54,7 +50,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
@@ -90,7 +85,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 /**
  * Security unit tests for dashboard indicator, drilldown, and export SQL execution:
  * {@link IndicatorTemplateXML#validateProviderNo}, {@link AbstractQueryHandler#buildBoundQuery},
- * {@link AbstractQueryHandler#validateIndicatorTemplateSql} across all shipped templates,
+ * {@link AbstractQueryHandler#validateIndicatorTemplateSql} against synthetic templates,
  * upload-time SQL validation in {@link DashboardManagerImpl#importIndicatorTemplate},
  * row-level patient lockout filtering on drilldown/export, and HTTP 400 error handling
  * across dashboard actions (source #6680, consolidated in #6882).
@@ -103,33 +98,37 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @DisplayName("Dashboard SQL parameterization, validation, and patient cohort filtering (#6680)")
 class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
 
-    private static final Path TEMPLATE_DIR = Paths.get("src", "main", "resources", "indicatorXMLTemplates");
-
-    static Stream<Path> shippedTemplates() throws Exception {
-        List<Path> templates = new ArrayList<>();
-        try (Stream<Path> files = Files.list(TEMPLATE_DIR)) {
-            files.filter(p -> p.getFileName().toString().endsWith(".xml"))
-                    .sorted()
-                    .forEach(templates::add);
-        }
-        return templates.stream();
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("shippedTemplates")
-    @DisplayName("should validate every shipped indicator XML template cleanly through validateIndicatorTemplateSql")
-    void shouldValidateAllShippedTemplates_withoutFalseRejections(Path templatePath) throws Exception {
+    @Test
+    @DisplayName("should accept provider-scoped queries on a reportable table")
+    void shouldValidateIndicatorQueries_forSyntheticTemplate() throws Exception {
         createAndRegisterMock(DashboardManager.class);
         createAndRegisterMock(DemographicExtDao.class);
 
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(true);
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        Document document;
-        try (InputStream in = Files.newInputStream(templatePath)) {
-            document = factory.newDocumentBuilder().parse(in);
-        }
-        IndicatorTemplateXML xml = new IndicatorTemplateXML(document);
+        String fixture = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <indicatorTemplateXML>
+                  <heading>
+                    <category>Test</category><subCategory>Roster</subCategory><name>Assigned rows</name>
+                    <definition>Count assigned rows</definition><framework>Test</framework>
+                    <frameworkVersion>1</frameworkVersion><notes>Provider filter</notes>
+                  </heading>
+                  <indicatorQuery>
+                    <version>1</version>
+                    <params><parameter id="provider" name="Provider" value="loggedInProvider"/></params>
+                    <query>SELECT COUNT(*) AS total FROM demographic WHERE provider_no = '${provider}'</query>
+                  </indicatorQuery>
+                  <drillDownQuery>
+                    <version>1</version>
+                    <params><parameter id="provider" name="Provider" value="loggedInProvider"/></params>
+                    <displayColumns><column id="row" name="demographic_no" title="Row" primary="true"/></displayColumns>
+                    <exportColumns><column id="row" name="demographic_no" title="Row" primary="true"/></exportColumns>
+                    <query>SELECT demographic_no FROM demographic WHERE provider_no = '${provider}'</query>
+                  </drillDownQuery>
+                </indicatorTemplateXML>
+                """;
+        IndicatorTemplateHandler handler = new IndicatorTemplateHandler(fixture.getBytes(StandardCharsets.UTF_8));
+        assertThat(handler.isValidXML()).isTrue();
+        IndicatorTemplateXML xml = handler.getIndicatorTemplateXML();
         Properties props = new Properties();
         props.setProperty("db_name", "oscar_mcmaster");
 

@@ -473,9 +473,9 @@ public final class QueryByExampleSqlValidator {
                     .orElseThrow(() -> new QueryByExampleValidationException(
                             "Queries may only read tables the reporting account is granted"));
             if (!grant.excludedColumns().isEmpty()) {
-                // Optional import columns are handled per projection below.
-                // Permanent exclusions still require explicit columns everywhere.
-                if (visitor.wildcard && !grant.hidesOnlyImportArchives()) {
+                // Optional import columns and the comments of a provider are handled per projection below.
+                // Other permanent exclusions still require explicit columns everywhere.
+                if (visitor.wildcard && !grant.writesOutStar()) {
                     throw new QueryByExampleValidationException(
                             "Name the columns to read from a table that has hidden columns");
                 }

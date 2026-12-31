@@ -68,7 +68,7 @@ const {
   wireStrictPage,
 } = require('./lib/playwright-harness');
 const { assertFaxCaseBrowser } = require('./rx-fax-pharmacy-browser');
-const { assertStackedRxPdf } = require('./lib/rx-pdf-layout');
+const { assertOnePageRx, assertStackedRxPdf } = require('./lib/rx-pdf-layout');
 const { settleOperations } = require('./graceful-signal-cancellation');
 
 let demographicNo;
@@ -111,6 +111,7 @@ const CASES = [
 }));
 
 const recorder = createRecorder();
+const faxNotices = [];
 const config = readConfig();
 let db = null;
 const marker = `FAKE-PW-RX-TEL-${runSuffix}`;
@@ -299,15 +300,17 @@ async function runCase(context, testCase) {
       const pharmacyBlock = pdfText.slice(pdfText.indexOf('ATTENTION:'), pdfText.indexOf(testCase.pharmacyFax));
       assert(!pharmacyBlock.includes('Tel:'), `case ${testCase.key}: no-phone pharmacy has a dangling telephone label`);
     }
-    if (testCase.paper === 'PageSize.A6') {
-      let bounds;
-      try {
-        bounds = execFileSync('pdftotext', ['-bbox', path.join(artifactDirectories[0], filename), '-'],
-          { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'] });
-      } catch (_) { throw new Error(`case ${testCase.key}: owned fax PDF geometry extraction failed`); }
-      assertStackedRxPdf(bounds, { patientLastWord: '0000000000', pharmacyFax: testCase.pharmacyFax, drugWord: 'PW' });
-      console.log(`  PASS ${testCase.paper}: patient, pharmacy and drug blocks do not overlap`);
-    }
+    let bounds;
+    try {
+      bounds = execFileSync('pdftotext', ['-bbox', path.join(artifactDirectories[0], filename), '-'],
+        { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (_) { throw new Error(`case ${testCase.key}: owned fax PDF geometry extraction failed`); }
+    const markers = { patientLastWord: '0000000000', pharmacyFax: testCase.pharmacyFax, drugWord: 'PW' };
+    const { notice } = (testCase.paper === 'PageSize.A6' ? assertStackedRxPdf : assertOnePageRx)(bounds, markers);
+    faxNotices.push(notice);
+    // The papers are printed one after another: what stands apart from the prescription must be the same text on each.
+    assert(notice === faxNotices[0], `case ${testCase.key}: the fax notice differs between papers, or a line of the prescription stands with it`);
+    console.log(`  PASS ${testCase.paper}: the prescription is on one page${testCase.paper === 'PageSize.A6' ? ', its blocks do not overlap' : ''}`);
     assertFaxCaseBrowser(recorder, label, testCase.retry);
     assert(problems.length === 0, `case ${testCase.key} (${testCase.label}): ${problems.join('; ')}`);
     return `${testCase.key}${testCase.retry ? '+retry' : ''}`;

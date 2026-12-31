@@ -849,6 +849,13 @@ deeper path is not used. Then, and when the image itself cannot be loaded, the f
 that the saved signature cannot be shown, instead of an empty space that looks unsigned, and the
 value is kept unchanged. A new signature the form cannot accept is reported the same way.
 
+A printed form carries the signature stamp of a provider only when CARLOS can tell that this
+provider signed it: the provider saved the copy, or it was made from a copy that the provider
+saved. CARLOS cannot tell this for a form that a doctor signed and somebody else saved again
+before the update. Such a form can be saved again and keeps its text, but no signer is recorded and
+no stamp is printed. What these older copies do in the end is still open:
+[#7926](https://github.com/carlos-emr/carlos/issues/7926) defines the signing workflow.
+
 The signature position passed to `signatureControl.initialize` may be a whole or decimal number,
 also negative, in px, %, em, rem, cm, mm, in or pt. The size may be a number of pixels or a
 percentage.
@@ -994,6 +1001,13 @@ behavior differently, this section is the current one.
   client that needs the billing identifiers reads the provider from `providerService`. The
   older REST rule that another provider's record is a summary unless the caller is that
   provider or an administrator is unchanged.
+- **The SOAP provider list is open to every account that can sign in.** `getProviders` and
+  `getProviders2` give an administrator (`_admin` read) the whole record. Any other account
+  gets number, names, specialty, status, team, type and the four billing identifiers of each
+  provider. Birth date, sex, address, telephone numbers, e-mail, title, activity, licence
+  number and confidentiality date are empty for these accounts, and `comments` is empty for
+  everyone. A program that reads one of these fields signs in with an administrator account.
+  See [provider billing identifiers](provider-billing-api-policy.md#the-soap-provider-list).
 - **`X-Carlos-Appointment-Write-Mode` is honoured on a deployed server.** The header was
   read from the wrong request object behind the service proxy and ignored. `guarded`
   now requires `editVersion` (HTTP 400 without it), `legacy-echo` ignores an echoed
@@ -1550,9 +1564,10 @@ After the upgrade, every clinic:
 - **Stored times.** Specialist appointments, and visits booked by other programs, may be stored one hour early. The
   upgrade does not correct them. Run the queries in [Stored times of day](stored-times-of-day.md) and compare the records
   with the specialist's confirmation.
-- **Dashboard templates.** Import the templates for breast, cervical and colorectal cancer screening, and the bonus
-  templates for breast, cervical and colorectal screening, flu and childhood immunization, again from
-  `src/main/resources/indicatorXMLTemplates/`. Until then the earlier counts stay.
+- **Review saved dashboard indicators.** The upgrade leaves imported copies unchanged. Before using Ontario
+  screening or immunization bonus counts, check the reporting windows and diagnosis exclusions in your local
+  templates. For childhood immunization, also check that the drill-down shows the latest bill's code.
+  Use dashboard administration to import and select any clinic-approved replacements.
 - **College Type.** Choose the College Type in each physician's provider record. Without it, letters no longer print
   "MD". See [Rich Text Letter](rich-text-letter-eform.md).
 - **eForms.** Generate forms made with "Strict User Signatures" again. For the Ontario lab requisition, reload
@@ -1812,11 +1827,9 @@ See [Jasper/OpenPDF migration](jasperreports-openpdf3.md).
   Table paging/sorting is client-side, so old displaytag `d-…-p/s/o` bookmarks
   no longer select a page or ordering. Migrate local JSPs, plugins and reports
   before deployment; restoring removed jars alone is not a supported migration.
-- The shipped Ontario bonus indicators (childhood immunization, breast, cervical
-  and colorectal cancer screening) are corrected: diagnosis exclusions now apply
-  and the childhood drill-down shows the code of the latest bill. A clinic that
-  imported one of them earlier keeps the old copy: import the corrected
-  template, deactivate the old indicator, and add the new one to the dashboard.
+- CARLOS no longer bundles the breast, cervical and colorectal screening templates or the five Ontario
+  screening and immunization bonus templates. The optional Doctors of BC, BC billing and panel dashboard
+  SQL loaders have also been removed. Clinics can still import their own indicator XML.
 
 The [Java API migration guide](upgrade-2026.08-java-api.md) lists the original
 29 changed types plus subsequent removals, replacements and behavior contracts.
