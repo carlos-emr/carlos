@@ -483,7 +483,8 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         EctSessionBean bean = encounterSession();
         bean.providerNo = "999998";
         var dao = new NavBarDisplayDAO();
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", "123")).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", "124")).thenReturn(true);
         registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao.class,
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao.class));
         registerMock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class,
@@ -571,7 +572,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
             assertThat(spied.getInfo(bean, request, invalidChart)).isTrue();
             assertThat(invalidChart.numItems()).isZero();
             bean.demographicNo = "123";
-            when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", null)).thenReturn(false);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", "123")).thenReturn(false);
             var deniedModule = new NavBarDisplayDAO();
             assertThat(spied.getInfo(bean, request, deniedModule)).isTrue();
             assertThat(deniedModule.numItems()).isZero();
