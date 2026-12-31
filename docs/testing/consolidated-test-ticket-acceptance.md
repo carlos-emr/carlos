@@ -144,7 +144,7 @@ unreached. Tracker state was checked on 7 November 2026.
 | 335 | `echart-forms-list-paging` | Fixed by #5691/#5684; no current expected-failure pin. Installed qualification is still part of the full release plan. |
 | 337 | `dialog-confirmations-tickler` | [#5683](https://github.com/carlos-emr/carlos/issues/5683). |
 | 342 | `authz-read-admin-objects` | [#4223](https://github.com/carlos-emr/carlos/issues/4223). |
-| 343 | `authz-read-print-export` | [#4223](https://github.com/carlos-emr/carlos/issues/4223); closed #5406 is historical evidence, not a live fix tracker. |
+| 343 | `authz-read-print-export` | Fixed by #7244; no current expected-failure pin. Installed qualification is still part of the full release plan. |
 | 344 | `audit-log-locked-patient` | [#4172](https://github.com/carlos-emr/carlos/issues/4172). |
 | 347 | `login-mfa-no-pin` | [#4788, explicit 347 task](https://github.com/carlos-emr/carlos/issues/4788#issuecomment-6713494284). |
 | 348 | `document-clinical-followup` | Fixed on the latest target; no current expected-failure pin. Historical owner: [#5685](https://github.com/carlos-emr/carlos/issues/5685). |

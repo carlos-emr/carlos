@@ -20,12 +20,6 @@
       "disposition": "required installed retake; blocks release readiness"
     },
     {
-      "check": "authz-read-print-export",
-      "finding": 343,
-      "step": "the E-Chart print hands only the sections a role holds the object for (lists every section that leaks)",
-      "disposition": "required installed retake; blocks release readiness"
-    },
-    {
       "check": "authz-write-chart-bill",
       "finding": 200,
       "step": "the restricted chart's note toolbar offers no Bill button to a role without _billing",
@@ -206,6 +200,12 @@
       "finding": 195,
       "step": "PathNet display shows the lab's values and its patient",
       "disposition": "Source fix for finding 195: the PathNet page asks for the report it was opened with and shows its values and its patient. Manifest pin retired and retained as an active regression. A fresh installed PASS is still required."
+    },
+    {
+      "check": "authz-read-print-export",
+      "finding": 343,
+      "step": "the E-Chart print hands only the sections a role holds the object for (lists every section that leaks)",
+      "disposition": "Fixed in PR #7244: the chart print leaves out the prescriptions and allergies for a login that holds neither _rx nor _allergy. Manifest pin retired and retained as an active regression. A fresh installed PASS is still required."
     }
   ]
 }
