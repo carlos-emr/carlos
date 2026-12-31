@@ -1530,7 +1530,7 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should not apply a route's write parameters to another route")
         void shouldPassThrough_forWriteParameterNameOnUnlistedRoute() throws Exception {
             // Log Admin's report form sends submit, and it only reads.
-            MockHttpServletResponse res = doFilter("GET", "/admin/LogReport", "submit", "Search",
+            MockHttpServletResponse res = doFilter("GET", "/admin/LogReportRun", "submit", "Search",
                     "buttonUpdate", "x", "delete", "x");
 
             assertThat(res.getStatus()).isEqualTo(200);

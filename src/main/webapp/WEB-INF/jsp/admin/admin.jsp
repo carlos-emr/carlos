@@ -783,7 +783,7 @@
                     <security:oscarSec roleName="<%=roleName$%>"
                                        objectName="_admin,_admin.securityLogReport" rights="r">
                         <li><a href="#"
-                               onclick='popupPage(500,800, "${pageContext.request.contextPath}/admin/LogReport?keyword=admin");return false;'>
+                               onclick='popupPage(500,800, "${pageContext.request.contextPath}/admin/LogReport");return false;'>
                             <fmt:message key="admin.admin.securityLogReport"/></a></li>
                     </security:oscarSec>
                 </ul>

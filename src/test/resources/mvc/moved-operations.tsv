@@ -19,6 +19,7 @@ old address	parameter=value	new address	old address	firewall
 /admin/FixRolesOnNotes	action=run	/admin/FixRolesOnNotesRun	-	-
 /admin/GroupNoAcl	method=save	/admin/GroupNoAclSave	-	-
 /admin/LabDisplaySettings	dboperation=Save	/admin/LabDisplaySettingsSave	-	-
+/admin/LogReport	submit=(label)	/admin/LogReportRun	-	-
 /admin/ManageFlowsheets	method=disable	/admin/ManageFlowsheetsDisable	-	-
 /admin/ManageFlowsheets	method=enable	/admin/ManageFlowsheetsEnable	-	-
 /admin/ProviderAddRole	submit=Save	/admin/ProviderAddRoleSave	-	-
