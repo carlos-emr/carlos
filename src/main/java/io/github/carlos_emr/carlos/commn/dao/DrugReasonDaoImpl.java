@@ -31,7 +31,13 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
@@ -40,6 +46,8 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class DrugReasonDaoImpl extends AbstractDaoImpl<DrugReason> implements DrugReasonDao {
+
+    private static final int BATCH_SIZE = 500;
 
     public DrugReasonDaoImpl() {
         super(DrugReason.class);
@@ -119,6 +127,29 @@ public class DrugReasonDaoImpl extends AbstractDaoImpl<DrugReason> implements Dr
         return (results);
     }
 
+
+    @Override
+    public Map<Integer, List<DrugReason>> findActiveReasonsByDrugIds(Collection<Integer> drugIds) {
+        if (drugIds == null || drugIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Integer> ids = drugIds.stream().filter(Objects::nonNull).distinct().toList();
+        Map<Integer, List<DrugReason>> reasons = new HashMap<>();
+        for (int offset = 0; offset < ids.size(); offset += BATCH_SIZE) {
+            List<Integer> batch = ids.subList(offset, Math.min(ids.size(), offset + BATCH_SIZE));
+            List<DrugReason> rows = entityManager.createQuery("""
+                    select r from DrugReason r
+                    where r.drugId in (:ids) and r.archivedFlag = false
+                    order by r.drugId, r.id
+                    """, DrugReason.class)
+                    .setParameter("ids", batch)
+                    .getResultList();
+            for (DrugReason row : rows) {
+                reasons.computeIfAbsent(row.getDrugId(), ignored -> new ArrayList<>()).add(row);
+            }
+        }
+        return reasons;
+    }
 
     public List<DrugReason> getReasonsByIcd9CodeAndDemographicNo(String icd9Code, Integer demographicNo) {
         String sqlCommand = "select x from DrugReason x where x.codingSystem=?1 and x.code= ?2 and x.demographicNo = ?3 and x.archivedFlag = ?4";

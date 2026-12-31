@@ -10,6 +10,9 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -20,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
@@ -36,6 +40,8 @@ import java.sql.Date;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -44,6 +50,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The patient's medication list on the prescription page: its arrows, and the texts stored with a drug. */
 @Tag("integration")
@@ -59,6 +67,7 @@ class RxMedicationListJspIntegrationTest {
 
     private static final CaseManagementManager NOTES = mock(CaseManagementManager.class);
     private static final DrugDao DRUGS = mock(DrugDao.class);
+    private static final PartialDateDao DATES = mock(PartialDateDao.class);
     private static final DrugReasonDao REASONS = mock(DrugReasonDao.class);
     private static final CodingSystemManager CODES = mock(CodingSystemManager.class);
 
@@ -93,7 +102,7 @@ class RxMedicationListJspIntegrationTest {
                 .bean(DrugReasonDao.class, REASONS)
                 .bean(CodingSystemManager.class, CODES)
                 .bean(AllergyDao.class, mock(AllergyDao.class))
-                .bean(PartialDateDao.class, mock(PartialDateDao.class))
+                .bean(PartialDateDao.class, DATES)
                 .bean(DemographicManager.class, demographics)
                 .bean(DemographicMergeResolver.class, merges)
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
@@ -112,7 +121,7 @@ class RxMedicationListJspIntegrationTest {
         when(NOTES.getCurrentPrescriptions(PATIENT)).thenAnswer(call -> new ArrayList<>(stored));
         when(NOTES.getPrescriptions(any(LoggedInInfo.class), eq(PATIENT), eq(true)))
                 .thenAnswer(call -> new ArrayList<>(stored));
-        when(REASONS.getReasonsForDrugID(any(), eq(true))).thenReturn(List.of());
+        reset(DATES, REASONS);
     }
 
     private Drug stored(int id, LocalDate started, Integer position) {
@@ -264,6 +273,37 @@ class RxMedicationListJspIntegrationTest {
         assertThat(arrows(list())).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {PAGE, CARLOS_PAGE})
+    void shouldBatchVisibleRowsAndKeepSwitchLabels_whenRenderingBothProfiles(String path) throws Exception {
+        List<Integer> ids = IntStream.rangeClosed(1001, 1049).boxed().toList();
+        ids.forEach(id -> stored(id, LATER, 1050 - id));
+        stored(1050, EARLIER, 0).setArchived(true);
+        stored.getLast().setArchivedReason(Drug.DOSE_CHANGE);
+        DrugReason reason = new DrugReason();
+        reason.setCode("FAKE");
+        when(DATES.findFormatsByTableFieldAndIds(PartialDate.DRUGS, PartialDate.DRUGS_STARTDATE, ids))
+                .thenReturn(Map.of(1001, PartialDate.YEARONLY, 1049, PartialDate.YEARMONTH));
+        when(REASONS.findActiveReasonsByDrugIds(ids)).thenReturn(Map.of(1049, List.of(reason)));
+
+        Document page = renderList(path);
+        verify(DATES).findFormatsByTableFieldAndIds(PartialDate.DRUGS, PartialDate.DRUGS_STARTDATE, ids);
+        verify(REASONS).findActiveReasonsByDrugIds(ids);
+        verifyNoMoreInteractions(DATES, REASONS);
+        assertThat(page.select("[id^=createDate_]").eachAttr("id"))
+                .containsExactlyElementsOf(ids.stream().map(id -> "createDate_" + id).toList());
+        assertThat(page.selectFirst("tr:has(#createDate_1001) td:nth-child(2)").text()).isEqualTo("2032");
+        assertThat(page.selectFirst("tr:has(#createDate_1002) td:nth-child(2)").text()).isEqualTo("2032-02-09");
+        assertThat(page.selectFirst("tr:has(#createDate_1049) td:nth-child(2)").text()).isEqualTo("2032-02");
+        assertThat(page.selectFirst("tr:has(#createDate_1049) [onclick^=popupRxReasonWindow]").attr("title"))
+                .isEqualTo("FAKE");
+        assertThat(page.select(".drug-maintenance-switch-input").eachAttr("id")).hasSize(49).doesNotHaveDuplicates();
+        for (Integer id : ids) {
+            Element input = page.selectFirst("input[name=checkBox_" + id + "]");
+            assertThat(page.getElementById("drugMaintenanceSwitchLbl_" + id).attr("for")).isEqualTo(input.id());
+        }
+    }
+
     @Test
     void shouldShowStoredTextsAsText_onTheMedicationList() throws Exception {
         Drug outside = stored(1, LATER, 2);
@@ -277,7 +317,7 @@ class RxMedicationListJspIntegrationTest {
         DrugReason uncoded = new DrugReason();
         uncoded.setCode("9\" onmouseover=\"alert(1)");
         when(CODES.getCodeDescription("icd9", "250")).thenReturn("D\u00e9<b>x</b> & y");
-        when(REASONS.getReasonsForDrugID(eq(1), eq(true))).thenReturn(List.of(coded, uncoded));
+        when(REASONS.findActiveReasonsByDrugIds(any())).thenReturn(Map.of(1, List.of(coded, uncoded)));
 
         assertThat(list().select("#rxDate_2")).isEmpty();
         Document page = list("show", "all");
