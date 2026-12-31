@@ -149,12 +149,13 @@ async function workflow(s) {
   const lines = () => frame.locator('#inputList tr').filter({ has: frame.locator('button[form="removeBill"]') });
   // Each of them is answered with a redirect to the page.
   const reloaded = async (pathEnd) => {
-    const answer = await admin.waitForResponse(r => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith(pathEnd), { timeout: TIMEOUT });
+    const sent = request => request?.method() === 'POST' && new URL(request.url()).pathname.endsWith(pathEnd);
+    // The answer to the POST arrives before the browser has made the request for the page, so both are waited for.
+    const page = admin.waitForResponse(r => sent(r.request().redirectedFrom()), { timeout: TIMEOUT });
+    page.catch(() => {}); // an answer that is no redirect is reported below
+    const answer = await admin.waitForResponse(r => sent(r.request()), { timeout: TIMEOUT });
     h.assert(answer.status() === 302 || answer.status() === 303, `${pathEnd} answered HTTP ${answer.status()}, not a redirect`);
-    const shown = await answer.request().redirectedTo()?.response();
-    h.assert(shown, `${pathEnd} did not lead back to the page`);
-    return shown;
+    return page;
   };
   // add, remove and Submit are form submits in the iframe: the response arrives before the new document
   // commits, so each waits for the frame's own navigation before it reads the page.
