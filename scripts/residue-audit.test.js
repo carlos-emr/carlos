@@ -514,7 +514,7 @@ test('shouldSayWhatTheAllowListAbsorbed_andNameRowsAdded', () => {
   });
   assert.equal(clean.code, EXIT_PASS, 'growth the allow-list absorbs is not residue');
   assert.match(clean.text, /^residue audit: no residue$/m);
-  assert.match(clean.text, /^residue audit: rows added to tables that grow on every run \(not residue\): log 41, hash_audit 2$/m);
+  assert.match(clean.text, /^residue audit: expected audit history growth \(not residue\): log 41, hash_audit 2$/m);
 
   const leaked = runnerWith([check('a')], {
     residueAudit: auditDouble({ residue: [{ table: 'providerLabRoutingLock', count: 3, kind: ROWS_ADDED }], absent: [], notDiffed: [], allowedGrowth: [] }),
@@ -592,5 +592,31 @@ test('shouldNotAudit_whenOnlyListingOrDryRunning', () => {
     });
     assert.equal(code, EXIT_PASS);
     assert.deepEqual(events, [], argv.join(' '));
+  }
+});
+
+test('shouldAccountOnlyForNewCompletedCharts_whenTheSelectedChecksExportPatients', () => {
+  const rowCounts = { cds_export_run: 1, cds_export_attempt: 1, cds_export_event: 15 };
+  const sql = fakeSql({ rowCounts });
+  const rows = sql.rows;
+  const completed = [['old', '15']];
+  sql.rows = query => query.startsWith('SELECT SHA2(') ? completed : rows(query);
+  const unrelated = captureBaseline({ sql });
+  const since = captureBaseline({ sql, expectedCdsExports: 1 });
+  rowCounts.cds_export_run++;
+  rowCounts.cds_export_attempt++;
+  rowCounts.cds_export_event += 15;
+  assert.equal(auditResidue({ sql, since }).length, 3, 'an old download cannot excuse an incomplete export');
+  completed.push(['new', '15']);
+  assert.equal(auditResidue({ sql, since: unrelated }).length, 3, 'no allowance outside the export checks');
+  const report = auditResidueDetailed({ sql, since });
+  assert.deepEqual(report.residue, []);
+  assert.deepEqual(report.allowedGrowth, [
+    { table: 'cds_export_attempt', count: 1 }, { table: 'cds_export_event', count: 15 }, { table: 'cds_export_run', count: 1 },
+  ]);
+  for (const table of Object.keys(rowCounts)) {
+    rowCounts[table]++;
+    assert.equal(auditResidue({ sql, since }).length, 3, table);
+    rowCounts[table]--;
   }
 });

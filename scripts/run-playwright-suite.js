@@ -668,11 +668,11 @@ function mutatesOf(checks) {
  * to run any check, because a run it cannot audit must not read as a clean one.
  */
 const databaseResidueAudit = Object.freeze({
-  begin({ env, mutates }) {
+  begin({ env, mutates, expectedCdsExports }) {
     const sql = createSqlRunner(readConfig({ env }).mysql, { env });
     let since;
     try {
-      since = captureBaseline({ sql, mutates });
+      since = captureBaseline({ sql, mutates, expectedCdsExports });
     } catch (error) {
       sql.dispose();
       throw error;
@@ -710,9 +710,9 @@ function finishResidueAudit(audit, out) {
   const notDiffedTables = report.notDiffed.filter((entry) => !entry.startsWith('file:'));
   if (notDiffedTables.length) out.log(`residue audit: not diffed: ${notDiffedTables.join(', ')} (only rows added or removed are counted)`);
   if (notDiffedFiles.length) out.log(`residue audit: not diffed: ${notDiffedFiles.join(', ')} (files are not covered)`);
-  // The tables that grow on every run by design are not residue, but a reader should see how much the allow-list absorbed.
+  // Report the audit records retained by the application separately from leaked fixture rows.
   if ((report.allowedGrowth || []).length) {
-    out.log(`residue audit: rows added to tables that grow on every run (not residue): ${report.allowedGrowth.map(({ table, count }) => `${table} ${count}`).join(', ')}`);
+    out.log(`residue audit: expected audit history growth (not residue): ${report.allowedGrowth.map(({ table, count }) => `${table} ${count}`).join(', ')}`);
   }
   if (!report.residue.length) return null;
   return {
@@ -777,7 +777,10 @@ function main(argv = process.argv.slice(2), env = process.env, out = console, de
   let audit = null;
   if (options.residueAudit) {
     try {
-      audit = (deps.residueAudit || databaseResidueAudit).begin({ env, mutates: mutatesOf(selected) });
+      // Each of these checks downloads one chart and leaves its mandatory export history.
+      const expectedCdsExports = selected.filter(check =>
+        check.name === 'cds-export-lab-documents' || check.name === 'cds-export-patient-sections').length;
+      audit = (deps.residueAudit || databaseResidueAudit).begin({ env, mutates: mutatesOf(selected), expectedCdsExports });
     } catch (error) {
       out.error(`residue audit: could not take the baseline, so no check was run (${error.message})`);
       return EXIT_FAIL;
