@@ -9,7 +9,7 @@
  * a record for any reason turned its province into CA-ON.
  *
  * The page script is taken from the JSP unchanged, with the three server-written values put in,
- * and run against a small model of the four selects and of the /demographicSupport answers.
+ * and run against a small model of the four selects and of the /demographic/CountryAndProvinceCodes answers.
  *
  * Run with:
  *   node --test scripts/demographic-province-lists.test.js
@@ -48,7 +48,7 @@ function select() {
  * Opens the page for a record and runs its start-up.
  *
  * @param record the stored province values and the configured default
- * @param failing which /demographicSupport requests fail: 'countries', 'provinces' or neither
+ * @param failing which requests for the lists fail: 'countries', 'provinces' or neither
  * @param registration whether to run the registration page instead of the edit page
  */
 function openPage(record, failing = '', registration = false) {
@@ -87,10 +87,10 @@ function openPage(record, failing = '', registration = false) {
   };
   jQuery.each = (items, callback) => items.forEach((item, index) => callback(index, item));
   jQuery.ajax = (request) => {
-    assert.equal(request.url, '/carlos/demographicSupport');
-    const data = typeof request.data === 'string' ? Object.fromEntries(new URLSearchParams(request.data)) : request.data;
-    assert.equal(data.method, 'getCountryAndProvinceCodes');
-    const country = data.country;
+    assert.equal(request.url, '/carlos/demographic/CountryAndProvinceCodes');
+    assert.equal(request.type, undefined, 'the address answers GET only');
+    // jQuery sends an empty text for null.
+    const country = request.data && (request.data.country ?? '');
     if (country === '') { request.success([]); return; }
     if ((country === undefined && failing === 'countries') || (country !== undefined && failing === 'provinces')) {
       request.error({}, 'error', 'Service Unavailable');
@@ -100,8 +100,7 @@ function openPage(record, failing = '', registration = false) {
       request.success(Object.keys(ISO).map((code) => ({ value: code, label: ISO[code].name })));
       return;
     }
-    // The server answers an unknown country with an error page.
-    if (!ISO[country]) { request.error({}, 'error', 'Internal Server Error'); return; }
+    if (!ISO[country]) { request.error({}, 'error', 'Not Found'); return; }
     const divisions = ISO[country].divisions;
     request.success(Object.keys(divisions).map((code) => ({ value: code, label: divisions[code] })));
   };

@@ -23,9 +23,7 @@ jQuery(document).ready(function () {
     var configuredProvince = recordProvincesData.defaultProvince;
 
     jQuery.ajax({
-        type: "POST",
-        url: recordProvincesData.contextPath + '/demographicSupport',
-        data: { method: 'getCountryAndProvinceCodes' },
+        url: recordProvincesData.contextPath + '/demographic/CountryAndProvinceCodes',
         dataType: 'json',
         success: function (data) {
             jQuery('#country').append(jQuery('<option>').text('').attr('value', ''));

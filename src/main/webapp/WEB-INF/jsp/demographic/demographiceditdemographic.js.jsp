@@ -307,9 +307,8 @@ updateProvinceOptions("#residentialCountry", "#residentialProvince", province);
 function updateProvinceOptions(countrySelector, provinceSelector, province) {
 var country = jQuery(countrySelector).val();
 jQuery.ajax({
-type: "POST",
-url: ctx + '/demographicSupport',
-data: 'method=getCountryAndProvinceCodes&country=' + encodeURIComponent(country || ''),
+url: ctx + '/demographic/CountryAndProvinceCodes',
+data: { country: country },
 dataType: 'json',
 success: function (data) {
 jQuery(provinceSelector).empty();
@@ -330,9 +329,7 @@ updateProvinces('');
 });
 
 jQuery.ajax({
-type: "POST",
-url: ctx + '/demographicSupport',
-data: 'method=getCountryAndProvinceCodes',
+url: ctx + '/demographic/CountryAndProvinceCodes',
 dataType: 'json',
 success: function (data) {
 jQuery('#country').append(jQuery('<option>').text('').attr('value', ''));
@@ -361,9 +358,7 @@ updateResidentialProvinces('');
 });
 
 jQuery.ajax({
-type: "POST",
-url: ctx + '/demographicSupport',
-data: 'method=getCountryAndProvinceCodes',
+url: ctx + '/demographic/CountryAndProvinceCodes',
 dataType: 'json',
 success: function (data) {
 jQuery('#residentialCountry').append(jQuery('<option>').text('').attr('value', ''));

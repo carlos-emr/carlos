@@ -243,6 +243,7 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | Dnew-bc-commn-15 | The simulation and the download of a Teleplan claim file took POST as well as GET, though nothing sends one | A POST is a 405 |
 | Dnew-bc-commn-17 | A pregnancy or an episode with a number such as `0` or `-1` was a 400 | 404, like any other number that no record has. A number that cannot be read stays a 400 |
 | Dnew-bc-commn-21 | `/admin/ManageClinic?method=update` and `/admin/ManageSites?method=add`, `edit`, `update` and `save`, with fields such as `clinic.clinicName` and `site.name` | `/admin/ManageClinicUpdate`, `/admin/ManageSitesNew`, `/admin/ManageSitesEdit` and `/admin/ManageSitesSave`, with the plain names `clinicName` and `name`. The old parameter is a 400, and a number that cannot be read as well |
+| Dnew-bc-commn-23 | `/demographicSupport` with `method=getCountryAndProvinceCodes`, `getAddressAndPhoneHistoryAsJson` and `checkForDuplicates` | `GET /demographic/CountryAndProvinceCodes`, `GET /demographic/PhoneAndAddressHistory` and `POST /demographic/CheckForDuplicates`. The old address is gone. An unknown country is a 404 instead of a 500, and a patient number that is missing or cannot be read is a 400 |
 
 ## Where things are now
 

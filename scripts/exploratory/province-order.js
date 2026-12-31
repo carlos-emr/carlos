@@ -43,20 +43,17 @@ for (const screen of ['Master Record', 'Registration']) {
       // Hold only the earlier US response. Serve the app's original content.
       const gate = Promise.withResolvers();
       t.after(() => gate.resolve());
-      await page.route('**/demographicSupport*', async route => {
-        const data = new URLSearchParams(route.request().postData());
-        if (data.get('country') !== 'US') return route.continue();
+      await page.route('**/demographic/CountryAndProvinceCodes*', async route => {
+        if (new URL(route.request().url()).searchParams.get('country') !== 'US') return route.continue();
         const response = await route.fetch();
         await gate.promise;
         await route.fulfill({response});
       });
       const usa = page.waitForResponse(response =>
-        new URL(response.url()).pathname.endsWith('/demographicSupport')
-        && new URLSearchParams(response.request().postData()).get('country') === 'US');
+        response.url().endsWith('/demographic/CountryAndProvinceCodes?country=US'));
       await countries.selectOption('US');
       const canada = page.waitForResponse(response =>
-        new URL(response.url()).pathname.endsWith('/demographicSupport')
-        && new URLSearchParams(response.request().postData()).get('country') === 'CA');
+        response.url().endsWith('/demographic/CountryAndProvinceCodes?country=CA'));
       await countries.selectOption('CA');
       assert.equal((await canada).status(), 200);
       await page.waitForFunction(id => document.getElementById(id).value === '', province);

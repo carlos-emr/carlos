@@ -373,12 +373,11 @@ function ignoreDuplicates() {
     const form = document.adddemographic;
     // Keep this legacy submit callback synchronous. Never change the AJAX defaults for other widgets.
     const result = jQuery.ajax({
-        url: registrationData.contextPath + '/demographicSupport',
+        url: registrationData.contextPath + '/demographic/CheckForDuplicates',
         type: 'POST',
         async: false,
         dataType: 'json',
         data: {
-            method: 'checkForDuplicates',
             lastName: form.last_name.value.trim(),
             firstName: form.first_name.value.trim()
         }
@@ -451,9 +450,7 @@ if (registrationData.isoEnabled === 'true') {
         });
 
         jQuery.ajax({
-            type: 'POST',
-            url: registrationData.contextPath + '/demographicSupport',
-            data: 'method=getCountryAndProvinceCodes',
+            url: registrationData.contextPath + '/demographic/CountryAndProvinceCodes',
             dataType: 'json',
             success: function (data) {
                 jQuery('#country').append(jQuery('<option>').text('').attr('value', ''));
@@ -468,9 +465,7 @@ if (registrationData.isoEnabled === 'true') {
         });
 
         jQuery.ajax({
-            type: 'POST',
-            url: registrationData.contextPath + '/demographicSupport',
-            data: 'method=getCountryAndProvinceCodes',
+            url: registrationData.contextPath + '/demographic/CountryAndProvinceCodes',
             dataType: 'json',
             success: function (data) {
                 jQuery('#residentialCountry').append(jQuery('<option>').text('').attr('value', ''));
@@ -518,9 +513,8 @@ if (registrationData.isoEnabled === 'true') {
     function updateProvinces(province) {
         var country = jQuery('#country').val();
         jQuery.ajax({
-            type: 'POST',
-            url: registrationData.contextPath + '/demographicSupport',
-            data: 'method=getCountryAndProvinceCodes&country=' + country,
+            url: registrationData.contextPath + '/demographic/CountryAndProvinceCodes',
+            data: { country: country },
             dataType: 'json',
             success: function (data) {
                 jQuery('#province').empty();
@@ -536,9 +530,8 @@ if (registrationData.isoEnabled === 'true') {
     function updateResidentialProvinces(province) {
         var country = jQuery('#residentialCountry').val();
         jQuery.ajax({
-            type: 'POST',
-            url: registrationData.contextPath + '/demographicSupport',
-            data: 'method=getCountryAndProvinceCodes&country=' + country,
+            url: registrationData.contextPath + '/demographic/CountryAndProvinceCodes',
+            data: { country: country },
             dataType: 'json',
             success: function (data) {
                 jQuery('#residentialProvince').empty();

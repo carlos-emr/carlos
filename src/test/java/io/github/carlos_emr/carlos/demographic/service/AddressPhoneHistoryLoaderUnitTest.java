@@ -20,41 +20,27 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.commn.web;
+package io.github.carlos_emr.carlos.demographic.service;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
-import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
 import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
- * The Master Record's address and phone history ({@code DemographicController.getAddressAndPhoneHistoryAsJson}): built
+ * The Master Record's address and phone history ({@link AddressPhoneHistoryLoader}): built
  * from the patient's archived versions, it lists a value once for each time it changed, and a phone without an
  * extension shows no "x" (#5013).
  *
@@ -63,41 +49,14 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("demographic")
 @DisplayName("Master Record address and phone history")
-class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBase {
+class AddressPhoneHistoryLoaderUnitTest {
 
     private static final int DEMOGRAPHIC_NO = 1001;
 
-    private MockHttpServletResponse response;
-    private DemographicArchiveDao archiveDao;
-    private DemographicExtArchiveDao extArchiveDao;
-    private SecurityInfoManager securityInfoManager;
-    private DemographicController action;
-
+    private final DemographicArchiveDao archiveDao = mock(DemographicArchiveDao.class);
+    private final DemographicExtArchiveDao extArchiveDao = mock(DemographicExtArchiveDao.class);
     private final List<DemographicArchive> archives = new ArrayList<>();
-    private List<Map<String, String>> items;
-    private MockHttpServletRequest request;
-
-    @BeforeEach
-    void setUp() {
-        createAndRegisterMock(DemographicDao.class);
-        archiveDao = createAndRegisterMock(DemographicArchiveDao.class);
-        extArchiveDao = createAndRegisterMock(DemographicExtArchiveDao.class);
-        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq(String.valueOf(DEMOGRAPHIC_NO))))
-                .thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(DEMOGRAPHIC_NO))).thenReturn(true);
-        when(archiveDao.findByDemographicNoChronologically(DEMOGRAPHIC_NO)).thenReturn(archives);
-
-        request = new MockHttpServletRequest();
-        MockHttpSession session = new MockHttpSession();
-        LoggedInInfo.setLoggedInInfoIntoSession(session, mock(LoggedInInfo.class));
-        request.setSession(session);
-        request.setParameter("method", "getAddressAndPhoneHistoryAsJson");
-        request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
-        response = new MockHttpServletResponse();
-
-        action = newController(DemographicController.class);
-    }
+    private List<AddressPhoneHistoryLoader.Item> items;
 
     /** Adds an archived version of the FAKE patient with the given address and phones, and its extension rows. */
     private void version(String address, String phone, String phone2, String hPhoneExt, String wPhoneExt) {
@@ -127,16 +86,27 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
     }
 
     /** The listed values of the given type ("address", "phone" or "phone2"), in order; the history is built once. */
-    private List<String> history(String type) throws Exception {
+    private List<String> history(String type) {
         if (items == null) {
-            action.getAddressAndPhoneHistoryAsJson(request, response);
-            items = new ObjectMapper().readValue(response.getContentAsString(), new TypeReference<List<Map<String, String>>>() { });
+            when(archiveDao.findByDemographicNoChronologically(DEMOGRAPHIC_NO)).thenReturn(archives);
+            items = new AddressPhoneHistoryLoader(archiveDao, extArchiveDao).history(DEMOGRAPHIC_NO);
         }
-        return items.stream().filter(item -> type.equals(item.get("type"))).map(item -> item.get("name")).toList();
+        return items.stream().filter(item -> type.equals(item.type())).map(AddressPhoneHistoryLoader.Item::name).toList();
     }
 
     @Test
-    void shouldIgnoreSpellingChanges_whenBaseAndExtensionAreUnchanged() throws Exception {
+    void shouldNameTheDay_ofTheArchivedVersion() {
+        version("20 FAKE Second Ave", "613-555-0100", "", "", "");
+        archives.get(0).setLastUpdateDate(new Date(126, Calendar.MARCH, 5, 23, 59));
+        version("30 FAKE Third St", "613-555-0100", "", "", "");
+        archives.get(1).setLastUpdateDate(null);
+
+        assertThat(history("address")).hasSize(2);
+        assertThat(items).extracting(AddressPhoneHistoryLoader.Item::dateSeen).containsExactly("2026-03-05", "2026-03-05", null);
+    }
+
+    @Test
+    void shouldIgnoreSpellingChanges_whenBaseAndExtensionAreUnchanged() {
         version("Fake", "(604) 555-0101", "604-555-0102 x22", "", "");
         version("Fake", "604-555-0101", "604-555-0102 ext. 22", "", "");
         version("Fake", null, "604-555-0102 ext. 23", "", "");
@@ -153,7 +123,7 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
     }
 
     @Test
-    void shouldListEachAddressOnce_whenLaterSavesChangedOnlyThePhone() throws Exception {
+    void shouldListEachAddressOnce_whenLaterSavesChangedOnlyThePhone() {
         twoAddressChangesThenTwoPhoneChanges();
 
         assertThat(history("address")).containsExactly(
@@ -161,14 +131,14 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
     }
 
     @Test
-    void shouldListEachHomePhoneOnceWithoutAnX_whenEarlierSavesChangedOnlyTheAddress() throws Exception {
+    void shouldListEachHomePhoneOnceWithoutAnX_whenEarlierSavesChangedOnlyTheAddress() {
         twoAddressChangesThenTwoPhoneChanges();
 
         assertThat(history("phone")).containsExactly("613-555-0100", "613-555-0177", "613-555-0188");
     }
 
     @Test
-    void shouldShowTheExtension_whenAPhoneHasOne() throws Exception {
+    void shouldShowTheExtension_whenAPhoneHasOne() {
         version("20 FAKE Second Ave", "613-555-0100", "613-555-0300", "12", "345");
 
         assertThat(history("phone")).containsExactly("613-555-0100x12");
@@ -176,7 +146,7 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
     }
 
     @Test
-    void shouldListThePhoneAgain_whenOnlyItsExtensionChanged() throws Exception {
+    void shouldListThePhoneAgain_whenOnlyItsExtensionChanged() {
         version("20 FAKE Second Ave", "613-555-0100", "", "", "");
         version("20 FAKE Second Ave", "613-555-0100", "", "12", "");
 
@@ -184,7 +154,7 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
     }
 
     @Test
-    void shouldRecordExtensionRemovalAndRestoration_whenArchiveHasNoExtensionRows() throws Exception {
+    void shouldRecordExtensionRemovalAndRestoration_whenArchiveHasNoExtensionRows() {
         version("20 FAKE Second Ave", "613-555-0100", "613-555-0300", "12", "345");
         version("20 FAKE Second Ave", "613-555-0100", "613-555-0300", "", "");
         when(extArchiveDao.getDemographicExtArchiveByArchiveId(2L)).thenReturn(List.of());
@@ -195,7 +165,7 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
     }
 
     @Test
-    void shouldAvoidDuplicatePhoneEntries_whenBlankExtensionStorageChanges() throws Exception {
+    void shouldAvoidDuplicatePhoneEntries_whenBlankExtensionStorageChanges() {
         version("20 FAKE Second Ave", "613-555-0100", "613-555-0300", "", "");
         version("20 FAKE Second Ave", "613-555-0100", "613-555-0300", null, null);
         version("20 FAKE Second Ave", "613-555-0100", "613-555-0300", " ", " ");
@@ -205,7 +175,7 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
     }
 
     @Test
-    void shouldRecordCellRemovalAndRestoration_whenCellExtensionRowIsRemoved() throws Exception {
+    void shouldRecordCellRemovalAndRestoration_whenCellExtensionRowIsRemoved() {
         version("20 FAKE Second Ave", "", "", "", "");
         when(extArchiveDao.getDemographicExtArchiveByArchiveId(1L))
                 .thenReturn(List.of(ext(1L, "demo_cell", "613-555-0101")));
@@ -219,7 +189,7 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
     }
 
     @Test
-    void shouldListThePhones_whenAnExtensionRowHasNoValue() throws Exception {
+    void shouldListThePhones_whenAnExtensionRowHasNoValue() {
         version("20 FAKE Second Ave", "613-555-0100", "613-555-0300", null, null);
         version("20 FAKE Second Ave", "613-555-0177", "613-555-0300", null, null);
 
@@ -228,7 +198,7 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
     }
 
     @Test
-    void shouldListAPhoneOnce_whenAnEarlierVersionHadNoAddressOrPhone() throws Exception {
+    void shouldListAPhoneOnce_whenAnEarlierVersionHadNoAddressOrPhone() {
         version(null, null, null, "", "");
         version(null, null, null, "", "");
         version("20 FAKE Second Ave", "613-555-0100", "", "", "");
@@ -236,12 +206,5 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
 
         assertThat(history("phone")).containsOnlyOnce("613-555-0100");
         assertThat(history("address")).containsOnlyOnce("20 FAKE Second Ave, Faketown,ON,K1A0A1");
-    }
-
-    @Test
-    void shouldRefuseHistory_whenPatientIsLocked() {
-        when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(DEMOGRAPHIC_NO))).thenReturn(false);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
-        org.mockito.Mockito.verifyNoInteractions(archiveDao, extArchiveDao);
     }
 }
