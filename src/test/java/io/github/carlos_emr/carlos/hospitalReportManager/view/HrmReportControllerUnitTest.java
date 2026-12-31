@@ -1,18 +1,20 @@
-/*
+/**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
+ * GNU General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -21,6 +23,7 @@ package io.github.carlos_emr.carlos.hospitalReportManager.view;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -37,10 +40,9 @@ import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmAttachmentNotPrintableException;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportPrintService;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel.HrmDocumentListRow;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.EventType;
@@ -89,11 +91,11 @@ class HrmReportControllerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final HRMDocumentDao documents = mock(HRMDocumentDao.class);
     private final HRMDocumentToDemographicDao patients = mock(HRMDocumentToDemographicDao.class);
-    private final HRMDocumentToProviderDao providers = mock(HRMDocumentToProviderDao.class);
+    private final HrmProviderRoutingService routing = mock(HrmProviderRoutingService.class);
     private final HrmReportDisplayViewModelAssembler assembler = mock(HrmReportDisplayViewModelAssembler.class);
     private final HrmReportPrintService prints = mock(HrmReportPrintService.class);
     private final HrmReportController controller =
-            new HrmReportController(security, documents, patients, providers, assembler, prints);
+            new HrmReportController(security, documents, patients, routing, assembler, prints);
     private final PageServletFixture pages =
             PageServletFixture.with(security, HrmReportController.class, () -> controller);
     private final LoggedInInfo user = new LoggedInInfo();
@@ -163,10 +165,6 @@ class HrmReportControllerUnitTest extends CarlosUnitTestBase {
             List<HRMDocumentToDemographic> links = file(REPORT_ID, PATIENT);
             when(assembler.assemble(user, HrmReportDisplayRequest.from(request), document, report, links,
                     request.getLocale())).thenReturn(view);
-            HRMDocumentToProvider unread = providerLink(21, 0);
-            HRMDocumentToProvider viewed = providerLink(22, 1);
-            when(providers.findByHrmDocumentIdAndProviderNoList(REPORT_ID, PROVIDER))
-                    .thenReturn(List.of(unread, viewed));
 
             try (MockedStatic<HRMReportParser> parser = mockStatic(HRMReportParser.class)) {
                 parser.when(() -> HRMReportParser.parseReport(user, document.getReportFile())).thenReturn(report);
@@ -175,9 +173,7 @@ class HrmReportControllerUnitTest extends CarlosUnitTestBase {
 
             logActionMock.verify(() -> LogAction.addLog(user, LogConst.READ, LogConst.CON_HRM,
                     Integer.toString(REPORT_ID), Integer.toString(PATIENT), null));
-            assertThat(unread.getViewed()).isEqualTo(1);
-            verify(providers).merge(unread);
-            verify(providers, never()).merge(viewed);
+            verify(routing).markViewed(REPORT_ID, PROVIDER);
             assertThat(request.getAttribute("hrmReportViewModel")).isSameAs(view);
             assertThat(request.getAttribute("hrmENotification")).isInstanceOfSatisfying(
                     HrmENotificationMetadata.class, event -> {
@@ -206,7 +202,7 @@ class HrmReportControllerUnitTest extends CarlosUnitTestBase {
                     });
             assertThat(request.getAttribute("hrmENotification")).isNull();
             assertThat(request.getAttribute("hrmStatusBanner")).isNull();
-            verifyNoInteractions(providers, assembler);
+            verifyNoInteractions(routing, assembler);
         }
 
         @Test
@@ -221,7 +217,7 @@ class HrmReportControllerUnitTest extends CarlosUnitTestBase {
             controller.show(request, new MockHttpServletResponse(), user, model);
             assertThat(model).containsOnlyKeys("hrmReportViewModel");
             assertThat(((HrmReportDisplayViewModel) model.get("hrmReportViewModel")).accessRefused()).isTrue();
-            verifyNoInteractions(documents, providers, assembler);
+            verifyNoInteractions(documents, routing, assembler);
         }
 
         @Test
@@ -230,7 +226,7 @@ class HrmReportControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(pages.send(request).getStatus()).isEqualTo(403);
 
-            verifyNoInteractions(documents, providers, assembler);
+            verifyNoInteractions(documents, routing, assembler);
         }
 
         @Test
@@ -244,7 +240,7 @@ class HrmReportControllerUnitTest extends CarlosUnitTestBase {
             assertThat(included.getStatus()).isEqualTo(200);
             assertThat(included.getContentAsString()).isEmpty();
             assertThat(included.getIncludedUrl()).isNull();
-            verifyNoInteractions(patients, documents, providers, assembler);
+            verifyNoInteractions(patients, documents, routing, assembler);
         }
 
         @ParameterizedTest
@@ -260,22 +256,13 @@ class HrmReportControllerUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(included ? 200 : 404);
             assertThat(response.getForwardedUrl()).isNull();
             assertThat(response.getIncludedUrl()).isNull();
-            verifyNoInteractions(providers, assembler);
+            verifyNoInteractions(routing, assembler);
         }
 
         private void include() {
             request.setAttribute(RequestDispatcher.INCLUDE_REQUEST_URI, PageServletFixture.CONTEXT_PATH + SHOW);
             request.setAttribute(RequestDispatcher.INCLUDE_CONTEXT_PATH, PageServletFixture.CONTEXT_PATH);
             request.setAttribute(RequestDispatcher.INCLUDE_SERVLET_PATH, SHOW);
-        }
-
-        private HRMDocumentToProvider providerLink(int id, int viewed) {
-            var row = new HRMDocumentToProvider();
-            row.setId(id);
-            row.setProviderNo(PROVIDER);
-            row.setHrmDocumentId(REPORT_ID);
-            row.setViewed(viewed);
-            return row;
         }
     }
 
@@ -364,7 +351,7 @@ class HrmReportControllerUnitTest extends CarlosUnitTestBase {
         @Test
         void shouldNotShowAnEmptyList_whenTheReportsCannotBeRead() throws Exception {
             try (MockedStatic<HRMUtil> util = mockStatic(HRMUtil.class)) {
-                util.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(any(), any(), org.mockito.ArgumentMatchers.anyBoolean(),
+                util.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(any(), any(), anyBoolean(),
                         any())).thenThrow(new IllegalStateException("FAKE failure"));
 
                 assertThat(pages.send(request).getStatus()).isEqualTo(500);

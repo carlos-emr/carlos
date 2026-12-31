@@ -163,7 +163,7 @@ class HrmUnreadableReportListUnitTest {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/hospitalReportManager/Display");
         request.setParameter("id", String.valueOf(id));
         ExtendedModelMap model = new ExtendedModelMap();
-        new HrmReportController(security, documents, patients, providers, null, null)
+        new HrmReportController(security, documents, patients, null, null, null)
                 .show(request, new MockHttpServletResponse(), user, model);
         assertThat(((HrmReportDisplayViewModel) model.get("hrmReportViewModel")).reportUnparseable()).isTrue();
         return Boolean.TRUE.equals(model.get("hrmReportTooLarge"));

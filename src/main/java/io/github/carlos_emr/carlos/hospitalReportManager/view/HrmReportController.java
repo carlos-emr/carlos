@@ -1,4 +1,32 @@
 /**
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ 
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+/**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -34,10 +62,9 @@ import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmAttachmentNotPrintableException;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportPrintService;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel.HrmDocumentListRow;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier;
@@ -68,20 +95,23 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Controller
 public class HrmReportController {
 
+    private static final String PAGE = "hospitalReportManager/displayHRMReport";
+    private static final String MODEL = "hrmReportViewModel";
+
     private final SecurityInfoManager rights;
     private final HRMDocumentDao documents;
     private final HRMDocumentToDemographicDao patientLinks;
-    private final HRMDocumentToProviderDao providerLinks;
+    private final HrmProviderRoutingService routing;
     private final HrmReportDisplayViewModelAssembler reports;
     private final HrmReportPrintService prints;
 
     public HrmReportController(SecurityInfoManager rights, HRMDocumentDao documents,
-                               HRMDocumentToDemographicDao patientLinks, HRMDocumentToProviderDao providerLinks,
+                               HRMDocumentToDemographicDao patientLinks, HrmProviderRoutingService routing,
                                HrmReportDisplayViewModelAssembler reports, HrmReportPrintService prints) {
         this.rights = rights;
         this.documents = documents;
         this.patientLinks = patientLinks;
-        this.providerLinks = providerLinks;
+        this.routing = routing;
         this.reports = reports;
         this.prints = prints;
     }
@@ -113,9 +143,9 @@ public class HrmReportController {
             if (!included) {
                 throw HRMReportAccess.denied();
             }
-            model.addAttribute("hrmReportViewModel",
+            model.addAttribute(MODEL,
                     HrmReportDisplayViewModel.refused(reportId, asked.inboxInline(), asked.inWindow()));
-            return "hospitalReportManager/displayHRMReport";
+            return PAGE;
         }
 
         List<HRMDocument> rows = documents.findById(reportId);
@@ -125,21 +155,21 @@ public class HrmReportController {
         HRMDocument document = rows.get(0);
         HRMReport report = HRMReportParser.parseReport(user, document.getReportFile());
         if (report == null) {
-            model.addAttribute("hrmReportViewModel",
+            model.addAttribute(MODEL,
                     HrmReportDisplayViewModel.unparseable(reportId, asked.inboxInline(), asked.inWindow()));
             model.addAttribute("hrmReportTooLarge", HRMReportParser.isTooLarge(document.getReportFile()));
-            return "hospitalReportManager/displayHRMReport";
+            return PAGE;
         }
 
-        markViewed(user, reportId);
+        routing.markViewed(reportId, user.getLoggedInProviderNo());
         recordRead(user, reportId, patients, asked.requestedDemographicNo());
         HrmReportDisplayViewModel view =
                 reports.assemble(user, asked, document, report, patients, request.getLocale());
-        model.addAttribute("hrmReportViewModel", view);
+        model.addAttribute(MODEL, view);
         model.addAttribute("hrmENotification",
                 HrmENotificationClassifier.classify(document, report, view.patientLinked()));
         model.addAttribute("hrmStatusBanner", HrmReportStatusBanner.classify(view.reportStatus()));
-        return "hospitalReportManager/displayHRMReport";
+        return PAGE;
     }
 
     private static String notFound(boolean included, HttpServletResponse response) throws IOException {
@@ -147,23 +177,6 @@ public class HrmReportController {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
         }
         return null;
-    }
-
-    private void markViewed(LoggedInInfo user, int reportId) {
-        String providerNo = user.getLoggedInProviderNo();
-        if (StringUtils.isBlank(providerNo)) {
-            return;
-        }
-        List<HRMDocumentToProvider> links = providerLinks.findByHrmDocumentIdAndProviderNoList(reportId, providerNo);
-        if (links == null) {
-            return;
-        }
-        for (HRMDocumentToProvider link : links) {
-            if (link != null && !Integer.valueOf(1).equals(link.getViewed())) {
-                link.setViewed(1);
-                providerLinks.merge(link);
-            }
-        }
     }
 
     private static void recordRead(LoggedInInfo user, int reportId, List<HRMDocumentToDemographic> patients,
@@ -240,7 +253,7 @@ public class HrmReportController {
         byte[] pdf;
         try {
             pdf = prints.print(user, hrmReportId);
-        } catch (HrmAttachmentNotPrintableException notPrintable) {
+        } catch (HrmAttachmentNotPrintableException _) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_UNPROCESSABLE_CONTENT,
                     "hrm.print.attachmentNotPrintable", "HRM attachment cannot be printed");
             return;
