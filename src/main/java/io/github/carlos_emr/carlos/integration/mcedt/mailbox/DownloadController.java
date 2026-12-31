@@ -78,6 +78,13 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 @RequiresPrivilege("_admin.billing")
 public class DownloadController extends PageSupport {
+
+    private static final String DOWNLOAD_OPERATION = "download";
+    private static final String USER_DOWNLOAD_OPERATION = "userDownload";
+    private static final String SESSION_KEY_TYPES = "resourceTypeList";
+    private static final String LIST_FAULT_KEY = "resourceAction.getResourceList.fault";
+    private static final String SESSION_KEY_RESOURCE_ID = "resourceID";
+
     /**
      * What the pages of one automatic download have to say. Each page sends the next step as soon as it
      * is shown, so only the last one can be read.
@@ -85,7 +92,7 @@ public class DownloadController extends PageSupport {
     private static final String SESSION_KEY_AUTO_ERRORS = "mcedtAutoDownloadErrors";
     private static final String SESSION_KEY_AUTO_NOTICES = "mcedtAutoDownloadNotices";
     private static final String DOWNLOAD_COMPLETED = "Download Completed";
-    private static final Set<String> DOWNLOAD_OPERATIONS = Set.of("userDownload", "changeDisplay");
+    private static final Set<String> DOWNLOAD_OPERATIONS = Set.of(USER_DOWNLOAD_OPERATION, "changeDisplay");
 
     private static Logger logger = MiscUtils.getLogger();
 
@@ -107,7 +114,7 @@ public class DownloadController extends PageSupport {
         if (operations == null || operations.length != 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        if ("download".equals(operations[0])) {
+        if (DOWNLOAD_OPERATION.equals(operations[0])) {
             // Keep the verb, right and malformed ID responses without advancing or ending an automatic run.
             McedtSecurity.requireWrite(request);
             McedtSecurity.requirePost(request);
@@ -132,33 +139,33 @@ public class DownloadController extends PageSupport {
 
     public String execute(HttpServletRequest request, DownloadForm form, PageMessages messages) throws Exception {
         String method = request.getParameter("method");
-        if ("download".equals(method) || "userDownload".equals(method)) {
+        if (DOWNLOAD_OPERATION.equals(method) || USER_DOWNLOAD_OPERATION.equals(method)) {
             McedtSecurity.requireWrite(request);
             McedtSecurity.requirePost(request);
         }
-        if ("download".equals(method)) {
+        if (DOWNLOAD_OPERATION.equals(method)) {
             return download(request, messages);
         } else if ("cancel".equals(method)) {
             return cancel(request);
-        } else if ("userDownload".equals(method)) {
+        } else if (USER_DOWNLOAD_OPERATION.equals(method)) {
             return userDownload(request, form, messages);
         } else if ("changeDisplay".equals(method)) {
             return changeDisplay(request, form, messages);
         }
 
         try {
-            if (request.getSession().getAttribute("resourceTypeList") == null) {
+            if (request.getSession().getAttribute(SESSION_KEY_TYPES) == null) {
                 EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
                 this.setTypeListResult(getTypeList(request, messages, delegate));
-                request.getSession().setAttribute("resourceTypeList", this.getTypeListResult()); // nosemgrep: tainted-session-from-http-request -- MCEDT type list from EDT service response
+                request.getSession().setAttribute(SESSION_KEY_TYPES, this.getTypeListResult()); // nosemgrep: tainted-session-from-http-request -- MCEDT type list from EDT service response
             } else {
-                this.setTypeListResult((TypeListResult) request.getSession().getAttribute("resourceTypeList"));
+                this.setTypeListResult((TypeListResult) request.getSession().getAttribute(SESSION_KEY_TYPES));
             }
             listNewFiles(request, messages);
         } catch (Exception e) {
             logger.error("Unable to load resource list ", e);
             String errorMessage = McedtMessageCreator.exceptionToString(e);
-            messages.addError("resourceAction.getResourceList.fault", errorMessage);
+            messages.addError(LIST_FAULT_KEY, errorMessage);
             return SUCCESS;
         }
 
@@ -189,7 +196,7 @@ public class DownloadController extends PageSupport {
         //setting the first element to downloading to view on the jsp
         files.getFirst().setDownloadStatus("Downloading");
         request.getSession().setAttribute("resourceList", files); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
-        request.getSession().setAttribute("resourceID", files.getFirst().getResourceID()); // nosemgrep: tainted-session-from-http-request -- resource ID from EDT service response object
+        request.getSession().setAttribute(SESSION_KEY_RESOURCE_ID, files.getFirst().getResourceID()); // nosemgrep: tainted-session-from-http-request -- resource ID from EDT service response object
     }
 
     /**
@@ -282,7 +289,7 @@ public class DownloadController extends PageSupport {
     /** Leaves no file for the page to ask for and nothing for a later page to show again. */
     private void endAutomaticDownload(HttpServletRequest request) {
         ActionUtils.removeResourceList(request);
-        request.getSession().removeAttribute("resourceID");
+        request.getSession().removeAttribute(SESSION_KEY_RESOURCE_ID);
         request.getSession().removeAttribute(SESSION_KEY_AUTO_ERRORS);
         request.getSession().removeAttribute(SESSION_KEY_AUTO_NOTICES);
     }
@@ -372,13 +379,13 @@ public class DownloadController extends PageSupport {
                 reportAndEndAutomaticDownload(request, resourceList, savedThisStep);
             } else {
                 next.setDownloadStatus("Downloading");
-                request.getSession().setAttribute("resourceID", next.getResourceID()); // nosemgrep: tainted-session-from-http-request -- resource ID from EDT service response object
+                request.getSession().setAttribute(SESSION_KEY_RESOURCE_ID, next.getResourceID()); // nosemgrep: tainted-session-from-http-request -- resource ID from EDT service response object
             }
         } catch (Exception e) {
             reportAndEndAutomaticDownload(request, resourceList, savedThisStep);
             logger.error("Unable to load resource list ", e);
             String errorMessage = McedtMessageCreator.exceptionToString(e);
-            messages.addError("resourceAction.getResourceList.fault", errorMessage);
+            messages.addError(LIST_FAULT_KEY, errorMessage);
             // Return ERROR, not SUCCESS: a failed download must not resolve to the success result
             // (which reads as a completed download). The error result renders the same download tab
             // so the action error is shown to the user.
@@ -400,7 +407,7 @@ public class DownloadController extends PageSupport {
                 CarlosProperties.getInstance().getProperty("ONEDT_INBOX"), "ONEDT_INBOX");
         // Keep the ministry filename as delivered (bare description). Ontario MOH consumers parse it
         // positionally — OnMohLReportController selects its stylesheet on substring(2,4)=="OU",
-        // BillingDocumentErrorReportUploadController dispatches on startsWith("L") — so a <resourceID>_
+        // MohReportImportService dispatches on startsWith("L") — so a <resourceID>_
         // prefix silently breaks both. validatePath re-confines the name to inboxDir and strips traversal.
         String name = PathValidationUtils.validatePath(file.getDescription(), inboxDir).getName();
         String saved = MohFileStore.storeDownload(file.getContent(), name, inboxDir);
@@ -421,7 +428,7 @@ public class DownloadController extends PageSupport {
         List<BigInteger> ids = getResourceIds(request);
         Collections.sort(ids);
         if (ids.isEmpty()) {
-            messages.addError("resourceAction.getResourceList.fault", "No resource selected for download.");
+            messages.addError(LIST_FAULT_KEY, "No resource selected for download.");
             return "error";
         }
         DownloadResult downloadResult = null;
@@ -447,14 +454,14 @@ public class DownloadController extends PageSupport {
         } catch (Exception e) {
             logger.error("Unable to load resource list ", e);
             String errorMessage = McedtMessageCreator.exceptionToString(e);
-            messages.addError("resourceAction.getResourceList.fault", errorMessage);
+            messages.addError(LIST_FAULT_KEY, errorMessage);
             return "error";
         }
 
         return SUCCESS;
     }
 
-    public String changeDisplay(HttpServletRequest request, DownloadForm form, PageMessages messages) throws Exception {
+    public String changeDisplay(HttpServletRequest request, DownloadForm form, PageMessages messages) {
         var resourceList = getResourceList(request, form, messages);
 
         request.getSession().setAttribute("resourceListDL", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
@@ -477,11 +484,11 @@ public class DownloadController extends PageSupport {
                 EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(downloadForm.getServiceId());
                 result = delegate.list(resourceType, ResourceStatus.DOWNLOADABLE, downloadForm.getPageNoAsBigInt());
 
-                if (request.getSession().getAttribute("resourceTypeList") == null) {
+                if (request.getSession().getAttribute(SESSION_KEY_TYPES) == null) {
                     this.setTypeListResult(ActionUtils.getTypeList(request, delegate));
-                    request.getSession().setAttribute("resourceTypeList", this.getTypeListResult()); // nosemgrep: tainted-session-from-http-request -- MCEDT type list from EDT service response
+                    request.getSession().setAttribute(SESSION_KEY_TYPES, this.getTypeListResult()); // nosemgrep: tainted-session-from-http-request -- MCEDT type list from EDT service response
                 } else {
-                    this.setTypeListResult((TypeListResult) request.getSession().getAttribute("resourceTypeList"));
+                    this.setTypeListResult((TypeListResult) request.getSession().getAttribute(SESSION_KEY_TYPES));
                 }
 
                 request.getSession().setAttribute("resultSize", result == null ? null : result.getResultSize());
@@ -490,7 +497,7 @@ public class DownloadController extends PageSupport {
                     // A denied list can contain a ministry message in the first row.
                     if (!result.getData().isEmpty() && result.getData().getFirst().getResult() != null) {
                         String message = result.getData().getFirst().getResult().getMsg();
-                        messages.addError("resourceAction.getResourceList.fault", message);
+                        messages.addError(LIST_FAULT_KEY, message);
                     }
                     return resourceList;
                 }
@@ -504,7 +511,7 @@ public class DownloadController extends PageSupport {
                 logger.error("Unable to load resource list ", e);
                 resourceList.clear();
                 request.getSession().removeAttribute("resultSize");
-                messages.addError("resourceAction.getResourceList.fault", McedtMessageCreator.exceptionToString(e));
+                messages.addError(LIST_FAULT_KEY, McedtMessageCreator.exceptionToString(e));
             }
         }
         return resourceList;

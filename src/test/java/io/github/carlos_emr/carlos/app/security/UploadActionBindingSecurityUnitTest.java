@@ -34,6 +34,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -44,6 +45,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("unit")
 @Tag("security")
 class UploadActionBindingSecurityUnitTest {
+
+    private static final String SOURCES = "src/main/java/io/github/carlos_emr/carlos";
+
+    /** The services that store the files of these controllers and check their names. */
+    private static final Map<String, String> STORING_SERVICES = Map.of(
+            "DocumentIntakeUploadController.java", "documentManager/upload/DocumentUploadService.java",
+            "BillingDocumentErrorReportUploadController.java", "billings/ca/on/service/MohReportImportService.java",
+            "RaUploadController.java", "billings/ca/on/service/RaUploadImportService.java");
 
     @Test
     @DisplayName("should not fill what an upload brings from an ordinary field of the request")
@@ -87,10 +96,9 @@ class UploadActionBindingSecurityUnitTest {
 
         for (String sourcePath : multipartUploadActionSources().toList()) {
             String source = Files.readString(Path.of(sourcePath));
-            String filenameValidationSource = sourcePath.endsWith("DocumentIntakeUploadController.java")
-                    ? source + "\n" + Files.readString(Path.of(
-                            "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java"))
-                    : source;
+            String service = STORING_SERVICES.get(Path.of(sourcePath).getFileName().toString());
+            String filenameValidationSource = service == null
+                    ? source : source + "\n" + Files.readString(Path.of(SOURCES, service));
 
             // Only the page servlet makes a MultipartFile. A File can lie anywhere, so its place is checked.
             if (!source.contains("MultipartFile")) {
@@ -100,7 +108,7 @@ class UploadActionBindingSecurityUnitTest {
             }
             assertThat(filenameValidationSource)
                     .as("%s must validate client filenames through approved filename validators", sourcePath)
-                    .containsPattern("PathValidationUtils\\.(validateStrictFileName|validateFileName|validateGeneratedFileName)");
+                    .containsPattern("PathValidationUtils\\.(validateStrictFileName|validateFileName|validateGeneratedFileName|validatePath)\\(");
         }
     }
 
@@ -108,6 +116,7 @@ class UploadActionBindingSecurityUnitTest {
         return Stream.of(
                 "src/main/java/io/github/carlos_emr/carlos/admin/web/ManageFlowsheetsUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDocumentErrorReportUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/RaUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/eform/upload/HtmlUploadController.java",

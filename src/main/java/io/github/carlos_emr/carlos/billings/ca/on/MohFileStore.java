@@ -46,7 +46,7 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
  * inbox without ever overwriting a stored file. Shared by the MCEDT download
  * ({@code DownloadController}), the RA upload
  * ({@code RaUploadImportService}) and the billing report upload
- * ({@code BillingDocumentErrorReportUploadController}), because both write into
+ * ({@code MohReportImportService}), because both write into
  * {@code DOCUMENT_DIR}, which also holds patient documents and stored RA files, and into
  * {@code ONEDT_INBOX}, which the MOH files page imports from by name.
  *

@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
+import io.github.carlos_emr.carlos.billings.ca.on.service.MohReportImportService;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController;
 import io.github.carlos_emr.carlos.billings.ca.on.web.OnMohLReportController;
@@ -234,7 +235,8 @@ class BillingOntarioReviewFindingsArchitectureTest {
         try (JspRenderServer server = JspRenderServer.builder(directory)
                 .bean(SecurityInfoManager.class, rights)
                 .controller(BillingDocumentErrorReportUploadController.class,
-                        () -> new BillingDocumentErrorReportUploadController(null, null, null, null, null))
+                        () -> new BillingDocumentErrorReportUploadController(
+                                new MohReportImportService(null, null, null, null, null)))
                 .controller(OnMohLReportController.class, () -> report).start()) {
             JspRenderServer.RenderedPage page = server.open("/oscarBilling/DocumentErrorReportOpen").post()
                     .parameter("filename", "LEES0001.123").render(request -> { });

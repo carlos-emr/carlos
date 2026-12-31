@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimsErrorReportImportService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileImportException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingObecOutputApplyService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.MohReportImportService;
 import io.github.carlos_emr.carlos.commn.dao.BatchEligibilityDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -113,8 +114,8 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
     @BeforeEach
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
-        controller = new BillingDocumentErrorReportUploadController(mockDemographicManager, mockBatchEligibilityDao,
-                mockProviderDao, mockImportService, mockApplyService);
+        controller = new BillingDocumentErrorReportUploadController(new MohReportImportService(mockDemographicManager,
+                mockBatchEligibilityDao, mockProviderDao, mockImportService, mockApplyService));
     }
 
     @AfterEach
