@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.data;
 import java.util.Date;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -67,14 +68,13 @@ public final class BillingCodeData {
         return billingServiceDao.search(str, "BC", date);
     }
 
-    public BillingService getBillingCodeByCode(String code, Date date) {
-        List list = billingServiceDao.findBillingCodesByCode(code, BillingServiceDao.BC, date, 1);
-
-        //List list = codeSearch("select * from billingservice where service_code like '" +code + "'" );
-        if (list == null || list.size() == 0) {
-            return null;
-        }
-        return (BillingService) list.get(0);
-
+    /**
+     * @param privateBill whether the patient pays the bill
+     * @param serviceDay  the day of the service
+     * @return the fee that a bill has for this code, or {@code null} if the clinic does not have the code
+     */
+    public BillingService feeOfBill(String code, boolean privateBill, Date serviceDay) {
+        return new BcFeeResolver(billingServiceDao).feeOfBill(code, privateBill, BcFeeResolver.dayOf(serviceDay))
+                .orElse(null);
     }
 }

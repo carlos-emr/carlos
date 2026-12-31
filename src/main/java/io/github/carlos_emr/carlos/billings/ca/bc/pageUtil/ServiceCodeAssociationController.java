@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -97,7 +98,9 @@ public class ServiceCodeAssociationController {
     @GetMapping("/billing/CA/BC/editServiceCodeAssocAction")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     public String edit(@RequestParam(defaultValue = "") String svcCode, Model model) {
-        return associations.find(svcCode.trim()).map(found -> editor(found, true, model))
+        // Old versions of CARLOS could store diagnoses without a service code: a new association must not open those.
+        Optional<ServiceCodeAssociation> stored = svcCode.isBlank() ? Optional.empty() : associations.find(svcCode.trim());
+        return stored.map(found -> editor(found, true, model))
                 .orElseGet(() -> editor(new ServiceCodeAssociation("", List.of()), false, model));
     }
 

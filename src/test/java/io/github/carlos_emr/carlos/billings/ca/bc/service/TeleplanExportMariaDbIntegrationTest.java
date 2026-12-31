@@ -164,6 +164,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             controller.download((String) batch.get(type.equals("msp") ? "ohipFilename" : "htmlFilename"), type, login,
                     new MockHttpServletRequest(), response);
 
+            assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsByteArray()).isNotEmpty();
         }
     }

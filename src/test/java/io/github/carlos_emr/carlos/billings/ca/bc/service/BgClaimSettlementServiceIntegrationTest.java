@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import java.util.stream.Stream;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.util.ArrayList;
@@ -38,6 +40,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -173,6 +178,33 @@ class BgClaimSettlementServiceIntegrationTest extends CarlosTestBase {
         assertThat(status(withoutInvoice)).isEqualTo("E");
         assertThat(history(withoutInvoice)).isEmpty();
         assertThat(status(complete)).isEqualTo("S");
+    }
+
+    /** A record without a readable number, or with zeros, belongs to no claim: nothing is adjusted and nothing is missing. */
+    @Test
+    void shouldReadOverARecord_withoutTheNumberOfAClaim() {
+        paid(0, "0002000", "BG");
+        BillingmasterDAO claimsOfTheTest = mock(BillingmasterDAO.class);
+
+        assertThat(service.settleAll()).isEmpty();
+        assertThat(new BgClaimSettlementService(remittanceLines, claimsOfTheTest, transactions).settleAll()).isEmpty();
+
+        verifyNoInteractions(claimsOfTheTest);
+    }
+
+    /** The page names the claims that were left out. The log must not. */
+    @Test
+    void shouldNotWriteTheNumbersOfClaims_intoTheLog() {
+        paid(NOBODY, "0002000", "BG");
+
+        try (LogCapture settlement = LogCapture.forLogger(BgClaimSettlementService.class);
+             LogCapture balance = LogCapture.forLogger(MSPReconcile.class);
+             LogCapture history = LogCapture.forLogger(BillingHistoryDAO.class)) {
+            assertThat(service.settleAll()).containsExactly(NOBODY);
+
+            assertThat(Stream.of(settlement, balance, history).flatMap(log -> log.messages().stream()))
+                    .noneMatch(message -> message.contains(String.valueOf(NOBODY)));
+        }
     }
 
     @Test

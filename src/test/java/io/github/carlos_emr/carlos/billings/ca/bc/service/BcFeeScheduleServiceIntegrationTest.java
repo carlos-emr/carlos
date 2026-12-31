@@ -31,6 +31,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
+import io.github.carlos_emr.carlos.commn.model.SecObjectName;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeScheduleService.PublishedFee;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
@@ -61,6 +62,9 @@ class BcFeeScheduleServiceIntegrationTest {
     void startWithoutCodes() {
         fees.refuse(null);
         jdbc.update("DELETE FROM billingservice");
+        jdbc.update("DELETE FROM secObjectName");
+        // Whoever changes the schedule locks this row first.
+        jdbc.update("INSERT INTO secObjectName (objectName) VALUES ('_admin.billing')");
     }
 
     private int store(String code, String price, LocalDate from, String region) {
@@ -151,6 +155,36 @@ class BcFeeScheduleServiceIntegrationTest {
         assertThat(codes(schedule.codesBeginningWith("001", false))).containsExactly("00100 31.50");
     }
 
+    /** Two administrators, or a reload of the answer: a code has one fee for each day on which one begins. */
+    @Test
+    void shouldChangeTheFeeOfToday_whenAListIsTakenOverAgain() {
+        store("00100", "10.00", LocalDate.of(2024, 1, 1), "BC");
+
+        assertThat(schedule.takeOver(List.of(published("00100", "31.50"), published("99999", "12.00")))).isOne();
+        assertThat(schedule.takeOver(List.of(published("00100", "31.50"), published("99999", "12.00")))).isZero();
+        assertThat(schedule.takeOver(List.of(published("00100", "32.00")))).isZero();
+
+        assertThat(stored()).containsExactly("00100 10.00 2024-01-01 9999-12-31 FAKE service",
+                "00100 32.00 " + TODAY + " 9999-12-31 FAKE service",
+                "99999 12.00 " + TODAY + " 9999-12-31 FAKE text of MSP");
+    }
+
+    @Test
+    void shouldKeepTheLastPrice_whenAListNamesACodeTwice() {
+        assertThat(schedule.takeOver(List.of(published("99999", "12.00"), published("99999", "13.00")))).isOne();
+
+        assertThat(stored()).containsExactly("99999 13.00 " + TODAY + " 9999-12-31 FAKE text of MSP");
+    }
+
+    @Test
+    void shouldLeaveTheFeesOfAnotherProvince_whenAListIsTakenOver() {
+        store("99999", "7.00", TODAY, "ON");
+
+        assertThat(schedule.takeOver(List.of(published("99999", "12.00")))).isOne();
+
+        assertThat(stored()).hasSize(2).first().asString().startsWith("99999 7.00 ");
+    }
+
     @Test
     void shouldAddAFeeFromToday_whenTheOnlyFeeOfTheCodeBeginsLater() {
         store("00100", "40.00", TODAY.plusDays(1), "BC");
@@ -235,7 +269,7 @@ class BcFeeScheduleServiceIntegrationTest {
         LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource dataSource, IsolatedJpaTestDatabase database) {
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(dataSource);
-            factory.setManagedTypes(PersistenceManagedTypes.of(BillingService.class.getName()));
+            factory.setManagedTypes(PersistenceManagedTypes.of(BillingService.class.getName(), SecObjectName.class.getName()));
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setJpaPropertyMap(database.jpaProperties());
             return factory;

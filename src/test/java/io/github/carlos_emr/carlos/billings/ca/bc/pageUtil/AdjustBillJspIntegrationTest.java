@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import static io.github.carlos_emr.carlos.billings.ca.bc.service.FeeRows.fee;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -16,6 +17,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingStatusTypes;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.FeeRows;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -76,7 +78,9 @@ class AdjustBillJspIntegrationTest {
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(BillingDao.class, mock(BillingDao.class))
                 .bean(BillingBCDao.class, mock(BillingBCDao.class))
-                .bean(BillingServiceDao.class, mock(BillingServiceDao.class))
+                .bean(BillingServiceDao.class, FeeRows.with(fee(1, "FAKE1", "12.50", "2026-01-01"),
+                        fee(2, "FAKE1", "19.00", "2026-03-02"), fee(3, "FAKE10", "99.00", "2025-01-01"),
+                        fee(4, "AFAKE1", "40.00", "2020-01-01"), fee(5, "AFAKE1", "44.00", "2026-04-01")))
                 .bean(BillRecipientsDao.class, mock(BillRecipientsDao.class))
                 .bean(BillingHistoryDao.class, mock(BillingHistoryDao.class))
                 .bean(BillingNoteDao.class, mock(BillingNoteDao.class))
@@ -134,6 +138,20 @@ class AdjustBillJspIntegrationTest {
 
         assertThat(page.select("#billtype").text()).isEqualTo(expected);
         assertThat(page.select("input[name=xml_status]").val()).isEqualTo(status);
+    }
+
+    /** The day of the service is 1 March 2026. */
+    @ParameterizedTest(name = "{0} bill for {1}: {2}")
+    @CsvSource({"MSP,FAKE1,12.50", "Pri,FAKE1,40.00", "Pri,AFAKE1,40.00", "MSP,FAKE10,99.00", "MSP,FAKE,0.00"})
+    void shouldShowTheFeeOfExactlyThisCode_onTheDayOfTheService(String type, String code, String amount) throws Exception {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(101);
+        when(PATIENTS.getDemographic("101")).thenReturn(patient);
+        BILL.setBillingtype(type);
+        CLAIM.setBillingstatus("O");
+        CLAIM.setBillingCode(code);
+
+        assertThat(adjustBill().select("#valueDisplay").text()).isEqualTo(amount);
     }
 
     private static Document adjustBill() throws Exception {

@@ -230,17 +230,6 @@
             awnd.focus();
         }
 
-        function GetPriceOfCode(formName, codeElementName, priceElementName) {
-            var code = codeElementName;
-            var form = formName;
-            var price = priceElementName;
-            var t0 = encodeURIComponent(document.forms[form].elements[code].value);
-            var t1 = encodeURIComponent("");
-            var t2 = encodeURIComponent("");
-            awnd = rs('att', '<rewrite:reWrite jspPage="/billing/CA/BC/ViewBillingGetPriceCode" context="javaScriptBlock"/>?name=' + t0 + '&name1=' + t1 + '&name2=' + t2 + '&search=&formElementCode=' + t0 + '&formName=' + encodeURIComponent(form) + '&formElementPrice=' + encodeURIComponent(price) + '&formNothing=blank', 820, 660, 1);
-            awnd.focus();
-        }
-
         function OtherScriptAttach() {
             var t0 = encodeURIComponent(document.forms['reprocessBilling'].service_code.value);
             var t1 = encodeURIComponent("");
@@ -817,7 +806,7 @@
         </tr>
     </table>
     <%
-        BillingService billService = bcd.getBillingCodeByCode(allFields.getProperty("billingCode"), billingmaster.getServiceDateAsDate());
+        BillingService billService = bcd.feeOfBill(allFields.getProperty("billingCode"), MSPReconcile.BILLTYPE_PRI.equals(bill.getBillingtype()), billingmaster.getServiceDateAsDate());
         String billValue = "0.00";
         boolean gstFlag = false;
         if (billService != null) {

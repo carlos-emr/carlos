@@ -141,7 +141,7 @@ class MSPReconcileHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldArchiveOnlyTheIncomingSequence_whenAnOpenClaimIsSettledAfterRollover() {
+    void shouldKeepOnlyTheIncomingSequence_whenAClaimIsArchivedForARemittance() {
         when(billingmasterDao.findCurrentBillState("41")).thenReturn(
                 new BillingmasterDAO.BillStateRow("999998", "MSP", MSPReconcile.SETTLED, "27.90", "1"));
 

@@ -458,18 +458,17 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"10.00,2026-10-15,true,10.50", "10.00,2026-10-15,false,10.00", "10.00,,false,10.00",
-            ",2026-10-15,false,12.50"})
+    @CsvSource({"10.00,2026-10-15,true,10.50", "10.00,2026-10-15,false,10.00", "' 10.00 ',2026-10-15,true,10.50",
+            "10.00,,false,10.00", ",2026-10-15,false,12.50", "10.00,2026-09-30,true,8.00"})
     void shouldKeepThePrivateFeeAndTaxRules_whenSwitchingTheLockedInvoiceToPrivate(
             String fee, String date, boolean taxable, String amount) throws Exception {
         when(createAndRegisterMock(GstSettingsService.class).getCurrentPercent()).thenReturn(new BigDecimal("5"));
         var action = edit("P");
         lastForm.setServiceDate(date);
         var fees = createAndRegisterMock(BillingServiceDao.class);
-        when(fees.findFirstPrice("A12345")).thenReturn(fee);
-        var service = new BillingService();
-        service.setGstFlag(taxable);
-        when(fees.findGst(eq("A12345"), any())).thenReturn(List.of(service));
+        var earlier = privateFee("8.00", false, "2025-01-01");
+        when(fees.findByServiceCode("A12345"))
+                .thenReturn(fee == null ? List.of() : List.of(privateFee(fee, taxable, "2026-10-01"), earlier));
         try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
             assertThat(submitCurrent(action)).isEqualTo(PageSupport.SUCCESS);
             verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
@@ -477,6 +476,14 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         assertThat(invoice.getBillingtype()).isEqualTo("Pri");
         assertThat(claim.getBillAmount()).isEqualTo(amount);
         assertThat(claim.getPaymentMethod()).isEqualTo(9);
+    }
+
+    private static BillingService privateFee(String amount, boolean taxable, String from) {
+        BillingService fee = new BillingService();
+        fee.setValue(amount);
+        fee.setGstFlag(taxable);
+        fee.setBillingserviceDate(java.sql.Date.valueOf(from));
+        return fee;
     }
 
     @Test
