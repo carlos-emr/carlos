@@ -209,7 +209,7 @@ D162. When the chart service refused a patient read, asking for notes by issue c
 
 ## Opening the chart
 
-D163. The chart could start displaying its panels before the header’s patient lookup was refused. It now reads the requested patient once before preparing the panels, returns 403 for a refused read and redirects to the existing error page if the patient is missing. An unknown panel gives 400 before any panel work. `CaseManagementViewPatientIsolationUnitTest` checks those outcomes, a chart open in another window and the separate print and classic views. `EncounterHeaderPatientIsolationUnitTest` checks the patient shown in the banner.
+D163. The chart could start displaying its panels before the header’s patient lookup was refused. The chart view and the encounter opened from it now load the requested header before reading the patient image or preparing the panels. Each path returns 403 for a refused read and redirects to the existing error page if the patient is missing. An encounter request with no patient now gets 400 before loading the image. A linked message reaches the view only after the header lookup succeeds. An unknown panel gives 400 before any panel work. `CaseManagementViewPatientIsolationUnitTest` checks those outcomes, a chart open in another window and the separate print and classic views. `CaseManagementEntryPatientIsolationUnitTest` covers the encounter entry point and the other open chart. `EncounterHeaderPatientIsolationUnitTest` checks the patient shown in the banner.
 
 ## Patient chart properties
 

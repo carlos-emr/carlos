@@ -405,13 +405,11 @@ public class CaseManagementViewController extends PageSupport {
 
         Demographic demo;
         if (NEW_CHART.equals(page)) {
-            // The layout flushes before including its header. Load the patient once, before preparing any panels.
-            demo = demographicManager.getDemographicWithExt(loggedInInfo, Integer.valueOf(demoNo));
+            demo = ChartHeaderPatient.prepare(request, response, demographicManager, loggedInInfo,
+                    Integer.parseInt(demoNo));
             if (demo == null) {
-                response.sendRedirect(ContainerRequestPath.localPath(request, "/casemgmt/ViewError"));
                 return NONE;
             }
-            request.setAttribute("chartHeaderPatient", demo);
         } else if (NOTES_FRAGMENT.equals(page)) {
             // ChartNotes.jsp checks the roles selected for this session before the audited consent read.
             if (!selectedRoles.allows(loggedInInfo, (String) se.getAttribute("userrole"),

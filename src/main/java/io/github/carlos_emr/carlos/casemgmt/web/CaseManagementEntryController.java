@@ -568,14 +568,18 @@ public class CaseManagementEntryController extends PageSupport {
     }
 
     /**
-     * Prepares the chart page, loading a nonblank msgId for the current demographic into
-     * the encounterMessage request attribute after access/link checks.
-     * @return chart layout result, or NONE after a controlled invalid/missing-message response
+     * Loads the requested patient and any linked message before rendering the chart.
+     * @return the layout, or NONE after an invalid request, missing message or missing patient redirect
      * @throws java.io.IOException if sending an error response fails
      */
     public String setUpMainEncounter(HttpServletRequest request, HttpServletResponse response)
             throws java.io.IOException {
-        String demono = getDemographicNo(request);
+        String patientNumber = getDemographicNo(request);
+        if (patientNumber == null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        int patientNo = Integer.parseInt(patientNumber);
         Integer messageId;
         try {
             messageId = parseEncounterMessageId(request.getParameter("msgId"));
@@ -583,23 +587,26 @@ public class CaseManagementEntryController extends PageSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid encounter message ID");
             return NONE;
         }
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String message = null;
         if (messageId != null) {
             try {
-                String text = messageEncounterService
-                        .load(LoggedInInfo.getLoggedInInfoFromSession(request), messageId, Integer.parseInt(demono));
-                request.setAttribute("encounterMessage", text);
+                message = messageEncounterService.load(login, messageId, patientNo);
             } catch (IllegalArgumentException _) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND, "Encounter message no longer exists");
                 return NONE;
             }
         }
-        logger.debug("client Image?");
-
-        //get client image
-        ClientImage img = clientImageMgr.getClientImage(Integer.parseInt(demono));
+        if (ChartHeaderPatient.prepare(request, response, demographicManager, login, patientNo) == null) {
+            return NONE;
+        }
+        if (message != null) {
+            request.setAttribute("encounterMessage", message);
+        }
+        ClientImage img = clientImageMgr.getClientImage(patientNo);
         if (img != null) {
             request.setAttribute("image_exists", "true");
-            request.setAttribute("demographicNo", demono);
+            request.setAttribute("demographicNo", patientNumber);
         }
         return "setUpMainEncounterPage";
     }
