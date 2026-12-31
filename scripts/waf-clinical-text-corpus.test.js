@@ -460,6 +460,7 @@ test('shouldKeepOtherArgumentsAndMethodsInspected_forLetterAndCustomName', () =>
   // Each operation of a card or a reason lets the one text through that it reads.
   const texts = {writeScriptNewCustomDrug: 'name', writeScriptChangeToCustomDrug: 'customDrugName',
     writeScriptSaveCustomName: 'customName', writeScriptUpdateSpecialInstruction: 'specialInstruction',
+    writeScriptNewDrug: 'text', writeScriptUpdateProperty: 'propertyValue', writeScriptSuggestInstructions: 'term',
     writeScriptSaveAllDrugs: undefined, addDrugReason: 'comments', archiveDrugReason: 'archiveReason'};
   for (const workspace of ['rx', 'carlosrx']) {
     for (const [operation, own] of Object.entries(texts)) {

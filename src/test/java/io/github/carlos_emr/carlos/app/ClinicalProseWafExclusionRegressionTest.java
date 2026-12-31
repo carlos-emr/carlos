@@ -159,6 +159,12 @@ class ClinicalProseWafExclusionRegressionTest {
                 // One rule for each operation: none lets a name through that another operation reads.
                 Arguments.of("1108", "/carlos/(?:rx/writeScriptUpdateSpecialInstruction|carlosrx/writeScriptUpdateSpecialInstruction)",
                         "POST", List.of("specialInstruction")),
+                Arguments.of("1191", "/carlos/(?:rx/writeScriptNewDrug|carlosrx/writeScriptNewDrug)", "POST",
+                        List.of("text")),
+                Arguments.of("1192", "/carlos/(?:rx/writeScriptUpdateProperty|carlosrx/writeScriptUpdateProperty)", "POST",
+                        List.of("propertyValue")),
+                Arguments.of("1193", "/carlos/(?:rx/writeScriptSuggestInstructions|carlosrx/writeScriptSuggestInstructions)", "POST",
+                        List.of("term")),
                 Arguments.of("1194", "/carlos/(?:rx/writeScriptNewCustomDrug|carlosrx/writeScriptNewCustomDrug)", "POST",
                         List.of("name")),
                 Arguments.of("1195", "/carlos/(?:rx/writeScriptChangeToCustomDrug|carlosrx/writeScriptChangeToCustomDrug)", "POST",

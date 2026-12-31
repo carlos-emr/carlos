@@ -106,6 +106,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Recordings: the stories that prescribe send the old forms, which find no address.
 - Defect that is older than the migration, CARLOS Rx: the firewall lets clinical text through below `/carlosrx/` as well: the notes of a prescription, the text for the chart, the reason for discontinuing a drug, favourites, reasons for a
   prescription, and the text of a printed or faxed prescription (rules 1099, 1110-1112, 1114, 1147-1149, 1197). Before, ordinary wording was refused with 403 there. Tests: `ClinicalProseWafExclusionRegressionTest`, `scripts/waf/check-clinical-policy.py`.
+- Defect that is older than the migration (DEF-190), both prescribing pages: the firewall lets clinical text through in the name of a drug picked in the search (`writeScriptNewDrug`, `text`), in a field of a card (`writeScriptUpdateProperty`,
+  `propertyValue`) and in the directions for which earlier ones are suggested (`writeScriptSuggestInstructions`, `term`): rules 1191-1193, one field each, POST only. Every other field of these addresses is read as before. Tests: the same two.
 - rx-11 The pages about the drugs of a patient, the information about a drug and what the session keeps for the prescriber (`DrugProfileController`, `DrugInformationController`, `PrescriberSettingController`,
   `RxInteractionWarningsController`). Addresses, rights, pages and the checks of the patient are the same.
   - Pages that only read take GET, as every caller sends it. The time line takes POST too, for its own form, and so do the two addresses without a caller in CARLOS (`ViewTopLinks`, `ViewInteractionDisplay`).

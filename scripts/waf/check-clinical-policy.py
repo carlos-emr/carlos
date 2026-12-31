@@ -1210,7 +1210,8 @@ def build_cases(phrases, corpus, repo=ROOT):
     # Each of these operations takes one text. The text of its neighbours is refused there.
     for operations in ((("writeScriptUpdateSpecialInstruction", "specialInstruction"),
                         ("writeScriptNewCustomDrug", "name"), ("writeScriptChangeToCustomDrug", "customDrugName"),
-                        ("writeScriptSaveCustomName", "customName")),
+                        ("writeScriptSaveCustomName", "customName"), ("writeScriptNewDrug", "text"),
+                        ("writeScriptUpdateProperty", "propertyValue"), ("writeScriptSuggestInstructions", "term")),
                        (("addDrugReason", "comments"), ("archiveDrugReason", "archiveReason"))):
         for workspace in ("rx", "carlosrx"):
             for operation, own in operations:
@@ -1220,6 +1221,14 @@ def build_cases(phrases, corpus, repo=ROOT):
                     if other != own:
                         cases.append(request_case(f"rx-own-text-{workspace}-{operation}-{other}", 7678, target, other,
                                                   RFI, **inbound))
+    # What names the drug, the field or the card stays inspected beside the text.
+    for route in ("rx", "carlosrx"):
+        for operation, own, other in (("writeScriptNewDrug", "text", "drugId"),
+                                      ("writeScriptUpdateProperty", "propertyValue", "elementId"),
+                                      ("writeScriptSuggestInstructions", "term", "randomId")):
+            cases.append(request_case(f"rx-own-text-{route}-{operation}-{other}", 7678,
+                                      f"/carlos/{route}/{operation}", other, RFI,
+                                      extra=((own, "1 tab po bid x 7 days"),), **inbound))
 
     # Messenger: Reply, Reply All, Forward and Delete post the message page's form to addresses of
     # their own, which read the message from the database and have no exclusion. The page
@@ -1290,7 +1299,9 @@ def build_cases(phrases, corpus, repo=ROOT):
           for operation, field in (("addDrugReason", "comments"), ("archiveDrugReason", "archiveReason"),
                                    ("writeScriptUpdateSpecialInstruction", "specialInstruction"),
                                    ("writeScriptNewCustomDrug", "name"),
-                                   ("writeScriptChangeToCustomDrug", "customDrugName"))],
+                                   ("writeScriptChangeToCustomDrug", "customDrugName"),
+                                   ("writeScriptNewDrug", "text"), ("writeScriptUpdateProperty", "propertyValue"),
+                                   ("writeScriptSuggestInstructions", "term"))],
         *[(f"/carlos/{route}", ("pharmacyName", "pharmacyAddress"), ())
           for route in ("rx/addPharmacy", "rx/savePharmacy", "carlosrx/addPharmacy", "carlosrx/savePharmacy")],
         ("/carlos/email/emailSendAction", ("subjectEmail", "encryptedMessage", "emailPDFPasswordClue"), ()),
