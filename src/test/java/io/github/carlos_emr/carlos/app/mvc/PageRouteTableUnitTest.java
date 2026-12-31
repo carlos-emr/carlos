@@ -68,7 +68,10 @@ class PageRouteTableUnitTest {
     private static GenericWebApplicationContext pages;
     private static List<String> rows;
 
-    /** Leads to a page, a file and an address that do not exist, and to wherever a request asks for. */
+    /**
+     * Leads to a page, a file and an address that do not exist, to a file that no browser gets, and to wherever a
+     * request asks for.
+     */
     @Controller
     @PublicPage
     public static class LostController {
@@ -86,6 +89,11 @@ class PageRouteTableUnitTest {
         @GetMapping("/lost/address")
         public String address() {
             return "redirect:/no/such/address?error=true";
+        }
+
+        @GetMapping("/lost/hidden")
+        public String hidden() {
+            return "redirect:/WEB-INF/web.xml";
         }
 
         @GetMapping("/lost/anywhere")
@@ -147,6 +155,7 @@ class PageRouteTableUnitTest {
                     "/lost/address -> redirect:/no/such/address?error=true",
                     "/lost/anywhere -> computed:parameter",
                     "/lost/file -> forward:/WEB-INF/jsp/no/such/page.jsp?error=true",
+                    "/lost/hidden -> redirect:/WEB-INF/web.xml",
                     "/lost/page -> view:/WEB-INF/jsp/no/such/page.jsp");
         }
     }
@@ -167,7 +176,7 @@ class PageRouteTableUnitTest {
         return switch (kind) {
             case "view" -> isFile(place);
             case "forward" -> isFile(place) || addresses.contains(place);
-            case "redirect" -> addresses.contains(place);
+            case "redirect" -> addresses.contains(place) || isFile(place) && !place.startsWith("/WEB-INF/");
             case "status", "error" -> true;
             default -> false;
         };
