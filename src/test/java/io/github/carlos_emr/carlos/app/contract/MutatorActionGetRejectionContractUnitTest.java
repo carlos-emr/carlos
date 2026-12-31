@@ -183,6 +183,9 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.CheckDhdrConsentSessionController", "_rx", "r"),
                 // DHDR administration: saving the settings checks _admin.dhdr.config write first.
                 Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSettingsController", "_admin.dhdr.config", "w"),
+                // Changes nothing here, but sends the health number of a patient to Teleplan.
+                Arguments.of("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanController#checkEligibility",
+                        "_billing", "r"),
                 // OntarioMD OLIS v4.4 clinician & admin POST-only mutators.
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.ExecuteOlisQueryController", "_lab", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.ImportOlisResultController", "_lab", "w"),
@@ -1106,14 +1109,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // refused before any DAO call. Covered by conditionalMethodMutators() and
                     // BillingOnPaymentsControllerUnitTest.
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController",
-                    // BC Teleplan: default page view permits GET; method dispatches are POST-only.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanController",
-                    // Generate Teleplan File (#4439 D3): opening the page (menu, year archive)
-                    // permits GET; providers is the
-                    // Create Report form's write and needs POST. Also in
-                    // HttpMethodGuardFilter.MUTATION_INTENT_PARAMS_BY_ROUTE.
-                    // Covered by GenerateTeleplanFileControllerUnitTest.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",
                     // BC MSP Quick Billing (#4772): opening the page permits GET; add (data) and
                     // remove accept
                     // only POST, as the page sends them. Covered by
@@ -1452,12 +1447,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteNoApptController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteWithoutNoController",
                     "io.github.carlos_emr.carlos.eform.actions.UnRemEFormController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePaymentController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdateController",
-                    // BC billing (#4439 D3, D12): the Teleplan file generation and the POST-only
-                    // saves registered above.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",
+                    // BC billing (#4439 D12): the POST-only saves registered above.
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveBillingPreferencesController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveAssocController",
@@ -1769,8 +1761,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_msg", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController",
                             new String[] {"_form", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",
-                            new String[] {"_billing", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKeyController",
                             new String[] {"_admin", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",

@@ -143,7 +143,7 @@
         <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar-setup.js" integrity="sha384-nvRf3zWn109quQjToIyEU/HpAS96CI3dmmo4guOIhd8mpt0eIpPs98bM3WkXQO2n"></script>
 
         <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/demographic/eligibilityDialog.js" integrity="sha384-E+O92F53hvPwKLhCrOvOw+iKRaS5mVwdUAuW6nox6Im+t/VdjIZtw2jekFTGiOOs"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/demographic/eligibilityDialog.js" integrity="sha384-bNtNvumVs+UgGr43HiLSuUNYzCjdUfKi1SpxV8j0EY8RbkgHocdRM3uWKol1pRCb"></script>
         <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/custom-selects.js" integrity="sha384-kj97obCmkUFnRG9Khtatsj0Z9nJaPBM9ft65vjyGsYJODOL+cVvHf4GNbe5HZH2N"></script>
         <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/master-record.js" integrity="sha384-xlBPigSZjalDOcs0AZEV9xVQyK/jikJd6dezz2lfDJYY34AlEONJ2eIbPE3ujZqz"></script>
         <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js" integrity="sha384-vN9dM5J4ospaq8CZuqeh1D+AeQ02LkUodsWOLny6SYTZ6YRNIPkxArDWRU+T/d6B"></script>
@@ -336,7 +336,7 @@
                                             aria-controls="menu2" aria-expanded="false"><carlos:encode value="${eligibilityTitle}"/></button>
                                     <%-- Kept out of table layout even before JavaScript loads; the dialog moves it to body. --%>
                                     <div id="menu2" style="display:none"
-                                         data-url="${carlos:forHtmlAttribute(ctx)}/billing/CA/BC/ManageTeleplan"
+                                         data-url="${carlos:forHtmlAttribute(ctx)}/billing/CA/BC/ManageTeleplanCheckEligibility"
                                          data-demographic="${carlos:forHtmlAttribute(demographic.demographicNo)}"
                                          data-title="${carlos:forHtmlAttribute(eligibilityTitle)}"
                                          data-close="${carlos:forHtmlAttribute(eligibilityClose)}"

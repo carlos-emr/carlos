@@ -78,7 +78,7 @@ const KEEP_ALIVE_MS = 15000;
  */
 const SLOW_SEND_TIMEOUT = 330000;
 const GEN_ROUTE = 'billing/CA/BC/GenerateTeleplanFile';
-const SEND_ROUTE = '/billing/CA/BC/ManageTeleplan';
+const SEND_ROUTE = '/billing/CA/BC/ManageTeleplanSendFile';
 const ACCOUNT = ['teleplan_username', 'teleplan_password'];
 // TeleplanResponse writes a reply to teleplan.msp followed by Math.random(), then renames it to teleplan, the reply's
 // Filename and the same number. What follows the marker in a renamed file's name: that number, never a path.

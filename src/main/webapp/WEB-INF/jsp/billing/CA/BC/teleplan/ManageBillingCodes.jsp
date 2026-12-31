@@ -56,6 +56,7 @@
 <%BillingServiceDao billingServiceDao = (BillingServiceDao) SpringUtils.getBean(BillingServiceDao.class); %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
+<%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.BillingService" %>
 <%@ page import="io.github.carlos_emr.Misc" %>
 <html>
@@ -358,8 +359,7 @@
 
             <td valign="top" class="MainTableRightColumn">
 
-                <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
-                    <input type="hidden" name="method" value="commitUpdateBillingCodes"/>
+                <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplanCommitBillingCodes" method="post">
                     <input type="submit" value="Update Codes"/>
                     <table border="1">
                         <tr>
@@ -402,14 +402,14 @@
                         %>
 
                         <tr class="<%=classStyle%>">
-                            <td><input type="checkbox" name="codes" value="<%=lin%>" <%=selected%>/></td>
-                            <td><%=h.get("code")%>
+                            <td><input type="checkbox" name="codes" value="<%=SafeEncode.forHtmlAttribute(lin)%>" <%=selected%>/></td>
+                            <td><%=SafeEncode.forHtmlContent((String) h.get("code"))%>
                             </td>
-                            <td><%=oldFee%>
+                            <td><%=SafeEncode.forHtmlContent(oldFee)%>
                             </td>
-                            <td><%=h.get("fee")%>
+                            <td><%=SafeEncode.forHtmlContent(String.valueOf(h.get("fee")))%>
                             </td>
-                            <td><%=h.get("desc")%>
+                            <td><%=SafeEncode.forHtmlContent((String) h.get("desc"))%>
                             </td>
                             <td><%=classStyle%>
                             </td>
@@ -430,8 +430,5 @@
             </td>
         </tr>
     </table>
-
-
-    </form>
     </body>
 </html>

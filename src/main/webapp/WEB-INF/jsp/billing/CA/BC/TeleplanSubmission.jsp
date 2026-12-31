@@ -258,9 +258,9 @@
             }
             var form = document.createElement('form');
             form.method = 'post';
-            form.action = '<%= request.getContextPath() %>/billing/CA/BC/ManageTeleplan';
+            form.action = '<%= request.getContextPath() %>/billing/CA/BC/ManageTeleplanSendFile';
             // The list's year, so the page that reports the Send shows the same list, the batch and its Send again on it.
-            var fields = {id: id, method: 'sendFile', year: '${carlos:forJavaScript(thisYear)}'};
+            var fields = {id: id, year: '${carlos:forJavaScript(thisYear)}'};
             if (reconciledAttempt) {
                 fields.reconciledAttempt = reconciledAttempt;
             }

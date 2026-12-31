@@ -64,7 +64,7 @@
             dataType: 'text',
             cache: false,
             timeout: 30000,
-            data: { demographic: panel.dataset.demographic, method: 'checkElig' }
+            data: { demographic: panel.dataset.demographic }
         }).done(function (html) {
             renderResult(html);
         }).fail(function () {

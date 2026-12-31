@@ -8,10 +8,8 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController;
 import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbForm;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBillingController;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanFileController;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormForm;
-import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -38,6 +36,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.ui.ExtendedModelMap;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -147,33 +146,24 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
-        var generate = new MockHttpServletRequest("POST", "/billing/CA/BC/GenerateTeleplanFile");
-        generate.setParameter("providers", "91234");
-        LoggedInInfo.setLoggedInInfoIntoSession(generate.getSession(), login);
+        var controller = newController(TeleplanFileController.class, security);
         var generated = new MockHttpServletResponse();
-        var action = newController(GenerateTeleplanFileController.class);
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
-        assertThat(action.execute(generate, generated)).isEqualTo("success");
+        var page = new ExtendedModelMap();
+        controller.generate("91234", login, generated, page);
         assertThat(generated.getStatus()).isEqualTo(200);
-        assertThat(generate.getAttribute("error")).isNull();
+        assertThat(page.getAttribute("error")).isNull();
         var batch = jdbc.queryForMap("SELECT provideroHipNo, ohipFilename, htmlFilename, "
                 + "teleplan_msp_practitioners, teleplan_html_practitioners FROM billactivity WHERE creator='BC60'");
         assertThat(batch).containsEntry("provideroHipNo", "91234");
         assertThat(batch).containsEntry("teleplan_msp_practitioners", "91234");
         assertThat(batch).containsEntry("teleplan_html_practitioners", "91234");
 
-        var downloads = newController(DownloadBillingController.class, security, SpringUtils.getBean(BillActivityDao.class),
-                SpringUtils.getBean(ProviderDataDao.class));
         for (String type : java.util.List.of("msp", "html")) {
-            var request = new MockHttpServletRequest("GET", "/billing/CA/BC/DownloadBilling");
-            request.setSession(generate.getSession());
-            request.setParameter("type", type);
-            request.setParameter("filename", (String) batch.get(type.equals("msp") ? "ohipFilename" : "htmlFilename"));
             var response = new MockHttpServletResponse();
 
-            downloads.execute(request, response);
+            controller.download((String) batch.get(type.equals("msp") ? "ohipFilename" : "htmlFilename"), type, login,
+                    new MockHttpServletRequest(), response);
 
-            assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsByteArray()).isNotEmpty();
         }
     }

@@ -28,12 +28,13 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import jakarta.servlet.http.HttpServletRequest;
-
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.ui.Model;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -45,7 +46,7 @@ public final class TeleplanSubmissionPage {
     public static final String SCOPE_ATTRIBUTE = "teleplanReadScope";
     /**
      * Request attribute holding the caller's {@link BcTeleplanAccessValidator.Scope} for generation:
-     * the practitioner numbers {@code GenerateTeleplanFileController} would accept as a selection.
+     * the practitioner numbers for which {@link TeleplanFileController} makes a claim file.
      */
     public static final String GENERATE_SCOPE_ATTRIBUTE = "teleplanGenerateScope";
     /** Request attribute indicating whether the caller may generate clinic-wide {@code all} batches. */
@@ -77,25 +78,16 @@ public final class TeleplanSubmissionPage {
     }
 
     /**
-     * Publishes what TeleplanSubmission.jsp may offer the caller, for both pages that render it
-     * ({@link GenerateTeleplanFileController} and {@link ManageTeleplanController}'s sendFile): the practitioners the
-     * generator accepts and whether All Providers is among them, the batch files {@link DownloadBillingController}
-     * serves the caller, and so which batches it may send. The page reads the attributes
-     * {@link ViewBillingTeleplanGroupReportController} publishes for the group report, and offers nothing when one is
-     * missing.
-     *
-     * @param request HttpServletRequest the request the page renders
-     * @param security SecurityInfoManager the privilege lookup service
-     * @param providerDataDao ProviderDataDao resolves the caller's provider, site and team records
-     * @param loggedInInfo LoggedInInfo the caller
+     * Publishes what TeleplanSubmission.jsp may offer the caller: the practitioners whose claims it may bill and
+     * whether All Providers is among them, the files of the batches that it may read, and so which batches it may
+     * send. The page offers nothing when one of these attributes is missing.
      */
-    static void publishScopes(HttpServletRequest request, SecurityInfoManager security, ProviderDataDao providerDataDao,
-            LoggedInInfo loggedInInfo) {
-        request.setAttribute(SCOPE_ATTRIBUTE,
-                BcTeleplanAccessValidator.resolveReadScope(security, loggedInInfo, providerDataDao, null, null));
-        request.setAttribute(GENERATE_SCOPE_ATTRIBUTE,
-                BcTeleplanAccessValidator.resolveGenerateScope(security, loggedInInfo, providerDataDao, null, null));
-        request.setAttribute(CAN_GENERATE_ALL_ATTRIBUTE,
-                BcTeleplanAccessValidator.canGenerateAll(security, loggedInInfo));
+    static void publishScopes(Model model, LoggedInInfo user, SecurityInfoManager security,
+            ProviderDataDao providerDataDao, SiteDao siteDao, ProviderDao providerDao) {
+        model.addAttribute(SCOPE_ATTRIBUTE,
+                BcTeleplanAccessValidator.resolveReadScope(security, user, providerDataDao, siteDao, providerDao));
+        model.addAttribute(GENERATE_SCOPE_ATTRIBUTE,
+                BcTeleplanAccessValidator.resolveGenerateScope(security, user, providerDataDao, siteDao, providerDao));
+        model.addAttribute(CAN_GENERATE_ALL_ATTRIBUTE, BcTeleplanAccessValidator.canGenerateAll(security, user));
     }
 }

@@ -26,918 +26,460 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
-import java.util.ArrayList;
+import java.io.IOException;
+import java.text.MessageFormat;
+import java.util.Arrays;
 import java.util.Date;
-import java.util.Enumeration;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.OptionalInt;
-import java.util.Properties;
-import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.utility.LocaleUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.entities.Billactivity;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MspErrorCodes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanCodesManager;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanDiagnosticCodeParser;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanExplanatoryCodeParser;
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanLogOnException;
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanService;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
-import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService;
-import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
-import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
-import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
+import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.AsciiStrings;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 /**
- * @author jay
+ * The page on which a clinic looks after its connection to Teleplan, through which it claims from MSP: the stored log
+ * on, the sequence number of the claims, the lists of codes that MSP publishes and the remittance. The eligibility
+ * check, which opens from the patient, asks Teleplan in the same way.
+ *
+ * @since 2026-12-29
  */
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+@Controller
+@OnlyInProvince(OnlyInProvince.Province.BRITISH_COLUMBIA)
+public class ManageTeleplanController {
 
-@PageController
-public class ManageTeleplanController extends PageSupport {
-    /** Request attribute holding the message the Teleplan page shows when an action fails. */
-    private static final String ERROR_MESSAGE = "error";
-    /** Request attribute holding the text the Teleplan page shows, line by line, when an action has done its work. */
-    private static final String RESULT_MESSAGE = "message";
-    private static final String SET_USER_NAME = "setUserName";
-    private static final String GET_SEQUENCE_NUMBER = "getSequenceNumber";
-    private static final String SET_SEQUENCE_NUMBER = "setSequenceNumber";
-    private static final String SET_PASS = "setPass";
-
-    private static final String CHANGE_PASS = "changePass";
-    private static final String CHECK_ELIG = "checkElig";
-    private static final String REMIT = "remit";
-
-    private static final Set<String> WRITE_METHODS = Set.of(
-            SET_USER_NAME,
-            "updateBillingCodes",
-            "updateteleplanICDCodesList",
-            "updateExplanatoryCodesList",
-            "commitUpdateBillingCodes",
-            GET_SEQUENCE_NUMBER,
-            SET_SEQUENCE_NUMBER,
-            "sendFile",
-            REMIT,
-            SET_PASS,
-            CHANGE_PASS);
-    /**
-     * The writes the page offers only to the billing superuser (BILLING_SUPERUSER, compared as the page's
-     * oscarPropertiesCheck does): the Teleplan sequence, set by hand or fetched from Teleplan and stored, and the
-     * stored Teleplan username and password.
-     */
-    private static final Set<String> SUPERUSER_METHODS =
-            Set.of(SET_SEQUENCE_NUMBER, GET_SEQUENCE_NUMBER, SET_USER_NAME, SET_PASS, CHANGE_PASS);
-
-    private final SecurityInfoManager securityInfoManager;
-
-    private static Logger log = MiscUtils.getLogger();
-
-    /**
-     * Shown when a Teleplan request got no reply with a result: none came, the exchange failed once the request was
-     * sent, or Teleplan redirected it, which is never followed (TeleplanAPI). Whether Teleplan acted on the request
-     * is not known.
-     */
-    static final String NO_TELEPLAN_ANSWER = "Teleplan did not answer. Please try again or contact support.";
-
-    /**
-     * Shown when a password change got no reply with a result. The stored password is kept: Teleplan may or may not
-     * have changed it.
-     */
+    /** Shown when Teleplan may or may not have changed the password. */
     static final String NO_PASSWORD_CHANGE_ANSWER = "Teleplan did not confirm the password change, so the password "
             + "stored here was not changed. Teleplan may still have changed it: if the next connection is refused, "
             + "set the password here to the new one.";
-
-    /** Shown when Teleplan refused a password change without giving a reason. */
     static final String PASSWORD_CHANGE_REFUSED =
             "Teleplan refused the password change and gave no reason. The password was not changed.";
-
-    /**
-     * Shown when Get Sequence # got no reply with a result. The sequence stored here is kept: Teleplan named no
-     * number to store.
-     */
     static final String NO_SEQUENCE_ANSWER = "Teleplan did not answer, so the sequence number stored here was not "
             + "changed. Please try again or contact support.";
+
+    private static final Logger logger = MiscUtils.getLogger();
+
+    private static final String PAGE = "billing/CA/BC/teleplan/ManageTeleplan";
+    private static final String ELIGIBILITY_PAGE = "billing/CA/BC/checkEligibility";
+    /** Model value: why nothing was done. */
+    private static final String ERROR = "error";
+    /** Model value: what was done. */
+    private static final String MESSAGE = "message";
+
+    /** The numbers under which Teleplan offers its lists. */
+    private static final String EXPLANATORY_CODES = "1";
+    private static final String DIAGNOSTIC_CODES = "2";
+    private static final String BILLING_CODES = "3";
+
+    private static final int HIGHEST_SEQUENCE_NUMBER = 9_999_999;
+
     private final DiagnosticCodeDao diagnosticCodeDao;
-    private final TeleplanBatchSendService teleplanBatchSendService;
-    private final ProviderDataDao providerDataDao;
-    private final BillActivityDao billActivityDao;
     private final DemographicManager demographicManager;
 
-    /**
-     * Creates a new instance of ManageTeleplanController
-     */
-    public ManageTeleplanController(SecurityInfoManager securityInfoManager, DiagnosticCodeDao diagnosticCodeDao,
-            TeleplanBatchSendService teleplanBatchSendService, ProviderDataDao providerDataDao,
-            BillActivityDao billActivityDao, DemographicManager demographicManager) {
-        this.securityInfoManager = securityInfoManager;
+    public ManageTeleplanController(DiagnosticCodeDao diagnosticCodeDao, DemographicManager demographicManager) {
         this.diagnosticCodeDao = diagnosticCodeDao;
-        this.teleplanBatchSendService = teleplanBatchSendService;
-        this.providerDataDao = providerDataDao;
-        this.billActivityDao = billActivityDao;
         this.demographicManager = demographicManager;
     }
 
-    @GetOrPostMapping("/billing/CA/BC/ManageTeleplan")
+    @GetMapping(value = "/billing/CA/BC/ManageTeleplan", params = "!method")
     @RequiresPrivilege({"_billing", "_admin.billing"})
-    @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/teleplan/ManageTeleplan.jsp")
-    @Outcome(name = "codelist", view = "/WEB-INF/jsp/billing/CA/BC/teleplan/ManageBillingCodes.jsp")
-    @Outcome(name = "submission", view = "/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp")
-    @Outcome(name = "remit", forward = "/billing/CA/BC/ProcessRemittance")
-    @Outcome(name = "checkElig", view = "/WEB-INF/jsp/billing/CA/BC/checkEligibility.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String method = request.getParameter("method");
-        boolean writes = method != null && WRITE_METHODS.contains(method);
-        if ((writes || CHECK_ELIG.equals(method)) && !"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (CHECK_ELIG.equals(method)) {
-            // Asks Teleplan about one patient, so it needs the billing right itself, not billing administration.
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
-                throw new SecurityException("missing required sec object (_billing)");
-            }
-        } else {
-            // Either right opens the page, as for Generate Teleplan File, whose Send posts here.
-            BcTeleplanAccessValidator.requireBillingRead(securityInfoManager, loggedInInfo);
-        }
-        if (writes && !securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_billing or _admin.billing)");
-        }
-        // The page goes on to the remittance import (GenTaController), which needs this right. Without it the caller is
-        // refused here, before Teleplan hands over a remittance the import would then turn away.
-        if (REMIT.equals(method) && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-        requireBillingSuperuser(method, loggedInInfo);
-
-        //log.debug("UNSPECIFIED ACTION!");
-        if (SET_USER_NAME.equals(method)) {
-            return setUserName(request);
-        } else if ("updateBillingCodes".equals(method)) {
-            return updateBillingCodes(request);
-        } else if ("updateteleplanICDCodesList".equals(method)) {
-            return updateteleplanICDCodesList(request);
-        } else if ("updateExplanatoryCodesList".equals(method)) {
-            return updateExplanatoryCodesList(request);
-        } else if ("commitUpdateBillingCodes".equals(method)) {
-            return commitUpdateBillingCodes(request);
-        } else if (GET_SEQUENCE_NUMBER.equals(method)) {
-            return getSequenceNumber(request);
-        } else if (SET_SEQUENCE_NUMBER.equals(method)) {
-            return setSequenceNumber(request);
-        } else if ("sendFile".equals(method)) {
-            return sendFile(request);
-        } else if (REMIT.equals(method)) {
-            return remit(request);
-        } else if (SET_PASS.equals(method)) {
-            return setPass(request);
-        } else if (CHANGE_PASS.equals(method)) {
-            return changePass(request);
-        } else if (CHECK_ELIG.equals(method)) {
-            return checkElig(request);
-        } 
-        return SUCCESS;
+    public String show() {
+        return PAGE;
     }
 
-    public String setUserName(HttpServletRequest request) {
-        log.debug("SET USER NA<E ACTION JACKSON");
-        String username = request.getParameter("user");
-        String password = request.getParameter("pass");
-
-        log.debug("username {} password [REDACTED]", LogSafe.sanitize(username));
-
-        if (isBlank(username) || isBlank(password)) {
-            request.setAttribute(ERROR_MESSAGE,
-                    LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.enterUserNameAndPassword"));
-            return SUCCESS;
+    @PostMapping("/billing/CA/BC/ManageTeleplanSetUserNameAndPassword")
+    @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
+    public String setUserNameAndPassword(@RequestParam(name = "user", required = false) String userName,
+            @RequestParam(name = "pass", required = false) String password, LoggedInInfo user, Locale locale,
+            Model model) {
+        requireBillingSuperuser(user);
+        if (StringUtils.isAnyBlank(userName, password)) {
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.enterUserNameAndPassword"), model);
         }
-
-        TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
-        dao.saveUpdateUsername(username);
-        dao.saveUpdatePasssword(password);
-        request.setAttribute(RESULT_MESSAGE,
-                LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.userNameAndPasswordSaved"));
-        return SUCCESS;
+        TeleplanUserPassDAO account = new TeleplanUserPassDAO();
+        account.saveUpdateUsername(userName);
+        account.saveUpdatePasssword(password);
+        return done(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.userNameAndPasswordSaved"), model);
     }
 
-    /**
-     * Logs on to Teleplan with the stored user name and password. When that fails, the Teleplan page's message says
-     * why: Teleplan's own reason, or a text of CARLOS's own when the password has expired, when Teleplan gave no
-     * reason, and when it could not be reached.
-     *
-     * @return the logged on client, or {@code null} when the log on failed
-     */
-    private TeleplanAPI logOn(HttpServletRequest request, TeleplanService service) {
-        String[] userpass = new TeleplanUserPassDAO().getUsernamePassword();
-        try {
-            return service.getTeleplanAPI(userpass[0], userpass[1]);
-        } catch (Exception e) {
-            log.debug("Failed to log on to Teleplan: {}", LogSafe.exceptionTrace(e));
-            request.setAttribute(ERROR_MESSAGE, logOnFailure(request, e));
-            return null;
+    /** Stores the password in CARLOS only. An empty box must not replace the one that every log on needs. */
+    @PostMapping("/billing/CA/BC/ManageTeleplanSetPassword")
+    @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
+    public String setPassword(@RequestParam(name = "newpass", required = false) String password, LoggedInInfo user,
+            Locale locale, Model model) {
+        requireBillingSuperuser(user);
+        if (StringUtils.isBlank(password)) {
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.enterPassword"), model);
         }
+        new TeleplanUserPassDAO().saveUpdatePasssword(password);
+        return done(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.passwordSaved"), model);
     }
 
-    private String logOnFailure(HttpServletRequest request, Exception failure) {
-        if (!(failure instanceof TeleplanLogOnException logOn) || !logOn.isRefusal()) {
-            return "Failed to connect to Teleplan. Please try again or contact support.";
+    /** Changes the password at Teleplan, and stores it in CARLOS once Teleplan has confirmed the change. */
+    @PostMapping("/billing/CA/BC/ManageTeleplanChangePassword")
+    @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
+    public String changePassword(@RequestParam(name = "newpass", required = false) String password,
+            @RequestParam(name = "confpass", required = false) String repeated, LoggedInInfo user, Locale locale,
+            Model model) {
+        requireBillingSuperuser(user);
+        if (StringUtils.isBlank(password)) {
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.enterPassword"), model);
         }
-        if (logOn.isPasswordExpired()) {
-            return LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.passwordExpired");
+        if (!password.equals(repeated)) {
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.passwordsDiffer"), model);
         }
-        return teleplanReason(request, logOn.getMessage(), "billing.bc.manageTeleplan.logOnRefused");
-    }
-
-    /**
-     * Whether Teleplan's reply to a download is a success that brings a file. When it is not, the Teleplan page's
-     * message says why and there is no file to open.
-     */
-    private boolean bringsFile(HttpServletRequest request, TeleplanResponse reply) {
+        TeleplanUserPassDAO account = new TeleplanUserPassDAO();
+        String[] stored = account.getUsernamePassword();
+        TeleplanAPI teleplan = new TeleplanAPI();
+        String refusal = logOnToChangePassword(teleplan, stored, locale);
+        if (refusal != null) {
+            return failed(refusal, model);
+        }
+        TeleplanResponse reply = teleplan.changePassword(stored[0], stored[1], password, repeated);
         if (reply == null) {
-            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
-            return false;
+            return failed(NO_PASSWORD_CHANGE_ANSWER, model);
         }
-        String file = reply.getRealFilename();
-        if (reply.isSuccess() && file != null && !file.isBlank()) {
-            return true;
+        if (!reply.isSuccess()) {
+            return failed(StringUtils.defaultIfBlank(reply.getMsgs(), PASSWORD_CHANGE_REFUSED).trim(), model);
         }
-        request.setAttribute(ERROR_MESSAGE, teleplanReason(request,
-                reply.getMsgs(), "billing.bc.manageTeleplan.noFile"));
-        return false;
+        account.saveUpdatePasssword(password);
+        return done(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.passwordChanged"), model);
     }
 
-    /** Teleplan's own message, which the page encodes, or the text of {@code keyWithoutReason} when it gave none. */
-    private String teleplanReason(HttpServletRequest request, String teleplanMessage, String keyWithoutReason) {
-        return teleplanMessage == null || teleplanMessage.isBlank()
-                ? LocaleUtils.getMessage(request, keyWithoutReason) : teleplanMessage.trim();
+    @PostMapping("/billing/CA/BC/ManageTeleplanFetchSequenceNumber")
+    @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
+    public String fetchSequenceNumber(LoggedInInfo user, Locale locale, Model model) throws Exception {
+        requireBillingSuperuser(user);
+        String dataCenter = CarlosProperties.getInstance().getProperty("dataCenterId", "");
+        if (dataCenter.length() != 5) {
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.dataCenterNotSet"), model);
+        }
+        TeleplanService service = new TeleplanService();
+        TeleplanAPI teleplan = logOn(service, locale, model);
+        if (teleplan == null) {
+            return PAGE;
+        }
+        OptionalInt sequenceNumber = service.getSequenceNumber(teleplan, dataCenter);
+        if (sequenceNumber.isEmpty()) {
+            return failed(NO_SEQUENCE_ANSWER, model);
+        }
+        new TeleplanSequenceDAO().saveUpdateSequence(sequenceNumber.getAsInt());
+        return PAGE;
     }
 
-    public String updateBillingCodes(HttpServletRequest request)
-            throws Exception {
-
-        TeleplanAPI tAPI = logOn(request, new TeleplanService());
-        if (tAPI == null) {
-            return SUCCESS;
-        }
-
-        TeleplanResponse tr = tAPI.getAsciiFile("3");
-        if (!bringsFile(request, tr)) {
-            return SUCCESS;
-        }
-
-        log.debug("Teleplan file selected");
-
-        File file = tr.getFile();
-        TeleplanCodesManager tcm = new TeleplanCodesManager();
-        List list = tcm.parse(file);
-        request.setAttribute("codes", list);
-        return "codelist";
-    }
-
-    public String updateteleplanICDCodesList(HttpServletRequest request)
-            throws Exception {
-
-        log.debug("UPDATE ICD  CODE WITH PARSING");
-        TeleplanAPI tAPI = logOn(request, new TeleplanService());
-        if (tAPI == null) {
-            return SUCCESS;
-        }
-        TeleplanResponse tr = tAPI.getAsciiFile("2");
-        if (!bringsFile(request, tr)) {
-            return SUCCESS;
-        }
-
-        log.debug("Teleplan file selected");
-
-        File file = tr.getFile();
-
-        // Use PathValidationUtils to validate file is in allowed directory or temp
-        File allowedDir = new File(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"));
+    /** @param number read as text, so that the page can say why it is refused (issue #5066) */
+    @PostMapping("/billing/CA/BC/ManageTeleplanSetSequenceNumber")
+    @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
+    public String setSequenceNumber(@RequestParam(name = "num", required = false) String number, LoggedInInfo user,
+            Locale locale, Model model) {
+        requireBillingSuperuser(user);
+        int sequenceNumber;
         try {
-            file = PathValidationUtils.validateExistingPath(file, allowedDir);
-        } catch (SecurityException _) {
-            // File might be in temp directory from Teleplan API
-            if (!PathValidationUtils.isInAllowedTempDirectory(file)) {
-                throw new SecurityException("File access not allowed outside designated directory");
-            }
+            sequenceNumber = Integer.parseInt(number);
+        } catch (NumberFormatException _) {
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.sequenceNotNumber"), model);
         }
-
-        String line = null;
-        Properties dxProp = new Properties();
-        try (BufferedReader buff = new BufferedReader(new FileReader(file))) { // codeql[java/path-injection] — validated by PathValidationUtils.validateExistingPath + isInAllowedTempDirectory guard
-            while ((line = buff.readLine()) != null) {
-                if (!line.startsWith("REM")) {
-                    log.debug("{}={}", LogSafe.sanitize(line.substring(0, 5).trim()), LogSafe.sanitize(line.substring(4).trim()));
-                    String code = line.substring(0, 5).trim();
-                    String desc = line.substring(4).trim();
-
-                    if (dxProp.containsKey(code)) {//Some of the lines in file double up for a longer desc.
-                        String dxDesc = dxProp.getProperty(code);
-                        dxDesc += " " + desc;
-                        dxProp.setProperty(code, dxDesc);
-                    } else {
-                        dxProp.put(code, desc);
-                    }
-
-                }
-            }
+        if (sequenceNumber < 0 || sequenceNumber > HIGHEST_SEQUENCE_NUMBER) {
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.sequenceOutOfRange"), model);
         }
-
-        Enumeration dxKeys = dxProp.keys();
-        while (dxKeys.hasMoreElements()) {
-            String code = (String) dxKeys.nextElement();
-            String desc = dxProp.getProperty(code);
-
-            List<DiagnosticCode> dxList = diagnosticCodeDao.getByDxCode(code);
-            if (dxList == null || dxList.size() == 0) { //New Code
-                DiagnosticCode dxCode = new DiagnosticCode();
-                log.debug("Adding new code {} desc : {}", LogSafe.sanitize(code), LogSafe.sanitize(desc));
-                dxCode.setDiagnosticCode(code);
-                dxCode.setDescription(desc);
-                dxCode.setRegion("BC");
-                dxCode.setStatus("A");
-                diagnosticCodeDao.persist(dxCode);
-            }
-
-
-        }
-        return SUCCESS;
+        new TeleplanSequenceDAO().saveUpdateSequence(sequenceNumber);
+        return PAGE;
     }
 
-    /*
-     *  2 = MSP ICD9 Codes (3 char)
-     *      1 = MSP Explanatory Codes List
-     */
-
-    public String updateExplanatoryCodesList(HttpServletRequest request)
-            throws Exception {
-
-
-        TeleplanAPI tAPI = logOn(request, new TeleplanService());
-        if (tAPI == null) {
-            return SUCCESS;
+    /** Lists the codes that are new or have another price at MSP; the user chooses which of them CARLOS takes over. */
+    @PostMapping("/billing/CA/BC/ManageTeleplanFetchBillingCodes")
+    @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
+    public String fetchBillingCodes(Locale locale, Model model) throws Exception {
+        File list = download(BILLING_CODES, locale, model);
+        if (list == null) {
+            return PAGE;
         }
+        model.addAttribute("codes", new TeleplanCodesManager().parse(list));
+        return "billing/CA/BC/teleplan/ManageBillingCodes";
+    }
 
-        TeleplanResponse tr = tAPI.getAsciiFile("1");
-        if (!bringsFile(request, tr)) {
-            return SUCCESS;
+    /** @param codes the chosen lines of MSP's list: the code in five columns, its fee in eight, then its text */
+    @PostMapping("/billing/CA/BC/ManageTeleplanCommitBillingCodes")
+    @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
+    public String commitBillingCodes(@RequestParam(name = "codes", required = false) String[] codes, Locale locale,
+            Model model) {
+        if (codes == null) {
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.noBillingCodesChosen"), model);
         }
-
-        log.debug("Teleplan file selected");
-
-        File file = tr.getFile();
-
-        // Use PathValidationUtils to validate file is in allowed directory or temp
-        File allowedDir = new File(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"));
-        try {
-            file = PathValidationUtils.validateExistingPath(file, allowedDir);
-        } catch (SecurityException _) {
-            // File might be in temp directory from Teleplan API
-            if (!PathValidationUtils.isInAllowedTempDirectory(file)) {
-                throw new SecurityException("File access not allowed outside designated directory");
+        if (!Arrays.stream(codes).allMatch(ManageTeleplanController::namesCodeAndFee)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        BillingCodeData billingCodes = new BillingCodeData();
+        int added = 0;
+        for (String line : codes) {
+            String code = line.substring(0, 5);
+            String fee = line.substring(5, 13).trim();
+            if (billingCodes.getBillingCodeByCode(code) == null) {
+                billingCodes.addBillingCode(code, line.substring(13).trim(), fee);
+                added++;
+            } else {
+                billingCodes.updateBillingCodePrice(code, fee);
             }
         }
+        return done(MessageFormat.format(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.billingCodesUpdated"),
+                added, codes.length - added), model);
+    }
 
+    private static boolean namesCodeAndFee(String line) {
+        return line.length() >= 13 && BillingCodeData.isPrice(line.substring(5, 13).trim());
+    }
+
+    /** Adds the diagnostic codes that CARLOS does not know. The text of a known code stays as the clinic has it. */
+    @PostMapping("/billing/CA/BC/ManageTeleplanUpdateDiagnosticCodes")
+    @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
+    public String updateDiagnosticCodes(Locale locale, Model model) throws IOException {
+        File list = download(DIAGNOSTIC_CODES, locale, model);
+        if (list == null) {
+            return PAGE;
+        }
+        SortedMap<String, String> codes;
+        try (BufferedReader lines = open(list)) {
+            codes = TeleplanDiagnosticCodeParser.parse(lines);
+        }
+        int added = 0;
+        for (Map.Entry<String, String> code : codes.entrySet()) {
+            if (diagnosticCodeDao.getByDxCode(code.getKey()).isEmpty()) {
+                DiagnosticCode unknown = new DiagnosticCode();
+                unknown.setDiagnosticCode(code.getKey());
+                unknown.setDescription(code.getValue());
+                unknown.setRegion("BC");
+                unknown.setStatus("A");
+                diagnosticCodeDao.persist(unknown);
+                added++;
+            }
+        }
+        return done(MessageFormat.format(
+                LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.diagnosticCodesUpdated"), added), model);
+    }
+
+    @PostMapping("/billing/CA/BC/ManageTeleplanUpdateExplanatoryCodes")
+    @RequiresPrivilege(value = {"_billing", "_admin.billing"}, level = SecurityInfoManager.WRITE)
+    public String updateExplanatoryCodes(Locale locale, Model model) throws IOException {
+        File list = download(EXPLANATORY_CODES, locale, model);
+        if (list == null) {
+            return PAGE;
+        }
         SortedMap<String, String> received;
-        try (BufferedReader buff = new BufferedReader(new FileReader(file))) { // codeql[java/path-injection] — validated by PathValidationUtils.validateExistingPath + isInAllowedTempDirectory guard
-            received = TeleplanExplanatoryCodeParser.parse(buff);
+        try (BufferedReader lines = open(list)) {
+            received = TeleplanExplanatoryCodeParser.parse(lines);
         }
         if (received.isEmpty()) {
-            request.setAttribute(ERROR_MESSAGE,
-                    LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.explanatoryCodesNotFound"));
-            return SUCCESS;
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.explanatoryCodesNotFound"), model);
         }
-
-        MspErrorCodes errorCodes = new MspErrorCodes();
-        errorCodes.putAll(received);
-        if (!errorCodes.save()) {
-            request.setAttribute(ERROR_MESSAGE,
-                    LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.explanatoryCodesNotSaved"));
-            return SUCCESS;
+        MspErrorCodes codes = new MspErrorCodes();
+        codes.putAll(received);
+        if (!codes.save()) {
+            return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.explanatoryCodesNotSaved"), model);
         }
-
+        logger.info("Msp error codes {}", codes.size());
         StringBuilder result = new StringBuilder(
-                LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.explanatoryCodesUpdated"));
-        new TreeMap<>(errorCodes).forEach((code, text) ->
-                result.append('\n').append(code).append(" -- ").append(text));
-        request.setAttribute(RESULT_MESSAGE, result.toString());
-
-        log.info("Msp error codes {}", errorCodes.size());
-        return SUCCESS;
-    }
-
-    public String commitUpdateBillingCodes(HttpServletRequest request) {
-        String[] codes = request.getParameterValues("codes");
-        if (codes != null) {
-            for (String code : codes) {
-                String nCode = code.substring(0, 5);
-                String fee = code.substring(5, 13).trim();
-                String desc = code.substring(13).trim();
-                BillingCodeData bcd = new BillingCodeData();
-                if (bcd.getBillingCodeByCode(nCode) == null) { //NEW CODE
-                    bcd.addBillingCode(nCode, desc, fee);
-                } else { //UPDATE PRICE
-                    bcd.updateBillingCodePrice(nCode, fee);
-                }
-            }
-        }
-        return SUCCESS;
-    }
-
-    public String getSequenceNumber(HttpServletRequest request)
-            throws Exception {
-        log.debug("getSequenceNumber");
-        CarlosProperties prop = CarlosProperties.getInstance();
-        String datacenter = prop.getProperty("dataCenterId", "");
-        if (datacenter.length() != 5) {
-            //this.addMessages() //TODO:ADD MESSAGE ABOUT DATA CENTER NOT BEING CORRECT
-            log.debug("returning because of datacenter #{}", LogSafe.sanitize(datacenter));
-            return SUCCESS;
-        }
-        TeleplanService tService = new TeleplanService();
-        TeleplanAPI tAPI = logOn(request, tService);
-        if (tAPI == null) {
-            return SUCCESS;
-        }
-
-        OptionalInt sequenceNumber = tService.getSequenceNumber(tAPI, datacenter);
-        if (sequenceNumber.isEmpty()) {
-            request.setAttribute(ERROR_MESSAGE, NO_SEQUENCE_ANSWER);
-            return SUCCESS;
-        }
-
-        TeleplanSequenceDAO seq = new TeleplanSequenceDAO();
-        seq.saveUpdateSequence(sequenceNumber.getAsInt());
-        return SUCCESS;
+                LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.explanatoryCodesUpdated"));
+        new TreeMap<>(codes).forEach((code, text) -> result.append('\n').append(code).append(" -- ").append(text));
+        return done(result.toString(), model);
     }
 
     /**
-     * Refuses one of {@link #SUPERUSER_METHODS} to any login but the billing superuser. Hiding the forms is not enough: a
-     * POST from another billing login reaches the same methods.
+     * The import of the remittance needs the same right: without it Teleplan must not hand over a remittance that the
+     * import would then turn away.
      */
-    private static void requireBillingSuperuser(String method, LoggedInInfo loggedInInfo) {
-        if (method != null && SUPERUSER_METHODS.contains(method) && !isBillingSuperuser(loggedInInfo)) {
+    @PostMapping("/billing/CA/BC/ManageTeleplanFetchRemittance")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String fetchRemittance(Locale locale, Model model) {
+        TeleplanAPI teleplan = logOn(new TeleplanService(), locale, model);
+        if (teleplan == null) {
+            return PAGE;
+        }
+        TeleplanResponse reply = teleplan.getRemittance(true);
+        if (!bringsFile(reply, locale, model)) {
+            return PAGE;
+        }
+        model.addAttribute("filename", reply.getRealFilename());
+        return "forward:/billing/CA/BC/ProcessRemittance";
+    }
+
+    /** Asks about one patient, so it needs the billing right itself; the right to administer billing is not enough. */
+    @PostMapping("/billing/CA/BC/ManageTeleplanCheckEligibility")
+    @RequiresPrivilege("_billing")
+    public String checkEligibility(@RequestParam("demographic") Integer demographicNo, LoggedInInfo user,
+            Locale locale, Model model) throws IOException {
+        Demographic patient = demographicManager.getDemographic(user, demographicNo.toString());
+        if (patient == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        TeleplanAPI teleplan = logOn(new TeleplanService(), locale, model);
+        if (teleplan == null) {
+            return ELIGIBILITY_PAGE;
+        }
+        Date today = new Date();
+        TeleplanResponse reply = teleplan.checkElig(patient.getHin(),
+                patient.getYearOfBirth(), patient.getMonthOfBirth(), patient.getDateOfBirth(),
+                UtilDateUtilities.justYear(today), UtilDateUtilities.justMonth(today), UtilDateUtilities.justDay(today),
+                true, true, true); // also the charge for a visit, the last eye exam and restrictions
+        if (reply == null) {
+            model.addAttribute(ERROR, TeleplanMessages.NO_ANSWER);
+            return ELIGIBILITY_PAGE;
+        }
+        model.addAttribute("Result", reply.getResult());
+        if (StringUtils.isBlank(reply.getRealFilename())) {
+            model.addAttribute("Msgs", reply.getMsgs());
+            return ELIGIBILITY_PAGE;
+        }
+        List<String> answer;
+        try (BufferedReader lines = open(reply.getFile())) {
+            answer = lines.lines().toList();
+        }
+        model.addAttribute("MsgsLines", answer);
+        if (answer.stream().anyMatch(ManageTeleplanController::saysNotEligible)) {
+            model.addAttribute("Result", "Failure");
+        }
+        return ELIGIBILITY_PAGE;
+    }
+
+    /** Teleplan answers a check with success also for a patient who is not covered on the day of service. */
+    private static boolean saysNotEligible(String line) {
+        return line.startsWith("ELIG_ON_DOS:")
+                && AsciiStrings.equalsIgnoreCase("no", line.substring("ELIG_ON_DOS:".length()).trim());
+    }
+
+    /** Not showing the forms to others is not enough: a POST of another billing login reaches the same handlers. */
+    private static void requireBillingSuperuser(LoggedInInfo user) {
+        String superuser = CarlosProperties.getInstance().getProperty("BILLING_SUPERUSER");
+        if (StringUtils.isEmpty(superuser) || !superuser.equals(user.getLoggedInProviderNo())) {
             throw new SecurityException("missing required billing superuser (BILLING_SUPERUSER)");
         }
     }
 
-    /** Whether the login is the one BILLING_SUPERUSER names, exactly as ManageTeleplan.jsp decides to show the forms. */
-    private static boolean isBillingSuperuser(LoggedInInfo loggedInInfo) {
-        String superUser = CarlosProperties.getInstance().getProperty("BILLING_SUPERUSER");
-        return superUser != null && !superUser.isEmpty() && loggedInInfo != null
-                && superUser.equals(loggedInInfo.getLoggedInProviderNo());
-    }
-
-    public String setSequenceNumber(HttpServletRequest request) {
-        log.debug("setSequenceNumber");
-        String sequence = request.getParameter("num");
-        int sequenceNumber = -1;
-        try {
-            sequenceNumber = Integer.parseInt(sequence);
-        } catch (Exception _) {
-            // A refused number stores nothing; the page shows "error" so the user knows why (issue #5066).
-            request.setAttribute(ERROR_MESSAGE, LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.sequenceNotNumber"));
-            return SUCCESS;
-        }
-
-        if (sequenceNumber < 0 || sequenceNumber > 9999999) {
-            request.setAttribute(ERROR_MESSAGE, LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.sequenceOutOfRange"));
-            return SUCCESS;
-        }
-
-        TeleplanSequenceDAO seq = new TeleplanSequenceDAO();
-        seq.saveUpdateSequence(sequenceNumber);
-        return SUCCESS;
-    }
-
     /**
-     * Sends one claim batch to Teleplan, at most once (issue #7011).
+     * Logs on without {@link TeleplanService}, which refuses an expired password: Teleplan accepts nothing else with
+     * such a password, but it does take the change.
      *
-     * <p>{@link TeleplanBatchSendService#sendOnce} claims the file for every batch of its export before
-     * logging in to Teleplan. Another Send during the exchange gets the same message as one refused by
-     * a busy batch lock. An uncertain outcome leaves a warning beside each batch. Only Send again from
-     * that warning posts the matching {@code reconciledAttempt}.</p>
+     * @return why the log on failed, or {@code null} when the password can be changed
      */
-    public String sendFile(HttpServletRequest request) {
-        log.debug("sendFile Start");
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        Integer batchId = parseBatchId(request.getParameter("id"));
-        List l = batchId == null ? List.of() : new BillActivityDAO().getBillactivityByID(batchId.toString());
-        if (l.isEmpty()) {
-            return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendBatchNotFound");
-        }
-
-        Billactivity b = (Billactivity) l.get(0);
-        String filename = b.getOhipfilename();
-        requireSendScope(loggedInInfo, filename);
-
-        CarlosProperties prop = CarlosProperties.getInstance();
-        File homeDir = new File(prop.getProperty("HOME_DIR", ""));
-        File f = PathValidationUtils.validatePath(filename, homeDir);
-
-
-        if (log.isDebugEnabled()) {
-            // File.canRead() returns a boolean.
-            // nosemgrep: carlos.crlf-injection-logs
-            log.debug("File is Readable: {}", f.canRead());
-            // File.exists() returns a boolean.
-            // nosemgrep: carlos.crlf-injection-logs
-            log.debug("File exists: {}", f.exists());
-            log.debug("Resolved Teleplan file");
-        }
-        if (!f.isFile() || !f.canRead()) {
-            // Checked before the send: the upload would fail on opening the file, before anything went to Teleplan,
-            // and be reported as an upload of unknown outcome, asking the user to check with MSP for claims that
-            // were never sent.
-            log.warn("Teleplan claim file for the batch is missing or unreadable; nothing was sent");
-            return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendFileMissing");
-        }
-
-        AtomicReference<Exception> loginFailure = new AtomicReference<>();
-        AtomicBoolean uploadStarted = new AtomicBoolean(false);
-        // This Send's upload number, once its records are committed: a failure after that settles this upload only.
-        AtomicReference<Long> recordedAttempt = new AtomicReference<>();
-        TeleplanBatchSendService.SendResult sent;
+    private static String logOnToChangePassword(TeleplanAPI teleplan, String[] stored, Locale locale) {
+        TeleplanResponse reply;
         try {
-            sent = teleplanBatchSendService.sendOnce(batchId, parseAttempt(request.getParameter("reconciledAttempt")),
-                    loginAndUpload(f, loginFailure, uploadStarted), recordedAttempt::set);
-        } catch (TeleplanBatchSendService.BatchBusyException _) {
-            // Another Send holds the batch or another batch naming its claim file (a double click, another window):
-            // nothing went to Teleplan, and the other Send's page says what happened to the file.
-            log.info("Teleplan send refused: another Send of the batch or its claim file holds it");
-            return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendNotStarted");
+            reply = teleplan.login(stored[0], stored[1]);
         } catch (RuntimeException e) {
-            // Thrown before the upload: the send could not start (the database unavailable, say) and nothing went to
-            // Teleplan; no other Send is involved, so the page does not tell the user to wait for one. Thrown after
-            // it: settling the upload failed (the commit that marks the batch sent, say), so Teleplan may hold the
-            // claims while the batch still reads unsent. The upload's record was committed before it started and
-            // stays, so the page warns beside the batch and refuses a plain Send of it.
-            log.warn("Teleplan send did not finish (upload started: {}): {}", uploadStarted.get(),
-                    LogSafe.exceptionTrace(e));
-            Long attempt = recordedAttempt.get();
-            if (attempt != null) {
-                settleFailedSend(teleplanBatchSendService, batchId, attempt, uploadStarted.get());
-            }
-            if (uploadStarted.get()) {
-                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
-            }
-            return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendFailedBeforeUpload");
+            logger.debug("Failed to log on to Teleplan for a password change: {}", LogSafe.exceptionTrace(e));
+            return TeleplanMessages.NOT_REACHED;
         }
-        if (log.isDebugEnabled()) {
-            log.debug("sendFile End {}", LogSafe.sanitizeObject(sent.outcome()));
+        if (reply == null) {
+            return TeleplanMessages.NO_ANSWER;
         }
-
-        return sendOutcomePage(request, loggedInInfo, sent, loginFailure.get());
-    }
-
-    /**
-     * Settles the failed Send's own upload ({@link TeleplanBatchSendService#settleFailedSend}): marked ended when the
-     * claim file may have gone out, so the page shows the warning and Send again at once rather than the upload as
-     * under way, and removed when it never went out. A failure here is logged and left: the page then shows the upload
-     * as under way until {@link TeleplanBatchSendService#ENDED_AFTER} has passed, and refuses every Send of the file
-     * until then.
-     */
-    private static void settleFailedSend(TeleplanBatchSendService sender, int batchId, long attempt,
-            boolean uploadStarted) {
-        try {
-            sender.settleFailedSend(batchId, attempt, uploadStarted);
-        } catch (RuntimeException e) {
-            log.warn("Could not settle the failed Teleplan upload: {}", LogSafe.exceptionTrace(e));
-        }
-    }
-
-    /**
-     * Login and upload run after the claim commits and before settlement. A failed login sends no claims.
-     * Set {@code uploadStarted} just before the claim file goes out so recovery can distinguish these cases.
-     */
-    private TeleplanBatchSendService.BatchUpload loginAndUpload(File claimFile, AtomicReference<Exception> loginFailure,
-            AtomicBoolean uploadStarted) {
-        return () -> {
-            TeleplanAPI teleplan;
-            try {
-                String[] userpass = new TeleplanUserPassDAO().getUsernamePassword();
-                // Each request, the log on and the upload, is cancelled after TeleplanAPI.SEND_EXCHANGE_DEADLINE.
-                teleplan = new TeleplanService().getTeleplanAPIForSend(userpass[0], userpass[1]);
-            } catch (Exception e) {
-                // The login sends no claims, so nothing of the batch reached Teleplan.
-                loginFailure.set(e);
-                throw new TeleplanNotSentException(e);
-            }
-            uploadStarted.set(true);
-            log.info("sending file");
-            return teleplan.putMSPFileForSend(claimFile);
-        };
-    }
-
-    /** The submission page for a finished Send, with the message its outcome calls for. */
-    private String sendOutcomePage(HttpServletRequest request,
-            LoggedInInfo loggedInInfo, TeleplanBatchSendService.SendResult sent,
-            Exception loginFailure) {
-        switch (sent.outcome()) {
-            case SENT:
-                return sendFinished(request, loggedInInfo, null);
-            case ALREADY_SENT:
-                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendAlreadySent");
-            case NOT_FOUND:
-                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendBatchNotFound");
-            case REFUSED_BY_TELEPLAN:
-                if (sent.teleplanMessages() != null && !sent.teleplanMessages().isBlank()) {
-                    // Teleplan's own reason, as before; the page encodes it.
-                    request.setAttribute(ERROR_MESSAGE, sent.teleplanMessages());
-                    TeleplanSubmissionPage.publishScopes(request, securityInfoManager, providerDataDao, loggedInInfo);
-                    return "submission";
-                }
-                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendRefused");
-            case NOT_SENT:
-                if (loginFailure instanceof TeleplanLogOnException logOn && logOn.isRefusal()) {
-                    request.setAttribute(ERROR_MESSAGE, logOnFailure(request, logOn));
-                    TeleplanSubmissionPage.publishScopes(request, securityInfoManager, providerDataDao, loggedInInfo);
-                    return "submission";
-                }
-                return sendFinished(request, loggedInInfo, loginFailure != null
-                        ? "billing.bc.manageTeleplan.sendLoginFailed"
-                        : "billing.bc.manageTeleplan.sendNotDelivered");
-            case EARLIER_SEND_UNCONFIRMED:
-                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendEarlierUnconfirmed");
-            case UPLOAD_IN_PROGRESS:
-                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendNotStarted");
-            case OUTCOME_UNKNOWN:
-            default:
-                return sendFinished(request, loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
-        }
-    }
-
-    /** The batch id a Send posts, or {@code null} when it is missing or not a whole number. */
-    private static Integer parseBatchId(String id) {
-        if (id == null) {
+        if (reply.isSuccess() || "EXPIRED.PASSWORD".equals(reply.getResult())) {
             return null;
         }
+        return TeleplanMessages.reason(reply.getMsgs(), "billing.bc.manageTeleplan.logOnRefused", locale);
+    }
+
+    /** @return the client that is logged on, or {@code null} when the log on failed; the page then says why */
+    private static TeleplanAPI logOn(TeleplanService service, Locale locale, Model model) {
+        String[] stored = new TeleplanUserPassDAO().getUsernamePassword();
         try {
-            return Integer.valueOf(id.trim());
-        } catch (NumberFormatException _) {
-            return null;
-        }
-    }
-
-    /**
-     * The unconfirmed upload a Send again names, or {@code null} for a plain Send or a value that is not a number:
-     * a {@code null} is never taken as reconciling an upload, so a mangled value sends nothing.
-     */
-    private static Long parseAttempt(String attempt) {
-        if (attempt == null || attempt.isBlank()) {
-            return null;
-        }
-        try {
-            return Long.valueOf(attempt.trim());
-        } catch (NumberFormatException _) {
-            return null;
-        }
-    }
-
-    /** Returns to the submission page with {@code messageKey}'s text as its error, or none when it is null. */
-    private String sendFinished(HttpServletRequest request, LoggedInInfo loggedInInfo, String messageKey) {
-        if (messageKey != null) {
-            request.setAttribute(ERROR_MESSAGE, LocaleUtils.getMessage(request, messageKey));
-        }
-        TeleplanSubmissionPage.publishScopes(request, securityInfoManager, providerDataDao, loggedInInfo);
-        return "submission";
-    }
-
-    /**
-     * Sending submits a batch's claims to MSP, so it is held to the generator's scope: a caller whose billing is
-     * site- or team-restricted sends only a claim file whose every practitioner it may generate for, which is
-     * when TeleplanSubmission.jsp offers Send. An unrestricted caller is not checked.
-     */
-    private void requireSendScope(LoggedInInfo loggedInInfo, String filename) {
-        BcTeleplanAccessValidator.Scope writeScope = BcTeleplanAccessValidator.resolveGenerateScope(
-                securityInfoManager, loggedInInfo, providerDataDao, null, null);
-        if (writeScope.unrestricted()) {
-            return;
-        }
-        List<BillActivity> batches = billActivityDao.findCurrentByFilename(filename);
-        if (!BcTeleplanAccessValidator.permitsDownload(filename, batches, BcTeleplanAccessValidator.ReportType.MSP,
-                writeScope)) {
-            throw new SecurityException("missing required sec object (_admin.billing)");
-        }
-    }
-
-    public String remit(HttpServletRequest request) {
-
-        TeleplanAPI tAPI = logOn(request, new TeleplanService());
-        if (tAPI == null) {
-            return SUCCESS;
-        }
-
-        TeleplanResponse tr = tAPI.getRemittance(true);
-        if (!bringsFile(request, tr)) {
-            return SUCCESS;
-        }
-        log.debug("{}", LogSafe.sanitize(tr.toString()));
-        log.debug("Teleplan file selected");
-        request.setAttribute("filename", tr.getRealFilename());
-        return "remit";
-    }
-
-    public String setPass(HttpServletRequest request) {
-        String newpass = request.getParameter("newpass");
-        if (isBlank(newpass)) {
-            return askForThePassword(request);
-        }
-        TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
-        dao.saveUpdatePasssword(newpass);
-        request.setAttribute(RESULT_MESSAGE, LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.passwordSaved"));
-        return SUCCESS;
-    }
-
-    /** An empty box must not replace the stored password, which every log on to Teleplan needs. */
-    private String askForThePassword(HttpServletRequest request) {
-        request.setAttribute(ERROR_MESSAGE, LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.enterPassword"));
-        return SUCCESS;
-    }
-
-    private static boolean isBlank(String entered) {
-        return entered == null || entered.isBlank();
-    }
-
-    public String changePass(HttpServletRequest request) {
-
-        String newpass = request.getParameter("newpass");
-        String confpass = request.getParameter("confpass");
-
-        if (isBlank(newpass)) {
-            return askForThePassword(request);
-        }
-        if (!newpass.equals(confpass)) {
-            request.setAttribute(ERROR_MESSAGE,
-                    LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.passwordsDiffer"));
-            return SUCCESS;
-        }
-        //CHECK TELEPLAN
-
-        TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
-        String[] userpass = dao.getUsernamePassword();
-
-
-        TeleplanAPI tAPI = new TeleplanAPI();
-        TeleplanResponse loginResponse;
-        try {
-            //THIS IS DIFFERENT BECAUSE THE NORMAL TELEPLAN SERVICE WILL THROW AN EXCEPTION BECAUSE IT CHECKS FOR RESULT OF SUCCESS.
-            //IF PASSWORD HAS EXPIRED THE RESULTS is EXPIRED.PASSWORD
-            loginResponse = tAPI.login(userpass[0], userpass[1]);
+            return service.getTeleplanAPI(stored[0], stored[1]);
         } catch (Exception e) {
-            log.debug("Failed to connect to Teleplan API in changePass: {}", LogSafe.exceptionTrace(e));
-            request.setAttribute(ERROR_MESSAGE, "Failed to connect to Teleplan. Please try again or contact support.");
-            return SUCCESS;
+            logger.debug("Failed to log on to Teleplan: {}", LogSafe.exceptionTrace(e));
+            model.addAttribute(ERROR, TeleplanMessages.logOnFailed(e, locale));
+            return null;
         }
-        if (loginResponse == null) {
-            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
-            return SUCCESS;
-        }
-        if (!loginResponse.isSuccess() && !"EXPIRED.PASSWORD".equals(loginResponse.getResult())) {
-            request.setAttribute(ERROR_MESSAGE,
-                    teleplanReason(request, loginResponse.getMsgs(), "billing.bc.manageTeleplan.logOnRefused"));
-            return SUCCESS;
-        }
-
-        TeleplanResponse tr = tAPI.changePassword(userpass[0], userpass[1], newpass, confpass);
-        if (tr == null) {
-            request.setAttribute(ERROR_MESSAGE, NO_PASSWORD_CHANGE_ANSWER);
-            return SUCCESS;
-        }
-        log.debug("change password {}", LogSafe.sanitize(tr.getResult()));
-        if (!tr.isSuccess()) {
-            String message = tr.getMsgs();
-            request.setAttribute(ERROR_MESSAGE,
-                    message == null || message.isBlank() ? PASSWORD_CHANGE_REFUSED : message.trim());
-        } else {
-            dao.saveUpdatePasssword(newpass);
-            request.setAttribute(RESULT_MESSAGE,
-                    LocaleUtils.getMessage(request, "billing.bc.manageTeleplan.passwordChanged"));
-        }
-        return SUCCESS;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String checkElig(HttpServletRequest request)
-            throws Exception {
-        log.debug("checkElig");
-        String demographicNo = request.getParameter("demographic");
-        CarlosProperties prop = CarlosProperties.getInstance();
-        Demographic demo = demographicManager.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo);
-
-        Date billingDate = new Date();
-
-        TeleplanAPI tAPI = logOn(request, new TeleplanService());
-        if (tAPI == null) {
-            return "checkElig";
+    /** @return the list that Teleplan sent, or {@code null} when it sent none; the page then says why */
+    private static File download(String list, Locale locale, Model model) {
+        TeleplanAPI teleplan = logOn(new TeleplanService(), locale, model);
+        if (teleplan == null) {
+            return null;
         }
-
-        String phn = demo.getHin();
-        String dateofbirthyyyy = demo.getYearOfBirth();
-        String dateofbirthmm = demo.getMonthOfBirth();
-        String dateofbirthdd = demo.getDateOfBirth();
-        String dateofserviceyyyy = UtilDateUtilities.justYear(billingDate);
-        String dateofservicemm = UtilDateUtilities.justMonth(billingDate);
-        String dateofservicedd = UtilDateUtilities.justDay(billingDate);
-        boolean patientvisitcharge = true;
-        boolean lasteyeexam = true;
-        boolean patientrestriction = true;
-
-        TeleplanResponse tr = tAPI.checkElig(phn, dateofbirthyyyy, dateofbirthmm, dateofbirthdd, dateofserviceyyyy, dateofservicemm, dateofservicedd, patientvisitcharge, lasteyeexam, patientrestriction);
-        if (tr == null) {
-            request.setAttribute(ERROR_MESSAGE, NO_TELEPLAN_ANSWER);
-            return "checkElig";
-        }
-        log.debug("{}", LogSafe.sanitize(tr.getResult()));
-        // isSuccess() returns a boolean, not raw response text.
-        // nosemgrep: carlos.crlf-injection-logs
-        log.debug("isSuccess: {}", tr.isSuccess());
-        log.debug("{}", LogSafe.sanitize(tr.toString()));
-        request.setAttribute("Result", tr.getResult());
-
-
-        String realFile = tr.getRealFilename();
-        if (realFile != null && !realFile.trim().equals("")) {
-            File file = tr.getFile();
-
-            // Use PathValidationUtils to validate file is in allowed directory or temp
-            File allowedDir = new File(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"));
-            try {
-                file = PathValidationUtils.validateExistingPath(file, allowedDir);
-            } catch (SecurityException _) {
-                // File might be in temp directory from Teleplan API
-                if (!PathValidationUtils.isInAllowedTempDirectory(file)) {
-                    throw new SecurityException("File access not allowed outside designated directory");
-                }
-            }
-
-            List<String> msgLines = new ArrayList<>();
-            String line = null;
-
-            try (BufferedReader buff = new BufferedReader(new FileReader(file))) { // codeql[java/path-injection] — validated by PathValidationUtils.validateExistingPath + isInAllowedTempDirectory guard
-                while ((line = buff.readLine()) != null) {
-                    if (line.startsWith("ELIG_ON_DOS:")) {
-                        String el = line.substring(12).trim();
-                        if (el.equalsIgnoreCase("no")) {
-                            request.setAttribute("Result", "Failure");
-                        }
-                    }
-                    msgLines.add(line);
-                }
-            }
-            request.setAttribute("MsgsLines", msgLines);
-
-        } else {
-            request.setAttribute("Msgs", tr.getMsgs());
-
-        }
-
-        //request.setAttribute("message", tr.toString());
-        return "checkElig";
+        TeleplanResponse reply = teleplan.getAsciiFile(list);
+        return bringsFile(reply, locale, model) ? reply.getFile() : null;
     }
 
+    /** Whether Teleplan's reply is a success that brings a file. When it is not, the page says why. */
+    private static boolean bringsFile(TeleplanResponse reply, Locale locale, Model model) {
+        if (reply == null) {
+            model.addAttribute(ERROR, TeleplanMessages.NO_ANSWER);
+            return false;
+        }
+        if (reply.isSuccess() && StringUtils.isNotBlank(reply.getRealFilename())) {
+            return true;
+        }
+        model.addAttribute(ERROR,
+                TeleplanMessages.reason(reply.getMsgs(), "billing.bc.manageTeleplan.noFile", locale));
+        return false;
+    }
+
+    /** Opens a file that Teleplan sent, which lies in the document directory or in a temporary directory. */
+    // FindSecBugs PATH_TRAVERSAL_IN: DOCUMENT_DIR comes from the configuration, not from the request.
+    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN",
+            justification = "DOCUMENT_DIR comes from the configuration, not from the request")
+    private static BufferedReader open(File file) throws IOException {
+        File documents = new File(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"));
+        File validated;
+        try {
+            validated = PathValidationUtils.validateExistingPath(file, documents);
+        } catch (SecurityException _) {
+            if (!PathValidationUtils.isInAllowedTempDirectory(file)) {
+                throw new SecurityException("File access not allowed outside designated directory");
+            }
+            validated = file;
+        }
+        return new BufferedReader(new FileReader(validated)); // codeql[java/path-injection] -- checked just above
+    }
+
+    private static String failed(String reason, Model model) {
+        model.addAttribute(ERROR, reason);
+        return PAGE;
+    }
+
+    private static String done(String result, Model model) {
+        model.addAttribute(MESSAGE, result);
+        return PAGE;
+    }
 }

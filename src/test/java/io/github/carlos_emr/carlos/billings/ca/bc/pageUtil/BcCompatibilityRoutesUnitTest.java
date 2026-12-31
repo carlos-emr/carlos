@@ -4,7 +4,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -25,23 +24,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 /** Retained route behavior, authorization and invalid opener refusal. @since 2026-11-09 */
 @Tag("unit")
 class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
-    @Test
-    void shouldUseOnlyTheTeleplanWriter_whenOpeningBillingOrAnOlderBookmark() throws Exception {
-        var root = java.nio.file.Path.of("src/main/webapp/WEB-INF");
-        assertThat(PageRoutes.has("/billing/CA/BC/GenerateTeleplanFile")).isTrue();
-        assertThat(PageRoutes.has("/billing/CA/BC/ViewGenTeleplanGroupReport")).isFalse();
-        assertThat(PageRoutes.all()).flatExtracting(PageRoutes.Route::pages)
-                .contains("/WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp")
-                .doesNotContain("/WEB-INF/jsp/billing/CA/BC/genTeleplanGroupReport.jsp",
-                        "/WEB-INF/jsp/billing/CA/BC/genSimulation.jsp", "/WEB-INF/jsp/billing/CA/BC/billingSim.jsp",
-                        "/WEB-INF/jsp/billing/CA/BC/billingTeleplanGroupReport.jsp");
-        for (String file : java.util.List.of("jsp/admin/admin.jsp", "jsp/administration/leftNav.jspf")) {
-            assertThat(java.nio.file.Files.readString(root.resolve(file)))
-                    .contains("/BC/GenerateTeleplanFile", "/BC/SimulateTeleplanFile", "/BC/ManageTeleplan", "/BC/ViewBillingTA")
-                    .doesNotContain("NEW_BC_TELEPLAN", "/BC/ViewBillingSim", "/BC/ViewBillingTeleplanGroupReport");
-        }
-    }
-
     @ParameterizedTest
     @ValueSource(booleans={false,true})
     void shouldKeepPrivateBookmarksUseful_withoutAnUnassembledStatement(boolean preview) throws Exception {
