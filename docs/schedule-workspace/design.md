@@ -441,7 +441,7 @@ First-party scripts and stylesheets carry `?v=<10-hex BuildInfo.assetVersion>` (
 installs, nginx compresses only vetted static JS/CSS paths (`debian/assets/nginx/carlos-emr.conf`)
 and allows private browser caching only on `GET`/`HEAD` `200`/`304` responses for those versioned
 static assets and static webfonts (`debian/assets/nginx/conf.d/carlos-emr-static-http.conf`). A
-first-party file is kept only when the build that answers says that the `?v=` in the address is its
+script or style sheet with `?v=` is kept only when the build that answers says that this value is its
 own (`X-Carlos-Asset-Build: current`, set by `ResponseDefaultsFilter` and removed by nginx): during an
 upgrade a page of one build can ask the other build for a script, and that answer is not kept. A build
 without a checksum of its scripts and styles never says so (`docs/build-identity.md`). Every page, JSON answer, redirect and error keeps

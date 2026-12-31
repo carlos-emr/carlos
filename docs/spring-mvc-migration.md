@@ -195,6 +195,7 @@ refer to the 1,284 of the old version.
 | 65 | The REST list of the images for eForms answered 500 when their directory could not be read | It is empty, and the log has a warning |
 | Dnew-on-billing-14 | The setting `RA_FORWORD` in `carlos.properties` named the page that came after the upload of a remittance advice and behind the entry "Billing Reconciliation" | CARLOS no longer reads it. The page is always `/billing/CA/ON/ViewGenRA`, which was the value in the packages |
 | Dnew-on-billing-15 | A claim file was downloaded from `/servlet/OscarDownload`, and a remittance advice was sent to `/servlet/io.github.carlos_emr.DocumentUploadServlet` | The addresses are `/billing/CA/ON/OhipFileDownload` and `/billing/CA/ON/RaUpload`. A rule of your own firewall or proxy that names the old ones has to be changed |
+| Dnew-page-6 | Behind the packaged nginx a browser kept some of the scripts and style sheets of CARLOS, and loaded the others again with every page | It keeps all of them until the next update. So never replace one by hand on the server, see [Build identity](build-identity.md#the-v-token-of-scripts-and-styles) |
 
 Every failure of a page has one line in the log, followed by the stack trace if it is a fault. The text of the exception is
 left out everywhere. The number after `incident` is also on the page that the user sees:

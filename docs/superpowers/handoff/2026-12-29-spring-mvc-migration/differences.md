@@ -264,6 +264,8 @@ Dnew-page-3. The SF-36 questionnaire opened without a `formId` showed a server e
 
 Dnew-page-4. The SF-36 questionnaire has a doctype now, so the browser draws it with the usual rules. Its style sheet keeps the look; on the last of the six steps question 11 is one pixel lower. "Next page" and "Previous page" look the same and are buttons, and a screen reader says the question and the answer for each box. `StudyQuestionnairePageTest` covers the names. The names and the order of the posted fields are the same.
 
+Dnew-page-6. Behind the packaged nginx a browser keeps every script and style sheet of CARLOS whose address has the `?v=` of the running build, until the next build. It used to keep those of a fixed list, and got the others again with every page. An address without this value, or with that of another build, is still not kept. `debian/assets/tests/test_nginx_front_door.py` asks for every public script and style sheet of the application.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

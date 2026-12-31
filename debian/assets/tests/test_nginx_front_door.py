@@ -1250,6 +1250,22 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
                     for build in ("", "abcdef0123", "previous", "current:x", "CURRENT"):
                         self.assertEqual(self._cache_headers("GET", status, uri, "abcdef0123", build), no_store)
 
+        # Every public script and style sheet, so a new folder has to be named in the map.
+        webapp = ROOT / "src" / "main" / "webapp"
+        files = [file.relative_to(webapp) for file in webapp.rglob("*") if file.suffix in (".js", ".css")]
+        public = [f"/carlos/{file.as_posix()}" for file in files if file.parts[0] != "WEB-INF"]
+        self.assertGreater(len(public), 300)
+        _, _, entries = self._parse_map("$carlos_cache_control")
+        kept = [re.compile(pattern[1:]) for pattern, _ in entries if ":current:" in pattern]
+        self.assertEqual([uri for uri in public
+                          if not any(rule.search(f"GET:200:current:{uri}:abcdef0123") for rule in kept)], [])
+
+        # Another servlet than the one for files answers these, whatever their address ends in.
+        for uri in ("/carlos/ws/rs/x.js", "/carlos/fhir/r4/x.js", "/carlos/loginResource/x.css",
+                    "/carlos/contentRenderingServlet/x.js", "/carlos/imageRenderingServlet/x.js"):
+            with self.subTest(uri=uri):
+                self.assertEqual(self._cache_headers("GET", "200", uri, "abcdef0123", "current"), no_store)
+
         # The header by itself makes nothing cacheable.
         for uri in ("/carlos/schedule/workspace/events", "/carlos/js/checkPassword.js.jsp",
                     "/carlos/js/newCaseManagementView.js.jsp", "/carlos/login"):
@@ -1342,6 +1358,10 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
             ("/carlos/js/schedule-workspace/workspace-calendar.js", "short"),
             ("/carlos/js/schedule-workspace/workspace-calendar.js", "ABCDEF0123"),
             ("/carlos/js/schedule-workspace/workspace-calendar.js", "01234567890"),
+            ("/carlos/js/evil;x=1.js", "abcdef0123"),
+            ("/carlos/js/evil/x.js:y.js", "abcdef0123"),
+            ("/carlos/js/evil/", "abcdef0123"),
+            ("/carlos/form/evil.jsp", "abcdef0123"),
             ("/carlos/js/newEncounterLayout.js", ""),
             ("/carlos/js/newCaseManagementView.js", ""),
             ("/carlos/js/encounterLayout.js", ""),
@@ -1349,15 +1369,12 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
             ("/carlos/share/javascript/mainMenu.js", ""),
             ("/carlos/share/javascript/select.js", ""),
             ("/carlos/css/fontawesome-all.min.css", ""),
-            ("/carlos/library/fullcalendar/7.2.0/fullcalendar.global.js", "abcdef0123"),
             ("/carlos/library/fullcalendar/latest/fullcalendar.global.js", ""),
             ("/carlos/library/fullcalendar/7.2.0/evil;x=1.js", ""),
             ("/carlos/library/fullcalendar/7.2.0/evil.jsp", ""),
             ("/carlos/library/DataTables/i18n/fr.json", ""),
             ("/carlos/library/DataTables/latest/jquery.dataTables.min.js", ""),
             ("/carlos/library/jquery/jquery-compat.js", ""),
-            ("/carlos/library/jquery/jquery-3.7.1.min.js", "abcdef0123"),
-            ("/carlos/library/flatpickr/flatpickr.min.js", "abcdef0123"),
             # Pinned by integrity hash without ?v=: a copy kept across an upgrade would be refused.
             ("/carlos/library/flatpickr/flatpickr.min.js", ""),
             ("/carlos/library/flatpickr/l10n/fr.js", ""),
