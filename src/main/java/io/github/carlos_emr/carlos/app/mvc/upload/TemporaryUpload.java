@@ -12,6 +12,8 @@ import java.nio.file.StandardCopyOption;
 
 import org.springframework.web.multipart.MultipartFile;
 
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+
 /**
  * An uploaded file in the temporary directory of the application.
  *
@@ -72,18 +74,23 @@ record TemporaryUpload(File content, String inputName, String originalName, Stri
 
     @Override
     public byte[] getBytes() throws IOException {
-        return Files.readAllBytes(content.toPath());
+        try (InputStream stream = getInputStream()) {
+            return stream.readAllBytes();
+        }
     }
 
+    /** @throws IOException also if the file is outside the temporary directories of the server */
     @Override
     public InputStream getInputStream() throws IOException {
-        return Files.newInputStream(content.toPath());
+        return PathValidationUtils.openValidatedUploadInputStream(content);
     }
 
     /** Copies the content; the temporary file stays until the request ends. */
     @Override
     public void transferTo(File target) throws IOException {
-        Files.copy(content.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        try (InputStream stream = getInputStream()) {
+            Files.copy(stream, target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     /** Without the names, which can be patient information. */
