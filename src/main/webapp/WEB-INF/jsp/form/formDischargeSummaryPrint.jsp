@@ -125,20 +125,6 @@
             document.forms[0].action = "/<%=project_home%>/form/formname";
         }
 
-        function onPrint() {
-            document.forms[0].submit.value = "print"; //printAR1
-            var ret = checkAllDates();
-            if (ret == true) {
-                //ret = confirm("Do you wish to save this form and view the print preview?");
-                popupFixedPage(650, 850, '<%= request.getContextPath() %>/provider/notice.htm');
-                document.forms[0].action = "<%= request.getContextPath() %>/form/createpdf?__title=&__cfgfile=&__cfgfile=&__template=";
-                document.forms[0].target = "planner";
-                document.forms[0].submit();
-                document.forms[0].target = "apptProviderSearch";
-            }
-            return ret;
-        }
-
         function onSave() {
             document.forms[0].submit.value = "save";
             var ret = checkAllDates();
@@ -176,12 +162,6 @@
             //    popup.opener = self;
             //}
             popup.focus();
-        }
-
-        function popupFixedPage(vheight, vwidth, varpage) {
-            var page = "" + varpage;
-            windowprop = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=10,screenY=0,top=0,left=0";
-            var popup = window.open(page, "planner", windowprop);
         }
 
         /**
