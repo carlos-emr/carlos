@@ -94,7 +94,7 @@ calls to the clinical helper's executor. Never route arbitrary report SQL throug
 the clinical EntityManager. Coordinate its SQL validation, timeout, row/output
 budgets and cancellation work with [#5311](https://github.com/carlos-emr/carlos/issues/5311).
 
-`DemographicLabelPdf`, `PrintReferralLabelController`,
+`DemographicLabelPdf`, `ReferralLabelPdfService`,
 `PatientEndYearStatementService` and `CreateBillingReportController` pass managed
 connections to Jasper templates. Converting them requires checking query fields,
 subreports, clinic overrides, no-row behavior and PDF output before introducing
@@ -157,7 +157,7 @@ establish MariaDB-native comparison, metadata or transaction behavior.
 | [MSPReconcile.java](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java) | `getBillsByType`, `getPayments`, `getPrivatePayments`, `getMSPRemittanceQuery`, `getAdjustmentsMSPRemittanceQuery`, `hasMatchingBillingRecord` | #5546 |
 | [ViewWCBController.java](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBController.java) | `execute` | #5546 |
 | [PatientEndYearStatementService.java](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/PatientEndYearStatementService.java) | `writePdfTo` | #5549 |
-| [PrintReferralLabelController.java](../../src/main/java/io/github/carlos_emr/carlos/commn/web/PrintReferralLabelController.java) | `renderLabel` | #5547 |
+| [ReferralLabelPdfService.java](../../src/main/java/io/github/carlos_emr/carlos/commn/service/ReferralLabelPdfService.java) | `label` | #5547 |
 | [LookupDaoImpl.java](../../src/main/java/io/github/carlos_emr/carlos/daos/LookupDaoImpl.java) | `runProcedure` | #5549 |
 | [DemographicLabelPdf.java](../../src/main/java/io/github/carlos_emr/carlos/demographic/DemographicLabelPdf.java) | `write` | #5547 |
 | [EFormUtil.java](../../src/main/java/io/github/carlos_emr/carlos/eform/EFormUtil.java) | `getValuesOrNull`, `getJsonValuesOrNull`, `getEFormGroups`, `addEFormToGroup`, `listEForms`, `listPatientEForms`, `getSQL` | #5547 |

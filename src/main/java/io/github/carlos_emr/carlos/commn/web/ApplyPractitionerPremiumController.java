@@ -32,6 +32,8 @@ package io.github.carlos_emr.carlos.commn.web;
 import java.util.HashMap;
 import java.util.Map;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -55,15 +57,15 @@ public class ApplyPractitionerPremiumController {
         this.premiums = premiums;
     }
 
-    /** @param form holds two fields for each premium, whose names end with the number of the premium */
+    /** Reads two fields for each premium from the request itself, because their names end with the number of the premium. */
     @PostMapping("/billing/CA/ON/ApplyPractitionerPremium")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public String apply(@RequestParam("rano") int remittance, @RequestParam Map<String, String> form) {
+    public String apply(@RequestParam("rano") int remittance, HttpServletRequest request) {
         Map<String, Choice> choices = new HashMap<>();
-        form.forEach((name, value) -> {
-            if (name.startsWith(PROVIDER) && StringUtils.isNotEmpty(value)) {
+        request.getParameterMap().forEach((name, values) -> {
+            if (name.startsWith(PROVIDER) && StringUtils.isNotEmpty(values[0])) {
                 String premium = name.substring(PROVIDER.length());
-                choices.put(premium, new Choice(value, "Y".equals(form.get(CHOSEN + premium))));
+                choices.put(premium, new Choice(values[0], "Y".equals(request.getParameter(CHOSEN + premium))));
             }
         });
         return premiums.apply(remittance, choices) ? "forward:/billing/CA/ON/ViewGenRADesc" : "error/failure";

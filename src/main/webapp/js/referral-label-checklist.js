@@ -58,7 +58,7 @@
         if (sending || failed || !queue.length) return;
         sending = true;
         var update = queue[0];
-        $.ajax({url: search.action, method: 'POST', data: Object.assign({revision: revision}, update), dataType: 'json', timeout: 15000})
+        $.ajax({url: list.dataset.updateUrl, method: 'POST', data: Object.assign({revision: revision}, update), dataType: 'json', timeout: 15000})
             .fail(function (xhr) {
                 // Only the server's capacity refusal carries the unchanged checklist
                 // and revision. An ambiguous failure must keep the update for Retry.
@@ -112,11 +112,11 @@
     document.addEventListener('change', function (event) {
         var box = event.target;
         if (box.matches('input[data-referral-id]')) {
-            enqueue({method: 'modifyBatch', id: box.dataset.referralId, checked: box.checked});
+            enqueue({id: box.dataset.referralId, checked: box.checked});
         }
     });
     document.getElementById('clearReferralLabels').addEventListener('click', function () {
-        enqueue({method: 'modifyBatch', clear: true});
+        enqueue({clear: true});
     });
     document.getElementById('retryLabelUpdate').addEventListener('click', function () {
         failed = false;

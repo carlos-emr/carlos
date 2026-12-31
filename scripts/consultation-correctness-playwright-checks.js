@@ -165,9 +165,9 @@ async function workflow(s) {
         (fName,lName,address,hideFromView,deleted) VALUES('Same',?,'Synthetic',0,0)`, 'paged specialist', [directoryName]));
     await s.step('Referral Doctors sends bounded pages with no duplicate or missing specialist and retains batch selections', async () => {
         const directory = await context.newPage();
-        await h.gotoApp(directory, config.baseUrl, '/admin/ManageBillingReferral?method=list');
+        await h.gotoApp(directory, config.baseUrl, '/admin/ManageBillingReferral');
         h.assert(await directory.locator('#referral tbody tr').count() <= 15, 'Unfiltered directory emitted more than 15 rows');
-        await h.gotoApp(directory, config.baseUrl, `/admin/ManageBillingReferral?method=searchByName&search=${encodeURIComponent(directoryName)}`);
+        await h.gotoApp(directory, config.baseUrl, `/admin/ManageBillingReferralSearch?nameQuery=${encodeURIComponent(directoryName)}`);
         const actual = [];
         for (let page = 0; page < 3; page++) {
             await directory.waitForFunction(() => !document.querySelector('[data-server-page-region]')?.dataset.loading);
@@ -175,7 +175,7 @@ async function workflow(s) {
             h.assert(ids.length <= 15, 'Filtered directory emitted more than 15 rows'); actual.push(...ids);
             if (page === 0) {
                 await Promise.all([
-                    directory.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/admin/ManageBillingReferral')),
+                    directory.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/admin/ManageBillingReferralUpdateLabelList')),
                     directory.locator('#referral tbody input[type="checkbox"]').first().check(),
                 ]);
                 await directory.waitForFunction(name => document.querySelector('#checked_items').textContent.includes(name), directoryName);
