@@ -268,7 +268,7 @@ class FeeScheduleControllerUnitTest {
         assertThat(answer.get("billingserviceDate").asLong())
                 .isEqualTo(ConversionUtils.fromDateString("2026-01-01").getTime());
         assertThat(answer.get("terminationDate").isNull()).isTrue();
-        assertThat(answer.size()).isEqualTo(4);
+        assertThat(answer).hasSize(4);
     }
 
     @ParameterizedTest
@@ -279,6 +279,27 @@ class FeeScheduleControllerUnitTest {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(answer().get("error").asText()).startsWith("Price has to be a numeric value");
         verifyNoInteractions(schedule);
+    }
+
+    /** Such a day was stored as no day at all, or as another one that nobody had typed. */
+    @ParameterizedTest
+    @ValueSource(strings = {"01/02/2026", "2026-13-45", "2026-02-30", "2026", "tomorrow"})
+    void shouldSaveNothing_whenADayCannotBeRead(String day) throws Exception {
+        for (String field : List.of("billService", "termDate")) {
+            send("POST", SAVE, "codeId", "12", "id", "1", "val", "1.00", field, day);
+            assertThat(response.getStatus()).as(field).isEqualTo(400);
+        }
+        verifyNoInteractions(schedule);
+    }
+
+    @Test
+    void shouldStoreTheDays_alsoWithoutTheirZeros() throws Exception {
+        when(schedule.change(anyInt(), anyString(), any(), any())).thenReturn(Optional.of(fee(12, "00100")));
+
+        send("POST", SAVE, "codeId", "12", "id", "1", "val", "1.00", "billService", "2026-1-5", "termDate", "2026-12-31");
+
+        verify(schedule).change(12, "1.00", ConversionUtils.fromDateString("2026-01-05"),
+                ConversionUtils.fromDateString("2026-12-31"));
     }
 
     @ParameterizedTest

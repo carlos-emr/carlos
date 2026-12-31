@@ -25,11 +25,20 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from BillingAddCode2Action.java,
+ * BillingEditCode2Action.java, DeletePrivateCode2Action.java, ViewBillingAddCode2Action.java,
+ * ViewBillingCodeAdjust2Action.java and ViewBillingPrivateCodeAdjust2Action.java.
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.Date;
+import java.util.Locale;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -49,7 +58,6 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeScheduleService;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -67,6 +75,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 public class FeeScheduleController {
 
     private static final String PRIVATE = "A";
+    /** A day as the page shows it; the zeros of month and day may be missing. */
+    private static final DateTimeFormatter DAY =
+            DateTimeFormatter.ofPattern("uuuu-M-d", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
     private static final String LIST = "billing/CA/BC/billingCodeAdjust";
     private static final String PRIVATE_LIST = "billing/CA/BC/billingPrivateCodeAdjust";
     private static final String ADD_PAGE = "billing/CA/BC/billingAddCode";
@@ -158,8 +169,8 @@ public class FeeScheduleController {
                     Map.of("error", messages.text("billing.bc.fee.invalidPrice")));
             return;
         }
-        BillingService fee = schedule.change(codeId, price, UtilDateUtilities.StringToDate(billService),
-                UtilDateUtilities.StringToDate(termDate)).orElseThrow(FeeScheduleController::notFound);
+        BillingService fee = schedule.change(codeId, price, day(billService), day(termDate))
+                .orElseThrow(FeeScheduleController::notFound);
         JsonResponseWriter.write(response,
                 new SavedFee(id, fee.getValue(), fee.getBillingserviceDate(), fee.getTerminationDate()));
     }
@@ -193,6 +204,18 @@ public class FeeScheduleController {
 
     private void requireAdministration(LoggedInInfo user, String level) {
         BcBillingAdminPageAccess.requireAny(rights, user, level, "_admin.billing", "_admin");
+    }
+
+    /** @return the day, or {@code null} for an empty field; anything else that is no day is refused */
+    private static Date day(String typed) {
+        if (typed.isBlank()) {
+            return null;
+        }
+        try {
+            return Date.from(LocalDate.parse(typed.trim(), DAY).atStartOfDay(ZoneId.systemDefault()).toInstant());
+        } catch (DateTimeParseException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
     }
 
     private static ResponseStatusException notFound() {
