@@ -83,7 +83,7 @@ class EconsultBlockLoaderUnitTest {
                 .containsExactly("FAKE <b>newer</b> reply", "FAKE older reply", "eConsult");
         assertThat(block.items()).extracting(RowBlockDto.Row::date).containsExactly("2026-07-01", "2025-02-03", "");
         assertThat(block.items().getFirst().path())
-                .isEqualTo("/documentManager/ManageDocument?method=display&doc_no=11");
+                .isEqualTo("/documentManager/ManageDocumentDisplay?doc_no=11");
     }
 
     @Test

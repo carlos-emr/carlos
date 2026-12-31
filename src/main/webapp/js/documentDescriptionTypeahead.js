@@ -32,7 +32,7 @@
  *        setupDocDescriptionTypeahead(null);
  *
  * The autocomplete fetches from:
- *   /documentManager/ManageDocument?method=searchDocumentDescriptions&term=<keyword>
+ *   /documentManager/ManageDocumentSearchDescriptions?term=<keyword>
  * and expects: [{"label":"Blood Work Results"}, ...]
  *
  * Styles are provided by css/autocomplete.css (.autocomplete, .ac-item).
@@ -85,7 +85,7 @@ function setupDocDescriptionTypeahead(docId) {
         }
         abortController = new AbortController();
 
-        const url = contextPath + '/documentManager/ManageDocument?method=searchDocumentDescriptions&term=' +
+        const url = contextPath + '/documentManager/ManageDocumentSearchDescriptions?term=' +
             encodeURIComponent(term);
 
         fetch(url, { signal: abortController.signal })

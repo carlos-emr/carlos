@@ -1012,7 +1012,7 @@
                                         if (attachment.isViewable()) {
                                             switch (attachment.getDocumentType()) {
                                                 case DOC:
-                                                    href = request.getContextPath() + "/documentManager/ManageDocument?method=display&doc_no=" + attachmentId
+                                                    href = request.getContextPath() + "/documentManager/ManageDocumentDisplay?doc_no=" + attachmentId
                                                             + "&providerNo=" + userNoParam + "&searchProviderNo=" + userNoParam + "&status=";
                                                     break;
                                                 case HRM:

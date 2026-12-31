@@ -277,7 +277,7 @@
                 width = getWidth() - 650;
             }
 
-            var url = cp + '/documentManager/ManageDocument?method=display&doc_no=' + docid + '&rand=' + Math.random() + '#view=fitV&page=1';
+            var url = cp + '/documentManager/ManageDocumentDisplay?doc_no=' + docid + '&rand=' + Math.random() + '#view=fitV&page=1';
 
             var pdfContainer = document.getElementById('docDispPDF_' + docid);
             while (pdfContainer.firstChild) { pdfContainer.removeChild(pdfContainer.firstChild); }
@@ -1579,8 +1579,8 @@
             if (pn && pn != null) {
                 return pn;
             } else {
-                var url = contextpath + "/documentManager/ManageDocument";
-                var data = 'method=getDemoNameAjax&demo_no=' + patientId;
+                var url = contextpath + "/documentManager/PatientName";
+                var data = 'demo_no=' + patientId;
                 //console.log('in getp '+patientId);
                 CarlosAjax.request(url, {
                     method: 'post', parameters: data, onSuccess: function (transport) {
@@ -2019,8 +2019,8 @@
         }
 
         function createPatientDocLabEle(patientId, doclabid) {
-            var url = contextpath + "/documentManager/ManageDocument";
-            var data = 'method=getDemoNameAjax&demo_no=' + patientId;
+            var url = contextpath + "/documentManager/PatientName";
+            var data = 'demo_no=' + patientId;
             //console.log('in cre '+patientId);
             CarlosAjax.request(url, {
                 method: 'post', parameters: data, onSuccess: function (transport) {
@@ -2031,7 +2031,7 @@
                         addPatientId(patientId);
                         addPatientIdName(patientId, patientName);
                         var e = '<dt><img id="plus' + patientId + '" alt="plus" src="<%= request.getContextPath() %>/images/plus.png" onclick="showhideSubCat(\'plus\',\'' + patientId + '\');"/><img id="minus' + patientId + '" alt="minus" style="display:none;" src="<%= request.getContextPath() %>/images/minus.png" onclick="showhideSubCat(\'minus\',\'' + patientId + '\');"/>' +
-                            '<a id="patient' + patientId + 'all" href="javascript:void(0);"  onclick="resetCurrentFirstDocLab();showThisPatientDocs(\'' + patientId + '\');un_bold(this);" title="' + patientName + '">' + patientName + ' (<span id="patientNumDocs' + patientId + '">1</span>)</a>' +
+                            '<a id="patient' + patientId + 'all" href="javascript:void(0);"  onclick="resetCurrentFirstDocLab();showThisPatientDocs(\'' + patientId + '\');un_bold(this);" title="' + escapeHtml(patientName) + '">' + escapeHtml(patientName) + ' (<span id="patientNumDocs' + patientId + '">1</span>)</a>' +
                             '<dl id="labdoc' + patientId + 'showSublist" style="display:none" >';
                         var type = checkType(doclabid);
                         var s;
@@ -2213,7 +2213,7 @@
         function showPageImg(docid, pn, cp) {
             if (docid && pn && cp) {
                 var e = $('docImg_' + docid);
-                var url = cp + '/documentManager/ManageDocument?method=viewDocPage&doc_no=' + encodeURIComponent(docid) + '&curPage=' + encodeURIComponent(pn);
+                var url = cp + '/documentManager/ManageDocumentViewPage?doc_no=' + encodeURIComponent(docid) + '&curPage=' + encodeURIComponent(pn);
                 CarlosDocumentImages.load(e, url);
             }
         }

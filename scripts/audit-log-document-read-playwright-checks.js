@@ -5,7 +5,7 @@
  *
  * User path: Schedule > Search > Master Record > E-Chart > Documents "+" (ViewDocumentReport, mode=add) > type,
  * description, a small PDF > Add; then the chart's Documents heading link (the document report popup) > the new
- * entry (ManageDocument method=display: the browser shows or downloads the PDF).
+ * entry (ManageDocumentDisplay: the browser shows or downloads the PDF).
  *
  * Asserts the `document` and `ctl_document` rows, and, scoped to the owned patient and the document id: the
  * upload wrote one add/document row (provider, client address, demographic_no = the patient, contentId = the

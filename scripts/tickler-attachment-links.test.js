@@ -55,7 +55,7 @@ test('each other attachment opens its own viewer', () => {
     CML: '/carlos/lab/CA/ON/ViewCMLDisplay?segmentID=11',
     HL7: '/carlos/lab/CA/ALL/ViewLabDisplay?segmentID=11',
     BCP: '/carlos/lab/CA/BC/ViewLabDisplay?segmentID=11',
-    DOC: '/carlos/documentManager/ManageDocument?method=display&doc_no=11',
+    DOC: '/carlos/documentManager/ManageDocumentDisplay?doc_no=11',
     HRM: '/carlos/hospitalReportManager/Display?id=11&segmentID=11',
     EFORM: '/carlos/eform/efmshowform_data?fdid=11',
   })) assert.deepEqual(openedBy({ tableName, tableId: 11 }), [address]);

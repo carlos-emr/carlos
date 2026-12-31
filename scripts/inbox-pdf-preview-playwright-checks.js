@@ -99,7 +99,7 @@ async function assertFramedPdf(s, { page, scope, doc, frameResponse, where }) {
 
   const src = await frame.getAttribute('src');
   const address = new URL(src, scope.url());
-  h.assert(address.pathname.endsWith('/documentManager/ManageDocument') && address.searchParams.get('method') === 'display'
+  h.assert(address.pathname.endsWith('/documentManager/ManageDocumentDisplay')
     && address.searchParams.get('doc_no') === String(doc.id),
   `${where}: the preview frame does not show the display route for document ${doc.id}: ${src}`);
   const box = await frame.boundingBox();
@@ -130,7 +130,7 @@ async function assertFramedPdf(s, { page, scope, doc, frameResponse, where }) {
 function displayResponse(page, doc) {
   const response = page.waitForResponse(response => {
     const url = new URL(response.url());
-    return url.pathname.endsWith('/documentManager/ManageDocument') && url.searchParams.get('method') === 'display'
+    return url.pathname.endsWith('/documentManager/ManageDocumentDisplay')
       && url.searchParams.get('doc_no') === String(doc.id);
   }, { timeout: TIMEOUT });
   // Until it is awaited, a timeout here (no frame ever asked for the document) must not end the run as

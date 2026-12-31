@@ -123,7 +123,7 @@ public class DocumentBlockLoader implements ChartSpaceBlockLoader {
         if (document.isPDF()) {
             return "/documentManager/ViewShowDocument?inWindow=true&segmentID=" + id;
         }
-        return "/documentManager/ManageDocument?method=display&doc_no=" + id + "&providerNo="
+        return "/documentManager/ManageDocumentDisplay?doc_no=" + id + "&providerNo="
                 + URLEncoder.encode(providerNo == null ? "" : providerNo, StandardCharsets.UTF_8);
     }
 }

@@ -123,11 +123,11 @@
             return false;
         }
     }
-    async function send(entry, data, validate, onSuccess, options) {
+    async function send(entry, endpoint, data, validate, onSuccess, options) {
         entry.fingerprint = fingerprint(entry.form);
         show(entry, 'pending');
         try {
-            const response = await fetch(root.CarlosDocumentMetadataContext + (options.endpoint || '/documentManager/ManageDocument'), {
+            const response = await fetch(root.CarlosDocumentMetadataContext + endpoint, {
                 method: 'POST', credentials: 'same-origin', redirect: 'error',
                 headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': entry.token},
                 body: data.toString()
@@ -178,15 +178,14 @@
             return false;
         }
         const data = new URLSearchParams(new FormData(form));
-        const methods = data.getAll('method'), demographics = data.getAll('demog');
-        if (methods.length !== 1 || !['documentUpdate', 'documentUpdateAjax'].includes(methods[0]) || demographics.length > 1) {
+        const demographics = data.getAll('demog');
+        if (demographics.length > 1) {
             show(entry, 'rejected'); return false;
         }
-        data.set('method', 'documentUpdateAjax');
         data.set('documentId', id);
         // A provider-primary or unfiled document legitimately has no patient target.
         const target = demographics[0];
-        send(entry, data, body => body.patientId === null || (positiveId(body.patientId) && String(body.patientId) === target), onSuccess, {metadata: true, queue: completeQueue === true});
+        send(entry, '/documentManager/ManageDocumentUpdate', data, body => body.patientId === null || (positiveId(body.patientId) && String(body.patientId) === target), onSuccess, {metadata: true, queue: completeQueue === true});
         return false;
     }
     function unlink(type, id, provider, anchor, onSuccess) {
@@ -195,8 +194,8 @@
         if (type !== 'DOC' || !/^[a-zA-Z0-9_-]+$/.test(provider) || !anchor || !anchor.parentNode) return false;
         const entry = begin(form, id, anchor);
         if (!entry) return false;
-        const data = new URLSearchParams({method: 'removeLinkFromDocument', docType: type, docId: id, providerNo: provider, 'CSRF-TOKEN': entry.token});
-        send(entry, data, body => Array.isArray(body.linkedProviders) && body.linkedProviders.every(link => link && typeof link.providerNo === 'string' && link.providerNo !== provider),
+        const data = new URLSearchParams({docType: type, docId: id, providerNo: provider, 'CSRF-TOKEN': entry.token});
+        send(entry, '/documentManager/ManageDocumentRemoveProviderLink', data, body => Array.isArray(body.linkedProviders) && body.linkedProviders.every(link => link && typeof link.providerNo === 'string' && link.providerNo !== provider),
             body => { entry.parent.remove(); if (onSuccess) onSuccess(body, id); }, {});
         return false;
     }
@@ -226,8 +225,8 @@
         data.set('ajaxcall', 'yes');
         data.set('CSRF-TOKEN', entry.token);
         entry.requestForm = requestForm; entry.requestFingerprint = fingerprint(requestForm);
-        send(entry, data, body => body && body.success !== false && body.accepted !== false && Number.isSafeInteger(body.clearedCount) && body.clearedCount >= 0,
-            onSuccess, {acknowledgement: true, endpoint: '/oscarMDS/UpdateStatus', queue: true});
+        send(entry, '/oscarMDS/UpdateStatus', data, body => body && body.success !== false && body.accepted !== false && Number.isSafeInteger(body.clearedCount) && body.clearedCount >= 0,
+            onSuccess, {acknowledgement: true, queue: true});
         return false;
     }
     function file(id, onSuccess) {
@@ -236,7 +235,7 @@
         if (!entry) return false;
         const data = new URLSearchParams({flaggedLabId: id, labType: 'DOC', 'CSRF-TOKEN': entry.token});
         // Filing a document confirms provider filing AND queue disposition in one transaction.
-        send(entry, data, () => true, onSuccess, {endpoint: '/oscarMDS/FileReport'});
+        send(entry, '/oscarMDS/FileReport', data, () => true, onSuccess, {});
         return false;
     }
     root.addEventListener('pagehide', function () {

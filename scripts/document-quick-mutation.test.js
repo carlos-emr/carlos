@@ -310,7 +310,7 @@ test('single-page committed outcome removes destructive button and refreshes the
   // A frame: the baseline policy's object-src 'none' refuses an <object> (#6903).
   const pdf = f.nodes.get('docDispPDF_42').children[0];
   assert.equal(pdf.tagName, 'IFRAME');
-  assert.match(pdf.src, /method=display&doc_no=42&rand=.*#view=fitV&page=1$/);
+  assert.match(pdf.src, /ManageDocumentDisplay\?doc_no=42&rand=.*#view=fitV&page=1$/);
 });
 
 const uncertainCases = [

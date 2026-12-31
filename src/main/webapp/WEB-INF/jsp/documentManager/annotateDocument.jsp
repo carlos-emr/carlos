@@ -28,7 +28,7 @@
               in the chart, optionally continuing straight to the fax flow. The received
               document is never modified.
 
-    Renders : Server-produced page images from ManageDocument?method=showPage, with an SVG
+    Renders : Server-produced page images from ManageDocumentShowPage, with an SVG
               overlay per page. No PDF is parsed in the browser and no PDF library is
               loaded, so a crafted inbound fax cannot reach a client-side parser.
 

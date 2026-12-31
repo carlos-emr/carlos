@@ -15,8 +15,8 @@ const accepted = () => response(200, {success: true, accepted: true, documentNo:
 function viewer() {
   const handlers = {}, events = {}, timers = [], requests = [], navigations = [], attributes = {};
   const inputs = [{name: 'description', value: 'owned value', disabled: false}, {name: 'unchanged', value: 'x', disabled: true}];
-  const fields = [['method', 'addIncomingDocument'], ['documentDescription', 'owned value'], ['flagproviders', '1'], ['flagproviders', '2'], ['CSRF-TOKEN', 'token'], ['sourceRevision', 'a'.repeat(64)]];
-  const form = {action: 'https://local/carlos/documentManager/ManageDocument', dataset: {waitMessage: 'waiting', unconfirmedMessage: 'check chart', savingMessage: 'saving'}, elements: inputs,
+  const fields = [['documentDescription', 'owned value'], ['flagproviders', '1'], ['flagproviders', '2'], ['CSRF-TOKEN', 'token'], ['sourceRevision', 'a'.repeat(64)]];
+  const form = {action: 'https://local/carlos/documentManager/ManageDocumentAddIncoming', dataset: {waitMessage: 'waiting', unconfirmedMessage: 'check chart', savingMessage: 'saving'}, elements: inputs,
     addEventListener(name, cb) {handlers[name] = cb;}, setAttribute(name, value) {attributes[name] = value;}};
   const status = {textContent: ''};
   const window = { location: {href: 'https://local/carlos/documentManager/ViewIncomingDocs', origin: 'https://local', pathname: '/carlos/documentManager/ViewIncomingDocs', assign(url) {navigations.push(url);}},
@@ -59,7 +59,7 @@ for (const [label, value] of [
   ['malformed response', {status: 200, ok: true, json: async () => {throw new Error('not JSON');}}],
   ['malformed success ID', response(200, {success: true, accepted: true, documentNo: '42', nextUrl: next})],
   ['external success URL', response(200, {success: true, accepted: true, documentNo: 42, nextUrl: 'https://other/steal'})],
-  ['mutation success URL', response(200, {success: true, accepted: true, documentNo: 42, nextUrl: next + '&pdfAction=DeletePage'})],
+  ['mutation success URL', response(200, {success: true, accepted: true, documentNo: 42, nextUrl: next + '&pdfAction=Fake'})],
 ]) {
   test(`filing preserves and locks input after ${label}, without replay`, async () => {
     const v = viewer(); const done = v.submit(); v.requests[0].resolve(value); await done;
@@ -109,7 +109,7 @@ test('double submit and duplicate script installation do not issue another reque
 
 function capacityPage(target = next, auto = 'true') {
   const timers = [], events = {}, navigations = [];
-  const location = {href: 'https://local/carlos/documentManager/ManageDocument', pathname: '/carlos/documentManager/ManageDocument', origin: 'https://local',
+  const location = {href: 'https://local/carlos/documentManager/ManageDocumentAddIncoming', pathname: '/carlos/documentManager/ManageDocumentAddIncoming', origin: 'https://local',
     reload() {throw new Error('POST must never reload');}, replace(url) {navigations.push(url);}};
   vm.runInNewContext(waitSource, {URL, window: {location, sessionStorage: {getItem: () => '9', setItem() {}},
     addEventListener(name, cb) {events[name] = cb;}, setTimeout(cb, delay) {timers.push({cb, delay});return timers.length;}, clearTimeout(id) {timers[id - 1].cancelled = true;}},
@@ -125,7 +125,7 @@ test('page-count wait after POST explicitly navigates to GET and cancels across 
 });
 test('page-count wait does not auto-navigate past mutation errors or to unsafe targets', () => {
   assert.equal(capacityPage(next, 'false').timers.length, 0);
-  for (const target of ['https://other' + next, next + '&pdfAction=DeletePage', next.replace('ViewIncomingDocs', 'ManageDocument'), next.replace('pdfNo=1', 'pdfNo=-1')]) {
+  for (const target of ['https://other' + next, next + '&pdfAction=Fake', next.replace('ViewIncomingDocs', 'ManageDocumentAddIncoming'), next.replace('pdfNo=1', 'pdfNo=-1')]) {
     assert.equal(capacityPage(target).timers.length, 0);
   }
 });
@@ -158,19 +158,22 @@ test('an over-long description refusal shows its message and keeps the typed for
 
 test('page-count wait rejects duplicate query parameters', () => {
   assert.equal(capacityPage(next + '&queueId=2').timers.length, 0);
+  assert.equal(capacityPage(next + '&imageType=Film').timers.length, 0);
+  assert.equal(capacityPage(next + '&imageType=Image').timers.length, 1);
 });
 
-test('successful navigation preserves validated recent patient and entry mode', async () => {
+test('successful navigation preserves validated recent patient, entry mode and view', async () => {
   const v = viewer(); const done = v.submit();
   v.requests[0].resolve(response(200, {success: true, accepted: true, documentNo: 42,
-    nextUrl: next + '&lastdemographic_no=123&entryMode=Fast'}));
+    nextUrl: next + '&lastdemographic_no=123&entryMode=Fast&imageType=Image'}));
   await done;
-  assert.deepEqual(v.navigations, ['https://local' + next + '&lastdemographic_no=123&entryMode=Fast']);
+  assert.deepEqual(v.navigations, ['https://local' + next + '&lastdemographic_no=123&entryMode=Fast&imageType=Image']);
 });
 
 test('navigation rejects invalid optional patient/mode and nonnumeric queues', async () => {
   for (const url of [next + '&lastdemographic_no=0', next + '&lastdemographic_no=2147483648',
-    next + '&entryMode=Other', next + '&entryMode=Fast&entryMode=Normal', next.replace('queueId=1', 'queueId=letters')]) {
+    next + '&entryMode=Other', next + '&entryMode=Fast&entryMode=Normal',
+    next + '&imageType=Film', next + '&imageType=Pdf&imageType=Image', next.replace('queueId=1', 'queueId=letters')]) {
     const v = viewer(); const done = v.submit();
     v.requests[0].resolve(response(200, {success: true, accepted: true, documentNo: 42, nextUrl: url}));
     await done;

@@ -19,7 +19,7 @@
 /*
  * Document annotation overlay.
  *
- * Pages are server-rendered PNGs from ManageDocument?method=showPage. Marks are SVG
+ * Pages are server-rendered PNGs from ManageDocumentShowPage. Marks are SVG
  * elements laid over each page image. Nothing here parses a PDF: the browser only ever
  * sees pictures, and Save posts a small JSON model of what was drawn. The server composes
  * the real document with PDFBox and files it as a new chart entry.
@@ -291,8 +291,8 @@
     }
 
     function pageImageUrl(page) {
-        return cfg.contextPath + '/documentManager/ManageDocument?method=showPage'
-            + '&doc_no=' + encodeURIComponent(cfg.docId)
+        return cfg.contextPath + '/documentManager/ManageDocumentShowPage'
+            + '?doc_no=' + encodeURIComponent(cfg.docId)
             + '&page=' + encodeURIComponent(page)
             + '&dpi=' + encodeURIComponent(DPI_STEPS[state.dpiIndex]);
     }
@@ -1389,7 +1389,7 @@
             } else {
                 document.getElementById('savedLink').innerHTML = '';
                 var link = document.createElement('a');
-                link.href = cfg.contextPath + '/documentManager/ManageDocument?method=display&doc_no='
+                link.href = cfg.contextPath + '/documentManager/ManageDocumentDisplay?doc_no='
                     + encodeURIComponent(result.data.documentNo);
                 link.target = '_blank';
                 link.rel = 'noopener';

@@ -542,7 +542,7 @@ class ChartSpaceWidgetTypesUnitTest {
             assertThat(block.status()).isEqualTo(BlockStatus.OK);
             assertThat(block.items()).extracting(RowBlockDto.Row::title).containsExactly("FAKE photo 7");
             assertThat(block.items().get(0).path())
-                    .isEqualTo("/documentManager/ManageDocument?method=display&doc_no=7&providerNo=999998");
+                    .isEqualTo("/documentManager/ManageDocumentDisplay?doc_no=7&providerNo=999998");
             assertThat(block.items().get(0).date()).isEqualTo("2026-12-07");
         }
 

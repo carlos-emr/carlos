@@ -96,9 +96,9 @@ async function workflow(s) {
     await report.locator(`#docNo${doc.id}`).waitFor({ state: 'attached' });
     const onclick = await report.locator(`a[title="${doc.label}"]`).first().getAttribute('onclick');
     // The link opens its URL from a JavaScript string, where "&" is written "\x26".
-    const match = /'(ManageDocument\?[^']+)'/.exec(onclick || '');
+    const match = /'(ManageDocumentDisplay\?[^']+)'/.exec(onclick || '');
     const target = match ? match[1].replace(/\\x26/g, '&') : '';
-    h.assert(/^ManageDocument\?method=display&/.test(target) && new URLSearchParams(target.split('?')[1]).get('doc_no') === doc.id,
+    h.assert(/^ManageDocumentDisplay\?/.test(target) && new URLSearchParams(target.split('?')[1]).get('doc_no') === doc.id,
       `The report's link for the document does not display it: ${onclick}`);
     const response = await s.context.request.get(h.appUrl(s.config.baseUrl, `/documentManager/${target}`));
     h.assert(response.ok(), `Displaying the document answered HTTP ${response.status()}`);
@@ -115,12 +115,12 @@ async function workflow(s) {
 
   await s.step('the document viewer offers the replacement\'s pages: a count of 3, Remove first page, a 3-page Split and page links', async () => {
     // The viewer and Split draw their pages from the stored page count, so these follow the step above.
-    const manageDocument = new URL('documentManager/ManageDocument', String(s.config.baseUrl).replace(/\/?$/, '/')).href;
+    const documents = new URL('documentManager/', String(s.config.baseUrl).replace(/\/?$/, '/')).href;
     const viewer = await s.context.newPage();
     // Page images load through CarlosDocumentImages, which may meet the server's render-capacity 503 (Retry-After:
     // 1) and retry; the shared observer accepts only refusals that recover to a decoded image of the same page.
     const viewerPreviews = observeStoredPreviewCapacity({ page: viewer, label: 'document-edit-replace-file',
-      recorder: s.recorder, documentId: doc.id, endpoint: manageDocument });
+      recorder: s.recorder, documentId: doc.id, root: documents });
     try {
       await h.gotoApp(viewer, s.config.baseUrl, `/documentManager/ViewShowDocument?segmentID=${doc.id}&inWindow=true`);
       await viewer.locator(`#numPages_${doc.id}`).waitFor({ state: 'attached' });
@@ -159,7 +159,7 @@ async function workflow(s) {
       let previews;
       s.context.once('page', page => {
         previews = observeStoredPreviewCapacity({ page, label: 'document-split', recorder: s.recorder, documentId: doc.id,
-          endpoint: new URL('documentManager/ManageDocument', String(s.config.baseUrl).replace(/\/?$/, '/')).href });
+          root: new URL('documentManager/', String(s.config.baseUrl).replace(/\/?$/, '/')).href });
       });
       const splitter = await s.popup(viewer, viewer.locator('input[onclick^="split("]'), 'document-split');
       try {

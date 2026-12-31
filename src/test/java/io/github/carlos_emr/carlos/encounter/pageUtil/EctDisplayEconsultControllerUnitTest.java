@@ -112,7 +112,7 @@ class EctDisplayEconsultControllerUnitTest extends CarlosUnitTestBase {
                 + DateUtils.formatDate(observed, request.getLocale()) + ")");
         assertThat(item.getDate()).isEqualTo(observed);
         assertThat(item.getURL()).isEqualTo("popupPage(700, 960, 'eConsultDoc77', "
-                + "'/carlos/documentManager/ManageDocument?method=display&doc_no=77'); return false;");
+                + "'/carlos/documentManager/ManageDocumentDisplay?doc_no=77'); return false;");
     }
 
     @Test
@@ -261,7 +261,7 @@ class EctDisplayEconsultControllerUnitTest extends CarlosUnitTestBase {
         assertThat(tile(security, consultations).getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
 
         assertThat(panel.getLeftPopup().url()).isEqualTo("/econsult?demographicNo=1001");
-        assertThat(panel.getItem(0).getURL()).contains("'/documentManager/ManageDocument?method=display&doc_no=92'");
+        assertThat(panel.getItem(0).getURL()).contains("'/documentManager/ManageDocumentDisplay?doc_no=92'");
     }
 
     @Test

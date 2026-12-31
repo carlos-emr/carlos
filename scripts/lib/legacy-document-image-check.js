@@ -15,7 +15,7 @@ async function checkLegacyDocumentImages(context, config, documentId) {
   const injectedRequests = new WeakSet(), decodedUrls = new Set();
   const nativeCapacity = observeStoredPreviewCapacity({page, recorder, documentId,
     label: 'legacy-document-capacity', injectedRequests,
-    endpoint: new URL('documentManager/ManageDocument', String(config.baseUrl).replace(/\/?$/, '/')).href});
+    root: new URL('documentManager/', String(config.baseUrl).replace(/\/?$/, '/')).href});
   const expectInjected = (request, status) => {
     injectionEvidence.expect(request, status);
     injectedRequests.add(request);
@@ -35,8 +35,7 @@ async function checkLegacyDocumentImages(context, config, documentId) {
   }
   const render = requestUrl => {
     const url = new URL(requestUrl);
-    return url.pathname.endsWith('/documentManager/ManageDocument')
-      && ['showPage', 'viewDocPage'].includes(url.searchParams.get('method'))
+    return /\/documentManager\/ManageDocument(?:ShowPage|ViewPage)$/.test(url.pathname)
       && url.searchParams.get('doc_no') === String(documentId);
   };
   let injected = 0, phase = 'viewer';
@@ -49,7 +48,7 @@ async function checkLegacyDocumentImages(context, config, documentId) {
     if (render(request.url())) {pending.add(request); peak = Math.max(peak, pending.size);}
   });
   page.on('requestfinished', finished); page.on('requestfailed', finished);
-  await page.route('**/documentManager/ManageDocument?*', async route => {
+  await page.route(/\/documentManager\/ManageDocument(?:ShowPage|ViewPage)\?/, async route => {
     const url = new URL(route.request().url());
     if (render(url.href) && ((phase === 'viewer' && url.searchParams.get('curPage') === '2' && injected < 5)
       || (phase === 'split' && url.searchParams.get('curPage') === '1'))) {

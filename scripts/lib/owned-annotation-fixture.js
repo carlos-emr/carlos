@@ -74,7 +74,7 @@ function createOwnedAnnotationFixture(config) {
         const url=new URL(request.url());
         if(url.origin!==config.baseUrl.origin)return;
         const write=request.method()==='POST'&&url.pathname.endsWith('/documentManager/SaveAnnotatedDocument');
-        const render=url.pathname.endsWith('/documentManager/ManageDocument')&&url.searchParams.get('method')==='showPage';
+        const render=url.pathname.endsWith('/documentManager/ManageDocumentShowPage');
         if(!write&&!render)return;
         const operation=(async()=>{
           const response=await request.response();

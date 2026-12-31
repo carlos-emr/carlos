@@ -44,6 +44,14 @@ Everything is read in the source and not run, unless an entry says so. Line numb
   now; before, the reason was only in the answer of the server and never on a page. A missing or unknown kind of fax is a 400, before a 500 (DEF-094). `/documentManager/FaxDocument` with a number that cannot be read is a 400,
   before a page. Test: `FaxControllerMethodGateUnitTest`, `FaxControllerQueueUnitTest`. Recordings: the answers to these requests.
 - documents-18 `/documentManager/MultiPageDocDisplay` with a `segmentID` that is no number of a document shows the page for a bad request; before, the same 400 came without a page.
+- documents-19 Reading a stored document. Each view has its own address below `/documentManager/ManageDocument…`; `ManageDocument?method=display` stays for other programs. They answer GET only, `/documentManager/PatientName` also POST.
+  A missing or unreadable number answers 400, a page that the document does not have 404 (both 500 before), and a document whose file is gone 500 instead of an empty page (DEF-086). In the preview of incoming documents a name with
+  parts of a path answers 403. The name of a patient that the inbox adds to its list is shown as text. Test: `DocumentDisplayControllerUnitTest`, `DocumentInformationControllerUnitTest`, `IncomingDocumentPreviewControllerUnitTest`,
+  `StoredDocumentAccessUnitTest`. Recordings: the addresses in lists of documents, notes, ticklers and the inbox; POST on these addresses (405).
+- documents-20 Incoming documents. Turning, deleting and extracting pages have five addresses `/documentManager/IncomingDocs…` instead of the parameter `pdfAction` of `ViewIncomingDocs`; they answer POST only (405). The queue, the
+  view and the entry mode are stored only when the user chooses one of them; before, every opened document stored them again, and a GET stored the usual entry mode. After a filing the page keeps the view of the window. If a change
+  fails, the message begins with the name of the file and not with its path on the server. Blanks in the name of a provider no longer stop the fast mode (DEF-075). Test: `IncomingDocumentsControllerUnitTest`,
+  `IncomingDocumentsViewModelAssemblerUnitTest`, `IncomingDocumentPreferencesServiceIntegrationTest`, `IncomingDocsJspIntegrationTest`. Recordings: the form of the page, the script of its buttons, the table `property`.
 
 ## Found, not changed
 

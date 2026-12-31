@@ -52,7 +52,7 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * <p>Loads the document's metadata, refuses anything the viewer cannot handle, and
  * forwards to {@code annotateDocument.jsp}. The viewer itself never receives PDF bytes;
- * it requests server-rendered page images from {@link ManageDocumentController}, so this
+ * it requests server-rendered page images from {@link DocumentDisplayController}, so this
  * action only needs to hand it a document number, a page count and a title.
  *
  * <p>The gate requires {@code _edoc} write even though it renders a page, because

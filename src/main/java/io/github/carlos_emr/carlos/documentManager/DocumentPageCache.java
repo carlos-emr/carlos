@@ -41,7 +41,7 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 /**
  * The pictures of document pages that the viewer keeps: the folder they are in, their file names, and the
- * resolutions they exist in. {@code ManageDocumentController} draws and shows them; a change of a page removes them.
+ * resolutions they exist in. {@link DocumentPagePictureService} draws them; a change of a page removes them.
  *
  * @since 2026-12-29
  */

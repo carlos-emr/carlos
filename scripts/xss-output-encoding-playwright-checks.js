@@ -350,7 +350,7 @@ h.runCheck({
       // 3. buildPreviewIframe: attribute breakout payload safely percent-encoded & DOM-created
       const buildPreviewIframe = new Function(`${buildPreviewSrc}; return buildPreviewIframe;`)();
       const evilDocId = '42" onload="window.__xss++"><img src=x onerror=window.__xss++>';
-      const url2 = '/carlos/documentManager/ManageDocument?method=display&doc_no=' + encodeURIComponent(evilDocId);
+      const url2 = '/carlos/documentManager/ManageDocumentDisplay?doc_no=' + encodeURIComponent(evilDocId);
       const iframe = buildPreviewIframe(url2, { width: 320, height: 60, title: 'Document preview' });
       document.getElementById('docdisp').replaceChildren(iframe);
       const injectedInDisp = document.querySelectorAll('#docdisp img').length;
@@ -398,7 +398,7 @@ h.runCheck({
     console.log('  PASS  eval() removal, DOM iframe creation, and delegated immunization edit');
 
     // -------------------------------------------------------------------------
-    // 3. CSP: sandbox on ManageDocumentController.display() and CalendarPopup write-back (#6631)
+    // 3. CSP: sandbox on the document viewer and CalendarPopup write-back (#6631)
     // -------------------------------------------------------------------------
     cancellation.throwIfCancelled();
     server = http.createServer((req, res) => {

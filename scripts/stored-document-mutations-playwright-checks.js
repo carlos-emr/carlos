@@ -103,10 +103,10 @@ async function workflow(s) {
   const wire = (page, label = 'stored-document-mutations') => {
     ownedPages.add(page);
     previewChecks.set(page, observeStoredPreviewCapacity({page, label, recorder: s.recorder, documentId: id,
-      endpoint: new URL('documentManager/ManageDocument', String(s.config.baseUrl).replace(/\/?$/, '/')).href}));
+      root: new URL('documentManager/', String(s.config.baseUrl).replace(/\/?$/, '/')).href}));
     page.setDefaultTimeout(120000);
     page.on('request', request => {
-      if (/\/(SplitDocument|ManageDocument)(?:\?|$)/.test(request.url())) pending.add(request);
+      if (/\/(SplitDocument|ManageDocument\w*)(?:\?|$)/.test(request.url())) pending.add(request);
     });
     page.on('requestfinished', request => pending.delete(request));
     page.on('requestfailed', request => {
@@ -128,9 +128,9 @@ async function workflow(s) {
   };
   async function installGuards(browserContext) {
     await browserContext.route('**/documentManager/SplitDocument', mutationRoute);
-    await browserContext.route('**/documentManager/ManageDocument?*', async route => {
+    await browserContext.route(/\/documentManager\/ManageDocument\w*\?/, async route => {
       const url = new URL(route.request().url());
-      if (route.request().method() !== 'GET' || !['showPage', 'viewDocPage', 'display'].includes(url.searchParams.get('method'))
+      if (route.request().method() !== 'GET' || !/\/ManageDocument(?:ShowPage|ViewPage|Display)$/.test(url.pathname)
         || !fixture.ids().has(url.searchParams.get('doc_no'))) {
         guardFailure = true; await route.abort('blockedbyclient'); return;
       }

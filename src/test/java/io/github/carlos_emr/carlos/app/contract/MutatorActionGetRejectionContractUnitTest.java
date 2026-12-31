@@ -524,6 +524,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 // Creates a document from a render that somebody has approved although it is incomplete.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.SaveEFormAsEDocController", "_eform", "u"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.actions.RemEFormController", "_eform", "w"),
                 // --- documentManager / demographic / casemgmt (#2415, #2654, #3059) ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutationController",
@@ -568,10 +569,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // and its security object and must be a POST with _edoc write. Covered by
                     // DmsInboxManageControllerUnitTest (shouldReturn405_whenAddNewQueueIsNotPost).
                     "io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController",
-                    // Incoming PDF navigation permits GET; pdfAction mutations require POST and
-                    // write access.
-                    // Focused method/privilege tests: ViewIncomingDocumentsControllerUnitTest.
-                    "io.github.carlos_emr.carlos.documentManager.gate.ViewIncomingDocumentsController",
                     // BC invoice list / adjust bill (#4343): GET opens Bill Status or a bill's
                     // adjust page;
                     // billCheck or billingmasterNo is save intent and needs POST.
@@ -579,8 +576,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
-                    // Document manager: read methods permit GET; addIncomingDocument is POST-only.
-                    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController",
                     // BPMH form: method=save and method=print store the form and must be POST;
                     // opening it permits GET.
                     // Focused GET/HEAD cases in BpmhFormRetrieveControllerUnitTest.
@@ -734,18 +729,6 @@ class MutatorActionGetRejectionContractUnitTest {
         assertRejectsUnsafeMethod(className, privilegeObject, privilegeLevel, "HEAD");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("ManageDocumentController should reject unsafe methods for addIncomingDocument")
-    void shouldRejectUnsafeMethod_forManageDocumentAddIncomingDocumentDispatch(String httpMethod)
-            throws Exception {
-        assertRejectsUnsafeMethod(
-                "io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController",
-                "_edoc",
-                "w",
-                httpMethod,
-                Map.of("method", "addIncomingDocument"));
-    }
 
     @ParameterizedTest(name = "DemographicMergeRecordController {0} returns 405 with Allow: POST")
     @ValueSource(strings = {"GET", "HEAD"})

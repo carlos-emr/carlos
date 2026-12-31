@@ -133,8 +133,8 @@ const FACTS = {
   },
   'manage-document': {
     title: 'document description (viewer Save)',
-    corpusStep: 'document description (viewer Save): the clinical corpus saves through /documentManager/ManageDocument and lands exactly',
-    rules: ['1118'], route: 'documentManager/ManageDocument', method: 'POST', args: ['documentDescription'],
+    corpusStep: 'document description (viewer Save): the clinical corpus saves through /documentManager/ManageDocumentUpdate and lands exactly',
+    rules: ['1118'], route: 'documentManager/ManageDocumentUpdate', method: 'POST', args: ['documentDescription'],
   },
   'lab-status': {
     title: 'lab acknowledge with a comment',

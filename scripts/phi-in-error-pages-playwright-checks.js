@@ -128,8 +128,8 @@ const FAMILIES = [
     name: 'document',
     probes: [
       { status: 400, path: 'documentManager/ViewDocumentReport', query: { function: '{LAST}', functionid: '{N}', hin: '{HIN}' } },
-      { status: 403, as: 'locked', path: 'documentManager/ManageDocument', query: { method: 'getDemoNameAjax', demo_no: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
-      { status: 403, as: 'clerk', path: 'documentManager/ManageDocument', query: { method: 'getDemoNameAjax', demo_no: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
+      { status: 403, as: 'locked', path: 'documentManager/PatientName', query: { demo_no: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
+      { status: 403, as: 'clerk', path: 'documentManager/PatientName', query: { demo_no: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
       { status: 404, path: 'documentManager/NoSuchDocumentAction', query: PATIENT },
       { status: 405, path: 'documentManager/addEditDocument', query: { function: 'demographic', functionid: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
     ],

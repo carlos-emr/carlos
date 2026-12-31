@@ -12774,7 +12774,7 @@
         "MARIADB",
         "CARLOS_DB_NAME"
       ],
-      "notes": "live-external: step 2 of the manual SRFax loopback set. It makes no SRFax call itself, but it files the UNCLAIMED inbound fax that a live SRFax account delivered during a fax-backbone-loopback run (run SRFAX_LIVE=true for that run; this script does not read the variable), so it has nothing to drive on an install that never received one. Posts documentUpdateAjax and FileReport through an authenticated page and asserts each ctl_document, casemgmt_note and providerLabRouting transition in MariaDB through the MARIADB launcher, not MYSQL_*. See scripts/e2e/fax/README.md.",
+      "notes": "live-external: step 2 of the manual SRFax loopback set. It makes no SRFax call itself, but it files the UNCLAIMED inbound fax that a live SRFax account delivered during a fax-backbone-loopback run (run SRFAX_LIVE=true for that run; this script does not read the variable), so it has nothing to drive on an install that never received one. Posts ManageDocumentUpdate and FileReport through an authenticated page and asserts each ctl_document, casemgmt_note and providerLabRouting transition in MariaDB through the MARIADB launcher, not MYSQL_*. See scripts/e2e/fax/README.md.",
       "fixtures": "Needs scripts/e2e/fax/fixtures.sql loaded (fixture patient Loopback/Faxtest) and at least one UNCLAIMED inbound 'Received Fax' document. Links that document to the patient, routes it to the login's provider, files it, and leaves the chart note and routing rows behind; it does not clean up."
     },
     {

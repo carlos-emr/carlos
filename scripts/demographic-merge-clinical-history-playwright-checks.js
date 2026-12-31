@@ -111,9 +111,9 @@ async function workflow(s){
   try{await merge(s,{
     async prepare(ids){
       fixture=populatedMergeFixture(s,ids,lifecycle);
-      guard=heldClinicalRequests(s,{identity:s.marker,matches:url=>url.origin===new URL(s.config.baseUrl).origin&&['/admin/MergePatientRecords','/admin/UnmergePatientRecords','/CaseManagementEntry','/documentManager/ManageDocument'].some(path=>url.pathname.endsWith(path)),select:request=>{
+      guard=heldClinicalRequests(s,{identity:s.marker,matches:url=>url.origin===new URL(s.config.baseUrl).origin&&['/admin/MergePatientRecords','/admin/UnmergePatientRecords','/CaseManagementEntry','/documentManager/ManageDocumentDisplay'].some(path=>url.pathname.endsWith(path)),select:request=>{
         const url=new URL(request.url());
-        if(url.pathname.endsWith('/documentManager/ManageDocument')&&url.searchParams.get('method')==='display'){
+        if(url.pathname.endsWith('/documentManager/ManageDocumentDisplay')){
           const ids=url.searchParams.getAll('doc_no');
           h.assert(request.method()==='GET'&&ids.length===1&&fixture.fixtures.some(patient=>patient.docs.some(doc=>doc.id===ids[0])),'Native PDF preview escaped the owned document namespace');
           return {kind:'document-read',write:false,documentId:ids[0]};

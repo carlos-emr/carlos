@@ -569,7 +569,7 @@
                 } else if (tableName === 'HL7') {
                     url = ctx + '/lab/CA/ALL/ViewLabDisplay?segmentID=' + encodedId;
                 } else if (tableName === 'DOC' || tableName === 'document') {
-                    url = ctx + '/documentManager/ManageDocument?method=display&doc_no=' + encodedId;
+                    url = ctx + '/documentManager/ManageDocumentDisplay?doc_no=' + encodedId;
                 } else if (tableName === 'HRM') {
                     url = ctx + '/hospitalReportManager/Display?id=' + encodedId + '&segmentID=' + encodedId;
                 } else if (tableName === 'EFORM') {

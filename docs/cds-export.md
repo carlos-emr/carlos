@@ -1069,7 +1069,7 @@ chart and is not exported, as the legacy exporter exported active documents only
 and link rows stay in the capture, every field gets the `DELETED_DOCUMENT_OR_LINK_NOT_SHOWN_IN_CHART`
 disposition, and it is neither an expected occurrence nor a reason to hold the patient. Apart
 from `D`, the chart never reads a document's status: its list shows every document whose status
-is not `D` (`DocumentDao.findDocuments`) and the viewer (`ManageDocumentController.display`) shows a
+is not `D` (`DocumentDao.findDocuments`) and the viewer (`DocumentDisplayController`) shows a
 non-empty `docxml`, otherwise the file, whatever the status says. The REST document API stores
 any status its caller sends, in the document and in its link (`DocumentConverter.getAsDomainObject`,
 `DocumentManagerImpl.saveDocument`). So a document of any other status (`I`, `X`, empty), or a
@@ -1135,7 +1135,7 @@ The CARLOS importer recognises every declaration this exporter writes except `ht
 reads), so a CARLOS-to-CARLOS move re-imports PDF, text, JPEG, PNG, TIFF, GIF, BMP, `doc`,
 `docx` and RTF documents as their own types. An HTML file is imported as an opaque document
 requiring review and Add HTML text as plain text requiring review, because the document viewer
-(`ManageDocumentController.display`) renders a `text/html` document as a live page in the CARLOS
+(`DocumentDisplayController`) renders a `text/html` document as a live page in the CARLOS
 origin; see [Report file types](cds-import.md#report-file-types). A report imported for media
 review (opaque, HTML, unconfirmed or of unstated text encoding) is exported again from its
 retained source like any other: `CdsExportReportOccurrenceService.bind` no longer holds it,

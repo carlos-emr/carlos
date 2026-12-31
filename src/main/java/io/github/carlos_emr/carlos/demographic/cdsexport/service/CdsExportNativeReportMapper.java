@@ -207,7 +207,7 @@ public final class CdsExportNativeReportMapper {
         // Stored HTML is exported exactly as it is stored, blank included. The Add HTML form
         // refuses only an empty body, so a body of spaces or line breaks is a document a user
         // saved: it has a description, a type and dates in the chart's list even though opening
-        // it shows nothing (ManageDocumentController.display renders docxml only when it is not
+        // it shows nothing (DocumentDisplayController renders docxml only when it is not
         // blank). A character XML cannot carry is written in TextContent as U+FFFD
         // (CdsExportXmlText) and the exact HTML then stays in the Notes context as well.
         String shown = html == null ? null : CdsExportXmlText.element(html);

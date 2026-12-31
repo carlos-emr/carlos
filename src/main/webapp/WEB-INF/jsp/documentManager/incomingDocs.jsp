@@ -28,266 +28,17 @@
 
 --%>
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_edoc" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_edoc");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-
-<%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
-<%@page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
-<%@page import="java.io.File" %>
-<%@ page import="java.util.*" %>
+<%--
+    The documents that have come in and are not filed yet: one queue and folder, one document in the frame, and the
+    form that files it. IncomingDocumentsController fills the attribute "incoming" (IncomingDocumentsViewModel).
+--%>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.Document" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%@page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
-<%@page import="org.springframework.web.context.WebApplicationContext" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao, io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.CtlDocClassDao,io.github.carlos_emr.carlos.commn.dao.QueueDao" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-
-
-<%@page import="io.github.carlos_emr.carlos.documentManager.IncomingDocUtil" %>
-<%@ page import="io.github.carlos_emr.carlos.documentManager.EDocUtil" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.PathValidationUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-
-<jsp:useBean id="LastPatientsBean" class="java.util.ArrayList" scope="session"/>
-
-
-
-
-<%
-    String user_no = (String) session.getAttribute("user");
-
-    String imageType = IncomingDocUtil.getAndSetViewDocumentAs(user_no, request.getParameter("imageType"));
-    // An explicit read-only retry stays in this window's queue even when another session
-    // changes the provider's shared default. Do not persist a retry as a preference change.
-    String queueIdStr = request.getParameter("queueId");
-    io.github.carlos_emr.carlos.managers.SecurityInfoManager queueSecurity = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-    io.github.carlos_emr.carlos.utility.LoggedInInfo queueLogin = io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request);
-    try {
-        if (queueIdStr == null) {
-            String selectedQueue = request.getParameter("defaultQueue");
-            if (selectedQueue != null) io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireQueueAccess(queueSecurity, queueLogin, selectedQueue);
-            queueIdStr = IncomingDocUtil.getAndSetIncomingDocQueue(user_no, selectedQueue);
-        }
-        io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireQueueAccess(queueSecurity, queueLogin, queueIdStr);
-    } catch (SecurityException denied) {
-        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
-        return;
-    }
-    String entryMode = IncomingDocUtil.getAndSetEntryMode(user_no, request.getParameter("entryMode"));
-
-    UserPropertyDAO userPropertyDAO = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-    UserProperty uProp = userPropertyDAO.getProp(user_no, UserProperty.DOCUMENT_DESCRIPTION_TEMPLATE);
-    String useDocumentDescriptionTemplateType = UserProperty.CLINIC;
-    if (uProp != null && uProp.getValue().equals(UserProperty.USER)) {
-        useDocumentDescriptionTemplateType = UserProperty.USER;
-    }
-
-    // add to most recent patient list
-    int listsize = LastPatientsBean.size();
-    String ptid = request.getParameter("lastdemographic_no") == null ? "" : request.getParameter("lastdemographic_no");
-    if (ptid.length() > 0) {
-        if (LastPatientsBean.contains(ptid) == true) {
-            LastPatientsBean.remove(LastPatientsBean.indexOf(ptid));
-            LastPatientsBean.add(ptid);
-        } else {
-            LastPatientsBean.add(ptid);
-            if (listsize > 2) {
-                LastPatientsBean.remove(0);
-            }
-        }
-    }
-
-    java.util.Locale vLocale = request.getLocale();
-    WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(getServletConfig().getServletContext());
-    ProviderLabRoutingDao providerLabRoutingDao = ctx.getBean(ProviderLabRoutingDao.class);
-    DemographicDao demographicDao = ctx.getBean(DemographicDao.class);
-    QueueDao queueDao = ctx.getBean(QueueDao.class);
-
-    CtlDocClassDao docClassDao = ctx.getBean(CtlDocClassDao.class);
-    List<String> reportClasses = docClassDao.findUniqueReportClasses();
-    ArrayList<String> subClasses = new ArrayList<String>();
-    ArrayList<String> consultA = new ArrayList<String>();
-    ArrayList<String> consultB = new ArrayList<String>();
-    for (String reportClass : reportClasses) {
-        List<String> subClassList = docClassDao.findSubClassesByReportClass(reportClass);
-        if (reportClass.equals("Consultant ReportA")) {
-            consultA.addAll(subClassList);
-        } else if (reportClass.equals("Consultant ReportB")) {
-            consultB.addAll(subClassList);
-        } else {
-            subClasses.addAll(subClassList);
-        }
-    }
-    for (String partA : consultA) {
-        for (String partB : consultB) {
-            subClasses.add(partA + " " + partB);
-        }
-    }
-
-    List<Integer> routingIdList = providerLabRoutingDao.findLastRoutingIdGroupedByProviderAndCreatedByDocCreator(user_no);
-    Collections.sort(routingIdList, Collections.reverseOrder());
-
-    List<Hashtable> queues = queueDao.getQueues();
-    int queueId = 1;
-    if (queueIdStr != null) {
-        queueIdStr = queueIdStr.trim();
-        queueId = Integer.parseInt(queueIdStr);
-    }
-
-    String errorMessage = "";
-    String pdfNo = "";
-    String pdfDirParam = request.getParameter("pdfDir");
-    // Validate pdfDir against whitelist to prevent path traversal (CWE-22)
-    String pdfDir = ("Fax".equals(pdfDirParam) || "Mail".equals(pdfDirParam)
-            || "File".equals(pdfDirParam) || "Refile".equals(pdfDirParam))
-            ? pdfDirParam : "Fax";
-    String pdfDirectory = IncomingDocUtil.getIncomingDocumentFilePath(queueIdStr, pdfDir);
-    String pdfAction = request.getParameter("pdfAction") == null ? "" : request.getParameter("pdfAction");
-    String pdfPageNumber = request.getParameter("pdfPageNumber") == null ? "1" : request.getParameter("pdfPageNumber");
-    // Validate pdfName with PathValidationUtils to prevent path traversal (CWE-22)
-    String pdfNameParam = request.getParameter("pdfName");
-    String pdfName = "";
-    if (pdfNameParam != null && !pdfNameParam.isEmpty()) {
-        try {
-            File allowedPdfDir = new File(pdfDirectory);
-            pdfName = PathValidationUtils.validatePath(pdfNameParam, allowedPdfDir).getName();
-        } catch (SecurityException e) {
-            MiscUtils.getLogger().warn("Path traversal attempt blocked for pdfName in incomingDocs.jsp");
-            pdfName = "";
-        }
-    }
-    String pdfExtractPageNumber = request.getParameter("pdfExtractPageNumber") == null ? "" : request.getParameter("pdfExtractPageNumber");
-
-    // pdfAction rotates, deletes or extracts pages of the queued PDF: a mutation. The page
-    // is reached through ViewIncomingDocumentsController and also as ManageDocument's
-    // nextIncomingDoc result, which bypasses that gate, so these checks are the shared
-    // boundary for both entry paths. CSRFGuard protects only
-    // POST/PUT/DELETE/PATCH, so a GET carrying pdfAction from a link, an image tag or a
-    // prefetch would otherwise change the file with no token. Refuse it before touching
-    // anything; the PdfInfoForm posts, so real operators never see this.
-    if (!pdfAction.isEmpty() && !"POST".equals(request.getMethod())) {
-        response.setHeader("Allow", "POST");
-        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        return;
-    }
-    // The page itself only needs _edoc read (the gate above and ViewDocumentReadController), but
-    // a page action rewrites or deletes the queued file. Hold it to the same _edoc write that
-    // ManageDocument's addIncomingDocument requires, so a read-only user cannot change the
-    // queue with a CSRF-valid POST.
-    if (!pdfAction.isEmpty() && !ctx.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class)
-            .hasPrivilege(io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
-        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
-        return;
-    }
-    // doPagesAction ignores names it does not know; reject them so a typo or a new verb
-    // cannot reach the page without first being added to the supported set.
-    if (!pdfAction.isEmpty() && !IncomingDocUtil.isSupportedPageAction(pdfAction)) {
-        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
-        return;
-    }
-
-    try {
-        String[] observedRevisions = request.getParameterValues("sourceRevision");
-        String observedRevision = observedRevisions != null && observedRevisions.length == 1 ? observedRevisions[0] : null;
-        IncomingDocUtil.doPagesAction(pdfAction, queueIdStr, pdfDir, pdfName, pdfPageNumber, pdfExtractPageNumber, vLocale, observedRevision);
-    } catch (io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision.ConflictException | java.nio.file.NoSuchFileException changed) {
-        out.clearBuffer();
-        io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.pageSourceChanged(
-                request, response, out, queueIdStr, pdfDir, request.getParameter("pdfNo"));
-        return;
-    } catch (IncomingDocUtil.PageEditAdmissionBusyException busy) {
-        out.clearBuffer();
-        io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.pageEditBusy(
-                request, response, out, queueIdStr, pdfDir, request.getParameter("pdfNo"));
-        return;
-    } catch (io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask.BusyException busy) {
-        errorMessage = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle(request.getLocale())
-                .getString("dms.incomingDocs.editNotApplied");
-    } catch (Exception e) {
-        errorMessage = e.getMessage();
-    }
-
-
-    IncomingDocUtil myIncomingDocUtil = new IncomingDocUtil();
-    List<String> pdfList = myIncomingDocUtil.getDocList(pdfDirectory);
-    List<String> pdfListModifiedDate = myIncomingDocUtil.getPdfListModifiedDate();
-
-    pdfNo = request.getParameter("pdfNo") == null ? "1" : request.getParameter("pdfNo");
-    int pdfNoInt;
-    try { pdfNoInt = Integer.parseInt(pdfNo); } catch (NumberFormatException e) { pdfNoInt = 1; }
-    if (pdfNoInt <= 0) {
-        pdfNoInt = 1;
-    }
-
-    if (pdfList.size() < pdfNoInt) {
-        pdfNoInt = pdfList.size();
-    }
-    pdfNo = String.valueOf(pdfNoInt);
-
-    int PdfIndex = pdfNoInt - 1;
-    if (pdfList.size() >= 1 && PdfIndex <= (pdfList.size() - 1)) {
-        pdfName = pdfList.get(PdfIndex);
-    } else {
-        pdfName = "";
-    }
-
-    List<String> docTypes = EDocUtil.getIncomingDocTypes();
-    String todayDate = UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd");
-
-
-    int tabIndex = 0;
-    int numOfPage = 0;
-    String sourceRevision = "";
-    if (!pdfName.isEmpty()) {
-        try (io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock.Lease viewLease =
-                io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock.acquire(
-                    new File(IncomingDocUtil.getIncomingDocumentFilePathName(queueIdStr, pdfDir, pdfName)), new File(pdfDirectory))) {
-            numOfPage = IncomingDocUtil.getNumOfPages(queueIdStr, pdfDir, pdfName);
-            sourceRevision = io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision.sha256(viewLease.source().toPath());
-        } catch (io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask.BusyException busy) {
-            // This JSP also follows successful POST mutations. Retry a constructed read-only
-            // GET, never reload the current request and risk replaying a page edit or filing.
-            out.clearBuffer();
-            io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.pageCountBusy(
-                    request, response, out, queueIdStr, pdfDir, pdfNo, pdfPageNumber, errorMessage);
-            return;
-        } catch (java.io.IOException unreadable) {
-            out.clearBuffer();
-            io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.pageCountFailed(
-                    request, response, out, queueIdStr, pdfDir, pdfNo, pdfPageNumber, errorMessage);
-            return;
-        }
-    }
-
-    if (Integer.parseInt(pdfPageNumber) > numOfPage) {
-        pdfPageNumber = String.valueOf(numOfPage);
-    }
-%>
+<fmt:setBundle basename="oscarResources"/>
+<c:set var="fast" value="${incoming.entryMode() eq 'Fast'}"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
 <html lang="${pageContext.request.locale.language}">
 <head>
@@ -365,36 +116,36 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link href="<%= request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/global.css"/>
-    <link href="<%= request.getContextPath() %>/css/fontawesome-all.min.css" rel="stylesheet">
+    <link href="${carlos:forHtmlAttribute(ctx)}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/share/css/global.css"/>
+    <link href="${carlos:forHtmlAttribute(ctx)}/css/fontawesome-all.min.css" rel="stylesheet">
     <!-- main calendar program -->
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.js"></script>
     <!-- language for the calendar -->
     <script type="text/javascript"
-            src="<%= request.getContextPath() %>/share/calendar/lang/<fmt:message key='global.javascript.calendar'/>"></script>
+            src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/<fmt:message key='global.javascript.calendar'/>"></script>
     <!-- the following script defines the Calendar.setup helper function, which makes
            adding a calendar a matter of 1 or 2 lines of code. -->
-    <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js"></script>
     <!-- calendar stylesheet -->
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
-    <script language="javascript" type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
+    <link rel="stylesheet" type="text/css" media="all" href="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.css" title="win2k-cold-1"/>
+    <script language="javascript" type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/Oscar.js"></script>
     <!-- Prototype.js/effects.js/controls.js removed — using vanilla JS (Phase 1c migration) -->
 
-    <script type="text/javascript" src="<%= request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.js"></script>
-    <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.css"/>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-3.7.1.min.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.js"></script>
+    <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/library/jquery/jquery-ui-1.14.2.min.css"/>
 
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/demographicProviderAutocomplete.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/carlosAutocomplete.js"></script>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/documentDescriptionTypeahead.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/demographicProviderAutocomplete.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/carlosAutocomplete.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/js/documentDescriptionTypeahead.js"></script>
 
-    <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/demographicProviderAutocomplete.css"/>
-    <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/autocomplete.css"/>
+    <link rel="stylesheet" type="text/css" media="all" href="${carlos:forHtmlAttribute(ctx)}/share/css/demographicProviderAutocomplete.css"/>
+    <link rel="stylesheet" type="text/css" href="${carlos:forHtmlAttribute(ctx)}/css/autocomplete.css"/>
     <script type="text/javascript">
-        var curPage =<carlos:encode value='<%= pdfPageNumber %>' context="javaScript"/>;
-        var totalPage =<%=numOfPage%>;
-        var ctx = '<%= request.getContextPath() %>';
+        var curPage = ${incoming.page()};
+        var totalPage = ${incoming.pages()};
+        var ctx = '${carlos:forHtmlAttribute(ctx)}';
 
         function popupPage(vheight, vwidth, varpage) {
             var page = "" + varpage;
@@ -441,33 +192,45 @@
             document.PdfInfoForm.submit();
         }
 
-        function setImageType() {
-            document.PdfInfoForm.imageType.value = document.getElementById('imageTypeList').options[document.getElementById('imageTypeList').selectedIndex].value;
-            document.PdfInfoForm.pdfPageNumber.value = curPage;
+        /** What is chosen in one of the three lists holds for this window and is kept for the next ones. */
+        function choose(field, list) {
+            var chosen = document.PdfInfoForm[field];
+            chosen.value = document.getElementById(list).value;
+            chosen.disabled = false;
             document.PdfInfoForm.submit();
+        }
+
+        function setImageType() {
+            document.PdfInfoForm.pdfPageNumber.value = curPage;
+            choose('defaultImageType', 'imageTypeList');
         }
 
         function setEntryMode() {
-            document.PdfInfoForm.entryMode.value = document.getElementById('entryModeList').options[document.getElementById('entryModeList').selectedIndex].value;
             document.PdfInfoForm.pdfPageNumber.value = curPage;
-            document.PdfInfoForm.submit();
+            choose('defaultEntryMode', 'entryModeList');
         }
 
         function setQueue() {
-            document.PdfInfoForm.defaultQueue.value = document.getElementById('queueList').options[document.getElementById('queueList').selectedIndex].value;
-            document.PdfInfoForm.submit();
+            choose('defaultQueue', 'queueList');
+        }
+
+        /** Every change of the document has an address of its own, and its answer is this page again. */
+        function changePdf(change, pdfNo, pdfDir, pdfName, page) {
+            var form = document.PdfInfoForm;
+            form.action = '${carlos:forJavaScript(ctx)}/documentManager/IncomingDocs' + change;
+            form.pdfNo.value = pdfNo;
+            form.pdfDir.value = pdfDir;
+            form.pdfName.value = pdfName;
+            form.pdfPageNumber.value = page;
+            form.submit();
         }
 
         function rotatePdf(pdfNo, pdfDir, pdfName, degrees) {
             if (totalPage == 0) {
                 alert("<fmt:message key="dms.incomingDocs.selectDocumentFirst"/>");
             } else {
-                document.PdfInfoForm.pdfNo.value = pdfNo;
-                document.PdfInfoForm.pdfDir.value = pdfDir;
-                document.PdfInfoForm.pdfName.value = pdfName;
-                document.PdfInfoForm.pdfAction.value = "Rotate" + degrees;
-                document.PdfInfoForm.pdfPageNumber.value = curPage;
-                document.PdfInfoForm.submit();
+                document.PdfInfoForm.degrees.value = degrees;
+                changePdf('RotatePage', pdfNo, pdfDir, pdfName, curPage);
             }
         }
 
@@ -475,14 +238,9 @@
             if (totalPage == 0) {
                 alert("<fmt:message key="dms.incomingDocs.selectDocumentFirst"/>");
             } else {
-                document.PdfInfoForm.pdfNo.value = pdfNo;
-                document.PdfInfoForm.pdfDir.value = pdfDir;
-                document.PdfInfoForm.pdfName.value = pdfName;
-                document.PdfInfoForm.pdfAction.value = "RotateAll" + degrees;
-                document.PdfInfoForm.pdfPageNumber.value = curPage;
-                document.PdfInfoForm.submit();
+                document.PdfInfoForm.degrees.value = degrees;
+                changePdf('RotateAllPages', pdfNo, pdfDir, pdfName, curPage);
             }
-
         }
 
         function deletePdf(pdfNo, pdfDir, pdfName) {
@@ -491,11 +249,8 @@
             } else {
                 var answer = confirm("<fmt:message key="dms.incomingDocs.areYouSureToDelete"/>" + pdfName + " ?");
                 if (answer) {
-                    document.PdfInfoForm.pdfNo.value = pdfNo;
-                    document.PdfInfoForm.pdfDir.value = pdfDir;
-                    document.PdfInfoForm.pdfName.value = pdfName;
-                    document.PdfInfoForm.pdfAction.value = "DeletePDF";
-                    document.PdfInfoForm.submit();
+                    // The next document takes the place of this one and opens at its first page.
+                    changePdf('DeletePdf', pdfNo, pdfDir, pdfName, 1);
                 }
             }
         }
@@ -508,12 +263,7 @@
             } else {
                 var answer = confirm("<fmt:message key="dms.incomingDocs.areYouSureToDeletePage"/>" + curPage);
                 if (answer) {
-                    document.PdfInfoForm.pdfNo.value = pdfNo;
-                    document.PdfInfoForm.pdfDir.value = pdfDir;
-                    document.PdfInfoForm.pdfName.value = pdfName;
-                    document.PdfInfoForm.pdfAction.value = "DeletePage";
-                    document.PdfInfoForm.pdfPageNumber.value = curPage;
-                    document.PdfInfoForm.submit();
+                    changePdf('DeletePage', pdfNo, pdfDir, pdfName, curPage);
                 }
             }
         }
@@ -550,13 +300,8 @@
                 validPages = validPages && selectedPages.size > 0 && selectedPages.size < totalPage;
 
                 if (validPages) {
-                    document.PdfInfoForm.pdfNo.value = pdfNo;
-                    document.PdfInfoForm.pdfDir.value = pdfDir;
-                    document.PdfInfoForm.pdfName.value = pdfName;
-                    document.PdfInfoForm.pdfAction.value = "ExtractPagePDF";
-                    document.PdfInfoForm.pdfPageNumber.value = curPage;
                     document.PdfInfoForm.pdfExtractPageNumber.value = range;
-                    document.PdfInfoForm.submit();
+                    changePdf('ExtractPages', pdfNo, pdfDir, pdfName, curPage);
                 } else {
                     alert("<fmt:message key="dms.incomingDocs.invalidPages"/>");
                 }
@@ -567,8 +312,8 @@
             if (totalPage == 0) {
                 alert("<fmt:message key="dms.incomingDocs.selectDocumentFirst"/>");
             } else {
-                var url = '${carlos:forJavaScript(ctx)}/documentManager/ManageDocument?method=displayIncomingDocs'
-                    + '&pdfDir=' + encodeURIComponent(pdfDir) + '&queueId=' + queueId + '&pdfName=' + encodeURIComponent(pdfName);
+                var url = '${carlos:forJavaScript(ctx)}/documentManager/ManageDocumentDisplayIncoming'
+                    + '?pdfDir=' + encodeURIComponent(pdfDir) + '&queueId=' + queueId + '&pdfName=' + encodeURIComponent(pdfName);
                 popupPage(700, 960, url);
             }
         }
@@ -668,7 +413,6 @@
             if (getWidth() > 1250) {
                 width = getWidth() - 450;
             }
-            console.log("pdfName " + pdfName);
             if (pdfName.length === 0) {
                 // No viewable document is selected (or its name failed path validation).
                 // Show a clear message rather than an empty <iframe src=""> that just
@@ -676,14 +420,14 @@
                 document.getElementById('pgnum') ? document.getElementById('pgnum').innerHTML = '' : '';
                 document.getElementById('docdisp') ? document.getElementById('docdisp').innerHTML = '<div style="padding:16px;color:#555;">No document is available to preview.</div>' : '';
             } else {
-                document.getElementById('pgnum').innerHTML = pn + ' of <span class="<%= numOfPage > 1 ? "multiPage" : "singlePage" %>">' + totalPage + '</span>';
+                document.getElementById('pgnum').innerHTML = pn + ' of <span class="${incoming.pages() gt 1 ? "multiPage" : "singlePage"}">' + totalPage + '</span>';
 
                 if (document.PdfInfoForm.imageType.value === "Pdf") {
-                    url = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewIncomingDocPageAsPdf'
-                        + '&curPage=' + pn + '&pdfDir=' + encodeURIComponent(pdfDir) + '&queueId=' + queueId + '&pdfName=' + encodeURIComponent(pdfName) + "#view=fitV";
+                    url = '${carlos:forHtmlAttribute(ctx)}' + '/documentManager/ManageDocumentViewIncomingPagePdf'
+                        + '?curPage=' + pn + '&pdfDir=' + encodeURIComponent(pdfDir) + '&queueId=' + queueId + '&pdfName=' + encodeURIComponent(pdfName) + "#view=fitV";
                 } else {
-                    url = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewIncomingDocPageAsImage'
-                        + '&curPage=' + pn + '&pdfDir=' + encodeURIComponent(pdfDir) + '&queueId=' + queueId + '&pdfName=' + encodeURIComponent(pdfName);
+                    url = '${carlos:forHtmlAttribute(ctx)}' + '/documentManager/ManageDocumentViewIncomingPageImage'
+                        + '?curPage=' + pn + '&pdfDir=' + encodeURIComponent(pdfDir) + '&queueId=' + queueId + '&pdfName=' + encodeURIComponent(pdfName);
                 }
                 document.getElementById('docdisp').innerHTML = '<iframe	src="' + url + '"  width="' + (width) + '" height="' + (height) + '" ></iframe>';
             }
@@ -736,7 +480,7 @@
         }
 
         function checkDocument() {
-            var n = "<carlos:encode value='<%= pdfName %>' context="javaScriptBlock"/>";
+            var n = "<carlos:encode value='${incoming.name()}' context="javaScriptBlock"/>";
             if (n.length == 0) {
                 alert("<fmt:message key="dms.incomingDocs.nothingToSave"/>");
                 return false;
@@ -764,7 +508,7 @@
             }
             // document.docdesc counts code points (utf8mb4), as Array.from does, so an emoji is one
             // character. ManageDocumentController refuses a longer description too; that is the check that holds.
-            if (Array.from(docDescObj.value.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '')).length > <%= io.github.carlos_emr.carlos.commn.model.Document.DESCRIPTION_MAX_LENGTH %>) {
+            if (Array.from(docDescObj.value.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '')).length > <%= Document.DESCRIPTION_MAX_LENGTH %>) {
                 <fmt:message key="dms.error.descriptionTooLong" var="msgDescriptionTooLongText"/>
                 alert('${carlos:forJavaScript(msgDescriptionTooLongText)}');
                 docDescObj.focus();
@@ -867,9 +611,9 @@
         }
 
         var docSubClassList = [
-            <% for (int i = 0; i < subClasses.size(); i++) {%>
-            "<carlos:encode value='<%= subClasses.get(i) %>' context="javaScriptBlock"/>"<%=(i < subClasses.size() - 1) ? "," : ""%>
-            <% }%>
+            <c:forEach items="${incoming.subClasses()}" var="subClass" varStatus="place">
+            "<carlos:encode value='${subClass}' context="javaScriptBlock"/>"${place.last ? '' : ','}
+            </c:forEach>
         ];
 
         if (typeof (window.external) != 'undefined') {
@@ -927,8 +671,8 @@
                     docDescriptionList.removeChild(docDescriptionList.lastChild);
                 }
 
-                var url = "<%=request.getContextPath()%>/DocumentDescriptionTemplateByDocType";
-                var data = 'doctype=' + encodeURIComponent(docType) + "&providerNo=<carlos:encode value='<%= StringUtils.noNull(user_no) %>' context="javaScript"/>&useDocumentDescriptionTemplateType=<carlos:encode value='<%= useDocumentDescriptionTemplateType %>' context="javaScript"/>";
+                var url = "${carlos:forHtmlAttribute(ctx)}/DocumentDescriptionTemplateByDocType";
+                var data = 'doctype=' + encodeURIComponent(docType) + "&providerNo=<carlos:encode value='${incoming.providerNo()}' context="javaScript"/>&useDocumentDescriptionTemplateType=<carlos:encode value='${incoming.templateType()}' context="javaScript"/>";
                 var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
                 var csrfToken = csrfEl ? csrfEl.value : '';
                 fetch(url, {
@@ -981,34 +725,33 @@
     <table>
         <tr style="display: flex;">
             <td align="left" valign="top">
-                <form method="post" name="PdfInfoForm" action="<%= request.getContextPath() %>/documentManager/ViewIncomingDocs">
-                    <input type="hidden" name="pdfNo" value="<carlos:encode value='<%= pdfNo %>' context="htmlAttribute"/>">
-                    <input type="hidden" name="pdfDir" value="<carlos:encode value='<%= pdfDir %>' context="htmlAttribute"/>">
-                    <input type="hidden" name="pdfName" value="<carlos:encode value='<%= pdfName %>' context="htmlAttribute"/>">
-                    <input type="hidden" name="sourceRevision" value="<carlos:encode value='<%= sourceRevision %>' context="htmlAttribute"/>">
-                    <input type="hidden" name="pdfAction" value="">
+                <form method="post" name="PdfInfoForm" action="${carlos:forHtmlAttribute(ctx)}/documentManager/ViewIncomingDocs">
+                    <input type="hidden" name="pdfNo" value="${incoming.number()}">
+                    <input type="hidden" name="pdfDir" value="<carlos:encode value='${incoming.folder()}' context="htmlAttribute"/>">
+                    <input type="hidden" name="pdfName" value="<carlos:encode value='${incoming.name()}' context="htmlAttribute"/>">
+                    <input type="hidden" name="sourceRevision" value="<carlos:encode value='${incoming.revision()}' context="htmlAttribute"/>">
+                    <input type="hidden" name="queueId" value="<carlos:encode value='${incoming.queueId()}' context="htmlAttribute"/>">
                     <input type="hidden" name="pdfPageNumber" value="1">
                     <input type="hidden" name="pdfExtractPageNumber" value="">
-                    <input type="hidden" name="imageType" value="<carlos:encode value='<%= imageType %>' context="htmlAttribute"/>">
-                    <input type="hidden" name="defaultQueue" value="<carlos:encode value='<%= queueIdStr %>' context="htmlAttribute"/>">
-                    <input type="hidden" name="entryMode" value="<carlos:encode value='<%= entryMode %>' context="htmlAttribute"/>">
+                    <input type="hidden" name="degrees" value="">
+                    <input type="hidden" name="imageType" value="<carlos:encode value='${incoming.viewAs()}' context="htmlAttribute"/>">
+                    <input type="hidden" name="entryMode" value="<carlos:encode value='${incoming.entryMode()}' context="htmlAttribute"/>">
+                    <%-- Sent only when something is chosen, see choose(). --%>
+                    <input type="hidden" name="defaultQueue" disabled>
+                    <input type="hidden" name="defaultImageType" disabled>
+                    <input type="hidden" name="defaultEntryMode" disabled>
                     <table width="350">
-                        <%if (errorMessage.length() > 0) {%>
+                        <c:if test="${not empty incoming.error()}">
                         <tr>
-                            <td><div class="alert alert-danger py-1 px-2 mb-1" role="alert"><carlos:encode value='<%= errorMessage %>' context="html"/></div></td>
+                            <td><div class="alert alert-danger py-1 px-2 mb-1" role="alert"><carlos:encode value='${incoming.error()}' context="html"/></div></td>
                         </tr>
-                        <%}%>
+                        </c:if>
                         <tr>
                             <td><fmt:message key="dms.incomingDocs.queue"/>:
                                 <select id="queueList" name="queueList" onchange="setQueue();" class="form-select form-select-sm" style="display:inline-block;width:auto;">
-                                    <%
-                                        for (Hashtable ht : queues) {
-                                            int id = (Integer) ht.get("id");
-                                            String qName = (String) ht.get("queue");
-                                    %>
-                                    <option value="<%=id%>" <%=((id == queueId) ? " selected" : "")%>><carlos:encode value='<%= qName %>' context="html"/>
-                                    </option>
-                                    <%}%>
+                                    <c:forEach items="${incoming.queues()}" var="queue">
+                                    <option value="${queue.id()}" ${queue.id() eq incoming.queueId() ? 'selected' : ''}><carlos:encode value='${queue.name()}' context="html"/></option>
+                                    </c:forEach>
                                 </select>
                             </td>
                         </tr>
@@ -1025,41 +768,36 @@
                         <tr>
                             <td>
                                 <fieldset>
-                                    <legend>[<carlos:encode value='<%= pdfDir %>' context="html"/>]: <% if (pdfNoInt <= 0) {%><fmt:message key="dms.incomingDocs.noFile"/><% } else {%> <carlos:encode value='<%= pdfNo %>' context="html"/>/ <%=pdfList.size()%>
-                                        <b><carlos:encode value='<%= String.valueOf(pdfList.get(pdfNoInt - 1)) %>' context="html"/>
-                                        </b> <%}%></legend>
+                                    <legend>[<carlos:encode value='${incoming.folder()}' context="html"/>]: <c:choose><c:when test="${incoming.number() eq 0}"><fmt:message key="dms.incomingDocs.noFile"/></c:when><c:otherwise> ${incoming.number()}/ ${incoming.files().size()}
+                                        <b><carlos:encode value='${incoming.name()}' context="html"/></b></c:otherwise></c:choose></legend>
                                     <table>
                                         <tr>
                                             <td>
-                                                <select tabIndex="<%=tabIndex++%>" name="SelectPdfList"
-                                                        id="SelectPdfList" onchange="loadSelectedPdf('<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>');">
+                                                <select tabIndex="0" name="SelectPdfList"
+                                                        id="SelectPdfList" onchange="loadSelectedPdf('<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>');">
                                                     <option value=""><fmt:message key="dms.incomingDocs.selectPDF"/></option>
-                                                    <%
-                                                        for (int p = 0; p < pdfList.size(); p++) {
-                                                            String docName = pdfList.get(p);
-                                                            String docModifiedDate = pdfListModifiedDate.get(p);
-                                                    %>
-                                                    <option value="<carlos:encode value='<%= docName %>' context="htmlAttribute"/>" title="<carlos:encode value='<%= docName %>' context="htmlAttribute"/>"><%=p + 1%>
-                                                        ) <carlos:encode value='<%= docModifiedDate %>' context="html"/>
+                                                    <c:forEach items="${incoming.files()}" var="file" varStatus="place">
+                                                    <option value="<carlos:encode value='${file.name()}' context="htmlAttribute"/>" title="<carlos:encode value='${file.name()}' context="htmlAttribute"/>">${place.count}
+                                                        ) <carlos:encode value='${file.modified()}' context="html"/>
                                                     </option>
-                                                    <%}%>
+                                                    </c:forEach>
                                                 </select></td>
                                         </tr>
                                         <tr>
                                             <td>
                                                 <div class="d-flex gap-1 flex-wrap mb-1">
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadPdf('1','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.first"/></button>
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadPdf('<%=Integer.parseInt(pdfNo) - 1%>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.previous"/></button>
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadPdf('<%=Integer.parseInt(pdfNo) + 1%>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.next"/></button>
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadPdf('<%=pdfList.size()%>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.last"/></button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadPdf('1','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.first"/></button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadPdf('${incoming.number() - 1}','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.previous"/></button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadPdf('${incoming.number() + 1}','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.next"/></button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadPdf('${incoming.files().size()}','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.last"/></button>
                                                 </div>
                                             </td>
                                         </tr>
                                         <tr>
                                             <td>
                                                 <div class="d-flex gap-1 flex-wrap mb-1">
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="printPdf('<carlos:encode value='<%= queueIdStr %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>');"><fmt:message key="global.btnPrint"/></button>
-                                                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="deletePdf('<carlos:encode value='<%= pdfNo %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.deletePDF"/></button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="printPdf('<carlos:encode value='${incoming.queueId()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>');"><fmt:message key="global.btnPrint"/></button>
+                                                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="deletePdf('${incoming.number()}','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.deletePDF"/></button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -1070,26 +808,23 @@
                                     <table>
                                         <tr>
                                             <td>
-                                                <select tabIndex="<%=tabIndex++%>" name="SelectPageList"
+                                                <select tabIndex="1" name="SelectPageList"
                                                         id="SelectPageList"
-                                                        onchange="loadSelectedPage('<carlos:encode value='<%= queueIdStr %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>');">
+                                                        onchange="loadSelectedPage('<carlos:encode value='${incoming.queueId()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>');">
                                                     <option value=""><fmt:message key="dms.incomingDocs.selectPage"/></option>
-                                                    <%
-                                                        for (int p = 1; p <= numOfPage; p++) {
-                                                    %>
-                                                    <option value="<%=p%>"><%=p%>
-                                                    </option>
-                                                    <%}%>
+                                                    <c:forEach begin="1" end="${incoming.pages()}" var="page">
+                                                    <option value="${page}">${page}</option>
+                                                    </c:forEach>
                                                 </select>
                                             </td>
                                         </tr>
                                         <tr>
                                             <td>
                                                 <div class="d-flex gap-1 flex-wrap mb-1">
-                                                    <button type="button" id="firstP" class="btn btn-outline-secondary btn-sm" onclick="firstPage('<carlos:encode value='<%= queueIdStr %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.first"/></button>
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="prevPage('<carlos:encode value='<%= queueIdStr %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.previous"/></button>
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="nextPage('<carlos:encode value='<%= queueIdStr %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.next"/></button>
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="lastPage('<carlos:encode value='<%= queueIdStr %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.last"/></button>
+                                                    <button type="button" id="firstP" class="btn btn-outline-secondary btn-sm" onclick="firstPage('<carlos:encode value='${incoming.queueId()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.first"/></button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="prevPage('<carlos:encode value='${incoming.queueId()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.previous"/></button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="nextPage('<carlos:encode value='${incoming.queueId()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.next"/></button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="lastPage('<carlos:encode value='${incoming.queueId()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.last"/></button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -1097,9 +832,9 @@
                                             <td>
                                                 <small class="text-muted"><fmt:message key="dms.incomingDocs.rotateThisPage"/>:</small>
                                                 <div class="d-flex gap-1 flex-wrap mb-1">
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rotatePdf('<carlos:encode value='<%= pdfNo %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>','180');">180</button>
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rotatePdf('<carlos:encode value='<%= pdfNo %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>','90');">+90</button>
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rotatePdf('<carlos:encode value='<%= pdfNo %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>','M90');">-90</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rotatePdf('${incoming.number()}','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>','180');">180</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rotatePdf('${incoming.number()}','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>','90');">+90</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rotatePdf('${incoming.number()}','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>','-90');">-90</button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -1107,17 +842,17 @@
                                             <td>
                                                 <small class="text-muted"><fmt:message key="dms.incomingDocs.rotateAllPages"/>:</small>
                                                 <div class="d-flex gap-1 flex-wrap mb-1">
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rotateAllPagePdf('<carlos:encode value='<%= pdfNo %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>','180');">180</button>
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rotateAllPagePdf('<carlos:encode value='<%= pdfNo %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>','90');">+90</button>
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rotateAllPagePdf('<carlos:encode value='<%= pdfNo %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>','M90');">-90</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rotateAllPagePdf('${incoming.number()}','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>','180');">180</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rotateAllPagePdf('${incoming.number()}','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>','90');">+90</button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rotateAllPagePdf('${incoming.number()}','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>','-90');">-90</button>
                                                 </div>
                                             </td>
                                         </tr>
                                         <tr>
                                             <td>
                                                 <div class="d-flex gap-1 flex-wrap">
-                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="extractPagePdf('<carlos:encode value='<%= pdfNo %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.extractPage"/></button>
-                                                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="deletePagePdf('<carlos:encode value='<%= pdfNo %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfDir %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= pdfName %>' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.deletePage"/></button>
+                                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="extractPagePdf('${incoming.number()}','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.extractPage"/></button>
+                                                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="deletePagePdf('${incoming.number()}','<carlos:encode value='${incoming.folder()}' context="javaScriptAttribute"/>','<carlos:encode value='${incoming.name()}' context="javaScriptAttribute"/>');"><fmt:message key="dms.incomingDocs.deletePage"/></button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -1129,55 +864,49 @@
                 </form>
                 <fieldset>
                     <legend><fmt:message key="dms.incomingDocs.dataEntryMode"/>:
-                        <select tabIndex="<%=tabIndex++%>" name="entryModeList" id="entryModeList"
+                        <select tabIndex="2" name="entryModeList" id="entryModeList"
                                 onchange="setEntryMode();">
-                            <option value="Normal" <%=entryMode.equals("Normal") ? "selected" : ""%> ><fmt:message key="dms.incomingDocs.normal"/></option>
-                            <option value="Fast" <%=entryMode.equals("Fast") ? "selected" : ""%> ><fmt:message key="dms.incomingDocs.fast"/></option>
+                            <option value="Normal" ${incoming.entryMode() eq 'Normal' ? 'selected' : ''} ><fmt:message key="dms.incomingDocs.normal"/></option>
+                            <option value="Fast" ${incoming.entryMode() eq 'Fast' ? 'selected' : ''} ><fmt:message key="dms.incomingDocs.fast"/></option>
                         </select>
                     </legend>
                     <fmt:message key="faxAnnotateViewer.status.documentServerBusy" var="incomingWaitMessage"/>
                     <fmt:message key="faxAnnotateViewer.alert.saveUnconfirmed" var="incomingUnconfirmedMessage"/>
                     <fmt:message key="faxAnnotateViewer.status.saving" var="incomingSavingMessage"/>
-                    <form id="forms_" method="post" action="ManageDocument" data-incoming-filing="true"
+                    <form id="forms_" method="post" action="ManageDocumentAddIncoming" data-incoming-filing="true"
                           data-saving-message="<carlos:encode value='${incomingSavingMessage}' context="htmlAttribute"/>"
                           data-wait-message="<carlos:encode value='${incomingWaitMessage}' context="htmlAttribute"/>"
                           data-unconfirmed-message="<carlos:encode value='${incomingUnconfirmedMessage}' context="htmlAttribute"/>">
-                        <input type="hidden" name="method" value="addIncomingDocument"/>
-                        <input type="hidden" name="pdfDir" value="<carlos:encode value='<%= pdfDir %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="pdfName" value="<carlos:encode value='<%= pdfName %>' context="htmlAttribute"/>">
-                    <input type="hidden" name="sourceRevision" value="<carlos:encode value='<%= sourceRevision %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="queueId" value="<carlos:encode value='<%= queueIdStr %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="pdfNo" value="<carlos:encode value='<%= pdfNo %>' context="htmlAttribute"/>">
+                        <input type="hidden" name="pdfDir" value="<carlos:encode value='${incoming.folder()}' context="htmlAttribute"/>">
+                        <input type="hidden" name="pdfName" value="<carlos:encode value='${incoming.name()}' context="htmlAttribute"/>">
+                        <input type="hidden" name="sourceRevision" value="<carlos:encode value='${incoming.revision()}' context="htmlAttribute"/>">
+                        <input type="hidden" name="queueId" value="<carlos:encode value='${incoming.queueId()}' context="htmlAttribute"/>">
+                        <input type="hidden" name="pdfNo" value="${incoming.number()}">
                         <input type="hidden" name="queue" value="1">
-                        <input type="hidden" name="pdfAction" value="">
                         <input type="hidden" name="lastdemographic_no" id="lastdemographic_no" value="">
-                        <input type="hidden" name="entryMode" value="<carlos:encode value='<%= entryMode %>' context="htmlAttribute"/>">
+                        <input type="hidden" name="entryMode" value="<carlos:encode value='${incoming.entryMode()}' context="htmlAttribute"/>">
+                        <input type="hidden" name="imageType" value="<carlos:encode value='${incoming.viewAs()}' context="htmlAttribute"/>">
                         <table border="0" width="350">
-                            <% if (entryMode.equals("Fast")) {%>
+                            <c:if test="${fast}">
                             <tr>
                                 <td colspan="2" width="350">
-                                    <%
-                                        for (int j = 0; j < docTypes.size(); j++) {
-                                            String docType = docTypes.get(j);
-                                    %>
-                                    <input type="button" value="<carlos:encode value='<%= docType.length()<3?docType:docType.substring(0, 3) %>' context="htmlAttribute"/>"
-                                           title="<carlos:encode value='<%= docType %>' context="htmlAttribute"/>" onclick="selectDocType(<%=j%>+1);"> <%}%>
+                                    <c:forEach items="${incoming.documentTypes()}" var="documentType" varStatus="place">
+                                    <input type="button" value="<carlos:encode value='${fn:substring(documentType, 0, 3)}' context="htmlAttribute"/>"
+                                           title="<carlos:encode value='${documentType}' context="htmlAttribute"/>" onclick="selectDocType(${place.count});">
+                                    </c:forEach>
                                 </td>
                             </tr>
-                            <%}%>
+                            </c:if>
                             <tr>
                                 <td><fmt:message key="dms.incomingDocs.type"/>:</td>
                                 <td>
-                                    <select tabIndex="<%=tabIndex++%>" name="docType" id="docType"
+                                    <select tabIndex="3" name="docType" id="docType"
                                             onchange="addDocumentDescriptionTemplateButton()">
                                         <option value=""><fmt:message key="dms.incomingDocs.selectType"/></option>
-                                        <%
-                                            for (int j = 0; j < docTypes.size(); j++) {
-                                                String docType = docTypes.get(j);
-                                        %>
-                                        <option value="<carlos:encode value='<%= docType %>' context="htmlAttribute"/>"><carlos:encode value='<%= docType %>' context="html"/>
+                                        <c:forEach items="${incoming.documentTypes()}" var="documentType">
+                                        <option value="<carlos:encode value='${documentType}' context="htmlAttribute"/>"><carlos:encode value='${documentType}' context="html"/>
                                         </option>
-                                        <%}%>
+                                        </c:forEach>
                                     </select>
                                 </td>
                             </tr>
@@ -1185,19 +914,10 @@
                                 <td><fmt:message key="dms.incomingDocs.class"/>:</td>
                                 <td><select name="docClass" id="docClass">
                                     <option value=""><fmt:message key="dms.incomingDocs.selectClass"/></option>
-                                    <% boolean consultShown = false;
-                                        for (String reportClass : reportClasses) {
-                                            if (reportClass.startsWith("Consultant Report")) {
-                                                if (consultShown) {
-                                                    continue;
-                                                }
-                                                reportClass = "Consultant Report";
-                                                consultShown = true;
-                                            }
-                                    %>
-                                    <option value="<carlos:encode value='<%= reportClass %>' context="htmlAttribute"/>"><carlos:encode value='<%= reportClass %>' context="html"/>
+                                    <c:forEach items="${incoming.classes()}" var="documentClass">
+                                    <option value="<carlos:encode value='${documentClass}' context="htmlAttribute"/>"><carlos:encode value='${documentClass}' context="html"/>
                                     </option>
-                                    <% }%>
+                                    </c:forEach>
                                 </select>
                                 </td>
                             </tr>
@@ -1219,7 +939,7 @@
                                 <%-- No maxlength: a browser clips a paste to maxlength in UTF-16 units before any check
                                      runs. checkDocument() and ManageDocumentController refuse a description longer than
                                      Document.DESCRIPTION_MAX_LENGTH code points. --%>
-                                <td colspan="2"><input tabIndex="<%=tabIndex++%>" type="text" style="width:100%;"
+                                <td colspan="2"><input tabIndex="4" type="text" style="width:100%;"
                                                        id="documentDescription" name="documentDescription" value=""
                                                        onfocus="setDescriptionIfEmpty();"/></td>
                             </tr>
@@ -1227,39 +947,27 @@
                                 <td><fmt:message key="dms.incomingDocs.obsDate"/>:
                                     <a id="obsdate" onmouseover="renderCalendar(this.id,'observationDate' );"
                                        href="javascript:void(0);"><img title="Calendar"
-                                                                       src="<%=request.getContextPath()%>/images/cal.gif"
+                                                                       src="${carlos:forHtmlAttribute(ctx)}/images/cal.gif"
                                                                        alt="Calendar" border="0"/></a></td>
                                 <td>
-                                    <input tabIndex="<%=tabIndex++%>" id="observationDate" name="observationDate"
-                                           type="text" maxlength="10" size="10" value="<%=todayDate%>">
+                                    <input tabIndex="5" id="observationDate" name="observationDate"
+                                           type="text" maxlength="10" size="10" value="${incoming.today()}">
                                 </td>
                             </tr>
-                            <% if (entryMode.equals("Fast")) {%>
+                            <c:if test="${fast}">
                             <tr>
                                 <td><fmt:message key="dms.incomingDocs.lastPatients"/>:</td>
                             </tr>
                             <tr>
-                                <td colspan="2"><%
-                                    String valueid = "";
-                                    if (!LastPatientsBean.isEmpty()) {
-                                        for (int counter = (LastPatientsBean.size() - 1); counter >= 0; counter--) {
-                                            valueid = LastPatientsBean.get(counter).toString();
-                                            Demographic demo = demographicDao.getDemographic(valueid);
-                                            if (demo != null) {
-                                                Provider mrp = demo.getProvider();
-                                %>
-                                    <input type="button"
-                                           value="<carlos:encode value='<%= demo.getLastName() + ", " + demo.getFirstName() + " (" + demo.getYearOfBirth() + "-" + demo.getMonthOfBirth() + "-" + demo.getDateOfBirth() + ")" %>' context="htmlAttribute"/>"
-                                           id="demvalueid<carlos:encode value='<%= valueid %>' context="htmlAttribute"/>"
-                                           onclick="choosePatient('<carlos:encode value='<%= valueid %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= demo.getLastName() + ", " + demo.getFirstName() + " (" + demo.getYearOfBirth() + "-" + demo.getMonthOfBirth() + "-" + demo.getDateOfBirth() + ")" %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= demo.getProviderNo() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= mrp == null ? "" : mrp.getFormattedName() %>' context="javaScriptAttribute"/>')"/>
-                                    <%
-
-                                                }
-                                            }
-                                        }%>
+                                <td colspan="2">
+                                    <c:forEach items="${incoming.recentPatients()}" var="patient">
+                                    <input type="button" value="<carlos:encode value='${patient.label()}' context="htmlAttribute"/>"
+                                           id="demvalueid${patient.number()}"
+                                           onclick="choosePatient('${patient.number()}','<carlos:encode value='${patient.label()}' context="javaScriptAttribute"/>','<carlos:encode value='${patient.providerNo()}' context="javaScriptAttribute"/>','<carlos:encode value='${patient.providerName()}' context="javaScriptAttribute"/>')"/>
+                                    </c:forEach>
                                 </td>
                             </tr>
-                            <%}%>
+                            </c:if>
                             <tr>
                                 <td colspan="2"><fmt:message key="dms.incomingDocs.demographic"/>: <input type="button"
                                                                                                            value="M"
@@ -1271,7 +979,7 @@
                                 <td colspan="2">
                                     <input id="saved" type="hidden" name="saved" value="false"/>
                                     <input type="hidden" name="demog" value="-1" id="demofind"/>
-                                    <input tabIndex="<%=tabIndex++%>" type="text" id="autocompletedemo"
+                                    <input tabIndex="6" type="text" id="autocompletedemo"
                                            onchange="checkSave('');syncSaveTooltip();" name="demographicKeyword" style="width:100%;"/>
                                     <div id="autocomplete_choices" class="autocomplete"></div>
                                 </td>
@@ -1279,7 +987,7 @@
                             <tr>
                                 <td colspan="2"><input type="button" id="createNewDemo"
                                                        value="<fmt:message key="dms.incomingDocs.createNewDemographic"/>"
-                                                       onclick="popupPage(700,960,'<%= request.getContextPath() %>/demographic/ViewDemographicAddARecordHtm','demographic')"/>
+                                                       onclick="popupPage(700,960,'${carlos:forHtmlAttribute(ctx)}/demographic/ViewDemographicAddARecordHtm','demographic')"/>
                                 </td>
                             </tr>
                             <tr>
@@ -1291,50 +999,13 @@
                                     <input type="hidden" name="MRPNo" id="MRPNo"/>
                                     <input type="hidden" name="MRPName" id="MRPName"/>
                                     <input type="button" value="MRP" onclick="addMRP();">
-                                    <% if (entryMode.equals("Fast")) {
-                                        int i = 0;
-                                        SortedMap<String, Provider> sm = new TreeMap<String, Provider>();
-                                        String pname = "";
-                                        for (i = 0; (i < routingIdList.size() && i < 10); i++) {
+                                    <c:forEach items="${incoming.recentProviders()}" var="recent">
+                                    <input type="button" value="<carlos:encode value='${recent.initials()}' context="htmlAttribute"/>"
+                                           title="<carlos:encode value='${recent.firstName()} ${recent.lastName()}' context="htmlAttribute"/>"
+                                           onclick="addflagprovider('<carlos:encode value='${recent.firstName()}' context="javaScriptAttribute"/>','<carlos:encode value='${recent.lastName()}' context="javaScriptAttribute"/>','<carlos:encode value='${recent.number()}' context="javaScriptAttribute"/>');">
+                                    </c:forEach>
 
-                                            Integer p1 = routingIdList.get(i);
-                                            List<Object[]> searchResult;
-                                            searchResult = providerLabRoutingDao.findProviderAndLabRoutingById(p1);
-
-                                            for (Object[] o : searchResult) {
-                                                Provider provider = (Provider) o[0];
-
-                                                if (provider != null) {
-                                                    pname = provider.getLastName() + " " + provider.getFirstName();
-                                                    sm.put(pname, provider);
-                                                }
-                                            }
-                                        }
-                                        Set s = sm.entrySet();
-                                        Iterator it = s.iterator();
-
-                                        while (it.hasNext()) {
-                                            Map.Entry m = (Map.Entry) it.next();
-
-                                            Provider sortedprovider = (Provider) m.getValue();
-                                            if (sortedprovider != null) {
-                                                pname = (sortedprovider.getLastName() + " " + sortedprovider.getFirstName()).trim();
-                                                StringBuilder sbInitials = new StringBuilder();
-                                                String[] nameParts = pname.split(" ");
-                                                for (String part : nameParts) {
-                                                    sbInitials.append(part.charAt(0));
-                                                }
-                                                String initials = sbInitials.toString();
-                                    %>
-                                    <input type="button" value="<carlos:encode value='<%= initials %>' context="htmlAttribute"/>"
-                                           title="<carlos:encode value='<%= sortedprovider.getFirstName() + " " + sortedprovider.getLastName() %>' context="htmlAttribute"/>"
-                                           onclick="addflagprovider('<carlos:encode value='<%= sortedprovider.getFirstName() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= sortedprovider.getLastName() %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= sortedprovider.getProviderNo() %>' context="javaScriptAttribute"/>');">
-                                    <% }
-                                    }
-
-                                    }%>
-
-                                    <input tabIndex="<%=tabIndex++%>" type="text" id="autocompleteprov"
+                                    <input tabIndex="7" type="text" id="autocompleteprov"
                                            name="ProvKeyword" style="width:100%;"/>
                                     <div id="autocomplete_choicesprov" class="autocomplete"></div>
                                     <div id="providerList"></div>
@@ -1344,7 +1015,7 @@
                                 <td colspan="2" align="left">
                                     <fmt:message key="dms.incomingDocs.selectPatientToSave" var="selectPatientToSaveMessage"/>
                                     <button type="submit" onclick="return checkDocument();" name="save"
-                                            tabIndex="<%=tabIndex++%>" id="save" disabled class="btn btn-primary btn-sm"
+                                            tabIndex="8" id="save" disabled class="btn btn-primary btn-sm"
                                             title="<carlos:encode value='${selectPatientToSaveMessage}' context="htmlAttribute"/>"
                                             data-disabled-title="<carlos:encode value='${selectPatientToSaveMessage}' context="htmlAttribute"/>"
                                             aria-describedby="save-disabled-help"><fmt:message key="inboxmanager.document.SaveAndNext"/></button>
@@ -1360,20 +1031,20 @@
             </td>
             <td class="topalign">
                 <div>
-                    <%if (Integer.parseInt(pdfNo) > 0) {%>Page : <b id="pgnum"><carlos:encode value='<%= pdfPageNumber %>' context="html"/> <fmt:message key="dms.incomingDocs.of"/><span
-                        class="<%= numOfPage > 1 ? "multiPage" : "singlePage" %>"> <%=numOfPage%> <%}%></span></b>
+                    <c:if test="${incoming.number() gt 0}">Page : <b id="pgnum">${incoming.page()} <fmt:message key="dms.incomingDocs.of"/><span
+                        class="${incoming.pages() gt 1 ? "multiPage" : "singlePage"}"> ${incoming.pages()} </span></b></c:if>
                     <fmt:message key="dms.incomingDocs.viewAs"/>:
-                    <select tabIndex="<%=tabIndex++%>" name="imageTypeList" id="imageTypeList"
+                    <select tabIndex="9" name="imageTypeList" id="imageTypeList"
                             onchange="setImageType();">
-                        <option value="Pdf" <%=imageType.equals("Pdf") ? "selected" : ""%> ><fmt:message key="dms.incomingDocs.PDF"/></option>
-                        <option value="Image" <%=imageType.equals("Image") ? "selected" : ""%> ><fmt:message key="dms.incomingDocs.image"/></option>
+                        <option value="Pdf" ${incoming.viewAs() eq 'Pdf' ? 'selected' : ''} ><fmt:message key="dms.incomingDocs.PDF"/></option>
+                        <option value="Image" ${incoming.viewAs() eq 'Image' ? 'selected' : ''} ><fmt:message key="dms.incomingDocs.image"/></option>
                     </select>
                 </div>
                 <div id="docdisp"></div>
             </td>
         </tr>
         <script type="text/javascript">
-            initProviderAutocomplete("#autocompleteprov", "<%= request.getContextPath()%>",
+            initProviderAutocomplete("#autocompleteprov", "${carlos:forHtmlAttribute(ctx)}",
                 function (providerNo, firstName, lastName) {
                     document.getElementById('provfind').value = providerNo;
                     addflagprovider(firstName, lastName, providerNo);
@@ -1401,7 +1072,7 @@
             }
 
             if (document.getElementById("autocompletedemo") && document.getElementById("autocomplete_choices")) {
-                initDemographicAutocomplete("#autocompletedemo", "<%=request.getContextPath()%>",
+                initDemographicAutocomplete("#autocompletedemo", "${carlos:forHtmlAttribute(ctx)}",
                     function (demographicNo, formattedName, formattedDob, status, item) {
                         choosePatient(demographicNo, formattedName + " (" + formattedDob + ")",
                             item.providerNo || '', item.providerName || '');
@@ -1411,9 +1082,9 @@
     </table>
 </div>
 <script type="text/javascript">
-    showPageImg('<carlos:encode value='<%= queueIdStr %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= pdfDir %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= pdfName %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= pdfPageNumber %>' context="javaScriptBlock"/>');
+    showPageImg('<carlos:encode value='${incoming.queueId()}' context="javaScriptBlock"/>', '<carlos:encode value='${incoming.folder()}' context="javaScriptBlock"/>', '<carlos:encode value='${incoming.name()}' context="javaScriptBlock"/>', '${incoming.page()}');
 </script>
 
-<script src="<%=request.getContextPath()%>/js/incomingDocumentFiling.js"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/incomingDocumentFiling.js"></script>
 </body>
 </html>

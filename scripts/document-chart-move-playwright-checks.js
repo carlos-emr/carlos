@@ -71,7 +71,7 @@ async function workflow(s) {
   }
   async function submit(viewer) {
     const [reply] = await Promise.all([
-      viewer.waitForResponse(r => r.request().method() === 'POST' && new URLSearchParams(r.request().postData()).get('method') === 'documentUpdateAjax').catch(error => {
+      viewer.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/documentManager/ManageDocumentUpdate')).catch(error => {
         throw new Error('The document metadata submission did not receive a response', {cause: error});
       }),
       viewer.locator(`#save${doc.id}`).click(),
@@ -101,7 +101,7 @@ async function workflow(s) {
     h.assert(reply.status() === 400 && (await reply.json()).accepted === false, 'The missing destination was not refused');
     await viewer.waitForFunction(id => document.getElementById('document-metadata-status-' + id)?.textContent
       === window.CarlosDocumentMutationMessages.rejected, doc.id);
-    consumeExpectedFailure(recorder, mark, {status: 400, path: /\/documentManager\/ManageDocument$/});
+    consumeExpectedFailure(recorder, mark, {status: 400, path: /\/documentManager\/ManageDocumentUpdate$/});
     h.assert(state() === before, 'The refused move changed the stored document, ownership, route, notes or links');
     await viewer.close();
   });

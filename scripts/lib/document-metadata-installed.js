@@ -58,7 +58,7 @@ function faultLedger(page, recorder, label, intent, transport, mode) {
 function actionIntent(kind, identity, endpoint, token) {
   assert(['queue', 'unlink'].includes(kind));
   const fields = kind === 'queue' ? {method: 'updateDocStatusInQueue', docid: identity.document, 'CSRF-TOKEN': token}
-    : {method: 'removeLinkFromDocument', docType: 'DOC', docId: identity.document, providerNo: identity.provider, 'CSRF-TOKEN': token};
+    : {docType: 'DOC', docId: identity.document, providerNo: identity.provider, 'CSRF-TOKEN': token};
   return Object.freeze({kind, document: identity.document, patient: identity.patient, provider: identity.provider,
     endpoint, token, body: new URLSearchParams(fields).toString()});
 }
@@ -72,7 +72,7 @@ async function waitStatus(page, id, state) {
 /** Dedicated opt-in phase: queue/provider dispositions are not shared with page-mutation tests. */
 async function runInstalledMetadata(session, fixture, schema) {
   const id = fixture.sourceId, root = String(session.config.baseUrl).replace(/\/?$/, '/');
-  const manage = new URL('documentManager/ManageDocument', root).href, queue = new URL('documentManager/inboxManage', root).href;
+  const manage = new URL('documentManager/ManageDocumentUpdate', root).href, unlink = new URL('documentManager/ManageDocumentRemoveProviderLink', root).href, queue = new URL('documentManager/inboxManage', root).href;
   const identity = {document: id, patient: session.patient, provider: session.provider, marker: session.marker,
     file: fixture.sourceFile, store: path.dirname(fixture.sourceFile)};
   const contexts = [], pages = new Set(), pending = new Set(), transports = new Set(), bindings = new WeakMap();
@@ -103,14 +103,14 @@ async function runInstalledMetadata(session, fixture, schema) {
         assert(bound && request.method() === 'POST', 'Unexpected installed metadata write');
         await bound.route(route); return;
       }
-      if (url.pathname.endsWith('/documentManager/ManageDocument')) {
-        assert.equal(url.searchParams.getAll('method').length, 1);
-        if (url.searchParams.get('method') === 'searchDocumentDescriptions') {
-          assert.deepEqual([...url.searchParams.keys()].sort(), ['method', 'term']);
+      if (/\/documentManager\/ManageDocument/.test(url.pathname)) {
+        const operation = url.pathname.split('/documentManager/ManageDocument')[1];
+        if (operation === 'SearchDescriptions') {
+          assert.deepEqual([...url.searchParams.keys()], ['term']);
           assert(url.searchParams.get('term').startsWith(session.marker + ' metadata '), 'Description lookup escaped the synthetic fixture');
         } else {
           assert.equal(url.searchParams.getAll('doc_no').length, 1); assert.equal(url.searchParams.get('doc_no'), id);
-          assert(['viewDocPage', 'showPage', 'display'].includes(url.searchParams.get('method')), 'Unexpected metadata document read');
+          assert(['ViewPage', 'ShowPage', 'Display'].includes(operation), 'Unexpected metadata document read');
         }
       }
       assert(!['/documentManager/SplitDocument', '/documentManager/inboxManage', '/oscarMDS/UpdateStatus', '/oscarMDS/FileReport']
@@ -215,12 +215,12 @@ async function runInstalledMetadata(session, fixture, schema) {
       await session.step('provider unlink ' + mode + ' removes the anchor only after confirmed acceptance', async () => {
         const label = 'stored-metadata-unlink-' + mode, page = await viewer(first, label);
         const token = await page.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-        const intent = actionIntent('unlink', identity, manage, token), current = transport(intent, mode);
+        const intent = actionIntent('unlink', identity, unlink, token), current = transport(intent, mode);
         const anchor = page.locator('#forms_' + id + ' a[onclick*="removeLink("]');
         assert.equal(await anchor.count(), 1);
         assert(isOwnedUnlinkAnchor(await anchor.getAttribute('onclick'), id, identity.provider),
           'Unlink anchor is not the exact owned provider');
-        bind(page, manage, current);
+        bind(page, unlink, current);
         const ledger = mode === 'real' ? null : faultLedger(page, session.recorder, label, intent, current, mode);
         try {
           await anchor.click(); await waitStatus(page, id, mode === 'real' ? 'saved' : mode === 'rejected500' ? 'rejected' : 'uncertain');

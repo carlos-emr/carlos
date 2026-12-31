@@ -33,29 +33,22 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
-import org.openpdf.text.pdf.PdfReader;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.rendering.ImageType;
-import org.apache.pdfbox.rendering.PDFRenderer;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.DateTimeFormatUtils;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PostMapping;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory;
-import io.github.carlos_emr.carlos.documentManager.DocumentLink;
-import io.github.carlos_emr.carlos.documentManager.DocumentPageCache;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
@@ -65,90 +58,47 @@ import io.github.carlos_emr.carlos.documentManager.IncomingDocUtil;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.HtmlResponse;
-import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentStorageName;
-import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
 import org.springframework.transaction.PlatformTransactionManager;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
-import org.apache.commons.io.FilenameUtils;
-import org.owasp.encoder.Encode;
 
-import javax.imageio.ImageIO;
-import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import java.awt.*;
-import java.awt.image.BufferedImage;
 import java.io.*;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.*;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
- * Struts2 action for document viewing, updating, routing, and incoming document processing
- * in the CARLOS EMR document management system.
+ * Changes stored documents and files incoming ones.
  *
- * <p>Uses a method-based routing pattern via a static {@code ACTIONS} map that dispatches
- * the request parameter "method" to the corresponding handler. Supported operations include:
- * <ul>
- *   <li>Document viewing as PDF or rendered PNG images with caching</li>
- *   <li>Document metadata updates (description, type, observation date)</li>
- *   <li>Provider inbox routing and demographic linking</li>
- *   <li>Incoming document filing from the incoming document queue to the document store</li>
- *   <li>Document refiling between queues</li>
- *   <li>Document info/annotation/tickler display</li>
- * </ul>
- *
- * <p>PDF page counting uses OpenPDF {@link PdfReader} for existing documents in the
- * document store. Incoming document rendering uses Apache PDFBox for PDF-to-PNG conversion.
- *
- * <p>Security: All operations require the {@code _edoc} read or write privilege. File
- * paths are validated using {@link PathValidationUtils}. HTTP response headers are
- * sanitized to prevent response splitting attacks.
- *
- * @see AddEditDocumentController
  * @see IncomingDocUtil
- * @see EDocUtil
- * @see PathValidationUtils
  * @since 2008-09-10
  */
-@PageController
-public class ManageDocumentController extends PageSupport {
+@Controller
+public class ManageDocumentController {
 
-    /** Suggestions the description typeahead returns. */
-    private static final int DESCRIPTION_SUGGESTIONS = 20;
-    /** Candidate documents read per description page (the DAO's maximum). */
-    private static final int DESCRIPTION_PAGE_SIZE = 100;
-    /** Pages a single typeahead request may authorize before answering with what it found. */
-    static final int DESCRIPTION_SCAN_PAGES = 10;
     private static final String DEMOGRAPHIC_MODULE = "demographic";
-    private static final String HEADER_ALLOW = "Allow";
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     private final Logger log = MiscUtils.getLogger();
 
-    private final transient DocumentDao documentDao;
-    private final transient QueueDao queueDao;
-    private final transient CtlDocumentDao ctlDocumentDao;
-    private final transient ProviderInboxRoutingDao providerInboxRoutingDAO;
-    private final transient SecurityInfoManager securityInfoManager;
+    private final DocumentDao documentDao;
+    private final QueueDao queueDao;
+    private final CtlDocumentDao ctlDocumentDao;
+    private final ProviderInboxRoutingDao providerInboxRoutingDAO;
+    private final SecurityInfoManager securityInfoManager;
     private final DemographicDao demographicDao;
     private final DemographicMergedDao demographicMergedDao;
     private final DocumentAssignmentHistory documentAssignmentHistory;
@@ -188,158 +138,20 @@ public class ManageDocumentController extends PageSupport {
 
     private static final String DOCUMENT_DIR = CarlosProperties.getInstance().getDocumentDirectory();
 
-    /**
-     * Ceiling on one rendered page. A crafted PDF can declare a page box of arbitrary size;
-     * at 144 dpi a 200-by-200-inch page would ask for over 800 megapixels and exhaust the heap
-     * before any limit downstream applied.
-     */
-    private static final long MAX_RENDER_MEGAPIXELS = 30L;
-
     // Canonical incoming-document queue subdirectories. Kept in sync with the allowlist
     // enforced by IncomingDocUtil.getIncomingDocumentFilePath.
     private static final Set<String> ALLOWED_INCOMING_QUEUE_DIRS = Set.of("Fax", "Mail", "File", "Refile");
     private static final int MAX_INCOMING_DOCUMENT_MOVE_ATTEMPTS = 1000;
 
-    private static final Map<String, ActionHandler> ACTIONS = new HashMap<>();
-
-    // The parameter "method" names the document operation (view, update, refile, add, and so on).
-    static {
-        ACTIONS.put("refileDocumentAjax", (ctx, request, response, _) -> {
-            ctx.refileDocumentAjax(request, response);
-            return NONE;
-        });
-        ACTIONS.put("viewDocPage", (ctx, request, response, _) -> ctx.directResponse(response, "viewDocPage",
-                () -> ctx.viewDocPage(request, response)));
-        ACTIONS.put("display", (ctx, request, response, _) -> ctx.directResponse(response, "display",
-                () -> ctx.display(request, response)));
-        ACTIONS.put("viewAnnotationAcknowledgementTickler", (ctx, request, response, _) -> ctx.directResponse(response, "viewAnnotationAcknowledgementTickler",
-                () -> ctx.viewAnnotationAcknowledgementTickler(request, response)));
-        ACTIONS.put("viewDocumentDescription", (ctx, request, response, _) -> ctx.directResponse(response, "viewDocumentDescription",
-                () -> ctx.viewDocumentDescription(request, response)));
-        ACTIONS.put("viewIncomingDocPageAsPdf", (ctx, request, response, _) -> ctx.directResponse(response, "viewIncomingDocPageAsPdf",
-                () -> ctx.viewIncomingDocPageAsPdf(request, response)));
-        ACTIONS.put("viewIncomingDocPageAsImage", (ctx, request, response, _) -> ctx.directResponse(response, "viewIncomingDocPageAsImage",
-                () -> ctx.viewIncomingDocPageAsImage(request, response)));
-        ACTIONS.put("displayIncomingDocs", (ctx, request, response, _) -> ctx.directResponse(response, "displayIncomingDocs",
-                () -> ctx.displayIncomingDocs(request, response)));
-        ACTIONS.put("documentUpdate", (ctx, request, response, _) -> ctx.documentUpdate(request, response));
-        ACTIONS.put("documentUpdateAjax", (ctx, request, response, _) -> ctx.directResponse(response, "documentUpdateAjax",
-                () -> ctx.documentUpdateAjax(request, response)));
-        ACTIONS.put("getDemoNameAjax", (ctx, request, response, _) -> ctx.directResponse(response, "getDemoNameAjax",
-                () -> ctx.getDemoNameAjax(request, response)));
-        ACTIONS.put("showPage", (ctx, request, response, _) -> ctx.directResponse(response, "showPage",
-                () -> ctx.showPage(request, response)));
-        ACTIONS.put("view", (ctx, request, response, _) -> ctx.directResponse(response, "view",
-                () -> ctx.view(request, response)));
-        ACTIONS.put("addIncomingDocument", (ctx, request, response, messages) -> ctx.addIncomingDocument(request, response, messages));
-        //  Enable calling the method to remove providers
-        ACTIONS.put("removeLinkFromDocument", (ctx, request, response, _) -> {
-            ctx.removeLinkFromDocument(request, response);
-            return NONE;
-        });
-        ACTIONS.put("viewDocumentInfo", (ctx, request, response, _) -> ctx.directResponse(response, "viewDocumentInfo",
-                () -> ctx.viewDocumentInfo(request, response)));
-        ACTIONS.put("searchDocumentDescriptions", (ctx, request, response, _) -> ctx.directResponse(response, "searchDocumentDescriptions",
-                () -> ctx.searchDocumentDescriptions(request, response)));
-    }
-
     /**
-     * Main Struts2 entry point. Dispatches to the appropriate handler method based on the
-     * "method" request parameter using the static {@code ACTIONS} map. Falls back to
-     * {@link #documentUpdate(HttpServletRequest, HttpServletResponse)} if no method is specified and document parameters are present.
-     *
-     * @return String the Struts2 result name, or "error" if no valid handler is found
+     * Saves the description, the type and the date of a document, sends it to providers and files it to a patient. The
+     * answer is JSON with the number of the patient, and so is a refusal.
      */
-    @GetOrPostMapping("/documentManager/ManageDocument")
-    @RequiresSignIn("checks _edoc, for the patient when the request names one")
-    @Outcome(name = "displaySingleDoc", view = "/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp")
-    @Outcome(name = "nextIncomingDoc", view = "/WEB-INF/jsp/documentManager/incomingDocs.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/error/failure.jsp", onFailure = true)
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
-        String method = request.getParameter("method");
-        ActionHandler handler = ACTIONS.get(method);
-
-        if (handler != null) {
-            try {
-                return handler.handle(this, request, response, messages);
-            } catch (SecurityException e) {
-                log.warn("Authorization denied in {}(): method={}: {}", LogSafe.sanitize(method), LogSafe.exceptionTrace(e));
-                if (response.isCommitted()) {
-                    return NONE;
-                }
-                try {
-                    response.sendError(HttpServletResponse.SC_FORBIDDEN);
-                } catch (IOException ioe) {
-                    log.error("Unable to send authorization failure for {}(): {}", LogSafe.sanitize(method), LogSafe.exceptionTrace(ioe));
-                }
-                return NONE;
-            } catch (Exception e) {
-                log.error("Error in {}(): {}", LogSafe.sanitize(method), LogSafe.exceptionTrace(e)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-                if (response.isCommitted()) {
-                    return NONE;
-                }
-                messages.addErrorText("An error occurred while processing the document. Please try again or contact your system administrator.");
-                return "error";
-            }
-        }
-
-        // Only call documentUpdate() if no method is specified and required parameters are present
-        if (method == null || method.trim().isEmpty()) {
-            String documentId = request.getParameter("documentId");
-            String documentDescription = request.getParameter("documentDescription");
-
-            // Check if this looks like a documentUpdate request
-            if (documentId != null || documentDescription != null) {
-                return documentUpdate(request, response);
-            }
-        }
-
-        log.error("No valid method found and insufficient parameters for documentUpdate. Method: {}", LogSafe.sanitize(method)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-        messages.addErrorText("Invalid request. The requested operation could not be performed.");
-        return "error";
-    }
-
-    /** Functional interface for method-based action dispatch handlers. */
-    @FunctionalInterface
-    private interface ActionHandler {
-        String handle(ManageDocumentController ctx, HttpServletRequest request, HttpServletResponse response,
-                PageMessages messages) throws Exception;
-    }
-
-    @FunctionalInterface
-    private interface DirectResponseHandler {
-        void handle() throws Exception;
-    }
-
-    private String directResponse(HttpServletResponse response,
-            String method, DirectResponseHandler handler) throws Exception {
-        try {
-            handler.handle();
-        } catch (SecurityException e) {
-            log.warn("Authorization denied in direct response handler {}(): method={}: {}", LogSafe.sanitize(method), LogSafe.exceptionTrace(e));
-            if (!response.isCommitted()) {
-                response.sendError(HttpServletResponse.SC_FORBIDDEN);
-            }
-        } catch (Exception e) {
-            log.error("Error in direct response handler {}(): {}", LogSafe.sanitize(method), LogSafe.exceptionTrace(e)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-            if (!response.isCommitted()) {
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            }
-        }
-        return NONE;
-    }
-
-    /**
-     * AJAX handler for updating document metadata (description, type, observation date),
-     * routing to provider inboxes, and linking to patient demographics. Responds with
-     * a JSON object containing the patient ID.
-     *
-     * @throws SecurityException if the user lacks _edoc write privilege
-     */
+    @PostMapping("/documentManager/ManageDocumentUpdate")
+    @RequiresSignIn("checks _edoc for the patients of the document and answers a refusal as JSON")
     public void documentUpdateAjax(HttpServletRequest request, HttpServletResponse response) {
-        if (!requireMetadataPost(request, response)) return;
         MetadataUpdate result;
-        try { result = updateStoredMetadata(request, true); }
+        try { result = updateStoredMetadata(request); }
         catch (RuntimeException failure) { writeMetadataFailure(request, response,
                 failure, request.getParameter("documentId")); return; }
         ObjectNode jsonObject = objectMapper.createObjectNode().put("success", true).put("accepted", true)
@@ -356,8 +168,8 @@ public class ManageDocumentController extends PageSupport {
         }
     }
 
-    /** Both metadata entry points authorize the actual source and serialize routing on its row. */
-    private MetadataUpdate updateStoredMetadata(HttpServletRequest request, boolean ajax) {
+    /** Checks the rights for the document itself and serializes routing on its row. */
+    private MetadataUpdate updateStoredMetadata(HttpServletRequest request) {
         String documentId = singleMetadataParameter(request, "documentId");
         String alias = singleMetadataParameter(request, "doc_no");
         if (documentId == null || documentId.isEmpty()) documentId = alias;
@@ -409,7 +221,7 @@ public class ManageDocumentController extends PageSupport {
                 for (String provider : new LinkedHashSet<>(Arrays.asList(providers))) {
                     providerInboxRoutingDAO.addToProviderInboxStrict(provider, Integer.parseInt(sourceId), LabResultData.DOCUMENT);
                 }
-                if (ajax && !providerInboxRoutingDAO.removeLinkFromDocument("DOC", Integer.parseInt(sourceId), "0")) {
+                if (!providerInboxRoutingDAO.removeLinkFromDocument("DOC", Integer.parseInt(sourceId), "0")) {
                     throw new IllegalStateException("Unassigned provider cleanup was not confirmed");
                 }
             }
@@ -611,53 +423,14 @@ public class ManageDocumentController extends PageSupport {
         return HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
     }
 
-    private boolean requireMetadataPost(HttpServletRequest request, HttpServletResponse response) {
-        if ("POST".equals(request.getMethod())) return true;
-        response.setHeader(HEADER_ALLOW, "POST");
-        response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        return false;
-    }
-
-    /**
-     * AJAX handler that returns the demographic (patient) name for the specified
-     * demographic number as a JSON response.
-     *
-     * @throws SecurityException if the user lacks _demographic read privilege
-     */
-    public void getDemoNameAjax(HttpServletRequest request, HttpServletResponse response) {
-        String dn = request.getParameter("demo_no");
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", dn)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-
-        if (dn != null && !dn.matches("^\\d+$")) {
-            throw new SecurityException("Invalid demographic number");
-        }
-
-        HashMap hm = new HashMap();
-        hm.put("demoName", getDemoName(LoggedInInfo.getLoggedInInfoFromSession(request), dn));
-        ObjectNode jsonObject = objectMapper.valueToTree(hm);
-        try {
-            response.setContentType("application/json;charset=UTF-8");
-            // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON API response with application/json content-type and Jackson serialization
-            response.getOutputStream().write(jsonObject.toString().getBytes(StandardCharsets.UTF_8)); // CodeQL[java/xss] JSON response — application/json content-type with Jackson serialization
-        } catch (IOException e) {
-            MiscUtils.getLogger().error("IOException writing JSON response in getDemoNameAjax", e);
-            if (!response.isCommitted()) {
-                response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            }
-        }
-    }
-
     /**
      * Removes a provider's inbox routing link from a document and returns the remaining
      * linked providers as a JSON response.
      *
-     * @throws SecurityException if the user lacks _edoc write privilege
      */
+    @PostMapping("/documentManager/ManageDocumentRemoveProviderLink")
+    @RequiresSignIn("checks _edoc for the patients of the document and answers a refusal as JSON")
     public void removeLinkFromDocument(HttpServletRequest request, HttpServletResponse response) {
-        if (!requireMetadataPost(request, response)) return;
         String docId = request.getParameter("docId");
         ObjectNode jsonObject;
         try {
@@ -697,29 +470,13 @@ public class ManageDocumentController extends PageSupport {
         }
     }
 
-    /**
-     * AJAX handler that refiles a document to a different queue and answers the request itself.
-     *
-     * @throws SecurityException if the user lacks _edoc write privilege
-     */
+    /** Copies a stored document into the folder of a queue, from where it is filed again. The answer has no content. */
+    @PostMapping("/documentManager/ManageDocumentRefile")
+    @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
     public void refileDocumentAjax(HttpServletRequest request, HttpServletResponse response) {
 
         String documentId = request.getParameter("documentId");
         String queueId = request.getParameter("queueId");
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-
-        if (!"POST".equals(request.getMethod())) {
-            try {
-                response.setHeader(HEADER_ALLOW, "POST");
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            } catch (IOException e) {
-                log.error("Unable to send invalid refile method response: {}", LogSafe.exceptionTrace(e));
-            }
-            return;
-        }
 
         int parsedDocumentId = parsePositiveInteger(documentId);
         int parsedQueueId = parsePositiveInteger(queueId);
@@ -780,44 +537,6 @@ public class ManageDocumentController extends PageSupport {
         } catch (NumberFormatException e) {
             return -1;
         }
-    }
-
-    /**
-     * Updates document metadata and routing, then forwards to the single document display view.
-     * Handles description, type, observation date, provider routing, and demographic linking.
-     *
-     * @return String the Struts2 result name ("displaySingleDoc" or "error")
-     * @throws SecurityException if the user lacks _edoc write privilege
-     */
-    public String documentUpdate(HttpServletRequest request, HttpServletResponse response) {
-        if (!requireMetadataPost(request, response)) return NONE;
-        MetadataUpdate result;
-        try { result = updateStoredMetadata(request, false); }
-        catch (RuntimeException failure) {
-            String documentId = request.getParameter("documentId");
-            writeMetadataFailure(request, response,
-                    failure, documentId == null ? request.getParameter("doc_no") : documentId);
-            return NONE;
-        }
-        String demoName = result.patient() == null ? "" : getDemoName(LoggedInInfo.getLoggedInInfoFromSession(request), result.patient());
-        request.setAttribute("demoName", demoName);
-        request.setAttribute("segmentID", result.documentId());
-        request.setAttribute("providerNo", request.getParameter("providerNo"));
-        request.setAttribute("searchProviderNo", request.getParameter("searchProviderNo"));
-        request.setAttribute("status", request.getParameter("status"));
-        return "displaySingleDoc";
-    }
-
-    /**
-     * Retrieves the formatted demographic (patient) name for the given demographic number.
-     *
-     * @param loggedInInfo LoggedInInfo the current user's session information
-     * @param demog String the patient demographic number
-     * @return String the formatted patient name
-     */
-    private String getDemoName(LoggedInInfo loggedInInfo, String demog) {
-        // Get demographic name based on login info and the demographic number of patient
-        return EDocUtil.getDemographicName(loggedInInfo, demog);
     }
 
     /**
@@ -882,708 +601,13 @@ public class ManageDocumentController extends PageSupport {
      */
 
     /**
-     * Checks whether a cached PNG rendering exists for the given document page.
-     *
-     * @param d Document the document to look up in the cache
-     * @param pageNum Integer the 1-based page number, may be null
-     * @return File the cached PNG file if it exists, or null
+     * Files an incoming document: moves the PDF into the store, records it, sends it to the chosen providers, links it to
+     * the patient and writes a note in the chart. Refused before anything is moved: a request without rights, a document
+     * that has changed since it was shown, and fields that cannot be stored.
      */
-    private File hasCacheVersion2(Document d, Integer pageNum) {
-        return hasCacheVersion2(d, pageNum, DocumentPageCache.DEFAULT_RENDER_DPI);
-    }
-
-    /**
-     * Cache lookup at a specific resolution. The DPI is part of the key, or a zoomed
-     * request would be served the 96 dpi image it happens to find.
-     */
-    private File hasCacheVersion2(Document d, Integer pageNum, int dpi) {
-        File cacheDir = PathValidationUtils.resolveConfiguredDirectory(DocumentPageCache.getDocumentCacheDir(), "DOCUMENT_CACHE_DIR");
-        Path outFile = PathValidationUtils.validateGeneratedChildPath(PathValidationUtils.validateGeneratedFileName(DocumentPageCache.cacheName(d, pageNum, dpi)), cacheDir).toPath();
-        if (!Files.exists(outFile)) {
-            return null;
-        }
-        return outFile.toFile();
-    }
-
-    /**
-     * Reads the optional {@code dpi} request parameter against {@link DocumentPageCache#ALLOWED_RENDER_DPI}.
-     * Anything absent, unparseable or outside the allowlist falls back to the default rather
-     * than failing, so an old link without the parameter still works.
-     */
-    private int resolveRequestedDpi(HttpServletRequest request) {
-        String raw = request.getParameter("dpi");
-        if (raw == null || raw.isBlank()) {
-            return DocumentPageCache.DEFAULT_RENDER_DPI;
-        }
-        try {
-            int requested = Integer.parseInt(raw.trim());
-            return DocumentPageCache.ALLOWED_RENDER_DPI.contains(requested) ? requested : DocumentPageCache.DEFAULT_RENDER_DPI;
-        } catch (NumberFormatException e) {
-            return DocumentPageCache.DEFAULT_RENDER_DPI;
-        }
-    }
-
-    /** Returned by the renderer when a page cannot be produced; never written to the response. */
-    private static final byte[] EMPTY_IMAGE = new byte[0];
-
-    /**
-     * Answers a failed page render with a real status. A direct-response action owns its own
-     * error response: returning a Struts result here would let an HTML error page be written
-     * where an image was requested.
-     */
-    private void sendRenderFailure(HttpServletResponse response) {
-        try {
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        } catch (IOException e) {
-            log.error("Could not send the page-render failure status: {}", LogSafe.exceptionTrace(e));
-        }
-    }
-
-    private void sendRenderBusy(HttpServletResponse response, BoundedPdfTask.BusyException busy) {
-        response.setHeader("Retry-After", String.valueOf(BoundedPdfTask.RETRY_AFTER_SECONDS));
-        response.setHeader("Cache-Control", "no-store");
-        try {
-            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, busy.getMessage());
-        } catch (IOException e) {
-            log.error("Could not send the page-render busy status: {}", LogSafe.exceptionTrace(e));
-        }
-    }
-
-    /** The same stored-source gate protects both the viewer and its direct metadata/image requests. */
-    private void requireDocumentPatientAccess(HttpServletRequest currentRequest, HttpServletResponse response,
-            String docNo) {
-        response.setHeader("Cache-Control", "no-store");
-        LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(currentRequest);
-        IncomingDocumentCapacityResponse.requireStoredDocumentReadAccess(securityInfoManager, info, Integer.parseInt(docNo));
-    }
-
-    /** Writes the audit row of one view, filed under the patient the document belongs to. */
-    private void logDocumentRead(HttpServletRequest request, String docNo) {
-        String provider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(); // NOSONAR javabugs:S2259 - every caller has refused a request without a login
-        CtlDocument link = ctlDocumentDao.getCtrlDocument(Integer.parseInt(docNo));
-        if (link != null && link.isDemographicDocument()) {
-            LogAction.addLog(provider, LogConst.READ, LogConst.CON_DOCUMENT, docNo, request.getRemoteAddr(), "" + link.getId().getModuleId());
-        } else {
-            LogAction.addLog(provider, LogConst.READ, LogConst.CON_DOCUMENT, docNo, request.getRemoteAddr());
-        }
-    }
-
-    /**
-     * Renders a page at the default resolution. Delegates; holds no path sinks of its own.
-     *
-     * @param d Document the document to render
-     * @param pageNum Integer the 1-based page number to render
-     * @return byte[] the PNG bytes, or an empty array on failure — see the 3-arg overload
-     */
-    public byte[] createCacheVersion2(Document d, Integer pageNum) throws BoundedPdfTask.BusyException {
-        return createCacheVersion2(d, pageNum, DocumentPageCache.DEFAULT_RENDER_DPI);
-    }
-
-    /**
-     * Renders a specific page of a PDF document as a PNG image using Apache PDFBox, saves it to
-     * the document cache directory, and returns the image bytes. Refuses pages whose pixel count
-     * would exceed {@link #MAX_RENDER_MEGAPIXELS}.
-     *
-     * @param d Document the document to render
-     * @param pageNum Integer the 1-based page number to render
-     * @param dpi one of {@link DocumentPageCache#ALLOWED_RENDER_DPI}; callers must resolve it through
-     *            {@link #resolveRequestedDpi} rather than passing request data
-     * @return the PNG bytes, or an empty array if rendering fails or the page is out of
-     *         bounds. Callers must treat an empty array as a failure and send an error
-     *         status; writing it would serve a zero-byte image under a 200.
-     */
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    // Sonar S2629: error level is always enabled here, and LogSafe.sanitize is a cheap CRLF/length
-    // guard. Gating it behind isErrorEnabled() adds a branch that is never false and makes a
-    // security control conditional.
-    @SuppressWarnings("java:S2629") // error level is always enabled; LogSafe.sanitize is required, not optional
-    public byte[] createCacheVersion2(Document d, Integer pageNum, int dpi) throws BoundedPdfTask.BusyException {
-        if (!DocumentPageCache.ALLOWED_RENDER_DPI.contains(dpi)) return EMPTY_IMAGE;
-        try {
-            return BoundedPdfTask.runWithin(
-                    30, "document-page-render", () -> renderPageToCache(d, pageNum, dpi));
-        } catch (BoundedPdfTask.BusyException busy) {
-            throw busy;
-        } catch (IOException failure) {
-            log.warn("Document page rendering failed ({})", failure.getClass().getSimpleName());
-            return EMPTY_IMAGE;
-        }
-    }
-
-    // FindSecBugs PATH_TRAVERSAL_IN: the render body lives here rather than in
-    // createCacheVersion2, so the containment guard has to be declared on this method too --
-    // both paths below are resolved through PathValidationUtils before anything is opened.
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    private byte[] renderPageToCache(Document d, Integer pageNum, int dpi) throws BoundedPdfTask.BusyException {
-        File documentDir = PathValidationUtils.resolveConfiguredDirectory(DOCUMENT_DIR, "DOCUMENT_DIR");
-        Path pdfPath = PathValidationUtils.validateExistingPath(new File(documentDir, d.getDocfilename()), documentDir).toPath();
-        File cacheDir = PathValidationUtils.resolveConfiguredDirectory(DocumentPageCache.getDocumentCacheDir(), "DOCUMENT_CACHE_DIR");
-        Path pngFile = PathValidationUtils.validateGeneratedChildPath(PathValidationUtils.validateGeneratedFileName(DocumentPageCache.cacheName(d, pageNum, dpi)), cacheDir).toPath();
-
-        try (io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock.Lease lease =
-                     io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock.acquireForRender(pdfPath.toFile(), documentDir);
-             ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            try (PDDocument pdf = Loader.loadPDF(pdfPath.toFile(), IOUtils.createTempFileOnlyStreamCache())) {
-                // Validate page number is within bounds
-                if (pageNum == null) {
-                    log.error("Page number is null for document"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-                    return EMPTY_IMAGE;
-                }
-
-                int pageIndex = pageNum - 1;
-                int totalPages = pdf.getNumberOfPages();
-                if (pageIndex < 0 || pageIndex >= totalPages) {
-                    log.error("Invalid page number {} for document with {} pages", pageNum, totalPages); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-                    return EMPTY_IMAGE;
-                }
-
-                org.apache.pdfbox.pdmodel.common.PDRectangle mediaBox =
-                        pdf.getPage(pageIndex).getCropBox();
-                if (!isRenderWithinPixelLimit(mediaBox, dpi)) {
-                    log.error("Refusing to render page {} of document: pixel dimensions exceed the limit", pageNum);
-                    return EMPTY_IMAGE;
-                }
-
-                PDFRenderer rend = new PDFRenderer(pdf);
-                BufferedImage image = rend.renderImageWithDPI(pageIndex, dpi, ImageType.RGB);
-
-                if (!ImageIO.write(image, "png", baos)) {
-                    throw new IOException("PNG writer unavailable");
-                }
-                Path stagedPng = Files.createTempFile(cacheDir.toPath(), "page-render-", ".png");
-                try {
-                    Files.write(stagedPng, baos.toByteArray());
-                    Files.move(stagedPng, pngFile, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                } finally {
-                    Files.deleteIfExists(stagedPng);
-                }
-
-                image.flush();
-            }
-
-            return baos.toByteArray();
-        } catch (BoundedPdfTask.BusyException busy) {
-            throw busy;
-        } catch (Exception e) {
-            log.error("Error decoding pdf file: {}", LogSafe.exceptionTrace(e)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-            return EMPTY_IMAGE;
-        }
-    }
-
-    /**
-     * Renders a specific document page as a PNG image based on the "page" request parameter.
-     *
-     * @throws Exception if page rendering fails
-     */
-    public void showPage(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        getPage(request, response, Integer.parseInt(request.getParameter("page")));
-    }
-
-    /**
-     * Renders the first page of a document as a PNG image.
-     */
-    public void view(HttpServletRequest request, HttpServletResponse response) {
-        getPage(request, response, 1);
-    }
-
-    /**
-     * Retrieves or generates a cached PNG rendering of the specified document page
-     * and writes it to the HTTP response. Uses the document cache for performance.
-     *
-     * @param pageNum int the 1-based page number to render
-     */
-    public void getPage(HttpServletRequest request, HttpServletResponse response, int pageNum) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-
-        String doc_no = request.getParameter("doc_no");
-        requireDocumentPatientAccess(request, response, doc_no);
-        log.debug("Document No :{}", LogSafe.sanitize(doc_no));
-        logDocumentRead(request, doc_no);
-        Document d = documentDao.getDocument(doc_no);
-        if (d == null) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            return;
-        }
-
-        log.debug("Rendering selected document"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-
-        int dpi = resolveRequestedDpi(request);
-        File outfile = hasCacheVersion2(d, pageNum, dpi);
-
-        byte[] pdfBytes = null;
-        if (outfile == null) {
-            try {
-                pdfBytes = createCacheVersion2(d, pageNum, dpi);
-            } catch (BoundedPdfTask.BusyException busy) {
-                sendRenderBusy(response, busy);
-                return;
-            }
-            if (pdfBytes.length == 0) {
-                // Rendering failed or the page is out of range. Writing the empty array would
-                // serve a zero-byte PNG under a 200, which reaches an <img> tag as a broken
-                // image with nothing in the network log to explain it.
-                sendRenderFailure(response);
-                return;
-            }
-        }
-
-        // Content type must be set BEFORE the body: setResponse writes the bytes and closes
-        // the output stream, so a header set afterwards is silently dropped and the image was
-        // served with no Content-Type at all. Browsers sniffed the PNG magic bytes, which is
-        // why this went unnoticed, but a stricter client or proxy has nothing to go on.
-        response.setContentType("image/png");
-
-        if (outfile != null) {
-            setResponse(response, outfile);
-        } else {
-            setResponse(response, pdfBytes);
-        }
-
-        // Deliberately left after the write, where it has no effect. These bytes are consumed
-        // by <img> tags in showDocument and the annotation viewer; newly activating an
-        // "attachment" disposition would turn an inline page image into a download prompt.
-        response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(
-                IncomingDocumentStorageName.displayName(d.getDocfilename()), "document"));
-    }
-
-    /**
-     * Views a specific page of a document as a PNG image. For non-PDF documents,
-     * delegates to {@link #display}. Uses caching for PDF page rendering.
-     *
-     * @throws SecurityException if the user lacks _edoc read privilege
-     */
-    public void viewDocPage(HttpServletRequest request, HttpServletResponse response) {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-
-        log.debug("in viewDocPage");
-
-        String doc_no = request.getParameter("doc_no");
-        requireDocumentPatientAccess(request, response, doc_no);
-        String pageNum = request.getParameter("curPage");
-        if (pageNum == null) {
-            pageNum = "1";
-        }
-        Integer pn = Integer.parseInt(pageNum);
-        log.debug("Document No :{}", LogSafe.sanitize(doc_no));
-
-        Document d = documentDao.getDocument(doc_no);
-        //if the file is not a pdf, use display function, which also writes the audit row
-        if (d != null && !(d.getContenttype().equals("application/pdf") || d.getDocfilename().endsWith(".pdf"))) {
-            try {
-                display(request, response);
-            } catch (Exception e) {
-                log.error("Error while displaying document: {}", LogSafe.exceptionTrace(e));
-            }
-            return;
-        }
-        logDocumentRead(request, doc_no);
-        if (d == null) {
-            log.error("Document not found for ID: {}", LogSafe.sanitize(doc_no)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-            try {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Document not found");
-            } catch (IOException e) {
-                log.error("Error sending error response: {}", LogSafe.exceptionTrace(e));
-            }
-            return;
-        }
-
-        log.debug("Rendering selected document"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-
-        String name = d.getDocfilename() + "_" + pn + ".png";
-        log.debug("name {}", LogSafe.sanitize(name)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-
-        File outfile = hasCacheVersion2(d, pn);
-        response.setContentType("image/png");
-        response.setHeader("Content-Disposition", ContentDispositionHeader.attachment(name, "document.png"));
-
-        if (outfile != null) {
-            setResponse(response, outfile);
-        } else {
-            byte[] pdfBytes;
-            try {
-                pdfBytes = createCacheVersion2(d, pn);
-            } catch (BoundedPdfTask.BusyException busy) {
-                sendRenderBusy(response, busy);
-                return;
-            }
-            if (pdfBytes.length == 0) {
-                sendRenderFailure(response);
-                return;
-            }
-            setResponse(response, pdfBytes);
-        }
-
-    }
-
-    /**
-     * Returns the total page count of a PDF document as a JSON response.
-     * Uses OpenPDF PdfReader with try-with-resources for page counting.
-     *
-     * @throws SecurityException if the user lacks _edoc read privilege
-     */
-    public void getDocPageNumber(HttpServletRequest request, HttpServletResponse response) {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-
-        String doc_no = request.getParameter("doc_no");
-        requireDocumentPatientAccess(request, response, doc_no);
-        String docdownload = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
-        // File documentDir = new File(docdownload);
-        Document d = documentDao.getDocument(doc_no);
-        String filePath = docdownload + d.getDocfilename();
-
-        int numOfPage = 0;
-        try (PdfReader reader = new PdfReader(filePath)) {
-            numOfPage = reader.getNumberOfPages();
-
-            HashMap hm = new HashMap();
-            hm.put("numOfPage", numOfPage);
-            ObjectNode jsonObject = objectMapper.valueToTree(hm);
-            response.setContentType("application/json;charset=UTF-8");
-            response.getOutputStream().write(jsonObject.toString().getBytes(StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            MiscUtils.getLogger().error("IOException reading PDF page count for doc_no: " + LogSafe.sanitize(doc_no), e); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-            if (!response.isCommitted()) {
-                response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            }
-        }
-    }
-
-    /**
-     * Displays a document by writing its binary content to the HTTP response with
-     * the appropriate content type. Supports both file-system-stored documents and
-     * legacy HTML documents stored in the docxml database field.
-     *
-     * @throws Exception if the document file does not exist and no docxml fallback is available
-     * @throws SecurityException if the user lacks _edoc read privilege
-     */
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public void display(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-
-        String doc_no = request.getParameter("doc_no");
-        requireDocumentPatientAccess(request, response, doc_no);
-        log.debug("Document No :{}", LogSafe.sanitize(doc_no)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-
-        String docxml = null;
-        String contentType = null;
-        byte[] contentBytes = null;
-        String filename = null;
-
-        logDocumentRead(request, doc_no);
-
-        Document d = documentDao.getDocument(doc_no);
-        if (d == null) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            return;
-        }
-
-        log.debug("Rendering selected document"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-
-        docxml = Document.isEconsultImportMarker(d.getDocxml()) ? null : d.getDocxml();
-        contentType = d.getContenttype();
-        filename = d.getDocfilename();
-
-        File documentDirectory = PathValidationUtils.resolveConfiguredDirectory(
-                CarlosProperties.getInstance().getProperty("DOCUMENT_DIR", DOCUMENT_DIR), "DOCUMENT_DIR");
-        Path file = PathValidationUtils.validateExistingPath(new File(documentDirectory, filename), documentDirectory).toPath();
-
-        if (Files.exists(file)) {
-            contentBytes = Files.readAllBytes(file);
-        } else if (docxml == null || docxml.trim().isEmpty()) {
-            // No stored HTML fallback is available, so fail before any response bytes are written.
-            if (log.isWarnEnabled()) {
-                log.warn("Local document file is missing for eDoc: documentId={}", LogSafe.sanitizeObject(d.getId()));
-            }
-            throw new IllegalStateException("Local document file is missing");
-        }
-
-        response.setHeader("X-Content-Type-Options", "nosniff");
-
-        if (docxml != null && !docxml.trim().equals("")) {
-            // Generated Add Link pages contain only a validated top-level redirect. The stored name
-            // carries EDoc's save timestamp in front of "link"; matching the bare name sent every
-            // saved link to the sandboxed viewer, where the meta refresh is refused.
-            if (DocumentLink.isStoredLinkFileName(filename)) {
-                Optional<String> upgraded = DocumentLink.upgradeLegacyRedirectHtml(docxml);
-                // A former link page's script cannot run in the sandboxed viewer, so one whose
-                // address cannot be made a redirect would open blank: show its address instead.
-                docxml = upgraded.isPresent() ? upgraded.get()
-                        : DocumentLink.legacyLinkNoticeHtml(docxml, legacyLinkNotice(request)).orElse(docxml);
-                if (DocumentLink.isGeneratedRedirectHtml(docxml)) {
-                    response.setHeader("Content-Security-Policy", DocumentLink.LINK_REDIRECT_CSP);
-                    request.setAttribute(EFormRendererRequestAuthorization.SKIP_HTML_INJECTION_ATTRIBUTE, Boolean.TRUE);
-                    HtmlResponse.writeStoredHtml(response, HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, docxml);
-                    return;
-                }
-            }
-            writeStoredDocumentViewer(response, docxml);
-            return;
-        }
-
-        // TODO: Right now this assumes it's a pdf which it shouldn't
-        if (contentType == null || contentType.isBlank()) {
-            contentType = "application/octet-stream";
-        } else {
-            contentType = contentType.trim();
-        }
-
-        // The view is already audited above as read/document, keyed by the document id and filed
-        // under the patient its stored link names. A second row was written here as read/"Document"
-        // with no contentId and the request's demoNo (usually absent): one view counted twice, under
-        // two spellings of the content type, the second not findable from the patient.
-
-        String mediaType = extractMediaType(contentType);
-        boolean isHtml = "text/html".equals(mediaType);
-        boolean isActiveMarkup = isActiveMarkupMediaType(mediaType);
-        if (isActiveMarkup) {
-            response.setHeader("Content-Security-Policy", "sandbox");
-        }
-        // Active markup is offered as a download; everything else keeps its inline display.
-        // A filed incoming PDF is stored under a unique name; offer the name it arrived with.
-        response.setHeader("Content-Disposition", ContentDispositionHeader.build(
-                isActiveMarkup ? "attachment" : "inline",
-                IncomingDocumentStorageName.displayName(filename), "document"));
-        if (contentBytes == null) {
-            response.setContentLength(0);
-            return;
-        }
-        if (isHtml) {
-            writeStoredDocumentViewer(response, HtmlResponse.decodeStoredHtml(contentType, contentBytes));
-            return;
-        }
-        response.setContentType(contentType);
-        response.setContentLength(contentBytes.length);
-        log.debug("about to Print to stream");
-        try (ServletOutputStream outs = response.getOutputStream()) {
-            outs.write(contentBytes); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- binary document download with validated content-type
-            outs.flush();
-        }
-    }
-
-    /**
-     * The explanation shown with a former link's address that cannot be opened, in the language the
-     * browser asked for: {@link LocaleUtils#getMessage(jakarta.servlet.ServletRequest, String)} tries
-     * each preference that has a bundle, then English, never the server's own locale.
-     */
-    private String legacyLinkNotice(HttpServletRequest request) {
-        return LocaleUtils.getMessage(request, "dms.link.legacyUnopenable");
-    }
-
-    /**
-     * Keeps the popup in the application origin so the logout listener can close it.
-     *
-     * <p>The stored body runs in an iframe whose sandbox grants only {@code allow-same-origin}:
-     * no scripts, forms, popups, plugins or top-level navigation, so stored markup stays inert.
-     * Same-origin access exists only so this viewer's own script can size the frame to the
-     * document. A fixed viewport-sized frame prints as a single clipped page; a frame as tall
-     * as its document prints every page. Sandbox flags persist across navigations inside the
-     * frame, so a link followed from the document is just as inert.</p>
-     */
-    private static void writeStoredDocumentViewer(HttpServletResponse response, String storedHtml) throws IOException {
-        response.setHeader("Cache-Control", "no-store");
-        String viewer = """
-                <!doctype html><html><head><meta charset="utf-8"><title>Document</title>
-                <link rel="icon" href="../images/favicon.ico">
-                <style>html,body{margin:0;height:100%}#storedDocument{display:block;width:100%;height:100%;border:0}                @media print{html,body{height:auto}}</style></head><body>
-                <iframe id="storedDocument" sandbox="allow-same-origin" title="Document" srcdoc="                """ + SafeEncode.forHtmlAttribute(storedHtml) + """
-                "></iframe>
-                <script>(function () {
-                  var frame = document.getElementById('storedDocument');
-                  function fit() {
-                    try {
-                      var doc = frame.contentDocument;
-                      if (!doc || !doc.documentElement) { return; }
-                      var height = Math.max(doc.documentElement.scrollHeight, doc.body ? doc.body.scrollHeight : 0);
-                      frame.style.height = Math.max(height, window.innerHeight) + 'px';
-                    } catch (e) { /* the frame stays viewport-sized */ }
-                  }
-                  frame.addEventListener('load', fit);
-                  window.addEventListener('beforeprint', fit);
-                  window.addEventListener('resize', fit);
-                }());</script></body></html>""";
-        HtmlResponse.writeStoredHtml(response, HtmlResponse.DEFAULT_HTML_CONTENT_TYPE_WITH_CHARSET, viewer);
-    }
-
-    /**
-     * Extracts and lowercases the bare MIME media type without parameters or surrounding whitespace.
-     *
-     * @param contentType String non-null stored MIME type, optionally with parameters
-     * @return String normalized lowercase media type (e.g. {@code "text/html"})
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static String extractMediaType(String contentType) {
-        int semicolon = contentType.indexOf(';');
-        return (semicolon >= 0 ? contentType.substring(0, semicolon) : contentType)
-                .trim().toLowerCase(Locale.ROOT);
-    }
-
-    /**
-     * Identifies non-{@code text/html} active markup and scriptable MIME types (including all
-     * {@code *+xml} structured types such as SVG, XHTML, MathML, RDF, Atom, RSS, and XSLT, as well
-     * as raw XML/XSL, MHTML/RFC822 archives, and JavaScript) that can execute active content when
-     * rendered inline in an authenticated origin.
-     *
-     * @param mediaType String normalized lowercase MIME media type (without parameters)
-     * @return boolean {@code true} if the MIME type requires sandbox CSP and attachment disposition
-     */
-    private static boolean isActiveMarkupMediaType(String mediaType) {
-        return mediaType.endsWith("+xml")
-                || "text/xml".equals(mediaType)
-                || "application/xml".equals(mediaType)
-                || "text/xsl".equals(mediaType)
-                || "multipart/related".equals(mediaType)
-                || "message/rfc822".equals(mediaType)
-                || "application/html".equals(mediaType)
-                || JAVASCRIPT_MEDIA_TYPES.contains(mediaType);
-    }
-
-    /**
-     * Every "JavaScript MIME type essence" of the WHATWG MIME Sniffing standard. A browser runs a
-     * same-origin {@code <script src>} served with any of them, {@code nosniff} included, so a stored
-     * document carrying an alias such as {@code application/x-javascript} must be isolated as well.
-     */
-    private static final Set<String> JAVASCRIPT_MEDIA_TYPES = Set.of(
-            "application/ecmascript", "application/javascript", "application/x-ecmascript",
-            "application/x-javascript", "text/ecmascript", "text/javascript", "text/javascript1.0",
-            "text/javascript1.1", "text/javascript1.2", "text/javascript1.3", "text/javascript1.4",
-            "text/javascript1.5", "text/jscript", "text/livescript", "text/x-ecmascript",
-            "text/x-javascript");
-
-    /**
-     * Renders both document annotations/acknowledgements/ticklers and document description
-     * metadata as an HTML fragment.
-     *
-     * @throws Exception if response writing fails
-     */
-    public void viewDocumentInfo(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        response.setContentType("text/html;charset=UTF-8");
-        doViewDocumentInfo(request, response, response.getWriter(), true, true);
-
-    }
-
-    /**
-     * Renders only the document description metadata (dates, type, creator, etc.)
-     * as an HTML fragment, without annotations or ticklers.
-     *
-     * @throws Exception if response writing fails
-     */
-    public void viewDocumentDescription(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        response.setContentType("text/html;charset=UTF-8");
-        doViewDocumentInfo(request, response, response.getWriter(), false, true);
-    }
-
-    /**
-     * Renders only the document annotations, acknowledgements, and ticklers as an HTML
-     * fragment, without the document description metadata.
-     *
-     * @throws Exception if response writing fails
-     */
-    public void viewAnnotationAcknowledgementTickler(HttpServletRequest request, HttpServletResponse response)
-            throws Exception {
-        response.setContentType("text/html;charset=UTF-8");
-        doViewDocumentInfo(request, response, response.getWriter(), true, false);
-    }
-
-    /**
-     * Renders document information as an HTML page, with configurable sections for
-     * annotations/acknowledgements/ticklers and document description metadata.
-     *
-     * @param request HttpServletRequest the current request for session and locale access
-     * @param out PrintWriter the response writer to output HTML to
-     * @param viewAnnotationAcknowledgementTicklerFlag boolean whether to include annotations, acknowledgements, and ticklers
-     * @param viewDocumentDescriptionFlag boolean whether to include document description metadata
-     * @throws SecurityException if the user lacks _edoc read privilege
-     */
-    // FindSecBugs XSS_SERVLET: renders helper-generated HTML fragments whose dynamic values are HTML-encoded.
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "renders helper-generated HTML fragments whose dynamic values are HTML-encoded")
-    public void doViewDocumentInfo(HttpServletRequest request, HttpServletResponse response,
-            PrintWriter out, boolean viewAnnotationAcknowledgementTicklerFlag, boolean viewDocumentDescriptionFlag) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-
-        String doc_no = request.getParameter("doc_no");
-        requireDocumentPatientAccess(request, response, doc_no);
-        Locale locale = request.getLocale();
-
-        String annotation = "", acknowledgement = "", tickler = "";
-        if (doc_no != null && doc_no.length() > 0) {
-            annotation = EDocUtil.getHtmlAnnotation(doc_no);
-            acknowledgement = EDocUtil.getHtmlAcknowledgement(locale, doc_no);
-            if (acknowledgement == null) {
-                acknowledgement = "";
-            }
-            tickler = EDocUtil.getHtmlTicklers(loggedInInfo, doc_no);
-        }
-
-        out.println("<!DOCTYPE html><html><head><meta http-equiv='Content-Type' content='text/html; charset=UTF-8'></head><body>");
-
-        if (viewAnnotationAcknowledgementTicklerFlag) {
-            if (annotation.length() > 0) {
-                out.println(annotation);
-            }
-            if (tickler.length() > 0) {
-                out.println(tickler + "<br>");
-            }
-            if (acknowledgement.length() > 0) {
-                out.println(acknowledgement + "<br>");
-            }
-        }
-
-        if (viewDocumentDescriptionFlag) {
-            EDoc curDoc = EDocUtil.getDoc(doc_no);
-            ResourceBundle props = ResourceBundle.getBundle("oscarResources", locale);
-            out.println("<br>" + props.getString("dms.documentBrowser.DocumentUpdated") + ": " + Encode.forHtml(Objects.toString(curDoc.getDateTimeStamp(), "")));
-            out.println("<br>" + props.getString("dms.documentBrowser.ContentUpdated") + ": " + Encode.forHtml(curDoc.getContentDateTimeDisplay()));
-            out.println("<br>" + props.getString("dms.documentBrowser.ObservationDate") + ": " + Encode.forHtml(Objects.toString(curDoc.getObservationDate(), "")));
-            out.println("<br>" + props.getString("dms.documentBrowser.Type") + ": " + Encode.forHtml(Objects.toString(curDoc.getType(), "")));
-            out.println("<br>" + props.getString("dms.documentBrowser.Class") + ": " + Encode.forHtml(Objects.toString(curDoc.getDocClass(), "")));
-            out.println("<br>" + props.getString("dms.documentBrowser.Subclass") + ": " + Encode.forHtml(Objects.toString(curDoc.getDocSubClass(), "")));
-            out.println("<br>" + props.getString("dms.documentBrowser.Description") + ": " + Encode.forHtml(Objects.toString(curDoc.getDescription(), "")));
-            out.println("<br>" + props.getString("dms.documentBrowser.Creator") + ": " + Encode.forHtml(Objects.toString(curDoc.getCreatorName(), "")));
-            out.println("<br>" + props.getString("dms.documentBrowser.Responsible") + ": " + Encode.forHtml(Objects.toString(curDoc.getResponsibleName(), "")));
-            out.println("<br>" + props.getString("dms.documentBrowser.Reviewer") + ": " + Encode.forHtml(Objects.toString(curDoc.getReviewerName(), "")));
-            out.println("<br>" + props.getString("dms.documentBrowser.Source") + ": " + Encode.forHtml(Objects.toString(curDoc.getSource(), "")));
-        }
-
-        out.println("</body></html>");
-        out.flush();
-        out.close();
-
-    }
-
-    /**
-     * Processes an incoming document from the incoming document queue: moves the PDF to
-     * the permanent document store, creates the EDoc record, routes to provider inboxes,
-     * links to the patient demographic, and creates a case management note.
-     *
-     * @return String the Struts2 result name ("nextIncomingDoc" on success, "error" on failure)
-     * @throws Exception if parameter validation or file operations fail
-     * @throws SecurityException if the user lacks _edoc write privilege or path traversal is detected
-     */
-    public String addIncomingDocument(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
-
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader(HEADER_ALLOW, "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
-        }
-
+    @PostMapping("/documentManager/ManageDocumentAddIncoming")
+    @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
+    public void addIncomingDocument(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String pdfDir = request.getParameter("pdfDir");
         String pdfName = request.getParameter("pdfName");
         String demographic_no = request.getParameter("demog");
@@ -1594,10 +618,6 @@ public class ManageDocumentController extends PageSupport {
         String docSubClass = request.getParameter("docSubClass");
         String[] flagproviders = request.getParameterValues("flagproviders");
         String queueId1 = request.getParameter("queueId");
-        
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
         
         // Patient-specific denial wins before inspecting any queued document.
         if (!IncomingDocumentCapacityResponse.positiveId(demographic_no)) {
@@ -1635,19 +655,19 @@ public class ManageDocumentController extends PageSupport {
         // (trimmed) and refused before the queued file is read, moved or filed.
         if (!Document.descriptionFits(documentDescription.trim())) {
             IncomingDocumentCapacityResponse.filingDescriptionTooLong(request, response);
-            return NONE;
+            return;
         }
         // The chart lists documents by this date, so one without a readable date is not filed.
         Date obDate = typedObservationDate(observationDate);
         if (obDate == null) {
             IncomingDocumentCapacityResponse.filingObservationDateInvalid(request, response);
-            return NONE;
+            return;
         }
 
         // The category may have been retired since the filing form was opened.
         if (docType == null || docType.isBlank() || !EDocUtil.getIncomingDocTypes().contains(docType)) {
             IncomingDocumentCapacityResponse.filingDocumentTypeInvalid(request, response);
-            return NONE;
+            return;
         }
 
         String incomingDocDir = CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR");
@@ -1677,10 +697,6 @@ public class ManageDocumentController extends PageSupport {
             String source = "";
 
 
-            if (IncomingDocumentCapacityResponse.usesContract(request)) {
-                // Validate the eventual navigation contract before any file or database mutation.
-                IncomingDocumentCapacityResponse.readOnlyUrl(request, queueId1, pdfDir, request.getParameter("pdfNo"), "1");
-            }
             int numberOfPages;
             try {
                 // Admission and parsing finish before moving the queued file or filing anything.
@@ -1688,11 +704,11 @@ public class ManageDocumentController extends PageSupport {
                 numberOfPages = countIncomingDocumentPages(sourceFile);
             } catch (BoundedPdfTask.BusyException busy) {
                 IncomingDocumentCapacityResponse.filingBusy(request, response);
-                return NONE;
+                return;
             } catch (IOException failure) {
                 log.warn("Incoming document filing refused before mutation ({})", failure.getClass().getSimpleName());
                 IncomingDocumentCapacityResponse.filingRejected(request, response);
-                return NONE;
+                return;
             }
             String originalSanitized = sanitizeIncomingDocumentDestinationFileName(sourcePdfName);
             String user = (String) request.getSession().getAttribute("user");
@@ -1738,12 +754,9 @@ public class ManageDocumentController extends PageSupport {
             }
 
             if (!success) {
-                log.error("Not able to move incoming document into document store");
                 // A failed move has not filed anything. Preserve the only queued source so the
                 // operator can recover from permissions/storage errors without losing a document.
-                log.error("Failed to save incoming document");
-                messages.addErrorText("Failed to save document file. Please try again or contact your system administrator.");
-                return "error";
+                throw new IOException("An incoming document could not be moved into the document store");
             }
 
             // The source has moved. Every subsequent failure has an accepted/uncertain
@@ -1771,24 +784,25 @@ public class ManageDocumentController extends PageSupport {
                 }
                 if (IncomingDocumentCapacityResponse.usesContract(request)) {
                     IncomingDocumentCapacityResponse.filed(request, response, Integer.parseInt(doc_no));
-                    return NONE;
+                    return;
                 }
-                return "nextIncomingDoc";
+                response.sendRedirect(IncomingDocumentCapacityResponse.readOnlyUrl(request, queueId1, pdfDir,
+                        request.getParameter("pdfNo"), "1"));
             } catch (Exception failure) {
                 log.error("Incoming document filing could not be confirmed ({})", failure.getClass().getSimpleName());
                 IncomingDocumentCapacityResponse.filingUnconfirmed(request, response);
-                return NONE;
+                return;
             }
         } catch (io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision.ConflictException changed) {
             IncomingDocumentCapacityResponse.filingSourceChanged(request, response);
-            return NONE;
+            return;
         } catch (java.nio.file.NoSuchFileException removed) {
             IncomingDocumentCapacityResponse.filingSourceUnavailable(request, response);
-            return NONE;
+            return;
         } catch (BoundedPdfTask.BusyException busy) {
             // Per-source admission timed out before this caller could read or mutate the file.
             IncomingDocumentCapacityResponse.filingBusy(request, response);
-            return NONE;
+            return;
         }
     }
 
@@ -1910,196 +924,6 @@ public class ManageDocumentController extends PageSupport {
         }
     }
 
-    /**
-     * Serves a single page of an incoming PDF document as a standalone PDF using
-     * Apache PDFBox. Validates file paths against the INCOMINGDOCUMENT_DIR using
-     * {@link PathValidationUtils}.
-     *
-     * @throws Exception if path validation or PDF extraction fails
-     * @throws SecurityException if the user lacks _edoc read privilege or path traversal is detected
-     */
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    // FindSecBugs XSS_SERVLET: serves PDF bytes; error HTML uses resource strings and an encoded filename.
-    @SuppressFBWarnings(value = {"XSS_SERVLET", "PATH_TRAVERSAL_IN"}, justification = "XSS_SERVLET: serves PDF bytes; error HTML uses resource strings and an encoded filename. PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use")
-    public void viewIncomingDocPageAsPdf(HttpServletRequest request, HttpServletResponse response) throws Exception {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-
-        String pageNum = request.getParameter("curPage");
-        String queueId = request.getParameter("queueId");
-        String pdfDir = request.getParameter("pdfDir");
-        String pdfName = request.getParameter("pdfName");
-        
-        // Validate input parameters to prevent path traversal
-        if (queueId == null || pdfDir == null || pdfName == null) {
-            throw new IllegalArgumentException("Invalid parameters");
-        }
-        
-        IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager,
-                LoggedInInfo.getLoggedInInfoFromSession(request), queueId);
-
-        // Sanitize filename to prevent path traversal
-        String sanitizedPdfName = FilenameUtils.getName(pdfName);
-        if (!sanitizedPdfName.equals(pdfName)) {
-            throw new SecurityException("Invalid filename");
-        }
-        
-        // Validate queueId and pdfDir to prevent directory traversal
-        if (queueId.contains("..") || queueId.contains("/") || queueId.contains("\\") ||
-            pdfDir.contains("..") || pdfDir.contains("/") || pdfDir.contains("\\")) {
-            throw new SecurityException("Invalid directory parameters");
-        }
-        
-        String filePath = IncomingDocUtil.getIncomingDocumentFilePathName(queueId, pdfDir, sanitizedPdfName);
-        
-        // Validate canonical path to ensure file is within allowed directory
-        String incomingDocDir = CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR");
-        if (incomingDocDir == null || incomingDocDir.isEmpty()) {
-            throw new IllegalStateException("INCOMINGDOCUMENT_DIR not configured");
-        }
-        
-        // Validate file path using PathValidationUtils
-        File baseDir = new File(incomingDocDir);
-        File file = PathValidationUtils.validateExistingPath(filePath, baseDir);
-
-        Locale locale = request.getLocale();
-        ResourceBundle props = ResourceBundle.getBundle("oscarResources", locale);
-
-        if (pageNum == null) {
-            pageNum = "1";
-        }
-
-        int pageNumber = Integer.parseInt(pageNum);
-
-        response.setHeader("Cache-Control", "no-store");
-        if (Files.notExists(file.toPath())) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, "This document page is not available.");
-            return;
-        }
-        try (IncomingPdfPage extracted = new IncomingPdfPage()) {
-            boolean found = BoundedPdfTask.runWithin(30, "incoming-document-page-extract", () -> {
-                Path staged = PathValidationUtils.createSecureTempFile("incoming-page-", ".pdf").toPath();
-                try {
-                    try (PDDocument reader = Loader.loadPDF(file, IOUtils.createTempFileOnlyStreamCache())) {
-                        int pageIndex = pageNumber - 1;
-                        if (pageIndex < 0 || pageIndex >= reader.getNumberOfPages()) {
-                            return false;
-                        }
-                        try (PDDocument page = new PDDocument(IOUtils.createTempFileOnlyStreamCache())) {
-                            org.apache.pdfbox.pdmodel.PDPage imported = page.importPage(reader.getPage(pageIndex));
-                            // Resources may be inherited from the original page tree.
-                            imported.setResources(reader.getPage(pageIndex).getResources());
-                            page.save(staged.toFile());
-                        }
-                    }
-                    extracted.publish(staged);
-                    staged = null; // Ownership transferred only after the PDF is fully closed.
-                    return true;
-                } finally {
-                    if (staged != null) Files.deleteIfExists(staged);
-                }
-            });
-            if (!found) {
-                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                response.setContentType("text/html;charset=UTF-8");
-                response.getWriter().print(props.getString("dms.incomingDocs.errorInOpening") + Encode.forHtml(sanitizedPdfName));
-                response.getWriter().print("<br>Invalid page number");
-                return;
-            }
-            response.setContentType("application/pdf");
-            response.setHeader("Content-Disposition", ContentDispositionHeader.inline(
-                    sanitizedPdfName + UtilDateUtilities.getToday("yyyy-MM-dd.hh.mm.ss") + ".pdf", "document.pdf"));
-            try (InputStream input = Files.newInputStream(extracted.path())) {
-                input.transferTo(response.getOutputStream());
-            }
-        } catch (BoundedPdfTask.BusyException busy) {
-            sendIncomingPreviewBusy(request, response, busy);
-        } catch (IOException | RuntimeException ex) {
-            if (!response.isCommitted()) {
-                // Streaming may have selected the binary channel before an I/O failure.
-                // Reset that channel and its headers before producing an HTML error.
-                response.reset();
-                response.setHeader("Cache-Control", "no-store");
-                response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                response.setContentType("text/html;charset=UTF-8");
-                response.getWriter().print(props.getString("dms.incomingDocs.errorInOpening") + Encode.forHtml(sanitizedPdfName));
-                response.getWriter().print("<br>" + props.getString("dms.incomingDocs.PDFCouldBeCorrupted"));
-            }
-            log.error("Failed to extract incoming document page {} ({})",
-                    LogSafe.sanitizeObject(pageNumber), LogSafe.sanitize(ex.getClass().getSimpleName()));
-        }
-    }
-
-    /** Owns a completed extraction even when its caller times out before the worker finishes. */
-    static final class IncomingPdfPage implements AutoCloseable {
-        private Path file;
-        private boolean closed;
-
-        synchronized void publish(Path completed) throws IOException {
-            if (closed) {
-                Files.deleteIfExists(completed);
-                throw new IOException("Incoming preview request already ended");
-            }
-            file = completed;
-        }
-
-        synchronized Path path() {
-            return file;
-        }
-
-        @Override
-        public synchronized void close() throws IOException {
-            closed = true;
-            if (file != null) {
-                Files.deleteIfExists(file);
-                file = null;
-            }
-        }
-    }
-
-    /** Only an explicit unaccepted GET receives automatic iframe retry; mutations never reload. */
-    // FindSecBugs cannot model the context-specific OWASP encoders at this HTML sink.
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Only the resource message and context-relative script URL are dynamic; OWASP Encode escapes them for HTML text and quoted HTML attribute contexts respectively")
-    private void sendIncomingPreviewBusy(HttpServletRequest request, HttpServletResponse response,
-            BoundedPdfTask.BusyException busy) throws IOException {
-        if (!"GET".equals(request.getMethod())) {
-            sendRenderBusy(response, busy);
-            return;
-        }
-        response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-        response.setHeader("Retry-After", String.valueOf(BoundedPdfTask.RETRY_AFTER_SECONDS));
-        response.setHeader("Cache-Control", "no-store");
-        response.setContentType("text/html;charset=UTF-8");
-        ResourceBundle labels = ResourceBundle.getBundle("oscarResources", request.getLocale());
-        String message = labels.getString("faxAnnotateViewer.status.documentServerBusy");
-        String script = request.getContextPath() + "/js/incomingDocumentCapacityWait.js";
-        response.getWriter().print("<!DOCTYPE html><html><body><p id=\"incomingDocumentCapacityWait\" role=\"status\">"
-                + Encode.forHtml(message) + "</p><script src=\"" + Encode.forHtmlAttribute(script)
-                + "\"></script></body></html>");
-    }
-
-    /**
-     * Counts the number of pages in a PDF file using Apache PDFBox.
-     * The file is located in the configured DOCUMENT_DIR.
-     *
-     * @param fileName String the PDF filename (relative to DOCUMENT_DIR)
-     * @return int the number of pages, or 0 if the file cannot be read
-     */
-    public int countNumOfPages(String fileName) throws BoundedPdfTask.BusyException {
-        File documentDir = PathValidationUtils.resolveConfiguredDirectory(
-                CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"), "DOCUMENT_DIR");
-        try {
-            return countIncomingDocumentPages(PathValidationUtils.validatePath(fileName, documentDir));
-        } catch (BoundedPdfTask.BusyException busy) {
-            throw busy;
-        } catch (IOException failure) {
-            log.warn("Document page count unavailable ({})", failure.getClass().getSimpleName());
-            return 0;
-        }
-    }
-
     /** Counts the validated source before mutation, sharing admission with previews and annotations. */
     protected int countIncomingDocumentPages(File source) throws IOException {
         return BoundedPdfTask.runWithin(30, "incoming-document-filing-pagecount", () -> {
@@ -2109,493 +933,4 @@ public class ManageDocumentController extends PageSupport {
         });
     }
 
-    /**
-     * Serves the raw PDF content of an incoming document for inline display.
-     * Validates file paths against the INCOMINGDOCUMENT_DIR using {@link PathValidationUtils}.
-     *
-     * @throws Exception if path validation or file I/O fails
-     * @throws SecurityException if the user lacks _edoc read privilege or path traversal is detected
-     */
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public void displayIncomingDocs(HttpServletRequest request, HttpServletResponse response) throws Exception {
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-
-        String queueId = request.getParameter("queueId");
-        String pdfDir = request.getParameter("pdfDir");
-        String pdfName = request.getParameter("pdfName");
-        
-        // Validate input parameters to prevent path traversal
-        if (queueId == null || pdfDir == null || pdfName == null) {
-            throw new IllegalArgumentException("Invalid parameters");
-        }
-        
-        IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager,
-                LoggedInInfo.getLoggedInInfoFromSession(request), queueId);
-
-        // Sanitize filename to prevent path traversal
-        String sanitizedPdfName = FilenameUtils.getName(pdfName);
-        if (!sanitizedPdfName.equals(pdfName)) {
-            throw new SecurityException("Invalid filename");
-        }
-        
-        // Validate queueId and pdfDir to prevent directory traversal
-        if (queueId.contains("..") || queueId.contains("/") || queueId.contains("\\") ||
-            pdfDir.contains("..") || pdfDir.contains("/") || pdfDir.contains("\\")) {
-            throw new SecurityException("Invalid directory parameters");
-        }
-        
-        String filePath = IncomingDocUtil.getIncomingDocumentFilePathName(queueId, pdfDir, sanitizedPdfName);
-        
-        // Validate canonical path to ensure file is within allowed directory
-        String incomingDocDir = CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR");
-        if (incomingDocDir == null || incomingDocDir.isEmpty()) {
-            throw new IllegalStateException("INCOMINGDOCUMENT_DIR not configured");
-        }
-        
-        // Validate file path using PathValidationUtils
-        File baseDir = new File(incomingDocDir);
-        File file = PathValidationUtils.validateExistingPath(filePath, baseDir);
-
-        String contentType = "application/pdf";
-        response.setContentType(contentType);
-        response.setContentLength((int) file.length());
-        response.setHeader("Content-Disposition", ContentDispositionHeader.inline(sanitizedPdfName, "document.pdf"));
-
-        BufferedInputStream bfis = null;
-        ServletOutputStream outs = response.getOutputStream();
-
-        try {
-            // Re-validate file path at point of use for static analysis visibility
-            File validatedFile = PathValidationUtils.validateExistingPath(file, baseDir);
-            bfis = new BufferedInputStream(new FileInputStream(validatedFile));
-
-            bfis.transferTo(outs);
-            outs.flush();
-
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-        } finally {
-            if (bfis != null) {
-                bfis.close();
-            }
-        }
-    }
-
-    /**
-     * Renders a specific page of an incoming PDF document as a PNG image using
-     * Apache PDFBox via {@link #createIncomingCacheVersion}. Validates file paths
-     * to prevent path traversal attacks.
-     *
-     * @throws Exception if path validation, rendering, or I/O fails
-     * @throws SecurityException if the user lacks _edoc read privilege or path traversal is detected
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive file-extension comparison for content-type routing; Locale.ROOT is deterministic; not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive file-extension comparison for content-type routing; Locale.ROOT is deterministic; not a security or authorization decision")
-    public void viewIncomingDocPageAsImage(HttpServletRequest request, HttpServletResponse response) throws Exception {
-
-
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "r", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-
-        response.setHeader("Cache-Control", "no-store");
-        String pageNum = request.getParameter("curPage");
-        String queueId = request.getParameter("queueId");
-        String pdfDir = request.getParameter("pdfDir");
-        String pdfName = request.getParameter("pdfName");
-        
-        // Validate input parameters to prevent path traversal
-        if (queueId == null || pdfDir == null || pdfName == null) {
-            throw new IllegalArgumentException("Invalid parameters");
-        }
-        
-        IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager,
-                LoggedInInfo.getLoggedInInfoFromSession(request), queueId);
-
-        // Sanitize filename to prevent path traversal
-        String sanitizedPdfName = FilenameUtils.getName(pdfName);
-        if (!sanitizedPdfName.equals(pdfName)) {
-            throw new SecurityException("Invalid filename");
-        }
-        
-        // Validate queueId and pdfDir to prevent directory traversal
-        if (queueId.contains("..") || queueId.contains("/") || queueId.contains("\\") ||
-            pdfDir.contains("..") || pdfDir.contains("/") || pdfDir.contains("\\")) {
-            throw new SecurityException("Invalid directory parameters");
-        }
-
-        if (pageNum == null) {
-            pageNum = "1";
-        }
-
-        // Locale.ROOT so the extension check is deterministic regardless of the server
-        // locale (matches createIncomingCacheVersion's .pdf check above).
-        // The IMPROPER_UNICODE suppression for this call sits on the METHOD declaration, not
-        // here: @SuppressFBWarnings has CLASS retention and the class-file format has no place
-        // to record a declaration annotation on a local, so javac silently drops one written at
-        // this site and SpotBugs keeps reporting the bug. Do not move it back down.
-        String lowerName = sanitizedPdfName.toLowerCase(Locale.ROOT);
-        boolean isPdf = lowerName.endsWith(".pdf");
-        boolean isImage = lowerName.endsWith(".png") || lowerName.endsWith(".jpg")
-                || lowerName.endsWith(".jpeg") || lowerName.endsWith(".gif");
-
-        // Anything that is neither a rasterisable PDF nor a directly-viewable image
-        // cannot be previewed here. Previously an unsupported type (e.g. an X-ray
-        // image) threw a SecurityException INSIDE the try below, after the output
-        // stream had been opened, and the blanket catch swallowed it — producing an
-        // empty HTTP 200 that the viewer rendered as a blank iframe. Fail loud instead.
-        if (!isPdf && !isImage) {
-            if (!response.isCommitted()) {
-                response.sendError(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE,
-                    "This document cannot be previewed (only PDF and image files are supported).");
-            }
-            return;
-        }
-
-        BufferedInputStream bfis = null;
-        ServletOutputStream outs = null;
-
-        try {
-            if (isImage) {
-                // The incoming file is already an image (e.g. an X-ray). Stream it
-                // directly with the correct content type rather than routing every file
-                // through the PDF rasteriser, which rejected non-PDFs and blanked the pane.
-                File incomingRoot = PathValidationUtils.resolveConfiguredDirectory(
-                        CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR"), "INCOMINGDOCUMENT_DIR");
-                File imageFile = PathValidationUtils.validateExistingPath(
-                        resolveIncomingImageFile(queueId, pdfDir, sanitizedPdfName), incomingRoot);
-                // Check existence BEFORE touching the response: validateExistingPath
-                // enforces containment but not existence, and a missing file must be a
-                // clean 404 rather than a 500 emitted after the output stream was opened.
-                if (!imageFile.isFile()) {
-                    if (!response.isCommitted()) {
-                        response.sendError(HttpServletResponse.SC_NOT_FOUND, "This document is not available.");
-                    }
-                    return;
-                }
-                response.setContentType(imageContentType(lowerName));
-                response.setHeader("Content-Disposition", ContentDispositionHeader.inline(sanitizedPdfName, "document"));
-                outs = response.getOutputStream();
-                bfis = new BufferedInputStream(new FileInputStream(imageFile));
-                bfis.transferTo(outs);
-                outs.flush();
-                return;
-            }
-
-            Integer pn = Integer.parseInt(pageNum);
-            File outfile = createIncomingCacheVersion(queueId, pdfDir, sanitizedPdfName, pn);
-
-            if (outfile != null) {
-                // Incoming previews may only read this incoming tree, including its
-                // per-queue cache directories; an unrelated filed document is not valid.
-                File incomingRoot = PathValidationUtils.resolveConfiguredDirectory(
-                        CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR"), "INCOMINGDOCUMENT_DIR");
-                outfile = PathValidationUtils.validateExistingPath(outfile, incomingRoot);
-                response.setContentType("image/png");
-                response.setHeader("Content-Disposition", ContentDispositionHeader.inline(sanitizedPdfName, "document.png"));
-                outs = response.getOutputStream();
-                bfis = new BufferedInputStream(new FileInputStream(outfile));
-                bfis.transferTo(outs);
-                outs.flush();
-
-            } else {
-                log.info("Unable to retrieve queued document content"); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-                if (!response.isCommitted()) {
-                    response.sendError(HttpServletResponse.SC_NOT_FOUND,
-                        "This document page is not available.");
-                }
-            }
-        } catch (BoundedPdfTask.BusyException busy) {
-            sendIncomingPreviewBusy(request, response, busy);
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-            // Fail loud: a blank iframe hides the failure from the clinician. Emit a
-            // real error status/message when nothing has been written yet.
-            if (!response.isCommitted()) {
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
-                    "Unable to render this document.");
-            }
-        } finally {
-            if (bfis != null) {
-                bfis.close();
-            }
-        }
-    }
-
-    /**
-     * Resolves and path-validates a directly-viewable incoming image file (png/jpg/
-     * jpeg/gif) within the configured incoming-document directory, mirroring the
-     * containment checks {@link #createIncomingCacheVersion} performs for PDFs.
-     *
-     * @param queueId String the incoming document queue identifier (already checked for traversal)
-     * @param pdfDir String the subdirectory type (already checked for traversal)
-     * @param sanitizedPdfName String the filename (already basename-sanitized)
-     * @return File the validated image file within the allowed directory
-     * @throws Exception if the directory is not configured or the path escapes the base directory
-     */
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    private File resolveIncomingImageFile(String queueId, String pdfDir, String sanitizedPdfName) throws Exception {
-        String incomingDocPath = IncomingDocUtil.getIncomingDocumentFilePath(queueId, pdfDir);
-        String incomingDocDir = CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR");
-        if (incomingDocDir == null || incomingDocDir.isEmpty()) {
-            throw new IllegalStateException("INCOMINGDOCUMENT_DIR not configured");
-        }
-        File baseDir = new File(incomingDocDir);
-        File file = new File(new File(incomingDocPath), sanitizedPdfName);
-        return PathValidationUtils.validateExistingPath(file, baseDir);
-    }
-
-    /**
-     * Maps a lower-cased image filename to its inline content type.
-     *
-     * @param lowerName String the lower-cased filename
-     * @return String the image MIME type (defaults to image/jpeg for jpg/jpeg)
-     */
-    private String imageContentType(String lowerName) {
-        if (lowerName.endsWith(".png")) {
-            return "image/png";
-        }
-        if (lowerName.endsWith(".gif")) {
-            return "image/gif";
-        }
-        return "image/jpeg";
-    }
-
-    /**
-     * Renders a page of an incoming PDF as a cached PNG image using Apache PDFBox.
-     * The image is saved to a cache directory adjacent to the incoming document directory.
-     * Validates all input parameters and file paths to prevent path traversal.
-     *
-     * @param queueId String the incoming document queue identifier
-     * @param pdfDir String the subdirectory type (Fax, Mail, File, or Refile)
-     * @param pdfName String the PDF filename
-     * @param pageNum Integer the 1-based page number to render
-     * @return File the generated PNG cache file, or null if rendering fails
-     * @throws Exception if parameter validation fails
-     * @throws SecurityException if path traversal is detected or file type is not PDF
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-fold in a trust path; locale-safe hardening tracked in #2496. See docs/static-analysis-workflows.md
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "PATH_TRAVERSAL_IN"}, justification = "case-fold in a trust path (locale-safe hardening tracked in #2496); path validated for directory containment via PathValidationUtils before use")
-    public File createIncomingCacheVersion(String queueId, String pdfDir, String pdfName, Integer pageNum) throws Exception {
-        
-        // Validate input parameters to prevent path traversal
-        if (queueId == null || pdfDir == null || pdfName == null) {
-            throw new IllegalArgumentException("Invalid parameters");
-        }
-        
-        // Sanitize filename to prevent path traversal
-        String sanitizedPdfName = FilenameUtils.getName(pdfName);
-        if (!sanitizedPdfName.equals(pdfName)) {
-            throw new SecurityException("Invalid filename");
-        }
-        
-        // Validate queueId and pdfDir to prevent directory traversal
-        if (queueId.contains("..") || queueId.contains("/") || queueId.contains("\\") ||
-            pdfDir.contains("..") || pdfDir.contains("/") || pdfDir.contains("\\")) {
-            throw new SecurityException("Invalid directory parameters");
-        }
-        
-        // Ensure the file has a .pdf extension
-        if (!sanitizedPdfName.toLowerCase().endsWith(".pdf")) {
-            throw new SecurityException("Invalid file type - only PDF files are allowed");
-        }
-
-        String incomingDocPath = IncomingDocUtil.getIncomingDocumentFilePath(queueId, pdfDir);
-        
-        // Validate canonical path to ensure file is within allowed directory
-        String incomingDocDir = CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR");
-        if (incomingDocDir == null || incomingDocDir.isEmpty()) {
-            throw new IllegalStateException("INCOMINGDOCUMENT_DIR not configured");
-        }
-        
-        // Validate file path using PathValidationUtils
-        File baseDir = new File(incomingDocDir);
-        File documentDir = new File(incomingDocPath);
-        File documentCacheDir = DocumentPageCache.getDocumentCacheDir(incomingDocPath);
-        File file = new File(documentDir, sanitizedPdfName);
-        file = PathValidationUtils.validateExistingPath(file, baseDir);
-
-        // Re-validate file path at point of use for static analysis visibility
-        File validatedFile = PathValidationUtils.validateExistingPath(file, baseDir);
-        if (Files.notExists(validatedFile.toPath())) {
-            return null;
-        }
-
-        return BoundedPdfTask.runWithin(30, "incoming-document-page-render",
-                () -> renderIncomingPage(validatedFile, documentCacheDir, sanitizedPdfName, pageNum));
-    }
-
-    /** Matches PDFRenderer's floor-and-minimum-one allocation dimensions before multiplying. */
-    static boolean isRenderWithinPixelLimit(org.apache.pdfbox.pdmodel.common.PDRectangle box, int dpi) {
-        // PDFRenderer receives a float scale; retain its rounding here too.
-        float scale = dpi / 72f;
-        double rawWidth = box.getWidth() * scale;
-        double rawHeight = box.getHeight() * scale;
-        if (dpi <= 0 || !Double.isFinite(rawWidth) || !Double.isFinite(rawHeight)
-                || rawWidth <= 0 || rawHeight <= 0) {
-            return false;
-        }
-        double width = Math.max(1, Math.floor(rawWidth));
-        double height = Math.max(1, Math.floor(rawHeight));
-        long maximumPixels = MAX_RENDER_MEGAPIXELS * 1_000_000L;
-        if (width > maximumPixels || height > maximumPixels
-                || width > Integer.MAX_VALUE || height > Integer.MAX_VALUE) {
-            return false;
-        }
-        return (long) width * (long) height <= maximumPixels;
-    }
-
-    /** Builds a complete PNG before atomically publishing its shared incoming-preview cache entry. */
-    private File renderIncomingPage(File source, File cacheDirectory, String filename, Integer pageNum) throws IOException {
-        try (PDDocument document = Loader.loadPDF(source, IOUtils.createTempFileOnlyStreamCache())) {
-            if (pageNum == null || pageNum < 1 || pageNum > document.getNumberOfPages()) {
-                return null;
-            }
-            int pageIndex = pageNum - 1;
-            org.apache.pdfbox.pdmodel.common.PDRectangle box = document.getPage(pageIndex).getCropBox();
-            if (!isRenderWithinPixelLimit(box, DocumentPageCache.DEFAULT_RENDER_DPI)) {
-                throw new IOException("Incoming document page exceeds the preview pixel limit");
-            }
-            BufferedImage rendered = new PDFRenderer(document).renderImageWithDPI(pageIndex, DocumentPageCache.DEFAULT_RENDER_DPI, ImageType.RGB);
-            try {
-                String cacheName = filename.substring(0, filename.lastIndexOf('.')) + "_" + pageNum + ".png";
-                File target = PathValidationUtils.validatePath(cacheName, cacheDirectory);
-                Path staged = Files.createTempFile(cacheDirectory.toPath(), "incoming-page-", ".png");
-                try {
-                    if (!ImageIO.write(rendered, "png", staged.toFile())) {
-                        throw new IOException("PNG writer unavailable");
-                    }
-                    Files.move(staged, target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    return target;
-                } finally {
-                    Files.deleteIfExists(staged);
-                }
-            } finally {
-                rendered.flush();
-            }
-        }
-    }
-
-    /**
-     * Writes the given byte array directly to the servlet response output stream.
-     *
-     * @param response HttpServletResponse the servlet response to write to
-     * @param pdfBytes byte[] the content bytes to stream to the client
-     * @return HttpServletResponse the same response object
-     */
-    private HttpServletResponse setResponse(HttpServletResponse response, byte[] pdfBytes) {
-        try (ServletOutputStream outs = response.getOutputStream();
-             ByteArrayInputStream fileInputStream = new ByteArrayInputStream(pdfBytes)) {
-            fileInputStream.transferTo(outs);
-        } catch (Exception e) {
-            log.error("Error retrieving PDF document: {}", LogSafe.exceptionTrace(e));
-        }
-        return response;
-    }
-
-    /**
-     * Writes the contents of the given file directly to the servlet response output stream.
-     *
-     * @param response HttpServletResponse the servlet response to write to
-     * @param output File the file whose contents are streamed to the client
-     * @return HttpServletResponse the same response object
-     */
-    private HttpServletResponse setResponse(HttpServletResponse response, File output) {
-        try (ServletOutputStream outs = response.getOutputStream();
-             FileInputStream fileInputStream = new FileInputStream(output)
-        ) {
-            fileInputStream.transferTo(outs);
-        } catch (Exception e) {
-            log.error("Error retrieving document: {}", LogSafe.exceptionTrace(e)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs
-        }
-        return response;
-    }
-    
-    /**
-     * AJAX endpoint that returns a JSON array of distinct document descriptions matching
-     * the {@code term} request parameter. Used by the document description typeahead in
-     * showDocument.jsp and incomingDocs.jsp.
-     *
-     * <p>Security: requires {@code _edoc} write privilege.</p>
-     *
-     * <p>Response format (compatible with standard autocomplete {@code label} convention):</p>
-     * <pre>
-     * [{"label":"Blood Work Results"}, {"label":"Referral Letter"}, ...]
-     * </pre>
-     *
-     * @throws IOException if writing the JSON response fails
-     * @since 2026-02-28
-     */
-    // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public void searchDocumentDescriptions(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (info == null || !securityInfoManager.hasPrivilege(info, "_edoc", "w", null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-
-        String keyword = request.getParameter("term");
-        // Wrap keyword with SQL wildcards for partial matching
-        if (keyword == null || keyword.trim().isEmpty()) {
-            keyword = "%";
-        } else {
-            keyword = "%" + keyword.trim() + "%";
-        }
-
-        if (!securityInfoManager.hasPrivilege(info, "_edoc", "r", (String) null)) {
-            throw new SecurityException("missing required sec object (_edoc)");
-        }
-        // Every suggestion must come from a document this user may read, so candidates are
-        // authorized one by one, newest first. A typeahead answers each keystroke, so the scan
-        // is bounded: a description already offered is not authorized again, and after
-        // DESCRIPTION_SCAN_PAGES pages the suggestions found so far are returned.
-        LinkedHashSet<String> visibleDescriptions = new LinkedHashSet<>();
-        Integer beforeDocumentNo = null;
-        for (int page = 0; page < DESCRIPTION_SCAN_PAGES && visibleDescriptions.size() < DESCRIPTION_SUGGESTIONS; page++) {
-            List<Document> candidates = documentDao.findDocumentDescriptionCandidates(keyword, beforeDocumentNo,
-                    DESCRIPTION_PAGE_SIZE);
-            if (candidates == null || candidates.isEmpty()) break;
-            for (Document candidate : candidates) {
-                if (candidate == null || candidate.getDocumentNo() == null || candidate.getDocumentNo() <= 0
-                        || (beforeDocumentNo != null && candidate.getDocumentNo() >= beforeDocumentNo)) {
-                    throw new IllegalStateException("Invalid document description page order");
-                }
-                beforeDocumentNo = candidate.getDocumentNo();
-                String description = candidate.getDocdesc();
-                if (description == null || description.isEmpty() || visibleDescriptions.contains(description)) {
-                    continue;
-                }
-                if (io.github.carlos_emr.carlos.documentManager.DocumentListAccess.mayReadDocument(
-                        info, securityInfoManager, candidate.getDocumentNo())) {
-                    visibleDescriptions.add(description);
-                    if (visibleDescriptions.size() == DESCRIPTION_SUGGESTIONS) break;
-                }
-            }
-            if (candidates.size() < DESCRIPTION_PAGE_SIZE) break;
-        }
-        List<String> descriptions = new ArrayList<>(visibleDescriptions);
-
-        LogAction.addLogSynchronous(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.READ, LogConst.CON_DOCUMENT, "document_description_lookup", request.getRemoteAddr());
-
-        com.fasterxml.jackson.databind.node.ArrayNode jsonArray = objectMapper.createArrayNode();
-        for (String desc : descriptions) {
-            com.fasterxml.jackson.databind.node.ObjectNode item = objectMapper.createObjectNode();
-            item.put("label", desc);
-            jsonArray.add(item);
-        }
-
-        log.debug("searchDocumentDescriptions returning {} results", LogSafe.sanitizeObject(descriptions.size()));
-
-        response.setContentType("application/json;charset=UTF-8");
-        response.getWriter().print(jsonArray.toString());
-        response.getWriter().flush();
-    }
 }

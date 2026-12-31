@@ -6,15 +6,16 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const h = require('./playwright-harness');
 
+const ROTATE = '/documentManager/IncomingDocsRotatePage';
+
 function validatePageEdit(request, name, revision) {
   const fields = new URLSearchParams(request.postData() || '');
-  h.assert(request.method() === 'POST', 'Expected a native page-edit POST');
-  for (const [key, value] of Object.entries({pdfAction: 'Rotate90', pdfName: name, pdfDir: 'File',
-    pdfPageNumber: '1', defaultQueue: '1', queueList: '1', sourceRevision: revision})) {
+  h.assert(request.method() === 'POST' && new URL(request.url()).pathname.endsWith(ROTATE),
+    'Expected a native page-edit POST');
+  for (const [key, value] of Object.entries({degrees: '90', pdfName: name, pdfDir: 'File',
+    pdfPageNumber: '1', queueId: '1', queueList: '1', sourceRevision: revision})) {
     h.assert(fields.getAll(key).length === 1 && fields.get(key) === value, 'Page edit left its owned frozen intent');
   }
-  h.assert(fields.getAll('queueId').length <= 1 && (!fields.has('queueId') || fields.get('queueId') === '1'),
-    'Page edit changed its effective queue');
   h.assert(fields.getAll('CSRF-TOKEN').length === 1 && fields.get('CSRF-TOKEN'), 'Native page edit omitted its CSRF token');
   return fields;
 }
@@ -23,15 +24,14 @@ function escape(value) {
 }
 function waitingPage(fields, endpoint) {
   const url = new URL(endpoint);
-  h.assert(url.pathname.endsWith('/documentManager/ViewIncomingDocs') && !url.search && !url.hash,
+  h.assert(url.pathname.endsWith(ROTATE) && !url.search && !url.hash,
     'Native wait fixture requires the exact installed page-edit endpoint');
-  const context = url.pathname.slice(0, -'/documentManager/ViewIncomingDocs'.length);
+  const context = url.pathname.slice(0, -ROTATE.length);
   h.assert(fields.getAll('pdfNo').length === 1 && /^[1-9]\d*$/.test(fields.get('pdfNo')),
     'Native wait fixture requires one positive document index');
   h.assert(fields.getAll('pdfDir').length === 1 && fields.get('pdfDir') === 'File'
-    && fields.getAll('defaultQueue').length === 1 && fields.get('defaultQueue') === '1'
     && fields.getAll('queueList').length === 1 && fields.get('queueList') === '1'
-    && fields.getAll('queueId').length <= 1 && (!fields.has('queueId') || fields.get('queueId') === '1'),
+    && fields.getAll('queueId').length === 1 && fields.get('queueId') === '1',
   'Native wait cancellation left the owned queue');
   const cancel = context + '/documentManager/ViewIncomingDocs?'
     + new URLSearchParams({queueId: '1', pdfDir: 'File', pdfNo: fields.get('pdfNo'), pdfPageNumber: '1'});
@@ -111,7 +111,8 @@ async function withDeadline(promise, milliseconds) {
 async function checkIncomingPageEditCapacity(session, page, name, source, click, guard) {
   h.assert(guard && typeof guard.assertCleanup === 'function', 'Native edit requires its caller cleanup guard');
   const original = fs.readFileSync(source), revision = createHash('sha256').update(original).digest('hex');
-  const endpoint = await page.locator('form[name="PdfInfoForm"]').evaluate(form => form.action);
+  const endpoint = new URL('IncomingDocsRotatePage',
+    await page.locator('form[name="PdfInfoForm"]').evaluate(form => form.action)).href;
   const pattern = url => url.href === endpoint;
   const bodies = [], injected = new Set(), proven = new Set();
   let unsafe = false, stopping = false, finished = false, forwarded;

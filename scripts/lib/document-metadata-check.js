@@ -9,7 +9,7 @@ const KEYS = {document: ['document_no'], ctl_document: ['module_id', 'module', '
   patientLabRouting: ['id'], providerLabRouting: ['id'], queue_document_link: ['id']};
 const MUTABLE = {metadata: {document: ['docdesc', 'doctype', 'updatedatetime']},
   queue: {queue_document_link: ['status']}, unlink: {providerLabRouting: ['status', 'timestamp']}};
-const METHODS = {metadata: 'documentUpdateAjax', queue: 'updateDocStatusInQueue', unlink: 'removeLinkFromDocument'};
+const METHODS = {metadata: [], queue: ['updateDocStatusInQueue'], unlink: []};
 function identifier(value) {assert(typeof value === 'string' && value.length && !/[^A-Za-z0-9_]/.test(value), 'Unsafe metadata fixture schema'); return '`' + value + '`';}
 function positive(value) {assert(/^[1-9][0-9]*$/.test(String(value)) && Number(value) <= 2147483647, 'Invalid owned metadata identity'); return String(value);}
 function condition(table, id) {
@@ -113,7 +113,7 @@ function validateRequest(request, intent) {
   assert.equal(request.method(), 'POST'); assert.equal(request.url(), intent.endpoint);
   const fields = new URLSearchParams(request.postData() || '');
   const id = positive(intent.document), key = intent.kind === 'metadata' ? 'documentId' : intent.kind === 'queue' ? 'docid' : 'docId';
-  assert.deepEqual(fields.getAll('method'), [METHODS[intent.kind]]);
+  assert.deepEqual(fields.getAll('method'), METHODS[intent.kind]);
   assert.deepEqual(fields.getAll(key), [id]);
   const token = fields.getAll('CSRF-TOKEN');
   assert(typeof intent.token === 'string' && intent.token, 'Frozen session token required');
@@ -202,10 +202,8 @@ async function freezeMetadataIntent(page, identity, endpoint) {
     const form = window.document.getElementById('forms_' + id);
     if (!form) throw new Error('Owned metadata form missing');
     const fields = new URLSearchParams(new FormData(form));
-    if (fields.getAll('method').length !== 1 || !['documentUpdate', 'documentUpdateAjax'].includes(fields.get('method'))) throw new Error('Unexpected metadata form method');
     const ids = fields.getAll('documentId'), legacy = fields.getAll('doc_no');
     if (ids.length > 1 || legacy.length > 1 || (ids.length ? ids[0] : legacy[0]) !== id || (legacy.length && legacy[0] !== id)) throw new Error('Owned metadata form identity differs');
-    fields.set('method', 'documentUpdateAjax');
     fields.set('documentId', id);
     if (fields.has('saved')) fields.set('saved', 'false'); // Production clears it before FormData.
     // Actual Save/Save & Next run checkObservationDate before serializing.

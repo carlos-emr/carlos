@@ -145,7 +145,7 @@ class DocumentBlockLoaderUnitTest extends CarlosUnitTestBase {
         assertThat(DocumentBlockLoader.viewerPath(document("10", "d", "", "", "application/pdf"), "999998"))
                 .isEqualTo("/documentManager/ViewShowDocument?inWindow=true&segmentID=10");
         assertThat(DocumentBlockLoader.viewerPath(document("1&x=2", "d", "", "", "text/html"), "999998"))
-                .isEqualTo("/documentManager/ManageDocument?method=display&doc_no=1%26x%3D2&providerNo=999998");
+                .isEqualTo("/documentManager/ManageDocumentDisplay?doc_no=1%26x%3D2&providerNo=999998");
     }
 
     @Test

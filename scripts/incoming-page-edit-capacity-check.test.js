@@ -10,14 +10,15 @@ const {createHash} = require('node:crypto');
 const {validatePageEdit, waitingPage, createPageEditCleanupGuard, removeInjectedFailures,
   checkIncomingPageEditCapacity} = require('./lib/incoming-page-edit-capacity-check');
 const revision = 'a'.repeat(64), name = 'FAKE-PW-owned.pdf';
-const body = new URLSearchParams({pdfAction: 'Rotate90', pdfName: name, pdfDir: 'File', pdfPageNumber: '1',
-  defaultQueue: '1', queueList: '1', pdfNo: '2', sourceRevision: revision, 'CSRF-TOKEN': 'owned-token'}).toString();
-const request = (value = body, method = 'POST') => ({postData: () => value, method: () => method});
+const body = new URLSearchParams({degrees: '90', pdfName: name, pdfDir: 'File', pdfPageNumber: '1',
+  queueId: '1', queueList: '1', pdfNo: '2', sourceRevision: revision, 'CSRF-TOKEN': 'owned-token'}).toString();
+const rotate = 'https://local/carlos/documentManager/IncomingDocsRotatePage';
+const request = (value = body, method = 'POST', url = rotate) => ({postData: () => value, method: () => method, url: () => url});
 test('native admission probe permits only its exact owned document revision and operation', () => {
   assert.equal(validatePageEdit(request(), name, revision).toString(), body);
 });
-for (const [key, value] of Object.entries({pdfAction: 'DeletePDF', pdfName: 'other.pdf', pdfDir: 'Fax',
-  pdfPageNumber: '2', defaultQueue: '2', queueList: '2', queueId: '2', sourceRevision: 'b'.repeat(64), 'CSRF-TOKEN': ''})) {
+for (const [key, value] of Object.entries({degrees: '180', pdfName: 'other.pdf', pdfDir: 'Fax',
+  pdfPageNumber: '2', queueList: '2', queueId: '2', sourceRevision: 'b'.repeat(64), 'CSRF-TOKEN': ''})) {
   test(`native admission guard refuses changed ${key}`, () => {
     const fields = new URLSearchParams(body); fields.set(key, value);
     assert.throws(() => validatePageEdit(request(fields.toString()), name, revision));
@@ -26,22 +27,23 @@ for (const [key, value] of Object.entries({pdfAction: 'DeletePDF', pdfName: 'oth
 test('native admission guard rejects duplicate identity and GET', () => {
   assert.throws(() => validatePageEdit(request(body + '&pdfName=' + name), name, revision));
   assert.throws(() => validatePageEdit(request(body, 'GET'), name, revision));
+  assert.throws(() => validatePageEdit(request(body, 'POST', 'https://local/carlos/documentManager/IncomingDocsDeletePdf'), name, revision));
 });
 test('wait fixture encodes frozen fields and loads the installed script from its context', () => {
   const fields = new URLSearchParams(body); fields.append('provider', 'one'); fields.append('provider', 'two');
   fields.set('note', '"><script>untrusted</script>');
-  const html = waitingPage(fields, 'https://local/carlos/documentManager/ViewIncomingDocs');
+  const html = waitingPage(fields, rotate);
   assert.match(html, /src="\/carlos\/js\/incomingDocumentPageEditWait.js"/);
   assert.equal((html.match(/name="provider"/g) || []).length, 2);
   assert.ok(html.includes('&quot;&gt;&lt;script&gt;untrusted&lt;/script&gt;'));
   assert.match(html, /id="incoming-page-edit-cancel" href="\/carlos\/documentManager\/ViewIncomingDocs\?queueId=1&amp;pdfDir=File&amp;pdfNo=2&amp;pdfPageNumber=1"/);
-  assert.throws(() => waitingPage(fields, 'https://local/carlos/documentManager/ManageDocument'));
+  assert.throws(() => waitingPage(fields, 'https://local/carlos/documentManager/ManageDocumentAddIncoming'));
 });
 
-for (const [key, value] of [['pdfNo', '0'], ['pdfNo', '1&pdfAction=DeletePDF'], ['queueList', '2'], ['pdfDir', 'Fax']]) {
+for (const [key, value] of [['pdfNo', '0'], ['pdfNo', '1&queueId=2'], ['queueList', '2'], ['pdfDir', 'Fax']]) {
   test(`native cancellation rejects invalid ${key}=${value}`, () => {
     const fields = new URLSearchParams(body); fields.set(key, value);
-    assert.throws(() => waitingPage(fields, 'https://local/carlos/documentManager/ViewIncomingDocs'));
+    assert.throws(() => waitingPage(fields, rotate));
   });
 }
 
@@ -52,7 +54,7 @@ function fixture(t) {
   const guard = createPageEditCleanupGuard({marker: 'owned-test', source, owned: [source], evidenceRoot: directory});
   const revision = createHash('sha256').update(fs.readFileSync(source)).digest('hex');
   const fields = new URLSearchParams(body); fields.set('sourceRevision', revision);
-  const endpoint = 'https://local/carlos/documentManager/ViewIncomingDocs';
+  const endpoint = rotate;
   return {directory, source, guard, fields, endpoint,
     request: () => ({...request(fields.toString()), url: () => endpoint})};
 }

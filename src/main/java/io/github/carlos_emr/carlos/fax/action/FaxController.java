@@ -252,7 +252,7 @@ public class FaxController {
             return COVER_PAGE;
         }
         return switch (form.getTransactionType()) {
-            case DOCUMENT -> "redirect:" + LocalAddress.of("/documentManager/ManageDocument").with("method", "display")
+            case DOCUMENT -> "redirect:" + LocalAddress.of("/documentManager/ManageDocumentDisplay")
                     .with("doc_no", form.getTransactionId());
             case EFORM -> savedEForm(form.getTransactionId());
             case null, default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);

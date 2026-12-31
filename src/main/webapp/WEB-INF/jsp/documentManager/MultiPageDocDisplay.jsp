@@ -136,8 +136,8 @@
     else
         numOfPageStr = (new Integer(numOfPage)).toString();
 
-    String url = request.getContextPath() + "/documentManager/ManageDocument?method=viewDocPage&doc_no=" + docId + "&curPage=1";
-    String url2 = request.getContextPath() + "/documentManager/ManageDocument?method=display&doc_no=" + docId;
+    String url = request.getContextPath() + "/documentManager/ManageDocumentViewPage?doc_no=" + docId + "&curPage=1";
+    String url2 = request.getContextPath() + "/documentManager/ManageDocumentDisplay?doc_no=" + docId;
 %>
 
 <html>
@@ -281,7 +281,6 @@
                     </table>
 
                     <form id="forms_<%=docId%>" onsubmit="return updateDocument(this.id);">
-                        <input type="hidden" name="method" value="documentUpdate"/>
                         <input type="hidden" name="documentId" value="<%=docId%>"/>
                         <input type="hidden" name="providerNo" value="<carlos:encode value='<%= providerNo %>' context="htmlAttribute"/>"/>
                         <input type="hidden" name="searchProviderNo" value="<carlos:encode value='<%= searchProviderNo %>' context="htmlAttribute"/>"/>

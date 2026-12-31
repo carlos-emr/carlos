@@ -7,7 +7,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/documentImageLoader.js'), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
-const url = (page, doc = 42) => `https://example.test/carlos/documentManager/ManageDocument?method=viewDocPage&doc_no=${doc}&curPage=${page}`;
+const url = (page, doc = 42) => `https://example.test/carlos/documentManager/ManageDocumentViewPage?doc_no=${doc}&curPage=${page}`;
 
 function viewer(count = 1) {
   const nodes = [], frames = [], requests = [], decoders = [], timers = [], revoked = [], listeners = new Map();
@@ -181,7 +181,7 @@ test('pagehide stops all capacity retry timers; duplicate fragment script instal
 
 test('cross-origin and mutation URLs cannot be used as document image requests', () => {
   const v = viewer();
-  v.api.load(v.images[0], 'https://elsewhere.test/documentManager/ManageDocument?method=showPage&doc_no=42');
+  v.api.load(v.images[0], 'https://elsewhere.test/documentManager/ManageDocumentShowPage?doc_no=42');
   v.frame(); assert.equal(v.requests.length, 0); assert.equal(v.state(), 'failed');
   v.api.load(v.images[0], 'https://example.test/carlos/documentManager/ManageDocument?method=rotate90&doc_no=42');
   v.frame(); assert.equal(v.requests.length, 0);

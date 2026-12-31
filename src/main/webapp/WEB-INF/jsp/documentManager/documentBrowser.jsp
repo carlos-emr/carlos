@@ -315,14 +315,14 @@ Remote documents not supported
             var docextrainfo = document.getElementById('docextrainfo');
             if (curdocid != "0") {
                 var encodedId = encodeURIComponent(curdocid);
-                var url2 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=display&doc_no=' + encodedId;
+                var url2 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocumentDisplay?doc_no=' + encodedId;
                 docdisp.replaceChildren(buildPreviewIframe(url2, {
                     width: width,
                     height: height,
                     title: 'Document preview'
                 }));
 
-                var url4 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewDocumentInfo&doc_no=' + encodedId;
+                var url4 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocumentViewInformation?doc_no=' + encodedId;
                 docextrainfo.replaceChildren(buildPreviewIframe(url4, {
                     style: 'height:250px;width:100%;border:0;',
                     title: 'Document details'

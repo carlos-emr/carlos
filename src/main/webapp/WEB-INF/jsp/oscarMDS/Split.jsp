@@ -128,7 +128,7 @@
                         <li>
                             <img class="page"
                                  alt="Page ${pageIdx}"
-                                 data-document-image-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/ManageDocument?method=viewDocPage&amp;doc_no=${carlos:forHtmlAttribute(carlos:forUriComponent(splitViewModel.documentId()))}&amp;curPage=${pageIdx}"/>
+                                 data-document-image-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/ManageDocumentViewPage?doc_no=${carlos:forHtmlAttribute(carlos:forUriComponent(splitViewModel.documentId()))}&amp;curPage=${pageIdx}"/>
                         </li>
                     </c:forEach>
                 </c:if>

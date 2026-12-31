@@ -5,14 +5,14 @@ const assert = require('node:assert/strict');
 const {EventEmitter} = require('node:events');
 const {observeStoredPreviewCapacity} = require('./lib/stored-preview-capacity-check');
 const {createRecorder, wireStrictPage, buildFailureDetails} = require('./lib/playwright-harness');
-const endpoint = 'https://local/carlos/documentManager/ManageDocument';
-const url = endpoint + '?method=viewDocPage&doc_no=42&curPage=2';
+const root = 'https://local/carlos/documentManager/';
+const url = root + 'ManageDocumentViewPage?doc_no=42&curPage=2';
 const label = 'stored-document-stale-session';
 const busyHeaders = {'content-type': 'text/html;charset=UTF-8', 'retry-after': '1', 'cache-control': 'no-store'};
 function fixture() {
   const page = new EventEmitter(), recorder = {badResponses: [], consoleIssues: []};
   page.url = () => 'https://local/carlos/oscarMDS/ViewSplit?document=42';
-  const ledger = observeStoredPreviewCapacity({page, endpoint, documentId: '42', label, recorder});
+  const ledger = observeStoredPreviewCapacity({page, root, documentId: '42', label, recorder});
   function send(status, options = {}) {
     const requestUrl = options.url || url;
     const request = {url: () => requestUrl, method: () => options.method || 'GET',
@@ -67,7 +67,7 @@ test('old successful image cannot justify a later unresolved refusal', async () 
 test('wrong patient, endpoint, session label and unrelated failures remain recorded', async () => {
   const f = fixture();
   f.send(503, {url: url.replace('doc_no=42', 'doc_no=99')});
-  f.send(503, {url: url.replace('/ManageDocument', '/other')});
+  f.send(503, {url: url.replace('/ManageDocumentViewPage', '/other')});
   f.recorder.badResponses.push({label: 'other', url, status: 503, method: 'GET', resourceType: 'fetch', contentType: 'text/html'});
   f.recorder.consoleIssues.push({label, type: 'error', location: {url}, text: 'Application error 503'});
   f.send(503); f.send(200); await f.ledger.finish([url]);
@@ -112,8 +112,8 @@ test('all image bodies must drain and transport failures must remain failures', 
   await assert.rejects(failed.ledger.finish([url]), /transport failed/);
 });
 
-test('the showPage endpoint uses its actual page parameter and observations stop on close', async () => {
-  const f = fixture(), other = url.replace('viewDocPage', 'showPage').replace('curPage=2', 'page=2');
+test('the address of a chosen page uses its actual page parameter and observations stop on close', async () => {
+  const f = fixture(), other = url.replace('ManageDocumentViewPage', 'ManageDocumentShowPage').replace('curPage=2', 'page=2');
   f.send(503, {url: other}); f.send(200, {url: other}); await f.ledger.finish([other]);
   assert.equal(f.recorder.badResponses.length, 0);
   f.ledger.close(); assert.equal(f.page.listenerCount('response'), 0); assert.equal(f.page.listenerCount('requestfailed'), 0);
@@ -132,9 +132,9 @@ for (const observerFirst of [false, true]) test(`actual recorder preserves exact
   const page = new EventEmitter(), recorder = createRecorder();
   page.url = () => 'https://local/carlos/oscarMDS/ViewSplit?document=42';
   let ledger;
-  if (observerFirst) ledger = observeStoredPreviewCapacity({page, endpoint, documentId: '42', label, recorder});
+  if (observerFirst) ledger = observeStoredPreviewCapacity({page, root, documentId: '42', label, recorder});
   wireStrictPage(page, label, recorder, {baseline: []});
-  if (!observerFirst) ledger = observeStoredPreviewCapacity({page, endpoint, documentId: '42', label, recorder});
+  if (!observerFirst) ledger = observeStoredPreviewCapacity({page, root, documentId: '42', label, recorder});
   const request = {url: () => url, method: () => 'GET', resourceType: () => 'fetch', postData: () => null};
   function emit(status) {
     page.emit('response', {url: () => url, request: () => request, status: () => status,
@@ -144,17 +144,17 @@ for (const observerFirst of [false, true]) test(`actual recorder preserves exact
   }
   emit(503);
   const diagnostic = buildFailureDetails(recorder);
-  assert.equal(diagnostic.badResponses[0].url, endpoint, 'published diagnostics intentionally remove the query');
+  assert.equal(diagnostic.badResponses[0].url, root + 'ManageDocumentViewPage', 'published diagnostics intentionally remove the query');
   assert.equal(recorder.badResponses[0].url, url, 'live recorder must preserve the exact owned page request');
   emit(200);
-  await ledger.finish(['/carlos/documentManager/ManageDocument?method=viewDocPage&doc_no=42&curPage=2']);
+  await ledger.finish(['/carlos/documentManager/ManageDocumentViewPage?doc_no=42&curPage=2']);
   assert.equal(recorder.badResponses.length, 0); assert.equal(recorder.consoleIssues.length, 0);
   assert.equal(diagnostic.badResponses.length, 1, 'diagnostic snapshots remain immutable evidence');
 });
 
 test('relative DOM image URLs resolve against the actual page, while another origin cannot justify recovery', async () => {
   const f = fixture(); f.send(503); f.send(200);
-  await assert.rejects(f.ledger.finish(['https://other/carlos/documentManager/ManageDocument?method=viewDocPage&doc_no=42&curPage=2']), /did not recover/);
-  await f.ledger.finish(['../documentManager/ManageDocument?method=viewDocPage&doc_no=42&curPage=2']);
+  await assert.rejects(f.ledger.finish(['https://other/carlos/documentManager/ManageDocumentViewPage?doc_no=42&curPage=2']), /did not recover/);
+  await f.ledger.finish(['../documentManager/ManageDocumentViewPage?doc_no=42&curPage=2']);
   assert.equal(f.recorder.badResponses.length, 0);
 });
