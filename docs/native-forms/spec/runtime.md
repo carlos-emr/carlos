@@ -81,6 +81,8 @@ mvn -Dgroups=integration \
 
 Repeat with BC and a separate database. Without the matrix property the release lanes compile a synthetic package that omits the backend. For a supplied generation compare each `MATRIX` line with the approved manifest list. Each line names the province, package, digest, writer, kind of report, outputs and revision mode. The fixture reopens each saved release through a separate read-only catalogue and checks the captured snapshot, author and times. Forms that forbid a second save must reject it and keep two independent records. These checks exercise storage and rendering. Browser authorization, actual CDS file delivery, import rehearsal, visual review, licensing and recipient acceptance require separate evidence.
 
+See the [per-package stock ON and BC results](../evidence/stock-storage-7929.md) for the tested manifests, output paths and review limits.
+
 ### Capture boundaries
 
 The application resource `cds-export/form-sources.json` describes physical ownership for historical data summaries, even without an installed package. Each indirectly owned child uses the same join keys and exact discriminators for patient scope and grouping. The separately pinned root may have no joined children. The shared schema catalogue still decides which tables and columns are eligible. The package selects its report, sheets and recipient mapping through `registration.chartExport`, `reports.json` and `exports.json`. Only relations granted to its historical reader are passed to the renderer. A generic package adds nothing to the physical inventory.
