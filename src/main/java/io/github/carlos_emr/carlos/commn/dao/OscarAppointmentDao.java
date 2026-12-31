@@ -249,8 +249,16 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
 
     public List<Object[]> export_appt(Integer demographicNo);
 
-    public List<Appointment> search_otherappt(Date appointmentDate, Date startTime1, Date endTime1, Date startTime2,
-                                              Date startTime3);
+    /**
+     * Lists bookings on the group appointment page, including cancelled bookings.
+     * An overnight booking occupies the rest of its start day.
+     *
+     * @param day appointment date
+     * @param firstMinute first occupied minute of the requested slot
+     * @param lastMinute last occupied minute, e.g. 09:14 for 15 minutes starting at 09:00
+     * @return bookings on this date sharing at least one minute with the slot, ordered by provider and start time
+     */
+    List<Appointment> findOverlapping(Date day, Date firstMinute, Date lastMinute);
 
     public List<Appointment> search_group_day_appt(String myGroup, Integer demographicNo, Date appointmentDate);
 

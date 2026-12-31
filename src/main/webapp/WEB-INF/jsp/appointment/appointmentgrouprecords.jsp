@@ -523,8 +523,10 @@
             boolean bOne = false;
             boolean bTwo = false;
 
-            List<Appointment> otherAppts = appointmentDao.search_otherappt(ConversionUtils.fromDateString(eApptDate), ConversionUtils.fromTimeStringNoSeconds(eStartTime), ConversionUtils.fromTimeStringNoSeconds(eEndTime),
-                    ConversionUtils.fromTimeStringNoSeconds(eStartTime), ConversionUtils.fromTimeStringNoSeconds(eStartTime));
+            List<Appointment> otherAppts = appointmentDao.findOverlapping(
+                    ConversionUtils.fromDateString(eApptDate),
+                    ConversionUtils.fromTimeStringNoSeconds(eStartTime),
+                    ConversionUtils.fromTimeStringNoSeconds(eEndTime));
 
             for (Appointment other : otherAppts) {
                 bOne = false;
