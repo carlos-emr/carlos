@@ -43,8 +43,10 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemo
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController;
+import io.github.carlos_emr.carlos.lab.service.MrpDeliveryService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.mds.web.SplitViewerViewModelAssembler;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
@@ -226,11 +228,9 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         patient.setDemographicNo(PATIENT);
         patient.setProviderNo(mrp);
         when(demographics.getDemographic(any(LoggedInInfo.class), eq(PATIENT))).thenReturn(patient);
-        request.setRequestURI("/carlos/oscarMDS/SendMostResponProv");
-        request.setParameter("demoId", String.valueOf(PATIENT));
-        request.setParameter("docLabId", String.valueOf(reportId));
-        request.setParameter("docLabType", "HRM");
-        new SendMostResponProvController(demographics, security, patientLinks, providerDao).execute(request, response);
+        new InboxReportController(security, mock(SplitViewerViewModelAssembler.class),
+                new MrpDeliveryService(demographics, providerDao, security, patientLinks))
+                .sendToMostResponsibleProvider(PATIENT, String.valueOf(reportId), "HRM", user, response);
     }
 
     /** Lets the user read {@link #OTHER_PATIENT}'s chart, so a relink is a conflict, not a refusal. */

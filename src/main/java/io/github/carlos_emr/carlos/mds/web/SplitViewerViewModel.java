@@ -21,10 +21,10 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package io.github.carlos_emr.carlos.mds.gate;
+package io.github.carlos_emr.carlos.mds.web;
 
 /**
- * Immutable MVC ViewModel exposed by {@link ViewSplitController} for {@code Split.jsp}.
+ * What the window for splitting a stored document shows about it, for {@code Split.jsp}.
  *
  * @param documentId stringified positive document identifier
  * @param pageCount non-negative page count ({@code 0} when unavailable)

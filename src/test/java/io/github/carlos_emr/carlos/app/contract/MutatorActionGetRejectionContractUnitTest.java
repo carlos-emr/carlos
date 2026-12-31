@@ -664,24 +664,21 @@ class MutatorActionGetRejectionContractUnitTest {
                         "w"),
                 // --- lab ---
                 // Rewrites a lab's patient routing and, with Provider Linking Rules on, routes it
-                // to the
-                // patient's MRP. Its only caller posts; the mds package is not in
-                // IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
+                // to the patient's MRP. Its only caller posts.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.mds.pageUtil.PatientMatchController",
+                        "io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController#match",
                         "_lab",
                         "w"),
                 // Clears a lab's patient routing and archives the readings it filed to the chart
-                // (#6214). Its only caller posts; the lab.ca.all.pageUtil package is not in
-                // IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
+                // (#6214). Its only caller posts.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.UnlinkDemographicController",
+                        "io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController#unlink",
                         "_lab",
                         "u"),
                 // Send to MRP: routes a document or lab into the patient's MRP's inbox. Every
                 // caller posts.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.mds.pageUtil.SendMostResponProvController",
+                        "io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController#sendToMostResponsibleProvider",
                         "_lab",
                         "w"),
                 // --- integration / shared outcomes dashboard ---
@@ -1365,12 +1362,11 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.admin.web.ClientManageController",
                     "io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController",
                     "io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRulesController",
-                    "io.github.carlos_emr.carlos.mds.pageUtil.PatientMatchController",
-                    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.UnlinkDemographicController",
+                    "io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController",
                     // BC billing administration is not in IN_SCOPE_PACKAGE_PREFIXES; the WCB
                     // correction registers explicitly.
                     "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController",
-                    "io.github.carlos_emr.carlos.mds.pageUtil.SendMostResponProvController",
+                    "io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingUpdateBillingController",

@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.pageUtil.PrintAppointmentReceiptController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -48,20 +49,26 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
         link.setDemographicNo(42);
         when(createAndRegisterMock(Hl7LinkDao.class).find(16)).thenReturn(link);
         var response = new MockHttpServletResponse();
-        PageSupport action = switch (parameter) {
-            case "demographic_no" -> newController(ViewCumulativeLabValuesController.class);
-            case "demographicNo" -> newController(ViewDisplayLabValueController.class);
-            default -> newController(ViewLabBcReportController.class);
+        Object action = "pid".equals(parameter) ? newController(ViewLabBcReportController.class) : new LabValuesController(security);
+        String handler = switch (parameter) {
+            case "demographic_no" -> "showCumulative";
+            case "demographicNo" -> "showCumulativeRow";
+            default -> "execute";
         };
-        assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response)).isInstanceOf(SecurityException.class);
+        String page = switch (parameter) {
+            case "demographic_no" -> "lab/CumulativeLabValues";
+            case "demographicNo" -> "lab/DisplayLabValue";
+            default -> PageSupport.SUCCESS;
+        };
+        assertThat(PageRequests.call(action, handler, request, response)).isEqualTo(page);
+        assertThatThrownBy(() -> PageRequests.call(action, handler, request, response)).isInstanceOf(SecurityException.class);
         if ("pid".equals(parameter)) {
             link.setDemographicNo(0);
-            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(PageRequests.call(action, handler, request, response)).isEqualTo(page);
         }
         link.setDemographicNo(43);
         if (!"pid".equals(parameter)) request.setParameter(parameter, "43");
-        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.call(action, handler, request, response)).isInstanceOf(SecurityException.class);
     }
 
     @Test

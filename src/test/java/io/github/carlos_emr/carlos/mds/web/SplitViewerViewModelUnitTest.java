@@ -21,7 +21,7 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package io.github.carlos_emr.carlos.mds.gate;
+package io.github.carlos_emr.carlos.mds.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -30,13 +30,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.lab.service.MrpDeliveryService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.charset.StandardCharsets;
@@ -53,14 +55,14 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * Clean-room unit tests for {@link ViewSplitController}, {@link SplitViewerViewModel},
+ * Clean-room unit tests for {@link SplitViewerViewModelAssembler}, {@link SplitViewerViewModel},
  * and the scriptlet-free {@code Split.jsp} view contracts.
  *
  * @since 2026-12-19
  */
 @Tag("unit")
 @DisplayName("Batch 6a Split Viewer ViewModel and JSP Contract Tests")
-class ViewSplitViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
+class SplitViewerViewModelUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager securityInfoManager;
     private DocumentDao documentDao;
@@ -131,16 +133,46 @@ class ViewSplitViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("queueID", "3");
         request.setParameter("demoName", "FAKE, Patient");
 
-        ViewSplitController action = new ViewSplitController(securityInfoManager, documentDao);
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        InboxReportController action = new InboxReportController(securityInfoManager,
+                new SplitViewerViewModelAssembler(documentDao), mock(MrpDeliveryService.class));
+        assertThat(PageRequests.answer(action, "showSplit", securityInfoManager, request, response))
+                .isEqualTo("oscarMDS/Split");
 
-        SplitViewerViewModel vm = (SplitViewerViewModel) request.getAttribute(ViewSplitController.VIEW_MODEL_ATTRIBUTE);
+        SplitViewerViewModel vm = (SplitViewerViewModel) request.getAttribute("splitViewModel");
         assertThat(vm).isNotNull();
         assertThat(vm.documentId()).isEqualTo("42");
         assertThat(vm.pageCount()).isEqualTo(4);
         assertThat(vm.splitSourceRevision()).matches("^[0-9a-f]{64}$");
         assertThat(vm.queueID()).isEqualTo("3");
         assertThat(vm.demoName()).isEqualTo("FAKE, Patient");
+    }
+
+    @Test
+    void shouldOfferNoPages_whenDocumentWasDeletedOrIsUnknown() {
+        Document deleted = new Document();
+        deleted.setStatus('D');
+        deleted.setNumberofpages(4);
+        deleted.setDocfilename("sample_split_42.pdf");
+        when(documentDao.find(42)).thenReturn(deleted);
+        SplitViewerViewModelAssembler assembler = new SplitViewerViewModelAssembler(documentDao);
+
+        SplitViewerViewModel nothing = new SplitViewerViewModel("42", 0, "", "3", "FAKE, Patient");
+        assertThat(assembler.assemble(42, "3", "FAKE, Patient")).isEqualTo(nothing);
+        when(documentDao.find(42)).thenReturn(null);
+        assertThat(assembler.assemble(42, "3", "FAKE, Patient")).isEqualTo(nothing);
+    }
+
+    @Test
+    void shouldShowPagesWithoutRevision_whenFileOfTheDocumentIsGone(@TempDir Path docDir) {
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
+        Document document = new Document();
+        document.setStatus('A');
+        document.setNumberofpages(4);
+        document.setDocfilename("not-there.pdf");
+        when(documentDao.find(42)).thenReturn(document);
+
+        assertThat(new SplitViewerViewModelAssembler(documentDao).assemble(42, null, null))
+                .isEqualTo(new SplitViewerViewModel("42", 4, "", "", ""));
     }
 
     @Test

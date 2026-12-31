@@ -3,41 +3,39 @@
  *
  * This software is published under the GPL GNU General Public License.
  */
-package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
+package io.github.carlos_emr.carlos.lab.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
+import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 import io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkService;
+import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -47,28 +45,25 @@ import static org.mockito.Mockito.when;
  * valid report number, delegation to {@link LabPatientUnlinkService} and the JSON answer the page
  * reads, including how many readings were archived (#6214).
  */
-@DisplayName("UnlinkDemographicController")
+@DisplayName("Unlink of a report")
 @Tag("unit")
 @Tag("web")
 @Tag("security")
 @Tag("lab")
-class UnlinkDemographicControllerUnitTest extends CarlosUnitTestBase {
+class LabPatientUnlinkUnitTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
-    private SecurityInfoManager securityInfoManager;
-    private LabPatientUnlinkService unlinkService;
-    private LoggedInInfo loggedInInfo;
+    private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+    private final LabPatientUnlinkService unlinkService = mock(LabPatientUnlinkService.class);
+    private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+    private final LabPatientController controller = new LabPatientController(mock(PatientLabRoutingDao.class),
+            mock(LabAssignmentReviewService.class), mock(MrpRoutingService.class), unlinkService);
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() {
-        securityInfoManager = mock(SecurityInfoManager.class);
-        unlinkService = mock(LabPatientUnlinkService.class);
-        loggedInInfo = mock(LoggedInInfo.class);
-
         request = new MockHttpServletRequest();
         request.setMethod("POST");
         request.setParameter("labNo", "456");
@@ -77,22 +72,18 @@ class UnlinkDemographicControllerUnitTest extends CarlosUnitTestBase {
         request.setRemoteAddr("127.0.0.1");
         response = new MockHttpServletResponse();
 
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_lab"), eq("u"), isNull()))
                 .thenReturn(true);
     }
 
-    @AfterEach
-    void tearDown() {
-        if (loggedInInfoMock != null) {
-            loggedInInfoMock.close();
-        }
+    private void unlink() throws Exception {
+        assertThat(PageRequests.answer(controller, "unlink", securityInfoManager, request, response)).isNull();
     }
 
-    private UnlinkDemographicController action() {
-        return new UnlinkDemographicController(unlinkService);
+    /** The answer of the page servlet, which knows what to do with an exception. */
+    private MockHttpServletResponse sendToServlet() throws Exception {
+        return IntegrationPages.of(controller, securityInfoManager).send("/lab/CA/ALL/UnlinkDemographic", request);
     }
 
     private JsonNode answer() throws Exception {
@@ -105,7 +96,7 @@ class UnlinkDemographicControllerUnitTest extends CarlosUnitTestBase {
         when(unlinkService.unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1", "visible-revision"))
                 .thenReturn(new LabPatientUnlinkService.Result(true, 123, 3));
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
+        unlink();
 
         JsonNode answer = answer();
         assertThat(answer.get("success").asBoolean()).isTrue();
@@ -122,7 +113,7 @@ class UnlinkDemographicControllerUnitTest extends CarlosUnitTestBase {
         when(unlinkService.unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1", "visible-revision"))
                 .thenReturn(new LabPatientUnlinkService.Result(false, 0, 0));
 
-        action().execute(request, response);
+        unlink();
 
         JsonNode answer = answer();
         assertThat(answer.get("success").asBoolean()).isFalse();
@@ -135,7 +126,7 @@ class UnlinkDemographicControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectMethod_otherThanPost(String method) throws Exception {
         request.setMethod(method);
 
-        DeclaredMethods.refuse(action(), "execute", request, response);
+        DeclaredMethods.refuse(controller, "unlink", request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -148,7 +139,7 @@ class UnlinkDemographicControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_lab"), eq("u"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> DeclaredRights.check(action(), "execute", securityInfoManager, request))
+        assertThatThrownBy(this::unlink)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_lab)");
         verifyNoInteractions(unlinkService);
@@ -160,9 +151,7 @@ class UnlinkDemographicControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_forInvalidReportNumber(String labNo) throws Exception {
         request.setParameter("labNo", labNo);
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(sendToServlet().getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(unlinkService);
     }
 
@@ -172,9 +161,18 @@ class UnlinkDemographicControllerUnitTest extends CarlosUnitTestBase {
         when(unlinkService.unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1", "visible-revision"))
                 .thenThrow(new SecurityException("access to patient record is restricted"));
 
-        assertThatThrownBy(() -> action().execute(request, response))
+        assertThatThrownBy(this::unlink)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("access to patient record is restricted");
+    }
+
+    @Test
+    @DisplayName("should answer 409 when somebody else has moved the report since")
+    void shouldAnswerConflict_whenTheAssignmentHasChanged() throws Exception {
+        when(unlinkService.unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1", "visible-revision"))
+                .thenThrow(new LabAssignmentReviewService.Changed());
+
+        assertThat(sendToServlet().getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
     }
 
     @Test
@@ -183,16 +181,15 @@ class UnlinkDemographicControllerUnitTest extends CarlosUnitTestBase {
         when(unlinkService.unlinkReport(loggedInInfo, 456, "incorrect match", "127.0.0.1", "visible-revision"))
                 .thenThrow(new IllegalStateException("synthetic reading 5.6 could not be archived"));
 
-        try (LogCapture capture = LogCapture.forLogger(UnlinkDemographicController.class)) {
-            assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
+        try (LogCapture capture = LogCapture.forLogger(IncidentLog.class)) {
+            MockHttpServletResponse failure = sendToServlet();
 
+            assertThat(failure.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            assertThat(failure.getContentAsString()).doesNotContain("\"success\":true");
             assertThat(capture.messages()).singleElement().satisfies(message -> {
-                assertThat(message).startsWith("Lab 456 could not be unlinked:");
                 assertThat(message).contains(IllegalStateException.class.getName());
                 assertThat(message).doesNotContain("synthetic reading 5.6");
             });
         }
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        assertThat(response.getContentAsString()).doesNotContain("\"success\":true");
     }
 }
