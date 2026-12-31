@@ -41,6 +41,7 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -67,7 +68,10 @@ class SoapOperationAccessContractUnitTest {
                 .filter(method -> {
                     WebMethod annotation = method.getAnnotation(WebMethod.class);
                     return annotation == null || !annotation.exclude();
-                });
+                })
+                // The provider list is for every signed-in account; ProviderWsEndpointTest pins what each one gets.
+                .filter(method -> !(method.getDeclaringClass() == ProviderWs.class
+                        && Set.of("getProviders", "getProviders2").contains(method.getName())));
     }
 
     @ParameterizedTest(name = "{0}")

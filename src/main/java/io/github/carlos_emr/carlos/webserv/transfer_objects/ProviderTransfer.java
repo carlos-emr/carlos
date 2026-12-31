@@ -284,6 +284,29 @@ public final class ProviderTransfer {
         return (providerTransfer);
     }
 
+    /**
+     * What a program needs to match a provider: number, names, specialty, status, team, type and the four billing
+     * identifiers. Personal, contact and licence details have no value.
+     *
+     * @param provider Provider the record to represent
+     * @return ProviderTransfer the short form
+     */
+    public static ProviderTransfer toShortForm(Provider provider) {
+        ProviderTransfer shortForm = new ProviderTransfer();
+        shortForm.setProviderNo(provider.getProviderNo());
+        shortForm.setFirstName(provider.getFirstName());
+        shortForm.setLastName(provider.getLastName());
+        shortForm.setSpecialty(provider.getSpecialty());
+        shortForm.setStatus(provider.getStatus());
+        shortForm.setTeam(provider.getTeam());
+        shortForm.setProviderType(provider.getProviderType());
+        shortForm.setBillingNo(provider.getBillingNo());
+        shortForm.setOhipNo(provider.getOhipNo());
+        shortForm.setHsoNo(provider.getHsoNo());
+        shortForm.setRmaNo(provider.getRmaNo());
+        return shortForm;
+    }
+
     public static ProviderTransfer[] toTransfers(List<Provider> providers) {
         ArrayList<ProviderTransfer> results = new ArrayList<ProviderTransfer>();
 

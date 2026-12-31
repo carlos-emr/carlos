@@ -991,6 +991,13 @@ behavior differently, this section is the current one.
   client that needs the billing identifiers reads the provider from `providerService`. The
   older REST rule that another provider's record is a summary unless the caller is that
   provider or an administrator is unchanged.
+- **The SOAP provider list is open to every account that can sign in.** `getProviders` and
+  `getProviders2` give an administrator (`_admin` read) the whole record. Any other account
+  gets number, names, specialty, status, team, type and the four billing identifiers of each
+  provider. Birth date, sex, address, telephone numbers, e-mail, title, activity, licence
+  number and confidentiality date are empty for these accounts, and `comments` is empty for
+  everyone. A program that reads one of these fields signs in with an administrator account.
+  See [provider billing identifiers](provider-billing-api-policy.md#the-soap-provider-list).
 - **`X-Carlos-Appointment-Write-Mode` is honoured on a deployed server.** The header was
   read from the wrong request object behind the service proxy and ignored. `guarded`
   now requires `editVersion` (HTTP 400 without it), `legacy-echo` ignores an echoed
