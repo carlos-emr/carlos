@@ -267,7 +267,7 @@ live install:
   `oscarMDS/SendMRP`, `eform/efmOpenEformByName`, `efmpatientformlistsingle`.
 - **Administration and preferences:** `admin/ViewLookupLists*`, the waiting-list management
   page, `provider/ViewProviderDefaultDxCode`, `ViewPreferenceAction`, `UserPreference`,
-  `PrinterList`, `Provider/showPersonal`, `EditAddress` / `EditFaxNum` / `EditPhoneNum`,
+  `PrinterList`, `EditAddress` / `EditFaxNum` / `EditPhoneNum`,
   `appointment/appointmentaddrecordcard` / `appointmentaddrecordprint`.
 - **Billing:** `ViewGenReport`, `ViewGenGroupReport`, `ImportOnRA`, `ViewGenRASummary` /
   `ViewGenRASummaryDetail`, `BillingInvoice`, `ViewBillingON3rdPayments`,
