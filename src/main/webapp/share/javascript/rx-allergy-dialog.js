@@ -88,6 +88,8 @@
         msgOpenFormFailed: 'The allergy details form could not be opened: {0}. Nothing was saved.',
         msgInactivateFailed: 'The allergy could not be inactivated: {0}. Reload this page to check the'
             + ' allergy\u2019s current status before trying again.',
+        msgReactivateFailed: 'The allergy could not be reactivated: {0}. Reload this page to check the'
+            + ' allergy\u2019s current status before trying again.',
         msgSearchUnavailable: 'The allergy search could not be completed. Try a more specific search term or try again later.',
         msgSearchFailed: 'The allergy search did not complete: {0}. Nothing was saved.',
         msgRequestFailed: 'The allergy request did not complete: {0}. Reload this page before trying again.',
@@ -113,7 +115,7 @@
     var REQUESTS = [
         {route: '/rx/addReaction', message: 'msgOpenFormFailed'},
         {route: '/rx/inactivateAllergy', message: 'msgInactivateFailed'},
-        {route: '/rx/reactivateAllergy', message: 'msgInactivateFailed'},
+        {route: '/rx/reactivateAllergy', message: 'msgReactivateFailed'},
         {route: '/rx/searchAllergy', message: 'msgSearchFailed'}
     ];
 

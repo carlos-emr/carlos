@@ -52,10 +52,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   A failed rendering is logged with the types and places of the failure, before with its text.
   Opening an attachment (`MessageAttachment`): an unreadable number of the message is refused with 400, before 404.
   Tests: `MsgAttachPDFControllerUnitTest`, `MsgAttachmentRefusalIntegrationTest`, `MessageAttachmentControllerUnitTest`, `MessengerJspRouteMigrationTest`.
+- rx-6 Defects that are older than the pages in their present form:
+  - The page below `/rx/` says "could not be reactivated" when an allergy could not be reactivated, before "could not be inactivated". Test: `scripts/rx-allergy-dialog.test.js`.
 
 ## Found, not changed
 
-- The message after a failed change of the status says "could not be inactivated" on the page below `/rx/` also when the allergy was to be reactivated.
 - `flatResults` in both `ChooseAllergy2.jsp` reads a variable that no page declares, so the flat list of results never comes.
 
 ## Nothing reaches it
