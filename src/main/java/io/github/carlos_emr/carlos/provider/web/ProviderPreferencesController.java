@@ -41,6 +41,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -160,7 +161,26 @@ public class ProviderPreferencesController {
         session.setAttribute("default_servicetype", stored.getDefaultServiceType());
     }
 
-    /** Saves the window that has only the default diagnostic code. */
+    /** The page saves the level of the warnings about interactions of drugs as soon as another one is chosen. */
+    @PostMapping("/provider/rxInteractionWarningLevel")
+    public void saveInteractionWarningLevel(@RequestParam("value") String level, LoggedInInfo user, HttpServletResponse response)
+            throws IOException {
+        if (!level.matches("[0-4]")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        preferences.saveInteractionWarningLevel(user.getLoggedInProviderNo(), level);
+        response.setContentType("text/plain;charset=UTF-8");
+        response.getWriter().println("ok");
+    }
+
+    /** The window that has only the default diagnostic code. */
+    @GetMapping("/provider/ViewProviderDefaultDxCode")
+    @RequiresPrivilege("_appointment")
+    public String showDefaultDxCode() {
+        return "provider/providerDefaultDxCode";
+    }
+
+    /** Saves that window. */
     @PostMapping("/provider/ViewPreferenceAction")
     public String saveDefaultDxCode(@RequestParam("provider_no") String providerNo, @RequestParam(required = false) String dxCode,
             @RequestParam(name = "new_tickler_warning_window", required = false) String ticklerWindow, LoggedInInfo user,

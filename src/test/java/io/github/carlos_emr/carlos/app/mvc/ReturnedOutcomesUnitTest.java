@@ -45,9 +45,6 @@ class ReturnedOutcomesUnitTest {
             # Only a request made by hand asks this address for something that belongs to another one.
             documentManager.actions.DmsInboxManageController#execute doclabPreview
             fax.admin.ManageFaxesController#execute eFormError, eFormMissingContent, error, faxUncertain, preview, renderBusy
-
-            # Never returned: the code before it has already left with another answer.
-            providers.gate.ViewStoreApptInSessionController#viewStoreApptInSession success
             """;
 
     /** Names that the code of a controller does not show, by where they come from. */

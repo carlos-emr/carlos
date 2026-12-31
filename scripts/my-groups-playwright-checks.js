@@ -18,7 +18,7 @@
  * used to leave a blank providercontrol page), that Search/Edit/Delete Groups ▸ Delete
  * removes the ticked rows and shows its notice (#4515: it answered 500 on the CSRF
  * token), and that GET cannot reach AdminSaveMyGroup / SaveMyGroup / DeleteMyGroupMembers
- * / the AdminNewGroup delete branch. Fixtures: one group named from the run marker (10-char limit) holding
+ * / AdminNewGroupDeleteMembers. Fixtures: one group named from the run marker (10-char limit) holding
  * the test provider and one or two active demo providers; the group preference is
  * snapshotted and restored through the UI and again by cleanup SQL; cleanup deletes only
  * rows carrying the group name and asserts they are gone.
@@ -237,9 +237,9 @@ async function workflow(s) {
   await s.step('GET cannot delete or save a group; Search/Edit/Delete Groups ▸ Delete removes the ticked members', async () => {
     const getSave = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/admin/AdminSaveMyGroup'), {maxRedirects: 0});
     h.assert(getSave.status() === 405, 'GET on admin/AdminSaveMyGroup was not rejected');
-    const getDelete = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/admin/AdminNewGroup'),
-      {params: {submit: 'Delete', [`${groupName}${provider}`]: groupName}, maxRedirects: 0});
-    h.assert(getDelete.status() === 405, 'GET on the AdminNewGroup delete branch was not rejected');
+    const getDelete = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/admin/AdminNewGroupDeleteMembers'),
+      {params: {[`${groupName}${provider}`]: groupName}, maxRedirects: 0});
+    h.assert(getDelete.status() === 405, 'GET on admin/AdminNewGroupDeleteMembers was not rejected');
     h.assert(groupRows() === '2', 'A rejected GET changed group rows');
     // #4515: this Delete answered HTTP 500. adminnewgroup.jsp read every posted parameter
     // as "<group><provider>", so the CSRFGuard token CSRFGuard injects into this form hit
@@ -255,8 +255,8 @@ async function workflow(s) {
     h.assert(listed.includes(provider), 'Search/Edit/Delete Groups does not list the signed-in provider in the group');
     for (const member of listed) await memberBox(member).check();
     // The list lives in the shell's iframe; the shell page sees its requests.
-    const deleted = await captureRequest(admin, url => url.pathname.endsWith('/admin/AdminNewGroup'),
-      () => frameNavigation(admin, list, () => list.locator('input[name="submit"].btn-danger').click()));
+    const deleted = await captureRequest(admin, url => url.pathname.endsWith('/admin/AdminNewGroupDeleteMembers'),
+      () => frameNavigation(admin, list, () => list.locator('input[type="submit"].btn-danger').click()));
     h.assert(deleted.params.has('CSRF-TOKEN'), 'The Delete post carried no CSRF token, so it does not exercise #4515');
     h.assert(deleted.status === 200, `Search/Edit/Delete Groups ▸ Delete answered HTTP ${deleted.status}`);
     await h.assertNotErrorPage(list, 'Search/Edit/Delete Groups ▸ Delete');

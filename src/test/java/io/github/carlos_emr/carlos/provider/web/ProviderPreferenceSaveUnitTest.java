@@ -162,6 +162,21 @@ class ProviderPreferenceSaveUnitTest {
         response = pages.send(request);
     }
 
+    /** Two windows of one provider wait for each other, so that none adds a second row. */
+    @Test
+    void shouldStoreTheWarningLevelInOneTransaction_afterLockingTheProvider() throws Exception {
+        request = pages.signedIn("POST", "/provider/rxInteractionWarningLevel");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), viewer);
+        request.setParameter("value", "4");
+
+        save();
+
+        var order = inOrder(dao);
+        order.verify(dao).lockProviderPreferences(PROVIDER);
+        order.verify(dao).saveProp(PROVIDER, "rxInteractionWarningLevel", "4");
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
     private void saveWholePage() throws Exception {
         request.setParameter(ProviderPreferencesForm.WHOLE_PAGE, "1");
         save();

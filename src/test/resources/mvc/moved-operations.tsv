@@ -31,6 +31,7 @@ old address	parameter=value	new address	old address	firewall
 /Scratch	method=delete	/ScratchDeleteVersion	-	sends no text
 /Scratch	method=listVersions	/ScratchListVersions	-	sends no text
 /Scratch	method=showVersion	/ScratchShowVersion	-	sends no text
+/admin/AdminNewGroup	submit=(label)	/admin/AdminNewGroupDeleteMembers	-	-
 /admin/BillingSettings	dboperation=Save	/admin/BillingSettingsSave	-	-
 /admin/EchartDisplaySettings	dboperation=Save	/admin/EchartDisplaySettingsSave	-	-
 /admin/FixRolesOnNotes	action=run	/admin/FixRolesOnNotesRun	-	-

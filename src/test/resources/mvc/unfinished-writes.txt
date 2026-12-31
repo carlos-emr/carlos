@@ -187,8 +187,6 @@ no transaction: prescript.pageUtil.RxRePrescribeController.recordPrintOrView RxP
 no transaction: prescript.pageUtil.RxUpdateFavoriteController.saveConsistentFavorite RxPrescriptionData$Favorite.Save
 no transaction: prescript.pageUtil.RxWriteToEncounterController.execute CaseManagementTmpSaveDao.removeCaptured
 no transaction: prescript.web.CopyFavoritesController.update FavoritesPrivilegeDao.setFavoritesPrivilege
-no transaction: provider.web.ProviderRxInteractionWarningLevelController.execute UserPropertyDAO.saveProp
-no transaction: provider.web.ProviderViewController.persistAllowedParameters ViewDao.saveView
 no transaction: report.pageUtil.DbReportAgeSexController.execute ReportAgeSexDao.rebuild
 no transaction: waitinglist.pageUtil.WLAdd2WaitingListController.execute WLWaitingListUtil.add2WaitingList
 no transaction: waitinglist.pageUtil.WLEditWaitingListNameController.execute WLWaitingListNameUtil.createWaitingListName

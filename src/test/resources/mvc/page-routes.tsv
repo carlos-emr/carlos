@@ -57,7 +57,8 @@
 /ScratchListVersions	GET	io.github.carlos_emr.carlos.scratch.ScratchController#listVersions	sign-in	-
 /ScratchShowVersion	GET	io.github.carlos_emr.carlos.scratch.ScratchController#showVersion	sign-in	view:/WEB-INF/jsp/scratch/version.jsp
 /admin/AcknowledgeHrmAlert	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController#acknowledgeAlert	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmConfig
-/admin/AdminNewGroup	GET,POST	io.github.carlos_emr.carlos.admin.web.AdminNewGroupController#execute	right:_admin.schedule.groupCreate:w	success=view:/WEB-INF/jsp/admin/adminnewgroup.jsp
+/admin/AdminNewGroup	GET	io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#showNewGroupOfAdministration	right:_admin.schedule.groupCreate:w	view:/WEB-INF/jsp/admin/adminnewgroup.jsp
+/admin/AdminNewGroupDeleteMembers	POST	io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#deleteMembersOfAdministration	right:_admin.schedule.groupCreate:w	view:/WEB-INF/jsp/admin/adminnewgroup.jsp
 /admin/AdminSaveMyGroup	POST	io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#saveGroup	right:_admin.schedule.groupCreate:w	view:/WEB-INF/jsp/admin/adminsavemygroup.jsp
 /admin/BillingSettings	GET	io.github.carlos_emr.carlos.admin.web.BillingSettingsController#show	right:_admin:r	view:/WEB-INF/jsp/admin/billingSettings.jsp
 /admin/BillingSettingsSave	POST	io.github.carlos_emr.carlos.admin.web.BillingSettingsController#save	right:_admin:w	view:/WEB-INF/jsp/admin/billingSettings.jsp
@@ -1426,35 +1427,35 @@
 /provider/SaveMyGroup	POST	io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#saveNewGroup	right:_admin:w	view:/WEB-INF/jsp/provider/providersavemygroup.jsp
 /provider/SearchProvider	GET,POST	io.github.carlos_emr.carlos.commn.web.SearchProviderAutoCompleteController#search	right:_admin:r	-
 /provider/SearchProviderForLab	GET	io.github.carlos_emr.carlos.commn.web.SearchProviderAutoCompleteController#searchForLab	right:_admin:r	-
-/provider/ViewAppointmentAdminDay	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewAppointmentAdminDayController#viewAppointmentAdminDay	right:_appointment:r	success=view:/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
-/provider/ViewAppointmentAdminMonth	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewAppointmentAdminMonthController#viewAppointmentAdminMonth	right:_appointment:r	success=view:/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp
+/provider/ViewAppointmentAdminDay	GET	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#showDay	right:_appointment:r	view:/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
+/provider/ViewAppointmentAdminMonth	GET	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#showMonth	right:_appointment:r	view:/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp
 /provider/ViewChangePassword	GET	io.github.carlos_emr.carlos.provider.web.PasswordChangeController#showRenewalSteps	right:_appointment:r	view:/WEB-INF/jsp/provider/changePassword.jsp
 /provider/ViewEditSignature	GET	io.github.carlos_emr.carlos.provider.web.ProviderSignatureController#edit	right:_pref:w	view:/WEB-INF/jsp/provider/editSignature.jsp
-/provider/ViewErClerk	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewErClerkController#viewErClerk	right:_appointment:r	success=view:/WEB-INF/jsp/provider/er_clerk.jsp
-/provider/ViewFormALPHAprint	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewFormALPHAprintController#viewFormALPHAprint	right:_appointment:r	success=view:/WEB-INF/jsp/provider/formALPHAprint.jsp
-/provider/ViewFormALPHAprint1	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewFormALPHAprint1Controller#viewFormALPHAprint1	right:_appointment:r	success=view:/WEB-INF/jsp/provider/formALPHAprint1.jsp
-/provider/ViewMainMenu	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewMainMenuController#viewMainMenu	right:_appointment:r	success=view:/WEB-INF/jsp/provider/mainMenu.jsp
+/provider/ViewErClerk	GET	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#showErClerk	right:_appointment:r	view:/WEB-INF/jsp/provider/er_clerk.jsp
+/provider/ViewFormALPHAprint	GET	io.github.carlos_emr.carlos.provider.web.EncounterPrintController#printAlphaForm	right:_appointment:r	view:/WEB-INF/jsp/provider/formALPHAprint.jsp
+/provider/ViewFormALPHAprint1	GET	io.github.carlos_emr.carlos.provider.web.EncounterPrintController#printSecondPageOfAlphaForm	right:_appointment:r	view:/WEB-INF/jsp/provider/formALPHAprint1.jsp
+/provider/ViewMainMenu	GET	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#showMenu	right:_appointment:r	view:/WEB-INF/jsp/provider/mainMenu.jsp
 /provider/ViewPreferenceAction	POST	io.github.carlos_emr.carlos.provider.web.ProviderPreferencesController#saveDefaultDxCode	right:_pref:w	redirect:/provider/ViewProviderDefaultDxCode
 /provider/ViewProviderChangePassword	GET	io.github.carlos_emr.carlos.provider.web.PasswordChangeController#show	right:_appointment:r	view:/WEB-INF/jsp/provider/providerchangepassword.jsp
-/provider/ViewProviderDefaultDxCode	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewProviderDefaultDxCodeController#viewProviderDefaultDxCode	right:_appointment:r	success=view:/WEB-INF/jsp/provider/providerDefaultDxCode.jsp
+/provider/ViewProviderDefaultDxCode	GET	io.github.carlos_emr.carlos.provider.web.ProviderPreferencesController#showDefaultDxCode	right:_appointment:r	view:/WEB-INF/jsp/provider/providerDefaultDxCode.jsp
 /provider/ViewProviderDisplayMyGroup	GET,POST	io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#showGroups	right:_admin:r	view:/WEB-INF/jsp/provider/providerdisplaymygroup.jsp
-/provider/ViewProviderEncounterPrint	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewProviderEncounterPrintController#viewProviderEncounterPrint	right:_appointment:r	success=view:/WEB-INF/jsp/provider/providerencounterprint.jsp
-/provider/ViewProviderEncounterSingle	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewProviderEncounterSingleController#viewProviderEncounterSingle	right:_appointment:r	success=view:/WEB-INF/jsp/provider/providerencountersingle.jsp
+/provider/ViewProviderEncounterPrint	GET	io.github.carlos_emr.carlos.provider.web.EncounterPrintController#printEncounter	right:_appointment:r	view:/WEB-INF/jsp/provider/providerencounterprint.jsp
+/provider/ViewProviderEncounterSingle	GET	io.github.carlos_emr.carlos.provider.web.EncounterPrintController#showEncounter	right:_appointment:r	view:/WEB-INF/jsp/provider/providerencountersingle.jsp
 /provider/ViewProviderNewGroup	GET,POST	io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#showNewGroup	right:_admin:w	view:/WEB-INF/jsp/provider/providernewgroup.jsp
 /provider/ViewProviderPreference	GET,POST	io.github.carlos_emr.carlos.provider.web.ProviderPreferencesController#show	right:_pref:r	view:/WEB-INF/jsp/provider/providerpreference.jsp
 /provider/ViewProviderUpdatePassword	POST	io.github.carlos_emr.carlos.provider.web.PasswordChangeController#update	right:_appointment:w	redirect:/provider/ViewProviderChangePassword view:/WEB-INF/jsp/provider/providerupdatepassword.jsp
 /provider/ViewProviderUpdatePreference	POST	io.github.carlos_emr.carlos.provider.web.ProviderPreferencesController#save	right:_pref:w	view:/WEB-INF/jsp/common/phoneFormError.jsp view:/WEB-INF/jsp/provider/providerupdatepreference.jsp
-/provider/ViewReceptionistFindProvider	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewReceptionistFindProviderController#viewReceptionistFindProvider	right:_appointment:r	success=view:/WEB-INF/jsp/provider/receptionistfindprovider.jsp
-/provider/ViewSchedulePageJs	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewSchedulePageJsController#viewSchedulePageJs	right:_appointment:r	success=view:/WEB-INF/jsp/provider/schedulePage.js.jsp
-/provider/ViewStoreApptInSession	POST	io.github.carlos_emr.carlos.providers.gate.ViewStoreApptInSessionController#viewStoreApptInSession	right:_appointment:r	-
-/provider/ViewTabAlertsRefresh	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewTabAlertsRefreshController#viewTabAlertsRefresh	right:_appointment:r	success=view:/WEB-INF/jsp/provider/tabAlertsRefresh.jsp
+/provider/ViewReceptionistFindProvider	GET,POST	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#findProvider	right:_appointment:r	view:/WEB-INF/jsp/provider/receptionistfindprovider.jsp
+/provider/ViewSchedulePageJs	GET	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#showScript	right:_appointment:r	view:/WEB-INF/jsp/provider/schedulePage.js.jsp
+/provider/ViewStoreApptInSession	POST	io.github.carlos_emr.carlos.provider.web.ScheduleVisitController#remember	right:_appointment:r	-
+/provider/ViewTabAlertsRefresh	GET	io.github.carlos_emr.carlos.provider.web.SchedulePagesController#countNewItems	right:_appointment:r	view:/WEB-INF/jsp/provider/tabAlertsRefresh.jsp
 /provider/oneIdAccount	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAccountController#show	right:_oneid.use:r only:ONTARIO	view:/WEB-INF/jsp/provider/oneIdAccount.jsp
-/provider/providerSignatureImage	GET,POST	io.github.carlos_emr.carlos.provider.web.ProviderSignatureImageController#execute	sign-in	-
+/provider/providerSignatureImage	GET	io.github.carlos_emr.carlos.provider.web.ProviderSignatureImageController#show	sign-in	-
 /provider/providerSignatureStampDelete	POST	io.github.carlos_emr.carlos.provider.web.ProviderSignatureController#deleteStamp	right:_pref:w	-
 /provider/providerSignatureStampSaveDrawn	POST	io.github.carlos_emr.carlos.provider.web.ProviderSignatureController#saveDrawnStamp	right:_pref:w	-
 /provider/providerSignatureStampUpload	POST	io.github.carlos_emr.carlos.provider.web.ProviderSignatureController#uploadStamp	right:_pref:w uploads	-
 /provider/providercontrol	GET,POST	io.github.carlos_emr.carlos.provider.web.ProviderScheduleController#show	sign-in	redirect:/index redirect:/logoutPage redirect:/provider/ViewErClerk redirect:/provider/providercontrol redirect:/schedule/workspace?mode=day* redirect:/schedule/workspace?mode=day*&viewall=0 redirect:/schedule/workspace?mode=day*&viewall=1 redirect:/schedule/workspace?mode=month* redirect:/schedule/workspace?mode=month*&viewall=0 redirect:/schedule/workspace?mode=month*&viewall=1 redirect:/schedule/workspace?mode=timeline* redirect:/schedule/workspace?mode=timeline*&viewall=0 redirect:/schedule/workspace?mode=timeline*&viewall=1 redirect:/schedule/workspace?mode=week* redirect:/schedule/workspace?mode=week*&viewall=0 redirect:/schedule/workspace?mode=week*&viewall=1 view:/WEB-INF/jsp/provider/appointmentprovideradminday.jsp view:/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp view:/WEB-INF/jsp/provider/noScheduleAccess.jsp
-/provider/rxInteractionWarningLevel	POST	io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevelController#execute	right:_pref:w	-
+/provider/rxInteractionWarningLevel	POST	io.github.carlos_emr.carlos.provider.web.ProviderPreferencesController#saveInteractionWarningLevel	right:_pref:w	-
 /quickBillingBC	GET,POST	io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController#execute	right:_billing:w	success=view:/WEB-INF/jsp/billing/CA/BC/quickBillingBC.jsp
 /report/ClinicalReportExportCsv	POST	io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportExportController#exportCsv	right:_report:r	-
 /report/ClinicalReportExportSpreadsheet	POST	io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportExportController#exportSpreadsheet	right:_report:r	-

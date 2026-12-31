@@ -97,6 +97,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningLevelResolver;
 import io.github.carlos_emr.carlos.provider.web.ProviderPreferencesForm;
 
 /**
@@ -177,6 +178,13 @@ public class ProviderPreferenceService {
             properties.saveProp(providerNo, UserProperty.PROVIDER_FOR_TICKLER_WARNING, form.warnsForProvider());
         }
         return new Outcome(stored, checked, phones.labels());
+    }
+
+    /** @param level from 0, which shows all interactions, to 4, which shows none */
+    @Transactional
+    public void saveInteractionWarningLevel(String providerNo, String level) {
+        properties.lockProviderPreferences(providerNo);
+        properties.saveProp(providerNo, RxInteractionWarningLevelResolver.PROPERTY_NAME, level);
     }
 
     /**

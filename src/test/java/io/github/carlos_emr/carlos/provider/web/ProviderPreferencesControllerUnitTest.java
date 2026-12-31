@@ -44,6 +44,8 @@ class ProviderPreferencesControllerUnitTest extends CarlosUnitTestBase {
     private static final String SHOW = "/provider/ViewProviderPreference";
     private static final String SAVE = "/provider/ViewProviderUpdatePreference";
     private static final String DX_CODE = "/provider/ViewPreferenceAction";
+    private static final String DX_CODE_WINDOW = "/provider/ViewProviderDefaultDxCode";
+    private static final String WARNING_LEVEL = "/provider/rxInteractionWarningLevel";
     private static final String DX_CODE_TOO_LONG = "provider.providerupdatepreference.error.dxCodeTooLong";
     private static final String PREFERENCES = "/carlos/provider/ViewProviderPreference";
     private static final String LONGEST_ADDRESS = "https://example.invalid/" + "a".repeat(231);
@@ -134,6 +136,45 @@ class ProviderPreferencesControllerUnitTest extends CarlosUnitTestBase {
         assertThat(send("POST", address, form).getStatus()).isEqualTo(403);
 
         verifyNoInteractions(links);
+    }
+
+    @Test
+    void shouldStoreTheLevelOfInteractionWarnings_ofTheUserAlone() throws Exception {
+        MockHttpServletResponse response = send("POST", WARNING_LEVEL, Map.of("value", "4", "provider_no", "111"));
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString().trim()).isEqualTo("ok");
+        verify(preferences).saveInteractionWarningLevel("999998", "4");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "5", "-1", "04", "none"})
+    void shouldStoreNoLevel_thatDoesNotExist(String level) throws Exception {
+        assertThat(send("POST", WARNING_LEVEL, Map.of("value", level)).getStatus()).isEqualTo(400);
+        assertThat(send("POST", WARNING_LEVEL, Map.of()).getStatus()).isEqualTo(400);
+
+        verifyNoInteractions(preferences);
+    }
+
+    @Test
+    void shouldStoreNoLevel_forAGetRequestOrWithoutTheRight() throws Exception {
+        Map<String, String> form = Map.of("value", "4");
+        assertThat(send("GET", WARNING_LEVEL, form).getStatus()).isEqualTo(405);
+        assertThat(send("HEAD", WARNING_LEVEL, form).getStatus()).isEqualTo(405);
+        when(rights.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(false);
+        assertThat(send("POST", WARNING_LEVEL, form).getStatus()).isEqualTo(403);
+        assertThat(pages.send(pages.request("POST", WARNING_LEVEL)).getStatus()).isEqualTo(403);
+
+        verifyNoInteractions(preferences);
+    }
+
+    @Test
+    void shouldOpenTheWindowOfTheDxCode_withTheRightToTheSchedule() throws Exception {
+        assertThat(send("GET", DX_CODE_WINDOW, Map.of()).getStatus()).isEqualTo(403);
+
+        when(rights.hasPrivilege(any(), eq("_appointment"), eq("r"), isNull())).thenReturn(true);
+        assertThat(send("GET", DX_CODE_WINDOW, Map.of()).getForwardedUrl())
+                .isEqualTo("/WEB-INF/jsp/provider/providerDefaultDxCode.jsp");
     }
 
     private void assertRefused(MockHttpServletResponse response, String reason) {

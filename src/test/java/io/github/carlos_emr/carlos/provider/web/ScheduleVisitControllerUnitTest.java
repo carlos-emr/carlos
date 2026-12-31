@@ -19,22 +19,12 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.providers.gate;
-
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
-import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.commn.model.Appointment;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+package io.github.carlos_emr.carlos.provider.web;
 
 import java.util.Collections;
+import java.util.List;
+
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,16 +33,22 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -68,7 +64,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("security")
 @DisplayName("Day-sheet appointment store")
-class ViewStoreApptInSessionControllerUnitTest extends CarlosUnitTestBase {
+class ScheduleVisitControllerUnitTest {
 
     private static final int PATIENT_A = 101;
     private static final int PATIENT_B = 202;
@@ -76,19 +72,18 @@ class ViewStoreApptInSessionControllerUnitTest extends CarlosUnitTestBase {
 
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private final OscarAppointmentDao appointmentDao = mock(OscarAppointmentDao.class);
-    private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+    private final PageServletFixture pages = PageServletFixture.with(securityInfoManager, ScheduleVisitController.class,
+            () -> new ScheduleVisitController(appointmentDao));
     private final MockHttpSession session = new MockHttpSession();
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
+    private List<String> signedInOnly;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() {
-        session.setAttribute("user", "999998");
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)).thenReturn(true);
+        PageServletFixture.signIn(session);
+        signedInOnly = Collections.list(session.getAttributeNames());
+        when(securityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("r"), isNull())).thenReturn(true);
         when(appointmentDao.find(11)).thenReturn(appointment(11, PATIENT_A));
         when(appointmentDao.find(22)).thenReturn(appointment(22, PATIENT_B));
         newRequest("POST");
@@ -96,13 +91,13 @@ class ViewStoreApptInSessionControllerUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDown() {
-        loggedInInfoMock.close();
+        pages.close();
     }
 
     @Test
     @DisplayName("should keep each patient's appointment when another patient's is opened next")
     void shouldKeepEachPatientsAppointment_whenAnotherPatientsAppointmentOpenedNext() throws Exception {
-        assertThat(store("11")).isEqualTo(PageSupport.NONE);
+        store("11");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
         newRequest("POST");
         store("22");
@@ -143,7 +138,7 @@ class ViewStoreApptInSessionControllerUnitTest extends CarlosUnitTestBase {
         when(appointmentDao.find(33)).thenReturn(appointment(33, 0));
         assertThat(workspaceStore("33", PAGE, "1")).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(workspaceStore("44", PAGE, "2")).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        assertThat(Collections.list(session.getAttributeNames())).containsExactly("user");
+        assertThat(Collections.list(session.getAttributeNames())).containsExactlyInAnyOrderElementsOf(signedInOnly);
     }
 
     @Test
@@ -172,26 +167,26 @@ class ViewStoreApptInSessionControllerUnitTest extends CarlosUnitTestBase {
     void shouldStoreNothing_whenAppointmentHasNoPatient() throws Exception {
         when(appointmentDao.find(33)).thenReturn(appointment(33, 0));
 
-        assertThat(store("33")).isEqualTo(PageSupport.NONE);
+        store("33");
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
-        assertThat(Collections.list(session.getAttributeNames())).containsExactly("user");
+        assertThat(Collections.list(session.getAttributeNames())).containsExactlyInAnyOrderElementsOf(signedInOnly);
     }
 
     @Test
     @DisplayName("should store nothing for an unknown appointment")
     void shouldStoreNothing_whenAppointmentUnknown() throws Exception {
-        assertThat(store("44")).isEqualTo(PageSupport.NONE);
+        store("44");
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
-        assertThat(Collections.list(session.getAttributeNames())).containsExactly("user");
+        assertThat(Collections.list(session.getAttributeNames())).containsExactlyInAnyOrderElementsOf(signedInOnly);
     }
 
     @ParameterizedTest(name = "appointment_no={0}")
     @ValueSource(strings = {"", "0", "-1", "abc", "1234567890", "11;22"})
     @DisplayName("should answer 400 for a malformed appointment number")
     void shouldReturnBadRequest_whenAppointmentNumberMalformed(String appointmentNo) throws Exception {
-        assertThat(store(appointmentNo)).isEqualTo(PageSupport.NONE);
+        store(appointmentNo);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(appointmentDao);
@@ -200,7 +195,7 @@ class ViewStoreApptInSessionControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should answer 400 when no appointment number is posted")
     void shouldReturnBadRequest_whenAppointmentNumberMissing() throws Exception {
-        assertThat(store(null)).isEqualTo(PageSupport.NONE);
+        store(null);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(appointmentDao);
@@ -212,28 +207,27 @@ class ViewStoreApptInSessionControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectRequest_whenMethodIsNotPost(String method) throws Exception {
         newRequest(method);
 
-        assertThat(store("11")).isEqualTo(PageSupport.NONE);
+        store("11");
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(appointmentDao);
-        assertThat(Collections.list(session.getAttributeNames())).containsExactly("user");
+        assertThat(Collections.list(session.getAttributeNames())).containsExactlyInAnyOrderElementsOf(signedInOnly);
     }
 
     @Test
     @DisplayName("should refuse a caller without appointment read access")
-    void shouldThrowSecurityException_whenAppointmentReadMissing() {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)).thenReturn(false);
+    void shouldAnswerForbidden_whenAppointmentReadMissing() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("r"), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> store("11"))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_appointment)");
+        store("11");
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verifyNoInteractions(appointmentDao);
     }
 
     private void newRequest(String method) {
-        request = new MockHttpServletRequest(method, "/carlos/provider/ViewStoreApptInSession");
+        request = pages.request(method, "/provider/ViewStoreApptInSession");
         request.setSession(session);
-        response = new MockHttpServletResponse();
     }
 
     private int workspaceStore(String appointmentNo, String page, String sequence) throws Exception {
@@ -244,11 +238,11 @@ class ViewStoreApptInSessionControllerUnitTest extends CarlosUnitTestBase {
         return response.getStatus();
     }
 
-    private String store(String appointmentNo) throws Exception {
+    private void store(String appointmentNo) throws Exception {
         if (appointmentNo != null) {
             request.setParameter("appointment_no", appointmentNo);
         }
-        return PageRequests.answer(new ViewStoreApptInSessionController(securityInfoManager, appointmentDao), securityInfoManager, request, response);
+        response = pages.send(request);
     }
 
     private static Appointment appointment(int id, int demographicNo) {

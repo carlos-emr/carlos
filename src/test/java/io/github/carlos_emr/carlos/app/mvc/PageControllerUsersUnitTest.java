@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
-import io.github.carlos_emr.carlos.admin.web.AdminNewGroupController;
+import io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController;
 import io.github.carlos_emr.carlos.security.MfaController;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -105,7 +105,7 @@ class PageControllerUsersUnitTest {
     @Test
     void shouldFindEachUse_inCompiledClasses() throws IOException {
         assertThat(usesIn(compiled(ReadsConstant.class))).singleElement().asString()
-                .endsWith("$ReadsConstant uses io/github/carlos_emr/carlos/admin/web/AdminNewGroupController");
+                .endsWith("$ReadsConstant uses io/github/carlos_emr/carlos/lab/pageUtil/LabValuesController");
         assertThat(usesIn(compiled(InTypeArgument.class))).singleElement().asString()
                 .endsWith("$InTypeArgument uses io/github/carlos_emr/carlos/security/MfaController");
         assertThat(usesIn(compiled(InAnnotation.class))).singleElement().asString()
@@ -172,7 +172,7 @@ class PageControllerUsersUnitTest {
     private static final class ReadsConstant {
 
         String attribute() {
-            return AdminNewGroupController.MEMBERS_DELETED_ATTRIBUTE;
+            return LabValuesController.MEDICATIONS_ALLOWED;
         }
     }
 

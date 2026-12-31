@@ -16,7 +16,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
-import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.file.Files;
@@ -33,7 +32,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,7 +42,6 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 @DisplayName("ProviderSignatureImageController Unit Tests")
 @Tag("unit")
@@ -59,10 +56,9 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     @Mock
     private CarlosProperties mockProperties;
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<CarlosProperties> carlosPropertiesMock;
 
-    private MockHttpServletRequest mockRequest;
+    private String askedFor;
     private MockHttpServletResponse mockResponse;
     private ProviderSignatureImageController action;
     private Path tempDir;
@@ -71,14 +67,9 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() throws Exception {
         mocks = MockitoAnnotations.openMocks(this);
-        registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
 
-        mockRequest = new MockHttpServletRequest();
         mockResponse = new MockHttpServletResponse();
 
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(mockLoggedInInfo);
 
         carlosPropertiesMock = mockStatic(CarlosProperties.class);
         carlosPropertiesMock.when(CarlosProperties::getInstance).thenReturn(mockProperties);
@@ -90,16 +81,17 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         tempDir = Files.createTempDirectory("provider-signature-image-test-");
         when(mockProperties.getEformImageDirectory()).thenReturn(tempDir.toString());
 
-        action = newController(ProviderSignatureImageController.class);
+        action = new ProviderSignatureImageController(mockSecurityInfoManager);
+    }
+
+    private void show() {
+        action.show(askedFor, mockLoggedInInfo, mockResponse);
     }
 
     @AfterEach
     void tearDown() throws Exception {
         if (carlosPropertiesMock != null) {
             carlosPropertiesMock.close();
-        }
-        if (loggedInInfoMock != null) {
-            loggedInInfoMock.close();
         }
         if (tempDir != null) {
             try (var paths = Files.walk(tempDir)) {
@@ -122,7 +114,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     void shouldServeOwnStamp_whenPreferenceReadGranted() throws Exception {
         Files.write(tempDir.resolve("consult_sig_999998.png"), new byte[] {1, 2, 3});
 
-        action.execute(mockRequest, mockResponse);
+        show();
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentType()).isEqualTo("image/png");
@@ -132,14 +124,14 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should serve the logged-in provider's own stamp in clinical flows without preference access")
     void shouldServeOwnStamp_whenRxReadGrantedForExplicitProviderRequest() throws Exception {
-        mockRequest.setParameter("providerNo", "999998");
+        askedFor = "999998";
         Files.write(tempDir.resolve("consult_sig_999998.png"), new byte[] {4, 5, 6});
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_pref"), eq("r"), isNull()))
                 .thenReturn(false);
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        action.execute(mockRequest, mockResponse);
+        show();
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(4, 5, 6);
@@ -148,12 +140,12 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should serve another provider's stamp when Rx read access is granted")
     void shouldServeOtherProviderStamp_whenRxReadGranted() throws Exception {
-        mockRequest.setParameter("providerNo", "123456");
+        askedFor = "123456";
         Files.write(tempDir.resolve("consult_sig_123456.png"), new byte[] {7, 8, 9});
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        action.execute(mockRequest, mockResponse);
+        show();
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(7, 8, 9);
@@ -162,7 +154,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should serve another provider's stamp when eForm read access is granted")
     void shouldServeOtherProviderStamp_whenEformReadGranted() throws Exception {
-        mockRequest.setParameter("providerNo", "123456");
+        askedFor = "123456";
         Files.write(tempDir.resolve("consult_sig_123456.png"), new byte[] {4, 5, 6});
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(false);
@@ -173,7 +165,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        action.execute(mockRequest, mockResponse);
+        show();
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(4, 5, 6);
@@ -182,14 +174,14 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should serve another provider's stamp when consultation read access is granted")
     void shouldServeOtherProviderStamp_whenConsultationReadGranted() throws Exception {
-        mockRequest.setParameter("providerNo", "123456");
+        askedFor = "123456";
         Files.write(tempDir.resolve("consult_sig_123456.png"), new byte[] {9, 8, 7});
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(false);
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_con"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        action.execute(mockRequest, mockResponse);
+        show();
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(9, 8, 7);
@@ -198,7 +190,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should serve another provider's stamp when consultation write access is granted")
     void shouldServeOtherProviderStamp_whenConsultationWriteGranted() throws Exception {
-        mockRequest.setParameter("providerNo", "123456");
+        askedFor = "123456";
         Files.write(tempDir.resolve("consult_sig_123456.png"), new byte[] {6, 5, 4});
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(false);
@@ -207,7 +199,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_con"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        action.execute(mockRequest, mockResponse);
+        show();
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(6, 5, 4);
@@ -216,7 +208,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should forbid another provider's stamp without clinical read access")
     void shouldForbidOtherProviderStamp_withoutClinicalAccess() {
-        mockRequest.setParameter("providerNo", "123456");
+        askedFor = "123456";
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(false);
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_con"), eq("r"), isNull()))
@@ -226,7 +218,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        action.execute(mockRequest, mockResponse);
+        show();
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
@@ -246,7 +238,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(this::show)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref, _rx, _con, or _eform)");
     }
@@ -270,7 +262,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_admin.eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        action.execute(mockRequest, mockResponse);
+        show();
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(3, 2, 1);
@@ -279,11 +271,11 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return uncached 204 when the requested provider stamp file is missing")
     void shouldReturn204_whenRequestedProviderStampIsMissing() {
-        mockRequest.setParameter("providerNo", "123456");
+        askedFor = "123456";
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        action.execute(mockRequest, mockResponse);
+        show();
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
@@ -297,10 +289,18 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         Path configuredFile = Files.createTempFile(tempDir, "eform-images-", ".txt");
         when(mockProperties.getEformImageDirectory()).thenReturn(configuredFile.toString());
 
-        action.execute(mockRequest, mockResponse);
+        show();
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should return 204 when the image directory has not been made yet")
+    void shouldReturn204_whenConfiguredDirectoryDoesNotExist() {
+        when(mockProperties.getEformImageDirectory()).thenReturn(tempDir.resolve("missing").toString());
+        show();
+        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
     }
 
     @Test
@@ -315,7 +315,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
                             configuredDirectory, "EFORM_IMAGES_DIR"))
                     .thenThrow(new SecurityException("not allowed"));
 
-            action.execute(mockRequest, mockResponse);
+            show();
 
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             assertThat(mockResponse.getContentAsByteArray()).isEmpty();
@@ -329,7 +329,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenLoggedInProviderNoIsInvalid() {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("provider-x");
 
-        action.execute(mockRequest, mockResponse);
+        show();
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
@@ -338,9 +338,9 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return bad request when requested provider number is not numeric")
     void shouldReturnBadRequest_whenRequestedProviderNoIsNotNumeric() {
-        mockRequest.setParameter("providerNo", "abc123");
+        askedFor = "abc123";
 
-        action.execute(mockRequest, mockResponse);
+        show();
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
@@ -396,7 +396,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
             }
         };
         try (LogCapture log = LogCapture.forLogger(ProviderSignatureImageController.class)) {
-            action.execute(mockRequest, mockResponse);
+            show();
 
             var errors = log.events().stream().filter(event -> event.getLevel() == Level.ERROR).toList();
             if (clientAbort) {
@@ -405,8 +405,9 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
             } else {
                 assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
                 assertThat(errors).singleElement().satisfies(event -> {
-                    assertThat(event.getMessage().getFormattedMessage()).isEqualTo("Error serving provider signature image");
-                    assertThat(event.getThrown()).isSameAs(failure);
+                    assertThat(event.getMessage().getFormattedMessage()).startsWith("The picture of a signature was not sent: ")
+                            .doesNotContain("Broken pipe");
+                    assertThat(event.getThrown()).isNull();
                 });
             }
             assertThat(mockResponse.isCommitted()).isEqualTo(partial);
