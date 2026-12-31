@@ -212,6 +212,20 @@ public class TicklerAttachmentService {
     }
 
     /**
+     * Stores a new tickler together with what is attached to it, or neither of them. A tickler without its attachment
+     * would not say what it is about, and whoever tried again would get a second one.
+     *
+     * @throws SecurityException as for {@link #syncAttachments(LoggedInInfo, Tickler, Map)}
+     * @throws IllegalArgumentException as for {@link #syncAttachments(LoggedInInfo, Tickler, Map)}
+     */
+    @Transactional
+    public void createWithAttachments(LoggedInInfo loggedInInfo, Tickler tickler,
+                                      Map<DocumentType, ? extends Collection<String>> attachments) {
+        ticklerDao.persist(tickler);
+        syncAttachments(loggedInInfo, tickler, attachments, null, false);
+    }
+
+    /**
      * Links a newly saved eForm to its automatic reminder, keeping the tickler's other attachments.
      * The ordinary attachment picker cannot mark a manual task as the form's follow-up.
      */
