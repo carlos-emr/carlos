@@ -151,6 +151,24 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
     }
 
     @Override
+    public int setHideFromCpp(int drugId, int demographicNo, boolean hide) {
+        // A bulk update bypasses @PreUpdate, so preserve the sync timestamp explicitly.
+        return entityManager.createQuery("update Drug d set d.hideFromCpp = :hide, d.lastUpdateDate = :updated"
+                + " where d.id = :id and d.demographicId = :patient")
+                .setParameter("hide", hide).setParameter("updated", new Date())
+                .setParameter("id", drugId).setParameter("patient", demographicNo).executeUpdate();
+    }
+
+    @Override
+    public int movePosition(int drugId, int demographicNo, int from, int to) {
+        return entityManager.createQuery("update Drug d set d.position = :to, d.lastUpdateDate = :updated"
+                + " where d.id = :id and d.demographicId = :patient and d.position = :from")
+                .setParameter("to", to).setParameter("updated", new Date())
+                .setParameter("id", drugId).setParameter("patient", demographicNo).setParameter("from", from)
+                .executeUpdate();
+    }
+
+    @Override
     public void copyVersionDetails(int sourceId, int replacementId, boolean sameWrittenDate, boolean sameStartDate) {
         Drug source = find(sourceId);
         Drug replacement = find(replacementId);

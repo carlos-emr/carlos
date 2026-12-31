@@ -1222,7 +1222,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/carlosrx/createcustomedpdf", ("rx", "rx_no_newlines", "additNotes"), ()),
         ("/carlos/rx/WriteToEncounter", ("body",), ()),
         ("/carlos/carlosrx/WriteToEncounter", ("body",), ()),
-        *[(f"/carlos/{route}/deleteRx", ("comment", "reason", "drugSpecial"), ()) for route in ("rx", "carlosrx")],
+        *[(f"/carlos/{route}/discontinueDrug", ("comment", "reason", "drugSpecial"), ()) for route in ("rx", "carlosrx")],
         *[(f"/carlos/{route}/ViewAddRxComment", ("comment",), ()) for route in ("rx", "carlosrx")],
         ("/carlos/Scratch", ("scratchpad",), ()),
         ("/carlos/documentManager/addEditDocument", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),

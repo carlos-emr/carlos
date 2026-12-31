@@ -623,8 +623,7 @@ function rows(s, ctx) {
       const page = this.page;
       try {
         if (page && !page.isClosed()) {
-          await this.ajax('rx/deleteRx', (response) => new URL(response.url()).pathname === pathOf('rx/deleteRx')
-            && new URL(response.url()).searchParams.get('parameterValue') === 'clearStash',
+          await this.ajax('rx/clearStash', (response) => new URL(response.url()).pathname === pathOf('rx/clearStash'),
           () => page.evaluate(() => resetStash()));
           await page.waitForFunction(() => !document.querySelector('#rxText [id^="drugName_"]'), null, { timeout: 15000 });
         }

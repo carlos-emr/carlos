@@ -162,7 +162,7 @@ class ClinicalProseWafExclusionRegressionTest {
                         List.of("specialInstruction", "customDrugName", "name", "customName")),
                 Arguments.of("1109", "/carlos/(?:rx/writeScriptParseInstructions|carlosrx/writeScriptParseInstructions)", "POST",
                         List.of("instruction")),
-                Arguments.of("1110", "/carlos/(?:rx/deleteRx|carlosrx/deleteRx)", "POST", List.of("comment", "reason", "drugSpecial")),
+                Arguments.of("1110", "/carlos/(?:rx/discontinueDrug|carlosrx/discontinueDrug)", "POST", List.of("comment", "reason", "drugSpecial")),
                 Arguments.of("1111", "/carlos/(?:rx/ViewAddRxComment|carlosrx/ViewAddRxComment)", "POST", List.of("comment")),
                 Arguments.of("1146", "/carlos/formBPMH", "POST",
                         List.of("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),

@@ -40,6 +40,7 @@ import io.github.carlos_emr.CarlosProperties;
 
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 
 public class RxSessionBean implements java.io.Serializable {
     private static final Logger logger = MiscUtils.getLogger();
@@ -363,6 +364,19 @@ public class RxSessionBean implements java.io.Serializable {
         stash = new ArrayList();
         stashIndex = -1;
         clearReRxDrugIdList();
+    }
+
+    /**
+     * {@link #clearStash()} if the check agrees. No other window of the patient changes the cards between the two.
+     *
+     * @return the answer of the check
+     */
+    public synchronized boolean clearStashIf(BooleanSupplier check) {
+        boolean clear = check.getAsBoolean();
+        if (clear) {
+            clearStash();
+        }
+        return clear;
     }
 
     /**

@@ -283,7 +283,7 @@ async function workflow(s) {
     await rx.locator('#disReason').selectOption('adverseReaction');
     await rx.locator('#disComment').fill(comment);
     const [response] = await Promise.all([
-      rx.waitForResponse(r => isPost('/rx/deleteRx')(r) && new URL(r.url()).searchParams.get('parameterValue') === 'Discontinue'),
+      rx.waitForResponse(isPost('/rx/discontinueDrug')),
       panel.locator('input[onclick*="Discontinue2("]').click(),
     ]);
     h.assert(response.status() === 200, `Discontinue answered HTTP ${response.status()}`);

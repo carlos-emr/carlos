@@ -764,7 +764,7 @@ function renderRxStage() {
     function moveDrug(direction, drugId, swapDrugId, demographicNo) {
         CarlosAjax.request('${carlos:forJavaScript(ctx)}/rx/reorderDrug', {
             method: 'post',
-            parameters: {method: 'update', direction, drugId, swapDrugId, demographicNo},
+            parameters: {direction, drugId, swapDrugId, demographicNo},
             onSuccess: function (transport) {
                 if (transport.responseText?.trim() === 'ok') refreshDrugProfile();
                 else reportRefusedRequest(transport);
@@ -1228,14 +1228,7 @@ function renderRxStage() {
                                                             <form action="${pageContext.request.contextPath}/rx/rePrescribe" method="post">
                                                                 <input type="hidden" name="drugList" />
                                                                 <input type="hidden" name="method">
-                                                        </form> <br>
-                                                        <form action="${pageContext.request.contextPath}/rx/deleteRx" method="post">
-                                                            <input type="hidden" name="drugList" id="drugList"/>
-                                                            <%-- rx.js Delete() submits this form programmatically, which the
-                                                                 rx-patient-context submit listener never sees; archiving
-                                                                 requires the explicitly named patient (#3875). --%>
-                                                            <input type="hidden" name="demographicNo" value="<%= demoNo %>"/>
-                                                        </form></td>
+                                                        </form> <br></td>
 
                                                     </tr>
                                                 </table>
@@ -1623,7 +1616,7 @@ function renderRxStage() {
     }
 
     function resetStash() {
-        var url = ctx + "/rx/deleteRx?parameterValue=clearStash";
+        var url = ctx + "/rx/clearStash";
         var data = "rand=" + Math.floor(Math.random()*10001);
         CarlosAjax.request(url, {
             method: 'post', parameters: data,
@@ -1747,7 +1740,7 @@ function renderRxStage() {
              var discont="discont_"+ id;
              var prescrip="prescrip_"+id;
 
-             var url=ctx + "/rx/deleteRx?parameterValue=Delete2"  ;
+             var url=ctx + "/rx/deleteDrug";
              var data="deleteRxId="+element.id + "&rand=" +  Math.floor(Math.random()*10001);
             CarlosAjax.request(url, {method: 'post', postBody: data,
                 ...(typeof afterRxChecks === 'function' && afterRxChecks.profileChangeOptions()),
@@ -1858,7 +1851,7 @@ function renderRxStage() {
         }
         // The same dialog may already be open for another medication when this request returns.
         const stillSelected = () => document.getElementById('disDrugId').value === String(id);
-        var url=ctx + "/rx/deleteRx?parameterValue=Discontinue"  ;
+        var url=ctx + "/rx/discontinueDrug";
         var demoNo='<%=patient.getDemographicNo()%>';
         var data="drugId="+encodeURIComponent(id)+"&reason="+encodeURIComponent(reason)+"&comment="+encodeURIComponent(comment)+"&demoNo="+demoNo+"&drugSpecial="+encodeURIComponent(drugSpecial)+"&rand="+ Math.floor(Math.random()*10001);
             CarlosAjax.request(url, {method: 'post', postBody: data,

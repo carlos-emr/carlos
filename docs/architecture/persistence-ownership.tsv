@@ -185,7 +185,7 @@ documentdescriptiontemplate	DocumentDescriptionTemplate	1		-
 documentextrareviewer	DocumentExtraReviewer	1		-
 drugproduct		0		-
 drugreason	DrugReason	6		-
-drugs	Drug	26	managers/RxSourceVersionValidator#checkSources managers/RxSourceVersionValidator#updateForm managers/RxSourceVersionValidator#updateImportedLongTerm	bulk:update:commn/dao/DrugDaoImpl#archiveIfActive sql:update:managers/RxSourceVersionValidator#updateForm sql:update:managers/RxSourceVersionValidator#updateImportedLongTerm
+drugs	Drug	26	managers/RxSourceVersionValidator#checkSources managers/RxSourceVersionValidator#updateForm managers/RxSourceVersionValidator#updateImportedLongTerm	bulk:update:commn/dao/DrugDaoImpl#archiveIfActive bulk:update:commn/dao/DrugDaoImpl#movePosition bulk:update:commn/dao/DrugDaoImpl#setHideFromCpp sql:update:managers/RxSourceVersionValidator#updateForm sql:update:managers/RxSourceVersionValidator#updateImportedLongTerm
 dsguidelinedrools	DSGuidelineDrools	0		-
 dsguidelineprovidermap	DSGuidelineProviderMapping	2		-
 dsguidelines	DSGuideline	2		-

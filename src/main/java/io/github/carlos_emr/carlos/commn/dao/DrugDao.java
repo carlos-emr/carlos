@@ -61,6 +61,21 @@ public interface DrugDao extends AbstractDao<Drug>, CdsExportPatientTableReadDao
     int archiveIfActive(int drugId, int demographicNo, String reason, Date archivedDate, Date updatedAt);
 
     /**
+     * Shows a drug of the patient in the medications of the chart, or hides it there. Changes this one column.
+     *
+     * @return one, or zero if the patient has no such drug
+     */
+    int setHideFromCpp(int drugId, int demographicNo, boolean hide);
+
+    /**
+     * Gives a drug of the patient another place in the list. Changes this one column.
+     *
+     * @param from the place where the list shows it
+     * @return one, or zero if the drug is not at that place any more
+     */
+    int movePosition(int drugId, int demographicNo, int from, int to);
+
+    /**
      * Copies active indications and the precision of unchanged dates in the caller's transaction.
      * Missing rows, different patients, and different products leave the replacement untouched.
      *

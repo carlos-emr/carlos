@@ -785,13 +785,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRiskController", "_form", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklistController", "_form", "w"),
                 // --- prescription ---
-                // Every dispatch (Delete, Delete2, Discontinue, clearStash, clearReRxDrugList)
-                // archives
-                // drugs or clears staged state; all reject non-POST before anything else (#3908).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteRxController",
-                        "_rx",
-                        "u"),
                 // Staging a favourite, adding a favourite and editing or deleting one are writes; each
                 // rejects non-POST before anything else (#3908).
                 Arguments.of(
@@ -810,13 +803,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController",
                         "_rx",
                         "u"),
-                // Hiding a drug from the CPP list and swapping two drugs' display positions change
-                // the
-                // chart; both reject non-POST before anything else (#3908).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.web.RxHideCppController", "_rx", "u"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.web.RxReorderController", "_rx", "u"),
                 // Choosing a drug stages a card in the patient's stash (#3908).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController",
@@ -1105,10 +1091,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // RxPatientWriteAuthorizationUnitTest.shouldRejectStagingOrDrugWrite_whenMethodIsNotPost
                     // and shouldRejectUnsafeMethod_forPrescriptionReprintDispatch below.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
-                    // Drug-form editor gate: GET renders it for a readable patient; action=update
-                    // changes the
-                    // drug and rejects GET/HEAD (#3908). Covered by ViewUpdateFormControllerUnitTest.
-                    "io.github.carlos_emr.carlos.prescript.gate.ViewUpdateFormController",
                     // Drug reasons: the popup view (GET, no method) stays verb-open;
                     // method=addDrugReason /
                     // archiveReason write the chart and reject GET/HEAD. Covered by
@@ -1485,17 +1467,12 @@ class MutatorActionGetRejectionContractUnitTest {
                     // SitesManageController registers
                     // explicitly (conditional mutator, #4700).
                     "io.github.carlos_emr.carlos.commn.web.SitesManageController",
-                    // prescript slice (#3908): re-prescribe staging, drug
-                    // deletion/discontinue/clears are POST-only.
+                    // prescript slice (#3908): re-prescribe staging is POST-only.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteRxController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController",
-                    "io.github.carlos_emr.carlos.prescript.gate.ViewUpdateFormController",
-                    "io.github.carlos_emr.carlos.prescript.web.RxHideCppController",
-                    "io.github.carlos_emr.carlos.prescript.web.RxReorderController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController",
                     "io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController",

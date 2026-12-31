@@ -41,9 +41,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -296,6 +299,29 @@ public class RxStashController {
             }
         }
         return false;
+    }
+
+    /**
+     * Clears the cards of the patient and the list of renewals, for the reset of the prescribing page. Saved
+     * prescriptions stay. A window of CARLOS Rx names the cards that it shows, and is refused with 409 if they are
+     * not the ones of the patient any more: the reset must not discard a card that the user has not seen.
+     */
+    @PostMapping({"/rx/clearStash", "/carlosrx/clearStash"})
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.UPDATE)
+    public void clearShownCards(HttpServletRequest request) {
+        RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "u");
+        if (bean == null || !bean.clearStashIf(() -> !CarlosRxFilter.isWorkspace(request) || showsAllCards(request, bean))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+    }
+
+    private static boolean showsAllCards(HttpServletRequest request, RxSessionBean bean) {
+        return Integer.toString(bean.getStashSize()).equals(request.getParameter("draftCount"))
+                && bean.getStashList().stream().allMatch(card -> card.getDraftRevision() != null
+                        && card.getDraftRevision().equals(request.getParameter("draftRevision_" + card.getRandomId()))
+                        && Integer.toString(card.getCalculationSequence()).equals(
+                                request.getParameter("calculationAck_" + card.getRandomId())));
     }
 
     /**

@@ -56,7 +56,7 @@ async function resetAndWaitForAcknowledgement(page, card, clickReset, modal, ope
   let intercepted;
   const hold = new Promise(resolve => { release = resolve; });
   const received = new Promise(resolve => { intercepted = resolve; });
-  const routePattern = /\/rx\/deleteRx\?parameterValue=clearStash(?:&|$)/;
+  const routePattern = /\/rx\/clearStash(?:\?|$)/;
   const handler = async route => {
     intercepted(route.request());
     await hold;
@@ -251,7 +251,7 @@ async function workflow(session) {
       h.assert(await page.locator(`#set_${key}`).isVisible(), 'the card vanished before its held response arrived');
       // Reset genuinely clears the local display while the already-committed X response is
       // still in transit; a new draft can now reuse that key in the same document.
-      const reset = page.waitForResponse(response => /\/rx\/deleteRx\?parameterValue=clearStash(?:&|$)/.test(response.url()));
+      const reset = page.waitForResponse(response => /\/rx\/clearStash(?:\?|$)/.test(response.url()));
       await page.locator('#reset').click();
       h.assert((await reset).ok(), 'the display could not be reset during the delayed response');
       await page.locator(`#set_${key}`).waitFor({state: 'detached'});

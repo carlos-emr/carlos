@@ -846,7 +846,7 @@ note, a discontinued prescription or a shared group note was held (the ON demo d
 - Writers and what travels, per record type: 1 `casemgmt_note` (only
   `CaseManagementManagerImpl.saveCaseManagementNote`, which re-points an older import's
   `imported.cms4.2011.06` data note at each new revision of the note it annotates); 2 `drugs`
-  (`RxDeleteRxController` discontinuation reason, `addNewNoteLink`); 5 `document`
+  (`RxSavedDrugService` discontinuation reason, `addNewNoteLink`); 5 `document`
   (`ManageDocumentController`, `AddEditDocumentController`, `addNewNoteLink`: the "Document ...
   created" note by the system provider `-1`); 6 `eform_data` (`EFormUtil.saveCMNote`,
   possibly filed in a CPP section); 10 `tickler` (`DbTicklerAddController`,
@@ -6323,9 +6323,9 @@ held the patient (`CDS_EXPORT_NATIVE_MEDICATION_REQUIRES_REVIEW`).
 
 **Imported prescriptions changed in CARLOS.** The Rx page never rewrites a prescription
 (`Prescription.Save` always inserts a row), but four actions update the imported row itself:
-Delete and Discontinue (`RxDeleteRxController`, `RxManagerImpl.discontinue`/`archiveDrug`: `archived`
-1 with its reason and date), Hide from CPP (`RxHideCppController`: `hide_cpp`), the drug-form
-correction (`ViewUpdateFormController`) and a REST prescribe's script link (`script_no`). The first
+Delete and Discontinue (`RxSavedDrugService`, `RxManagerImpl.discontinue`/`archiveDrug`: `archived`
+1 with its reason and date), Hide from CPP (`RxSavedDrugService`: `hide_cpp`), the drug-form
+correction (`DrugRecordController`) and a REST prescribe's script link (`script_no`). The first
 two and the last held the chart with `CDS_EXPORT_UNMAPPED_DATA`. `CdsExportMedicationFieldReconciler`
 now decides them as on a never-imported row:
 

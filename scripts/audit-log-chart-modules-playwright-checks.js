@@ -153,11 +153,11 @@ async function workflow(s) {
     await rx.locator('#disReason').selectOption('doseChange');
     await rx.locator('#disComment').fill(`${marker} stopped`);
     await Promise.all([
-      rx.waitForResponse(r => r.request().method() === 'POST' && /\/rx\/deleteRx/.test(r.url()) && /parameterValue=Discontinue/.test(r.url())),
+      rx.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/rx/discontinueDrug')),
       panel.locator('input[onclick*="Discontinue2("]').click(),
     ]);
     await expectValue(sql, `SELECT archived FROM drugs WHERE drugid=${drugId}`, '1', 'The drug was not discontinued');
-    // The discontinue row names the drug (RxDeleteRxController logs drug.getId()), not the script the add row names.
+    // The discontinue row names the drug (RxSavedDrugController), not the script the add row names.
     const stopped = await judge('Discontinuing the prescription', mid, { contentId: drugId });
     noText(stopped, [drugName, instructions, `${marker} stopped`], 'Discontinuing the prescription');
   });

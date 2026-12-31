@@ -15,7 +15,7 @@ async function workflow(s){
   await s.step(decline?'declining the warning leaves the typed search and empty draft without a write'
     :'saving an empty prescription explains the missing medication without a write or print window',async()=>{
     const requests=[];
-    const watch=r=>{if(r.method()==='POST'&&/\/rx\/(writeScript\w*|deleteStashCard|updateLongTermStatus|deleteRx)$/.test(new URL(r.url()).pathname))requests.push(r);};
+    const watch=r=>{if(r.method()==='POST'&&/\/rx\/(writeScript\w*|deleteStashCard|updateLongTermStatus|deleteDrug|discontinueDrug|clearStash)$/.test(new URL(r.url()).pathname))requests.push(r);};
     rx.on('request',watch);
     const text=s.marker+' proposed';
     if(decline)await rx.locator('#searchString').fill(text);

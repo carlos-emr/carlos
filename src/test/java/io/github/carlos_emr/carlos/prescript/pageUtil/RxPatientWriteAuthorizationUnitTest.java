@@ -149,7 +149,7 @@ class RxPatientWriteAuthorizationUnitTest {
                 "page.updateSpecialInstruction", "page.updateProperty", "page.saveCustomName",
                 "page.changeToCustomDrug", "page.saveCards", "page.updateLongTermStatus",
                 "page.answerForm", "page.previewQuantity",
-                "deleteRx.Delete2", "deleteRx.clearStash", "deleteRx.clearReRxDrugList", "deleteRx.Discontinue",
+                "page.deleteDrug", "page.discontinueDrug", "page.clearShownCards",
                 "addFavorite.execute", "addFavorite.addFav2",
                 "addFavorite.savedDrug", "addFavorite.savedDrugAjax",
                 "useFavorite.execute", "useFavorite.useFav2",
@@ -166,10 +166,11 @@ class RxPatientWriteAuthorizationUnitTest {
                 Arguments.of(path, "record access")));
     }
 
+    private static final List<String> UPDATES = List.of("page.deleteDrug", "page.discontinueDrug", "page.clearShownCards");
+
     /** The patient-level privilege each write path needs: delete paths need update, the rest write. */
     private static String requiredPrivilege(String path) {
-        return path.startsWith("deleteRx.") || path.endsWith("activateAllergy")
-                ? "u" : "w";
+        return UPDATES.contains(path) || path.endsWith("activateAllergy") ? "u" : "w";
     }
 
     static Stream<String> writePathNames() {
@@ -357,8 +358,7 @@ class RxPatientWriteAuthorizationUnitTest {
         List<String> writes = List.of(
                 "rePrescribe.represcribe", "rePrescribe.represcribe2", "rePrescribe.saveReRxDrugIdToStash",
                 "rePrescribe.repcbAllLongTerm", "rePrescribe.represcribeMultiple",
-                "deleteRx.execute", "deleteRx.Delete2", "deleteRx.Discontinue", "deleteRx.clearStash",
-                "deleteRx.clearReRxDrugList");
+                "page.deleteDrug", "page.discontinueDrug", "page.clearShownCards");
         return writes.stream().flatMap(write -> Stream.of(Arguments.of("GET", write), Arguments.of("HEAD", write)));
     }
 
@@ -373,12 +373,14 @@ class RxPatientWriteAuthorizationUnitTest {
         request.setParameter("deleteRxId", "prefix_77");
         request.setParameter("demoNo", String.valueOf(DEMOGRAPHIC_NO));
 
-        request.setParameter(write.startsWith("deleteRx.") ? "parameterValue" : "method", write.substring(write.indexOf('.') + 1));
-        String result = write.startsWith("rePrescribe.")
+        String operation = write.substring(write.indexOf('.') + 1);
+        request.setParameter("method", operation);
+        boolean rePrescribe = write.startsWith("rePrescribe.");
+        String result = rePrescribe
                 ? PageRequests.answer(newController(RxRePrescribeController.class), "rePrescribe", securityInfoManager, request, response)
-                : PageRequests.answer(newController(RxDeleteRxController.class), securityInfoManager, request, response);
+                : new PrescribingPage().send(operation, request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isEqualTo(rePrescribe ? PageSupport.NONE : null);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(bean.getStashSize()).isEqualTo(2);
@@ -541,17 +543,6 @@ class RxPatientWriteAuthorizationUnitTest {
     private ThrowingCallable call(String path) {
         long cardKey = bean.getStashItem(0).getRandomId();
         switch (path) {
-            case "deleteRx.Delete2":
-                request.setParameter("deleteRxId", "prefix_77");
-                return () -> newController(RxDeleteRxController.class).Delete2(request, response);
-            case "deleteRx.clearStash":
-                return () -> newController(RxDeleteRxController.class).clearStash(request, response);
-            case "deleteRx.clearReRxDrugList":
-                return () -> newController(RxDeleteRxController.class).clearReRxDrugList(request, response);
-            case "deleteRx.Discontinue":
-                request.setParameter("drugId", "77");
-                request.setParameter("reason", "other");
-                return () -> newController(RxDeleteRxController.class).Discontinue(request, response);
             case "addFavorite.execute":
                 return () -> {
                     RxAddFavoriteController action = newController(RxAddFavoriteController.class);
@@ -650,6 +641,8 @@ class RxPatientWriteAuthorizationUnitTest {
     private ThrowingCallable onPrescribingPage(String operation, long cardKey) {
         request.setParameter("randomId", String.valueOf(cardKey));
         request.setParameter("ltDrugId", "77");
+        request.setParameter("deleteRxId", "prefix_77");
+        request.setParameter("reason", "other");
         request.setParameter("isLongTerm", "true");
         request.setParameter("reRxDrugId", "55");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());

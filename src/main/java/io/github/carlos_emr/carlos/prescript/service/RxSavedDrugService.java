@@ -30,10 +30,17 @@
 
 package io.github.carlos_emr.carlos.prescript.service;
 
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
+import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -41,7 +48,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -67,7 +78,7 @@ public class RxSavedDrugService {
         TREATMENT_TYPE_REQUIRES_REVIEW
     }
 
-    /** The copy or the archiving failed. Nothing is stored. */
+    /** A step of the change failed. Nothing is stored. */
     public static final class NotSavedException extends RuntimeException {
         NotSavedException(String step) {
             super(step);
@@ -80,11 +91,126 @@ public class RxSavedDrugService {
     private final RxManager rxManager;
     private final RxSourceVersionValidator versions;
     private final DrugDao drugDao;
+    private final CaseManagementManager notes;
+    private final CaseManagementNoteLinkDAO noteLinks;
+    private final SecRoleDao roles;
 
-    public RxSavedDrugService(RxManager rxManager, RxSourceVersionValidator versions, DrugDao drugDao) {
+    public RxSavedDrugService(RxManager rxManager, RxSourceVersionValidator versions, DrugDao drugDao,
+            CaseManagementManager notes, CaseManagementNoteLinkDAO noteLinks, SecRoleDao roles) {
         this.rxManager = rxManager;
         this.versions = versions;
         this.drugDao = drugDao;
+        this.notes = notes;
+        this.noteLinks = noteLinks;
+        this.roles = roles;
+    }
+
+    /** The patient of a drug, or nothing if there is no such drug. */
+    @Transactional(readOnly = true)
+    public Optional<Integer> patientOf(int drugId) {
+        return Optional.ofNullable(drugDao.find(drugId)).map(Drug::getDemographicId);
+    }
+
+    /**
+     * Archives a drug that was entered by mistake. Of two requests at the same time only one finds it active, and the
+     * reason of an earlier archiving stays.
+     */
+    @Transactional
+    public Outcome delete(int demographicNo, int drugId) {
+        return archive(drugDao.find(drugId), demographicNo, Drug.DELETED);
+    }
+
+    /**
+     * Discontinues a drug and files a note about it in the chart, linked to the drug. All of it or nothing, so that
+     * the user can try again after a failure and the reason still reaches the chart.
+     *
+     * @param comment   {@code null} for none
+     * @param programNo the program of the note
+     */
+    @Transactional
+    public Outcome discontinue(LoggedInInfo user, int demographicNo, int drugId, String reason, String comment,
+            String programNo) {
+        Drug drug = drugDao.find(drugId);
+        Outcome outcome = archive(drug, demographicNo, reason);
+        if (outcome == Outcome.DONE) {
+            fileNote(user.getLoggedInProviderNo(), drug, programNo, Objects.toString(drug.getSpecial(), "")
+                    + "\nDiscontinued reason: " + reason + "\nDiscontinued comment: " + Objects.toString(comment, ""));
+        }
+        return outcome;
+    }
+
+    private Outcome archive(Drug drug, int demographicNo, String reason) {
+        if (drug == null) {
+            return Outcome.NOT_FOUND;
+        }
+        if (!Objects.equals(drug.getDemographicId(), demographicNo)) {
+            return Outcome.OTHER_PATIENT;
+        }
+        // The update decides between two requests at the same time, not the row that was read above.
+        return drugDao.archiveIfActive(drug.getId(), demographicNo, reason, new Date()) == 1
+                ? Outcome.DONE : Outcome.ARCHIVED;
+    }
+
+    private void fileNote(String providerNo, Drug drug, String programNo, String text) {
+        Date now = new Date();
+        SecRole doctor = roles.findByName("doctor");
+        CaseManagementNote note = new CaseManagementNote();
+        note.setUpdate_date(now);
+        note.setObservation_date(now);
+        note.setDemographic_no(String.valueOf(drug.getDemographicId()));
+        note.setProviderNo(providerNo);
+        note.setNote(text);
+        note.setHistory(text);
+        note.setSigned(true);
+        note.setSigning_provider_no(providerNo);
+        note.setProgram_no(programNo);
+        // A clinic can rename or remove the role. The note is still filed, without a role.
+        note.setReporter_caisi_role(doctor == null || doctor.getId() == null ? "0" : doctor.getId().toString());
+        note.setReporter_program_team("0");
+        note.setLocked(false);
+        Long noteId = notes.saveNoteSimpleReturnID(note);
+        if (noteId == null || noteId <= 0) {
+            throw new NotSavedException("note");
+        }
+        CaseManagementNoteLink link = new CaseManagementNoteLink();
+        link.setTableName(CaseManagementNoteLink.DRUGS);
+        link.setTableId(drug.getId().longValue());
+        link.setNoteId(noteId);
+        noteLinks.save(link);
+    }
+
+    /**
+     * Shows a drug in the medications of the chart, or hides it there.
+     *
+     * @throws RxSourceVersionValidator.Conflict if the patient does not have the drug any more
+     */
+    @Transactional
+    public void hideFromChart(int demographicNo, int drugId, boolean hide) {
+        if (drugDao.setHideFromCpp(drugId, demographicNo, hide) != 1) {
+            throw new RxSourceVersionValidator.Conflict();
+        }
+    }
+
+    /**
+     * Two drugs of the patient change places in the list. Both or none.
+     *
+     * @throws RxSourceVersionValidator.Conflict if one of them belongs to another chart, has no place of its own or
+     *                                           was moved meanwhile
+     */
+    @Transactional
+    public void swapPositions(int demographicNo, int drugId, int otherDrugId) {
+        // By number, so that two requests for the same pair wait for each other instead of blocking each other.
+        List<Drug> pair = drugDao.findSelectedForPatient(demographicNo, List.of(drugId, otherDrugId)).stream()
+                .sorted(Comparator.comparing(Drug::getId)).toList();
+        if (pair.size() != 2 || !RxPatientData.canSwapPositions(demographicNo, pair.getFirst(), pair.getLast())) {
+            throw new RxSourceVersionValidator.Conflict();
+        }
+        int first = pair.getFirst().getPosition();
+        int second = pair.getLast().getPosition();
+        if (drugDao.movePosition(pair.getFirst().getId(), demographicNo, first, second) != 1
+                || drugDao.movePosition(pair.getLast().getId(), demographicNo, second, first) != 1) {
+            throw new RxSourceVersionValidator.Conflict();
+        }
     }
 
     /**

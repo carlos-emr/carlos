@@ -422,7 +422,7 @@ for (const [move, direction] of [['moveDrugDown', 'down'], ['moveDrugUp', 'up']]
         context[move](41, 42, 7);
         assert.equal(requests[0].url, '/carlos/rx/reorderDrug');
         assert.deepEqual({ ...requests[0].options.parameters },
-            { method: 'update', direction, drugId: 41, swapDrugId: 42, demographicNo: 7 });
+            { direction, drugId: 41, swapDrugId: 42, demographicNo: 7 });
         const unexpected = { status: 200, responseText: '<html>Login</html>' };
         requests[0].options.onSuccess(unexpected);
         assert.deepEqual(refused, [unexpected]);

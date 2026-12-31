@@ -112,6 +112,13 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - `/rx/ViewCompleteMedRec`, `/rx/ViewSetDefaultAddr`, `/rx/ViewUpdateHiddenResources` and the same below `/carlosrx/` answer 204 instead of a blank page with 200. Nobody reads the answer.
   - A completed medication reconciliation is stored by a service (`MedicationReconciliationService`), before by a page, and is in the audit log like every other measurement.
   Tests: `DrugProfileControllerUnitTest`, `DrugInformationControllerUnitTest`, `PrescriberSettingControllerUnitTest`, `RxRequestedPatientAccessUnitTest`, `MedicationReconciliationServiceUnitTest`, `RxInteractionWarningsControllerUnitTest`.
+- rx-12 One saved drug (`RxSavedDrugController`, `RxSavedDrugService`, `DrugRecordController`, and `clearShownCards` of `RxStashController`).
+  - Deleting, discontinuing, hiding a drug in the chart and moving it in the list are one transaction each. Discontinue stores the drug, the note and the link between them together, as before; the text and all fields of the note are the same.
+  - Hiding and moving change one column of the row. Before, the whole row was written back as it had been read, so a change that somebody else had stored in between was lost: a drug that was discontinued at the same moment could come back.
+  - Two drugs that change places: both rows or none. If somebody else has moved one of them meanwhile, the answer is 409 and the list says that it was not changed; before, both got the same place.
+  - `deleteDrug` and `clearStash` answer 204. `clearStash` sent the whole prescribing page, which no caller read.
+  - A failure of the database while a drug is deleted: the page of the error with an incident number and status 500, before an empty 500.
+  Tests: `RxSavedDrugControllerUnitTest`, `DrugRecordControllerUnitTest`, `RxSavedDrugServiceIntegrationTest`, `RxDiscontinueTransactionIntegrationTest`, `RxStashWriteIsolationUnitTest`.
 
 ## Nothing reaches it
 
@@ -139,6 +146,9 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 | `method=view` of `/admin/phoneReview` | showed the lists, as without it | the menu of the administration | `/admin/phoneReview` | none, it is not read |
 | `/rx/WriteScript`, `/carlosrx/WriteScript`, `/rx/UpdateScript`, `/carlosrx/UpdateScript`, `/rx/search`, `/carlosrx/search` | the operations of a card, chosen by `parameterValue` | the prescribing pages | an address for each operation (`moved-operations.tsv`) | a page left open during the update stages and saves nothing until it is loaded again: its requests get "not found" and the page says so |
 | `/carlosrx/writeScript` | second spelling of the prescribing page | no page | `/carlosrx/prescribe` | none known |
+| `/rx/deleteRx`, `/carlosrx/deleteRx` | deleted or discontinued a drug, or cleared the cards, chosen by `parameterValue` | the prescribing pages | `deleteDrug`, `discontinueDrug`, `clearStash` | a page left open during the update changes nothing until it is loaded again; Del says that the drug was not deleted, Discon that it was not discontinued |
+| `/rx/deleteRx` and `/carlosrx/deleteRx` with `drugList`, and with `parameterValue=clearReRxDrugList` | deleted a list of drugs; emptied the list of renewals | a hidden form that no button sent, no page | `deleteDrug` for each drug; `writeScriptRemoveFromReRxList` | none known |
+| `action=update` of `/rx/ViewUpdateForm`, `/carlosrx/ViewUpdateForm` | stored the form of a drug | the window itself | `updateDrugForm` | a window left open during the update stores nothing and shows "not allowed" (405) |
 | `/rx/stash`, `/carlosrx/stash`, `/rx/rxStashDelete`, `/carlosrx/rxStashDelete` | took a card away, or chose the card of the retired editor | the prescribing pages (`rxStashDelete`), the retired editor (`stash`) | `deleteStashCard`, `/rx/editStashCard` | a page left open during the update keeps its card and says that it could not be removed |
 | `/carlosrx/clearPending`, `action` of `/rx/clearPending` | the page `/rx/ViewScript2` closes its window; without `action=close`, the prescribing page | the form always sent `close` | `/rx/clearPending` | none known |
 | `parameterValue=checkNoStashItem`, `setStashIndex` and `action=clearReRxDrugIdList` | counted the cards, chose a card, emptied the list of renewals | no page | nothing | none known |

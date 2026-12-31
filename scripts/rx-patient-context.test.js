@@ -345,7 +345,7 @@ test('wrappers installed for one patient follow the context when a later page in
     const options = { url: '/carlos/rx/drugInfo' };
     win.jQuery.filter(options);
     listeners.submit({ target: {
-        getAttribute: () => '/carlos/rx/deleteRx',
+        getAttribute: () => '/carlos/rx/rePrescribe',
         querySelector: () => null,
         querySelectorAll: () => [],
         appendChild: (el) => appended.push(el),
@@ -443,7 +443,7 @@ test('install tags followed Rx links and form submissions with the page patient'
     assert.equal(other.getAttribute('href'), 'javascript:void(0)');
 
     const form = {
-        getAttribute: () => '/carlos/rx/deleteRx',
+        getAttribute: () => '/carlos/rx/rePrescribe',
         querySelector: () => null,
         querySelectorAll: () => [],
         appendChild: (el) => appended.push(el),

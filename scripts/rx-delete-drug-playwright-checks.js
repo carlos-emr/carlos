@@ -4,7 +4,7 @@
 // "Discon", which stops a drug for a clinical reason).
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ type a name ▸ Custom Drug ▸ Instructions ▸
 // Save Only ▸ the drug's "Del" link in the profile (ListDrugs.jsp ▸ SearchDrug3.jsp Delete2 ▸ confirm ▸
-// POST rx/deleteRx?parameterValue=Delete2, RxDeleteRxController.Delete2), then
+// POST rx/deleteDrug, RxSavedDrugController), then
 //   1. dismissing the confirm sends nothing and keeps the drug current;
 //   2. a GET of the same request is refused (405) and keeps the drug current;
 //   3. accepting it posts the delete with the page's CSRF token, archives the drug with the reason "deleted"
@@ -23,8 +23,7 @@ const { stageCustomDrug } = require('./rx-stash-patient-isolation-playwright-che
 const { masterRecordLink } = require('./lib/master-record-link');
 
 const isPost = route => response => response.request().method() === 'POST' && h.pathOnly(response.url()).endsWith(route);
-const isDelete = request => request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/rx/deleteRx')
-  && new URL(request.url()).searchParams.get('parameterValue') === 'Delete2';
+const isDelete = request => request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/rx/deleteDrug');
 
 async function profileLoaded(rx) {
   await rx.locator('#drugProfile[aria-busy="false"]').waitFor({ state: 'attached' });
@@ -74,7 +73,7 @@ async function workflow(s) {
 
   await s.step('dismissing the Del confirm sends nothing and keeps the drug current', async () => {
     const sent = [];
-    const watch = request => { if (h.pathOnly(request.url()).endsWith('/rx/deleteRx')) sent.push(request.method()); };
+    const watch = request => { if (h.pathOnly(request.url()).endsWith('/rx/deleteDrug')) sent.push(request.method()); };
     rx.on('request', watch);
     try {
       const dialogs = await h.withExpectedDialogs(rx, () => del.click(), { accept: false });
@@ -82,15 +81,15 @@ async function workflow(s) {
     } finally {
       rx.off('request', watch);
     }
-    h.assert(sent.length === 0, `A dismissed Del still sent ${JSON.stringify(sent)} to rx/deleteRx`);
+    h.assert(sent.length === 0, `A dismissed Del still sent ${JSON.stringify(sent)} to rx/deleteDrug`);
     h.assert(state() === '0||', `A dismissed Del changed the drug to ${state()}`);
     h.assert(await del.isVisible(), 'A dismissed Del took the drug off the profile');
   });
 
   await s.step('a GET of the delete is refused and keeps the drug current', async () => {
     const response = await authenticatedProbe(s,
-      h.appUrl(s.config.baseUrl, `/rx/deleteRx?parameterValue=Delete2&deleteRxId=del_${drug}`), { maxRedirects: 0 });
-    h.assert(response.status() === 405, `GET rx/deleteRx Delete2 answered HTTP ${response.status()} instead of 405`);
+      h.appUrl(s.config.baseUrl, `/rx/deleteDrug?deleteRxId=del_${drug}`), { maxRedirects: 0 });
+    h.assert(response.status() === 405, `GET rx/deleteDrug answered HTTP ${response.status()} instead of 405`);
     h.assert(state() === '0||', `A refused GET changed the drug to ${state()}`);
   });
 
@@ -101,7 +100,7 @@ async function workflow(s) {
       h.withExpectedDialogs(rx, () => del.click(), { accept: true }),
     ]);
     const response = await request.response();
-    h.assert(response && response.status() === 200, `The Del POST answered HTTP ${response && response.status()}`);
+    h.assert(response && response.status() === 204, `The Del POST answered HTTP ${response && response.status()}`);
     h.assert((request.headers()['csrf-token'] || '').trim(), 'The Del POST carried no CSRF-TOKEN header');
     const body = new URLSearchParams(request.postData() || '');
     h.assert(body.get('deleteRxId') === `del_${drug}`, `The Del POST named ${JSON.stringify(body.get('deleteRxId'))}`);

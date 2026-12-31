@@ -50,6 +50,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -157,24 +158,11 @@ class RxAuditRowContentUnitTest {
     }
 
     @Test
-    void shouldAuditDeleteByDrugIdOnly_whenTheDrugListIsDeleted() throws Exception {
-        Drug drug = storedDrug(77);
-        RxDeleteRxController action = newController(RxDeleteRxController.class);
-
-        action.execute(request, response, "77");
-
-        logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.DELETE, LogConst.CON_PRESCRIPTION, "77",
-                "192.0.2.7", PATIENT, null));
-        Mockito.verify(drug, never()).getAuditString();
-        assertNoClinicalTextIsAudited();
-    }
-
-    @Test
     void shouldAuditDeleteByDrugIdOnly_whenOneDrugIsDeletedFromTheProfile() throws Exception {
         Drug drug = storedDrug(77);
         request.setParameter("deleteRxId", "rxRow_77");
 
-        newController(RxDeleteRxController.class).Delete2(request, response);
+        PageRequests.call(newController(RxSavedDrugController.class), "deleteDrug", request, response);
 
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.DELETE, LogConst.CON_PRESCRIPTION, "77",
                 "192.0.2.7", PATIENT, null));
@@ -289,11 +277,11 @@ class RxAuditRowContentUnitTest {
         Drug foreign = mock(Drug.class);
         when(foreign.getDemographicId()).thenReturn(DEMOGRAPHIC_NO + 1);
         when(dependency(DrugDao.class).find(78)).thenReturn(foreign);
-        RxDeleteRxController action = newController(RxDeleteRxController.class);
+        request.setParameter("deleteRxId", "rxRow_78");
+        RxSavedDrugController controller = newController(RxSavedDrugController.class);
 
-        action.execute(request, response, "78");
-
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertThatThrownBy(() -> PageRequests.call(controller, "deleteDrug", request, response))
+                .hasMessageContaining("403");
         logActionMock.verify(() -> LogAction.addLog(any(String.class), anyString(), anyString(), anyString(),
                 nullable(String.class), nullable(String.class), isNull()), never());
     }

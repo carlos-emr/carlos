@@ -378,7 +378,7 @@
 
             function resetStash() {
                 cancelPendingFax();
-                var url = "${carlos:forJavaScript(ctx)}" + "/rx/deleteRx?parameterValue=clearStash";
+                var url = "${carlos:forJavaScript(ctx)}" + "/rx/clearStash";
                 return fetch(url, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': getCsrfToken()},

@@ -6,7 +6,7 @@
  * User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions (Rx module) ▸ drug search ▸
  * staged card Instructions (rx/writeScriptParseInstructions parses dose/frequency/duration) ▸ Save ▸ "Timeline
  * Drug Profile" (rx/ViewChartDrugProfile) ▸ drug row indication link (rx/RxReason popup) ▸
- * "Discon" (rx/deleteRx Discontinue) ▸ drug row ▸ static script ▸ prescription details
+ * "Discon" (rx/discontinueDrug) ▸ drug row ▸ static script ▸ prescription details
  * (rx/ViewDisplayRxRecord) ▸ Form "Update" (rx/ViewUpdateForm) ▸ reopen Rx ▸ search the
  * discontinued product again.
  *
@@ -233,7 +233,7 @@ async function workflow(s) {
     await rx.locator('#disReason').selectOption('doseChange');
     await rx.locator('#disComment').fill(comment);
     const [response] = await Promise.all([
-      rx.waitForResponse(r => isPost('/rx/deleteRx')(r) && new URL(r.url()).searchParams.get('parameterValue') === 'Discontinue'),
+      rx.waitForResponse(isPost('/rx/discontinueDrug')),
       panel.locator('input[onclick*="Discontinue2("]').click(),
     ]);
     h.assert(response.status() === 200, `Discontinue answered HTTP ${response.status()}`);
@@ -265,8 +265,8 @@ async function workflow(s) {
     await form.locator('select[name="drugForm"]').selectOption(target);
     const closed = form.waitForEvent('close', { timeout: 20000 });
     const failuresBefore = s.recorder.requestFailures.length;
-    const [posted] = await Promise.all([form.waitForResponse(isPost('/rx/ViewUpdateForm')), form.locator('input[type="submit"]').click()]);
-    h.assert(posted.status() === 200, `rx/ViewUpdateForm answered HTTP ${posted.status()}`);
+    const [posted] = await Promise.all([form.waitForResponse(isPost('/rx/updateDrugForm')), form.locator('input[type="submit"]').click()]);
+    h.assert(posted.status() === 200, `rx/updateDrugForm answered HTTP ${posted.status()}`);
     await expectValue(sql, `SELECT drug_form FROM drugs WHERE drugid=${drug} AND demographic_no=${patient}`, target, 'The new drug form was not saved');
     await closed;
     // The acknowledged page closes itself from its <head>, so a later subresource of that same
@@ -289,9 +289,9 @@ async function workflow(s) {
     for (const path of [
       `/rx/RxReason?method=addDrugReason&demographicNo=${patient}&drugId=${drug}&codingSystem=icd9&jsonDxSearch=250`,
       `/rx/clearPending?demographicNo=${patient}&action=close`,
-      `/rx/ViewUpdateForm?id=${drug}&action=update&drugForm=Gel`,
+      `/rx/updateDrugForm?id=${drug}&drugForm=Gel`,
       `/rx/writeScriptParseInstructions?randomId=1&instruction=x&demographicNo=${patient}`,
-      `/rx/deleteRx?parameterValue=Discontinue&drugId=${drug}&reason=other&demoNo=${patient}`,
+      `/rx/discontinueDrug?drugId=${drug}&reason=other&demographicNo=${patient}`,
     ]) {
       const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, path), { maxRedirects: 0 });
       h.assert(response.status() === 405, `GET ${path.split('?')[0]} answered HTTP ${response.status()} instead of 405`);

@@ -112,7 +112,7 @@ const FAMILIES = [
       { status: 403, as: 'locked', path: 'rx/choosePatient', query: PATIENT },
       { status: 403, as: 'clerk', path: 'rx/choosePatient', query: PATIENT },
       { status: 404, path: 'rx/NoSuchRxAction', query: PATIENT },
-      { status: 405, path: 'rx/deleteRx', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
+      { status: 405, path: 'rx/deleteDrug', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
     ],
   },
   {

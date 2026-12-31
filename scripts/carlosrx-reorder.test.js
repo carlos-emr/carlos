@@ -33,7 +33,7 @@ test('moving a medication only refreshes the saved profile and leaves staged pre
             const request = requests.shift();
             assert.ok(request.url.endsWith(route + '/reorderDrug'));
             assert.equal(request.method, 'post');
-            assert.deepEqual({...request.parameters}, {method: 'update', direction, drugId: 12, swapDrugId: 42, demographicNo: 13});
+            assert.deepEqual({...request.parameters}, {direction, drugId: 12, swapDrugId: 42, demographicNo: 13});
             request.onSuccess({responseText: 'ok\n'});
             assert.equal(requests.length, 0);
         }

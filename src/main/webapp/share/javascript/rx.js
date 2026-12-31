@@ -178,26 +178,3 @@ function RePrescribe() {
         }
     }
 }
-
-function Delete() {
-    if (document.getElementsByName('chkDelete') != null) {
-        var checks = document.getElementsByName('chkDelete');
-        var s = '';
-        var i;
-
-        for (i = 0; i < checks.length; i++) {
-            if (checks[i].checked == true) {
-                s += checks[i].getAttribute("drugId") + ',';
-            }
-        }
-
-        if (s.length > 1) {
-            if (confirm('Are you sure you wish to delete the selected prescriptions?') == true) {
-                s = s.substring(0, s.length - 1);
-
-                document.forms[1].drugList.value = s;
-                document.forms[1].submit();
-            }
-        }
-    }
-}

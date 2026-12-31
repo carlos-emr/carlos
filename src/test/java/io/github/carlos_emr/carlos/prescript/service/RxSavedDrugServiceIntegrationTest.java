@@ -16,6 +16,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.AdditionalAnswers;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -25,7 +28,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
@@ -41,6 +47,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** Outside the transaction of the test, so that the service commits or rolls back itself. */
@@ -64,7 +71,11 @@ class RxSavedDrugServiceIntegrationTest extends CarlosTestBase {
 
     @BeforeEach
     void prescribe() {
-        drugId = new TransactionTemplate(transactions).execute(status -> {
+        drugId = prescribe(1);
+    }
+
+    private int prescribe(int position) {
+        return new TransactionTemplate(transactions).execute(status -> {
             Drug drug = new Drug();
             drug.setDemographicId(PATIENT);
             drug.setProviderNo("999998");
@@ -74,6 +85,7 @@ class RxSavedDrugServiceIntegrationTest extends CarlosTestBase {
             drug.setWrittenDate(new Date());
             drug.setCreateDate(new Date());
             drug.setArchived(false);
+            drug.setPosition(position);
             entityManager.persist(drug);
             return drug.getId();
         });
@@ -109,6 +121,63 @@ class RxSavedDrugServiceIntegrationTest extends CarlosTestBase {
         assertThat(drugIds()).containsExactly(drugId);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldChangeOnlyTheChoice_whenADrugIsHiddenInTheChart(boolean hide) {
+        Date before = drugs.find(drugId).getLastUpdateDate();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> entityManager
+                .createQuery("update Drug set hideFromCpp = :hide, lastUpdateDate = :old where id = :id")
+                .setParameter("hide", !hide).setParameter("old", new Date(1000)).setParameter("id", drugId).executeUpdate());
+
+        service().hideFromChart(PATIENT, drugId, hide);
+
+        Drug stored = drugs.find(drugId);
+        assertThat(stored.getHideFromCpp()).isEqualTo(hide);
+        assertThat(stored.getSpecial()).isEqualTo("1 tab daily");
+        // An outside system that asks for what has changed since a time has to find the drug.
+        assertThat(stored.getLastUpdateDate()).isAfterOrEqualTo(before);
+        assertThat(stored.getRowVersion()).as("a card that prescribes it again stays valid").isZero();
+    }
+
+    @Test
+    void shouldHideNothing_ofAnotherPatient() {
+        RxSavedDrugService service = service();
+
+        assertThatThrownBy(() -> service.hideFromChart(PATIENT + 1, drugId, true))
+                .isInstanceOf(RxSourceVersionValidator.Conflict.class);
+
+        assertThat(drugs.find(drugId).getHideFromCpp()).isNotEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    void shouldExchangeThePlaces_ofTwoDrugs() {
+        int second = prescribe(2);
+
+        service().swapPositions(PATIENT, second, drugId);
+
+        assertThat(List.of(drugs.find(drugId).getPosition(), drugs.find(second).getPosition())).containsExactly(2, 1);
+    }
+
+    /** Somebody else moves the second drug after it was read. */
+    @Test
+    void shouldMoveNeitherDrug_whenTheSecondHasLeftItsPlace() {
+        int second = prescribe(2);
+        DrugDao racing = mock(DrugDao.class, AdditionalAnswers.delegatesTo(drugs));
+        when(racing.findSelectedForPatient(anyInt(), any())).thenAnswer(read -> {
+            List<Drug> pair = drugs.findSelectedForPatient(read.getArgument(0), read.getArgument(1));
+            pair.forEach(entityManager::detach);
+            pair.stream().filter(drug -> drug.getId() == second).forEach(drug -> drug.setPosition(5));
+            return pair;
+        });
+        RxSavedDrugService service = service(racing);
+
+        assertThatThrownBy(() -> service.swapPositions(PATIENT, drugId, second))
+                .isInstanceOf(RxSourceVersionValidator.Conflict.class);
+
+        verify(racing).movePosition(drugId, PATIENT, 1, 5);
+        assertThat(List.of(drugs.find(drugId).getPosition(), drugs.find(second).getPosition())).containsExactly(1, 2);
+    }
+
     private List<Integer> drugIds() {
         return new TransactionTemplate(transactions).execute(status -> entityManager
                 .createQuery("select d.id from Drug d where d.demographicId = :patient order by d.id", Integer.class)
@@ -116,8 +185,13 @@ class RxSavedDrugServiceIntegrationTest extends CarlosTestBase {
     }
 
     private RxSavedDrugService service() {
+        return service(drugs);
+    }
+
+    private RxSavedDrugService service(DrugDao drugDao) {
         ProxyFactory factory = new ProxyFactory(
-                new RxSavedDrugService(rxManager, mock(RxSourceVersionValidator.class), drugs));
+                new RxSavedDrugService(rxManager, mock(RxSourceVersionValidator.class), drugDao,
+                        mock(CaseManagementManager.class), mock(CaseManagementNoteLinkDAO.class), mock(SecRoleDao.class)));
         factory.setProxyTargetClass(true);
         factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         return (RxSavedDrugService) factory.getProxy();
