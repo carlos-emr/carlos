@@ -211,7 +211,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceController", "_billing", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoicePrintController", "_billing", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrintController", "_billing", "r"),
-                // Native form engine: JSON routes of an open form. FormRouteController refuses the method.
+                // Native form engine: the routes for the script of an open form.
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormSaveController", "_form", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormDraftController", "_form", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormInvokeController", "_form", "r"),

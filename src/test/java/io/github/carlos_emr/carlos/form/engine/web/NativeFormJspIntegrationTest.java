@@ -79,10 +79,10 @@ class NativeFormJspIntegrationTest {
         if (server != null) server.close();
     }
 
-    private static Document render(String page, String attribute, Object value) throws Exception {
-        return server.render(page, request -> {
+    private static Document render(String jsp, Object page) throws Exception {
+        return server.render(jsp, request -> {
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), WebFixture.USER);
-            request.setAttribute(attribute, value);
+            request.setAttribute("page", page);
         }).assertOk().document();
     }
 
@@ -93,7 +93,7 @@ class NativeFormJspIntegrationTest {
         OpenedForm opened = WebFixture.opened(plan, record);
         FormPage page = new FormPageAssembler(mock(FactSource.class), mock(OperationCatalogue.class)).page(opened, "/carlos", "edit");
 
-        Document html = render(FORM, "nativeForm", new FormPage(HOSTILE, "fr-CA", page.patient(), true, HOSTILE, page.json()));
+        Document html = render(FORM, new FormPage(HOSTILE, "fr-CA", page.patient(), true, HOSTILE, page.json(), ""));
 
         assertThat(html.select("script:not([src])")).hasSize(1);
         var data = html.selectFirst("script#native-form-data");
@@ -113,13 +113,7 @@ class NativeFormJspIntegrationTest {
 
     @Test
     void shouldEndThePaperWithTheStatementOfTheClinic_whenItHasOne() throws Exception {
-        var page = new FormPage("FAKE title", "en", WebFixture.PATIENT, true, "FAKE", "{}");
-
-        Document html = server.render(FORM, request -> {
-            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), WebFixture.USER);
-            request.setAttribute("nativeForm", page);
-            request.setAttribute("confidentiality", "FAKE first line<br>FAKE <b>second</b> line");
-        }).assertOk().document();
+        Document html = render(FORM, new FormPage("FAKE title", "en", WebFixture.PATIENT, true, "FAKE", "{}", "FAKE first line<br>FAKE <b>second</b> line"));
 
         var end = html.select("#printed-end");
         assertThat(end).hasSize(1);
@@ -127,16 +121,16 @@ class NativeFormJspIntegrationTest {
         assertThat(end.select("b")).isEmpty();
         assertThat(end.first().classNames()).as("only on paper").contains("d-none", "d-print-block");
         assertThat(end.first().elementSiblingIndex()).isGreaterThan(html.selectFirst("main#native-form").elementSiblingIndex());
-        assertThat(render(FORM, "nativeForm", page).text()).doesNotContain("END OF PRINTED DOCUMENT");
+        assertThat(render(FORM, new FormPage("FAKE title", "en", WebFixture.PATIENT, true, "FAKE", "{}", "")).text()).doesNotContain("END OF PRINTED DOCUMENT");
     }
 
     /** A letter names its patient itself. Any other sheet must not leave the printer without a name. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldPrintTheLineOfThePatient_unlessThePageNamesThePatientItself(boolean isPrinted) throws Exception {
-        var page = new FormPage("FAKE title", "en", WebFixture.PATIENT, isPrinted, "FAKE", "{}");
+        var page = new FormPage("FAKE title", "en", WebFixture.PATIENT, isPrinted, "FAKE", "{}", "");
 
-        var line = render(FORM, "nativeForm", page).selectFirst("#native-form-patient");
+        var line = render(FORM, page).selectFirst("#native-form-patient");
 
         assertThat(line.text()).as("the screen always shows it").startsWith("FAKE-");
         assertThat(line.className()).isEqualTo(isPrinted ? "native-form-patient" : "native-form-patient d-print-none");
@@ -146,7 +140,7 @@ class NativeFormJspIntegrationTest {
     void shouldSayWhatIsWrongAndWhereToGo_withoutTheRuntime() throws Exception {
         var links = List.of(new FormExplanation.Link("FAKE <i>list</i>", "/form/nativeHistory?form=a%26b&demographic_no=12"));
 
-        Document html = render(UNAVAILABLE, "formExplanation", new FormExplanation(503, "en", "FAKE title", HOSTILE, "FAKE text <u>x</u>", WebFixture.PATIENT, links));
+        Document html = render(UNAVAILABLE, new FormExplanation(503, "en", "FAKE title", HOSTILE, "FAKE text <u>x</u>", WebFixture.PATIENT, links));
 
         assertThat(html.selectFirst("h1").text()).isEqualTo("FAKE title");
         assertThat(html.selectFirst("#form-name").text()).startsWith("</script><img src=x");
@@ -159,7 +153,7 @@ class NativeFormJspIntegrationTest {
 
     @Test
     void shouldShowNoPatientAndNoLinks_whenThereAreNone() throws Exception {
-        Document html = render(UNAVAILABLE, "formExplanation", FormExplanation.of(FormExplanation.Reason.INVALID, Locale.ENGLISH, null, null, null, 0));
+        Document html = render(UNAVAILABLE, FormExplanation.of(FormExplanation.Reason.INVALID, Locale.ENGLISH, null, null, null, 0));
 
         assertThat(html.select("#form-name, main a, main ul")).isEmpty();
         assertThat(html.text()).doesNotContain("FAKE-First");
