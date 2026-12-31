@@ -771,6 +771,12 @@ async function run() {
         await page.click('#pdfApply');
         await page.evaluate(() => {
             eformName = 'Edited name';
+            // A reopened form may receive a fresh session token before a PDF update.
+            const token = document.createElement('input');
+            token.type = 'hidden';
+            token.name = 'csrf-token';
+            token.value = 'synthetic-update-token';
+            document.getElementById('inputForm').appendChild(token);
             saveToOscarEforms(false);
         });
         await page.waitForFunction(() => !eformSavePending);
@@ -793,6 +799,10 @@ async function run() {
         await page.waitForFunction(() => !eformSavePending);
         assert.equal(updates[2].path, '/ws/rs/eform/42/json');
         assert.equal(updates[2].pdfPages, undefined);
+        for (const attempt of updates) {
+            assert.doesNotMatch(attempt.formHtml, /CSRF-TOKEN|synthetic-update-token/i);
+        }
+        assert.equal(await page.inputValue('#inputForm input[name="csrf-token"]'), 'synthetic-update-token');
         assert.equal(updates[2].baseFormName, 'Edited name');
         assert.equal(
             updates[2].baseFingerprint,
