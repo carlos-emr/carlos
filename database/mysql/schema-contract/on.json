@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "e766fe3d400d5b074bdf817e0569e26d868a62e93b60a047f99518d24a8c7388",
+ "migration_sha256": "4e159ba9986e74dffa168812e59617c3f112035b31f8c052482b3814ab777460",
  "province": "on",
  "schema": {
   "checks": [
@@ -114649,7 +114649,7 @@
    [
     "form_hsfo2_visit",
     "A1C",
-    "double(3,3)",
+    "double",
     "YES",
     "NULL",
     "",

@@ -210,6 +210,29 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepAcknowledgementSeparateFromAbnormality_whenListingProviderLabs() {
+        createAndRegisterMock(QueueDocumentLinkDao.class);
+        createAndRegisterMock(SecurityInfoManager.class);
+        var infos = (Hl7TextInfoDao) mockedBeans.get(Hl7TextInfoDao.class);
+        var info = new Hl7TextInfo();
+        info.setLabNumber(501);
+        info.setResultStatus("A");
+        var route = new io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel();
+        route.setLabNo(501);
+        route.setStatus("N");
+        when(infos.findLabsViaMagic("N", "123", "", "", null))
+                .thenReturn(Collections.singletonList(new Object[]{info, route}));
+
+        var hl7 = Hl7textResultsData.populateHl7ResultsData("123", null, "", "", "", "N", null);
+        var spire = SpireResultsData.populateSpireResultsData("123", null, "", "", "", "N");
+        for (var result : List.of(hl7.getFirst(), spire.getFirst())) {
+            assertThat(result.segmentID).isEqualTo("501");
+            assertThat(result.acknowledgedStatus).isEqualTo("N");
+            assertThat(result.abn).isTrue();
+        }
+    }
+
+    @Test
     void shouldKeepConfiguredFilterSelection_whenPreservingLiteralCase() {
         LocalDateTime entered = LocalDateTime.parse("2026-10-13T10:05:19");
         assertThat(fileResult("Negative", "^NEGATIVE$", "2026-10-09 11:20:29", entered)).isNull();

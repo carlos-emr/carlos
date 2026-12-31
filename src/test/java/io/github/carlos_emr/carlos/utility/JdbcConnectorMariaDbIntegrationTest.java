@@ -99,6 +99,26 @@ class JdbcConnectorMariaDbIntegrationTest {
         return source;
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRejectMultipleStatements_whenReportingUrlEnablesThem(boolean legacy) throws SQLException {
+        String base = legacy ? server.replace("jdbc:mariadb:", "jdbc:mysql:") : server;
+        String url = base + database + "?allowMultiQueries=true";
+        var driver = new MariaDbCompatibilityDriver();
+        for (int budget : new int[]{0, 5000}) {
+            try (var connection = driver.connect(url, credentials, budget);
+                 var statement = connection.createStatement()) {
+                assertThatThrownBy(() -> statement.execute("SELECT 1; SELECT 2"))
+                        .isInstanceOf(SQLException.class)
+                        .extracting(error -> ((SQLException) error).getSQLState()).isEqualTo("42000");
+                try (var result = statement.executeQuery("SELECT 1")) {
+                    assertThat(result.next()).isTrue();
+                    assertThat(result.getInt(1)).isEqualTo(1);
+                }
+            }
+        }
+    }
+
     @Test
     void shouldDiscardUnreadStreamingRows_whenStatementOrLeaseClosesFirst() throws Exception {
         try (var pool = source(false, "")) {

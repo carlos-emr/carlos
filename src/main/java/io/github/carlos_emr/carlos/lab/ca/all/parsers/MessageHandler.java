@@ -195,12 +195,17 @@ public interface MessageHandler {
         return !other.isEmpty() ? other : (normal ? "N" : "");
     }
 
-    /** HL7 OBX-8 numeric and qualitative abnormal or critical flags used by these feeds. */
+    /**
+     * OBX-8 flags for clinical review. Table 0078 also reports significant changes
+     * up/down (U/D), worse (W) and resistant (R). None of these implies a low value.
+     * U here is a wire code, distinct from the chart's internal unknown marker.
+     */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     static boolean isAbnormalFlag(String value) {
         return switch (org.apache.commons.lang3.StringUtils.trimToEmpty(value).toUpperCase(java.util.Locale.ROOT)) {
-            case "A", "AA", "C", "H", "HH", "HIGH", "L", "LL", "LOW", ">", "<" -> true;
+            case "A", "AA", "C", "H", "HH", "HIGH", "L", "LL", "LOW", ">", "<",
+                 "U", "D", "W", "R" -> true;
             default -> false;
         };
     }

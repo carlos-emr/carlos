@@ -12,7 +12,7 @@
 # exactly as they do in the development container.
 #
 # Lives under .github/ with the other CI-owned configuration (pmd/, spotbugs/,
-# codeql/); the top-level release/ directory is gitignored.
+# codeql/). The top-level release/ directory holds reference data and scripts.
 #
 # KEEP THE BASE DIGEST IN SYNC with .devcontainer/development/Dockerfile so the
 # release and development builders declare the same JDK base image.

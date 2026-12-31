@@ -399,6 +399,20 @@ class MariaDbJdbcCompatibilityUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"jdbc:mysql://db/test", "jdbc:mariadb://db/test"})
+    void shouldDisableMultipleStatements_whenReportingInheritsUrlOptions(String base) throws SQLException {
+        String url = base + "?allowMultiQueries=true&socketTimeout=3000";
+        Properties options = new Properties();
+        options.setProperty("allowMultiQueries", "true");
+        var reporting = MariaDbCompatibilityDriver.reportingSettings(url, options);
+        assertThat(reporting.url()).doesNotContain("?");
+        assertThat(reporting.properties()).containsEntry("allowMultiQueries", "false")
+                .containsEntry("socketTimeout", "3000");
+        assertThat(MariaDbJdbcCompatibility.settings(url, options).properties())
+                .containsEntry("allowMultiQueries", "true");
+    }
+
     @Test
     void shouldRejectNegativeOrMalformedTimeouts_acrossDriverAndFactoryPaths() {
         var driver = new MariaDbCompatibilityDriver();

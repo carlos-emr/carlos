@@ -75,7 +75,11 @@ public final class MariaDbCompatibilityDriver implements Driver {
 
     /** Opens MariaDB transport and retains the installed Connector/J conversion policy for every derived JDBC object. */
     @Override public Connection connect(String url, Properties info) throws SQLException {
-        return connect(url, info, 0);
+        if (!acceptsURL(url)) return null;
+        var settings = connectionSettings(url, info);
+        timeout(settings.properties(), CONNECT_TIMEOUT);
+        timeout(settings.properties(), SOCKET_TIMEOUT);
+        return open(settings);
     }
 
     /** Opens a reporting connection using positive transport limits bounded by its request budget. */
@@ -84,7 +88,7 @@ public final class MariaDbCompatibilityDriver implements Driver {
             throw new IllegalArgumentException("JDBC transport wait budget must not be negative");
         }
         if (!acceptsURL(url)) return null;
-        var settings = connectionSettings(url, info);
+        var settings = reportingSettings(url, info);
         Properties properties = settings.properties();
         if (maxWaitMillis > 0) {
             capTimeout(properties, CONNECT_TIMEOUT, maxWaitMillis);
@@ -94,6 +98,14 @@ public final class MariaDbCompatibilityDriver implements Driver {
             timeout(properties, SOCKET_TIMEOUT);
         }
         return open(settings);
+    }
+
+    static MariaDbJdbcCompatibility.Settings reportingSettings(String url, Properties info) throws SQLException {
+        var settings = connectionSettings(url, info);
+        // Native URL options can override supplied connection properties. Apply the reporting
+        // restriction only after all legacy and native options have been resolved.
+        settings.properties().setProperty("allowMultiQueries", FALSE_OPTION);
+        return settings;
     }
 
     /** Bound physical login without shortening the lifetime of subsequent queries. */

@@ -1976,6 +1976,18 @@
         }
         var id = n.getAttribute && n.getAttribute('data-block');
         if (link && id && own(cards, id)) {
+          // Open same-site clinical eForms through the notes frame, as for measurements.
+          // Modified clicks and unrelated links retain their normal noopener behaviour.
+          var path = link.getAttribute('href') || '';
+          if (!event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey
+              && !event.shiftKey && !event.altKey && path.startsWith(options.contextPath + '/eform/')
+              && /^\/eform\/(efmshowform_data|efmformadd_data|efmformslistadd|efmpatientformlist)\?/.test(path.slice(options.contextPath.length))) {
+            var notes = doc.getElementById('cs-notes-frame')?.contentWindow;
+            if (typeof notes?.popupPage === 'function' && String(notes.demographicNo) === String(options.demographicNo)) {
+              event.preventDefault();
+              notes.popupPage(800, 960, 'cs_eform_' + Date.now(), path);
+            }
+          }
           // Both Rx entry points let the provider edit medications and allergies in the same tab.
           var rx = rxLinks.get(id);
           if (rx && (rx.link === link || additions.get(id) === link)) {

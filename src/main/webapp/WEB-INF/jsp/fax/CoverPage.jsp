@@ -567,6 +567,29 @@
                     </c:otherwise>
                 </c:choose>
             </c:forEach>
+            <c:if test="${requestScope.eformFaxQueued}">
+                <div class="alert alert-warning" role="status" id="eformFaxReceipt"
+                     data-patient="${carlos:forHtmlAttribute(requestScope.faxNotePatient)}"
+                     data-provider="${carlos:forHtmlAttribute(requestScope.faxNoteProvider)}"
+                     data-job="${carlos:forHtmlAttribute(requestScope.faxNoteJob)}"
+                     data-text="${carlos:forHtmlAttribute(requestScope.faxNoteText)}">
+                    <fmt:message key="coverPage.msg.faxNoteMissing"/>
+                    <div><c:out value="${requestScope.faxNoteText}"/></div>
+                </div>
+                <script>
+                    (() => {
+                        try {
+                            const opener = window.opener;
+                            const chart = opener?.recordQueuedEformFax ? opener : opener?.opener;
+                            if (chart?.recordQueuedEformFax?.(window)) {
+                                document.getElementById('eformFaxReceipt').hidden = true;
+                            }
+                        } catch {
+                            // Keep the copyable receipt if the chart closed or navigated.
+                        }
+                    })();
+                </script>
+            </c:if>
             <input type="button" class="btn btn-danger btn-md float-end" value="${carlos:forHtmlAttribute(btnClose)}" onclick="window.close();"/>
         </c:if>
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
-"""Run the 1.0.59.100, .101, .102, .103 and .134 upgrade cases on a disposable local MariaDB server."""
+"""Run the 1.0.59.100, .101, .102, .103, .134 and .137 upgrade cases on a disposable local MariaDB server."""
 import itertools
 import os
 import re
@@ -46,6 +46,21 @@ class HistoryUpgrade(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, 'Expected an explicit refusal')
             self.assertIn(refusal, result.stderr)
         return result.stdout.splitlines()
+
+    def test_hsfo_visit_preserves_history_and_accepts_percentages(self):
+        migration = (ROOT / 'common/V1.0.59.137__widen_hsfo_visit_a1c.sql').read_text()
+        self.sql('CREATE TABLE form_hsfo2_visit (id INT PRIMARY KEY, A1C DOUBLE(3,3));'
+                 'INSERT INTO form_hsfo2_visit VALUES (1, NULL), (2, 0.999);')
+        self.sql(migration)
+        self.sql("SET sql_mode='STRICT_ALL_TABLES'; INSERT INTO form_hsfo2_visit VALUES (3, 7.125);"
+                 "SET sql_mode=''; INSERT INTO form_hsfo2_visit VALUES (4, 12.5);")
+        self.sql(migration)
+        self.assertEqual(self.sql('SELECT A1C FROM form_hsfo2_visit ORDER BY id'),
+                         ['NULL', '0.999', '7.125', '12.5'])
+        self.sql('ALTER TABLE form_hsfo2_visit MODIFY A1C DECIMAL(8,4)')
+        before = self.sql('SHOW CREATE TABLE form_hsfo2_visit')
+        self.sql(migration)
+        self.assertEqual(self.sql('SHOW CREATE TABLE form_hsfo2_visit'), before)
 
     def test_reapplying_a_binding_preserves_the_first_decision(self):
         self.sql(BINDING)

@@ -41,6 +41,11 @@ claims for Ontario-resident patients. It implements:
   check, the wrong-length header stopped the run on that provider after its
   disk was allocated, a non-digit was written into a file MOH rejects, and
   the simulation only showed an error line.
+  New and regenerated claim files and legacy extracts end with one Ctrl-Z
+  (hex `1A`) after the final trailer's carriage return, as specified in
+  [Ministry §4.2](https://files.ontario.ca/moh-tech-spec-health-care-systems-manual-en-2023-06-12.pdf#page=12).
+  Group batches meet at a bare carriage return. An empty group placeholder
+  contains zero bytes.
   The claim file name (`H`, month letter, group or OHIP number, `.NNN`)
   restarts at `.001` each month and so recurs every year, while
   `billing_on_diskname.ohipfilename` is unique. Disk allocation therefore

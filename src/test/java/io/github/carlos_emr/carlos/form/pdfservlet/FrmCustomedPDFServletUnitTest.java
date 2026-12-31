@@ -341,6 +341,69 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"PageSize.LETTER, false", "PageSize.LETTER, true",
+            "PageSize.HALFLETTER, false", "PageSize.HALFLETTER, true"})
+    void shouldFitTheSignerAboveTheReprintAndBesideThePageNumber_whenPrintingOneMedication(
+            String paper, boolean longSignature) throws Exception {
+        String signer = longSignature
+                ? "Dr FAKE-김민준 Élise Łukasz García Fernández de la Cruz\nFamily Medicine Montréal"
+                : "Ann Prescriber";
+        stubStoredSignature();
+        var request = createPreviewRequest();
+        request.setPreferredLocales(List.of(java.util.Locale.ENGLISH));
+        request.setParameter("rxPageSize", paper);
+        request.setParameter("sigDoctorName", signer);
+        request.setParameter("rxReprint", "true");
+        request.setParameter("origPrintDate", "2026-05-12");
+        request.setParameter("numPrints", "2");
+        var response = new MockHttpServletResponse();
+        serviceWithQrCode(request, response, null, ignored -> { });
+
+        try (var pdf = Loader.loadPDF(response.getContentAsByteArray())) {
+            assertThat(pdf.getNumberOfPages()).isOne();
+            assertSignatureClear(pdf, 1, 4);
+            List<TextPosition> glyphs = new ArrayList<>();
+            String text = new PDFTextStripper() {
+                @Override
+                protected void processTextPosition(TextPosition glyph) {
+                    glyphs.add(glyph);
+                    super.processTextPosition(glyph);
+                }
+            }.getText(pdf);
+            assertThat(text).contains("Test prescription", "2026-05-12", "Times Printed: 2");
+            // The small reprint annotation is the only six-point text. Check the actual name
+            // below the signature line, independently of its copy in the prescriber heading.
+            var annotation = glyphs.stream().filter(g -> g.getFontSizeInPt() == 6).toList();
+            assertThat(annotation).isNotEmpty();
+            float firstLine = annotation.getFirst().getY();
+            float signatureLine = glyphs.stream().filter(g -> g.getX() == 20f && g.getUnicode().equals("S"))
+                    .findFirst().orElseThrow().getY();
+            var name = glyphs.stream().filter(g -> g.getY() > signatureLine && g.getY() < firstLine
+                    && g.getX() < 260f).toList();
+            assertThat(name.stream().map(TextPosition::getUnicode).collect(java.util.stream.Collectors.joining())
+                    .replaceAll("\\s+", "")).isEqualTo(signer.replaceAll("\\s+", ""));
+            assertThat(name).allSatisfy(g -> {
+                assertThat(g.getX() + g.getWidth()).isLessThanOrEqualTo(254.1f);
+                assertThat(g.getY()).isLessThan(firstLine - 6f);
+            });
+            assertThat(glyphs).anyMatch(g -> "1".equals(g.getUnicode()) && g.getX() > 260f
+                    && g.getY() >= annotation.getLast().getY() && g.getY() < pdf.getPage(0).getMediaBox().getHeight());
+        }
+    }
+
+    @Test
+    void shouldWithholdAnUnprintablePrescription_whenTheSignerWouldFillThePage() throws Exception {
+        stubStoredSignature();
+        var request = createPreviewRequest();
+        request.setParameter("rxPageSize", "PageSize.HALFLETTER");
+        request.setParameter("sigDoctorName", "FAKE signing clinician\n".repeat(40));
+        var response = new MockHttpServletResponse();
+        serviceWithQrCode(request, response, null, ignored -> { });
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertThat(response.getContentType()).doesNotContain("application/pdf");
+    }
+
     @Test
     void shouldKeepPrescriptionText_whenPrintingWithoutSignature() throws Exception {
         stubStoredSignature();

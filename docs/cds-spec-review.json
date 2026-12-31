@@ -4417,8 +4417,7 @@
     "Reviewed Demographic, CaseManagementNote and the case note and issue DAOs for #7554. Display queries resolve providers separately. CDS still uses the stored provider numbers and demographic columns. The history writer assigns issue links within its transaction. The note body, observation date, CPP extension values and source-only NewCategory mapping are unchanged.",
     "Reviewed the combined CaseManagementNoteDAOImpl changes from #7554 and #7706. The issue usage query checks links by patient and code. The display joins leave the native CDS note and issue-link projections unchanged.",
     "#7672 retired the CDS 4 chart writer. Its archive descriptions above document earlier records that remain readable. The current CDS 5.2 medication mapper and restoration tests cover status, original directions, dispensing units and strength. DoseText tests cover decimal formatting. The schema pins, path dispositions, choice arms and synthetic fixtures are unchanged.",
-    "Reviewed BpmhForm2Handler for #7896. The family physician lookup now uses the contact type and preserves provider numbers. Medication selection, dispensing units and the CDS field mappings are unchanged.",
-    "Reviewed CaseManagementNoteDAOImpl after #7964. The timeline now projects editor names for the selected page. Clinical note and history observation dates, source precision and CPP extension values are unchanged."
+    "Reviewed BpmhForm2Handler for #7896. The family physician lookup now uses the contact type and preserves provider numbers. Medication selection, dispensing units and the CDS field mappings are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",

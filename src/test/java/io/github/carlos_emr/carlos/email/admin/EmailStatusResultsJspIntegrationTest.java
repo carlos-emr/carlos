@@ -54,6 +54,7 @@ class EmailStatusResultsJspIntegrationTest {
     static void startServer() throws Exception {
         String header = "<%@ page contentType=\"text/html; charset=UTF-8\" pageEncoding=\"UTF-8\" %>\n";
         String search = Files.readString(MANAGE_EMAILS);
+        int sender = search.indexOf("<select class=\"form-select\" name=\"senderEmailAddress\"");
         int filter = search.indexOf("<select class=\"form-select\" name=\"emailStatus\"");
         server = JspRenderServer.builder(directory)
                 .file(PAGE, header + Files.readString(CARDS))
@@ -62,7 +63,8 @@ class EmailStatusResultsJspIntegrationTest {
                         <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
                         <%@ taglib uri="carlos" prefix="carlos" %>
                         <fmt:setBundle basename="oscarResources"/>
-                        """ + search.substring(filter, search.indexOf("</select>", filter)) + "</select>")
+                        """ + search.substring(sender, search.indexOf("</select>", sender)) + "</select>"
+                        + search.substring(filter, search.indexOf("</select>", filter)) + "</select>")
                 .jsp(PAGE, STATUS_FILTER)
                 .start();
     }
@@ -112,6 +114,21 @@ class EmailStatusResultsJspIntegrationTest {
                 user, "2026-01-01", "2026-12-31", null, null, null);
         return server.request(PAGE).header("Accept-Language", language)
                 .render(request -> request.setAttribute("emailStatusResults", results)).assertOk().document();
+    }
+
+    @Test
+    void shouldPreserveSenderAsOneOptionValue_whenAddressContainsQuotesAndAmpersands() throws Exception {
+        String address = "clinic&team\" data-extra=\"example@example.invalid";
+        var account = new EmailConfig(null, null, address);
+        Document page = server.request(STATUS_FILTER)
+                .render(request -> request.setAttribute("senderAccountList", List.of(account)))
+                .assertOk().document();
+
+        var options = page.select("#senderEmailAddress option");
+        assertThat(options).hasSize(2);
+        assertThat(options.get(1).val()).isEqualTo(address);
+        assertThat(options.get(1).hasAttr("data-extra")).isFalse();
+        assertThat(options.get(1).text()).contains(address);
     }
 
     /** The mail server can still return the email later, so the list must not read as proof of delivery. */

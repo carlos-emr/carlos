@@ -88,7 +88,7 @@
     "scripts/calendar-setup-keyboard.test.js": "e8c5aeb7fefa821e395b11f6559c97f01ef7527497c35134c63576a94cb4e431",
     "scripts/capture-mutation-request.test.js": "7cad91c7d3fb248af854bb15bc88a46940064ef02b73f57170a7dc9bd3915e91",
     "scripts/carlos-autocomplete.test.js": "28058992214f2fccb37e42117cee4490ac902ae4d43c8b95981d73c6e6b3c71e",
-    "scripts/carlos-csrf-form.test.js": "9dcb36f8bda7614fa9c7f7f3f24467c8fa799d2b112b991c10da15999689fc85",
+    "scripts/carlos-csrf-form.test.js": "a97dfebcd489bead9781c61ff8d4883b74ed2df81918ab1fac738b39427e2d0f",
     "scripts/carlos-phone-input.test.js": "1f63cc3d411b2dad199c4827b526a23faa18e50627e5ca9bf54009beca423489",
     "scripts/carlosrx-allergy-regression.test.js": "4ea7a97b572b478c247186d7ddc3e89ce6a04da9b18a62f0fa1ce8c982cc4c2a",
     "scripts/carlosrx-conversion.test.js": "13fa5fa3cd47b19bef9068600d6045c2e85e5bd0aecb8bdfc305fa04b33d3310",

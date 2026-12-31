@@ -259,11 +259,7 @@
                     <legend>Patient: <carlos:encode value='<%= demoName %>' context="html"/>
                     </legend>
                     <table border="0">
-                        <tr>
-                            <td><fmt:message key="inboxmanager.document.DocumentUploaded"/></td>
-                            <td><carlos:encode value='<%= StringUtils.noNull(curdoc.getDateTimeStamp()) %>' context="html"/>
-                            </td>
-                        </tr>
+                        <%@ include file="/WEB-INF/jsp/documentManager/documentContentDate.jspf" %>
                         <tr>
                             <td><fmt:message key="inboxmanager.document.ContentType"/></td>
                             <td><carlos:encode value='<%= contentType %>' context="html"/>
