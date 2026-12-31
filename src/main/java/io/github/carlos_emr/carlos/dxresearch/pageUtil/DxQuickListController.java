@@ -34,16 +34,22 @@ import java.util.List;
 import org.apache.commons.lang3.EnumUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
+import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
+import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
 import io.github.carlos_emr.carlos.dxresearch.service.DxQuickListService;
 import io.github.carlos_emr.carlos.dxresearch.service.DxQuickListService.Item;
+import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -57,6 +63,25 @@ public class DxQuickListController {
 
     public DxQuickListController(DxQuickListService quickLists) {
         this.quickLists = quickLists;
+    }
+
+    /** The window that offers the lists to change. */
+    @GetMapping("/oscarResearch/oscarDxResearch/dxResearchLoadQuickList")
+    @RequiresPrivilege("_dxresearch")
+    public String choose(Model model) {
+        model.addAttribute("allQuickLists", new dxQuickListBeanHandler());
+        return "oscarResearch/oscarDxResearch/dxResearchSelectQuickList";
+    }
+
+    /** The codes of a list, to add and to remove some. A name that no list has makes a new one with its first code. */
+    @GetOrPostMapping("/oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems")
+    @RequiresPrivilege("_dxresearch")
+    public String showItems(@RequestParam String quickListName, Model model) {
+        requireName(quickListName);
+        model.addAttribute("quickListName", quickListName);
+        model.addAttribute("codingSystem", new dxResearchCodingSystem());
+        model.addAttribute("allQuickListItems", new dxQuickListItemsHandler(quickListName));
+        return "oscarResearch/oscarDxResearch/dxResearchEditQuickList";
     }
 
     /** Adds the codes that were typed. One that does not exist gets a message, and the others are added all the same. */

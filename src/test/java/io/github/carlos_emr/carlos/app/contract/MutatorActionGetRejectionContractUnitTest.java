@@ -398,7 +398,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_admin.reporting",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.report.pageUtil.DbReportAgeSexController",
+                        "io.github.carlos_emr.carlos.report.gate.AgeSexReportController#rebuild",
                         "_report",
                         "w"),
                 Arguments.of(
@@ -608,12 +608,12 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.documentManager.actions.AnnotateDocumentController",
                     // Returns word bounding boxes for snap-to-text highlighting. Read-only.
                     "io.github.carlos_emr.carlos.documentManager.actions.DocumentTextBoxesController",
-                    "io.github.carlos_emr.carlos.report.gate.ViewReportController",
+                    "io.github.carlos_emr.carlos.report.gate.ReportPageController",
                     // CDS 4 report results: the shared report gate plus a functional centre in use.
                     // Read-only.
                     // ECHART HISTORY: the shared report gate plus the patient's record
                     // restrictions. Read-only.
-                    "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistoryController");
+                    "io.github.carlos_emr.carlos.report.gate.ChartHistoryController");
 
     /**
      * Package prefixes for fully audited slices currently in scope for this
@@ -926,7 +926,7 @@ class MutatorActionGetRejectionContractUnitTest {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         // Grant every privilege so auth never stands in the way of the
         // method-check path. Some actions check multiple privileges (e.g.
-        // DbReportAgeSexController accepts either _report r or _admin.reporting r).
+        // AgeSexReportController accepts either _report r or _admin.reporting r).
         // Use nullable(String.class), not isNull(), so this broad grant covers
         // both null and non-null demographic/context targets.
         when(securityInfoManager.hasPrivilege(

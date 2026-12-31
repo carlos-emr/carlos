@@ -28,9 +28,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.gate.ViewReportController;
+import io.github.carlos_emr.carlos.report.gate.ReportPageController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -51,10 +50,10 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/carlos/report/ViewReportindex");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThat(PageRequests.answer(newController(ViewReportController.class), "viewReportindex", securityInfoManager,
-                request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(newController(ReportPageController.class), "showReports", securityInfoManager,
+                request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
+        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(securityInfoManager);
     }
 }

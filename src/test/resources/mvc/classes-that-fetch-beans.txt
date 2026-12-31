@@ -85,7 +85,6 @@ io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
 io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService
 io.github.carlos_emr.carlos.documentManager.annotation.DocumentPatientLink
 io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler
-io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBeanHandler
 io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler
 io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler
 io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean
@@ -277,8 +276,6 @@ io.github.carlos_emr.carlos.report.FixedDaySheetReportService
 io.github.carlos_emr.carlos.report.data.DemographicSets
 io.github.carlos_emr.carlos.report.data.DoctorList
 io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver
-io.github.carlos_emr.carlos.report.data.RptDemographicQueryBuilder
-io.github.carlos_emr.carlos.report.data.RptDemographicQueryLoader
 io.github.carlos_emr.carlos.report.data.RptFluReportData
 io.github.carlos_emr.carlos.report.data.RptSearchData
 io.github.carlos_emr.carlos.report.data.VisitReportData

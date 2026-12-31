@@ -56,8 +56,7 @@ class DxResearchQuickListInputUnitTest extends CarlosUnitTestBase {
         when(rights.hasPrivilege(any(), eq("_dxresearch"), anyString(), isNull(String.class))).thenReturn(true);
         lists = createAndRegisterMock(QuickListDao.class);
         icd9 = createAndRegisterMock(Icd9Dao.class);
-        pages = PageServletFixture.withRegisteredMocks(DxResearchLoadQuickListItemsController.class,
-                DxQuickListController.class);
+        pages = PageServletFixture.withRegisteredMocks(DxQuickListController.class);
     }
 
     @AfterEach
@@ -70,7 +69,6 @@ class DxResearchQuickListInputUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"FAKE\nname"})
     void shouldRejectAnInvalidNameWithoutReplacingTheOpenList(String name) throws Exception {
         MockHttpServletRequest request = pages.signedIn("POST", OPEN);
-        request.getSession().setAttribute("quickListName", NAME);
         if (name != null) {
             request.setParameter("quickListName", name);
         }
@@ -81,7 +79,6 @@ class DxResearchQuickListInputUnitTest extends CarlosUnitTestBase {
             assertThat(items.constructed()).isEmpty();
             assertThat(systems.constructed()).isEmpty();
         }
-        assertThat(request.getSession().getAttribute("quickListName")).isEqualTo(NAME);
     }
 
     @Test
@@ -92,9 +89,9 @@ class DxResearchQuickListInputUnitTest extends CarlosUnitTestBase {
         try (var items = mockConstruction(dxQuickListItemsHandler.class);
                 var systems = mockConstruction(dxResearchCodingSystem.class)) {
             assertThat(pages.send(request).getForwardedUrl()).isEqualTo(EDITOR);
-            assertThat(request.getSession().getAttribute("quickListName")).isEqualTo(NAME);
-            assertThat(request.getSession().getAttribute("allQuickListItems")).isSameAs(items.constructed().getFirst());
-            assertThat(request.getSession().getAttribute("codingSystem")).isSameAs(systems.constructed().getFirst());
+            assertThat(request.getAttribute("quickListName")).isEqualTo(NAME);
+            assertThat(request.getAttribute("allQuickListItems")).isSameAs(items.constructed().getFirst());
+            assertThat(request.getAttribute("codingSystem")).isSameAs(systems.constructed().getFirst());
         }
     }
 

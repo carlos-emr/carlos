@@ -33,68 +33,68 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-
-/**
- * @author Toby
- */
 import io.github.carlos_emr.carlos.report.FixedDaySheetReportService;
+import io.github.carlos_emr.carlos.report.FixedDaySheetReportService.Style;
 import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-@PageController
-public class PrintLabDaySheetController extends PageSupport {
-    private final FixedDaySheetReportService reportService;
+/** Prints the day sheets that come with CARLOS. */
+@Controller
+public class PrintLabDaySheetController {
 
-    private static final Logger logger = MiscUtils.getLogger();
+    private static final Logger LOGGER = MiscUtils.getLogger();
 
-    public PrintLabDaySheetController(FixedDaySheetReportService reportService) {
-        this.reportService = reportService;
+    private final FixedDaySheetReportService reports;
+
+    public PrintLabDaySheetController(FixedDaySheetReportService reports) {
+        this.reports = reports;
     }
 
-    @GetOrPostMapping("/report/printLabDaySheetAction")
+    /**
+     * @param xmlStyle the name of the template; the day sheet of the laboratory if it is missing or unknown
+     * @param day      the day as yyyy-MM-dd
+     */
+    @GetMapping("/report/printLabDaySheetAction")
     @RequiresPrivilege("_report")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-
-        var style = FixedDaySheetReportService.Style.LAB;
-        String requested = request.getParameter("xmlStyle");
-        if (requested != null && !requested.isEmpty()) {
-            var resolved = FixedDaySheetReportService.Style.find(FilenameUtils.getName(requested));
-            if (resolved != null) style = resolved;
-            else logger.warn("Invalid xmlStyle parameter rejected: {}", LogSafe.sanitize(requested));
-        }
+    public void print(@RequestParam(required = false) String xmlStyle,
+            @RequestParam(name = "input_date", required = false) String day,
+            LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) throws IOException {
         try {
-            reportService.writePdf(loggedInInfo, response, request.getParameter("input_date"), style);
-        } catch (io.github.carlos_emr.carlos.report.FixedDaySheetReportService.InvalidDateException _) {
-            sendError(response, HttpServletResponse.SC_BAD_REQUEST);
-        } catch (Exception ex) {
-            if (ReportBusyNotice.send(request, response, ex)) return NONE;
-            // Template/JDBC exceptions can contain patient values or configured SQL.
-            logger.error("Day sheet generation failed: {}", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(ex));
-            sendError(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            reports.writePdf(user, response, day, style(xmlStyle));
+        } catch (FixedDaySheetReportService.InvalidDateException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        } catch (Exception failure) {
+            if (!ReportBusyNotice.send(request, response, failure)) {
+                refuse(response, failure);
+            }
         }
-
-        // This action streams the PDF directly and its Struts mapping has no success result.
-        // Returning SUCCESS makes Struts render the global error page over the PDF as "0".
-        return NONE;
-
     }
 
-    /** Leaves an already committed response unchanged. */
-    private void sendError(HttpServletResponse response, int status) {
+    private static Style style(String name) {
+        Style style = Style.find(name);
+        if (style == null && StringUtils.isNotEmpty(name)) {
+            LOGGER.warn("Unknown day sheet asked for, the one of the laboratory is printed");
+        }
+        return style == null ? Style.LAB : style;
+    }
+
+    /** Leaves a file alone of which a part was already sent. */
+    private static void refuse(HttpServletResponse response, Exception failure) {
+        LOGGER.error("Day sheet generation failed: {}", LogSafe.exceptionTrace(failure));
         if (!response.isCommitted()) {
             response.reset();
-            response.setStatus(status);
+            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }
 }

@@ -5,43 +5,49 @@
  * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
- * <p>
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU General Public License for more details.
- * <p>
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
- * <p>
+ *
  * This software was written for the
  * Department of Family Medicine
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
- * <p>
+ *
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
+package io.github.carlos_emr.carlos.report.service;
 
-package io.github.carlos_emr.carlos.report.data;
+import java.time.LocalDate;
+import java.time.ZoneId;
 
-import java.util.ArrayList;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Form;
-import io.github.carlos_emr.carlos.report.service.DemographicReportLoader;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.commn.dao.ReportAgeSexDao;
 
-/** The rows of a {@link DemographicReportLoader} for the prevention reports, which take lists that they can change. */
-public class RptDemographicQueryBuilder {
+/** Keeps the copy of the charts that the report on ages and sexes reads. */
+@Service
+public class AgeSexReportService {
 
-    public ArrayList<ArrayList<String>> buildQuery(LoggedInInfo loggedInInfo, RptDemographicReport2Form frm) {
-        ArrayList<ArrayList<String>> rows = new ArrayList<>();
-        SpringUtils.getBean(DemographicReportLoader.class).rows(frm).forEach(row -> rows.add(new ArrayList<>(row)));
-        return rows;
+    private final ReportAgeSexDao copies;
+
+    public AgeSexReportService(ReportAgeSexDao copies) {
+        this.copies = copies;
+    }
+
+    /** Replaces the copy, with the ages of today. If this fails, the old copy stays. */
+    @Transactional
+    public void rebuild() {
+        copies.rebuild(LocalDate.now(ZoneId.systemDefault()));
     }
 }

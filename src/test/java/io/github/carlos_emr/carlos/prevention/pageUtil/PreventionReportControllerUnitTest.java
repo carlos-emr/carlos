@@ -6,14 +6,16 @@
  */
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
+import java.util.Optional;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReport;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReportFactory;
-import io.github.carlos_emr.carlos.report.data.RptDemographicQueryBuilder;
-import io.github.carlos_emr.carlos.report.data.RptDemographicQueryLoader;
 import io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Form;
+import io.github.carlos_emr.carlos.report.service.DemographicReportFavouriteService;
+import io.github.carlos_emr.carlos.report.service.DemographicReportLoader;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -24,26 +26,36 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 @Tag("unit")
 @DisplayName("Ontario prevention report action")
 class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
 
+    private static final String PAGE = "prevention/PreventionReporting";
+
     private MockHttpServletRequest request;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
     private MockHttpServletResponse response;
+    private DemographicReportFavouriteService patientSets;
+    private DemographicReportLoader patients;
+    private DemographicManager demographics;
 
     @BeforeEach
     void setUp() {
+        patientSets = mock(DemographicReportFavouriteService.class);
+        when(patientSets.load(1)).thenReturn(Optional.of(new RptDemographicReport2Form()));
+        patients = mock(DemographicReportLoader.class);
+        demographics = mock(DemographicManager.class);
         request = new MockHttpServletRequest("GET", "/prevention/PreventionReport");
         response = new MockHttpServletResponse();
         loggedInInfo = mock(LoggedInInfo.class);
@@ -55,58 +67,66 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
     }
 
+    private String show() throws Exception {
+        return PageRequests.call(new PreventionReportController(patientSets, patients, demographics), "show", request,
+                response);
+    }
+
+    @Test
+    void shouldAnswerNotFound_whenThePatientSetDoesNotExist() throws Exception {
+        request.addParameter("patientSet", "2");
+        request.addParameter("prevention", "Flu");
+
+        assertThatThrownBy(this::show).isInstanceOf(ResponseStatusException.class).hasMessageStartingWith("404");
+        org.mockito.Mockito.verifyNoInteractions(patients);
+    }
+
     @Test
     @DisplayName("should render the report form when opened without selections")
-    void shouldRenderForm_whenOpenedWithoutSelections() {
-        assertThat(newController(PreventionReportController.class).execute(request, response, new PreventionReportForm())).isEqualTo(PageSupport.SUCCESS);
+    void shouldRenderForm_whenOpenedWithoutSelections() throws Exception {
+        assertThat(show()).isEqualTo(PAGE);
     }
 
     @Test
     @DisplayName("should render the report form when placeholder selections are submitted")
-    void shouldRenderForm_whenPlaceholderSelectionsSubmitted() {
+    void shouldRenderForm_whenPlaceholderSelectionsSubmitted() throws Exception {
         request.addParameter("patientSet", "-1");
         request.addParameter("prevention", "-1");
 
-        assertThat(newController(PreventionReportController.class).execute(request, response, new PreventionReportForm())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(show()).isEqualTo(PAGE);
     }
 
     @Test
     @DisplayName("should render the report form when the saved-query id is malformed")
-    void shouldRenderForm_whenPatientSetIdMalformed() {
+    void shouldRenderForm_whenPatientSetIdMalformed() throws Exception {
         request.addParameter("patientSet", "not-a-query-id");
         request.addParameter("prevention", "Flu");
 
-        assertThat(newController(PreventionReportController.class).execute(request, response, new PreventionReportForm())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(show()).isEqualTo(PAGE);
     }
 
     @Test
     @DisplayName("should render the report form when the report type is unknown")
-    void shouldRenderForm_whenReportTypeUnknown() {
+    void shouldRenderForm_whenReportTypeUnknown() throws Exception {
         request.addParameter("patientSet", "1");
         request.addParameter("prevention", "not-a-report");
 
-        assertThat(newController(PreventionReportController.class).execute(request, response, new PreventionReportForm())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(show()).isEqualTo(PAGE);
     }
 
     @Test
-    void shouldSurfaceRefusal_whenTheSavedQueryHasAnInvalidColumn() {
+    void shouldSurfaceRefusal_whenTheSavedQueryHasAnInvalidColumn() throws Exception {
         request.addParameter("patientSet", "1");
         request.addParameter("prevention", "Flu");
         request.addParameter("asofDate", "2026-11-01");
         PreventionReport report = (user, patients, asOf) -> {
             throw new AssertionError("The report must not run after the saved query is refused");
         };
-        try (var loaders = org.mockito.Mockito.mockConstruction(RptDemographicQueryLoader.class,
-                     (loader, context) -> when(loader.queryLoader(org.mockito.ArgumentMatchers.any()))
-                             .thenAnswer(call -> call.getArgument(0)));
-             var builders = org.mockito.Mockito.mockConstruction(RptDemographicQueryBuilder.class,
-                     (builder, context) -> when(builder.buildQuery(org.mockito.ArgumentMatchers.eq(loggedInInfo),
-                             org.mockito.ArgumentMatchers.any(RptDemographicReport2Form.class)))
-                             .thenThrow(new IllegalArgumentException("Unknown demographic report column")));
-             MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
+        when(patients.rows(any())).thenThrow(new IllegalArgumentException("Unknown demographic report column"));
+        try (MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(PreventionReportController.class).execute(request, response, new PreventionReportForm()))
+            assertThatThrownBy(this::show)
                     .isInstanceOf(IllegalArgumentException.class).hasMessage("Unknown demographic report column");
         }
         assertThat(request.getAttribute("returnReport")).isNull();
@@ -114,7 +134,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should pass the count of unreadable patients to the page with the report")
-    void shouldPublishUnreadableCount_whenTheReportCouldNotReadSomePatients() {
+    void shouldPublishUnreadableCount_whenTheReportCouldNotReadSomePatients() throws Exception {
         request.addParameter("patientSet", "1");
         request.addParameter("prevention", "Flu");
         request.addParameter("asofDate", "2026-11-01");
@@ -128,19 +148,10 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         ran.put("inEligible", "0");
         PreventionReport report = (user, patients, asOf) -> ran;
 
-        try (var loaders = org.mockito.Mockito.mockConstruction(RptDemographicQueryLoader.class,
-                     (loader, context) -> when(loader.queryLoader(org.mockito.ArgumentMatchers.any()))
-                             .thenAnswer(call -> call.getArgument(0)));
-             var builders = org.mockito.Mockito.mockConstruction(RptDemographicQueryBuilder.class,
-                     (builder, context) -> when(builder.buildQuery(org.mockito.ArgumentMatchers.eq(loggedInInfo),
-                             org.mockito.ArgumentMatchers.any(RptDemographicReport2Form.class)))
-                             .thenReturn(new java.util.ArrayList<>()));
-             var demographics = org.mockito.Mockito.mockConstruction(
-                     io.github.carlos_emr.carlos.demographic.data.DemographicData.class);
-             MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
+        try (MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
-            assertThat(newController(PreventionReportController.class).execute(request, response, new PreventionReportForm())).isEqualTo(PageSupport.SUCCESS);
+            assertThat(show()).isEqualTo(PAGE);
         }
 
         // The page reads this to say, above the totals, that the report is incomplete.
@@ -150,7 +161,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should run the report as of today's date, not this moment, when the as-of field is empty")
-    void shouldRunTheReportAsOfTodaysDate_whenTheAsOfFieldIsEmpty() {
+    void shouldRunTheReportAsOfTodaysDate_whenTheAsOfFieldIsEmpty() throws Exception {
         request.addParameter("patientSet", "1");
         request.addParameter("prevention", "Flu");
         request.addParameter("asofDate", "");
@@ -163,19 +174,10 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         };
         java.time.LocalDate before = java.time.LocalDate.now();
 
-        try (var _ = org.mockito.Mockito.mockConstruction(RptDemographicQueryLoader.class,
-                     (loader, context) -> when(loader.queryLoader(org.mockito.ArgumentMatchers.any()))
-                             .thenAnswer(call -> call.getArgument(0)));
-             var _ = org.mockito.Mockito.mockConstruction(RptDemographicQueryBuilder.class,
-                     (builder, context) -> when(builder.buildQuery(org.mockito.ArgumentMatchers.eq(loggedInInfo),
-                             org.mockito.ArgumentMatchers.any(RptDemographicReport2Form.class)))
-                             .thenReturn(new java.util.ArrayList<>()));
-             var _ = org.mockito.Mockito.mockConstruction(
-                     io.github.carlos_emr.carlos.demographic.data.DemographicData.class);
-             MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
+        try (MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
-            assertThat(newController(PreventionReportController.class).execute(request, response, new PreventionReportForm())).isEqualTo(PageSupport.SUCCESS);
+            assertThat(show()).isEqualTo(PAGE);
         }
 
         // Midnight at the start of today, as a typed date parses: the reports' cutoff days then fall on whole days.
@@ -188,7 +190,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should count a row whose patient record is not found and give the page the records it found")
-    void shouldCountARowWithoutAPatientRecord_whenTheDemographicIsNotFound() {
+    void shouldCountARowWithoutAPatientRecord_whenTheDemographicIsNotFound() throws Exception {
         request.addParameter("patientSet", "1");
         request.addParameter("prevention", "Flu");
         request.addParameter("asofDate", "2026-11-01");
@@ -209,21 +211,12 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         ran.put(PreventionReport.UNREADABLE_COUNT, "1");
         PreventionReport report = (user, patients, asOf) -> ran;
         io.github.carlos_emr.carlos.commn.model.Demographic patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        when(demographics.getDemographic(loggedInInfo, "101")).thenReturn(patient);
 
-        try (var loaders = org.mockito.Mockito.mockConstruction(RptDemographicQueryLoader.class,
-                     (loader, context) -> when(loader.queryLoader(org.mockito.ArgumentMatchers.any()))
-                             .thenAnswer(call -> call.getArgument(0)));
-             var builders = org.mockito.Mockito.mockConstruction(RptDemographicQueryBuilder.class,
-                     (builder, context) -> when(builder.buildQuery(org.mockito.ArgumentMatchers.eq(loggedInInfo),
-                             org.mockito.ArgumentMatchers.any(RptDemographicReport2Form.class)))
-                             .thenReturn(new java.util.ArrayList<>()));
-             var demographics = org.mockito.Mockito.mockConstruction(
-                     io.github.carlos_emr.carlos.demographic.data.DemographicData.class,
-                     (data, context) -> when(data.getDemographic(loggedInInfo, "101")).thenReturn(patient));
-             MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
+        try (MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
-            assertThat(newController(PreventionReportController.class).execute(request, response, new PreventionReportForm())).isEqualTo(PageSupport.SUCCESS);
+            assertThat(show()).isEqualTo(PAGE);
         }
 
         // One from the report (103) and one whose patient record was not found (102).
@@ -237,13 +230,13 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should preserve the report privilege requirement")
-    void shouldRejectRequest_whenReportPrivilegeMissing() {
+    void shouldRejectRequest_whenReportPrivilegeMissing() throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null))
                 .thenReturn(false);
 
-        PreventionReportController action = newController(PreventionReportController.class);
+        PreventionReportController action = new PreventionReportController(patientSets, patients, demographics);
 
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "show", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_report");
     }

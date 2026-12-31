@@ -13,7 +13,7 @@
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
@@ -46,6 +46,7 @@ import org.mockito.MockitoAnnotations;
 import org.openpdf.text.DocumentException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -114,6 +115,10 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
         };
     }
 
+    private String print() throws Exception {
+        return PageRequests.call(action, "print", request, response);
+    }
+
     @AfterEach
     void tearDown() throws Exception {
         if (loggedInInfoMock != null) {
@@ -135,9 +140,9 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
             return null;
         }).when(pdf).printPdf(eq(printout), any(OutputStream.class));
 
-        String result = action.execute(request, response);
+        String result = print();
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"Prevention.pdf\"");
@@ -160,7 +165,7 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
             return null;
         }).when(pdf).printPdf(any(Printout.class), any(OutputStream.class));
 
-        action.execute(request, response);
+        print();
 
         verify(printLoader).load(loggedInInfo, "42", new String[]{"Inf"}, false);
     }
@@ -172,9 +177,9 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
         when(printLoader.load(loggedInInfo, "42", null, false))
                 .thenReturn(new Printout(new Demographic(), null, false, List.of()));
 
-        String result = action.execute(request, response);
+        String result = print();
 
-        assertThat(result).isEqualTo(PageSupport.ERROR);
+        assertThat(result).isEqualTo("prevention/index");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("printError")).isEqualTo(Boolean.TRUE);
         assertThat(response.getHeader("Content-Disposition")).isNull();
@@ -192,9 +197,9 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
             throw new DocumentException("layout failed");
         }).when(pdf).printPdf(any(Printout.class), any(OutputStream.class));
 
-        String result = action.execute(request, response);
+        String result = print();
 
-        assertThat(result).isEqualTo(PageSupport.ERROR);
+        assertThat(result).isEqualTo("prevention/index");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(request.getAttribute("printError")).isEqualTo(Boolean.TRUE);
         assertThat(response.getHeader("Content-Disposition")).isNull();
@@ -211,7 +216,7 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
             return null;
         }).when(pdf).printPdf(any(Printout.class), any(OutputStream.class));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.ERROR);
+        assertThat(print()).isEqualTo("prevention/index");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -223,7 +228,7 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
         when(printLoader.load(any(), anyString(), any(), anyBoolean())).thenReturn(printout(false));
         doThrow(new IllegalStateException("font missing")).when(pdf).printPdf(any(Printout.class), any(OutputStream.class));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.ERROR);
+        assertThat(print()).isEqualTo("prevention/index");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
     }
 
@@ -233,8 +238,7 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
     void shouldRejectMalformedPatient_withBadRequest(String demographicNo) throws Exception {
         selection(demographicNo, "false", "Inf");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThatThrownBy(this::print).isInstanceOf(ResponseStatusException.class).hasMessageStartingWith("400");
         verifyNoInteractions(printLoader);
         assertThat(pdfsCreated).hasValue(0);
     }
@@ -246,8 +250,7 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
         when(printLoader.load(any(), anyString(), any(), anyBoolean()))
                 .thenThrow(new IllegalArgumentException("Patient not found"));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThatThrownBy(this::print).isInstanceOf(ResponseStatusException.class).hasMessageStartingWith("400");
         assertThat(response.getHeader("Content-Disposition")).isNull();
     }
 
@@ -257,7 +260,7 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "r", null)).thenReturn(false);
         selection("42", "false", "Inf");
 
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "print", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_prevention)");
         verifyNoInteractions(printLoader);
@@ -271,10 +274,10 @@ class PreventionPrintControllerTest extends CarlosUnitTestBase {
                 .thenThrow(new io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException(
                         new java.io.IOException("synthetic source failure")));
 
-        String result = action.execute(request, response);
+        String result = print();
 
         // The Preventions page is shown with its own reason, not a download and not a stack trace.
-        assertThat(result).isEqualTo(PageSupport.ERROR);
+        assertThat(result).isEqualTo("prevention/index");
         assertThat(request.getAttribute("printUnreadable")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("printError")).isEqualTo(Boolean.TRUE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);

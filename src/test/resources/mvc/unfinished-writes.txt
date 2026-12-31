@@ -120,7 +120,6 @@ no transaction: managers.SecurityManager.upgradeSavePasswordHash SecurityDao.upg
 no transaction: mds.pageUtil.ReportStatusUpdateController.addComment CommonLabResultData.commentOnReviewedReport
 no transaction: mds.pageUtil.ReportStatusUpdateController.updateStatus CommonLabResultData.updateReviewedReportStatus
 no transaction: prescript.pageUtil.RxPharmacyController.store PhoneColumnForm.save
-no transaction: report.pageUtil.DbReportAgeSexController.execute ReportAgeSexDao.rebuild
 several transactions: admin.service.ManagedFlowsheetLoader.load
 several transactions: admin.service.PrivilegeChangeNotificationService.privilegesChanged
 several transactions: admin.service.PrivilegeChangeNotificationService.providerChanged

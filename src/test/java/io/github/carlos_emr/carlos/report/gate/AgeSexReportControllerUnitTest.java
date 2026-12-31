@@ -19,7 +19,7 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.report.pageUtil;
+package io.github.carlos_emr.carlos.report.gate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,16 +43,15 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportAgeSexDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.service.AgeSexReportService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
- * Unit tests for {@link DbReportAgeSexController} enforcing write privilege ({@code _report w} or
+ * Unit tests for {@link AgeSexReportController} enforcing write privilege ({@code _report w} or
  * {@code _admin.reporting w}) and POST-only regeneration (source #6570, consolidated in #6882).
  *
  * @since 2026-12-06
@@ -60,20 +59,22 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("report")
 @Tag("security")
-@DisplayName("DbReportAgeSexController write privilege enforcement")
-class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase {
+@DisplayName("AgeSexReportController write privilege enforcement")
+class AgeSexReportControllerUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
     private ReportAgeSexDao reportAgeSexDao;
     private LoggedInInfo loggedInInfo;
+    private AgeSexReportController controller;
 
     @BeforeEach
     void setUp() {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
         reportAgeSexDao = createAndRegisterMock(ReportAgeSexDao.class);
-        request = new MockHttpServletRequest("POST", "/report/DbReportAgeSex");
+        controller = new AgeSexReportController(new AgeSexReportService(reportAgeSexDao));
+        request = new MockHttpServletRequest("POST", "/oscarReport/DbReportAgeSex");
         response = new MockHttpServletResponse();
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
@@ -85,7 +86,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
     void shouldRejectGetWithMethodNotAllowed_beforeTouchingDao() throws Exception {
         request.setMethod("GET");
 
-        DeclaredMethods.refuse(newController(DbReportAgeSexController.class), "execute", request, response);
+        DeclaredMethods.refuse(controller, "rebuild", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, reportAgeSexDao);
@@ -99,7 +100,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(false);
 
-        assertThatThrownBy(() -> DeclaredRights.check(newController(DbReportAgeSexController.class), "execute", securityInfoManager, request))
+        assertThatThrownBy(() -> DeclaredRights.check(controller, "rebuild", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report)");
         verifyNoInteractions(reportAgeSexDao);
@@ -112,7 +113,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
         when(securityInfoManager.hasPrivilege(loggedInInfo, secObject, SecurityInfoManager.WRITE, null)).thenReturn(true);
         LocalDate before = LocalDate.now();
 
-        assertThat(newController(DbReportAgeSexController.class).execute(response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(controller.rebuild()).isEqualTo("oscarReport/oscarReportAgeSex");
 
         // One call, so that the old rows leave and the new ones arrive in one transaction.
         verify(reportAgeSexDao).rebuild(argThat(date -> !date.isBefore(before) && !date.isAfter(LocalDate.now())));

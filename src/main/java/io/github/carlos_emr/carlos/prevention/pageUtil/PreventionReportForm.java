@@ -28,12 +28,6 @@
  */
 
 
-/*
- * PreventionReportController.java
- *
- * Created on May 30, 2005, 7:52 PM
- */
-
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
 /**
@@ -41,33 +35,5 @@ package io.github.carlos_emr.carlos.prevention.pageUtil;
  *
  * @since 2026-12-29
  */
-public class PreventionReportForm {
-
-    private String patientSet;
-    private String prevention;
-    private String asofDate;
-
-    public String getPatientSet() {
-        return patientSet;
-    }
-
-    public void setPatientSet(String patientSet) {
-        this.patientSet = patientSet;
-    }
-
-    public String getPrevention() {
-        return prevention;
-    }
-
-    public void setPrevention(String prevention) {
-        this.prevention = prevention;
-    }
-
-    public String getAsofDate() {
-        return asofDate;
-    }
-
-    public void setAsofDate(String asofDate) {
-        this.asofDate = asofDate;
-    }
+public record PreventionReportForm(String patientSet, String prevention, String asofDate) {
 }

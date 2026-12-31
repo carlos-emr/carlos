@@ -19,6 +19,7 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
+
 package io.github.carlos_emr.carlos.share.gate;
 
 import java.util.Optional;
@@ -40,7 +41,7 @@ public final class CalendarPopupParameters {
 
     /** Strictly allows {@code document.forms[N].<identifier>.value}. */
     private static final Pattern FORM_DATE_BOX_PATTERN =
-            Pattern.compile("^document\\.forms\\[([0-9]{1,3})\\]\\.([A-Za-z_][A-Za-z0-9_]{0,63})\\.value$");
+            Pattern.compile("^document\\.forms\\[(\\d{1,3})\\]\\.([A-Za-z_]\\w{0,63})\\.value$");
 
     /** Reserved JS prototype and HTMLFormControlsCollection property names rejected as target fields. */
     private static final Set<String> FORBIDDEN_FIELD_NAMES = Set.of(
