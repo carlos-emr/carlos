@@ -587,6 +587,10 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                         "_flowsheet",
                         "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.commn.web.FlowsheetCreateController",
+                        "_admin.flowsheet",
+                        "w"),
                 // Links a diagnosis or a drug to a patient's flowsheet (issue #4974).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
@@ -1476,6 +1480,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormAddController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
+                    "io.github.carlos_emr.carlos.commn.web.FlowsheetCreateController",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestController",
                     // (EctMeasurementsController, HealthTrackerUpdateController and EctDeleteDataController
                     // are covered by

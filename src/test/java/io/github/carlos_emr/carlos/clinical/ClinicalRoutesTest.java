@@ -23,7 +23,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController;
 import io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMapController;
-import io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController;
 import io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementsController;
 
@@ -48,8 +47,6 @@ class ClinicalRoutesTest {
 
     private static final String SUBMISSION_PAGE =
             "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp";
-    private static final String FLOWSHEET_EDITOR =
-            "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp";
 
     /**
      * PR #1682 introduced ~129 addresses of view gates; without the legacy CAISI/PMmodule views 118 remain.
@@ -117,16 +114,5 @@ class ClinicalRoutesTest {
 
         assertThat(PageRoutes.of("/encounter/Measurements").controllerType()).isEqualTo(EctMeasurementsController.class);
         assertThat(PageRoutes.of("/encounter/Measurements2").controllerType()).isEqualTo(EctMeasurementsController.class);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"success", "error"})
-    @DisplayName("should stay in the flowsheet editor, which shows the message of a refused change")
-    void shouldShowFlowsheetEditor_whateverTheAnswer(String outcome) {
-        PageRoutes.Route change =
-                PageRoutes.of("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomAction");
-
-        assertThat(change.controllerType()).isEqualTo(FlowSheetCustomController.class);
-        assertThat(change.page(outcome)).isEqualTo(FLOWSHEET_EDITOR);
     }
 }

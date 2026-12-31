@@ -139,7 +139,7 @@ public final class FormSubmissionGuard {
         BPMH_REVIEW,
         /** Indicator Dashboard Manager create form. */
         DASHBOARD_CREATE,
-        /** {@code FlowSheetCustomAction?method=createNewFlowSheet} from Create New Flowsheet. */
+        /** {@code encounter/oscarMeasurements/adminFlowsheet/CreateFlowsheet} from Create New Flowsheet. */
         FLOWSHEET_CREATE,
         /** One patient-bound encounter measurement group. */
         ENCOUNTER_MEASUREMENTS,

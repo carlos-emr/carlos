@@ -363,10 +363,10 @@
             }
         }
 
-        function submitFlowsheetCustom(params) {
+        function submitFlowsheetCustom(address, params) {
             var form = document.createElement('form');
             form.method = 'post';
-            form.action = 'FlowSheetCustomAction';
+            form.action = '<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/' + address;
             <% if (fromTracker) { %>
             params.htracker = '<%= SafeEncode.forJavaScript(trackerMode) %>';
             params.appointmentNo = '<%= SafeEncode.forJavaScript(trackerAppointmentNo) %>';
@@ -556,12 +556,12 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
 		                } else if (isHidden) {
 		                    // Clickable restore for same-level hides
 		               %>
-		                   <a href="javascript:void(0);" onclick="submitFlowsheetCustom({method:'restore',flowsheet:'<carlos:encode value='<%= temp %>' context="javaScriptAttribute"/>',measurement:'<carlos:encode value='<%= mstring %>' context="javaScriptAttribute"/>'<%=demographic!=null?",demographic:'"+SafeEncode.forJavaScript(demographic)+"'":""%><%=scope!=null?",scope:'"+SafeEncode.forJavaScript(scope)+"'":""%>});" title="Show this measurement" class="action-icon"><i class="fa-solid fa-eye-slash"></i></a>
+		                   <a href="javascript:void(0);" onclick="submitFlowsheetCustom('FlowSheetCustomRestoreMeasurement',{flowsheet:'<carlos:encode value='<%= temp %>' context="javaScriptAttribute"/>',measurement:'<carlos:encode value='<%= mstring %>' context="javaScriptAttribute"/>'<%=demographic!=null?",demographic:'"+SafeEncode.forJavaScript(demographic)+"'":""%><%=scope!=null?",scope:'"+SafeEncode.forJavaScript(scope)+"'":""%>});" title="Show this measurement" class="action-icon"><i class="fa-solid fa-eye-slash"></i></a>
 		               <%
 		                } else {
 		                    // Clickable hide
 		               %>
-		                   <a href="javascript:void(0);" onclick="submitFlowsheetCustom({method:'hide',flowsheet:'<carlos:encode value='<%= temp %>' context="javaScriptAttribute"/>',measurement:'<carlos:encode value='<%= mstring %>' context="javaScriptAttribute"/>'<%=demographic!=null?",demographic:'"+SafeEncode.forJavaScript(demographic)+"'":""%><%=scope!=null?",scope:'"+SafeEncode.forJavaScript(scope)+"'":""%>});" title="Hide this measurement" class="action-icon"><i class="fa-solid fa-eye"></i></a>
+		                   <a href="javascript:void(0);" onclick="submitFlowsheetCustom('FlowSheetCustomHideMeasurement',{flowsheet:'<carlos:encode value='<%= temp %>' context="javaScriptAttribute"/>',measurement:'<carlos:encode value='<%= mstring %>' context="javaScriptAttribute"/>'<%=demographic!=null?",demographic:'"+SafeEncode.forJavaScript(demographic)+"'":""%><%=scope!=null?",scope:'"+SafeEncode.forJavaScript(scope)+"'":""%>});" title="Hide this measurement" class="action-icon"><i class="fa-solid fa-eye"></i></a>
 		               <% } %>
 		               <%
 		                // Show Revert button if current scope has an UPDATE customization
@@ -570,7 +570,7 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
 		               %>
 		                   <a href="javascript:void(0);"
 		                      title="Revert to settings from higher scope" class="action-icon"
-		                      onclick="if(confirm('Revert this measurement to settings from higher scope?')){submitFlowsheetCustom({method:'revertUpdate',flowsheet:'<carlos:encode value='<%= temp %>' context="javaScriptAttribute"/>',measurement:'<carlos:encode value='<%= mstring %>' context="javaScriptAttribute"/>'<%=demographic!=null?",demographic:'"+SafeEncode.forJavaScript(demographic)+"'":""%><%=scope!=null?",scope:'"+SafeEncode.forJavaScript(scope)+"'":""%>});}"><i class="fa-solid fa-arrows-rotate"></i></a>
+		                      onclick="if(confirm('Revert this measurement to settings from higher scope?')){submitFlowsheetCustom('FlowSheetCustomRevertMeasurement',{flowsheet:'<carlos:encode value='<%= temp %>' context="javaScriptAttribute"/>',measurement:'<carlos:encode value='<%= mstring %>' context="javaScriptAttribute"/>'<%=demographic!=null?",demographic:'"+SafeEncode.forJavaScript(demographic)+"'":""%><%=scope!=null?",scope:'"+SafeEncode.forJavaScript(scope)+"'":""%>});}"><i class="fa-solid fa-arrows-rotate"></i></a>
 		               <% } %>
 
 		                </td>
@@ -642,7 +642,7 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
                                         <% if (isHigherScope) { %>
                                         <i class="fa-solid fa-lock action-icon" style="opacity:0.4;" title="Cannot remove - created at <carlos:encode value='<%= custLevel %>' context="htmlAttribute"/> level"></i>
                                         <% } else { %>
-                                        <a href="javascript:void(0);" onclick="submitFlowsheetCustom({method:'archiveMod',id:'<%=cust.getId()%>',flowsheet:'<carlos:encode value='<%= flowsheet %>' context="javaScriptAttribute"/>'<%=demographic!=null?",demographic:'"+SafeEncode.forJavaScriptAttribute(demographic)+"'":""%><%=scope!=null?",scope:'"+SafeEncode.forJavaScriptAttribute(scope)+"'":""%>});"
+                                        <a href="javascript:void(0);" onclick="submitFlowsheetCustom('FlowSheetCustomRemoveChange',{id:'<%=cust.getId()%>',flowsheet:'<carlos:encode value='<%= flowsheet %>' context="javaScriptAttribute"/>'<%=demographic!=null?",demographic:'"+SafeEncode.forJavaScriptAttribute(demographic)+"'":""%><%=scope!=null?",scope:'"+SafeEncode.forJavaScriptAttribute(scope)+"'":""%>});"
                                            class="action-icon"><i class="fa-solid fa-trash"></i></a>
                                         <% } %>
                                     </td>
@@ -702,15 +702,13 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
                 <div class="tab-pane" id="add">
 
                     <form name="FlowSheetCustomActionForm" id="FlowSheetCustomActionForm" class="card card-body bg-body-tertiary"
-                          action="FlowSheetCustomAction" method="post">
-                        <%-- Round-trips the Health Tracker origin so FlowSheetCustomController's
-                             result lands back on the tracker instead of the flowsheet view. --%>
+                          action="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomAddMeasurement" method="post">
+                        <%-- Keeps the way back to the Health Tracker in the editor that opens after the change. --%>
                         <% if (fromTracker) { %>
                         <input type="hidden" name="htracker" value="<%= SafeEncode.forHtmlAttribute(trackerMode) %>"/>
                         <input type="hidden" name="appointmentNo" value="<%= SafeEncode.forHtmlAttribute(trackerAppointmentNo) %>"/>
                         <% } %>
                         <input type="hidden" name="flowsheet" value="<carlos:encode value='<%= temp %>' context="htmlAttribute"/>"/>
-                        <input type="hidden" name="method" value="save"/>
                         <%if (demographic != null) {%>
                         <input type="hidden" name="demographic" value="<carlos:encode value='<%= demographic %>' context="htmlAttribute"/>"/>
                         <%

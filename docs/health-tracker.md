@@ -225,7 +225,7 @@ flowsheet admin pages find their way back to it:
 
 - `adminFlowsheet/EditFlowsheet.jsp` — the back button targets
   `ViewHealthTracker` when opened with `&htracker`, and the customization form
-  round-trips the flag so `FlowSheetCustomController`'s forward lands back on
+  sends the flag along, so `FlowSheetCustomController` leads back to
   Edit Flowsheet with the origin still known.
 - `adminFlowsheet/UpdateFlowsheet.jsp` — already carried `htQueryString`.
 - `TemplateFlowSheetPrint.jsp` — "back" targets `ViewHealthTracker` when the
