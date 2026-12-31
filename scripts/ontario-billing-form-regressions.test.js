@@ -432,3 +432,25 @@ test('the search for a referral doctor gets the whole name that was typed', () =
     assert.equal(address.hash, '');
   }
 });
+
+test('the box above the changed fees ticks all of them, also when there is only one', () => {
+  const upload = fs.readFileSync(path.join(base, 'ScheduleOfBenefitsUpload.jsp'), 'utf8');
+  const start = upload.indexOf('function checkAll(');
+  for (const count of [0, 1, 3]) {
+    const boxes = Array.from({ length: count }, () => ({ name: 'change', checked: false }));
+    // A form gives a single field of a name itself, and several of them as a list.
+    const list = {
+      checkA: { checked: true },
+      ...(count > 0 && { change: count === 1 ? boxes[0] : boxes }),
+      querySelectorAll: selector => (selector === 'input[name="change"]' ? boxes : []),
+    };
+    const context = vm.createContext({ document: { getElementById: id => (id === 'sbForm' ? list : null) } });
+    vm.runInContext(upload.slice(start, upload.indexOf('</script>', start)), context);
+
+    context.checkAll('sbForm');
+    assert.deepEqual(boxes.map(box => box.checked), Array(count).fill(true));
+    list.checkA.checked = false;
+    context.checkAll('sbForm');
+    assert.deepEqual(boxes.map(box => box.checked), Array(count).fill(false));
+  }
+});
