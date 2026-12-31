@@ -109,7 +109,7 @@ class DemographicReportControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"open,r", "run,r", "loadQuery,r", "manageQueries,r", "saveQuery,w", "savePatientSet,w", "deleteQueries,w"})
+    @CsvSource({"open,r", "run,r", "loadQuery,r", "manageQueries,r", "saveQuery,r", "savePatientSet,r", "deleteQueries,w"})
     void shouldNeedTheRightToReports_forEveryPage(String handler, String level) {
         DeclaredRights.assertNeeds(controller, handler, level, "_report");
     }

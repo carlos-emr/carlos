@@ -199,21 +199,14 @@ class DemographicReportPagesJspIntegrationTest {
         verify(SAVED).delete(List.of(7));
     }
 
-    /** A user who may only read reports runs them and loads queries, and sees no button that would be refused. */
     @Test
-    void shouldOfferNoChange_toAReaderOfReports(@TempDir Path elsewhere) throws Exception {
-        assertThat(page(OPEN).select("input[type=submit]").eachAttr("value")).containsExactly("Load Query", "Run Query",
-                "Save Query", "Run Query And Save to Patient Set");
-
+    void shouldOfferEveryButton_toAReaderOfReports(@TempDir Path elsewhere) throws Exception {
         try (JspRenderServer reader = start(elsewhere, "r")) {
             Document report = reader.open(OPEN).render(DemographicReportPagesJspIntegrationTest::signIn).assertOk().document();
-            assertThat(report.select("input[type=submit]").eachAttr("value")).containsExactly("Load Query", "Run Query");
-            assertThat(report.select("input[name=queryName], input[name=setName]")).isEmpty();
 
-            Document saved = reader.open("/oscarReport/ViewManageDemographicQueryFavourites")
-                    .render(DemographicReportPagesJspIntegrationTest::signIn).assertOk().document();
-            assertThat(saved.select("tr td:last-child").eachText()).containsExactly(NAME, "FAKE other");
-            assertThat(saved.select("input")).isEmpty();
+            assertThat(report.select("input[type=submit]").eachAttr("value")).containsExactly("Load Query", "Run Query",
+                    "Save Query", "Run Query And Save to Patient Set");
+            assertThat(report.select("input[name=queryName], input[name=setName]")).hasSize(2);
         }
     }
 

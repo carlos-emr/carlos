@@ -80,17 +80,13 @@
                     for (DemographicReportFavouriteService.Favourite savedQuery : savedQueries) {
                 %>
                 <tr>
-                    <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="w">
                     <td style="width:30px;"><input type="checkbox" name="queryFavourite" value="<carlos:encode value='<%= String.valueOf(savedQuery.id()) %>' context="htmlAttribute"/>"/></td>
-                    </security:oscarSec>
                     <td><carlos:encode value='<%= savedQuery.name() %>' context="html"/></td>
                 </tr>
                 <%}%>
             </table>
             <div style="padding:5px 0;">
-                <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="w">
                 <input type="submit" value="Delete Selected" class="btn btn-sm btn-danger"/>
-                </security:oscarSec>
                 <a href="<%= request.getContextPath() %>/oscarReport/ViewReportDemographicReport" class="btn btn-sm btn-secondary">Cancel</a>
             </div>
         </form>
