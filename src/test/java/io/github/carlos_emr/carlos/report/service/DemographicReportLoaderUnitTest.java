@@ -108,6 +108,9 @@ class DemographicReportLoaderUnitTest extends CarlosUnitTestBase {
         criteria.setEndYear("24m");
         assertThatThrownBy(() -> load(criteria, null))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid age criterion");
+        criteria.setStartYear("");
+        assertThatThrownBy(() -> load(criteria, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid age criterion");
         verifyNoInteractions(formsDao);
     }
 
@@ -322,6 +325,60 @@ class DemographicReportLoaderUnitTest extends CarlosUnitTestBase {
         assertThat(capturedParams()).containsEntry("startYear", "5").containsEntry("asofDate", "2026-03-04");
     }
 
+    /** A limit in months counts the completed months, whichever style is ticked, because a calendar year has no months. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            1 | 1 | ( LESS 18 )
+            1 | 2 | ( LESS 18 )
+            2 | 1 | ( LEAST 19 )
+            3 | 1 | ( LEAST 18 ) and ( LESS 19 )
+            3 | 2 | ( LEAST 18 ) and ( LESS 19 )
+            4 | 1 | ( LEAST 18 ) and ( LESS 24 )
+            4 | 2 | ( LEAST 18 ) and ( LESS 24 )
+            """)
+    void shouldCountCompletedMonths_forALimitInMonths(String age, String style, String expected) {
+        RptDemographicReport2Form criteria = new RptDemographicReport2Form();
+        criteria.setSelect(new String[] {"last_name"});
+        criteria.setAge(age);
+        criteria.setAgeStyle(style);
+        criteria.setStartYear("18m");
+        criteria.setEndYear("24M");
+        criteria.setAsofDate("2026-03-04");
+
+        load(criteria, null);
+
+        String birth = "DATE_FORMAT(CONCAT(d.year_of_birth,'-',d.month_of_birth,'-',d.date_of_birth),'%Y-%m-%d')";
+        assertThat(capturedSql()).isEqualTo("select d.last_name from demographic d where " + expected
+                .replaceAll("LESS (\\d+)", "date_sub(:asofDate,interval $1 month) < " + birth)
+                .replaceAll("LEAST (\\d+)", "date_sub(:asofDate,interval $1 month) >= " + birth));
+        assertThat(capturedParams()).containsOnlyKeys("asofDate");
+    }
+
+    /** The provider table has columns of the same names, so a name alone is ambiguous beside "Provider Name". */
+    @ParameterizedTest
+    @CsvSource({"Last Name,d.last_name", "Demographic #,d.demographic_no", "Phone 2,d.phone2", "Random,rand()"})
+    void shouldOrderByAColumnOfThePatient_besideTheNameOfTheProvider(String chosen, String column) {
+        RptDemographicReport2Form criteria = new RptDemographicReport2Form();
+        criteria.setSelect(new String[] {"provider_name"});
+        criteria.setOrderBy(chosen);
+
+        load(criteria, null);
+
+        assertThat(capturedSql()).endsWith(" order by " + column);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "0", "last_name", "Last Name desc"})
+    void shouldKeepTheOrderOfTheDatabase_withoutAKnownOrder(String chosen) {
+        RptDemographicReport2Form criteria = new RptDemographicReport2Form();
+        criteria.setSelect(new String[] {"last_name"});
+        criteria.setOrderBy(chosen);
+
+        load(criteria, null);
+
+        assertThat(capturedSql()).isEqualTo("select d.last_name from demographic d");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "soon"})
     void shouldTakeToday_withoutADay(String day) {
@@ -359,7 +416,7 @@ class DemographicReportLoaderUnitTest extends CarlosUnitTestBase {
                 + " and ( d.provider_no = :provider0 or d.provider_no = :provider1 )"
                 + " and ( d.last_name like :lastName ) and ( d.first_name like :firstName ) and ( d.sex = 'F' )"
                 + " and ( d.demographic_no = :demoId0 or d.demographic_no = :demoId1 or d.demographic_no = :demoId2 )"
-                + " order by last_name limit :limitValue");
+                + " order by d.last_name limit :limitValue");
         assertThat(capturedParams()).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(Map.entry("rosterStatus0", "RO"),
                 Map.entry("rosterStatus1", "NR"), Map.entry("patientStatus0", "AC"), Map.entry("provider0", DR_A),
                 Map.entry("provider1", DR_B), Map.entry("lastName", "FAKE-O'Neil%"), Map.entry("firstName", "P%"),

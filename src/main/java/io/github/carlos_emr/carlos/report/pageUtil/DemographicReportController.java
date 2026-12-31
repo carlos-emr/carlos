@@ -147,8 +147,7 @@ public class DemographicReportController {
         List<List<String>> rows = reports.rows(form);
         audit(run, form, rows.size(), user);
         if (form.getSelect() != null) {
-            RptDemographicColumnNames titles = new RptDemographicColumnNames();
-            model.addAttribute("titles", Stream.of(form.getSelect()).map(titles::getColumnTitle).toList());
+            model.addAttribute("titles", Stream.of(form.getSelect()).map(RptDemographicColumnNames::getColumnTitle).toList());
             model.addAttribute("rows", rows);
         }
         return rows;

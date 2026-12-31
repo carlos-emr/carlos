@@ -119,24 +119,46 @@ final class DemographicReportQuery {
     private void age() {
         String from = form.getStartYear();
         switch (NumberUtils.toInt(form.getAge())) {
-            case 1 -> age("1".equals(form.getAgeStyle()), "<", "startYear", from);
-            case 2 -> age(true, ">", "startYear", from);
-            case 3 -> age("1".equals(form.getAgeStyle()), "=", "startYear", from);
-            case 4 -> {
-                boolean exact = !"2".equals(form.getAgeStyle());
-                if (exact && !isWholeNumber(from)) {
-                    conditions.add("( " + monthsAgo(from) + " >= " + BIRTH + " )");
+            case 1 -> {
+                if (isInMonths(from)) {
+                    youngerThanMonths(AgeMonthsParser.parseMonths(from));
                 } else {
-                    age(exact, ">", "startYear", from);
-                }
-                String to = form.getEndYear();
-                if (exact && !isWholeNumber(to)) {
-                    conditions.add("( " + monthsAgo(to) + " < " + BIRTH + " )");
-                } else {
-                    age(exact, "<", "endYear", to);
+                    age("1".equals(form.getAgeStyle()), "<", "startYear", from);
                 }
             }
+            case 2 -> {
+                if (isInMonths(from)) {
+                    atLeastMonths(AgeMonthsParser.parseMonths(from) + 1);
+                } else {
+                    age(true, ">", "startYear", from);
+                }
+            }
+            case 3 -> {
+                if (isInMonths(from)) {
+                    atLeastMonths(AgeMonthsParser.parseMonths(from));
+                    youngerThanMonths(AgeMonthsParser.parseMonths(from) + 1);
+                } else {
+                    age("1".equals(form.getAgeStyle()), "=", "startYear", from);
+                }
+            }
+            case 4 -> between(from, form.getEndYear());
             default -> { }
+        }
+    }
+
+    /** A first limit in years is left out and one in months is part of the span; the second limit is always left out. */
+    private void between(String from, String to) {
+        AgeMonthsParser.requireDemographicBounds(form.getAge(), from, to);
+        boolean exact = !"2".equals(form.getAgeStyle());
+        if (isInMonths(from)) {
+            atLeastMonths(AgeMonthsParser.parseMonths(from));
+        } else {
+            age(exact, ">", "startYear", from);
+        }
+        if (isInMonths(to)) {
+            youngerThanMonths(AgeMonthsParser.parseMonths(to));
+        } else {
+            age(exact, "<", "endYear", to);
         }
     }
 
@@ -151,8 +173,17 @@ final class DemographicReportQuery {
         conditions.add("( (" + age + ") " + operator + " :" + name + " )");
     }
 
-    private String monthsAgo(String months) {
-        return "date_sub(" + day() + ",interval " + AgeMonthsParser.parseMonths(months) + " month)";
+    /** Completed months, for both styles of the age: a difference of calendar years has no months. */
+    private void atLeastMonths(int months) {
+        conditions.add("( " + monthsAgo(months) + " >= " + BIRTH + " )");
+    }
+
+    private void youngerThanMonths(int months) {
+        conditions.add("( " + monthsAgo(months) + " < " + BIRTH + " )");
+    }
+
+    private String monthsAgo(int months) {
+        return "date_sub(" + day() + ",interval " + months + " month)";
     }
 
     /** The day of the form on which the patients have the age, or today. */
@@ -165,12 +196,16 @@ final class DemographicReportQuery {
         return ":asofDate";
     }
 
-    private static boolean isWholeNumber(String bound) {
-        try {
-            Integer.parseInt(bound);
-            return true;
-        } catch (NumberFormatException months) {
+    /** Whatever is not a number of years has to be a number of months. */
+    private static boolean isInMonths(String limit) {
+        if (StringUtils.isBlank(limit)) {
             return false;
+        }
+        try {
+            Integer.parseInt(limit);
+            return false;
+        } catch (NumberFormatException notYears) {
+            return true;
         }
     }
 
@@ -217,8 +252,8 @@ final class DemographicReportQuery {
     }
 
     private String order() {
-        String column = new RptDemographicColumnNames().getColumnName(form.getOrderBy());
-        return column == null ? "" : " order by " + column;
+        String order = RptDemographicColumnNames.getOrder(form.getOrderBy());
+        return order == null ? "" : " order by " + order;
     }
 
     private String limit() {

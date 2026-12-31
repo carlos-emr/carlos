@@ -115,6 +115,12 @@ class DemographicReportPagesJspIntegrationTest {
         verifyNoInteractions(SETS);
     }
 
+    /** The age counts the birthday, unless the user chooses the calendar year. */
+    @Test
+    void shouldTickTheExactAge_inAnEmptyForm() throws Exception {
+        assertThat(page(OPEN).select("input[name=ageStyle][checked]").eachAttr("value")).containsExactly("1");
+    }
+
     /** The Enter key presses the first button of a form. */
     @Test
     void shouldRunTheReport_withTheEnterKey() throws Exception {

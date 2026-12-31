@@ -387,7 +387,7 @@
                         <tr>
                             <td>Age Style</td>
                             <td>
-                                Exact: <input type="radio" name="ageStyle" value="1" <%= "1".equals(formBean.getAgeStyle()) || formBean.getAgeStyle() == null ? "checked" : "" %>/>
+                                Exact: <input type="radio" name="ageStyle" value="1" <%= "2".equals(formBean.getAgeStyle()) ? "" : "checked" %>/>
                                 &nbsp; In the year: <input type="radio" name="ageStyle" value="2" <%= "2".equals(formBean.getAgeStyle()) ? "checked" : "" %>/>
                                 &nbsp; As of: <input type="text" name="asofDate" size="9" id="asofDate" class="form-control form-control-sm" style="width:auto;display:inline-block" value="<%= safeValue(formBean.getAsofDate()) %>"/>
                                 <a id="date"><img title="Calendar" src="<%= request.getContextPath() %>/images/cal.gif" alt="Calendar" border="0"/></a>

@@ -7,9 +7,9 @@
  * User path: Schedule ▸ Report ▸ Demographic Report Tool (oscarReport/ViewReportDemographicReport) ▸ pick the columns, the
  * Demographic IDs of the six owned patients and ONE criterion at a time ▸ Run Query ▸ the result table.
  * Criteria asserted: Sex; Age younger than / older than / equal to / between, in "Exact" style and in the
- * "In the year" style (calendar-year difference, birthday ignored), and with an "As of" date; Roster Status
+ * "In the year" style (calendar-year difference, birthday ignored), with limits in months, and with an "As of" date; Roster Status
  * (one and several boxes); Patient Status (one and several); Provider; a combination of four; and Order By
- * First Name.
+ * First Name, also beside the name of the provider. An empty form ticks "Exact".
  * The expected set is derived from the fixtures (six owned patients with known sex, birth date, roster status,
  * patient status and provider), not from the application. Between probes use bounds that every reading of
  * "between" (inclusive or exclusive) answers alike.
@@ -57,6 +57,7 @@ async function workflow(s) {
   const { page: tool } = await clickOpensPopupOrNavigates(reportIndex, reportIndex.locator('a[href*="ViewReportDemographicReport"]').first(),
     { context, recorder, label: 'criteria-tool', timeout: TIMEOUT });
   await tool.locator('#select_demographic_no').waitFor({ timeout: TIMEOUT });
+  h.assert(await tool.locator('input[name="ageStyle"][value="1"]').isChecked(), 'An empty form does not tick the exact age');
 
   /** Reset every criterion, apply `criteria`, run, and return the first names listed (in order). */
   async function run(criteria = {}) {
@@ -121,6 +122,12 @@ async function workflow(s) {
     await expectSet('in the year, equal to 30', { age: '3', start: '30', style: '2' }, ['P2', 'P3']);
     await expectSet('in the year, younger than 30', { age: '1', start: '30', style: '2' }, ['P1']);
   });
+  await s.step('Age limits in months count completed months in both styles', async () => {
+    await expectSet('younger than 72 months', { age: '1', start: '72m' }, ['P1']);
+    await expectSet('younger than 72 months, in the year', { age: '1', start: '72m', style: '2' }, ['P1']);
+    await expectSet('older than 71 months', { age: '2', start: '71m' }, ['P2', 'P3', 'P4', 'P5', 'P6']);
+    await expectSet('between 60 and 72 months', { age: '4', start: '60m', end: '72m' }, ['P1']);
+  });
   await s.step('Age "As of" a later date moves everyone on', async () => {
     await expectSet('as of ten years on, younger than 20', { age: '1', start: '20', asof: `${year + 10}-06-15` }, ['P1']);
     await expectSet('as of ten years on, equal to 40', { age: '3', start: '40', asof: `${year + 10}-06-15` }, ['P2']);
@@ -128,6 +135,10 @@ async function workflow(s) {
   await s.step('Order By First Name lists the rows in that order', async () => {
     const got = await run({ order: 'First Name' });
     h.assert(JSON.stringify(got) === JSON.stringify(firstNames), `Order By First Name lists [${got.join(', ')}]`);
+    await tool.locator('#select_provider_name').check();
+    const besideProvider = await run({ order: 'First Name' });
+    h.assert(JSON.stringify(besideProvider) === JSON.stringify(firstNames),
+      `Order By First Name with the provider name lists [${besideProvider.join(', ')}]`);
   });
 }
 
