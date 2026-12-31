@@ -33,6 +33,7 @@ import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicSetsDao;
@@ -86,7 +87,11 @@ public class PatientSetService {
         return sets.findSetNamesByDemographicNo(demographicNo);
     }
 
-    /** The patients who are in the set now, with their records as far as the user may read them. */
+    /**
+     * The patients who are in the set now, with their records.
+     *
+     * @throws RuntimeException if the user may not read one of the records
+     */
     public List<Member> members(LoggedInInfo user, String setName) {
         return sets.findBySetName(setName).stream()
                 .map(member -> new Member(member.getDemographicNo(), !NOT_ELIGIBLE.equals(member.getEligibility()),
@@ -94,8 +99,12 @@ public class PatientSetService {
                 .toList();
     }
 
-    /** Puts the patients into the set, which exists from its first member on. A patient who is in it already stays as is. */
-    @Transactional
+    /**
+     * Puts the patients into the set, which exists from its first member on. A patient who is in it already stays as is.
+     * <p>Two users can save the same patients at once. The DAO locks them part by part and has to see after each wait
+     * whom the other user has stored: a transaction that repeats its first reading would store them twice.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void add(String setName, List<Integer> demographicNos) {
         sets.addActiveMembers(setName, demographicNos);
     }
