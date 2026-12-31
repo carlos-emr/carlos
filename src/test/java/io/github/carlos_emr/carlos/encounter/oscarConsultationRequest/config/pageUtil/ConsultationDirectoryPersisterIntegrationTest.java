@@ -28,10 +28,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.commn.model.Institution;
+import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.ServiceSpecialists;
 import io.github.carlos_emr.carlos.commn.model.ServiceSpecialistsPK;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
@@ -44,7 +46,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
-/** A change of the consultation directory is stored whole or not at all. The FAKE service has the specialist 9000. */
+/** A change of the consultation directory is stored whole or not at all. The FAKE service has the first of three FAKE specialists. */
 @Tag("integration")
 @Tag("dao")
 @Tag("consultation")
@@ -58,6 +60,8 @@ class ConsultationDirectoryPersisterIntegrationTest extends CarlosTestBase {
     @Autowired
     private ServiceSpecialistsDao assignments;
     @Autowired
+    private ProfessionalSpecialistDao specialistsOfTheClinic;
+    @Autowired
     private InstitutionDao institutions;
     @Autowired
     private PropertyDao properties;
@@ -66,22 +70,39 @@ class ConsultationDirectoryPersisterIntegrationTest extends CarlosTestBase {
 
     private final ExecutorService administrators = Executors.newFixedThreadPool(2);
     private int service;
+    private int first;
+    private int second;
+    private int third;
 
     @BeforeEach
-    void storeAService() {
+    void storeAServiceAndSpecialists() {
+        first = storeASpecialist("FAKE First");
+        second = storeASpecialist("FAKE Second");
+        third = storeASpecialist("FAKE Third");
         ConsultationServices stored = new ConsultationServices();
         stored.setServiceDesc("FAKE Cardiology");
         stored.setActive(ConsultationServiceDao.ACTIVE);
         directory.add(stored, null);
         service = stored.getId();
-        assertThat(directory.assign(service, List.of(9000))).isTrue();
+        assertThat(directory.assign(service, List.of(first))).isTrue();
+    }
+
+    private int storeASpecialist(String name) {
+        ProfessionalSpecialist specialist = new ProfessionalSpecialist();
+        specialist.setLastName(name);
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> specialistsOfTheClinic.persist(specialist));
+        return specialist.getId();
     }
 
     @AfterEach
-    void removeTheService() {
+    void removeThem() {
         administrators.shutdownNow();
         directory.assign(service, List.of());
-        new TransactionTemplate(transactions).executeWithoutResult(status -> services.remove(service));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            services.remove(service);
+            List.of(first, second, third).forEach(specialistsOfTheClinic::remove);
+        });
     }
 
     private List<Integer> specialists() {
@@ -90,42 +111,42 @@ class ConsultationDirectoryPersisterIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldHaveExactlyTheNewSpecialists_afterTheChange() {
-        directory.assign(service, List.of(9002, 9000, 9002));
-        assertThat(specialists()).containsExactlyInAnyOrder(9000, 9002);
+        directory.assign(service, List.of(third, first, third));
+        assertThat(specialists()).containsExactlyInAnyOrder(first, third);
 
-        directory.assign(service, List.of(9001));
-        assertThat(specialists()).containsExactly(9001);
+        directory.assign(service, List.of(second));
+        assertThat(specialists()).containsExactly(second);
     }
 
     @Test
     void shouldKeepTheSpecialists_whenOneOfTheNewOnesCannotBeStored() {
-        assertThatThrownBy(() -> directory.assign(service, Arrays.asList(9001, null))).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> directory.assign(service, Arrays.asList(second, null))).isInstanceOf(RuntimeException.class);
 
-        assertThat(specialists()).containsExactly(9000);
+        assertThat(specialists()).containsExactly(first);
     }
 
-    /** The second administrator starts while the first has added 9001 and has not committed it yet. */
+    /** The second administrator starts while the first has added a specialist and has not committed that yet. */
     @Test
     void shouldHaveTheSpecialistsOfTheLastChange_whenTwoOverlap() throws Exception {
         CountDownLatch added = new CountDownLatch(1);
         CountDownLatch secondIsDone = new CountDownLatch(1);
-        Future<?> first = administrators.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        Future<?> earlier = administrators.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
             services.findForUpdate(service);
             ServiceSpecialists assignment = new ServiceSpecialists();
-            assignment.setId(new ServiceSpecialistsPK(service, 9001));
+            assignment.setId(new ServiceSpecialistsPK(service, second));
             assignments.persist(assignment);
             added.countDown();
             waitFor(secondIsDone, 500);
         }));
         assertThat(added.await(20, TimeUnit.SECONDS)).isTrue();
-        Future<?> second = administrators.submit(() -> {
-            directory.assign(service, List.of(9002));
+        Future<?> later = administrators.submit(() -> {
+            directory.assign(service, List.of(third));
             secondIsDone.countDown();
         });
-        first.get(20, TimeUnit.SECONDS);
-        second.get(20, TimeUnit.SECONDS);
+        earlier.get(20, TimeUnit.SECONDS);
+        later.get(20, TimeUnit.SECONDS);
 
-        assertThat(specialists()).containsExactly(9002);
+        assertThat(specialists()).containsExactly(third);
     }
 
     private static void waitFor(CountDownLatch event, long milliseconds) {
@@ -141,7 +162,7 @@ class ConsultationDirectoryPersisterIntegrationTest extends CarlosTestBase {
         directory.withdrawServices(List.of(service, Integer.MAX_VALUE));
 
         assertThat(services.find(service).getActive()).isEqualTo(ConsultationServiceDao.INACTIVE);
-        assertThat(specialists()).containsExactly(9000);
+        assertThat(specialists()).containsExactly(first);
     }
 
     @Test

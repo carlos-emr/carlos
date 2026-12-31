@@ -151,6 +151,7 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "1001");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         ChartProgramContext.remember(request, "7");
+        request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
         pages = PageServletFixture.withRegisteredMocks(NoteBrowserDocumentController.class);
     }
 

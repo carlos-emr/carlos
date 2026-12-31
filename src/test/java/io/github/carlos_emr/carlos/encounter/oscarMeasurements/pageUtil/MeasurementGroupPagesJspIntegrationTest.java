@@ -163,10 +163,11 @@ class MeasurementGroupPagesJspIntegrationTest {
 
     @Test
     void shouldSendTheNewGroupWithItsStyleSheet_whenTypesAreChosen() throws Exception {
-        Document page = render(server.open("/encounter/oscarMeasurements/SetupAddMeasurementGroup").parameter("groupName", GROUP)
+        String name = "FAKE vital signs, no. 2?";
+        Document page = render(server.open("/encounter/oscarMeasurements/SetupAddMeasurementGroup").parameter("groupName", name)
                 .parameter("styleSheet", "4"));
 
-        assertThat(page.select("form [name=groupName]").val()).isEqualTo(GROUP);
+        assertThat(page.select("form [name=groupName]").val()).isEqualTo(name);
         assertThat(page.select("form [name=styleSheet]").val()).isEqualTo("4");
         assertThat(offered(page, "selectedAddTypes")).containsExactly(HEIGHT, WEIGHT);
         assertThat(target(page, "Add")).isEqualTo(AREA + "AddMeasurementGroup");
