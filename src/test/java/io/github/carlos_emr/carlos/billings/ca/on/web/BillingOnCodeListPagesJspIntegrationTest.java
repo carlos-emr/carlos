@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.model.Ichppccode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
+import static io.github.carlos_emr.carlos.billings.ca.on.web.PressedButton.press;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -179,32 +180,20 @@ class BillingOnCodeListPagesJspIntegrationTest {
     private static void changeDescription(String list, String code) throws Exception {
         Element text = search(list, "").selectFirst("[name=description][aria-label=" + code + "]");
         text.val(NEW_TEXT);
-        assertThat(press(text.closest("form").selectFirst("[type=submit]")).body()).contains("The description has been saved.");
+        assertThat(press(server, text.closest("form").selectFirst("[type=submit]"),
+                BillingOnCodeListPagesJspIntegrationTest::asDoctor).body()).contains("The description has been saved.");
     }
 
     private static String confirm(String list, String field, String... codes) throws Exception {
         Document page = search(list, field);
         page.select("[name=selected]").forEach(box -> box.attr("checked", List.of(codes).contains(box.val())));
-        return press(page.selectFirst("[type=submit][value=Confirm]")).assertOk().body();
+        return press(server, page.selectFirst("[type=submit][value=Confirm]"), BillingOnCodeListPagesJspIntegrationTest::asDoctor)
+                .assertOk().body();
     }
 
     private static Document search(String list, String field) throws Exception {
         return server.open(list).parameter("name", DIAGNOSES.equals(list) ? "FAKE" : "").parameter("nameF", field)
                 .render(BillingOnCodeListPagesJspIntegrationTest::asDoctor).assertOk().document();
-    }
-
-    /** What a browser sends for a button: the fields of its form, those included that stand elsewhere on the page. */
-    private static JspRenderServer.RenderedPage press(Element button) throws Exception {
-        String elsewhere = button.attr("form");
-        Element form = elsewhere.isEmpty() ? button.closest("form") : button.ownerDocument().getElementById(elsewhere);
-        JspRenderServer.Request request = server.open(form.attr("action").substring(JspRenderServer.CONTEXT_PATH.length())).post();
-        for (Element field : button.ownerDocument().select("input[name]")) {
-            boolean belongs = field.hasAttr("form") ? field.attr("form").equals(form.id()) : field.closest("form") == form;
-            if (belongs && (!field.attr("type").equals("checkbox") || field.hasAttr("checked"))) {
-                request.parameter(field.attr("name"), field.val());
-            }
-        }
-        return request.render(BillingOnCodeListPagesJspIntegrationTest::asDoctor);
     }
 
     private static void asDoctor(HttpServletRequest request) {

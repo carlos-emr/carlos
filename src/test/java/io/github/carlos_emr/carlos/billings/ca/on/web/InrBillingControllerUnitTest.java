@@ -23,7 +23,9 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -54,6 +56,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService.SelectedRow;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrBillPersister;
+import io.github.carlos_emr.carlos.billings.ca.on.service.InrBillingRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrClaimPersister;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingInrReportViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.InrBillingUpdateViewModel;
@@ -64,6 +67,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -84,8 +88,9 @@ class InrBillingControllerUnitTest {
     private final InrBatchBillingService batches = mock(InrBatchBillingService.class);
     private final InrBillPersister bills = mock(InrBillPersister.class);
     private final InrClaimPersister claims = mock(InrClaimPersister.class);
+    private final InrBillingRecordService records = mock(InrBillingRecordService.class);
     private final InrBillingController controller =
-            new InrBillingController(report, editForm, creation, batches, bills, claims);
+            new InrBillingController(report, editForm, creation, batches, bills, claims, records);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -98,7 +103,7 @@ class InrBillingControllerUnitTest {
 
     @ParameterizedTest
     @CsvSource({"showReport,r,_billing", "create,w,_admin.billing", "showEditForm,w,_billing", "generate,w,_billing",
-            "generateForOhip,w,_billing"})
+            "generateForOhip,w,_billing", "update,w,_admin.billing", "delete,w,_admin.billing"})
     void shouldNeedTheRightForBills_forEveryPage(String handler, String level, String object) {
         DeclaredRights.assertNeeds(controller, handler, level, object);
     }
@@ -149,6 +154,56 @@ class InrBillingControllerUnitTest {
 
             verifyNoInteractions(creation);
             assertThat(model.asMap()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Changing a row")
+    class Changing {
+
+        private static final String ANSWER = "billing/CA/ON/inr/dbUpdateINRbilling";
+
+        private final InrRowForm form = new InrRowForm(" 7 ", "9876543225", "19850615", "A007A", "250");
+
+        @Test
+        void shouldChangeTheRow_withTheValuesOfTheForm() {
+            assertThat(controller.update(form, model)).isEqualTo(ANSWER);
+
+            verify(records).update(7, new InrBillingRecordService.Change("9876543225", "19850615", "A007A", "250"));
+            assertThat(model.asMap()).isEqualTo(Map.of("errorCode", "", "inraction", "update", "billinginr_no", "7"));
+        }
+
+        @Test
+        void shouldSayWhatIsWrong_oneProblemOnEachLine() {
+            when(records.update(anyInt(), any())).thenReturn(List.of("FAKE first.", "FAKE second."));
+
+            controller.update(form, model);
+
+            assertThat(model.getAttribute("errorCode")).isEqualTo("FAKE first.\nFAKE second.");
+        }
+
+        @Test
+        void shouldDeleteTheRow_byItsNumberAlone() {
+            when(records.delete(7)).thenReturn(List.of("FAKE problem."));
+
+            assertThat(controller.delete("7", model)).isEqualTo(ANSWER);
+
+            assertThat(model.asMap()).isEqualTo(Map.of("errorCode", "FAKE problem.", "inraction", "delete", "billinginr_no", "7"));
+        }
+
+        @ParameterizedTest
+        @CsvSource({"'', Missing billing INR number.", "abc, Invalid billing INR number."})
+        void shouldChangeNothing_withoutANumber(String rowNo, String problem) {
+            assertThat(controller.update(new InrRowForm(rowNo, null, null, "A007A", "250"), model)).isEqualTo(ANSWER);
+            assertThat(controller.delete(rowNo, model)).isEqualTo(ANSWER);
+
+            verifyNoInteractions(records);
+            assertThat(model.asMap()).isEqualTo(Map.of("errorCode", problem));
+        }
+
+        @Test
+        void shouldNameNoValue_inTheTextOfTheForm() {
+            assertThat(form).hasToString("InrRowForm");
         }
     }
 

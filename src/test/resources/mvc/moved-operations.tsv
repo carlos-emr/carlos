@@ -34,6 +34,7 @@ old address	parameter=value	new address	old address	firewall
 /billing/CA/ON/billingON3rdPayments	method=deletePayment	/billing/CA/ON/billingON3rdPaymentsDelete	-	-
 /billing/CA/ON/billingON3rdPayments	method=savePayment	/billing/CA/ON/billingON3rdPaymentsSave	-	-
 /billing/CA/ON/billingON3rdPayments	method=viewPayment_ext	/billing/CA/ON/billingON3rdPaymentsView	-	-
+/billing/CA/ON/inr/DbUpdateINRbilling	inraction=delete	/billing/CA/ON/inr/DbDeleteINRbilling	-	-
 /billing/CA/ON/moveMOHFiles	download=(file)	/billing/CA/ON/MOHFilesDownload	-	-
 /billing/CA/ON/moveMOHFiles	mohFile=(files)	/billing/CA/ON/MOHFilesArchive	-	-
 /billing/CA/ON/moveMOHFiles	unzipfile=(name)	/billing/CA/ON/MOHFilesUnzip	-	-

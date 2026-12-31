@@ -421,8 +421,11 @@ async function workflow(s) {
     const saveUrl = await popup.locator('form[name="serviceform"]').evaluate(form => form.action);
     h.assert(new URL(saveUrl).pathname.endsWith('/billing/CA/ON/inr/DbUpdateINRbilling'),
       'The INR edit form posts to an address without a page');
-    const rejected = await authenticatedProbe(s, saveUrl, {
-      params: { billinginr_no: ids.inr, inraction: 'delete', service_code: INR_CODE, diag_code: INR_DX }, maxRedirects: 0,
+    const deleteUrl = await popup.locator('input[type="submit"][value="delete"]').evaluate(button => button.formAction);
+    h.assert(new URL(deleteUrl).pathname.endsWith('/billing/CA/ON/inr/DbDeleteINRbilling'),
+      'The INR edit form deletes at an address without a page');
+    const rejected = await authenticatedProbe(s, deleteUrl, {
+      params: { billinginr_no: ids.inr }, maxRedirects: 0,
     });
     h.assert(rejected.status() === 405 && rejected.headers().allow === 'POST', 'GET INR deletion was not refused');
     h.assert(JSON.stringify(sql.rows(`SELECT * FROM billinginr WHERE billinginr_no=${ids.inr}`)) === JSON.stringify(before),
@@ -440,7 +443,7 @@ async function workflow(s) {
     const [response] = await Promise.all([
       s.context.waitForEvent('response', { timeout: 30000, predicate: r => r.request().method() === 'POST'
         && new URL(r.url()).pathname.endsWith('/billing/CA/ON/inr/DbUpdateINRbilling') }),
-      inrEditor.locator('input[name="inraction"][value="update"]').click(),
+      inrEditor.locator('input[type="submit"][value="update"]').click(),
     ]);
     h.assert(response.status() === 200, `INR update answered HTTP ${response.status()}`);
     await expectValue(sql, `SELECT CONCAT_WS('|',diagnostic_code,service_code,billing_amount,status) FROM billinginr

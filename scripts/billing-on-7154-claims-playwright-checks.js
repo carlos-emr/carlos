@@ -819,7 +819,7 @@ async function inrUpdate(s) {
   // The acknowledged success page closes its window immediately, so observe the actual close
   // instead of trying to read the response body after Chromium has disposed of the document.
   const closed = page.waitForEvent('close', {timeout: 5000}).then(() => true, () => false);
-  const [answer] = await Promise.all([awaitResponse(s.context, '/billing/CA/ON/inr/DbUpdateINRbilling'), page.locator('input[name="inraction"][value="update"]').click({noWaitAfter: true})]);
+  const [answer] = await Promise.all([awaitResponse(s.context, '/billing/CA/ON/inr/DbUpdateINRbilling'), page.locator('input[type="submit"][value="update"]').click({noWaitAfter: true})]);
   const success = await closed;
   const actual = s.sql.rows('SELECT HEX(hin),HEX(dob) FROM billinginr WHERE billinginr_no=? AND demographic_no=?', [fixture.id, s.patient]);
   const posted = new URLSearchParams(answer.request().postData());

@@ -392,12 +392,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCodeController",
                         "_admin.billing",
                         "w"),
-                // Ontario INR record update/delete (#7154 A11): refuses anything but POST after its
-                // privilege check.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdateController",
-                        "_admin.billing",
-                        "w"),
                 // Ontario fee schedule apply (#7154 D3): merges or inserts billingservice rows,
                 // and refuses anything but POST after its privilege check.
                 Arguments.of(
@@ -1454,7 +1448,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.eform.actions.UnRemEFormController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePaymentController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdateController",
                     // BC billing (#4439 D3, D12): the Teleplan file generation and the POST-only
                     // saves registered above.
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",

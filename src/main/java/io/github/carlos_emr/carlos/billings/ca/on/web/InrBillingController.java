@@ -24,9 +24,11 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.io.IOException;
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -48,6 +50,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingInrCreationServ
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService.BillWriter;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrBillPersister;
+import io.github.carlos_emr.carlos.billings.ca.on.service.InrBillingRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.InrClaimPersister;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Verdict;
@@ -70,16 +73,18 @@ public class InrBillingController {
     private final InrBatchBillingService batches;
     private final InrBillPersister bills;
     private final InrClaimPersister claims;
+    private final InrBillingRecordService records;
 
     public InrBillingController(BillingInrReportViewModelAssembler report, InrBillingUpdateViewModelAssembler editForm,
                                 BillingInrCreationService creation, InrBatchBillingService batches,
-                                InrBillPersister bills, InrClaimPersister claims) {
+                                InrBillPersister bills, InrClaimPersister claims, InrBillingRecordService records) {
         this.report = report;
         this.editForm = editForm;
         this.creation = creation;
         this.batches = batches;
         this.bills = bills;
         this.claims = claims;
+        this.records = records;
     }
 
     @GetMapping("/billing/CA/ON/ViewInrReportINR")
@@ -109,6 +114,33 @@ public class InrBillingController {
     public String showEditForm(HttpServletRequest request, Model model) {
         model.addAttribute("inrUpdateModel", editForm.assemble(request));
         return "billing/CA/ON/inr/updateINRbilling";
+    }
+
+    @PostMapping(value = "/billing/CA/ON/inr/DbUpdateINRbilling", params = "!inraction")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String update(@ModelAttribute InrRowForm form, Model model) {
+        return change("update", form.billinginr_no(), rowNo -> records.update(rowNo, new InrBillingRecordService.Change(
+                form.demo_hin(), form.demo_dob(), form.service_code(), form.diag_code())), model);
+    }
+
+    @PostMapping("/billing/CA/ON/inr/DbDeleteINRbilling")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String delete(@RequestParam(name = "billinginr_no", defaultValue = "") String rowNo, Model model) {
+        return change("delete", rowNo, records::delete, model);
+    }
+
+    /** The page closes the window if there is no {@code errorCode}. */
+    private static String change(String operation, String typedRowNo, IntFunction<List<String>> change, Model model) {
+        Integer rowNo = number(typedRowNo);
+        if (rowNo == null) {
+            model.addAttribute("errorCode", StringUtils.isBlank(typedRowNo) ? "Missing billing INR number."
+                    : "Invalid billing INR number.");
+        } else {
+            model.addAttribute("errorCode", String.join("\n", change.apply(rowNo)));
+            model.addAttribute("inraction", operation);
+            model.addAttribute("billinginr_no", typedRowNo.trim());
+        }
+        return "billing/CA/ON/inr/dbUpdateINRbilling";
     }
 
     /** Bills the chosen rows in a clinic that does not use the Ontario billing (isNewONbilling). */

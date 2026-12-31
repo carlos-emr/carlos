@@ -66,6 +66,10 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   missing code or description: 400, before the sentence or a 500. "Confirm" has an address of its own. The number of ticked codes that a bill takes (three), their order and the capitals are the same.
   Addresses: `/billing/CA/ON/BillingCodeConfirm`, `BillingCodeUpdate`, `BillingDigUpdate`, `BillingResearchCodeUpdate`. Test: `BillingOnCodeListPagesJspIntegrationTest`, `BillingCodeSelectionUnitTest`,
   `DiagCodeDescriptionPersisterUnitTest`, `ServiceCodePersisterUnitTest`. Recordings: the three windows (forms, boxes, buttons) and the pages after them.
+- on-billing-13 `/billing/CA/ON/InrUpdateINRbilling` (window that changes a row of the INR report). "delete" goes to `/billing/CA/ON/inr/DbDeleteINRbilling` with the number of the row alone: a row whose service or diagnostic
+  code is no longer valid can be deleted (before: "Service code not found in current fee schedule."). The page no longer has the scripts for a code search and a question before the deletion, which no button called. Both changes
+  lock the row before they read it, so they do not take back the date that a batch has just stamped into it. Test: `InrBillingRecordServiceUnitTest`, `InrRowPageJspIntegrationTest`. Recordings: the script and the two buttons of
+  the window; the answer to a deletion with an invalid code.
 
 ## Nothing reaches it
 

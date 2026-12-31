@@ -385,7 +385,7 @@ async function stepA11(s, administration) {
     const shown = popup.getByText(INR_MISSING, { exact: true }).waitFor({ timeout: 20000 }).then(() => 'shown', () => 'absent');
     const posted = s.context.waitForEvent('response', { timeout: 20000, predicate: r => r.request().method() === 'POST'
       && new URL(r.url()).pathname.endsWith('/billing/CA/ON/inr/DbUpdateINRbilling') });
-    await popup.locator('input[name="inraction"][value="update"]').click({ noWaitAfter: true });
+    await popup.locator('input[type="submit"][value="update"]').click({ noWaitAfter: true });
     const response = await posted;
     check(response.status() === 200, `The INR update answered HTTP ${response.status()}`);
     await Promise.race([closed, shown]);
