@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnFormBillFormResolver.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 51,
-    "lines": 98.04,
-    "instructions": 98.52,
-    "branches": 76.79,
-    "sourceBlob": "f13cf18aaa7b4f979891334a27033886dc4581e1"
+    "executableLines": 60,
+    "lines": 98.33333333333333,
+    "instructions": 98.84169884169884,
+    "branches": 89.39393939393939,
+    "sourceBlob": "da12d123273c6134d0c6f78966dbd92fdd1b457e"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0d162fe1189402b52ae74e8df1e9587dc4de2432062422d47942380fc7894541"
 }

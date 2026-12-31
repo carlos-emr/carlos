@@ -28,6 +28,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -71,6 +72,60 @@ class AttachDocumentJspIntegrationTest {
     static void stopServer() throws Exception {
         if (server != null) {
             server.close();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,true", "false,true", "true,false", "false,false"})
+    void shouldKeepOneControlPerDocument_acrossGroupsAndShowMore(boolean grouped, boolean writable) throws Exception {
+        List<EDoc> documents = new ArrayList<>();
+        Map<String, List<EDoc>> groups = new LinkedHashMap<>();
+        for (int id = 1; id <= 23; id++) {
+            EDoc document = new EDoc();
+            document.setDocId(Integer.toString(id));
+            document.setDescription("Repeated title");
+            String type = id > 21 ? "" : id % 2 == 0 ? "Letter" : "Imaging <em> & scans";
+            document.setType(type);
+            documents.add(document);
+            groups.computeIfAbsent(type, ignored -> new ArrayList<>()).add(document);
+        }
+
+        Document html = server.request(PAGE)
+                .header("Accept-Language", "fr-CA")
+                .render(request -> {
+                    request.getSession().setAttribute("userrole", "doctor");
+                    request.getSession().setAttribute("user", "999998");
+                    request.setAttribute("demographicNo", "1001");
+                    request.setAttribute("canManageAttachments", writable);
+                    request.setAttribute("allDocuments", documents);
+                    if (grouped) {
+                        request.setAttribute("documentGroups", groups);
+                    }
+                }).assertOk().document();
+
+        Element list = html.getElementById("documentList");
+        if (grouped) {
+            assertThat(list.select("h3").eachText()).containsExactly("Imaging <em> & scans", "Letter",
+                    ResourceBundle.getBundle("oscarResources", Locale.CANADA_FRENCH)
+                            .getString("encounter.LeftNavBar.docs.otherFolder"));
+            assertThat(list.select("h3 em")).isEmpty();
+            assertThat(list.select("li.doc.d-none h3")).hasSize(1);
+        } else {
+            assertThat(list.select("h3")).isEmpty();
+        }
+        assertThat(list.select("li.doc:not(.d-none)")).hasSize(20);
+        assertThat(list.select("li.doc.d-none")).hasSize(3);
+        assertThat(list.select("button.show-all-button:not(.d-none)").text()).contains("3");
+        assertThat(list.select("input[disabled]")).hasSize(writable ? 0 : 24);
+        assertThat(list.select("input[name]")).hasSize(23);
+        List<EDoc> expected = grouped ? groups.values().stream().flatMap(List::stream).toList() : documents;
+        assertThat(list.select("input.document_check[name=docNo]")).extracting(Element::val)
+                .containsExactlyElementsOf(expected.stream().map(EDoc::getDocId).toList());
+        for (EDoc document : documents) {
+            String id = document.getDocId();
+            Element row = list.getElementById("docNo" + id).parent();
+            assertThat(row.selectFirst("label").attr("for")).isEqualTo("docNo" + id);
+            assertThat(row.selectFirst("button.preview-button").attr("onclick")).contains(SafeEncode.forJavaScript("eDocId=" + id + "&"));
         }
     }
 

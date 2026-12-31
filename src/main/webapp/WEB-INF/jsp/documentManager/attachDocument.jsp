@@ -1,6 +1,7 @@
 <%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    Modified by CARLOS Contributors in 2026 for consultation document grouping.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
@@ -147,6 +148,13 @@
         #attachDocumentsPanel {
             width: 100%;
             font-size: x-small;
+        }
+
+        #documentList h3 {
+            margin: 0;
+            padding: 6px 0 2px;
+            font-weight: bold;
+            overflow-wrap: anywhere;
         }
 
         .preview-button {
@@ -592,20 +600,30 @@
                                             onclick="showAll(this, 'doc')"><fmt:message key="encounter.oscarConsultationRequest.AttachDocPopup.showMoreDocuments"><fmt:param value="${allDocuments.size() - 20}"/></fmt:message>
                                     </button>
                                 </li>
-                                <c:forEach items="${ allDocuments }" var="document" varStatus="loop">
-                                    <c:set var="documentPreviewParameters">method=renderEDocPDF&eDocId=${carlos:forUriComponent(document.docId)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
-                                    <c:set var="documentPreviewOnclick">getPdf('DOC', '${carlos:forJavaScript(document.docId)}', '${carlos:forJavaScript(documentPreviewParameters)}')</c:set>
-                                    <li class="doc ${loop.index > 19 ? 'd-none' : ''}">
-                                        <input class="document_check" type="checkbox" name="docNo"
-                                               id="docNo${document.docId}" value="${document.docId}"
-                                               title="${ carlos:forHtmlAttribute(document.description) }"
-                                               <c:if test="${attachmentSelectionDisabled}">disabled="disabled"</c:if>/>
-                                        <label for="docNo${document.docId}">${carlos:forHtml(document.description)} ${carlos:forHtml(document.observationDate)}</label>
-                                        <button class="preview-button" type="button" title="${carlos:forHtmlAttribute(previewAction)}"
-                                                 onclick="${carlos:forHtmlAttribute(documentPreviewOnclick)}">
-                                            ${carlos:forHtmlContent(previewAction)}
-                                        </button>
-                                    </li>
+                                <%-- A flat picker has one unlabelled group. Count only documents toward Show More. --%>
+                                <c:set var="groupedDocuments" value="${not empty requestScope.documentGroups}"/>
+                                <fmt:message var="otherDocuments" key="encounter.LeftNavBar.docs.otherFolder"/>
+                                <c:set var="groupOffset" value="${0}"/>
+                                <c:forEach items="${groupedDocuments ? requestScope.documentGroups : {'': allDocuments}}" var="group">
+                                    <c:forEach items="${group.value}" var="document" varStatus="loop">
+                                        <c:set var="documentPreviewParameters">method=renderEDocPDF&eDocId=${carlos:forUriComponent(document.docId)}&demographicNo=${carlos:forUriComponent(demographicNo)}</c:set>
+                                        <c:set var="documentPreviewOnclick">getPdf('DOC', '${carlos:forJavaScript(document.docId)}', '${carlos:forJavaScript(documentPreviewParameters)}')</c:set>
+                                        <li class="doc ${groupOffset + loop.index >= 20 ? 'd-none' : ''}">
+                                            <c:if test="${groupedDocuments and loop.first}">
+                                                <h3>${carlos:forHtmlContent(empty group.key ? otherDocuments : group.key)}</h3>
+                                            </c:if>
+                                            <input class="document_check" type="checkbox" name="docNo"
+                                                   id="docNo${document.docId}" value="${document.docId}"
+                                                   title="${ carlos:forHtmlAttribute(document.description) }"
+                                                   <c:if test="${attachmentSelectionDisabled}">disabled="disabled"</c:if>/>
+                                            <label for="docNo${document.docId}">${carlos:forHtml(document.description)} ${carlos:forHtml(document.observationDate)}</label>
+                                            <button class="preview-button" type="button" title="${carlos:forHtmlAttribute(previewAction)}"
+                                                     onclick="${carlos:forHtmlAttribute(documentPreviewOnclick)}">
+                                                ${carlos:forHtmlContent(previewAction)}
+                                            </button>
+                                        </li>
+                                    </c:forEach>
+                                    <c:set var="groupOffset" value="${groupOffset + fn:length(group.value)}"/>
                                 </c:forEach>
                             </ul>
                         </td>

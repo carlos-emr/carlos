@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManage2Action;
 import io.github.carlos_emr.carlos.documentManager.actions.DocumentPreview2Action;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayContacts2Action;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDx2Action;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayMsg2Action;
@@ -242,6 +243,7 @@ class Consolidated3043SpringLifecycleIntegrationTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(DocumentAttachmentManager.class, mock(DocumentAttachmentManager.class));
         replaceSpringUtilsBean(EFormRenderApprovalService.class, mock(EFormRenderApprovalService.class));
         replaceSpringUtilsBean(PdfPreviewCapabilityService.class, mock(PdfPreviewCapabilityService.class));
+        replaceSpringUtilsBean(EchartDisplayPreferenceResolver.class, mock(EchartDisplayPreferenceResolver.class));
         replaceSpringUtilsBean(FormsManager.class, mock(FormsManager.class));
         replaceSpringUtilsBean(ConsultationManager.class, mock(ConsultationManager.class));
 
