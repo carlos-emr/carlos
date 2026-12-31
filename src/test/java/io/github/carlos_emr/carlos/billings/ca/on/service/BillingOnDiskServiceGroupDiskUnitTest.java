@@ -973,7 +973,8 @@ class BillingOnDiskServiceGroupDiskUnitTest extends CarlosUnitTestBase {
 
         service.generateNewDisk(allProvidersRequest());
 
-        assertThat(outputDirectory.resolve("solo.txt")).hasContent("FAKE solo claim");
+        assertThat(outputDirectory.resolve("solo.txt"))
+                .hasBinaryContent("FAKE solo claim\032".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         assertThat(outputDirectory.resolve("solo.html")).hasContent("<html>FAKE solo claim</html>");
         verify(transactionService).finalizeGeneratedDisk(eq(writer), eq(DISK_ID), any());
         verify(transactionService, never()).retireUnpublishedDisk(DISK_ID);
