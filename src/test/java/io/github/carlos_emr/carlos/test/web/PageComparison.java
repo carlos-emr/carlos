@@ -8,8 +8,10 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -19,6 +21,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
@@ -36,12 +39,15 @@ import org.jsoup.nodes.TextNode;
  * <p>What a page says and does must be the same: every element with its attributes and its text. Different may be</p>
  * <ul>
  * <li>what is for scripts: script elements, event attributes, {@code data-…} attributes, a link that had a
- *     {@code javascript:} address. The report lists it, before and after, and names each control that had a handler
- *     and shows no sign of a new one;</li>
+ *     {@code javascript:} address. The report lists it, before and after, and names each script and each control with a
+ *     handler that shows no sign of a new one;</li>
  * <li>what is for the look, such as style sheets, {@code class} or {@code bgcolor}. The report lists it, and
  *     {@code scripts/compare-page-look.js} compares the pictures of the two pages;</li>
- * <li>what has been added for keyboards and screen readers.</li>
+ * <li>what has been added for keyboards and screen readers. The report lists it, because it can also do more than was
+ *     meant.</li>
  * </ul>
+ *
+ * <p>A page that has failed cannot be compared, also if it failed in the same way before.</p>
  *
  * <p>The use is described in docs/architecture/pages.md, "Compare a page with the one before".</p>
  *
@@ -62,8 +68,12 @@ public final class PageComparison {
             "cellpadding", "cellspacing", "bgcolor", "background", "bordercolor", "color", "face", "size", "nowrap", "clear",
             "noshade", "hspace", "vspace", "rules", "frame", "bgproperties", "text", "link", "vlink", "alink", "topmargin",
             "leftmargin", "rightmargin", "bottommargin", "marginwidth", "marginheight");
+    /** The elements whose text keeps each space and each end of a line. */
+    private static final Set<String> KEEP_THEIR_SPACES = Set.of("textarea", "pre", "listing");
     /** These may be new on an element. One that was there keeps its value. */
     private static final Set<String> FOR_ACCESS = Set.of("role", "tabindex", "scope", "for", "id", "lang", "alt");
+    /** Of these, the ones that also change what the keyboard, a click or a script finds. */
+    private static final Set<String> NAMED_WHEN_NEW = Set.of("role", "tabindex", "for", "id");
     /** Elements that differ in their look only, or in what a screen reader says about them. */
     private static final Map<String, String> INSTEAD = Map.of("font", "span", "center", "div", "th", "td");
     /** These may come around a content, or go. The rest of the page does not move then. */
@@ -94,9 +104,14 @@ public final class PageComparison {
             return handlers;
         }
 
+        /** A button of another type sends the form that it stands in. */
+        boolean isPlainButton() {
+            return "button".equals(tag) && "button".equals(attributes.get("type"));
+        }
+
         /** Whether this is a new element around a content that was there before. */
         boolean isNewAround() {
-            return "button".equals(tag) ? attributes.containsKey("data-on-click") && "button".equals(attributes.get("type"))
+            return "button".equals(tag) ? attributes.containsKey("data-on-click") && isPlainButton()
                     : AROUND.contains(tag) && attributes.keySet().stream()
                             .allMatch(name -> isForTheLookOrAccess(name) || name.startsWith("data-"));
         }
@@ -132,7 +147,7 @@ public final class PageComparison {
         public String toString() {
             StringBuilder line = new StringBuilder("  ".repeat(depth));
             if (tag.isEmpty()) {
-                return line.append(text).toString();
+                return line.append(text.replace('\n', '⏎')).toString();
             }
             line.append('<').append(tag);
             attributes.forEach((name, value) -> line.append(' ').append(name).append("=\"").append(value).append('"'));
@@ -148,20 +163,47 @@ public final class PageComparison {
     /**
      * What two answers have in common and what not.
      *
+     * @param failures    why the two cannot be compared; empty if both are answers of the page
      * @param differences what the page says or does in another way; empty if it is the same
-     * @param toCheck     controls whose handler is gone without a visible successor
+     * @param toCheck     what only a person can judge, such as a control whose handler is gone without a visible successor
+     * @param added       what is new for keyboards and screen readers, with the elements that have it
      * @param look        what is written in another way for the look, with its number
      * @param scripts     the scripts and handlers of both
      */
-    record Result(List<String> differences, List<String> toCheck, Map<String, Integer> look, List<String> scripts) {
+    record Result(List<String> failures, List<String> differences, List<String> toCheck, Map<String, List<String>> added,
+                  Map<String, Integer> look, List<String> scripts) {
         Result() {
-            this(new ArrayList<>(), new ArrayList<>(), new LinkedHashMap<>(), new ArrayList<>());
+            this(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new TreeMap<>(), new LinkedHashMap<>(), new ArrayList<>());
+        }
+
+        State state() {
+            if (!failures.isEmpty()) {
+                return State.NOT_COMPARED;
+            }
+            if (!differences.isEmpty()) {
+                return State.DIFFERENT;
+            }
+            return toCheck.isEmpty() ? State.SAME : State.TO_CHECK;
         }
 
         void looks(String before, String after) {
             if (!before.equals(after)) {
                 look.merge(before + " -> " + after, 1, Integer::sum);
             }
+        }
+    }
+
+    /** What the report says about a page, and in how many words at its end. */
+    enum State {
+        SAME("same", "say and do the same"), TO_CHECK("CHECK", "to check"), DIFFERENT("DIFFERENT", "different"),
+        NOT_COMPARED("NOT COMPARED", "not compared");
+
+        private final String name;
+        private final String counted;
+
+        State(String name, String counted) {
+            this.name = name;
+            this.counted = counted;
         }
     }
 
@@ -182,8 +224,13 @@ public final class PageComparison {
         if (before.status() != after.status() || !before.target().equals(after.target())) {
             differences.add("status " + before.status() + " " + before.target() + " -> " + after.status() + " " + after.target());
         }
-        if (!before.failure().equals(after.failure())) {
-            differences.add("failure " + before.failure() + " -> " + after.failure());
+        for (PageRecording answer : List.of(before, after)) {
+            if (answer.status() >= 500 || !answer.failure().isEmpty()) {
+                result.failures().add((answer == before ? "before: " : "after: ") + answer.status() + " " + answer.failure());
+            }
+        }
+        if (!result.failures().isEmpty()) {
+            return result;
         }
         if (!before.body().stripLeading().startsWith("<") || !after.body().stripLeading().startsWith("<")) {
             if (!before.body().strip().equals(after.body().strip())) {
@@ -192,16 +239,33 @@ public final class PageComparison {
             }
             return result;
         }
-        Document old = Jsoup.parse(before.body());
-        Document now = Jsoup.parse(after.body());
+        Document old = parse(before);
+        Document now = parse(after);
         result.looks(doctype(old), doctype(now));
         compareStyles(takeStyles(old), takeStyles(now), result);
+        compareScripts(scripts(old), scripts(now), result);
         List<Part> oldParts = parts(old, result, "before");
         result.scripts().add("before: policy " + (before.policy().isEmpty() ? "none" : before.policy()));
         List<Part> nowParts = parts(now, result, "after");
         result.scripts().add("after: policy " + (after.policy().isEmpty() ? "none" : after.policy()));
         new Alignment(oldParts, nowParts, result).run();
+        Map<String, Long> oldIds = ids(old);
+        ids(now).forEach((id, times) -> {
+            if (times > 1 && times > oldIds.getOrDefault(id, 0L)) {
+                result.toCheck().add("the id " + id + " stands on " + times + " elements now, and a script finds only the first");
+            }
+        });
         return result;
+    }
+
+    /** A browser reads each end of a line as one character. */
+    private static Document parse(PageRecording answer) {
+        return Jsoup.parse(answer.body().replace("\r\n", "\n").replace('\r', '\n'));
+    }
+
+    private static Map<String, Long> ids(Document page) {
+        return page.select("[id]").stream().map(Element::id).filter(id -> !id.isEmpty())
+                .collect(Collectors.groupingBy(id -> id, TreeMap::new, Collectors.counting()));
     }
 
     private static String doctype(Document page) {
@@ -228,6 +292,19 @@ public final class PageComparison {
         }
         old.stream().filter(style -> !now.contains(style)).forEach(style -> result.looks(cut(style, 100), "nothing"));
         now.stream().filter(style -> !old.contains(style)).forEach(style -> result.looks("nothing", cut(style, 100)));
+    }
+
+    private static Set<String> scripts(Document page) {
+        return page.select("script").stream().map(script -> BUILD.matcher(describe(script)).replaceAll(""))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** A script that has moved leaves another one behind. */
+    private static void compareScripts(Set<String> old, Set<String> now, Result result) {
+        if (old.containsAll(now)) {
+            old.stream().filter(script -> !now.contains(script))
+                    .forEach(script -> result.toCheck().add("the script " + script + " is gone, and no other came"));
+        }
     }
 
     private static List<Part> parts(Document page, Result result, String when) {
@@ -260,15 +337,28 @@ public final class PageComparison {
     }
 
     private static void collectText(TextNode text, Part parent, List<Part> parts) {
-        String words = spaced(text.getWholeText());
+        boolean isExact = keepsItsSpaces(parent);
+        String words = isExact ? text.getWholeText() : spaced(text.getWholeText());
+        if (isExact && "textarea".equals(parent.tag()) && words.startsWith("\n")) {
+            // The browser leaves out the end of the line directly behind the tag.
+            words = words.substring(1);
+        }
         if (words.isEmpty()) {
             return;
         }
         // Two texts side by side were divided by a comment or a script, which nobody sees.
         if (!parts.isEmpty() && parts.getLast().tag().isEmpty() && parts.getLast().parent() == parent && isNeighbour(text)) {
-            words = parts.removeLast().text() + " " + words;
+            words = parts.removeLast().text() + (isExact ? "" : " ") + words;
         }
         parts.add(text(parent, words));
+    }
+
+    private static boolean keepsItsSpaces(Part around) {
+        Part next = around;
+        while (next != null && !KEEP_THEIR_SPACES.contains(next.tag())) {
+            next = next.parent();
+        }
+        return next != null;
     }
 
     private static Part text(Part parent, String words) {
@@ -423,14 +513,28 @@ public final class PageComparison {
                 return;
             }
             result.looks("nothing", part.look());
+            describeAdded(Map.of(), part);
             if ("button".equals(part.tag())) {
                 newButtons.add(part.element());
             }
         }
 
+        /** Names what is new on an element. */
+        private void describeAdded(Map<String, String> before, Part after) {
+            after.attributes().forEach((name, value) -> {
+                if (!before.containsKey(name) && name.matches("on[a-z]+")) {
+                    result.toCheck().add(after.name() + " has a new " + name + "=\"" + cut(value, 90) + "\"");
+                } else if (!before.containsKey(name) && NAMED_WHEN_NEW.contains(name)) {
+                    // The id is in the name of the element already.
+                    result.added().computeIfAbsent("id".equals(name) ? name : name + "=\"" + value + "\"", key -> new ArrayList<>())
+                            .add(after.name());
+                }
+            });
+        }
+
         /** Whether both say and do the same. */
         private static boolean isSame(Part old, Part now) {
-            boolean isButtonNow = old.isLinkForAScript() && "button".equals(now.tag());
+            boolean isButtonNow = old.isLinkForAScript() && now.isPlainButton();
             if (!old.text().equals(now.text()) || !isButtonNow
                     && !INSTEAD.getOrDefault(old.tag(), old.tag()).equals(INSTEAD.getOrDefault(now.tag(), now.tag()))) {
                 return false;
@@ -468,6 +572,7 @@ public final class PageComparison {
                 return;
             }
             result.looks(before.look(), after.look());
+            describeAdded(before.attributes(), after);
             if (before.isLinkForAScript() && !before.attributes().get("href").equals(after.attributes().get("href"))) {
                 result.scripts().add("link " + before.name() + ": " + before.attributes().get("href") + " -> "
                         + after.attributes().getOrDefault("href", "a button"));
@@ -503,36 +608,47 @@ public final class PageComparison {
     }
 
     static boolean report(Map<String, PageRecording> before, Map<String, PageRecording> after, Appendable out) throws IOException {
-        int same = 0;
+        Map<State, Integer> states = new EnumMap<>(State.class);
         int looks = 0;
         Set<String> names = new TreeSet<>(before.keySet());
         names.addAll(after.keySet());
         for (String name : names) {
             PageRecording old = before.get(name);
             PageRecording now = after.get(name);
+            Result result;
             if (old == null || now == null) {
-                out.append("DIFFERENT ").append(name).append(": only ").append(old == null ? "after" : "before").append('\n');
-                continue;
+                result = new Result();
+                result.failures().add("only " + (old == null ? "after" : "before"));
+            } else {
+                result = compare(old, now);
             }
-            Result result = compare(old, now);
-            boolean isSame = result.differences().isEmpty();
-            same += isSame ? 1 : 0;
+            states.merge(result.state(), 1, Integer::sum);
             looks += result.look().isEmpty() ? 0 : 1;
-            out.append(isSame ? "same      " : "DIFFERENT ").append(name).append("  ").append(cut(now.request(), 160)).append('\n');
+            out.append(String.format("%-12s", result.state().name)).append(' ').append(name).append("  ")
+                    .append(cut((now == null ? old : now).request(), 160)).append('\n');
             for (String line : lines(result)) {
                 out.append("    ").append(line).append('\n');
             }
         }
-        out.append(same + " of " + names.size() + " answers say and do the same\n");
+        out.append(String.valueOf(states.getOrDefault(State.SAME, 0))).append(" of ").append(String.valueOf(names.size()))
+                .append(" answers ").append(State.SAME.counted);
+        for (State state : List.of(State.TO_CHECK, State.DIFFERENT, State.NOT_COMPARED)) {
+            if (states.containsKey(state)) {
+                out.append(", ").append(String.valueOf(states.get(state))).append(' ').append(state.counted);
+            }
+        }
+        out.append('\n');
         if (looks > 0) {
             out.append(looks + " have other elements or attributes for the look (LOOK): compare the pictures with scripts/compare-page-look.js\n");
         }
-        return same == names.size() && !names.isEmpty();
+        return states.keySet().equals(Set.of(State.SAME));
     }
 
     private static List<String> lines(Result result) {
-        List<String> lines = new ArrayList<>(result.differences());
+        List<String> lines = new ArrayList<>(result.failures());
+        lines.addAll(result.differences());
         result.toCheck().forEach(line -> lines.add("CHECK " + line));
+        result.added().forEach((what, elements) -> lines.add("ADDED " + what + ": " + String.join(", ", elements)));
         result.look().forEach((change, times) -> lines.add("LOOK " + times + "x " + change));
         lines.addAll(result.scripts());
         return lines;

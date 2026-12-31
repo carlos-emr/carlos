@@ -556,7 +556,7 @@ A page must look and work the same after you have changed its inside. Compare it
    `controller(…)` makes the controller and its services from the beans of the test. So the same test runs before and
    after, although the controller gets other arguments. Cover each branch of the page: with and without rows, each right,
    each province, values with quotes and tags, a refused form.
-2. Record what the old page answers, change the page, and record again:
+2. Record what the old page answers, change the page, and record again. Each run replaces what the test has recorded there before:
 
    ```bash
    mvn test -Dtest=LabReviewsPageTest -Dcarlos.pages.record=/tmp/pages/before
@@ -569,21 +569,30 @@ A page must look and work the same after you have changed its inside. Compare it
        io.github.carlos_emr.carlos.test.web.PageComparison /tmp/pages/before /tmp/pages/after
    ```
 
-The report says `same` if the page says and does the same: texts, fields, values, addresses. Under each page it lists the
-scripts and the handlers before and after. `CHECK` marks a control that had a handler and names no action now. Read the
-list: each function that a control had must have a successor, or a reason why it has none. `LOOK` marks style sheets,
-elements and attributes that only change the look, for example `align` that has become a class. The report cannot say
-whether they look the same. Compare the pictures of the same two folders in a browser:
+The report has a word for each answer, and its last line counts them:
+
+| Word | What it means |
+| --- | --- |
+| `same` | The page says and does the same: texts, fields, values, addresses, and each control that had a handler has a new one |
+| `CHECK` | Only you can judge it. A control had a handler and names no action now, a script is gone and no other came, an element has a new `on…`, an id is there twice. Each function that a control had must have a successor, or a reason why it has none |
+| `DIFFERENT` | The lines below show what. A link that has become a button without `type="button"` is one of these, because it now sends the form |
+| `NOT COMPARED` | One of the two has failed or is missing. The test forgets a bean, for example. Repair that first |
+
+The exit code is 0 only if every answer is `same`. Below each page you find the scripts and handlers before and after. `ADDED`
+names what is new for keyboards and screen readers, such as `tabindex`, `role` and ids. `LOOK` names style sheets, elements and
+attributes that only change the look, for example `align` that has become a class. The report cannot say whether they look the
+same. Compare the pictures of the same two folders in a browser:
 
 ```bash
 node scripts/compare-page-look.js /tmp/pages/before /tmp/pages/after \
     --webapp-before /tmp/carlos-before/src/main/webapp --pictures /tmp/pages/pictures
 ```
 
-It draws each page twice, as the server has sent it and with its scripts, and names what has moved or has another colour or
-size. A table whose script is faster than the font gets other widths. So a page that differs with its scripts is drawn up to
-four times. A part that is hidden when the page opens is in no picture: look at it yourself. `--webapp-before` is a
-checkout from before your change, with the old scripts and style sheets.
+It draws each page three times: as the server has sent it, with its scripts, and as it is printed. It names what has moved or
+has another colour or size, a page that it could not compare, and each script or style sheet that it did not find. A table whose
+script is faster than the font gets other widths. So a page that differs with its scripts is drawn up to four times. A part that
+is hidden when the page opens is in no picture: look at it yourself. `--webapp-before` is a checkout from before your change,
+with the old scripts and style sheets.
 
 A difference that you want is a decision. Say it in the commit, and have the test check it. Dates of today and random
 numbers differ in every run. Give them to the assembler with a `Clock`, or have the page test ignore them.

@@ -7,7 +7,9 @@ package io.github.carlos_emr.carlos.test.web;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -179,16 +181,109 @@ class PageComparisonUnitTest {
     }
 
     @Test
-    void shouldReportPagesOfOneSideOnly_asDifferent() throws IOException {
+    void shouldCompareEachSpaceAndLine_whereTheElementKeepsThem() {
+        String field = "<form><textarea name=note>%s</textarea></form>";
+        assertThat(compare(field.formatted("One\nTwo"), field.formatted("\r\nOne\r\nTwo")).differences()).isEmpty();
+        for (String other : List.of("One Two", "\n\nOne\nTwo", "One\nTwo\n", " One\nTwo", "")) {
+            assertThat(compare(field.formatted("One\nTwo"), field.formatted(other)).differences()).as(other).isNotEmpty();
+        }
+        assertThat(compare("<pre>a   1\n<b>b</b> 2</pre>", "<pre>a   1\n<b>b</b> 2</pre>").differences()).isEmpty();
+        assertThat(compare("<pre>a   1\n<b>b</b> 2</pre>", "<pre>a 1\n<b>b</b> 2</pre>").differences())
+                .extracting(String::strip).containsExactly("-       a   1⏎", "+       a 1⏎");
+        assertThat(compare("<p>a   1\nb</p>", "<p>a 1 b</p>").differences()).isEmpty();
+    }
+
+    @Test
+    void shouldNotCompare_whenAPageHasFailed() {
+        PageRecording page = recording("<p>1</p>");
+        PageRecording failed = new PageRecording("GET /x", 500, "", "", "java.lang.IllegalStateException: no bean", "<p>1</p>");
+        PageRecording errorPage = new PageRecording("GET /x", 503, "", "", "", "<p>1</p>");
+        for (PageRecording other : List.of(failed, errorPage)) {
+            assertThat(PageComparison.compare(other, other).state()).isEqualTo(PageComparison.State.NOT_COMPARED);
+            assertThat(PageComparison.compare(page, other).state()).isEqualTo(PageComparison.State.NOT_COMPARED);
+            assertThat(PageComparison.compare(other, page).failures()).hasSize(1);
+        }
+        assertThat(PageComparison.compare(page, page).state()).isEqualTo(PageComparison.State.SAME);
+    }
+
+    @Test
+    void shouldNameWhatIsNew_forKeyboardsAndScreenReaders() {
+        PageComparison.Result result = compare("<p><input name=n><input name=m><span>text</span></p>",
+                "<p role=group><input name=n id=n tabindex=-1><input name=m tabindex=-1><label for=n>text</label></p>");
+
+        assertThat(result.differences()).isEmpty();
+        assertThat(result.state()).isEqualTo(PageComparison.State.SAME);
+        assertThat(result.added()).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "role=\"group\"", List.of("p \"text\""), "id", List.of("input[id=n][name=n]"),
+                "tabindex=\"-1\"", List.of("input[id=n][name=n]", "input[name=m]"), "for=\"n\"", List.of("label \"text\"")));
+    }
+
+    @Test
+    void shouldAskAPerson_whenAnIdIsThereTwiceOrAHandlerIsNew() {
+        assertThat(compare("<p id=a>1</p><input name=n>", "<p id=a>1</p><input name=n id=a>").toCheck()).singleElement().asString()
+                .contains("the id a", "2 elements");
+        assertThat(compare("<p id=a>1</p><p id=a>2</p>", "<p id=a>1</p><p id=a>2</p>").toCheck()).isEmpty();
+        assertThat(compare("<input name=n>", "<input name=n onfocus=f()>").toCheck())
+                .containsExactly("input[name=n] has a new onfocus=\"f()\"");
+        assertThat(compare("<input name=n>", "<input name=n data-on-focus=x>").toCheck()).isEmpty();
+    }
+
+    @Test
+    void shouldAskAPerson_whenAScriptIsGoneAndNoOtherCame() {
+        String page = "<html><body><p>Saved</p>%s</body></html>";
+        String closes = page.formatted("<script>opener.refresh(); window.close();</script>");
+        String libraries = page.formatted("<script src='/js/a.js'></script><script src='/js/b.js'></script>");
+
+        assertThat(compare(closes, page.formatted("")).toCheck())
+                .containsExactly("the script inline, 1 lines: opener.refresh(); window.close(); is gone, and no other came");
+        assertThat(compare(libraries, page.formatted("<script src='/js/a.js?v=0123456789'></script>")).toCheck())
+                .containsExactly("the script /js/b.js is gone, and no other came");
+        assertThat(compare(closes, page.formatted("<script src='/js/close.js'></script>")).toCheck()).isEmpty();
+    }
+
+    @Test
+    void shouldFindADifference_whenTheButtonOfALinkSendsTheForm() {
+        String link = "<form><a href='#' onclick='f()'>Go</a></form>";
+        assertThat(compare(link, "<form><button type=button data-on-click=x>Go</button></form>").differences()).isEmpty();
+        assertThat(compare(link, "<form><button data-on-click=x>Go</button></form>").differences()).isNotEmpty();
+        assertThat(compare(link, "<form><button type=submit data-on-click=x>Go</button></form>").differences()).isNotEmpty();
+    }
+
+    @Test
+    void shouldCountEachState_inTheReport() throws IOException {
+        PageRecording failed = new PageRecording("GET /x", 500, "", "", "", "");
         StringBuilder out = new StringBuilder();
 
-        assertThat(PageComparison.report(Map.of("a", recording(BEFORE), "b", recording(BEFORE)),
-                Map.of("a", recording(AFTER)), out)).isFalse();
+        assertThat(PageComparison.report(
+                Map.of("a", recording(BEFORE), "b", recording(BEFORE), "c", failed, "d", recording("<p>1</p>"), "e", recording("<body onload=f()>1</body>")),
+                Map.of("a", recording(AFTER), "c", failed, "d", recording("<p>2</p>"), "e", recording("<body>1</body>")), out)).isFalse();
 
         assertThat(out.toString().lines().filter(line -> !line.startsWith(" "))).containsExactly(
-                "same      a  GET /x", "DIFFERENT b: only before", "1 of 2 answers say and do the same",
+                "same         a  GET /x", "NOT COMPARED b  GET /x", "NOT COMPARED c  GET /x", "DIFFERENT    d  GET /x", "CHECK        e  GET /x",
+                "1 of 5 answers say and do the same, 1 to check, 1 different, 2 not compared",
                 "1 have other elements or attributes for the look (LOOK): compare the pictures with scripts/compare-page-look.js");
+        assertThat(out).contains("    only before\n", "    before: 500");
+    }
+
+    @Test
+    void shouldBeContent_onlyIfAllPagesAreTheSame() throws IOException {
+        Map<String, PageRecording> old = Map.of("a", recording("<body onload=f()>1</body>"));
+        assertThat(PageComparison.report(old, old, new StringBuilder())).isTrue();
+        assertThat(PageComparison.report(old, Map.of("a", recording("<body>1</body>")), new StringBuilder())).isFalse();
         assertThat(PageComparison.report(Map.of(), Map.of(), new StringBuilder())).isFalse();
+    }
+
+    @Test
+    void shouldRemoveTheRecordingsOfAnEarlierRun_ofTheSameTest() throws IOException {
+        for (String name : List.of("ATest.should-1", "ATest.should-12", "ATest.shouldNot-1", "BTest.should-1")) {
+            Files.writeString(folder.resolve(name + ".page"), "");
+        }
+
+        PageRecording.removeEarlierRecordings(folder, "ATest.should");
+
+        try (Stream<Path> left = Files.list(folder)) {
+            assertThat(left.map(file -> file.getFileName().toString())).containsExactlyInAnyOrder("ATest.shouldNot-1.page", "BTest.should-1.page");
+        }
     }
 
     private static PageComparison.Result compare(String before, String after) {

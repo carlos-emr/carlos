@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -39,14 +40,25 @@ record PageRecording(String request, int status, String target, String policy, S
             return;
         }
         String test = StackWalker.getInstance().walk(PageRecording::nameOfTest);
-        int number = NUMBERS.merge(test, 1, Integer::sum);
+        Path file = Path.of(folder).resolve(test + "-" + NUMBERS.merge(test, 1, Integer::sum) + ".page");
+        Files.createDirectories(file.getParent());
+        if (file.getFileName().toString().equals(test + "-1.page")) {
+            removeEarlierRecordings(file.getParent(), test);
+        }
         String policy = String.join(" | ", page.headers().allValues("Content-Security-Policy").stream()
                 .filter(value -> value.contains("script-src")).toList());
         PageRecording recording = new PageRecording(request, page.status(), page.header("Location").orElse(""), policy,
                 page.failure().map(Throwable::toString).orElse(""), page.body());
-        Path file = Path.of(folder).resolve(test + "-" + number + ".page");
-        Files.createDirectories(file.getParent());
         Files.writeString(file, recording.toText());
+    }
+
+    /** A test can ask for fewer pages than before. The last ones would be compared again and again. */
+    static void removeEarlierRecordings(Path folder, String test) throws IOException {
+        try (Stream<Path> files = Files.list(folder)) {
+            for (Path file : files.filter(file -> file.getFileName().toString().matches(Pattern.quote(test) + "-\\d+\\.page")).toList()) {
+                Files.delete(file);
+            }
+        }
     }
 
     /** The outermost method of a test class: a test can ask through methods of its own. */

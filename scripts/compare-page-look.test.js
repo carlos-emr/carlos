@@ -37,7 +37,7 @@ test('a difference is described with its place and its text', async () => {
   assert.match(lines[0], /^as drawn by the server: \d+ points differ, between \d+,\d+ and \d+,\d+$/);
   assert.equal(lines[1], '  "Good": color rgb(255, 0, 0) -> rgb(0, 0, 255)');
   assert.match(lines[2], /^with its scripts: /);
-  assert.equal(pictures.length, 2);
+  assert.deepEqual(pictures.map(([view]) => view), ['as drawn by the server', 'with its scripts', 'in print']);
 });
 
 test('scripts run under the policy of the page, with the files of the application only', async () => {
@@ -70,24 +70,70 @@ test('an address leads to a file of the application and to nothing else', () => 
   assert.equal(fileOf(webapp, 'http://127.0.0.1/carlos/WEB-INF/web.xml'), null);
 });
 
+test('a page that is printed in another way is not the same', async () => {
+  const printed = (note) => page(`<style>@media print {.note {display: none}}</style><p>Text</p>${note}`);
+  const {lines, pictures} = await compare(browser, printed('<p class="note">Note</p>'), printed('<p class="note" style="display: block">Note</p>'));
+  assert.match(lines[0], /^in print: \d+ points differ/);
+  assert.deepEqual(pictures.map(([view]) => view), ['in print']);
+});
+
+test('a script and a style sheet that are not in the application are named', async () => {
+  const files = {webapp: path.join(folder, 'webapp'), webappBefore: path.join(folder, 'webapp')};
+  const linked = page('<p>Text</p><link rel="stylesheet" href="/carlos/css/gone.css?v=1"><script src="/carlos/js/x.js"></script>');
+  const {lines, missing} = await compare(browser, linked, page(linked.body.replace('x.js', 'gone.js') + '<img src="/carlos/gone.png">'), files);
+  assert.deepEqual(missing, ['before: no file /carlos/css/gone.css', 'after: no file /carlos/css/gone.css', 'after: no file /carlos/js/gone.js']);
+  assert.ok(lines.length > 0);
+});
+
+/** Writes the answers of page tests as PageRecording.java does. */
+const record = (side, name, body, {status = 200, failure = ''} = {}) => {
+  fs.mkdirSync(path.join(folder, side), {recursive: true});
+  fs.writeFileSync(path.join(folder, side, name + '.page'), ['GET /carlos/x', status, '', '', failure, body].join('\n'));
+};
+
+test('an answer that cannot be compared is named and never counts as the same', async (t) => {
+  record('old', 'ATest.gone', OLD);
+  record('new', 'ATest.new', NEW);
+  for (const side of ['old', 'new']) {
+    record(side, 'ATest.broken', OLD, {status: 500});
+    record(side, 'ATest.failed', OLD, {failure: 'java.lang.IllegalStateException: no bean'});
+    record(side, 'ATest.good', OLD);
+    record(side, 'ATest.moved', '', {status: 302});
+    record(side, 'ATest.values', '{"a": 1}');
+    record(side, 'ATest.without', '<p>1</p><script src="/carlos/js/gone.js"></script>');
+  }
+  record('old', 'ATest.turned', OLD);
+  record('new', 'ATest.turned', '', {status: 302});
+  const said = [];
+  t.mock.method(console, 'log', (line) => said.push(line));
+  assert.equal(await main([path.join(folder, 'old'), path.join(folder, 'new')]), false);
+  assert.deepEqual(said, [
+    'NOT COMPARED ATest.broken', '    before: status 500', '    after: status 500',
+    'NOT COMPARED ATest.failed', '    before: java.lang.IllegalStateException: no bean', '    after: java.lang.IllegalStateException: no bean',
+    'NOT COMPARED ATest.gone', '    only before',
+    'same         ATest.good',
+    'NOT COMPARED ATest.new', '    only after',
+    'NOT COMPARED ATest.turned', '    a page only before',
+    'NOT COMPARED ATest.without', '    before: no file /carlos/js/gone.js', '    after: no file /carlos/js/gone.js',
+    '1 of 7 pages look the same, 6 not compared',
+    '2 answers are no pages, such as a redirect: PageComparison has compared them',
+  ]);
+});
+
 test('two folders of recordings are compared by their names', async (t) => {
-  const record = (side, name, body, status = 200) => {
-    fs.mkdirSync(path.join(folder, side), {recursive: true});
-    fs.writeFileSync(path.join(folder, side, name + '.page'), ['GET /carlos/x', status, '', '', '', body].join('\n'));
-  };
   record('before', 'ATest.same', OLD);
   record('after', 'ATest.same', NEW);
   record('before', 'ATest.other', OLD);
   record('after', 'ATest.other', NEW.replace('Good', 'Bad'));
-  record('before', 'ATest.refused', '<p>1', 403);
-  record('after', 'ATest.refused', '<p>2', 403);
+  record('before', 'ATest.refused', '<p>1', {status: 403});
+  record('after', 'ATest.refused', '<p>1', {status: 403});
   const said = [];
   t.mock.method(console, 'log', (line) => said.push(line));
   const isSame = await main([path.join(folder, 'before'), path.join(folder, 'after'), '--pictures', path.join(folder, 'pictures')]);
   assert.equal(isSame, false);
-  assert.ok(said.includes('same      ATest.same') && said.includes('DIFFERENT ATest.other'), said.join('\n'));
-  assert.equal(said.at(-1), '1 of 2 pages look the same');
-  assert.equal(fs.readdirSync(path.join(folder, 'pictures')).length, 4);
+  assert.deepEqual(said.filter((line) => !line.startsWith(' ')),
+    ['DIFFERENT    ATest.other', 'same         ATest.refused', 'same         ATest.same', '2 of 3 pages look the same, 1 different']);
+  assert.equal(fs.readdirSync(path.join(folder, 'pictures')).length, 6);
   assert.equal(readRecording(path.join(folder, 'after/ATest.refused.page')).status, 403);
   await assert.rejects(main(['one']), /Usage/);
 });
