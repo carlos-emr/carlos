@@ -64,7 +64,7 @@
     Form Routing:
     - The search goes to DisplayMessages.
     - Each button of the list has an address of its own (MessageListController): ArchiveMessages, MarkMessagesRead and
-      MarkMessagesUnread in the inbox, ReDisplayMessages in the archive. All of them answer with this page.
+      MarkMessagesUnread in the inbox, ReDisplayMessages in the archive. All of them lead back to this page.
 
     @since 2002-11-08
 --%>

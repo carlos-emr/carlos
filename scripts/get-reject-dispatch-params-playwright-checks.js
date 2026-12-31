@@ -263,10 +263,10 @@ async function workflow(s) {
     await page.locator('button[formaction$="/messenger/DeleteMessage"]').waitFor({ timeout: TIMEOUT });
     messageDelete = await captureRequest(page, (url) => url.pathname.endsWith('/messenger/DeleteMessage'),
       () => clickAndAwaitReload(page, page.locator('button[formaction$="/messenger/DeleteMessage"]'), { label: 'message Delete' }));
-    h.assert(messageDelete.status === 200 && messageDelete.params.get('messageNo') === messages.A, `Delete did not post message A (HTTP ${messageDelete.status})`);
+    h.assert(messageDelete.status === 302 && messageDelete.params.get('messageNo') === messages.A, `Delete did not post message A (HTTP ${messageDelete.status})`);
     assertTokenPosted(messageDelete, 'The message Delete');
     await h.assertNotErrorPage(page, 'message list after Delete');
-    h.assert(new URL(page.url()).pathname.endsWith('/messenger/DeleteMessage'),
+    h.assert(new URL(page.url()).pathname.endsWith('/messenger/DisplayMessages'),
       `Delete did not land on the message list (left on ${new URL(page.url()).pathname})`);
     await expectValue(sql, `SELECT IFNULL(GROUP_CONCAT(status),'') FROM messagelisttbl WHERE message=${messages.A}
       AND provider_no=${q(provider)}`, 'del', 'Delete did not delete message A');

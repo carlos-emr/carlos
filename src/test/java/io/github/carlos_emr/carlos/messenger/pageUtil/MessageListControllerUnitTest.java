@@ -65,6 +65,9 @@ import static org.mockito.Mockito.when;
 class MessageListControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String MAILBOX = "/WEB-INF/jsp/messenger/DisplayMessages.jsp";
+    private static final String MAILBOX_ADDRESS = "/carlos/messenger/DisplayMessages";
+    private static final String PATIENT_ADDRESS =
+            "/carlos/messenger/DisplayDemographicMessages?demographic_no=42";
     private static final String PATIENT_LIST = "/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp";
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
@@ -124,8 +127,8 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({"ArchiveMessages, del", "MarkMessagesRead, read", "MarkMessagesUnread, new", "ReDisplayMessages, read"})
     void shouldChangeTheTickedMessages_ofTheUser(String address, String status) throws Exception {
-        assertThat(send("POST", "/messenger/" + address, "messageNo", "100", "messageNo", "200").getForwardedUrl())
-                .isEqualTo(MAILBOX);
+        assertThat(send("POST", "/messenger/" + address, "messageNo", "100", "messageNo", "200").getRedirectedUrl())
+                .isEqualTo(MAILBOX_ADDRESS);
 
         verify(messages).setStatusOfMessages(any(), eq(List.of(100L, 200L)), eq(status));
         verifyNoMoreInteractions(messages);
@@ -133,8 +136,8 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"ArchiveMessages", "MarkMessagesRead", "MarkMessagesUnread", "ReDisplayMessages"})
-    void shouldShowTheMailbox_whenNothingIsTicked(String address) throws Exception {
-        assertThat(send("POST", "/messenger/" + address).getForwardedUrl()).isEqualTo(MAILBOX);
+    void shouldLeadToTheMailbox_whenNothingIsTicked(String address) throws Exception {
+        assertThat(send("POST", "/messenger/" + address).getRedirectedUrl()).isEqualTo(MAILBOX_ADDRESS);
 
         verifyNoInteractions(messages);
     }
@@ -151,20 +154,42 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
     @CsvSource({"0,", "2, 2"})
     void shouldTellThePageHowManyWereNotChanged_afterAChange(int unchanged, Integer told) throws Exception {
         when(messages.setStatusOfMessages(any(), any(), any())).thenReturn(unchanged);
-        MockHttpServletRequest request = pages.signedIn("POST", "/messenger/ArchiveMessages");
-        request.addParameter("messageNo", "100");
 
+        String list = send("POST", "/messenger/ArchiveMessages", "messageNo", "100").getRedirectedUrl();
+
+        assertThat(list).isEqualTo(told == null ? MAILBOX_ADDRESS : MAILBOX_ADDRESS + "?unchanged=" + told);
+        MockHttpServletRequest request = pages.signedIn("GET", "/messenger/DisplayMessages");
+        request.addParameter("unchanged", String.valueOf(unchanged));
         pages.send(request);
-
         assertThat(request.getAttribute("updateFailureCount")).isEqualTo(told);
     }
 
+    /** The window can be loaded again, and shows the box, the order and the search that were open. */
     @ParameterizedTest
-    @CsvSource({"/messenger/DisplayMessages, false, FAKE words", "/messenger/DisplayMessages, true,",
-            "/messenger/ArchiveMessages, false, FAKE words"})
-    void shouldListTheMessagesOfTheUser_withTheSearchThatIsOpen(String address, boolean cleared, String filter)
-            throws Exception {
-        MockHttpServletRequest request = pages.signedIn("POST", address);
+    @CsvSource({"ArchiveMessages, 0", "MarkMessagesRead, 0", "MarkMessagesUnread, 0", "ReDisplayMessages, 2", "DeleteMessage, 0"})
+    void shouldReturnToTheOpenMailbox_afterAChange(String address, String box) throws Exception {
+        access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(new MessageTbl());
+
+        assertThat(send("POST", "/messenger/" + address, "messageNo", "100", "boxType", box, "orderby", "!subject",
+                "searchString", "FAKE & words", "scheduleNav", "1", "demographic_no", "42").getRedirectedUrl())
+                .isEqualTo(MAILBOX_ADDRESS + "?boxType=" + box
+                        + "&orderby=%21subject&searchString=FAKE+%26+words&scheduleNav=1");
+    }
+
+    /** The window of a message that was opened from the list of a patient does not name the patient. */
+    @ParameterizedTest
+    @CsvSource({"42, ?boxType=3&demographic_no=42", "'', ''"})
+    void shouldReturnToTheListOfThePatient_ifThePatientIsNamed(String patient, String expected) throws Exception {
+        access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(new MessageTbl());
+
+        assertThat(send("POST", "/messenger/DeleteMessage", "messageNo", "100", "boxType", "3", "demographic_no", patient)
+                .getRedirectedUrl()).isEqualTo(MAILBOX_ADDRESS + expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, FAKE words", "true,"})
+    void shouldListTheMessagesOfTheUser_withTheSearchThatIsOpen(boolean cleared, String filter) throws Exception {
+        MockHttpServletRequest request = pages.signedIn("POST", "/messenger/DisplayMessages");
         request.addParameter("searchString", "FAKE words");
         request.addParameter("providerNo", "111111");
         if (cleared) {
@@ -182,7 +207,8 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
     void shouldArchiveTheOpenedMessage_whenItIsTheUsersOwn() throws Exception {
         access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(new MessageTbl());
 
-        assertThat(send("POST", "/messenger/DeleteMessage", "messageNo", "100").getForwardedUrl()).isEqualTo(MAILBOX);
+        assertThat(send("POST", "/messenger/DeleteMessage", "messageNo", "100").getRedirectedUrl())
+                .isEqualTo(MAILBOX_ADDRESS);
 
         verify(messages).deleteMessage(any(), eq(100));
     }
@@ -241,11 +267,11 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(messages, sessionBeans);
     }
 
-    /** These two show the list of a patient to every role that may read patients, and ask nothing about this patient. */
+    /** These two need a role that may read patients. The list to which they lead asks for the chart of this patient. */
     @ParameterizedTest
-    @CsvSource({"DeleteMessage, true, 200", "DeleteMessage, false, 404", "ReDisplayMessages, true, 200",
+    @CsvSource({"DeleteMessage, true, 302", "DeleteMessage, false, 404", "ReDisplayMessages, true, 302",
             "ReDisplayMessages, false, 404"})
-    void shouldShowTheListOfAPatient_onlyToARoleThatMayReadPatients(String address, boolean readsPatients, int status)
+    void shouldLeadToTheListOfAPatient_onlyForARoleThatMayReadPatients(String address, boolean readsPatients, int status)
             throws Exception {
         access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(new MessageTbl());
         when(rights.hasPrivilege(any(), eq("_demographic"), eq("r"), any())).thenReturn(readsPatients);
@@ -279,7 +305,7 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
         access.when(() -> MsgAttachmentAccess.find(any(), anyInt())).thenReturn(new MessageTbl());
 
         assertThat(send("POST", "/messenger/UnlinkDemographicMessages", "demographic_no", "42", "messageNo", "100",
-                "messageNo", "200").getForwardedUrl()).isEqualTo(PATIENT_LIST);
+                "messageNo", "200").getRedirectedUrl()).isEqualTo(PATIENT_ADDRESS);
 
         InOrder order = inOrder(sessionBeans, patientLinks);
         order.verify(sessionBeans).resolve(any(), any());
@@ -287,11 +313,11 @@ class MessageListControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldShowTheMessagesOfThePatient_whenNothingIsTickedToUnlink() throws Exception {
+    void shouldLeadToTheMessagesOfThePatient_whenNothingIsTickedToUnlink() throws Exception {
         access.when(() -> MsgAttachmentAccess.canReadChart(any(), eq("42"))).thenReturn(true);
 
-        assertThat(send("POST", "/messenger/UnlinkDemographicMessages", "demographic_no", "42").getForwardedUrl())
-                .isEqualTo(PATIENT_LIST);
+        assertThat(send("POST", "/messenger/UnlinkDemographicMessages", "demographic_no", "42").getRedirectedUrl())
+                .isEqualTo(PATIENT_ADDRESS);
 
         verifyNoInteractions(patientLinks);
     }
