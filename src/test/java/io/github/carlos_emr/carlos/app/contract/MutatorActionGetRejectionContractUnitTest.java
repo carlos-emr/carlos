@@ -1012,8 +1012,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.form.FrmController",
                     // Administration > Manage Facilities: method=save/delete must be POST; the list
                     // and the forms permit GET. Focused FacilityManager2ActionUnitTest.
-                    // Administration > Group Preference (#6612, #6649): write dispatches require POST + _admin w.
-                    "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
                     // Measurement data: action=saveMeasurement/saveValues must be POST; its reads
                     // permit GET.
                     // Focused GET/HEAD cases in MeasurementDataControllerMethodGuardUnitTest.
@@ -1425,8 +1423,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; its legacy form
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.FrmController",
-                    // The facility / PMmodule / commn admin dispatchers register explicitly (conditional mutators).
-                    "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
                     // measurements.web is not in IN_SCOPE_PACKAGE_PREFIXES; its data dispatcher
                     // registers here.
                     "io.github.carlos_emr.carlos.measurements.web.MeasurementDataController",
@@ -1632,18 +1628,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 "w",
                 "GET",
                 Map.of("method", method));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("GroupPreferenceController should reject unsafe methods for write dispatches")
-    void shouldRejectUnsafeMethod_forGroupPreferenceWriteDispatch(String httpMethod) throws Exception {
-        assertRejectsUnsafeMethod(
-                "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
-                "_admin",
-                "w",
-                httpMethod,
-                Map.of("method", "save"));
     }
 
     @ParameterizedTest

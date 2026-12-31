@@ -7,6 +7,7 @@ old address	parameter=value	new address	old address	firewall
 /Pregnancy	method=create	/PregnancyCreate	-	rules 1098 and 1099 name the new address
 /Pregnancy	method=edit	/PregnancyEdit	-	-
 /Pregnancy	method=new	/PregnancyNew	-	-
+/admin/GroupPreference	method=save	/admin/GroupPreferenceSave	-	-
 /admin/ManageClinic	method=update	/admin/ManageClinicUpdate	-	rules 1099 and 1173 name the new address
 /admin/ManageSites	method=add	/admin/ManageSitesNew	-	-
 /admin/ManageSites	method=edit	/admin/ManageSitesEdit	-	-
