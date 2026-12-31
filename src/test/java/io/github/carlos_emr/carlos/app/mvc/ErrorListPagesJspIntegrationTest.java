@@ -72,7 +72,6 @@ class ErrorListPagesJspIntegrationTest {
                 "eform/partials/import",
                 "encounter/echarthistoryprint",
                 "encounter/encounterPrint",
-                "encounter/immunization/config/CreateImmunizationSetConfig",
                 "encounter/immunization/config/CreateImmunizationSetInit",
                 "encounter/oscarConsultationRequest/config/AddDepartment",
                 "encounter/oscarMeasurements/AddMeasurementGroup",

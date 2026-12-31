@@ -54,7 +54,6 @@
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.immunization.data.EctImmImmunizationData" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilMisc" %>
 <%@ page import="io.github.carlos_emr.carlos.util.UtilXML" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Immunizations" %>
@@ -256,15 +255,15 @@
                                     <td>
 
                                         <input type="button" value="<fmt:message key="global.btnSave"/>"
-                                               onclick="formSubmit('Save');" style="width:100px"/>
+                                               onclick="this.form.submit();" style="width:100px"/>
                                     </td>
                                     <td align="right">
                                         <input type="button"
                                                value="<fmt:message key="encounter.immunization.Schedule.btnConf"/>"
-                                               onclick="formSubmit('Configure');" style="width:100px"/>
+                                               onclick="openForPatient('/encounter/immunization/loadConfig');" style="width:100px"/>
                                     </td>
                                     <td>
-                                        <input type="button" value="Show All" onclick="formSubmit('ShowAll');"
+                                        <input type="button" value="Show All" onclick="openForPatient('/encounter/immunization/showAllSets');"
                                                style="width:100px"/>
                                     </td>
                                     <td>
@@ -279,7 +278,6 @@
                         <td>
 
                             <input type="hidden" name="scheduleVersion" value="<%= currentSchedule.getId() %>"/>
-                            <input type="hidden" name="xmlDoc" value='<%= UtilMisc.encode64(UtilXML.toXML(doc)) %>'/>
                             <%
 
                                 for (int i = 0; i < sets.getLength(); i++) {
@@ -307,10 +305,10 @@
 
                                 <% if (!status.equals("deleted")) { %>
                                 <a href="javascript:void(0)"
-                                   onclick="if(confirm('Are you sure you want to delete this record ?')){submitScheduleMutation('delete', <%=i%>)}">del</a>
+                                   onclick="if(confirm('Are you sure you want to delete this record ?')){submitScheduleMutation('/encounter/immunization/deleteScheduleSet', <%=i%>)}">del</a>
                                 <%} else {%>
                                 <a href="javascript:void(0)"
-                                   onclick="if(confirm('Are you sure you want to restore this record ?')){submitScheduleMutation('restore', <%=i%>)}">restore</a>
+                                   onclick="if(confirm('Are you sure you want to restore this record ?')){submitScheduleMutation('/encounter/immunization/restoreScheduleSet', <%=i%>)}">restore</a>
                                 <%}%>
 
                             </div>
@@ -461,29 +459,28 @@
                             }
                         %>
                             <script language="javascript">
-                                function submitScheduleMutation(method, index) {
+                                function submitScheduleMutation(address, index) {
                                     var form = document.getElementById('scheduleMutationForm');
-                                    form.elements.namedItem('method').value = method;
+                                    form.action = '<%= request.getContextPath() %>' + address;
                                     form.elements.namedItem('tblSet').value = index;
                                     form.submit();
                                 }
 
-                                function formSubmit(action) {
-                                    document.forms[0].hdnAction.value = action;
-                                    document.forms[0].submit();
+                                function openForPatient(address) {
+                                    window.location.href = '<%= request.getContextPath() %>' + address
+                                        + '?demographic_no=<%= SafeEncode.forJavaScriptBlock(SafeEncode.forUriComponent(demoNo)) %>';
                                 }
                             </script>
                             <table>
                                 <tr>
-                                    <td><input type="hidden" name="hdnAction"/></td>
                                     <td><input type="button"
                                                value="<fmt:message key="global.btnSave"/>"
-                                               onclick="formSubmit('Save');" style="width: 100px"/></td>
+                                               onclick="this.form.submit();" style="width: 100px"/></td>
                                     <td><input type="button"
                                                value="<fmt:message key="encounter.immunization.Schedule.btnConf"/>"
-                                               onclick="formSubmit('Configure');" style="width: 100px"/></td>
+                                               onclick="openForPatient('/encounter/immunization/loadConfig');" style="width: 100px"/></td>
                                     <td><input type="button" value="Show All"
-                                               onclick="formSubmit('ShowAll');" style="width: 100px"/></td>
+                                               onclick="openForPatient('/encounter/immunization/showAllSets');" style="width: 100px"/></td>
                                     <td><input type="button"
                                                value="<fmt:message key="global.btnClose"/>"
                                                onclick="window.close();" style="width: 100px"/></td>
@@ -502,11 +499,9 @@
 </table>
 
 <%-- Keep this separate from the save form: HTML does not permit nested forms. --%>
-<form id="scheduleMutationForm" method="post" action="${pageContext.request.contextPath}/encounter/immunization/deleteSchedule" style="display:none">
+<form id="scheduleMutationForm" method="post" action="${pageContext.request.contextPath}/encounter/immunization/deleteScheduleSet" style="display:none">
     <input type="hidden" name="scheduleVersion" value="<%= currentSchedule.getId() %>"/>
-    <input type="hidden" name="method"/>
     <input type="hidden" name="tblSet"/>
-    <%-- The name under which the controller and this page, shown again, read the patient (#4673). --%>
     <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>"/>
 </form>
 </body>

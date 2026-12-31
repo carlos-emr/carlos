@@ -136,6 +136,7 @@ refer to the 1,284 of the old version.
 | 62 | A flowsheet whose creator is not known could not be opened in the editor, and one of them could make the whole list fail | Both work, and the name stays empty |
 | Dnew-chart-6 | In the editor for the flowsheets of a clinic, Remove and Edit did nothing for a prevention, and one damaged entry could empty a whole list | Both work, and the list shows the other entries |
 | Dnew-chart-8 | When a new specialist for consultations was refused, for example because the billing number is in use, the form lost the institution and the department | It keeps them |
+| Dnew-chart-20 | A reload of the page after immunization sets were added to the schedule of a patient added them again, and after a new set of the clinic it stored a second one | A reload only shows the schedule or the list again |
 | 63 | When the server could not delete a claim file of the MCEDT mailbox, the file stayed in the list without a word | The page names the files that could not be deleted |
 | 68 | The message after a new measurement type or a new measuring instruction ended with the characters `{0}` | It ends as intended |
 | 69 | A blood pressure that was typed wrongly was answered with the word `error.bloodPressure`, on the older page for measurements and in two reports on chronic diseases | The page says what is wrong |

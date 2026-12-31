@@ -244,14 +244,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_demographic",
                         "r"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmCreateImmunizationSetConfigController",
-                        "_prevention",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmInitConfigDeleteImmuSetController",
-                        "_demographic",
-                        "w"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevelController",
                         "_pref", "w"),
                 Arguments.of(
@@ -1303,8 +1295,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetachController",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
-                    "io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmCreateImmunizationSetConfigController",
-                    "io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmInitConfigDeleteImmuSetController",
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; its legacy form
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.FrmController",

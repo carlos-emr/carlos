@@ -79,7 +79,7 @@ async function workflow(s) {
   const go = (locator, label) => clickAndAwaitReload(imm, locator, { label });
   async function openSchedule() {
     if (imm && !imm.isClosed()) await imm.close();
-    imm = await s.popup(index, index.locator('a[onclick*="immunization/initSchedule"]'), 'immunization-schedule');
+    imm = await s.popup(index, index.locator('a[onclick*="immunization/loadSchedule"]'), 'immunization-schedule');
   }
 
   await step('Old immunizations sends a patient without a schedule to the template picker', async () => {
@@ -104,7 +104,7 @@ async function workflow(s) {
     await imm.locator('textarea[name="immunization2D0"]').fill(`${marker}-R2`);
     for (const box of ['yearAge1D1', 'yearAge1D2', 'yearAge2D2']) await imm.locator(`input[name="${box}"]`).check();
     await go(imm.locator('input[type="submit"][value="Render Immunization Set"]'), 'render set');
-    assert(path().endsWith('/encounter/immunization/config/CreateImmunizationSetConfig'), 'Render did not return to the set list');
+    assert(path().endsWith('/encounter/immunization/config/initConfig'), 'Render did not return to the set list');
     uiId = sql.value(`SELECT setId FROM config_Immunization WHERE ${owned} AND setId<>${seededId}`);
     assert(/^[1-9]\d*$/.test(uiId || ''), 'Render did not store exactly one owned template');
     const [[archived, xml]] = sql.rows(`SELECT archived, setXmlDoc FROM config_Immunization WHERE setId=${uiId}`);
@@ -145,7 +145,6 @@ async function workflow(s) {
   });
 
   staleSave = await imm.locator('form[action$="/saveSchedule"]').evaluate(form => Object.fromEntries(new FormData(form)));
-  staleSave.hdnAction = 'Save';
   staleMutation = await imm.locator('#scheduleMutationForm').evaluate(form => Object.fromEntries(new FormData(form)));
 
   await step('a cell edited in the Record Immunization popup is saved with its lot and comments', async () => {
@@ -174,19 +173,20 @@ async function workflow(s) {
   await step('stale saves, deletion and restoration cannot replace a newer schedule', async () => {
     const before = sql.rows(`SELECT ID,archived,immunizations FROM immunizations WHERE demographic_no=${patient} ORDER BY ID`);
     const saveUrl = new URL(`${contextPath}/encounter/immunization/saveSchedule`, s.config.baseUrl).href;
-    const mutateUrl = new URL(`${contextPath}/encounter/immunization/deleteSchedule`, s.config.baseUrl).href;
+    const mutateUrls = ['deleteScheduleSet', 'restoreScheduleSet'].map(address =>
+      new URL(`${contextPath}/encounter/immunization/${address}`, s.config.baseUrl).href);
     const stale = await s.context.request.post(saveUrl, { form: staleSave, maxRedirects: 0 });
     assert(stale.status() === 409, `A stale schedule save answered ${stale.status()} instead of conflict`);
-    for (const method of ['delete', 'restore']) {
+    for (const mutateUrl of mutateUrls) {
       const response = await s.context.request.post(mutateUrl,
-        { form: { ...staleMutation, method, tblSet: '0' }, maxRedirects: 0 });
-      assert(response.status() === 409, `A stale ${method} answered ${response.status()} instead of conflict`);
+        { form: { ...staleMutation, tblSet: '0' }, maxRedirects: 0 });
+      assert(response.status() === 409, `A stale request to ${mutateUrl} answered ${response.status()} instead of conflict`);
     }
     const unversioned = { ...staleSave };
     delete unversioned.scheduleVersion;
     assert((await s.context.request.post(saveUrl, { form: unversioned, maxRedirects: 0 })).status() === 400,
       'A schedule save without a version was accepted');
-    for (const [url, params] of [[saveUrl, { hdnAction: 'Save' }], [mutateUrl, { method: 'delete', tblSet: '0' }]]) {
+    for (const [url, params] of [[saveUrl, {}], ...mutateUrls.map(address => [address, { tblSet: '0' }])]) {
       assert((await authenticatedProbe(s, url, { params, maxRedirects: 0 })).status() === 405,
         'A schedule mutation was accepted through GET');
     }
@@ -196,7 +196,6 @@ async function workflow(s) {
 
   await step('two saves from the same version commit exactly one new schedule', async () => {
     const form = await imm.locator('form[action$="/saveSchedule"]').evaluate(form => Object.fromEntries(new FormData(form)));
-    form.hdnAction = 'Save';
     const historyBefore = sql.rows(`SELECT ID,immunizations FROM immunizations WHERE demographic_no=${patient} ORDER BY ID`);
     const before = historyBefore.length;
     const url = new URL(`${contextPath}/encounter/immunization/saveSchedule`, s.config.baseUrl).href;
@@ -215,8 +214,7 @@ async function workflow(s) {
       'The current row comment does not exactly match the successful save (old text must be replaced, not appended)');
     assert(JSON.stringify(sql.rows(`SELECT ID,immunizations FROM immunizations WHERE demographic_no=${patient}
       ORDER BY ID LIMIT ${before}`)) === JSON.stringify(historyBefore), 'A competing save rewrote historical XML');
-    // Reopen through the read-only UI link: reloading the previous POST would
-    // deliberately replay its now-stale save and correctly receive HTTP 409.
+    // The window still shows the version before these saves.
     await openSchedule();
   });
 
@@ -234,7 +232,7 @@ async function workflow(s) {
     await go(imm.locator('input[type="button"][value="Configure"]').first(), 'configure');
     await go(imm.locator('input[value="Manage Immu. Template"]'), 'manage template');
     for (const id of [seededId, uiId]) await imm.locator(`input[name="chkSetId"][value="${id}"]`).check();
-    await go(imm.locator('button[type="submit"][name="operation"][value="delete"]'), 'delete templates');
+    await go(imm.locator('form[action$="/deleteImmunizationSet"] button[type="submit"]'), 'delete templates');
     await expectValue(sql, `SELECT GROUP_CONCAT(archived ORDER BY setId) FROM config_Immunization WHERE setId IN (${seededId},${uiId})`,
       '2,2', 'Delete did not archive the owned templates');
     assert(await imm.locator(`input[name="chkSetId"][value="${seededId}"]`).count() === 0, 'Deleted template is still in the active list');
@@ -245,7 +243,7 @@ async function workflow(s) {
 
   await step('reopening Old immunizations goes straight to the saved schedule', async () => {
     await openSchedule();
-    assert(path().endsWith('/encounter/immunization/initSchedule'), 'A patient with a schedule was sent elsewhere');
+    assert(path().endsWith('/encounter/immunization/loadSchedule'), 'A patient with a schedule was sent elsewhere');
     assert(await imm.getByText(uiName).count() === 1 && await imm.locator('#tdSet0_Row0_Col1_label').innerText() !== '',
       'Saved schedule did not reopen with its recorded cell');
   });

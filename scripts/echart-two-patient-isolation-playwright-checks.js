@@ -1393,7 +1393,7 @@ async function run(s) {
       const page = await context.newPage();
       const schedule = `SELECT ID,provider_no,immunizations FROM immunizations WHERE demographic_no=${d.patient} ORDER BY ID`;
       h.assert(sql.rows(schedule).length === 0, `${d.label} already has an immunization schedule`);
-      await h.gotoApp(page, s.config.baseUrl, `/encounter/immunization/initSchedule?demographic_no=${d.patient}`);
+      await h.gotoApp(page, s.config.baseUrl, `/encounter/immunization/loadSchedule?demographic_no=${d.patient}`);
       const chooser = page.locator('form[action$="/encounter/immunization/saveConfig"]');
       await chooser.waitFor({state: 'visible', timeout: TIMEOUT});
       const chooserText = norm(await page.locator('body').innerText());
@@ -1441,7 +1441,7 @@ async function run(s) {
         `${d.label}'s dose window does not offer the logged-in provider as the giver`);
       await dose.close();
       await activateOther(d.otherChart);
-      const deletion = page.locator('a[onclick*="submitScheduleMutation(\'delete\', 0)"]');
+      const deletion = page.locator('a[onclick*="submitScheduleMutation(\'/encounter/immunization/deleteScheduleSet\', 0)"]');
       h.assert(await deletion.count() === 1, `${d.label}'s schedule does not offer exactly one set to delete`);
       const dialogs = await h.withExpectedDialogs(page, () => clickAndAwaitReload(page, deletion,
         {label: `${d.label} delete immunization set`}));
@@ -1460,9 +1460,9 @@ async function run(s) {
       const schedules = `SELECT ID,demographic_no,archived FROM immunizations WHERE demographic_no IN (${patients}) ORDER BY ID`;
       const schedulesBefore = JSON.stringify(sql.rows(schedules));
       for (const [route, fields] of [
-        ['/encounter/immunization/saveSchedule', [['hdnAction', 'Save'], ['scheduleVersion', version]]],
+        ['/encounter/immunization/saveSchedule', [['scheduleVersion', version]]],
         ['/encounter/immunization/saveConfig', [['chkSet', template[0]]]],
-        ['/encounter/immunization/deleteSchedule', [['method', 'restore'], ['tblSet', '0'], ['scheduleVersion', version]]],
+        ['/encounter/immunization/restoreScheduleSet', [['tblSet', '0'], ['scheduleVersion', version]]],
       ]) {
         for (const [label, parameters] of invalidPatientParameters(d.patient, d.other)) {
           const form = new URLSearchParams([...fields, ...parameters, ['CSRF-TOKEN', token]]);

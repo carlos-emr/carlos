@@ -1,3 +1,17 @@
+encounter/immunization/initSchedule	*	*	. && ^new 404 	Dnew-chart-20	a second name of loadSchedule
+encounter/immunization/deleteSchedule	*	*	. && ^new 404 	Dnew-chart-20	deleting and restoring a set have an address each
+encounter/immunization/saveSchedule	*	hdnAction	. && ^new 400 	Dnew-chart-20	each button of the schedule has an address of its own
+encounter/immunization/saveSchedule	*	*	. && ^status 200->302$	Dnew-chart-20	the changed schedule is the next page
+encounter/immunization/saveConfig	*	*	. && ^status 200->302$	Dnew-chart-20	the changed schedule is the next page
+encounter/immunization/loadSchedule	POST	*	. && ^new 405 	Dnew-chart-20	the page only shows something
+encounter/immunization/loadConfig	POST	*	. && ^new 405 	Dnew-chart-20	the page only shows something
+encounter/immunization/config/initConfig	POST	*	. && ^new 405 	Dnew-chart-20	the page only shows something
+encounter/immunization/config/initConfig	*	stat	. && ^status 500->400$	Dnew-chart-20	a number that cannot be read
+encounter/immunization/config/ImmunizationSetDisplay	POST	*	. && ^new 405 	Dnew-chart-20	the page only shows something
+encounter/immunization/config/ImmunizationSetDisplay	*	*	. && ^status 500->(?:400|404)$	Dnew-chart-20	a set that is missing, unreadable or unknown
+encounter/immunization/config/CreateImmunizationSetConfig	*	*	. && ^status (?:200|500)->302$	Dnew-chart-20	the list is the next page
+encounter/immunization/config/deleteImmunizationSet	*	operation	. && ^new 400 	Dnew-chart-20	deleting and restoring have an address each
+encounter/immunization/config/deleteImmunizationSet	*	*	. && ^status (?:200|400)->302$	Dnew-chart-20	the list is the next page
 encounter/oscarMeasurements/SelectMeasurementGroup	*	*	. && ^new 404 	Dnew-chart-19	the four buttons have an address each
 encounter/oscarMeasurements/EditMeasurementGroup	*	*	. && ^new 404 	Dnew-chart-19	adding and removing types have an address each
 encounter/oscarMeasurements/MeasurementGroupDecisionSupport	*	*	. && ^new 404 	Dnew-chart-19	adding and removing have an address each
