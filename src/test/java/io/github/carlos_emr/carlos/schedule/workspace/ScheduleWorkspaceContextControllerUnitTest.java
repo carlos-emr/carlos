@@ -14,7 +14,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -38,7 +37,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
@@ -95,6 +94,11 @@ class ScheduleWorkspaceContextControllerUnitTest {
         use(ScheduleWorkspaceFixtures.request("POST", info));
     }
 
+    /** Lets the controller answer the request, as after the check of the right. */
+    private void answer() throws Exception {
+        PageRequests.call(action, "choose", request, response);
+    }
+
     private void use(MockHttpServletRequest next) {
         request = next;
     }
@@ -115,7 +119,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         other.setParameter("group", "_grp_" + GROUP);
         use(other);
 
-        DeclaredMethods.refuse(action, "execute", request, response);
+        DeclaredMethods.refuse(action, "choose", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(security, settingsLoader, resourceResolver, persister, siteDao);
@@ -142,7 +146,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         use(ending);
         request.setParameter("group", ScheduleWorkspaceSettings.DEFAULT_GROUP);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage("missing session");
+        assertThatThrownBy(this::answer).isInstanceOf(SecurityException.class).hasMessage("missing session");
         assertThat(ended).isTrue();
         verifyNoInteractions(persister);
     }
@@ -152,7 +156,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
     void shouldThrow_whenNoSession() {
         use(ScheduleWorkspaceFixtures.request("POST", null));
 
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_appointment)");
+        assertThatThrownBy(() -> DeclaredRights.check(action, "choose", security, request)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_appointment)");
     }
 
     @Test
@@ -162,7 +166,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         ScheduleWorkspaceFixtures.erClerk(security);
         request.setParameter("group", "_grp_" + GROUP);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("er_clerk");
+        assertThatThrownBy(this::answer).isInstanceOf(SecurityException.class).hasMessageContaining("er_clerk");
         verifyNoInteractions(persister);
     }
 
@@ -171,7 +175,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
     void shouldThrow_whenAppointmentReadMissing() {
         request.setParameter("group", "_grp_" + GROUP);
 
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "choose", security, request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)");
         verifyNoInteractions(persister);
     }
@@ -181,7 +185,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
     void shouldAnswerBadRequest_whenNothingChosen() throws Exception {
         grant(security, "_appointment", "r");
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(json(response)).isEqualTo(Map.of("error", "badRequest"));
@@ -195,7 +199,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         grant(security, "_appointment", "r");
         request.setParameter(name, "x".repeat(256));
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(persister);
@@ -208,7 +212,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         grant(security, "_pref", "w");
         request.setParameter("group", "_grp_FAKE Secret");
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(json(response)).isEqualTo(Map.of("error", "groupNotOffered"));
@@ -223,7 +227,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         grant(security, "_appointment", "r");
         request.setParameter("group", GROUP);
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(422);
     }
@@ -239,7 +243,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         session().setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, "FAKE Old");
         request.setParameter("group", "_grp_" + GROUP);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("group", GROUP, "site", "none", "persisted", true));
@@ -256,7 +260,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         grant(security, "_appointment", "r");
         request.setParameter("group", "_grp_" + GROUP);
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("group", GROUP, "site", "none", "persisted", false));
@@ -271,7 +275,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         grant(security, "_appointment", "r");
         request.setParameter("group", OTHER);
 
-        action.execute(request, response);
+        answer();
 
         assertThat(json(response)).containsEntry("group", OTHER);
         assertThat(session().getAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP)).isEqualTo(OTHER);
@@ -285,7 +289,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         when(persister.saveGroup(SELF, ScheduleWorkspaceSettings.DEFAULT_GROUP)).thenReturn(new ProviderPreference());
         request.setParameter("group", ScheduleWorkspaceSettings.DEFAULT_GROUP);
 
-        action.execute(request, response);
+        answer();
 
         assertThat(json(response)).isEqualTo(Map.of("group", ".default", "site", "none", "persisted", true));
         verify(resourceResolver, never()).groupOptions(any(), any());
@@ -299,7 +303,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         session().setAttribute(SITE_SELECTED, "FAKE Clinic");
         request.setParameter("site", "FAKE Elsewhere");
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(json(response)).isEqualTo(Map.of("error", "siteNotOffered"));
@@ -314,7 +318,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         request.setParameter("site", "FAKE Annex");
         request.setParameter("group", "_grp_" + GROUP);
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).containsEntry("site", "FAKE Annex");
@@ -330,13 +334,13 @@ class ScheduleWorkspaceContextControllerUnitTest {
         session().setAttribute(SITE_SELECTED, "FAKE Annex");
         request.setParameter("group", "_grp_" + GROUP);
 
-        action.execute(request, response);
+        answer();
 
         assertThat(session().getAttribute(SITE_SELECTED)).isEqualTo("FAKE Annex");
         assertThat(ScheduleViewContextLoader.siteChoices(session())).isEqualTo(1);
         request.setParameter("site", "FAKE Annex");
 
-        action.execute(request, response);
+        answer();
 
         assertThat(session().getAttribute(SITE_SELECTED)).isEqualTo("FAKE Annex");
         assertThat(ScheduleViewContextLoader.siteChoices(session())).isEqualTo(2);
@@ -350,7 +354,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         session().setAttribute(SITE_SELECTED, "FAKE Annex");
         request.setParameter("group", "_grp_FAKE Unknown");
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(ScheduleViewContextLoader.siteChoices(session())).isZero();
@@ -369,7 +373,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
 
         try (MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class)) {
             properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
-            action.execute(request, response);
+            answer();
         }
 
         assertThat(response.getStatus()).isEqualTo(422);
@@ -391,7 +395,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
 
         try (MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class)) {
             properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
-            action.execute(request, response);
+            answer();
         }
 
         assertThat(response.getStatus()).isEqualTo(200);
@@ -409,7 +413,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         request.setParameter("site", "FAKE Annex");
         request.setParameter("group", "_grp_FAKE-Elsewhere");
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(json(response)).isEqualTo(Map.of("error", "groupNotOffered"));
@@ -429,7 +433,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         request.setParameter("group", "_grp_" + GROUP);
         when(persister.saveGroup(SELF, GROUP)).thenThrow(new IllegalStateException("FAKE database failure"));
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(this::answer).isInstanceOf(IllegalStateException.class);
         assertThat(session().getAttribute(SITE_SELECTED)).isEqualTo("FAKE Clinic");
     }
 
@@ -442,7 +446,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         session().setAttribute(SITE_SELECTED, "FAKE Clinic");
         request.setParameter("site", value);
 
-        action.execute(request, response);
+        answer();
 
         assertThat(json(response)).isEqualTo(Map.of("group", ".default", "site", "none", "persisted", true));
         assertThat(session().getAttribute(SITE_SELECTED)).isNull();
@@ -454,7 +458,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         grant(security, "_appointment", "r");
         request.setParameter("site", "FAKE Elsewhere");
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(session().getAttribute(SITE_SELECTED)).isNull();
@@ -469,7 +473,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         session().setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, GROUP);
         request.setParameter("site", "FAKE Clinic");
 
-        action.execute(request, response);
+        answer();
 
         assertThat(json(response)).isEqualTo(Map.of("group", GROUP, "site", "FAKE Clinic", "persisted", false));
         verifyNoInteractions(persister);
@@ -492,7 +496,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         });
         request.setParameter("site", "FAKE Clinic");
 
-        action.execute(request, response);
+        answer();
 
         assertThat(json(response)).isEqualTo(Map.of("group", GROUP, "site", "FAKE Clinic", "persisted", true));
         assertThat(held).isFalse();
@@ -537,7 +541,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         request.setParameter("site", "FAKE Clinic");
         request.setParameter("group", "_grp_" + GROUP);
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(loadMutex).isFalse();
@@ -569,7 +573,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         when(resourceResolver.groupOptions(info, annexScope)).thenReturn(List.of());
         request.setParameter("group", "_grp_" + GROUP);
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(json(response)).isEqualTo(Map.of("error", "groupNotOffered"));
@@ -594,7 +598,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         when(persister.saveGroup(SELF, GROUP)).thenReturn(saved);
         request.setParameter("group", "_grp_" + GROUP);
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("group", GROUP, "site", "FAKE Clinic", "persisted", true));
@@ -625,7 +629,7 @@ class ScheduleWorkspaceContextControllerUnitTest {
         when(persister.saveGroup(SELF, GROUP)).thenReturn(saved);
         request.setParameter("group", "_grp_" + GROUP);
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("group", GROUP, "site", "FAKE Annex", "persisted", true));

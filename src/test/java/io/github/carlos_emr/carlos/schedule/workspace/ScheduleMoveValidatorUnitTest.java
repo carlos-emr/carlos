@@ -30,6 +30,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,7 +41,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -105,21 +105,14 @@ class ScheduleMoveValidatorUnitTest {
         return appointment;
     }
 
-    private static MockHttpServletRequest move(String... overrides) {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/schedule/workspace/move");
-        request.setParameter("appointmentNo", "42");
-        request.setParameter("editVersion", "1766300000000");
-        request.setParameter("providerNo", OTHER);
-        request.setParameter("start", "2026-12-21T09:00");
-        request.setParameter("end", "2026-12-21T09:15");
+    private static ScheduleMoveForm move(String... overrides) {
+        Map<String, String> sent = new HashMap<>(Map.of("appointmentNo", "42", "editVersion", "1766300000000",
+                "providerNo", OTHER, "start", "2026-12-21T09:00", "end", "2026-12-21T09:15"));
         for (int i = 0; i < overrides.length; i += 2) {
-            if (overrides[i + 1] == null) {
-                request.removeParameter(overrides[i]);
-            } else {
-                request.setParameter(overrides[i], overrides[i + 1]);
-            }
+            sent.put(overrides[i], overrides[i + 1]);
         }
-        return request;
+        return new ScheduleMoveForm(sent.get("appointmentNo"), sent.get("editVersion"), sent.get("providerNo"),
+                sent.get("start"), sent.get("end"), sent.get("acknowledged"));
     }
 
     private static String day(LocalDate date, String time) {

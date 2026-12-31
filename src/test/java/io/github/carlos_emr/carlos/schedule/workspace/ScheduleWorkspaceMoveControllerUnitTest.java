@@ -37,7 +37,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -80,6 +80,11 @@ class ScheduleWorkspaceMoveControllerUnitTest {
         use(ScheduleWorkspaceFixtures.request("POST", info));
     }
 
+    /** Lets the controller answer the request, as after the check of the right. */
+    private void answer() throws Exception {
+        PageRequests.call(action, "move", request, response);
+    }
+
     private void use(MockHttpServletRequest next) {
         request = next;
     }
@@ -101,7 +106,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
     void shouldRefuseMethod_whenNotPost(String method) throws Exception {
         use(ScheduleWorkspaceFixtures.request(method, info));
 
-        DeclaredMethods.refuse(action, "execute", request, response);
+        DeclaredMethods.refuse(action, "move", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(security, validator, persister);
@@ -112,7 +117,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
     void shouldThrow_whenNoSession() {
         use(ScheduleWorkspaceFixtures.request("POST", null));
 
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_appointment)");
+        assertThatThrownBy(() -> DeclaredRights.check(action, "move", security, request)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_appointment)");
         verifyNoInteractions(security, validator, persister);
     }
 
@@ -122,14 +127,14 @@ class ScheduleWorkspaceMoveControllerUnitTest {
         grant(security, "_appointment", "w");
         ScheduleWorkspaceFixtures.erClerk(security);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("er_clerk");
+        assertThatThrownBy(this::answer).isInstanceOf(SecurityException.class).hasMessageContaining("er_clerk");
         verifyNoInteractions(validator, persister);
     }
 
     @Test
     @DisplayName("a POST without _appointment write names the object in the paren form")
     void shouldThrow_whenAppointmentWriteMissing() {
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "move", security, request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)");
         verifyNoInteractions(validator, persister);
     }
@@ -141,7 +146,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
         when(validator.validate(any(), any(), any())).thenReturn(new ScheduleMoveValidator.Result(null, 428,
                 "confirm", List.of("confirmBooking", "overlap")));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(428);
         assertThat(json(response)).isEqualTo(Map.of("error", "confirm",
@@ -158,7 +163,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
         when(validator.validate(any(), any(), any())).thenReturn(new ScheduleMoveValidator.Result(null, 400,
                 "badRequest", null));
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(json(response)).isEqualTo(Map.of("error", "badRequest"));
@@ -175,9 +180,17 @@ class ScheduleWorkspaceMoveControllerUnitTest {
         Appointment saved = stored("v2");
         when(persister.store(any(), any())).thenReturn(new ScheduleMovePersister.Outcome(saved, null, false, null));
 
-        action.execute(request, response);
+        request.setParameter("appointmentNo", "42");
+        request.setParameter("editVersion", "v1");
+        request.setParameter("providerNo", SELF);
+        request.setParameter("start", "2026-12-21T09:00");
+        request.setParameter("end", "2026-12-21T09:15");
+        request.setParameter("acknowledged", "overlap,otherSite");
 
-        verify(validator).validate(request, info,
+        answer();
+
+        verify(validator).validate(new ScheduleMoveForm("42", "v1", SELF, "2026-12-21T09:00", "2026-12-21T09:15",
+                "overlap,otherSite"), info,
                 new ScheduleRangeComposer.ViewContext("/carlos", "FAKE Clinic", true, "FAKE Group"));
     }
 
@@ -188,7 +201,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
         Appointment saved = stored("1766300099000");
         when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(saved, null, false, null));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("appointmentNo", 42, "editVersion", "1766300099000"));
@@ -204,7 +217,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
         when(persister.store(info, MOVE)).thenThrow(new CannotAcquireLockException("FAKE deadlock"))
                 .thenReturn(new ScheduleMovePersister.Outcome(saved, null, false, null));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("appointmentNo", 42, "editVersion", "1766300099000"));
@@ -216,7 +229,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
     void shouldThrow_whenConflictRepeats() {
         failWith(new CannotAcquireLockException("FAKE deadlock"));
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(CannotAcquireLockException.class);
+        assertThatThrownBy(this::answer).isInstanceOf(CannotAcquireLockException.class);
         verify(persister, times(2)).store(info, MOVE);
     }
 
@@ -225,7 +238,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
     void shouldNotStoreAgain_forOtherFailures() {
         failWith(new IllegalStateException("FAKE failure"));
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(this::answer).isInstanceOf(IllegalStateException.class);
         verify(persister).store(info, MOVE);
     }
 
@@ -236,7 +249,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
         when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(null,
                 List.of("confirmBooking", "overlap"), false, null));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(428);
         assertThat(json(response)).isEqualTo(Map.of("error", "confirm",
@@ -249,7 +262,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
         accept();
         when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(null, null, true, null));
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(json(response)).isEqualTo(Map.of("error", "forbidden"));
@@ -262,7 +275,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
         when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(null, null, false,
                 "templateSameDay"));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(json(response)).isEqualTo(Map.of("error", "templateSameDay"));
@@ -273,7 +286,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
     void shouldAnswerForbidden_whenSecurityException() throws Exception {
         failWith(new SecurityException("FAKE detail"));
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(json(response)).isEqualTo(Map.of("error", "forbidden"));
@@ -284,7 +297,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
     void shouldAnswerForbidden_whenForbiddenException() throws Exception {
         failWith(new io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException());
 
-        action.execute(request, response);
+        answer();
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(json(response)).isEqualTo(Map.of("error", "forbidden"));
@@ -297,7 +310,7 @@ class ScheduleWorkspaceMoveControllerUnitTest {
             throws Exception {
         failWith(new AppointmentUpdateException(reason));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        answer();
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(json(response)).isEqualTo(Map.of("error", token));
     }
