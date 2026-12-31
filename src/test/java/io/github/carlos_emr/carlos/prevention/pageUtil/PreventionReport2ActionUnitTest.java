@@ -209,6 +209,10 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
         missing.state = "No Info";
         // Already counted by the report: must not be counted a second time for its missing record.
         PreventionReportDisplay unreadable = PreventionReportDisplay.unreadable(103);
+        PreventionReportDisplay known = new PreventionReportDisplay();
+        known.demographicNo = 104;
+        known.state = "Up to date";
+        rows.add(known);
         rows.add(found);
         rows.add(missing);
         rows.add(unreadable);
@@ -227,7 +231,10 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
                              .thenReturn(new java.util.ArrayList<>()));
              var demographics = org.mockito.Mockito.mockConstruction(
                      io.github.carlos_emr.carlos.demographic.data.DemographicData.class,
-                     (data, context) -> when(data.getDemographic(loggedInInfo, "101")).thenReturn(patient));
+                     (data, context) -> {
+                         when(data.getDemographic(loggedInInfo, "101")).thenReturn(patient);
+                         when(data.getDemographic(loggedInInfo, "104")).thenReturn(patient);
+                     });
              MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
@@ -241,7 +248,7 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("returnReport")).isSameAs(rows);
         @SuppressWarnings("unchecked")
         java.util.Map<Integer, Object> records = (java.util.Map<Integer, Object>) request.getAttribute("reportDemographics");
-        assertThat(records).containsOnlyKeys(101).containsEntry(101, patient);
+        assertThat(records).containsOnlyKeys(101, 104).containsEntry(101, patient);
     }
 
     @Test

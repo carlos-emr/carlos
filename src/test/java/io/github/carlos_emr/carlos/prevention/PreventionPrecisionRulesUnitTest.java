@@ -32,6 +32,21 @@ import static org.assertj.core.api.Assertions.*;
 @Tag("unit")
 class PreventionPrecisionRulesUnitTest {
     @Test
+    void shouldCountOnlyRecordedDoses_whenHistoryIsBuiltFromStatusStrings() {
+        Date date = Date.valueOf("2025-01-01");
+        for (String status : new String[] {null, "", " ", "-1", "4"}) {
+            var item = new PreventionItem("Td", date, "0", null, status);
+            assertThat(item.isPerformed()).isFalse();
+            assertThat(item.getRefusedStatus()).isEqualTo(-1);
+        }
+        for (int status = 0; status <= 3; status++) {
+            var item = new PreventionItem("Td", date, "0", null, String.valueOf(status));
+            assertThat(item.getRefusedStatus()).isEqualTo(status);
+            assertThat(item.isPerformed()).isEqualTo(status == 0 || status == 3);
+        }
+    }
+
+    @Test
     void shouldOnlyCountAnsweredAssessments_whenSmokingStatusIsMissing() {
         var history = new Prevention("F", Date.valueOf("2000-01-01"));
         var record = new io.github.carlos_emr.carlos.commn.model.Prevention();

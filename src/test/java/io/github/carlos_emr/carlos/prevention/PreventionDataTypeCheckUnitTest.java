@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,16 +83,30 @@ class PreventionDataTypeCheckUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(prevention, "id", 100);
         ReflectionTestUtils.setField(prevention, "never", null);
         prevention.setPreventionDate(new java.util.Date());
+        when(preventionDao.find(100)).thenReturn(prevention);
+        assertThat(PreventionData.hasUnknownStatus(101)).isFalse();
         for (Character status : new Character[]{null, ' ', '\0', '4'}) {
             ReflectionTestUtils.setField(prevention, "refused", status);
-            org.assertj.core.api.Assertions.assertThat(prevention.isNever()).isFalse();
-            org.assertj.core.api.Assertions.assertThat(prevention.isRefused()).isFalse();
+            assertThat(PreventionData.hasUnknownStatus(100)).isTrue();
+            assertThat(prevention.isNever()).isFalse();
+            assertThat(prevention.isRefused()).isFalse();
             var rows = PreventionData.displayRows(java.util.List.of(prevention), null, java.util.Map.of(), _ -> "");
-            org.assertj.core.api.Assertions.assertThat(rows.getFirst())
+            assertThat(rows.getFirst())
                     .containsEntry("refused", "-1").containsEntry("complete", false);
-            var dto = io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO.fromEntity(prevention, null);
-            org.assertj.core.api.Assertions.assertThat(dto.getRefused()).isEqualTo('?');
-            org.assertj.core.api.Assertions.assertThat(dto.isActive()).isFalse();
+            var dto = PreventionListItemDTO.fromEntity(prevention, null);
+            assertThat(dto.getRefused()).isEqualTo('?');
+            assertThat(dto.isActive()).isFalse();
+            var projected = new PreventionListItemDTO(100, 1, "RH", prevention.getPreventionDate(),
+                    null, null, null, '0', status, null, null, null, null, false);
+            assertThat(projected.getRefused()).isEqualTo('?');
+            assertThat(projected.isActive()).isFalse();
+        }
+        for (char status = '0'; status <= '3'; status++) {
+            ReflectionTestUtils.setField(prevention, "refused", status);
+            assertThat(PreventionData.hasUnknownStatus(100)).isFalse();
+            var dto = PreventionListItemDTO.fromEntity(prevention, null);
+            assertThat(dto.getRefused()).isEqualTo(status);
+            assertThat(dto.isActive()).isEqualTo(status == '0');
         }
     }
 
