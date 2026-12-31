@@ -1591,7 +1591,7 @@
 			cn.demographic_no FROM casemgmt_note cn WHERE cn.encounter_type='face to face encounter with client'
 			AND cn.update_date &gt;= CURDATE() AND cn.update_date &lt; CURDATE() + INTERVAL '1' DAY
 			AND cn.demographic_no=${demographic} AND cn.archived = 0
-			AND NOT EXISTS (SELECT 1 FROM casemgmt_note cn2 WHERE cn2.uuid = cn.uuid AND cn2.note_id &gt; cn.note_id)
+			AND NOT EXISTS (SELECT 1 FROM casemgmt_note cn2 WHERE cn2.uuid = cn.uuid AND TRIM(cn.uuid) &lt;&gt; '' AND cn2.note_id &gt; cn.note_id)
 			GROUP BY cn.demographic_no
 		</ap-sql>
 		<ap-output>${notes}</ap-output>
@@ -1600,8 +1600,8 @@
 		<ap-name>today_notes_ext</ap-name>
 		<ap-sql>select group_concat(cn.note order by cn.position,cn.observation_date desc separator '&lt;br&#47;&gt;')
 			as notes_ext from casemgmt_note cn where cn.encounter_type='face to face encounter with client' AND
-			cn.update_date &gt; curdate() AND cn.update_date &lt; CURDATE() + INTERVAL 1 DAY AND not exists (select *
-			from casemgmt_note cn2 where cn2.uuid = cn.uuid and cn2.note_id>cn.note_id) and
+			cn.update_date &gt; curdate() AND cn.update_date &lt; CURDATE() + INTERVAL '1' DAY AND not exists (select *
+			from casemgmt_note cn2 where cn2.uuid = cn.uuid AND TRIM(cn.uuid) &lt;&gt; '' and cn2.note_id>cn.note_id) and
 			cn.demographic_no=${demographic} and cn.archived=0
 		</ap-sql>
 		<ap-output>${notes_ext}</ap-output>

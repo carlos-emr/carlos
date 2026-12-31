@@ -238,6 +238,7 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
         assignRole(providerNo, "history_active", 1);
         assignRole(providerNo, "doctor", 0);
         grantRead("history_active", "_demographic");
+        grantRead("history_active", "_eChart");
         grantRead("doctor", "_casemgmt.notes");
         if (recipientNotesRead) grantRead("history_active", "_casemgmt.notes");
         entityManager.flush();
