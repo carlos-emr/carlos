@@ -53,9 +53,8 @@ class AppointmentEditConflictUnitTest extends CarlosUnitTestBase {
         request.setParameter("reason", "<script>stale</script>");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        String result = AppointmentEditConflict.refuse(request, response);
+        AppointmentEditConflict.refuse(request, response);
 
-        assertThat(result).isEqualTo(AppointmentEditConflict.RESULT);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(request.getAttribute("appointmentConflictNo")).isEqualTo("61");

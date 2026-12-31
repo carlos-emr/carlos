@@ -347,7 +347,7 @@ clicked on the day sheet, was silently undone.
   second on every write). A redisplay of posted fields (the patient search round trip, a
   text-length retry) keeps the version those fields came from. This is the token the REST edit
   already uses; there is no second scheme.
-- `AppointmentUpdateRecordController` (Update Appt, Update & Receipt, Cancel Appt, No Show) writes
+- `AppointmentChangeController` (Update Appt, Update & Receipt, Cancel Appt, No Show) writes
   through `ScheduleManager.updateAppointment(loggedInInfo, id, version, edit)`: `findForUpdate`
   locks the row, the version is compared, and the archive row and the update commit together.
   Delete and Cut use `ScheduleManager.removeAppointment(loggedInInfo, id, version)` the same way;

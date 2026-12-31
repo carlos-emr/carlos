@@ -248,7 +248,7 @@ class CdsExportAppointmentMapperUnitTest {
     void shouldExportABookingNameThatIsNotThePatientsAndRemarks_asLabelledNotesLines()
             throws Exception {
         // The Edit Appointment form stores whatever its name box holds
-        // (AppointmentUpdateRecordController: keyword), and remarks are filled by the SOAP schedule
+        // (AppointmentChangeController: keyword), and remarks are filled by the SOAP schedule
         // service and OSCAR 19 data (its reminder mailer's "Emailed:" marks). Appointments has no
         // ResidualInfo, so each is a labelled line after the notes; neither holds the chart.
         var demographic = demographic("Fixture", "Synthetic", null);
@@ -555,7 +555,7 @@ class CdsExportAppointmentMapperUnitTest {
     @Test
     void shouldAcceptOnlyTheExactDisplayFormsCarlosStores_forThePatientName() throws Exception {
         var demographic = demographic("Fixture", "Synthetic", "Syn");
-        // Add form (AppointmentAddRecordController), then Demographic.getFormattedName() from the
+        // Add form (AppointmentBookingController), then Demographic.getFormattedName() from the
         // edit form's patient search and the booking web service, with and without the alias.
         for (String name :
                 List.of("Fixture,Synthetic", "Fixture, Synthetic", "Fixture, Synthetic (Syn)")) {

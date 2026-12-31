@@ -55,7 +55,7 @@ public class ViewScheduleWorkspaceController {
     /**
      * The session attribute the legacy booking pages read the schedule's program from
      * ({@code addappointment.jsp}, the add-record and group-record pages, repeat booking,
-     * {@code AppointmentAddRecordController}). The legacy day sheet sets it to {@code "0"} each time
+     * {@code AppointmentBookingController}). The legacy day sheet sets it to {@code "0"} each time
      * it is drawn, and those pages parse it without a null check, so a login that opens only the
      * workspace needs it set here before it opens one of them.
      */

@@ -156,7 +156,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
 
         String result = cancel(request, response, actionForm);
 
-        assertThat(result).isEqualTo("redirect:/documentManager/ManageDocument?method=display&doc_no=55");
+        assertThat(result).isEqualTo("redirect:/documentManager/ManageDocumentDisplay?doc_no=55");
         assertThat(request.getAttribute("faxCleanupFailed")).isNull();
     }
 

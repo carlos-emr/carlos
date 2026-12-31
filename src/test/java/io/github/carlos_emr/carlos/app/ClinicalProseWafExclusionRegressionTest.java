@@ -206,7 +206,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1124", "/carlos/email/SendEmail", "POST",
                         List.of("bodyEmail", "internalComment", "subjectEmail", "encryptedMessage", "emailPDFPasswordClue")),
                 Arguments.of("1125", "/carlos/appointment/AddRecord", "POST", List.of("reason", "notes", "location", "resources")),
-                Arguments.of("1126", "/carlos/appointment/UpdateRecord", "POST", List.of("reason", "notes", "location", "resources")),
+                Arguments.of("1126", "/carlos/appointment/(?:UpdateRecord|CancelRecord|NoShowRecord)", "POST", List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1127", "/carlos/appointment/CutRecord", "POST", List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1128", "/carlos/appointment/appointmentcopyrecord", "POST", List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1129", "/carlos/appointment/DeleteRecord", "POST", List.of("reason", "notes", "location", "resources")),

@@ -102,7 +102,7 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 25	1	1	0	0	0	4	1	WEB-INF/jsp/appointment/appointmentstatussetting.jsp
 0	0	1	1	0	0	1	1	WEB-INF/jsp/appointment/appointmentupdatearecord.jsp
 32	1	0	3	0	0	1	1	WEB-INF/jsp/appointment/appointmentviewrecordcard.jsp
-213	1	1	27	1	0	6	1	WEB-INF/jsp/appointment/editappointment.jsp
+212	1	1	27	1	0	6	1	WEB-INF/jsp/appointment/editappointment.jsp
 12	0	0	0	0	0	0	1	WEB-INF/jsp/appointment/printappointment.jsp
 0	0	1	0	0	0	0	0	WEB-INF/jsp/appointment/refreshScheduleAndClose.jspf
 9	1	0	1	0	0	0	0	WEB-INF/jsp/billing/CA/BC/DxReference.jsp

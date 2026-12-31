@@ -32,11 +32,11 @@
  *
  * HOW THE SAVES READ THESE FIELDS, which is what the semantics below
  * are built around:
- *   - AppointmentAddRecordController: a non-empty demographic_no WINS. The
+ *   - AppointmentBookingController: a non-empty demographic_no WINS. The
  *     appointment is booked for that patient and the typed name is replaced by
  *     the patient's name from the database. A stale link therefore books the
  *     old patient silently, whatever the name field says.
- *   - AppointmentUpdateRecordController: demographic_no and keyword are saved
+ *   - AppointmentChangeController: demographic_no and keyword are saved
  *     independently, so a stale link saves a name that belongs to one patient
  *     against another patient's chart.
  * Either way, a name that no longer matches the link is a wrong-patient risk,

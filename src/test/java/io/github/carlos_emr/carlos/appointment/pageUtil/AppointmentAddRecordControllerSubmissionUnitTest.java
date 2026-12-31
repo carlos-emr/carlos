@@ -12,10 +12,20 @@
  */
 package io.github.carlos_emr.carlos.appointment.pageUtil;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
+import io.github.carlos_emr.carlos.commn.model.WaitingList;
+import io.github.carlos_emr.carlos.commn.model.WaitingListName;
+import io.github.carlos_emr.carlos.test.support.ServiceTransactions;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentRecordService;
+import io.github.carlos_emr.carlos.managers.ScheduleManager;
+import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.OtherIdDAO;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -26,7 +36,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.waitinglist.WaitingList;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,11 +44,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
@@ -76,6 +85,9 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
     private final EventService events = mock(EventService.class);
+    private final DemographicMergedDao merges = mock(DemographicMergedDao.class);
+    private final WaitingListDao waitingEntries = mock(WaitingListDao.class);
+    private final WaitingListNameDao waitingLists = mock(WaitingListNameDao.class);
     private final LoggedInInfo info = mock(LoggedInInfo.class);
     private final RecordingTransactionManager transactions = new RecordingTransactionManager();
     private final MockHttpSession session = new MockHttpSession();
@@ -85,7 +97,6 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
     private MockHttpServletResponse response;
     private MockedStatic<LoggedInInfo> sessions;
     private MockedStatic<OtherIdManager> otherIds;
-    private MockedStatic<WaitingList> waitingLists;
 
     /** A no-op transaction manager that records how each transaction ended. */
     static final class RecordingTransactionManager extends AbstractPlatformTransactionManager {
@@ -102,19 +113,18 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
     void setUpAction() {
         registerMock(SecurityInfoManager.class, security);
         registerMock(OscarAppointmentDao.class, appointments);
-        registerMock(WaitingListDao.class, mock(WaitingListDao.class));
+        registerMock(DemographicManager.class, mock(DemographicManager.class));
+        registerMock(DemographicMergedDao.class, merges);
+        registerMock(WaitingListDao.class, waitingEntries);
+        registerMock(WaitingListNameDao.class, waitingLists);
         registerMock(EventService.class, events);
-        registerMock(PlatformTransactionManager.class, transactions);
+        registerMock(ScheduleManager.class, mock(ScheduleManager.class));
 
         sessions = mockStatic(LoggedInInfo.class);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(info);
         // OtherIdManager resolves its DAO when the class is first loaded.
         registerMock(OtherIdDAO.class, mock(OtherIdDAO.class));
         otherIds = mockStatic(OtherIdManager.class);
-        WaitingList noWaitingList = mock(WaitingList.class);
-        when(noWaitingList.getFound()).thenReturn(false);
-        waitingLists = mockStatic(WaitingList.class);
-        waitingLists.when(WaitingList::getInstance).thenReturn(noWaitingList);
 
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("w"), isNull())).thenReturn(true);
@@ -126,7 +136,7 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
 
     @AfterEach
     void tearDownAction() {
-        for (MockedStatic<?> mocked : new MockedStatic<?>[]{waitingLists, otherIds, sessions}) {
+        for (MockedStatic<?> mocked : new MockedStatic<?>[]{otherIds, sessions}) {
             if (mocked != null) mocked.close();
         }
     }
@@ -152,7 +162,8 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         }
         change.accept(request);
         response = new MockHttpServletResponse();
-        return newController(AppointmentAddRecordController.class).execute(request, response);
+        return PageRequests.call(newController(AppointmentBookingController.class,
+                ServiceTransactions.withTransactions(newController(AppointmentRecordService.class), transactions)), "add", request, response);
     }
 
     private String rendering() {
@@ -161,7 +172,7 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
 
     @Test
     void shouldRejectAnEmptyPost_beforeBooking() throws Exception {
-        assertThat(submit(null, MockHttpServletRequest::removeAllParameters)).isEqualTo(PageSupport.NONE);
+        assertThat(submit(null, MockHttpServletRequest::removeAllParameters)).isNull();
         assertNothingBooked();
     }
 
@@ -170,10 +181,10 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
     void shouldAllowCorrection_whenARequiredSlotFieldIsMissing(String field) throws Exception {
         String token = rendering();
 
-        assertThat(submit(token, form -> form.removeParameter(field))).isEqualTo(PageSupport.NONE);
+        assertThat(submit(token, form -> form.removeParameter(field))).isNull();
         assertNothingBooked();
 
-        assertThat(submit(token)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(token)).isEqualTo("appointment/appointmentaddarecord");
         verify(appointments).persist(any(Appointment.class));
         verify(events).appointmentCreated(any(), eq("501"), eq("999998"));
     }
@@ -181,13 +192,13 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
     @ParameterizedTest
     @ValueSource(strings = {"appointment_date", "start_time", "end_time"})
     void shouldRefuseAValueThatCannotBeParsed_beforeBooking(String field) throws Exception {
-        assertThat(submit(null, form -> form.setParameter(field, "-1"))).isEqualTo(PageSupport.NONE);
+        assertThat(submit(null, form -> form.setParameter(field, "-1"))).isNull();
         assertNothingBooked();
     }
 
     @Test
     void shouldRejectABlankProvider_beforeBooking() throws Exception {
-        assertThat(submit(null, form -> form.setParameter("provider_no", " "))).isEqualTo(PageSupport.NONE);
+        assertThat(submit(null, form -> form.setParameter("provider_no", " "))).isNull();
         assertNothingBooked();
     }
 
@@ -204,9 +215,9 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
     @Test
     void shouldShowTheBooking_whenARepeatHasLostItsSlotFields() throws Exception {
         String token = rendering();
-        assertThat(submit(token)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(token)).isEqualTo("appointment/appointmentaddarecord");
 
-        assertThat(submit(token, form -> form.removeParameter("start_time"))).isEqualTo(PageSupport.SUCCESS);
+        assertThat(submit(token, form -> form.removeParameter("start_time"))).isEqualTo("appointment/appointmentaddarecord");
         assertThat(request.getAttribute("apptId")).isEqualTo(501);
         verify(appointments).persist(any(Appointment.class));
         verify(events).appointmentCreated(any(), eq("501"), eq("999998"));
@@ -220,8 +231,8 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         Object firstId = request.getAttribute("apptId");
         String repeat = submit(token);
 
-        assertThat(first).isEqualTo(PageSupport.SUCCESS);
-        assertThat(repeat).isEqualTo(PageSupport.SUCCESS);
+        assertThat(first).isEqualTo("appointment/appointmentaddarecord");
+        assertThat(repeat).isEqualTo("appointment/appointmentaddarecord");
         assertThat(request.getAttribute("success")).isEqualTo(true);
         assertThat(request.getAttribute("apptId")).isEqualTo(firstId).isEqualTo(501);
         verify(appointments, times(1)).persist(any(Appointment.class));
@@ -242,7 +253,7 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
 
         String result = submit(foreign);
 
-        assertThat(result).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+        assertThat(result).isEqualTo("common/formSubmissionRefused");
         assertThat(response.getStatus()).isEqualTo(409);
         verify(appointments, never()).persist(any(Appointment.class));
         verify(events, never()).appointmentCreated(any(), anyString(), anyString());
@@ -261,7 +272,7 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         assertThatThrownBy(() -> submit(token)).isInstanceOf(IllegalStateException.class);
         String retry = submit(token);
 
-        assertThat(retry).isEqualTo(PageSupport.SUCCESS);
+        assertThat(retry).isEqualTo("appointment/appointmentaddarecord");
         assertThat(request.getAttribute("apptId")).isEqualTo(777);
         assertThat(transactions.rollbacks).isEqualTo(1);
         assertThat(transactions.commits).isEqualTo(1);
@@ -274,5 +285,35 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         submit(null);
 
         verify(appointments, times(2)).persist(any(Appointment.class));
+    }
+
+    @Test
+    void shouldAskAboutTheWaitingList_forAPatientWhoIsOnOne() throws Exception {
+        WaitingListName name = new WaitingListName();
+        name.setName("FAKE-LIST");
+        WaitingList entry = new WaitingList();
+        entry.setListId(3);
+        when(waitingLists.countActiveWatingListNames()).thenReturn(1L);
+        when(waitingEntries.findByDemographic(42)).thenReturn(List.<Object[]>of(new Object[] {name, entry}));
+
+        submit(null, form -> form.setParameter("demographic_no", "42"));
+
+        assertThat(request.getAttribute("waitingListName")).isEqualTo("FAKE-LIST");
+        assertThat(request.getAttribute("waitingListId")).isEqualTo(3);
+        assertThat(request.getAttribute("waitingListDemographicNo")).isEqualTo(42);
+    }
+
+    @Test
+    void shouldBookUnderTheRemainingChart_forAMergedPatient() throws Exception {
+        DemographicMerged link = new DemographicMerged();
+        link.setDemographicNo(42);
+        link.setMergedTo(7);
+        when(merges.findCurrentByDemographicNo(42)).thenReturn(List.of(link));
+
+        submit(null, form -> form.setParameter("demographic_no", "42"));
+
+        ArgumentCaptor<Appointment> booked = ArgumentCaptor.forClass(Appointment.class);
+        verify(appointments).persist(booked.capture());
+        assertThat(booked.getValue().getDemographicNo()).isEqualTo(7);
     }
 }

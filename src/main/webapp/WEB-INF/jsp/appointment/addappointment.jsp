@@ -1249,7 +1249,7 @@ Ontario, Canada
                                                     String ln = StringUtils.defaultString(demForName.getLastName()).trim();
                                                     String fn = StringUtils.defaultString(demForName.getFirstName()).trim();
                                                     // "Last,First", as Edit Appointment shows it and Add stores it for a linked
-                                                    // patient (AppointmentAddRecordController): the box shows what will be saved.
+                                                    // patient (AppointmentBookingController): the box shows what will be saved.
                                                     if (!ln.isEmpty() || !fn.isEmpty()) {
                                                         name = ln.isEmpty() ? fn : fn.isEmpty() ? ln : ln + "," + fn;
                                                     }

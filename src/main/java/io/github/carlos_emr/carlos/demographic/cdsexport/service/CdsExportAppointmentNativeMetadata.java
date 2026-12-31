@@ -33,7 +33,7 @@ import java.util.*;
  *
  * <p>{@code appointment.name} is a copy of the patient's name made when the booking was saved,
  * not an appointment fact. The add form stores {@code last + "," + first}
- * ({@code AppointmentAddRecordController}); the edit form's patient search and the booking web
+ * ({@code AppointmentBookingController}); the edit form's patient search and the booking web
  * service store {@code Demographic.getFormattedName()}, {@code last + ", " + first} followed by
  * {@code " (" + alias + ")"} when an alias is recorded. A name in one of these exact forms of the
  * current patient, or of one of the patient's own earlier captured {@code demographicArchive}

@@ -39,10 +39,7 @@ public final class AppointmentEditConflict {
      */
     public static final String ROW_PARAMETER_PREFIX = "appointment_version";
 
-    /** The answer of the form's write handlers to a stale edit; it shows {@link #VIEW}. */
-    public static final String RESULT = "editConflict";
-
-    /** The refusal page; the group page forwards to it directly. */
+    /** The refusal page for a page that forwards to it itself. */
     public static final String VIEW = "/WEB-INF/jsp/appointment/appointmentEditConflict.jsp";
 
     private AppointmentEditConflict() { }
@@ -59,20 +56,18 @@ public final class AppointmentEditConflict {
     /**
      * Answers a stale form: HTTP 409, never cached, and the appointment the refusal page offers to
      * reopen. Only the appointment number (digits) and a well-formed provider number are passed on;
-     * nothing else the stale form posted is echoed.
+     * nothing else the stale form posted is echoed. The caller shows the page {@code appointment/appointmentEditConflict}.
      *
      * @param request the refused post
      * @param response its response
-     * @return {@link #RESULT}
      */
-    public static String refuse(HttpServletRequest request, HttpServletResponse response) {
+    public static void refuse(HttpServletRequest request, HttpServletResponse response) {
         response.setStatus(HttpServletResponse.SC_CONFLICT);
         response.setHeader("Cache-Control", "no-store");
         request.setAttribute("appointmentConflictNo", digits(request.getParameter("appointment_no")));
         String providerNo = request.getParameter("provider_no");
         request.setAttribute("appointmentConflictProviderNo",
                 providerNo != null && providerNo.matches("[A-Za-z0-9]{1,6}") ? providerNo : null);
-        return RESULT;
     }
 
     private static String digits(String value) {

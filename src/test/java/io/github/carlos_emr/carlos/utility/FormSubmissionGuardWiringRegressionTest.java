@@ -141,8 +141,8 @@ class FormSubmissionGuardWiringRegressionTest {
         assertThat(form).isPositive();
         assertThat(version).as("the version field is inside the Update Record form").isGreaterThan(form);
         assertThat(edit.substring(version)).contains("value=\"<carlos:encode value='${demographicEditVersion}' context=\"htmlAttribute\"/>\"");
-        assertThat(PageRoutes.of("/demographic/DemographicUpdate").page("conflict"))
-                .isEqualTo("/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp");
+        assertThat(PageRoutes.of("/demographic/DemographicUpdate").pages())
+                .contains("/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp");
     }
 
     @Test

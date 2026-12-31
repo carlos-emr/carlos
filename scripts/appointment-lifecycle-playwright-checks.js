@@ -32,7 +32,7 @@
  * usual: the add and edit popups behave differently when opened cold, and the cold
  * shape is the one that already works.
  *
- * DELETE IS ARCHIVE-THEN-REMOVE. AppointmentDeleteRecordController writes an
+ * DELETE IS ARCHIVE-THEN-REMOVE. AppointmentChangeController writes an
  * `appointmentArchive` row before removing the `appointment` row, so both halves
  * are asserted. A delete that silently stopped archiving looks identical to a
  * working one, and the archive is the only record a clinic keeps of a booking
@@ -631,7 +631,7 @@ async function cancelAppointment(context, daySheet, appointmentNo) {
   // The status field has two shapes and a deployment property decides which:
   // editappointment.jsp builds the <select> unless ENABLE_EDIT_APPT_STATUS is set to a
   // non-active value such as "no" (absent means enabled),
-  // and otherwise presents status as free text that AppointmentUpdateRecordController
+  // and otherwise presents status as free text that AppointmentChangeController
   // persists verbatim. Both are driven so the check works either way.
   const statusSelect = popup.locator('select[name="status"]');
   const statusText = popup.locator('input[type="text"][name="status"]');
@@ -696,7 +696,7 @@ async function dismissBilledCancel(context, daySheet, appointmentNo, statusBefor
   let after;
   try {
     assert(stampedAppointments().map((row) => row.status).join() === 'B', 'the appointment was not marked billed');
-    outcome = await clickDismissed(context, daySheet, appointmentNo, '#cancelButton', /\/appointment\/(UpdateRecord|DeleteRecord)$/);
+    outcome = await clickDismissed(context, daySheet, appointmentNo, '#cancelButton', /\/appointment\/(UpdateRecord|CancelRecord|NoShowRecord|DeleteRecord)$/);
     after = stampedAppointments();
   } finally {
     sql(`UPDATE appointment SET status='${escapeSql(statusBefore)}' WHERE appointment_no=${id} AND reason LIKE '${like}'`);

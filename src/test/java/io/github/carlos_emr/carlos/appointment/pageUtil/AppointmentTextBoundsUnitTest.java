@@ -3,11 +3,11 @@ package io.github.carlos_emr.carlos.appointment.pageUtil;
 
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.Map;
+import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.demographic.data.DemographicData;
-import io.github.carlos_emr.carlos.demographic.data.DemographicMerged;
 import java.util.HashMap;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,16 +22,11 @@ import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.waitinglist.WaitingList;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.*;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.*;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.AbstractPlatformTransactionManager;
-import org.springframework.transaction.support.DefaultTransactionStatus;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -45,6 +40,7 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
  private final OscarAppointmentDao appointments=mock(OscarAppointmentDao.class);
  private final AppointmentArchiveDao archives=mock(AppointmentArchiveDao.class);
  private final EventService events=mock(EventService.class);
+ private final DemographicManager patients=mock(DemographicManager.class);
  private final ScheduleManager schedule=mock(ScheduleManager.class);
  private final LoggedInInfo info=mock(LoggedInInfo.class);
  private final AtomicReference<Appointment> written=new AtomicReference<>();
@@ -52,26 +48,20 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
  private MockHttpServletResponse response;
  private MockedStatic<LoggedInInfo> sessions;
  private MockedStatic<OtherIdManager> otherIds;
- private MockedStatic<WaitingList> waitingLists;
  private final Appointment existing=new Appointment();
  private String lastResult;
- static class Transactions extends AbstractPlatformTransactionManager {
-  protected Object doGetTransaction(){return new Object();}
-  protected void doBegin(Object tx,TransactionDefinition d){}
-  protected void doCommit(DefaultTransactionStatus s){}
-  protected void doRollback(DefaultTransactionStatus s){}
- }
  @BeforeEach void setup(){
   registerMock(SecurityInfoManager.class,security);registerMock(OscarAppointmentDao.class,appointments);
   registerMock(AppointmentArchiveDao.class,archives);registerMock(WaitingListDao.class,mock(WaitingListDao.class));
-  registerMock(EventService.class,events);registerMock(PlatformTransactionManager.class,new Transactions());
+  registerMock(EventService.class,events);registerMock(DemographicManager.class,patients);
+  registerMock(DemographicMergedDao.class,mock(DemographicMergedDao.class));registerMock(WaitingListNameDao.class,mock(WaitingListNameDao.class));
   registerMock(OtherIdDAO.class,mock(OtherIdDAO.class));
   // The update goes through the manager's locked, versioned edit; stand in for its archive-edit-merge sequence.
   registerMock(ScheduleManager.class,schedule);
   when(schedule.updateAppointment(eq(info),eq(61),any(),any())).thenAnswer(x->{archives.archiveAppointment(existing);
    java.util.function.Consumer<Appointment> edit=x.getArgument(3);edit.accept(existing);appointments.merge(existing);return existing;});
   sessions=mockStatic(LoggedInInfo.class);sessions.when(()->LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(info);
-  otherIds=mockStatic(OtherIdManager.class);waitingLists=mockStatic(WaitingList.class);WaitingList waiting=mock(WaitingList.class);when(waiting.getFound()).thenReturn(false);waitingLists.when(WaitingList::getInstance).thenReturn(waiting);
+  otherIds=mockStatic(OtherIdManager.class);
   when(info.getLoggedInProviderNo()).thenReturn("999998");when(security.hasPrivilege(eq(info),eq("_appointment"),eq("w"),isNull())).thenReturn(true);
   doAnswer(x->{Appointment value=x.getArgument(0);value.setId(61);written.set(value);return null;}).when(appointments).persist(any(Appointment.class));
   doAnswer(x->{written.set(x.getArgument(0));return x.getArgument(0);}).when(appointments).merge(any(Appointment.class));
@@ -81,9 +71,9 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
   for(String[] p:new String[][]{{"provider_no","999998"},{"appointment_no","61"},{"appointment_date","2026-10-21"},{"start_time","09:00"},{"end_time","09:14"},{"keyword","FAKE-PATIENT,Check"},{"reason","reason"},{"notes","notes"},{"resources","resources"},{"demographic_no",""},{"status","t"}})request.setParameter(p[0],p[1]);
   response=new MockHttpServletResponse();
  }
- @AfterEach void close(){for(MockedStatic<?> m:new MockedStatic<?>[]{waitingLists,otherIds,sessions})if(m!=null)m.close();}
+ @AfterEach void close(){for(MockedStatic<?> m:new MockedStatic<?>[]{otherIds,sessions})if(m!=null)m.close();}
  private void refused(boolean update,String field,String value)throws Exception{
-  request.setParameter(field,value);lastResult=update?newController(AppointmentUpdateRecordController.class).execute(request, response):newController(AppointmentAddRecordController.class).execute(request, response);
+  request.setParameter(field,value);lastResult=execute(update);
   assertThat(response.getStatus()).as("explicit native length refusal for %s",field).isEqualTo(400);
   verify(appointments,never()).persist(any());verify(appointments,never()).merge(any());verifyNoInteractions(archives,events);otherIds.verifyNoInteractions();
   assertThat(request.getParameter(field)).isEqualTo(value);assertThat(request.getAttribute("success")).isNull();
@@ -93,31 +83,32 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
  @Test void updateRefusesTwoHundredFiftySixCharacterNameBeforeArchiving()throws Exception{refused(true,"keyword","N".repeat(256));}
  @Test void updateRefusesEightyOneCharacterReasonBeforeArchiving()throws Exception{refused(true,"reason","R".repeat(81));}
  @Test void addPreservesLastCharacterOfFullLogicalReasonWithPostedCrLf()throws Exception{
-  String logical="R".repeat(78)+"\nZ";request.setParameter("reason",logical.replace("\n","\r\n"));newController(AppointmentAddRecordController.class).execute(request, response);
+  String logical="R".repeat(78)+"\nZ";request.setParameter("reason",logical.replace("\n","\r\n"));execute(false);
   assertThat(written.get().getReason()).isEqualTo(logical).endsWith("Z");
  }
  @Test void updatePreservesLastCharacterOfFullLogicalNotesWithPostedCrLf()throws Exception{
-  String logical="N".repeat(253)+"\nZ";request.setParameter("notes",logical.replace("\n","\r\n"));newController(AppointmentUpdateRecordController.class).execute(request, response);
+  String logical="N".repeat(253)+"\nZ";request.setParameter("notes",logical.replace("\n","\r\n"));execute(true);
   assertThat(written.get().getNotes()).isEqualTo(logical).endsWith("Z");
  }
  @Test void addAcceptsTwoHundredFiftyFiveFullUnicodeCodePointsWithoutSplittingSurrogates()throws Exception{
-  String name="😀".repeat(255);request.setParameter("keyword",name);newController(AppointmentAddRecordController.class).execute(request, response);assertThat(written.get().getName()).isEqualTo(name);
+  String name="😀".repeat(255);request.setParameter("keyword",name);execute(false);assertThat(written.get().getName()).isEqualTo(name);
  }
  static Stream<Arguments> fields(){
   return Stream.of(false,true).flatMap(update->Stream.of(new Object[]{"keyword",255},new Object[]{"reason",80},new Object[]{"notes",32768},new Object[]{"resources",255})
    .map(field->Arguments.of(update,field[0],field[1])));
  }
- private String execute(boolean update)throws Exception{return update?PageRequests.answer(newController(AppointmentUpdateRecordController.class), "execute", security, request, response):PageRequests.answer(newController(AppointmentAddRecordController.class), "execute", security, request, response);}
+ private String execute(boolean update)throws Exception{return update?change("update"):PageRequests.answer(newController(AppointmentBookingController.class),"add",security,request,response);}
+ private String change(String handler)throws Exception{return PageRequests.answer(newController(AppointmentChangeController.class),handler,security,request,response);}
  private String unicodeValue(int codepoints){String prefix="O'Bé中文😀&amp;\"\\%41+;";return prefix+"x".repeat(codepoints-prefix.codePointCount(0,prefix.length())-1)+"Z";}
  private String stored(String field){return switch(field){case "keyword"->written.get().getName();case "reason"->written.get().getReason();case "notes"->written.get().getNotes();default->written.get().getResources();};}
  @ParameterizedTest @MethodSource("fields")
  void acceptsEveryExactUtf8CodePointBoundary(boolean update,String field,int maximum)throws Exception{
-  String value=unicodeValue(maximum);request.setParameter(field,value);assertThat(execute(update)).isEqualTo(PageSupport.SUCCESS);
+  String value=unicodeValue(maximum);request.setParameter(field,value);assertThat(execute(update)).isEqualTo(update?"appointment/appointmentupdatearecord":"appointment/appointmentaddarecord");
   assertThat(stored(field)).isEqualTo(value);assertThat(response.getStatus()).isEqualTo(200);
  }
  @ParameterizedTest @MethodSource("fields")
  void refusesEveryOneCodePointOverflowWithoutArchiveOrPersistence(boolean update,String field,int maximum)throws Exception{
-  refused(update,field,unicodeValue(maximum+1));assertThat(lastResult).isEqualTo(PageSupport.INPUT);
+  refused(update,field,unicodeValue(maximum+1));assertThat(lastResult).isEqualTo(update?"appointment/editappointment":"appointment/addappointment");
   assertThat(request.getAttribute("appointmentTextRetry")).isEqualTo(true);
   assertThat(request.getAttribute("appointmentTextMaximum")).isEqualTo(maximum);
  }
@@ -129,7 +120,7 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
  @Test void preservesLegacyUnchangedOverCapacityFieldsAndRawCrLfBytes()throws Exception{
   existing.setName("L".repeat(300));ReflectionTestUtils.setField(existing,"reason","R".repeat(88)+"\r\nZ");ReflectionTestUtils.setField(existing,"notes","N".repeat(300)+"\r\nZ");existing.setResources("S".repeat(280));
   request.setParameter("keyword",existing.getName());request.setParameter("reason",existing.getReason().replace("\r\n","\n"));request.setParameter("notes",existing.getNotes());request.setParameter("resources",existing.getResources());
-  String reason=existing.getReason(),notes=existing.getNotes();assertThat(execute(true)).isEqualTo(PageSupport.SUCCESS);
+  String reason=existing.getReason(),notes=existing.getNotes();assertThat(execute(true)).isEqualTo("appointment/appointmentupdatearecord");
   assertThat(written.get().getName()).isEqualTo("L".repeat(300));assertThat(written.get().getReason()).isEqualTo(reason);assertThat(written.get().getNotes()).isEqualTo(notes);assertThat(written.get().getResources()).isEqualTo("S".repeat(280));
   var order=inOrder(archives,appointments);order.verify(archives).archiveAppointment(existing);order.verify(appointments).merge(existing);
  }
@@ -154,11 +145,11 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
   assertThat(written.get().getName()).isEmpty();assertThat(written.get().getReason()).isEmpty();assertThat(written.get().getNotes()).isEmpty();assertThat(written.get().getResources()).isEmpty();
  }
  @Test void statusOnlyCancellationPreservesAllExistingTextWithoutValidatingUnsubmittedEdits()throws Exception{
-  request.setParameter("buttoncancel","Cancel Appt");request.setParameter("keyword","N".repeat(80));request.setParameter("notes","N".repeat(400));
-  execute(true);assertThat(existing.getStatus()).isEqualTo("C");assertThat(existing.getName()).isEqualTo("FAKE-PATIENT,Check");assertThat(existing.getNotes()).isEqualTo("prior notes");verify(archives).archiveAppointment(existing);
+  request.setParameter("keyword","N".repeat(80));request.setParameter("notes","N".repeat(400));
+  change("cancel");assertThat(existing.getStatus()).isEqualTo("C");assertThat(existing.getName()).isEqualTo("FAKE-PATIENT,Check");assertThat(existing.getNotes()).isEqualTo("prior notes");verify(archives).archiveAppointment(existing);
  }
  @Test void statusOnlyNoShowPreservesLegacyText()throws Exception{
-  request.setParameter("buttoncancel","No Show");request.setParameter("resources","R".repeat(300));execute(true);
+  request.setParameter("resources","R".repeat(300));change("noShow");
   assertThat(existing.getStatus()).isEqualTo("N");assertThat(existing.getResources()).isEqualTo("prior resources");
  }
  @Test void refusesUnauthorizedOversizedAndMalformedInputBeforeAnyAppointmentLookupOrWrite(){
@@ -172,58 +163,50 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
   String token=FormSubmissionGuard.issue(request.getSession(),FormSubmissionGuard.Scope.APPOINTMENT_ADD,null);request.setParameter(FormSubmissionGuard.PARAMETER,token);
   request.setParameter("resources","R".repeat(256));request.setParameter("location","North's & East");request.setParameter("type","TYPE");request.setParameter("reasonCode","-1");request.setParameter("duration","15");request.setParameter("printReceipt","1");request.setParameter("appt_mc_number","mc-1");request.setParameter("urgency","critical");request.setParameter("bFirstDisp","true");
   Map<String,String[]> before=new HashMap<>();request.getParameterMap().forEach((key,value)->before.put(key,value.clone()));
-  assertThat(execute(false)).isEqualTo(PageSupport.INPUT);assertThat(response.getStatus()).isEqualTo(400);assertThat(request.getParameterMap()).containsExactlyInAnyOrderEntriesOf(before);verify(appointments,never()).persist(any());
-  request.setParameter("resources","fixed");response=new MockHttpServletResponse();assertThat(execute(false)).isEqualTo(PageSupport.SUCCESS);verify(appointments,times(1)).persist(any());
+  assertThat(execute(false)).isEqualTo("appointment/addappointment");assertThat(response.getStatus()).isEqualTo(400);assertThat(request.getParameterMap()).containsExactlyInAnyOrderEntriesOf(before);verify(appointments,never()).persist(any());
+  request.setParameter("resources","fixed");response=new MockHttpServletResponse();assertThat(execute(false)).isEqualTo("appointment/appointmentaddarecord");verify(appointments,times(1)).persist(any());
  }
  @Test void invalidRedisplayIdentityFallsBackToPlainExplicit400BeforeAnyJspCanParseIt()throws Exception{
-  request.setParameter("demographic_no","2147483648");refused(true,"resources","R".repeat(256));assertThat(lastResult).isEqualTo(PageSupport.NONE);assertThat(response.getContentAsString()).contains("maximum length").doesNotContain("2147483648");
+  request.setParameter("demographic_no","2147483648");refused(true,"resources","R".repeat(256));assertThat(lastResult).isNull();assertThat(response.getContentAsString()).contains("maximum length").doesNotContain("2147483648");
  }
  @Test void largestSignedIntegerRedisplayIdentityIsAccepted()throws Exception{
-  request.setParameter("demographic_no","2147483647");refused(true,"resources","R".repeat(256));assertThat(lastResult).isEqualTo(PageSupport.INPUT);
+  request.setParameter("demographic_no","2147483647");refused(true,"resources","R".repeat(256));assertThat(lastResult).isEqualTo("appointment/editappointment");
  }
  @Test void nativeFreeTextPatientZeroRetainsItsRetryForm()throws Exception{
-  request.setParameter("demographic_no","0");refused(true,"keyword","N".repeat(256));assertThat(lastResult).isEqualTo(PageSupport.INPUT);
+  request.setParameter("demographic_no","0");refused(true,"keyword","N".repeat(256));assertThat(lastResult).isEqualTo("appointment/editappointment");
  }
  @Test void malformedDateDoesNotTurnALengthRefusalIntoAJspServerError()throws Exception{
-  request.setParameter("appointment_date","2026-02-30");refused(true,"resources","R".repeat(256));assertThat(lastResult).isEqualTo(PageSupport.NONE);assertThat(response.getContentAsString()).contains("maximum length");
+  request.setParameter("appointment_date","2026-02-30");refused(true,"resources","R".repeat(256));assertThat(lastResult).isNull();assertThat(response.getContentAsString()).contains("maximum length");
  }
 
  @Test void acceptsTheFullBaselineLinkedPatientNameWithoutTruncatingOrBlockingTheBooking()throws Exception{
   request.setParameter("demographic_no","41");request.setParameter("keyword","short search label");Demographic patient=new Demographic();patient.setLastName("L".repeat(30));patient.setFirstName("F".repeat(30));
-  try(var merged=mockConstruction(DemographicMerged.class,(value,context)->when(value.getHead("41")).thenReturn("41"));
-      var data=mockConstruction(DemographicData.class,(value,context)->when(value.getDemographic(info,"41")).thenReturn(patient))){
-   assertThat(execute(false)).isEqualTo(PageSupport.SUCCESS);assertThat(response.getStatus()).isEqualTo(200);assertThat(written.get().getName()).isEqualTo(patient.getLastName()+","+patient.getFirstName());assertThat(written.get().getName().length()).isEqualTo(61);
-  }
+  when(patients.getDemographic(info,"41")).thenReturn(patient);
+  assertThat(execute(false)).isEqualTo("appointment/appointmentaddarecord");assertThat(response.getStatus()).isEqualTo(200);assertThat(written.get().getName()).isEqualTo(patient.getLastName()+","+patient.getFirstName());assertThat(written.get().getName().length()).isEqualTo(61);
  }
  @Test void preservesAnAcceptedResolvedPatientNameEvenWhenTheSearchDisplayIsLonger()throws Exception{
   request.setParameter("demographic_no","41");request.setParameter("keyword","display text "+"N".repeat(300));Demographic patient=new Demographic();patient.setLastName("L".repeat(126));patient.setFirstName("F".repeat(128));
-  try(var merged=mockConstruction(DemographicMerged.class,(value,context)->when(value.getHead("41")).thenReturn("41"));
-      var data=mockConstruction(DemographicData.class,(value,context)->when(value.getDemographic(info,"41")).thenReturn(patient))){
-   assertThat(execute(false)).isEqualTo(PageSupport.SUCCESS);assertThat(written.get().getName()).isEqualTo(patient.getLastName()+","+patient.getFirstName());assertThat(written.get().getName().codePointCount(0,written.get().getName().length())).isEqualTo(255);
-  }
+  when(patients.getDemographic(info,"41")).thenReturn(patient);
+  assertThat(execute(false)).isEqualTo("appointment/appointmentaddarecord");assertThat(written.get().getName()).isEqualTo(patient.getLastName()+","+patient.getFirstName());assertThat(written.get().getName().codePointCount(0,written.get().getName().length())).isEqualTo(255);
  }
 
  @Test void nativeAddKeepsFreeTextPatientZeroWithoutInventingALinkedPatientName()throws Exception{
   request.setParameter("demographic_no","0");request.setParameter("keyword","Free text");
-  try(var merged=mockConstruction(DemographicMerged.class,(value,context)->when(value.getHead("0")).thenReturn(null));
-      var data=mockConstruction(DemographicData.class,(value,context)->when(value.getDemographic(info,"0")).thenReturn(null))){
-   assertThat(execute(false)).isEqualTo(PageSupport.SUCCESS);assertThat(written.get().getName()).isEqualTo("Free text");assertThat(written.get().getDemographicNo()).isEqualTo(0);
-  }
+  when(patients.getDemographic(info,"0")).thenReturn(null);
+  assertThat(execute(false)).isEqualTo("appointment/appointmentaddarecord");assertThat(written.get().getName()).isEqualTo("Free text");assertThat(written.get().getDemographicNo()).isEqualTo(0);
  }
 
  @Test void invalidDurationCannotTurnALengthRefusalIntoANativeJspParseError()throws Exception{
-  for(String duration:new String[]{"bad","2147483648","-2147483649"}){request.setParameter("duration",duration);response=new MockHttpServletResponse();refused(true,"resources","R".repeat(256));assertThat(lastResult).isEqualTo(PageSupport.NONE);assertThat(response.getContentAsString()).contains("maximum length");}
+  for(String duration:new String[]{"bad","2147483648","-2147483649"}){request.setParameter("duration",duration);response=new MockHttpServletResponse();refused(true,"resources","R".repeat(256));assertThat(lastResult).isNull();assertThat(response.getContentAsString()).contains("maximum length");}
  }
  @Test void nativeDefaultAndSignedDurationsRetainTheRetryForm()throws Exception{
-  for(String duration:new String[]{""," ","null","15","-15","0"}){request.setParameter("duration",duration);response=new MockHttpServletResponse();refused(true,"resources","R".repeat(256));assertThat(lastResult).isEqualTo(PageSupport.INPUT);}
+  for(String duration:new String[]{""," ","null","15","-15","0"}){request.setParameter("duration",duration);response=new MockHttpServletResponse();refused(true,"resources","R".repeat(256));assertThat(lastResult).isEqualTo("appointment/editappointment");}
  }
 
  @Test void refusesAnOverCapacityResolvedPatientNameInsteadOfSavingItsShortSearchLabel()throws Exception{
   request.setParameter("demographic_no","41");request.setParameter("keyword","short label");Demographic patient=new Demographic();patient.setLastName("L".repeat(126));patient.setFirstName("F".repeat(129));
-  try(var merged=mockConstruction(DemographicMerged.class,(value,context)->when(value.getHead("41")).thenReturn("41"));
-      var data=mockConstruction(DemographicData.class,(value,context)->when(value.getDemographic(info,"41")).thenReturn(patient))){
-   assertThat(execute(false)).isEqualTo(PageSupport.INPUT);assertThat(response.getStatus()).isEqualTo(400);verify(appointments,never()).persist(any());verifyNoInteractions(events);
-  }
+  when(patients.getDemographic(info,"41")).thenReturn(patient);
+  assertThat(execute(false)).isEqualTo("appointment/addappointment");assertThat(response.getStatus()).isEqualTo(400);verify(appointments,never()).persist(any());verifyNoInteractions(events);
  }
 
 }
