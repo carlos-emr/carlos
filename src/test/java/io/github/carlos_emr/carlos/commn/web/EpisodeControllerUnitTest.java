@@ -164,6 +164,14 @@ class EpisodeControllerUnitTest extends CarlosWebTestBase {
         verify(dao).merge(existing);
     }
 
+    @Test void shouldKeepNotes_whenFormDoesNotCarryThem() throws Exception {
+        Episode pregnancy = stored(10);
+        pregnancy.setNotes("FAKE notes of a pregnancy");
+        assertThat(action.save(mockRequest, mockResponse)).isEqualTo("success");
+        assertThat(pregnancy.getNotes()).isEqualTo("FAKE notes of a pregnancy");
+        assertThat(pregnancy.getDescription()).isEqualTo("Synthetic episode");
+    }
+
     @Test void shouldCreateEpisode_whenSubmissionValid() throws Exception {
         assertThat(action.save(mockRequest, mockResponse)).isEqualTo("success");
         verify(dao).persist(argThat((Episode e) -> e.getDemographicNo() == 10 && "Current".equals(e.getStatus())));

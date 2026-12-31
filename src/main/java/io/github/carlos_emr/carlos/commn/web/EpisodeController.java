@@ -164,7 +164,7 @@ public class EpisodeController extends PageSupport {
         stored.setCodingSystem(episode.getCodingSystem());
         stored.setDescription(episode.getDescription());
         stored.setStatus(episode.getStatus());
-        stored.setNotes(episode.getNotes());
+        // The form does not carry the notes: only the page of a pregnancy, which is stored as an episode, shows them.
         stored.setLastUpdateUser(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
         if (creating) episodeDao.persist(stored);
         else episodeDao.merge(stored);

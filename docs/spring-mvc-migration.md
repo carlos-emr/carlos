@@ -118,6 +118,7 @@ old version.
 | 74 | About 40 texts in French, Spanish, Polish and Portuguese said something else than the English ones. In the French chart, the question before a note that is not saved yet said that OK goes on without saving, but OK saves the note | They say the same as the English ones |
 | 75 | When Ontario billing could not load its data, the page could say that the claim file was not written and the batch not submitted, also after a report that only reads | It names the failure itself |
 | 80 | When a site of the clinic was changed, a new address or city was not saved | It is saved |
+| 81 | Saving an episode of a patient erased its notes. A pregnancy is such an episode, and only its own page shows the notes | The notes stay |
 | 41 | After somebody had opened a health tracker or printed certain flowsheets, the page "Add Decision Support" could offer fewer choices for a while | It always offers all of them |
 
 ### Administrators and packagers
