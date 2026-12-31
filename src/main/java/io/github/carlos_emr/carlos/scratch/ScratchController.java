@@ -50,7 +50,9 @@ import io.github.carlos_emr.carlos.commn.dao.ScratchPadDao.ScratchPadHistoryPage
 import io.github.carlos_emr.carlos.commn.model.ScratchPad;
 import io.github.carlos_emr.carlos.utility.DateUtils;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /** The scratch pad of the signed-in user and its older versions. Nobody sees or changes that of another user. */
 @Controller
@@ -90,7 +92,15 @@ public class ScratchController {
                     + ScratchPad.MAX_TEXT_UTF8_BYTES + " UTF-8 bytes.", response);
             return;
         }
-        ScratchPadDao.SaveResult result = scratchPadDao.saveIfCurrent(user.getLoggedInProviderNo(), id, scratchpad);
+        ScratchPadDao.SaveResult result;
+        try {
+            result = scratchPadDao.saveIfCurrent(user.getLoggedInProviderNo(), id, scratchpad);
+        } catch (RuntimeException failure) {
+            MiscUtils.getLogger().error("Could not save a scratch pad: {}", LogSafe.exceptionTrace(failure));
+            refuse(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                    "Scratchpad could not be saved. Your unsaved text has been kept; please retry.", response);
+            return;
+        }
         if (result.conflict()) {
             refuse(HttpServletResponse.SC_CONFLICT, "Another window changed this scratchpad. Your unsaved text has been "
                     + "kept. Open the current version and reconcile your changes before saving.", response);
@@ -143,8 +153,14 @@ public class ScratchController {
     @PostMapping("/ScratchDeleteVersion")
     public void deleteVersion(@RequestParam int id, LoggedInInfo user, HttpServletResponse response) throws IOException {
         ScratchPad version = ownVersion(id, user);
-        version.setStatus(false);
-        scratchPadDao.merge(version);
+        try {
+            version.setStatus(false);
+            scratchPadDao.merge(version);
+        } catch (RuntimeException failure) {
+            MiscUtils.getLogger().error("Could not delete a scratch pad version: {}", LogSafe.exceptionTrace(failure));
+            refuse(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Scratchpad version could not be deleted.", response);
+            return;
+        }
         Date written = version.getDateTime();
         JsonResponseWriter.write(response, new DeletedVersion(true, version.getId().toString(),
                 written == null ? null : Instant.ofEpochMilli(written.getTime()).toString()));

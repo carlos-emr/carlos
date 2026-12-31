@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.admin.service.EncounterTemplateService;
@@ -58,6 +59,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Page for the text templates of chart notes")
 class ProviderTemplateJspIntegrationTest {
     private static final String NAME = "FAKE \"head\" & <b>";
+    private static final String FAILING = "FAKE failing";
     private static final Map<String, EncounterTemplate> STORED = new TreeMap<>();
 
     @TempDir
@@ -71,9 +73,13 @@ class ProviderTemplateJspIntegrationTest {
         EncounterTemplateDao templates = mock(EncounterTemplateDao.class);
         when(templates.findAll()).thenAnswer(_ -> List.copyOf(STORED.values()));
         when(templates.find(any(Object.class))).thenAnswer(call -> STORED.get(call.<String>getArgument(0)));
-        when(templates.remove(any(Object.class))).thenAnswer(call -> STORED.remove(call.<String>getArgument(0)) != null);
+        when(templates.remove(any(Object.class))).thenAnswer(call -> {
+            failFor(call.getArgument(0));
+            return STORED.remove(call.<String>getArgument(0)) != null;
+        });
         doAnswer(call -> {
             EncounterTemplate template = call.getArgument(0);
+            failFor(template.getId());
             return STORED.put(template.getId(), template);
         }).when(templates).persist(any(EncounterTemplate.class));
         server = JspRenderServer.builder(directory)
@@ -82,6 +88,12 @@ class ProviderTemplateJspIntegrationTest {
                 .controller(ProviderTemplateController.class,
                         () -> new ProviderTemplateController(templates, new EncounterTemplateService(templates)))
                 .start();
+    }
+
+    private static void failFor(String name) {
+        if (FAILING.equals(name)) {
+            throw new IllegalStateException("FAKE failure");
+        }
     }
 
     @AfterAll
@@ -144,6 +156,22 @@ class ProviderTemplateJspIntegrationTest {
         assertThat(saved.expectFirst("#template-result").text())
                 .isEqualTo(Map.of("en", "Template saved.", "fr", "Modèle enregistré.", "pl", "Szablon zapisany.").get(language));
         assertThat(saved.select("select[name=name] option")).hasSize(2);
+    }
+
+    /** The name of this template is one that the DAO of this test cannot store. */
+    @ParameterizedTest
+    @CsvSource({"[type=submit], Failed to save template.", "[formaction$=Delete], Failed to delete template."})
+    void shouldKeepWhatWasTyped_whenTheChangeFails(String button, String reason) throws Exception {
+        Element form = form(open());
+        form.expectFirst("[name=name]").val(FAILING);
+        form.expectFirst("[name=value]").text("FAKE </textarea> text");
+
+        Document page = answer(server.press(form.expectFirst(button)), "en");
+
+        assertThat(page.expectFirst("#template-result").text()).isEqualTo(reason);
+        assertThat(form(page).expectFirst("[name=name]").val()).isEqualTo(FAILING);
+        assertThat(form(page).expectFirst("[name=value]").wholeText()).isEqualTo("FAKE </textarea> text");
+        assertThat(STORED).containsOnlyKeys(NAME);
     }
 
     @Test

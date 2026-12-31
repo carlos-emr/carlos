@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterTemplate;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -199,11 +200,22 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoMoreInteractions();
     }
 
-    @Test
-    void shouldShowTheErrorPageAndRecordNothing_whenStoringFails() throws Exception {
-        doThrow(new IllegalStateException("FAKE failure")).when(templates).persist(any());
+    @ParameterizedTest
+    @CsvSource({"Save, admin.providertemplate.msgSaveFailed", "Delete, admin.providertemplate.msgDeleteFailed"})
+    void shouldSayWhatFailedAndKeepTheText_whenTheDatabaseFails(String operation, String reason) throws Exception {
+        doThrow(new IllegalStateException("FAKE private detail")).when(templates).persist(any());
+        when(templates.remove("FAKE new")).thenThrow(new IllegalStateException("FAKE private detail"));
 
-        assertThat(servlet.send(request("POST", "Save", "FAKE new", "FAKE text")).getStatus()).isEqualTo(500);
+        try (LogCapture log = LogCapture.forLogger(ProviderTemplateController.class)) {
+            MockHttpServletRequest page = answered(request("POST", operation, "FAKE new", "FAKE text"));
+
+            assertThat(page.getAttribute("result")).isEqualTo(reason);
+            assertThat((EncounterTemplate) page.getAttribute("editTemplate"))
+                    .extracting(EncounterTemplate::getEncounterTemplateName, EncounterTemplate::getEncounterTemplateValue)
+                    .containsExactly("FAKE new", "FAKE text");
+            assertThat(log.messages()).singleElement().asString().contains("IllegalStateException")
+                    .doesNotContain("FAKE private detail", "FAKE text");
+        }
         logActionMock.verifyNoInteractions();
     }
 }

@@ -44,9 +44,11 @@ import io.github.carlos_emr.carlos.commn.dao.ScratchPadDao.SaveResult;
 import io.github.carlos_emr.carlos.commn.dao.ScratchPadDao.ScratchPadHistoryPage;
 import io.github.carlos_emr.carlos.commn.dao.ScratchPadDao.ScratchPadVersionSummary;
 import io.github.carlos_emr.carlos.commn.model.ScratchPad;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -120,6 +122,24 @@ class ScratchControllerUnitTest {
         assertThat(answer.has("id")).isFalse();
     }
 
+    /** The script of the page reads the answer as JSON and keeps the text. */
+    @Test
+    void shouldReportFailureWithoutPrivateDetails_whenPersistenceFails() throws Exception {
+        when(scratchPadDao.saveIfCurrent(USER, 7, "FAKE private note"))
+                .thenThrow(new IllegalStateException("FAKE private database detail"));
+
+        try (LogCapture log = LogCapture.forLogger(ScratchController.class)) {
+            MockHttpServletResponse response = pages.send(save("7", "FAKE private note"));
+
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(json(response)).isEqualTo(new ObjectMapper().readTree("""
+                    {"success": false, "message":
+                     "Scratchpad could not be saved. Your unsaved text has been kept; please retry."}"""));
+            assertThat(log.messages()).singleElement().asString().contains("IllegalStateException")
+                    .doesNotContain("private");
+        }
+    }
+
     @Test
     void shouldRefuseTheText_whenItIsLargerThanTheColumn() throws Exception {
         String threeBytesEach = "\u65e5".repeat(ScratchPad.MAX_TEXT_UTF8_BYTES / 3 + 1);
@@ -172,6 +192,22 @@ class ScratchControllerUnitTest {
         assertThat(answer.required("success").booleanValue()).isTrue();
         assertThat(answer.required("id").textValue()).isEqualTo("7");
         assertThat(answer.required("version").textValue()).isEqualTo(version.getDateTime().toInstant().toString());
+    }
+
+    @Test
+    void shouldReportDeleteFailure_whenPersistenceFails() throws Exception {
+        when(scratchPadDao.find(7)).thenReturn(version(7, USER, "FAKE private note"));
+        doThrow(new IllegalStateException("FAKE private database detail")).when(scratchPadDao).merge(any());
+
+        try (LogCapture log = LogCapture.forLogger(ScratchController.class)) {
+            MockHttpServletResponse response = pages.send(withId(pages.signedIn("POST", "/ScratchDeleteVersion")));
+
+            assertThat(response.getStatus()).isEqualTo(500);
+            assertThat(json(response).required("success").booleanValue()).isFalse();
+            assertThat(response.getContentAsString()).doesNotContain("private");
+            assertThat(log.messages()).singleElement().asString().contains("IllegalStateException")
+                    .doesNotContain("private");
+        }
     }
 
     @ParameterizedTest

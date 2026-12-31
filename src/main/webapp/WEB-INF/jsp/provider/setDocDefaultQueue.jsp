@@ -73,7 +73,8 @@
                         </form>
                         <form action="${pageContext.request.contextPath}/createDefaultDocumentQueue" method="post">
                             <label for="newQueue"><fmt:message key="provider.setDefaultDocumentQueue.msgEditSaveNew"/></label><br/>
-                            <input type="text" id="newQueue" name="newDefaultDocQueueProperty.value"/>
+                            <input type="text" id="newQueue" name="newDefaultDocQueueProperty.value"
+                                   value="${carlos:forHtmlAttribute(typedQueue)}"/>
                             <input type="submit" value="<fmt:message key="provider.setDefaultDocumentQueue.btnSubmit"/>"/>
                         </form>
                     </c:otherwise>

@@ -98,7 +98,9 @@ import io.github.carlos_emr.carlos.commn.service.ProviderDocumentQueueService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.util.RxProfileViews;
 import io.github.carlos_emr.carlos.provider.service.SelectableProviderLoader;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
  * Preferences that have a small window of their own: the drug lists of the prescription page, the OntarioMD account, the
@@ -183,6 +185,7 @@ public class PreferenceWindowsController {
     public String createDefaultDocumentQueue(
             @RequestParam(name = "newDefaultDocQueueProperty.value", defaultValue = "") String name, LoggedInInfo user,
             PageMessages messages, Model model) {
+        model.addAttribute("typedQueue", name);
         return saveQueue(() -> documentQueues.createDefaultQueue(user.getLoggedInProviderNo(), name), user, messages,
                 model);
     }
@@ -190,7 +193,8 @@ public class PreferenceWindowsController {
     private String saveQueue(Runnable save, LoggedInInfo user, PageMessages messages, Model model) {
         try {
             save.run();
-        } catch (IllegalArgumentException refused) {
+        } catch (RuntimeException failure) {
+            MiscUtils.getLogger().error("Could not save a default document queue: {}", LogSafe.exceptionTrace(failure));
             messages.addError("provider.setDefaultDocumentQueue.msgNotSaved");
             return showDefaultDocumentQueue(user, model);
         }

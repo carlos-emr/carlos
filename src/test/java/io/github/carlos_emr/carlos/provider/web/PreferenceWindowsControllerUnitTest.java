@@ -23,8 +23,10 @@ import io.github.carlos_emr.carlos.commn.service.ProviderDocumentQueueService;
 import io.github.carlos_emr.carlos.daos.security.SecObjectNameDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.service.SelectableProviderLoader;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -101,6 +103,24 @@ class PreferenceWindowsControllerUnitTest {
                 UserProperty.ONTARIO_MD_PASSWORD, "FAKE-secret"));
     }
 
+    /** The user name is stored already when the password fails. Neither the log nor the answer may repeat the password. */
+    @Test
+    void shouldNotLogTheOntarioMdPassword_whetherItIsStoredOrNot() throws Exception {
+        Map<String, String> form = Map.of("dateProperty.value", "fake.user", "dateProperty2.value", "FAKE-secret");
+        try (LogCapture log = LogCapture.forLogger("io.github.carlos_emr.carlos")) {
+            assertThat(post("/saveOntarioMDId", form).getStatus()).isEqualTo(200);
+            doThrow(new IllegalStateException("could not store FAKE-secret"))
+                    .when(stored.dao).saveProp(anyString(), eq(UserProperty.ONTARIO_MD_PASSWORD), anyString());
+
+            MockHttpServletResponse failed = post("/saveOntarioMDId", form);
+
+            assertThat(failed.getStatus()).isEqualTo(500);
+            assertThat(failed.getContentAsString()).doesNotContain("FAKE-secret");
+            assertThat(Objects.toString(failed.getErrorMessage())).doesNotContain("FAKE-secret");
+            assertThat(log.messages()).isNotEmpty().noneMatch(message -> message.contains("FAKE-secret"));
+        }
+    }
+
     @Test
     void shouldCreateNoOntarioMdPassword_whenNoneWasTyped() throws Exception {
         post("/saveOntarioMDId", Map.of("dateProperty.value", "fake.user"));
@@ -124,9 +144,14 @@ class PreferenceWindowsControllerUnitTest {
     @Test
     void shouldNotReportTheDocumentQueueAsSaved_whenItCannotBeCreated() throws Exception {
         when(queues.addNewQueueAndGetId("FAKE Mine")).thenReturn(null);
+        MockHttpServletRequest request = pages.signedIn("POST", "/createDefaultDocumentQueue");
+        request.setParameter("newDefaultDocQueueProperty.value", "FAKE Mine");
 
-        assertThat(post("/createDefaultDocumentQueue", Map.of("newDefaultDocQueueProperty.value", "FAKE Mine")).getStatus())
-                .isEqualTo(500);
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/provider/setDocDefaultQueue.jsp");
+
+        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("Default Document Queue has NOT been saved"));
+        assertThat(request.getAttribute("typedQueue")).isEqualTo("FAKE Mine");
+        assertThat(request.getAttribute("saved")).isNull();
         assertThat(stored.values).isEmpty();
     }
 
