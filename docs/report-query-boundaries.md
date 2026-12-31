@@ -56,8 +56,7 @@ exception: `ReportRun` waits for the report's next turn first, and their deadlin
 Once a session is acquired, connection cancellation covers
 statement setup, execution and streaming reads; a rounded-up JDBC `setQueryTimeout` is a fallback.
 Closing an unread streaming cursor aborts it before asynchronous resource release so cleanup does
-not drain an unbounded result. The fixed antenatal birth-summary DAO also enforces the 100,000-ID
-ceiling with an overflow row and a query timeout. No report SQL or patient values are added to audit logs.
+not drain an unbounded result. No report SQL or patient values are added to audit logs.
 
 Configured form/clinical query failures and budget breaches propagate instead of becoming successful
 empty exports. Clinical denominator/numerator failures abort the report rather than reporting a zero
@@ -73,8 +72,7 @@ empty-caption fallback for database failures.
 ## Configured report limits
 
 The limits of `ConfiguredReportQuery` (form reports and their CSV download, the
-demographic/antenatal CSV export, Clinical Reports numerators and denominators, and
-the antenatal birth-summary cohort) are `carlos.properties` settings. They are read
+demographic/antenatal CSV export, and Clinical Reports numerators and denominators) are `carlos.properties` settings. They are read
 each time a query runs, so an operator's edit takes effect at the next restart.
 The rules are those of the Report by Template settings (`ReportLimitSetting`): a
 whole number from 1 to the maximum; a missing or blank setting keeps the default;
@@ -85,7 +83,7 @@ value switches a limit off. Query by Example keeps its own fixed limits.
 | Limit | Default | Setting (maximum) |
 | --- | ---: | --- |
 | Rows one report or export may return | 10,000 | `configured_report.max_rows` (100,000) |
-| Patients or records one internal selection may hold (clinical denominators, form-report sub-queries, the birth-summary cohort) | 100,000 | `configured_report.max_identifier_rows` (1,000,000) |
+| Patients or records one internal selection may hold (clinical denominators, form-report sub-queries) | 100,000 | `configured_report.max_identifier_rows` (1,000,000) |
 | Deadline of each query, including the first query's wait for a connection | 30 seconds | `configured_report.timeout_seconds` (300) |
 | Characters of text one query may return | 5,242,880 | `configured_report.max_output_chars` (52,428,800) |
 | Form-report CSV download, UTF-8 | 5 MiB | `configured_report.max_csv_mb` (50) |
