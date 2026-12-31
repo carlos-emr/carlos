@@ -32,7 +32,7 @@
 <fmt:message key="encounter.hiddenDraftWarning.msg" var="hiddenDraftWarningLabel"/>
 <fmt:message key="oscarEncounter.measurements.confirmDraft" var="measurementUnconfirmedLabel"/>
 <fmt:message key="encounter.Index.btnRetryLoadNotes" var="measurementRetryLabel"/>
-<script src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-rI2h9bbajKUKUCYRjRd73523t6wMZqNP/GZQ2TVWhcOxqWyHM3U8N8E1nvD6UxUk"
+<script src="${carlos:forHtmlAttribute(ctx)}/js/newCaseManagementView.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-gxSyVucgunrDCbaD7xDdaS8WbDYmi2pG91hN5thx834l8jgZssv2oQkU92alphwh"
         data-show-family-doctor="${showFamilyDoctor}"
         data-show-referring-doctor="${showReferringDoctor}"
         data-session-ended-not-saved-text="${carlos:forHtmlAttribute(sessionEndedNotSavedText)}"

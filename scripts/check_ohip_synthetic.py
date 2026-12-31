@@ -39,16 +39,14 @@ def verify(folder):
                 'Invalid synthetic output')
         raw = path.read_bytes()
         errors, counts, cents = inspect_claims(raw, spec=True, filename=name)
-        allowed = {'missing_eof_marker', 'operator_not_zero_filled'}
+        allowed = {'operator_not_zero_filled'}
         require(errors <= allowed, 'Unexpected v6.2 findings: ' + ', '.join(sorted(errors - allowed)))
         deviations.update(errors)
-        # Never patch an on-disk file. Check only the two precise historic encodings.
+        # Never patch an on-disk file. Normalize only the legacy operator field in memory.
         framed = raw
         if 'operator_not_zero_filled' in errors:
             require(raw[19:25] == b'      ', 'Unexpected operator encoding')
             framed = framed[:19] + b'000000' + framed[25:]
-        if 'missing_eof_marker' in errors:
-            framed += b'\x1a'
         strict, fixed_counts, fixed_cents = inspect_claims(framed, spec=True, filename=name)
         require(not strict, 'Unexpected findings on the in-memory v6.2 test copy')
         for key, value in dict(batches=1, claims=1000, reciprocal_headers=100,

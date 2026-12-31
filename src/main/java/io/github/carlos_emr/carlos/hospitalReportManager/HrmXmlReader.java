@@ -327,6 +327,6 @@ final class HrmXmlReader {
                 // Property not supported by this XMLReader implementation; continue safely.
             }
         }
-        return new SAXSource(reader, inputSource);
+        return new SAXSource(new HrmTokenFilter(reader), inputSource);
     }
 }

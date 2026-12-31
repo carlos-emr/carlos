@@ -87,11 +87,13 @@ public class FaxStatusUpdater {
     private final FaxJobDao faxJobDao;
     private final FaxConfigDao faxConfigDao;
     private final FaxProviderClientFactory faxProviderClientFactory;
+    private final FaxPollResultWriter results;
     private Logger log = MiscUtils.getLogger();
 
     @Autowired
     public FaxStatusUpdater(FaxJobDao faxJobDao, FaxConfigDao faxConfigDao,
-            FaxProviderClientFactory faxProviderClientFactory) {
+            FaxProviderClientFactory faxProviderClientFactory, FaxPollResultWriter results) {
+        this.results = results;
         this.faxJobDao = faxJobDao;
         this.faxConfigDao = faxConfigDao;
         this.faxProviderClientFactory = faxProviderClientFactory;
@@ -111,7 +113,7 @@ public class FaxStatusUpdater {
      *       <li>Skip inactive accounts (FaxConfig.active=false prevents polling)</li>
      *       <li>Fetch current status via FaxProviderClient.fetchFaxStatus()</li>
      *       <li>Update local FaxJob with latest status and statusString from provider</li>
-     *       <li>Persist updated FaxJob to database via FaxJobDao.merge()</li>
+     *       <li>Persist updated FaxJob to database via FaxPollResultWriter.persist()</li>
      *       <li>Log successful update with job ID and new status</li>
      *     </ul>
      *   </li>
@@ -209,7 +211,7 @@ public class FaxStatusUpdater {
                             faxJob.getId(), faxLine);
                     faxJob.setStatus(FaxJob.STATUS.ERROR);
                     faxJob.setStatusString("Fax account configuration was deleted - cannot check status");
-                    faxJobDao.merge(faxJob);
+                    results.persist(faxJob);
                     continue;
                 }
 
@@ -243,7 +245,7 @@ public class FaxStatusUpdater {
                         faxJob.setStatusString(newStatusString);
                         log.info("UPDATED FAX JOB ID {} WITH STATUS {}", faxJob.getJobId(), faxJob.getStatus());
                         try {
-                            faxJobDao.merge(faxJob);
+                            results.persist(faxJob);
                         } catch (RuntimeException mergeEx) {
                             log.error("CRITICAL: Failed to persist status update for fax id {} - "
                                     + "provider reports {} but database still shows old status (type={})",
@@ -258,7 +260,7 @@ public class FaxStatusUpdater {
                         // Replace rather than append to prevent unbounded growth on prolonged failures
                         faxJob.setStatusString(STATUS_CHECK_FAILED_MESSAGE);
                         try {
-                            faxJobDao.merge(faxJob);
+                            results.persist(faxJob);
                         } catch (RuntimeException mergeEx) {
                             log.error("CRITICAL: Failed to persist error status for fax id {} - "
                                     + "status string update may be lost ({})",

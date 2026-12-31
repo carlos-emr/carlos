@@ -3,11 +3,14 @@ package io.github.carlos_emr.carlos.casemgmt.print;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrintPdf;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
@@ -16,6 +19,7 @@ import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Dxresearch;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
@@ -133,6 +137,64 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKeepAvailableHistoryAndFollowingSections_whenLegacyFieldsOrProvidersAreMissing() throws Exception {
+        var before = new Appointment();
+        before.setAppointmentDate(Date.valueOf("2026-08-01"));
+        before.setReason("VISIT-FIRST");
+        var incomplete = new Appointment();
+        incomplete.setProviderNo("999997");
+        incomplete.setStartTime(java.sql.Time.valueOf("09:15:00"));
+        incomplete.setNotes("VISIT-PARTIAL");
+        var after = new Appointment();
+        after.setAppointmentDate(Date.valueOf("2026-08-03"));
+        after.setStartTime(java.sql.Time.valueOf("11:20:00"));
+        after.setEndTime(java.sql.Time.valueOf("11:45:00"));
+        after.setReason("VISIT-LAST");
+        after.setProviderNo("999998");
+        var provider = new Provider();
+        provider.setLastName("DOCTOR");
+        when(providers.getProvider("999998")).thenReturn(provider);
+        when(appointments.getAppointmentHistory(7316)).thenReturn(List.of(before, incomplete, after));
+
+        var legacy = new Tickler();
+        legacy.setCreator("999997");
+        legacy.setPriority(null);
+        legacy.setStatus(null);
+        legacy.setServiceDate(null);
+        legacy.setMessage("TASK-PARTIAL");
+        var next = new Tickler();
+        next.setStatus(Tickler.STATUS.A);
+        next.setMessage("TASK-LAST");
+        when(ticklers.getTicklers(any(), any())).thenReturn(List.of(legacy, next));
+        var diagnosis = new Dxresearch();
+        diagnosis.setStartDate(null);
+        diagnosis.setStatus('C');
+        when(createAndRegisterMock(DxresearchDAO.class).getDxResearchItemsByPatient(7316))
+                .thenReturn(List.of(diagnosis));
+        createAndRegisterMock(IssueDAO.class);
+        var note = new CaseManagementNote();
+        note.setNote("CHART-END");
+
+        var output = new ByteArrayOutputStream();
+        try (var printer = new OscarChartPrinter(request, output)) {
+            printer.setDemographic(patient);
+            printer.printDocHeaderFooter();
+            printer.printMasterRecord();
+            printer.setNewPage(true);
+            printer.printAppointmentHistory();
+            printer.setNewPage(true);
+            printer.printTicklers(new LoggedInInfo());
+            printer.printDiseaseRegistry();
+            printer.printNotes(List.of(note), true);
+        }
+        assertThat(String.join("", pages(output))).contains("2026-08-01", "09:15", "2026-08-03", "11:20", "11:45",
+                "DOCTOR", "Priority: Unknown", "Status: Unknown", "Status: Active", "Status: Resolved")
+                .containsSubsequence("VISIT-FIRST", "VISIT-PARTIAL", "VISIT-LAST", "TASK-PARTIAL", "TASK-LAST",
+                        "Disease Registry", "CHART-END")
+                .doesNotContain("null");
+    }
+
+    @Test
     void shouldRepeatAppointmentHeadersOnEveryPage_andKeepLongNotes() throws Exception {
         var visit = new Appointment();
         visit.setAppointmentDate(Date.valueOf("2026-08-01"));
@@ -195,7 +257,9 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
         Prevention smoking = new Prevention();
         smoking.setPreventionType("Smoking");
         smoking.setIneligible(true);
-        var rows = List.of(flu, td, mmr, smoking);
+        Prevention given = new Prevention();
+        given.setPreventionType("Polio");
+        var rows = List.of(flu, td, mmr, smoking, given);
         when(preventions.findNotDeletedByDemographicId(7316)).thenReturn(rows);
         var whole = new ByteArrayOutputStream();
         try (var printer = new OscarChartPrinter(request, whole)) {
@@ -208,9 +272,9 @@ class OscarChartPrinterClinicalSectionsUnitTest extends CarlosUnitTestBase {
         selected.printPreventions(rows);
         selected.finish();
         assertThat(pages(whole).getFirst()).contains("Flu Unknown (Refused)", "Td Unknown (Ineligible)",
-                "MMR Unknown (Completed externally)", "Smoking Unknown (Previous)");
+                "MMR Unknown (Completed externally)", "Smoking Unknown (Previous)", "Polio Unknown (Completed)");
         assertThat(pages(chart).getFirst()).contains("Flu (Refused)", "Td (Ineligible)",
-                "MMR (Completed externally)", "Smoking (Previous)");
+                "MMR (Completed externally)", "Smoking (Previous)", "Polio (Completed)");
     }
 
     @Test

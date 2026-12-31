@@ -65,6 +65,9 @@ unchanged.
 | Runaway or parallel queries | 15-second JDBC timeout, row and output caps | Same, plus `MAX_STATEMENT_TIME 30` and `MAX_USER_CONNECTIONS 6` on the account |
 | Someone grants the reporting account more by hand, through a role or through `PUBLIC` | n/a | The application refuses such an account on every query; the grant script revokes hand-made grants and roles and refuses to run while `PUBLIC` reaches the schema; `carlos-ctl check` reports it |
 
+Reporting connections force `allowMultiQueries=false` after resolving MariaDB and legacy MySQL
+URL options. The application pool keeps its own settings.
+
 ### Reporting-query findings fixed along the way
 
 Classifying every table for the grant list turned up tables the PR #3339 restricted list missed.

@@ -118,14 +118,15 @@ and reciprocal sex errors are detected.
 Any unexpected finding, missing output, amount discrepancy or undetected
 mutation fails the job. The CI step never uploads these files or SQL logs.
 
-Two current differences are visible as GitHub warnings. The writer leaves
-HEB columns 20–25 as six spaces (§4.7 specifies zeros) and omits the terminal
-marker (§4.2). The standalone validator fails these files in its default
-profile. Only the synthetic CI check recognizes these two precise differences,
-checks an in-memory copy with standard framing, and requires that copy to pass.
-The check accepts future fixes to either difference. No live writer behaviour
-is changed by this test. There is no clinic input, transmission, database
-migration or historical replay in this workflow.
+CI requires a §4.2 end marker on every synthetic submission. CARLOS writes
+one Ctrl-Z immediately after the final trailer's carriage return. It leaves
+the carriage return between group batches intact.
+
+One difference still produces a warning. The writer leaves HEB columns
+20–25 as six spaces (§4.7 specifies zeros). The standalone validator flags
+this in its default profile. The synthetic check verifies the six spaces
+and requires an in-memory copy with zeros in those columns to pass. It
+never changes the file on disk.
 
 ## Comparing the fixture with OSCAR 19
 
@@ -141,8 +142,9 @@ claims for that day. OSCAR 19 wrote only a batch header and trailer.
 The OSCAR 19 query used an exclusive lower bound when both dates were present.
 In a second run, moving only the OSCAR start back one day selected the
 same accounts. All ten corresponding outgoing files then matched byte for
-byte, including the two framing differences described above. No line endings
-or identifiers were rewritten for this comparison.
+byte. At that revision both writers left spaces in the operator field and
+omitted the end marker. No line endings or identifiers were rewritten for
+this comparison.
 
 [Investigation #7204](https://github.com/carlos-emr/carlos/issues/7204)
 tracks confirmation of the intended date convention at the UI boundary.

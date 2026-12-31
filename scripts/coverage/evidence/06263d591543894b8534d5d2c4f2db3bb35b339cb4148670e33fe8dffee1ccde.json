@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a36e3d23bcfb6f0467662d4825727e5cc4c5b232",
+  "comparisonSha256": "73b002a8a1136aa6f3f8360e3f0160c82e7c4a4cf0079c58a985455a9049290f",
+  "baselineCommit": "bdc52e90958daa061f7b4e262965072aa0ede3d3",
+  "baselineSourceTree": "a36e3d23bcfb6f0467662d4825727e5cc4c5b232",
+  "baselineReportSha256": "7ad7867fc0a6d703f4324752eafed7bf11d556ed9bbe160cdb0708b31f92b1dd",
+  "baselineLane": "Focused #7308, Ubuntu 26.04 JDK 25. ClinicalDatesUnitTest and PreventionReportBuilderIntegrationTest (31 tests UTC), repeated with BirthdayAgeUnitTest, ExpressionFixtureUnitTest and PreventionPageDataUnitTest (109 tests America/Toronto). Local temporary POM excluded OpenSAML due to unavailable Shibboleth repository.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/utility/Utility.java": {
+      "executableLines": 334,
+      "lines": 9.880239520958083,
+      "instructions": 11.794439764111205,
+      "branches": 7.281553398058253,
+      "sourceBlob": "1e722ab0748f8c033ce925d4fcdefded7208962d"
+    }
+  }
+}

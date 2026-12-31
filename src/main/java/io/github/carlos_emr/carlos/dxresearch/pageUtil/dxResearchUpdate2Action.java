@@ -78,11 +78,14 @@ public class dxResearchUpdate2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_dxresearch", "u", null)) {
-            throw new SecurityException("missing required sec object (_dxresearch u)");
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String status = request.getParameter("status");
+        boolean deleting = "D".equals(status);
+        String right = deleting ? SecurityInfoManager.DELETE : SecurityInfoManager.UPDATE;
+        if (!securityInfoManager.hasPrivilege(actor, "_dxresearch", right, null)) {
+            throw new SecurityException("missing required sec object (_dxresearch " + right + ")");
         }
 
-        String status = request.getParameter("status");
         String did = request.getParameter("did");
         String demographicNo = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographicNo"));
         String providerNo = request.getParameter("providerNo");
@@ -104,15 +107,14 @@ public class dxResearchUpdate2Action extends ActionSupport {
         int demographicNoInt = Integer.parseInt(demographicNo);
         int providerNoInt = Integer.parseInt(providerNo);
 
-        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
-                demographicNo, "_dxresearch", "u");
+        PatientRecordAccess.require(securityInfoManager, actor, demographicNo, "_dxresearch", right);
         DxresearchDAO dao = SpringUtils.getBean(DxresearchDAO.class);
         Dxresearch research = dao.find(ConversionUtils.fromIntString(did));
         if (research == null || !Integer.valueOf(demographicNoInt).equals(research.getDemographicNo())) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        if (status != null && (status.equals("C") || status.equals("D"))) {
+        if (deleting || "C".equals(status)) {
             research.setStatus(status.charAt(0));
         }
         // One form serves Update, Resolve and Delete, and the last two post no date: then the stored
@@ -141,7 +143,7 @@ public class dxResearchUpdate2Action extends ActionSupport {
 
         String ip = request.getRemoteAddr();
         String contentId = String.valueOf(research.getId());
-        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, "DX", contentId, ip, demographicNo);
+        LogAction.addLog(actor.getLoggedInProviderNo(), LogConst.UPDATE, "DX", contentId, ip, demographicNo);
 
 
         response.sendRedirect(forward.toString());

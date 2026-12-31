@@ -3718,57 +3718,46 @@ without schema: read
 == spec/Gender padded
 with schema: read
 without schema: read
-  - PatientRecord.Demographics.Gender = Gender.F "F"
 
 == spec/Class padded
 with schema: read
 without schema: read
-  - PatientRecord.ReportsReceived[0].Clazz = ReportClass.DIAGNOSTIC_IMAGING_REPORT "Diagnostic Imaging Report"
 
 == spec/Class with a doubled inner space
 with schema: read
 without schema: read
-  - PatientRecord.ReportsReceived[0].Clazz = ReportClass.DIAGNOSTIC_IMAGING_REPORT "Diagnostic Imaging Report"
 
 == spec/Class split across lines
 with schema: read
 without schema: read
-  - PatientRecord.ReportsReceived[0].Clazz = ReportClass.DIAGNOSTIC_IMAGING_REPORT "Diagnostic Imaging Report"
 
 == spec/Media padded
 with schema: read
 without schema: read
-  - PatientRecord.ReportsReceived[1].Media = ReportMedia.EMAIL "Email"
 
 == spec/Format padded
 with schema: read
 without schema: read
-  - PatientRecord.ReportsReceived[1].Format = ReportFormat.TEXT "Text"
 
 == spec/PreferredPhone padded
 with schema: read
 without schema: read
-  - PatientRecord.Demographics.PreferredPhone = PhoneNumberType.C "C"
 
 == spec/PreferredOfficialLanguage padded
 with schema: read
 without schema: read
-  - PatientRecord.Demographics.PreferredOfficialLanguage = OfficialSpokenLanguageCode.FRE "FRE"
 
 == spec/NamePrefix padded
 with schema: read
 without schema: read
-  - PatientRecord.Demographics.Names.NamePrefix = PersonNamePrefixCode.MRS "Mrs"
 
 == spec/FirstName PartType padded
 with schema: read
 without schema: read
-  - PatientRecord.Demographics.Names.LegalName.FirstName.PartType = PersonNamePartTypeCode.GIV "GIV"
 
 == spec/phoneNumberType padded
 with schema: read
 without schema: read
-  - PatientRecord.Demographics.PhoneNumber[0].PhoneNumberType = PhoneNumberType.R "R"
 
 == spec/ChartNumber padded
 with schema: read
