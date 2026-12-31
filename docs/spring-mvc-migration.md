@@ -238,6 +238,10 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | 79 | With the packaged firewall, a chart opened from an appointment came without its notes when the reason for the visit held a semicolon or `&` before certain everyday words ("DM2; start insulin"), `../`, or a link to a numeric address at its beginning. ChartSpace did not open at all | Both open, with the notes |
 | 40 | On a few refused requests and unknown addresses, `Vary`, `Content-Language` or `Cross-Origin-Embedder-Policy-Report-Only` was missing from the answer | On a few others. Nothing reads these headers there |
 | Dnew-bc-commn-7 | On the pages for contacts, an unreadable patient number gave 403, an unknown contact or contact type 500 | 400 for a number or type that cannot be read, 404 for an unknown contact |
+| Dnew-bc-commn-13 | The eligibility check of BC billing signed on to Teleplan before it noticed that a patient does not exist, and ended with 500 | 404, and Teleplan is not asked. A patient number that cannot be read is a 400 |
+| Dnew-bc-commn-14 | The simulation of a Teleplan claim file read a date from `curDate`, which no page of British Columbia sends, and had two more addresses, `ViewBillingSim` and `ViewGenSimulation`, which nothing opens | The parameter has no effect, and the two addresses are gone |
+| Dnew-bc-commn-15 | The simulation and the download of a Teleplan claim file took POST as well as GET, though nothing sends one | A POST is a 405 |
+| Dnew-bc-commn-17 | A pregnancy or an episode with a number such as `0` or `-1` was a 400 | 404, like any other number that no record has. A number that cannot be read stays a 400 |
 
 ## Where things are now
 

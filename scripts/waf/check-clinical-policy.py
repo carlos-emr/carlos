@@ -80,6 +80,7 @@ CHARTSPACE = "/carlos/encounter/chartspace"
 ENTRY = "/carlos/CaseManagementEntry"
 PREVENTION = "/carlos/prevention/AddPrevention"
 PREGNANCY = "/carlos/Pregnancy"
+PREGNANCY_CREATE = "/carlos/PregnancyCreate"
 ERROR_LOG = "/carlos/eform/logEformError"
 DHDR_DECISION = "/carlos/dhdr/consentDecision"
 # Reasons a clinician gives for continuing past (or declining) a patient's consent directive in
@@ -803,7 +804,6 @@ def body_smuggling_targets(repo):
     special = {
         "CaseManagementEntry": ("caseNote_note", ()),
         "eform/addEForm": ("Letter", ()),
-        "Pregnancy": ("notes", (("method", "create"),)),
         "admin/ProviderTemplate": ("value", (("dboperation", "Save"),)),
         "form/formname": ("admissionNotes", (("form_class", "DischargeSummary"),)),
         "form/createpdf": ("comments", (("form_class", "Invoice"),)),
@@ -936,25 +936,23 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.append(request_case("form-xss", 5400, form_save, "admissionNotes", XSS, extra=identity,
                               expect="inbound", signatures=("941100", "941110")))
     cases += print_cases(variants, corpus)
-    for operation in ("create", "complete"):
+    for operation in ("Create", "Complete"):
         for name, value in (("baseline", "Routine follow up."), ("corpus", corpus), ("literal-markup", XSS)):
-            cases.append(request_case(f"pregnancy-{operation}-{name}", 5184, PREGNANCY, "notes", value,
-                                      extra=(("method", operation),)))
+            cases.append(request_case(f"pregnancy-{operation.lower()}-{name}", 5184, PREGNANCY + operation, "notes", value))
     for field in ("demographicNo", "episodeId", "code", "startDate", "endDate", "method", "unrelatedField"):
-        cases.append(request_case(f"pregnancy-protected-{field}", 5184, PREGNANCY, field, XSS,
-                                  extra=() if field == "method" else (("method", "create"),),
+        cases.append(request_case(f"pregnancy-protected-{field}", 5184, PREGNANCY_CREATE, field, XSS,
                                   expect="inbound", signatures=("941100", "941110")))
-    for suffix in ("Evil", "/child"):
-        cases.append(request_case(f"pregnancy-wrong-route-{suffix.replace('/', '-')}", 5184, PREGNANCY + suffix,
-                                  "notes", XSS, extra=(("method", "create"),),
+    for name, route in (("-Evil", PREGNANCY_CREATE + "Evil"), ("--child", PREGNANCY_CREATE + "/child"),
+                        ("list", PREGNANCY), ("new", PREGNANCY + "New"), ("edit", PREGNANCY + "Edit")):
+        cases.append(request_case(f"pregnancy-wrong-route-{name}", 5184, route, "notes", XSS,
                                   expect="inbound", signatures=("941100", "941110")))
     for verb in ("GET", "PUT"):
-        cases.append(request_case(f"pregnancy-wrong-{verb}", 5184, PREGNANCY, "notes", XSS, method=verb,
-                                  extra=(("method", "create"),), expect="inbound", signatures=("941100", "941110")))
-    for name, extra in (("absent", ()), ("unknown", (("method", "saveFormAjax"),)),
-                        ("duplicate", (("method", "create"), ("method", "complete")))):
-        cases.append(request_case(f"pregnancy-operation-{name}", 5184, PREGNANCY, "notes", XSS, extra=extra,
+        cases.append(request_case(f"pregnancy-wrong-{verb}", 5184, PREGNANCY_CREATE, "notes", XSS, method=verb,
                                   expect="inbound", signatures=("941100", "941110")))
+    # The parameter that chose the operation at the old address opens nothing any more.
+    for operation in ("create", "complete"):
+        cases.append(request_case(f"pregnancy-operation-{operation}", 5184, PREGNANCY, "notes", XSS,
+                                  extra=(("method", operation),), expect="inbound", signatures=("941100", "941110")))
     # Preserve diagnostic case names while the submitted Rx comment name is
     # distinct from comment_<n> used by the unrelated growth forms.
     rx_fields = {"instructions": "instructions", "drugName": "drugName", "comment": "rxComment"}
@@ -1229,7 +1227,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/billing/CA/BC/billingTeleplanCorrectionWCB",
          ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
         ("/carlos/billing/CA/BC/CreateBilling", ("notes", "messageNotes"), ()),
-        ("/carlos/Episode", ("episode.description",), ()),
+        ("/carlos/EpisodeSave", ("description",), ()),
         ("/carlos/eform/addEForm", ("subject", "carlos-eform-prose"), ()),
         ("/carlos/setProviderStaleDate", ("labRecallMsgSubject.value",), ()),
         ("/carlos/EnterSignature", ("signature",), ()),
@@ -1630,14 +1628,6 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.append(request_case("discharge-hpp-dup-form-class", 6802, form_save, "admissionNotes", RFI,
                               extra=(("form_class", "PalliativeCare"), ("form_class", "DischargeSummary")),
                               expect="inbound", signatures=("931100",)))
-
-    # Rule 1098 (Pregnancy): verify embedded/trailing newlines and wrong-case METHOD are blocked.
-    for label, bad_method in (("trailing-lf", "create\n"), ("leading-lf", "\ncreate"),
-                              ("second-line", "delete\ncreate"), ("first-line-smuggle", "complete\nsaveFormAjax")):
-        cases.append(request_case(f"pregnancy-method-multiline-{label}", 6802, PREGNANCY, "notes", XSS,
-                                  extra=(("method", bad_method),), expect="inbound", signatures=("941100", "941110")))
-    cases.append(request_case("pregnancy-method-wrong-case", 6802, PREGNANCY, "notes", XSS,
-                              extra=(("METHOD", "create"),), expect="inbound", signatures=("941100", "941110")))
 
     # Rule 1402 (Report by Template): unique case-sensitive add/edit operation with whole-value \A...\z anchor.
     report_tpl = "/carlos/oscarReport/reportByTemplate/addEditTemplatesAction"

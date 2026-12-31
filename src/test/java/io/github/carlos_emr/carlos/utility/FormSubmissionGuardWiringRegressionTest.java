@@ -98,11 +98,10 @@ class FormSubmissionGuardWiringRegressionTest {
             "/admin/ProviderAddARecord",
             "/encounter/AddService",
             "/encounter/RequestConsultation",
-            "/Pregnancy"
+            "/PregnancyCreate"
     })
     void shouldShowTheRefusalPage_forEachGuardedAddress(String address) {
-        assertThat(PageRoutes.of(address).page(FormSubmissionGuard.REFUSED_RESULT))
-                .isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
+        assertThat(PageRoutes.of(address).pages()).contains("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
         assertThat(JSP.resolve(Path.of("common", "formSubmissionRefused.jsp"))).exists();
     }
 

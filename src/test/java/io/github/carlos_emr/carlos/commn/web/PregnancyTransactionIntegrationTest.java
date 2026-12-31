@@ -1,12 +1,13 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.commn.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Episode;
+import io.github.carlos_emr.carlos.commn.service.PregnancyEpisodeService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -28,22 +29,24 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.orm.jpa.JpaTransactionManager;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
-/** Actual Hibernate rows, Spring JPA transactions and database locks; only authentication,
- * servlet transport and the Spring bean lookup are substituted. Like FrmDataShortcutLatestIntegrationTest,
+/** Actual Hibernate rows, Spring JPA transactions and database locks behind the page servlet; only authentication
+ * and the network are substituted. Like FrmDataShortcutLatestIntegrationTest,
  * this intentionally uses a self-contained isolated harness instead of the full CarlosTestBase
  * application context: each database is unique and destroyed when its factory closes. The production spring_jpa.xml
  * likewise binds its JpaTransactionManager to the primary entityManagerFactory. */
 @Tag("integration")
 class PregnancyTransactionIntegrationTest {
+    /** The browser is sent on to the list. */
+    private static final int SAVED = 302;
+    private static final int FAILED = 500;
+
     private static EntityManagerFactory factory;
     private static JpaTransactionManager transactions;
+    private static PageServletFixture pages;
     private int patient;
     private int other;
 
@@ -58,10 +61,17 @@ class PregnancyTransactionIntegrationTest {
                 .setProperty("hibernate.show_sql", "false")
                 .buildSessionFactory();
         transactions = new JpaTransactionManager(factory);
-
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        pages = PageServletFixture.with(PregnancyController.class, () -> new PregnancyController(
+                new PregnancyEpisodeService(mock(EpisodeDao.class), transactions, factory), security));
     }
 
-    @AfterAll static void closeDatabase() { if (factory != null) factory.close(); }
+    @AfterAll static void closeDatabase() {
+        if (pages != null) pages.close();
+        if (factory != null) factory.close();
+    }
 
     @BeforeEach void seedOwnedPatients() {
         write(em -> {
@@ -93,45 +103,39 @@ class PregnancyTransactionIntegrationTest {
 
     private int submit(String operation, int patientId, Integer episodeId, String notes,
                        MockHttpSession session, String token) throws Exception {
-        try (var spring = mockStatic(SpringUtils.class)) {
-            SecurityInfoManager security = mock(SecurityInfoManager.class);
-            when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
-            when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
-            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            spring.when(() -> SpringUtils.getBean(EpisodeDao.class)).thenReturn(mock(EpisodeDao.class));
-            spring.when(() -> SpringUtils.getBean(EntityManagerFactory.class)).thenReturn(factory);
-            spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
-            var request = new MockHttpServletRequest();
-            var response = new MockHttpServletResponse();
-            request.setSession(session);
-            if (token != null) request.setParameter(FormSubmissionGuard.PARAMETER, token);
-            request.setMethod("POST");
-            request.setParameter("method", operation);
-            request.setParameter("demographicNo", Integer.toString(patientId));
-            request.setParameter("code", "72892002");
-            request.setParameter("startDate", "2026-01-02");
-            request.setParameter("endDate", "2026-02-03");
-            request.setParameter("notes", notes);
-            if (episodeId != null) request.setParameter("episodeId", episodeId.toString());
-            LoggedInInfo user = mock(LoggedInInfo.class);
-            when(user.getLoggedInProviderNo()).thenReturn("999001");
-            request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", user);
-            List<?> patientsBefore = patientRows();
-            try {
-                PregnancyController action = newController(PregnancyController.class);
-                String result = action.execute(request, response);
-                // This calls the controller only. Native Playwright verifies that the page servlet
-                // turns a successful commit into an actual HTTP 302 redirect.
-                if (response.getStatus() == 200) {
-                    assertThat(result).isEqualTo("redirect:/Pregnancy?demographicNo=" + patientId + "&saved=true");
-                    assertThat(response.getRedirectedUrl()).isNull();
-                } else {
-                    assertThat(result).isIn("none", FormSubmissionGuard.REFUSED_RESULT);
-                }
-                return response.getStatus();
-            } finally {
-                assertThat(patientRows()).usingRecursiveComparison().isEqualTo(patientsBefore);
+        MockHttpServletRequest request = pages.request("POST",
+                "create".equals(operation) ? "/PregnancyCreate" : "/PregnancyComplete");
+        PageServletFixture.signIn(session);
+        request.setSession(session);
+        if (token != null) request.setParameter(FormSubmissionGuard.PARAMETER, token);
+        request.setParameter("demographicNo", Integer.toString(patientId));
+        request.setParameter("code", "72892002");
+        request.setParameter("startDate", "2026-01-02");
+        request.setParameter("endDate", "2026-02-03");
+        request.setParameter("notes", notes);
+        if (episodeId != null) request.setParameter("episodeId", episodeId.toString());
+        List<?> patientsBefore = patientRows();
+        try {
+            MockHttpServletResponse response = pages.send(request);
+            if (response.getStatus() == SAVED) {
+                assertThat(response.getRedirectedUrl())
+                        .isEqualTo("/carlos/Pregnancy?demographicNo=" + patientId + "&saved=true");
+            } else {
+                assertThat(response.getRedirectedUrl()).isNull();
+                assertThat(response.getForwardedUrl()).isIn(null, "/WEB-INF/jsp/common/formSubmissionRefused.jsp",
+                        response.getStatus() == FAILED ? "/WEB-INF/jsp/error/errorpage.jsp" : null);
             }
+            return response.getStatus();
+        } finally {
+            assertThat(patientRows()).usingRecursiveComparison().isEqualTo(patientsBefore);
+        }
+    }
+
+    private static void assertRefusedByTheDatabase(Callable<Integer> save) throws Exception {
+        try (LogCapture incidents = LogCapture.forLogger("io.github.carlos_emr.carlos.app.mvc.IncidentLog")) {
+            assertThat(save.call()).isEqualTo(FAILED);
+            assertThat(incidents.messages()).singleElement().asString()
+                    .contains("org.h2.jdbc.JdbcSQLIntegrityConstraintViolationException");
         }
     }
 
@@ -144,13 +148,13 @@ class PregnancyTransactionIntegrationTest {
     }
 
     @Test void shouldPersistLifecycle_whenRealJpaTransactionCommits() throws Exception {
-        assertThat(submit("create", patient, null, "Original <literal> & ' notes")).isEqualTo(200);
+        assertThat(submit("create", patient, null, "Original <literal> & ' notes")).isEqualTo(SAVED);
         Episode saved = rows().get(0);
         assertThat(saved.getDemographicNo()).isEqualTo(patient);
         assertThat(saved.getStatus()).isEqualTo("Current");
-        assertThat(saved.getLastUpdateUser()).isEqualTo("999001");
+        assertThat(saved.getLastUpdateUser()).isEqualTo("999998");
         assertThat(saved.getStartDateStr()).isEqualTo("2026-01-02");
-        assertThat(submit("complete", patient, saved.getId(), "Completed")).isEqualTo(200);
+        assertThat(submit("complete", patient, saved.getId(), "Completed")).isEqualTo(SAVED);
         Episode complete = rows().get(0);
         assertThat(complete.getStatus()).isEqualTo("Complete");
         assertThat(complete.getEndDateStr()).isEqualTo("2026-02-03");
@@ -162,18 +166,18 @@ class PregnancyTransactionIntegrationTest {
         submit("create", patient, null, "Original");
         Episode before = rows().get(0);
         write(em -> em.createNativeQuery("ALTER TABLE Episode ADD CONSTRAINT pregnancy_failure CHECK (notes <> 'fail')").executeUpdate());
-        assertThatThrownBy(() -> submit("complete", patient, before.getId(), "fail")).isInstanceOf(RuntimeException.class);
+        assertRefusedByTheDatabase(() -> submit("complete", patient, before.getId(), "fail"));
         Episode after = rows().get(0);
         assertThat(after).usingRecursiveComparison().ignoringFields("formatter").isEqualTo(before);
-        assertThat(submit("complete", patient, before.getId(), "Retry")).isEqualTo(200);
+        assertThat(submit("complete", patient, before.getId(), "Retry")).isEqualTo(SAVED);
         assertThat(rows().get(0).getNotes()).isEqualTo("Retry");
     }
 
     @Test void shouldLeaveNoEpisodeAndPermitRetry_whenCreateFlushFails() throws Exception {
         write(em -> em.createNativeQuery("ALTER TABLE Episode ADD CONSTRAINT pregnancy_failure CHECK (notes <> 'fail')").executeUpdate());
-        assertThatThrownBy(() -> submit("create", patient, null, "fail")).isInstanceOf(RuntimeException.class);
+        assertRefusedByTheDatabase(() -> submit("create", patient, null, "fail"));
         assertThat(rows()).isEmpty();
-        assertThat(submit("create", patient, null, "Retry")).isEqualTo(200);
+        assertThat(submit("create", patient, null, "Retry")).isEqualTo(SAVED);
         assertThat(rows()).hasSize(1);
     }
 
@@ -185,7 +189,7 @@ class PregnancyTransactionIntegrationTest {
             var first = executor.submit(submit);
             var second = executor.submit(submit);
             assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder(200, 409);
+                    .containsExactlyInAnyOrder(SAVED, 409);
             assertThat(rows()).hasSize(1);
         } finally {
             executor.shutdownNow();
@@ -212,15 +216,15 @@ class PregnancyTransactionIntegrationTest {
     @Test void shouldKeepOneEpisode_whenCreateReplayedAfterCompletion() throws Exception {
         var session = new MockHttpSession();
         String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.PREGNANCY_CREATE, Integer.toString(patient));
-        assertThat(submit("create", patient, null, "Original", session, token)).isEqualTo(200);
+        assertThat(submit("create", patient, null, "Original", session, token)).isEqualTo(SAVED);
         int id = rows().get(0).getId();
         submit("complete", patient, id, "Final");
         Episode before = rows().get(0);
-        assertThat(submit("create", patient, null, "Replayed", session, token)).isEqualTo(200);
+        assertThat(submit("create", patient, null, "Replayed", session, token)).isEqualTo(SAVED);
         assertThat(rows()).hasSize(1);
         assertThat(rows().get(0)).usingRecursiveComparison().ignoringFields("formatter").isEqualTo(before);
         String intentional = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.PREGNANCY_CREATE, Integer.toString(patient));
-        assertThat(submit("create", patient, null, "Later pregnancy", session, intentional)).isEqualTo(200);
+        assertThat(submit("create", patient, null, "Later pregnancy", session, intentional)).isEqualTo(SAVED);
         assertThat(rows()).hasSize(2);
     }
 
@@ -228,9 +232,9 @@ class PregnancyTransactionIntegrationTest {
         var session = new MockHttpSession();
         String token = FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.PREGNANCY_CREATE, Integer.toString(patient));
         write(em -> em.createNativeQuery("ALTER TABLE Episode ADD CONSTRAINT pregnancy_failure CHECK (notes <> 'fail')").executeUpdate());
-        assertThatThrownBy(() -> submit("create", patient, null, "fail", session, token)).isInstanceOf(RuntimeException.class);
+        assertRefusedByTheDatabase(() -> submit("create", patient, null, "fail", session, token));
         assertThat(rows()).isEmpty();
-        assertThat(submit("create", patient, null, "Retry", session, token)).isEqualTo(200);
+        assertThat(submit("create", patient, null, "Retry", session, token)).isEqualTo(SAVED);
         assertThat(rows()).hasSize(1);
     }
 
@@ -246,7 +250,7 @@ class PregnancyTransactionIntegrationTest {
         try {
             var first = executor.submit(create);
             var second = executor.submit(create);
-            assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS))).containsExactly(200, 200);
+            assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS))).containsExactly(SAVED, SAVED);
             assertThat(rows()).hasSize(1);
         } finally {
             executor.shutdownNow();

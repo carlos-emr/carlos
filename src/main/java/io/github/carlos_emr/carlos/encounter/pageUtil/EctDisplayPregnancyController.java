@@ -49,7 +49,7 @@ import java.util.List;
 @PageController
 public class EctDisplayPregnancyController extends EctDisplayController {
 
-    private static final String cmd = "pregnancy";
+    private static final String CMD = "pregnancy";
     private final transient EpisodeDao episodeDao;
 
     public EctDisplayPregnancyController(SecurityInfoManager securityInfoManager,
@@ -68,31 +68,32 @@ public class EctDisplayPregnancyController extends EctDisplayController {
                 || !security.hasPrivilege(info, "_pregnancy", "r", patient)
                 || !security.hasPrivilege(info, "_newCasemgmt.pregnancy", "r", patient)) return true;
 
-        String root = request.getContextPath() + "/Pregnancy?demographicNo=" + patient;
-        String window = "pregnancy" + patient;
+        String root = request.getContextPath();
+        String ofPatient = "?demographicNo=" + patient;
+        String window = CMD + patient;
         dao.setLeftHeading(messages.text("global.pregnancy"));
-        dao.setLeftPopup(500, 900, window, root + "&method=list");
+        dao.setLeftPopup(500, 900, window, root + "/Pregnancy" + ofPatient);
         if (security.hasPrivilege(info, "_pregnancy", "w", patient)) {
             dao.setRightHeadingID("5");
             dao.setRightURL("return !showMenu('5', event);");
             dao.setMenuHeader("Pregnancy Type");
             String[][] types = {{"72892002", "Normal"}, {"47200007", "High Risk"}, {"16356006", "Multiple"}, {"34801009", "Ectopic"}};
             for (String[] type : types) {
-                dao.addPopUpMenu(500, 900, "AddPregnancy" + patient, root + "&method=new&code=" + type[0]);
+                dao.addPopUpMenu(500, 900, "AddPregnancy" + patient, root + "/PregnancyNew" + ofPatient + "&code=" + type[0]);
                 dao.addPopUpText(type[1]);
             }
         }
         List<String> codes = List.of("72892002", "47200007", "16356006", "34801009");
         for (Episode episode : episodeDao.findCurrentByCodeTypeAndCodes(patient, "SnomedCore", codes)) {
-            addEpisode(dao, episode, root, window, false);
+            addEpisode(dao, episode, root + "/PregnancyEdit" + ofPatient, window, false);
         }
         for (Episode episode : episodeDao.findCompletedByCodeTypeAndCodes(patient, "SnomedCore", codes)) {
-            addEpisode(dao, episode, root, window, true);
+            addEpisode(dao, episode, root + "/PregnancyEdit" + ofPatient, window, true);
         }
         return true;
     }
 
-    private void addEpisode(NavBarDisplayDAO dao, Episode episode, String root, String window, boolean completed) {
+    private void addEpisode(NavBarDisplayDAO dao, Episode episode, String address, String window, boolean completed) {
         NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
         String title = StringUtils.maxLenString(episode.getDescription(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
         item.setTitle((completed ? "Completed: " : "") + SafeEncode.forHtmlContent(title == null ? "" : title));
@@ -100,12 +101,12 @@ public class EctDisplayPregnancyController extends EctDisplayController {
         item.setLinkTitle(episode.getNotes() == null ? "" : episode.getNotes());
         item.setDate(episode.getStartDate());
         item.setURL("popupPage(500,900,'" + SafeEncode.forJavaScript(window) + "','"
-                + SafeEncode.forJavaScript(root + "&method=edit&episodeId=" + episode.getId()) + "'); return false;");
+                + SafeEncode.forJavaScript(address + "&episodeId=" + episode.getId()) + "'); return false;");
         dao.addItem(item);
     }
 
     public String getCmd() {
-        return cmd;
+        return CMD;
     }
 
     @GetOrPostMapping("/encounter/displayPregnancies")

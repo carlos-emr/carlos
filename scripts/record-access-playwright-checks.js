@@ -34,15 +34,17 @@ async function workflow(s) {
   endpoint.search = '';
   await s.step('episode from another patient cannot be read through this chart', async () => {
     const url = new URL(endpoint);
-    url.search = new URLSearchParams({method: 'edit', demographicNo: patient, 'episode.id': episode}).toString();
+    url.search = new URLSearchParams({demographicNo: patient, id: episode}).toString();
     const response = await context.request.get(url.href);
     assert(response.status() === 404, 'Cross-patient episode read was not rejected');
     assert(!(await response.text()).includes(marker), 'Cross-patient episode content was exposed');
   });
   await s.step('episode cannot be reassigned by posting another patient identifier', async () => {
-    const response = await context.request.post(endpoint.href, {headers: {'CSRF-TOKEN': token}, form: {
-      'CSRF-TOKEN': token, method: 'save', 'episode.id': episode, 'episode.demographicNo': patient,
-      'episode.description': marker + '-CHANGED', 'episode.startDateStr': '2026-01-02', 'episode.status': 'Current',
+    const saving = await editor.locator('#description').evaluate(field => field.form.action);
+    assert(new URL(saving).pathname.endsWith('/EpisodeSave'), 'The episode form does not send to the address that saves');
+    const response = await context.request.post(saving, {headers: {'CSRF-TOKEN': token}, form: {
+      'CSRF-TOKEN': token, id: episode, demographicNo: patient,
+      description: marker + '-CHANGED', startDate: '2026-01-02', status: 'Current',
     }});
     assert(response.status() === 404, `Cross-patient episode update returned HTTP ${response.status()}, expected 404`);
     assert(sql.value(`SELECT CONCAT(demographicNo,'|',description) FROM Episode WHERE id=${episode}`) === `${otherPatient}|${marker}`,

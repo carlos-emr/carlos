@@ -252,7 +252,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1165", "/carlos/billing/CA/BC/billingTeleplanCorrectionWCB", "POST",
                         List.of("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason")),
                 Arguments.of("1166", "/carlos/billing/CA/BC/CreateBilling", "POST", List.of("notes", "messageNotes")),
-                Arguments.of("1167", "/carlos/Episode", "POST", List.of("episode.description")),
+                Arguments.of("1167", "/carlos/EpisodeSave", "POST", List.of("description")),
                 Arguments.of("1168", "/carlos/eform/addEForm", "POST", List.of("subject", "carlos-eform-prose")),
                 Arguments.of("1169", "/carlos/setProviderStaleDate", "POST", List.of("labRecallMsgSubject.value")),
                 Arguments.of("1170", "/carlos/EnterSignature", "POST", List.of("signature")),
@@ -392,14 +392,13 @@ class ClinicalProseWafExclusionRegressionTest {
     }
 
     @Test
-    @DisplayName("pregnancy and formExists conditional exclusions should enforce cardinality, case-sensitive selectors, and complete-value anchors")
+    @DisplayName("the pregnancy exclusion should name its two addresses, and the formExists ones enforce cardinality, case-sensitive selectors, and complete-value anchors")
     void shouldEnforceCardinalityAndWholeValueAnchors_forConditionalExclusions() throws IOException {
         String pregnancyRule = readExclusionRule("1098");
         assertThat(pregnancyRule)
-                .contains("SecRule &ARGS:method \"@eq 1\" \"t:none,chain\"")
-                .contains("SecRule ARGS:/\\A(?-i:method)\\z/ \"@rx \\A(?:create|complete)\\z\"");
-        assertThat(pregnancyRule.indexOf("SecRule &ARGS:method"))
-                .isLessThan(pregnancyRule.indexOf("SecRule ARGS:/\\A(?-i:method)\\z/"));
+                .contains("SecRule REQUEST_URI \"@rx ^/carlos/(?:PregnancyCreate|PregnancyComplete)(?:[;?]|$)\"")
+                .contains("SecRule REQUEST_METHOD \"@streq POST\"")
+                .doesNotContain("ARGS:method");
 
         String demographicRule = readExclusionRule("1096");
         assertThat(demographicRule)
@@ -535,7 +534,8 @@ class ClinicalProseWafExclusionRegressionTest {
         // The Rourke Baby Record 2014 eForm posts the same form to the growth-graph print as to the save.
         expected.add("eform/efmPrintPDF");
         expected.add("eform/efmPrintPDF.do");
-        expected.add("Pregnancy");
+        expected.add("PregnancyCreate");
+        expected.add("PregnancyComplete");
         exemptedProseRoutes()
                 .map(Arguments::get)
                 .filter(row -> "POST".equals(row[2]))

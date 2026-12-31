@@ -114,14 +114,13 @@ class EpisodeAccessJspIntegrationTest {
         });
     }
 
-    private static JspRenderServer.RenderedPage open(String method) throws Exception {
-        return send(server.open("/Episode").parameter("method", method));
+    private static JspRenderServer.RenderedPage open(String address) throws Exception {
+        return send(server.open(address));
     }
 
     private static JspRenderServer.RenderedPage save() throws Exception {
-        return send(server.open("/Episode").post().parameter("method", "save")
-                .parameter("episode.demographicNo", "10").parameter("episode.description", "FAKE episode")
-                .parameter("episode.status", "Current").parameter("episode.startDateStr", "2026-01-02"));
+        return send(server.open("/EpisodeSave").post().parameter("description", "FAKE episode")
+                .parameter("status", "Current").parameter("startDate", "2026-01-02"));
     }
 
     private static void assertRefused(JspRenderServer.RenderedPage page) {
@@ -133,8 +132,8 @@ class EpisodeAccessJspIntegrationTest {
     void shouldOpenAndSaveAnEpisode_forADoctorWithoutAdministratorRights() throws Exception {
         role = "doctor";
 
-        assertThat(open("list").assertOk().document().title()).isEqualTo("Episode List");
-        assertThat(open("edit").assertOk().document().title()).isEqualTo("Episode Form");
+        assertThat(open("/Episode").assertOk().document().title()).isEqualTo("Episode List");
+        assertThat(open("/EpisodeEdit").assertOk().document().title()).isEqualTo("Episode Form");
         save().assertOk();
 
         ArgumentCaptor<Episode> saved = ArgumentCaptor.forClass(Episode.class);
@@ -148,8 +147,8 @@ class EpisodeAccessJspIntegrationTest {
     void shouldRefuseTheEpisodes_forAReceptionistWithoutChartRights() throws Exception {
         role = "receptionist";
 
-        assertRefused(open("list"));
-        assertRefused(open("edit"));
+        assertRefused(open("/Episode"));
+        assertRefused(open("/EpisodeEdit"));
         assertRefused(save());
 
         verifyNoInteractions(episodes);
@@ -159,8 +158,8 @@ class EpisodeAccessJspIntegrationTest {
     void shouldShowButNotSaveAnEpisode_forAReaderOfTheChart() throws Exception {
         role = "FAKE-reader";
 
-        open("list").assertOk();
-        open("edit").assertOk();
+        open("/Episode").assertOk();
+        open("/EpisodeEdit").assertOk();
         clearInvocations(episodes);
         assertRefused(save());
 

@@ -43,6 +43,9 @@ import io.github.carlos_emr.carlos.commn.model.Episode;
 public interface EpisodeDao extends AbstractDao<Episode>, CdsExportPatientTableReadDao {
     List<Episode> findAll(Integer demographicNo);
 
+    /** Reads an episode as it is now, and locks it until the caller's transaction ends; {@code null} if there is none. */
+    Episode findForUpdate(int id);
+
     List<Episode> findAllCurrent(Integer demographicNo);
 
     List<Episode> findCurrentByCodeTypeAndCodes(Integer demographicNo, String codeType, Collection<String> codes);

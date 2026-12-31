@@ -1,6 +1,12 @@
 old address	parameter=value	new address	old address	firewall
+/Episode	method=edit	/EpisodeEdit	-	-
+/Episode	method=save	/EpisodeSave	-	rule 1167 names the new address
 /PageMonitoringService	method=cancel	/PageMonitoringCancel	-	-
 /PageMonitoringService	method=update	/PageMonitoringUpdate	-	-
+/Pregnancy	method=complete	/PregnancyComplete	-	rules 1098 and 1099 name the new address
+/Pregnancy	method=create	/PregnancyCreate	-	rules 1098 and 1099 name the new address
+/Pregnancy	method=edit	/PregnancyEdit	-	-
+/Pregnancy	method=new	/PregnancyNew	-	-
 /billing/CA/BC/BillingCodeNewUpdate	update=Confirm	/billing/CA/BC/BillingCodeNewConfirm	-	-
 /billing/CA/BC/BillingDigNewUpdate	update=Confirm	/billing/CA/BC/BillingDigNewConfirm	-	-
 /billing/CA/BC/ViewBillingReferCodeUpdate	update=Confirm	/billing/CA/BC/BillingReferCodeConfirm	-	-

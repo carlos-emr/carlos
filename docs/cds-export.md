@@ -781,8 +781,8 @@ in the ProblemList scope (read plans `DISEASE_REGISTRY`, `DISEASE_REGISTRY_PRECI
   form saves, gets `DELETED_EPISODE_NOT_CURRENT` and is not exported. Any other status still
   holds the patient (`CDS_EXPORT_NATIVE_EPISODE_STATUS_REQUIRES_REVIEW`), but no screen writes
   one: the episode form's status is a select of the three (`episodeForm.jsp`, which
-  `EpisodeController.validEpisode` also enforces), and the pregnancy screens write only `Current`
-  and `Complete` (`PregnancyController`). The episode
+  `EpisodeController` also enforces), and the pregnancy screens write only `Current`
+  and `Complete` (`PregnancyEpisodeService`). The episode
   description is ProblemDiagnosisDescription when the code table has no description for the
   code, otherwise ProblemDescription beside the code-table description; the notes are Notes.
 - DiagnosisCode is the stored coding system and code exactly as stored, as the CPP problems send

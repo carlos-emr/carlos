@@ -24,9 +24,8 @@
 <h1><%=creating ? "Add pregnancy" : "Pregnancy episode"%></h1>
 <p><%=SafeEncode.forHtmlContent(description == null ? "" : description)%></p>
 <% if (!creating) { %><p>Status: <%=SafeEncode.forHtmlContent(episode.getStatus())%></p><% } %>
-<form method="post" action="<%=SafeEncode.forHtmlAttribute(request.getContextPath())%>/Pregnancy">
+<form method="post" action="<%=SafeEncode.forHtmlAttribute(request.getContextPath())%>/<%=creating ? "PregnancyCreate" : "PregnancyComplete"%>">
     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>">
-    <input type="hidden" name="method" value="<%=creating ? "create" : "complete"%>">
     <input type="hidden" name="demographicNo" value="<%=SafeEncode.forHtmlAttribute(patient)%>">
     <% if (creating) { %>
     <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>" value="<%=SafeEncode.forHtmlAttribute((String) request.getAttribute("formSubmissionToken"))%>">
@@ -47,6 +46,6 @@
 <%=SafeEncode.forHtmlContent(notes)%></textarea>
     </div>
     <% if (editable) { %><button type="submit" class="btn btn-primary"><%=creating ? "Create pregnancy" : "Complete pregnancy"%></button><% } %>
-    <a href="<%=SafeEncode.forHtmlAttribute(request.getContextPath())%>/Pregnancy?method=list&amp;demographicNo=<%=SafeEncode.forHtmlAttribute(patient)%>">Pregnancy history</a>
+    <a href="<%=SafeEncode.forHtmlAttribute(request.getContextPath())%>/Pregnancy?demographicNo=<%=SafeEncode.forHtmlAttribute(patient)%>">Pregnancy history</a>
 </form>
 </body></html>

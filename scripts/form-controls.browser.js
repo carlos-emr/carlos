@@ -131,16 +131,16 @@ test('saving a Tickler suggestion lets shared scripts load before the popup clos
 test('an edited episode restores the code search and submitted system together', async t => {
   const source = jsp('episode/episodeForm');
   const page = await fixture(t, '<select id="search_coding_system"><option>ICD9</option><option>ICD10</option></select>' +
-    '<input id="description"><input name="episode.codingSystem" type="hidden">');
+    '<input id="description"><input name="codingSystem" type="hidden">');
   await page.addScriptTag({path: web('library/jquery/jquery-ui-1.14.2.min.js')});
-  const init = fragment(source, '$("#description").autocomplete({', "$('input[name=\"episode.demographicNo\"]")
+  const init = fragment(source, '$("#description").autocomplete({', "$('input[name=\"demographicNo\"]")
     .replace(/<%=SafeEncode\.forJavaScript\(episode\.getCodingSystem\(\)\)%>/g, 'ICD10')
     .replace(/<%.*?%>/g, '');
   await page.addScriptTag({content: "var ctx = '/clinic';\n" + init});
   for (const system of ['ICD10', 'ICD9']) {
     if (system === 'ICD9') await page.selectOption('#search_coding_system', system);
     assert.equal(await page.inputValue('#search_coding_system'), system);
-    assert.equal(await page.inputValue('[name="episode.codingSystem"]'), system);
+    assert.equal(await page.inputValue('[name="codingSystem"]'), system);
     assert.equal(await page.evaluate(() => $('#description').autocomplete('option', 'source')),
       '/clinic/CodeSearch?codingSystem=' + system);
   }
