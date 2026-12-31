@@ -5,11 +5,10 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.eform.service.EFormImageLibraryService;
+import io.github.carlos_emr.carlos.eform.web.EFormImageLibraryController;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -19,11 +18,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.ui.ConcurrentModel;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -46,13 +48,11 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * A completed import or image upload must keep the image it accepted, even when another
@@ -104,7 +104,7 @@ class EFormImagePublicationOwnershipUnitTest {
                 ? new IOException("FAKE staging cleanup refusal") : new SecurityException("FAKE staging cleanup refusal");
         var failures = new AtomicInteger();
         try (var folder = mockStatic(EFormImageFolder.class);
-             var capture = LogCapture.forLogger(ImageUploadController.class.getName() + "$StagingCleanup");
+             var capture = LogCapture.forLogger(EFormImageLibraryService.class);
              var _ = mockStatic(Files.class, call -> {
                  if (call.getMethod().getName().equals("deleteIfExists")) {
                      Path path = call.getArgument(0);
@@ -120,8 +120,10 @@ class EFormImagePublicationOwnershipUnitTest {
             assertThat(failures.get()).isEqualTo(1);
             assertThat(capture.events()).anySatisfy(event -> {
                 assertThat(event.getLevel()).isEqualTo(org.apache.logging.log4j.Level.WARN);
-                assertThat(event.getMessage().getFormattedMessage()).contains("Image upload succeeded");
-                assertThat(event.getThrown()).isSameAs(cleanup);
+                assertThat(event.getMessage().getFormattedMessage())
+                        .contains("Image upload succeeded", cleanup.getClass().getName())
+                        .doesNotContain("FAKE staging cleanup refusal");
+                assertThat(event.getThrown()).isNull();
             });
         }
         assertThat(Files.readString(shared)).isEqualTo("FAKE uploaded consumer image");
@@ -136,17 +138,6 @@ class EFormImagePublicationOwnershipUnitTest {
         Exception cleanup = mode == CleanupFailure.IO
                 ? new IOException("FAKE staging cleanup refusal") : new SecurityException("FAKE staging cleanup refusal");
         try (var folder = mockStatic(EFormImageFolder.class);
-             var capture = LogCapture.forLogger(ImageUploadController.class);
-             var _ = mockStatic(PathValidationUtils.class, call -> {
-                 if (call.getMethod().getName().equals("openValidatedUploadInputStream")) {
-                     return new java.io.FilterInputStream((java.io.InputStream) call.callRealMethod()) {
-                         @Override public int read(byte[] bytes, int offset, int length) throws IOException {
-                             throw primary;
-                         }
-                     };
-                 }
-                 return call.callRealMethod();
-             });
              var _ = mockStatic(Files.class, call -> {
                  if (call.getMethod().getName().equals("deleteIfExists")) {
                      Path path = call.getArgument(0);
@@ -157,12 +148,18 @@ class EFormImagePublicationOwnershipUnitTest {
                  return call.callRealMethod();
              })) {
             folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
-            assertThat(uploadReplacing(shared, "error")).isEqualTo("FAKE previously committed image");
-            assertThat(capture.events()).anySatisfy(event -> {
-                assertThat(event.getLevel()).isEqualTo(org.apache.logging.log4j.Level.ERROR);
-                assertThat(event.getThrown()).isSameAs(primary);
-                assertThat(event.getThrown().getSuppressed()).containsExactly(cleanup);
-            });
+            var upload = new MockMultipartFile("image", "existing.png", "image/png", new byte[0]) {
+                @Override public java.io.InputStream getInputStream() {
+                    return new java.io.InputStream() {
+                        @Override public int read() throws IOException {
+                            throw primary;
+                        }
+                    };
+                }
+            };
+            assertThatThrownBy(() -> new EFormImageLibraryService(null).store(upload, "existing.png")).isSameAs(primary);
+            assertThat(primary.getSuppressed()).containsExactly(cleanup);
+            assertThat(shared).hasContent("FAKE previously committed image");
         }
     }
 
@@ -181,7 +178,7 @@ class EFormImagePublicationOwnershipUnitTest {
              })) {
             folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             byte[] archive = archive(Map.of("first.png", "FAKE first", "second.png", "FAKE second"));
-            assertThatThrownBy(() -> new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(archive)))
+            assertThatThrownBy(() -> new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(archive)))
                     .isSameAs(failure);
         }
         assertThat(validations.get()).isEqualTo(2);
@@ -215,22 +212,6 @@ class EFormImagePublicationOwnershipUnitTest {
         Path shared = Files.writeString(images.resolve("existing.png"), "FAKE previously committed image");
         var failure = new IOException("FAKE image copy refusal");
         try (var folder = mockStatic(EFormImageFolder.class);
-             var _ = mockStatic(PathValidationUtils.class, call -> {
-                 if (call.getMethod().getName().equals("openValidatedUploadInputStream")) {
-                     return new java.io.FilterInputStream((java.io.InputStream) call.callRealMethod()) {
-                         private int reads;
-                         @Override public int read(byte[] bytes, int offset, int length) throws IOException {
-                             if (failureMode == CopyFailure.READ && reads++ > 0) throw failure;
-                             return super.read(bytes, offset, failureMode == CopyFailure.READ ? Math.min(5, length) : length);
-                         }
-                         @Override public void close() throws IOException {
-                             super.close();
-                             if (failureMode == CopyFailure.CLOSE) throw failure;
-                         }
-                     };
-                 }
-                 return call.callRealMethod();
-             });
              var _ = mockStatic(Files.class, call -> {
                  if (failureMode == CopyFailure.METADATA && call.getMethod().getName().equals("readAttributes")
                          && shared.equals(call.getArgument(0)) && PosixFileAttributes.class.equals(call.getArgument(1))) {
@@ -252,7 +233,13 @@ class EFormImagePublicationOwnershipUnitTest {
                  return call.callRealMethod();
              })) {
             folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
-            assertThat(uploadReplacing(shared, "error")).isEqualTo("FAKE previously committed image");
+            assertThat(uploadReplacing(shared, "error", new MockMultipartFile("image", "existing.png", "image/png",
+                    "FAKE uploaded consumer image".getBytes(StandardCharsets.UTF_8)) {
+                @Override
+                public InputStream getInputStream() throws IOException {
+                    return failing(super.getInputStream(), failureMode, failure);
+                }
+            })).isEqualTo("FAKE previously committed image");
         }
         try (var remaining = Files.list(images)) {
             assertThat(remaining.toList()).containsExactlyInAnyOrder(shared, images.resolve("extractFolder"));
@@ -363,7 +350,7 @@ class EFormImagePublicationOwnershipUnitTest {
                      })) {
                     folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
                     try {
-                        new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(archive));
+                        new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(archive));
                         throw new AssertionError("The later publication was not refused");
                     } catch (IOException expected) {
                         return expected;
@@ -405,7 +392,7 @@ class EFormImagePublicationOwnershipUnitTest {
                 registrations.incrementAndGet();
                 return "FAKE committed form";
             });
-            new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(archive(entries)));
+            new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(archive(entries)));
         }
         assertThat(registrations.get()).isEqualTo(1);
         return accepted.get();
@@ -415,21 +402,40 @@ class EFormImagePublicationOwnershipUnitTest {
         return uploadReplacing(shared, "success");
     }
 
+    /** The uploaded file, which fails after the first bytes or when it is closed. */
+    private static InputStream failing(InputStream content, CopyFailure failureMode, IOException failure) {
+        return new FilterInputStream(content) {
+            private int reads;
+
+            @Override
+            public int read(byte[] bytes, int offset, int length) throws IOException {
+                if (failureMode == CopyFailure.READ && reads++ > 0) {
+                    throw failure;
+                }
+                return super.read(bytes, offset, failureMode == CopyFailure.READ ? Math.min(5, length) : length);
+            }
+
+            @Override
+            public void close() throws IOException {
+                super.close();
+                if (failureMode == CopyFailure.CLOSE) {
+                    throw failure;
+                }
+            }
+        };
+    }
+
     private String uploadReplacing(Path shared, String expectedOutcome) throws Exception {
-        Path source = Files.writeString(scratch.resolve("upload.png"), "FAKE uploaded consumer image");
-        var request = new MockHttpServletRequest();
-        request.setMethod("POST");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-        var security = mock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(), eq("_admin.eform"), eq("w"), isNull())).thenReturn(true);
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            var action = newController(ImageUploadController.class);
-            action.setImage(source.toFile());
-            action.setImageFileName(shared.getFileName().toString());
-            assertThat(action.execute(request)).isEqualTo(expectedOutcome);
-            assertThat(request.getAttribute("status")).isEqualTo(expectedOutcome.equals("success") ? "uploaded" : null);
-        }
+        return uploadReplacing(shared, expectedOutcome, new MockMultipartFile("image", shared.getFileName().toString(), "image/png",
+                "FAKE uploaded consumer image".getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private String uploadReplacing(Path shared, String expectedOutcome, MockMultipartFile file) throws Exception {
+        var messages = PageRequests.messages();
+        var model = new ConcurrentModel();
+        new EFormImageLibraryController(new EFormImageLibraryService(null)).upload(file, messages, model);
+        assertThat(messages.hasErrors()).isEqualTo(expectedOutcome.equals("error"));
+        assertThat(model.getAttribute("status")).isEqualTo(expectedOutcome.equals("success") ? "uploaded" : null);
         return Files.readString(shared);
     }
 

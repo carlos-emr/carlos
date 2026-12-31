@@ -26,59 +26,33 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.List;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 
 /**
- * Struts2 action that returns OWASP-encoded HTML-formatted prevention/immunization
- * data for a given patient. Called via AJAX from the Rich Text Letter eForm's
- * "Preventions" sidebar button.
+ * The preventions of a patient as a table that the Rich Text Letter puts into the text of the letter, for its button
+ * "Preventions".
  *
- * <h3>Security</h3>
- * <ul>
- *   <li>Requires {@code _eform} read privilege via {@link SecurityInfoManager}</li>
- *   <li>Input validated: {@code demographic_no} must match {@code \d+} regex</li>
- *   <li>Output encoded: all prevention types and dates use {@link SafeEncode#forHtml(String)}</li>
- * </ul>
+ * <p>The installed letters ask for the address with {@code .do}. The answer goes into the letter as it is, so every value is
+ * encoded.
  *
- * <h3>Why This Exists</h3>
- * <p>Prior to 2026.3.0, the RTL eForm's {@code fpreventions()} JavaScript function
- * built a raw SQL string on the client side and sent it to {@code RptByExample},
- * which executed it directly against the database — a critical SQL injection
- * vulnerability. This action replaces that pattern with a safe server-side endpoint
- * that uses {@link PreventionManager} and returns pre-rendered, encoded HTML.</p>
- *
- * <h3>Response</h3>
- * <p>Returns {@code text/html} containing either an HTML table of prevention
- * records or the text "No preventions on file." The response is inserted directly
- * into the RTL editor iframe via the {@code doHtml()} JavaScript function.</p>
- *
- * <h3>Struts Mapping</h3>
- * <p>Mapped as {@code eform/rtlPreventions} in {@code struts-eform.xml}, with an
- * {@code eform/rtlPreventions.do} compatibility alias: the shipped Rich Text Letter
- * form_html calls {@code $.ajax({url: "../eform/rtlPreventions.do", ...})}, and that
- * HTML lives in every installed database, so the alias is what the button actually hits.</p>
- *
- * @see io.github.carlos_emr.carlos.managers.PreventionManager#getPreventionsByDemographicNo
  * @since 2026-03-22
  */
-@PageController
-public class RtlPreventionsController extends PageSupport {
+@Controller
+public class RtlPreventionsController {
 
     private static final Logger logger = LogManager.getLogger(RtlPreventionsController.class);
 
@@ -91,40 +65,19 @@ public class RtlPreventionsController extends PageSupport {
         this.preventionDates = preventionDates;
     }
 
-    /**
-     * Handles the AJAX request from the RTL eForm's Preventions button.
-     *
-     * <p>Writes HTML directly to the response and returns {@code NONE} to bypass
-     * Struts result dispatch (no JSP view — the response IS the view).</p>
-     *
-     * @return String always {@code NONE} (response written directly)
-     * @throws IOException if the response stream cannot be written to
-     */
     @GetOrPostMapping({"/eform/rtlPreventions", "/eform/rtlPreventions.do"})
     @RequiresPrivilege("_eform")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        // Mandatory security check — same _eform privilege used by all eForm endpoints
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Validate demographic_no: must be digits only. The regex check prevents
-        // SQL injection and the parseInt handles overflow (values > Integer.MAX_VALUE).
-        String demoNoParam = request.getParameter("demographic_no");
-        if (demoNoParam == null || !demoNoParam.matches("\\d+")) {
+    public String show(@RequestParam(name = "demographic_no", required = false) String patient, LoggedInInfo user,
+            HttpServletResponse response) throws IOException {
+        Integer demographicNo = numberOf(patient);
+        if (demographicNo == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic_no");
-            return NONE;
-        }
-
-        Integer demographicNo;
-        try {
-            demographicNo = Integer.parseInt(demoNoParam);
-        } catch (NumberFormatException e) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic_no");
-            return NONE;
+            return null;
         }
 
         List<Prevention> preventions;
         try {
-            preventions = preventionManager.getPreventionsByDemographicNo(loggedInInfo, demographicNo);
+            preventions = preventionManager.getPreventionsByDemographicNo(user, demographicNo);
         } catch (SecurityException refusal) {
             // Let the page servlet answer the prevention manager's refusal before writing any HTML.
             throw refusal;
@@ -166,7 +119,19 @@ public class RtlPreventionsController extends PageSupport {
         } catch (Exception failure) {
             return failed(response, failure);
         }
-        return NONE;
+        return null;
+    }
+
+    /** @return null if the text is no number; a sign or blanks are refused as well */
+    private static Integer numberOf(String text) {
+        if (text == null || !text.matches("\\d+")) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(text);
+        } catch (NumberFormatException _) {
+            return null;
+        }
     }
 
     private static String failed(HttpServletResponse response, Exception failure) throws IOException {
@@ -174,6 +139,6 @@ public class RtlPreventionsController extends PageSupport {
         if (!response.isCommitted()) {
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to retrieve prevention data");
         }
-        return NONE;
+        return null;
     }
 }

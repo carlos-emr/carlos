@@ -5,8 +5,8 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.eform.data.EForm;
+import io.github.carlos_emr.carlos.eform.service.EFormArchiveService;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -116,7 +116,7 @@ class EFormExportZipConcurrentImportUnitTest {
                 saved.add(invocation.<EForm>getArgument(0).getFormHtml());
                 return "owned-fixture";
             });
-            List<String> errors = new EFormExportZip(Runnable::run).importForm(new PausedZip(bytes, extracted, proceed));
+            List<String> errors = new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new PausedZip(bytes, extracted, proceed));
             return new Result(errors, saved);
         }
     }
@@ -140,7 +140,7 @@ class EFormExportZipConcurrentImportUnitTest {
                  return call.callRealMethod();
              })) {
             folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
-            assertThatThrownBy(() -> new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(archive)))
+            assertThatThrownBy(() -> new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(archive)))
                     .isSameAs(denied);
             assertThat(refused.get()).isEqualTo(1);
             try (var files = Files.list(images)) {
@@ -298,7 +298,7 @@ class EFormExportZipConcurrentImportUnitTest {
              MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS)) {
             imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             paths.when(() -> PathValidationUtils.validateGeneratedChildPath("shared.png", images.toFile())).thenReturn(stale);
-            List<String> errors = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip(Map.of("shared.png", "REPLACEMENT"))));
+            List<String> errors = new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(zip(Map.of("shared.png", "REPLACEMENT"))));
             assertThat(errors).singleElement().asString().contains("shared.png", "already exists");
         }
         assertThat(Files.readString(destination)).isEqualTo("OTHER-WRITERS-COMPLETE-IMAGE");
@@ -340,7 +340,7 @@ class EFormExportZipConcurrentImportUnitTest {
                 assertThat(Files.isSameFile(destination, source)).isTrue();
                 return published;
             });
-            assertThat(new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(
+            assertThat(new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(
                     zip(Map.of("complete.png", completeBytes))))).isEmpty();
         }
         assertThat(staged.get()).isNotNull().doesNotExist();
@@ -392,7 +392,7 @@ class EFormExportZipConcurrentImportUnitTest {
              MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
             imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenThrow(new IllegalStateException("database unavailable"));
-            assertThatThrownBy(() -> new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip(entries))))
+            assertThatThrownBy(() -> new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(zip(entries))))
                     .isInstanceOf(IllegalStateException.class).hasMessage("database unavailable");
         }
         assertThat(images.resolve("published.png")).doesNotExist();
@@ -422,7 +422,7 @@ class EFormExportZipConcurrentImportUnitTest {
                 throw new IllegalStateException("Synthetic registration failure");
             });
 
-            assertThatThrownBy(() -> new EFormExportZip(Runnable::run)
+            assertThatThrownBy(() -> new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm))
                     .importForm(new ByteArrayInputStream(zip(entries))))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Synthetic registration failure")
@@ -457,14 +457,12 @@ class EFormExportZipConcurrentImportUnitTest {
         PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         try (var folders = mockStatic(EFormImageFolder.class);
-             var forms = mockStatic(EFormUtil.class);
-             var beans = mockStatic(SpringUtils.class)) {
+             var forms = mockStatic(EFormUtil.class)) {
             folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(() -> EFormUtil.formExistsInDB("Duplicate")).thenReturn(true);
-            beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
 
-            List<String> errors = new EFormExportZip()
-                    .importForm(new ByteArrayInputStream(zip(entries)));
+            List<String> errors = new EFormArchiveService(transactions)
+                    .importForms(new ByteArrayInputStream(zip(entries)));
 
             assertThat(errors).containsExactly("Skipped form 'Duplicate', form already exists");
             forms.verify(() -> EFormUtil.saveEForm(any(EForm.class)));
@@ -497,7 +495,7 @@ class EFormExportZipConcurrentImportUnitTest {
             folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(() -> EFormUtil.formExistsInDB("Duplicate")).thenReturn(true);
 
-            List<String> errors = new EFormExportZip(Runnable::run)
+            List<String> errors = new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm))
                     .importForm(new ByteArrayInputStream(zip(entries)));
 
             assertThat(errors).containsExactly("Skipped form 'Duplicate', form already exists");

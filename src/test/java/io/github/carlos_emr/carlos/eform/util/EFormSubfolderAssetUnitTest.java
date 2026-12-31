@@ -316,7 +316,8 @@ class EFormSubfolderAssetUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = signedIn(new MockHttpServletRequest("GET", "/carlos/eform/displayImage"));
         request.setParameter("imagefile", name);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        assertThat(newController(DisplayImageController.class).execute(request, response)).isEqualTo("none");
+        assertThat(newController(DisplayImageController.class)
+                .show(request, response, LoggedInInfo.getLoggedInInfoFromSession(request))).isNull();
         return response;
     }
 

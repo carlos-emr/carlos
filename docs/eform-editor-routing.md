@@ -53,7 +53,7 @@ that the marker is stamped after the last rewrite of the source.
 
 - `/eform/visualEformEditor` opens blank, to create a new eForm (the **Create eForm** menu still opens
   it in a new tab).
-- `/eform/visualEformEditor?fid=<id>` opens that form pre-loaded. `ViewVisualEFormEditorController`
+- `/eform/visualEformEditor?fid=<id>` opens that form pre-loaded. `VisualEFormEditorController`
   requires [library write access](eform-library-privilege.md) and `_eform` read for a pre-load.
   It accepts GET/HEAD, answers **400** for an invalid ID and **404** for a missing or deleted
   template, and hands the JSP only the parsed integer. Loading through `/ws/rs/eform` requires
@@ -92,7 +92,7 @@ does.
 
 ## Tests
 
-- `EFormEditorResolverUnitTest`, `ViewVisualEFormEditorControllerUnitTest`, `EFormUtilIntegrationTest`,
+- `EFormEditorResolverUnitTest`, `VisualEFormEditorControllerUnitTest`, `EFormUtilIntegrationTest`,
   `VisualEFormEditorDefaultEditRegressionTest`
 - `scripts/eform-visual-editor-routing.test.js` (`node --test`)
 - `scripts/eform-visual-editor-default-edit-playwright-checks.js`

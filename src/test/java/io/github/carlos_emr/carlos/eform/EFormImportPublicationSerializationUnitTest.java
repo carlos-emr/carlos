@@ -60,7 +60,7 @@ class EFormImportPublicationSerializationUnitTest {
                 registered.add(call.<EForm>getArgument(0).getFormName());
                 return "fixture";
             });
-            return new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(bytes));
+            return new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(bytes));
         }
     }
 

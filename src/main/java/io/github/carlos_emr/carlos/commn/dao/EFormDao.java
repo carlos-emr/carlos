@@ -57,6 +57,9 @@ public interface EFormDao extends AbstractDao<EForm> {
 
     public EForm findById(Integer formId);
 
+    /** The form, locked until the transaction of the caller ends; null if there is none. */
+    EForm findForUpdate(Integer id);
+
     /**
      * Persists a new active template when its name is unused, or returns the existing active
      * template on an exact idempotent retry of a PDF-page create. Returns null if another active

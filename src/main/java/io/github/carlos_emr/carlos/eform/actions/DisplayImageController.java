@@ -40,8 +40,6 @@ import java.util.Locale;
 import java.util.Optional;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.eform.EFormContentSecurityPolicy;
 import io.github.carlos_emr.carlos.eform.util.EFormAssetContentType;
@@ -52,6 +50,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.io.FilenameUtils;
+import org.springframework.stereotype.Controller;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -65,8 +64,8 @@ import io.github.carlos_emr.carlos.utility.RequestNegotiation;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
- * Struts2 action that streams eform image and asset files (images, CSS, JavaScript, JSON)
- * directly to the HTTP response with the correct MIME content type.
+ * Streams the files of the eForm image library (images, CSS, JavaScript, JSON) with the content type
+ * that belongs to their extension.
  *
  * <p>Files are resolved relative to the configured eform image directory
  * ({@code CarlosProperties.getEformImageDirectory()}). Path traversal attempts are
@@ -74,16 +73,16 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * ({@code clinic/visit.png}); see {@link EFormAssetResolver}.</p>
  *
  * <p>Supported file types include common raster image formats (PNG, JPEG, BMP, GIF, TIFF,
- * ICO, etc.), SVG, CSS, JavaScript, JSON, and HTML. An unsupported extension causes the
- * action to throw an exception rather than serving content with an ambiguous MIME type.</p>
+ * ICO, etc.), SVG, CSS, JavaScript, JSON, and HTML. A file with another extension is refused, because
+ * its content type would be a guess.</p>
  *
- * <p>This action is also used to serve admin-uploaded JSON catalogues (e.g.
+ * <p>It also serves admin-uploaded JSON catalogues (e.g.
  * {@code vaccine-brands.json}) for client-side autocomplete features.</p>
  *
  * @since 2026-03-06
  */
-@PageController
-public class DisplayImageController extends PageSupport {
+@Controller
+public class DisplayImageController {
     private static final org.apache.logging.log4j.Logger logger = MiscUtils.getLogger();
     static final String VACCINE_BRANDS_FILE = "vaccine-brands.json";
     /** Immutable WAR path holding the bundled Rich Text Letter editor assets (mirrors EFormAssetDeployer). */
@@ -131,18 +130,15 @@ public class DisplayImageController extends PageSupport {
     // a form that needs it.
     @GetOrPostMapping({"/eform/displayImage", "/eform/displayImage.do"})
     @RequiresPrivilege({"_eform", "_prevention"})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
+    public String show(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user) throws Exception {
         String fileName = request.getParameter("imagefile");
         if (fileName == null || fileName.isBlank()) {
             // Guard before BUNDLED_EDITOR_ASSETS.contains() below: that set is a null-hostile Set.of,
-            // so a missing imagefile parameter would NPE into the Struts error page instead of a
-            // controlled 400. Fail closed with a bad-request response.
+            // so a missing imagefile parameter would end on the error page instead of a 400.
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing imagefile parameter");
-            return NONE;
+            return null;
         }
-        boolean hasEformRead = securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", null);
+        boolean hasEformRead = securityInfoManager.hasPrivilege(user, "_eform", "r", null);
         if (!VACCINE_BRANDS_FILE.equals(fileName) && !hasEformRead) {
             throw new SecurityException("missing required sec object (_eform)");
         }
@@ -174,7 +170,7 @@ public class DisplayImageController extends PageSupport {
                 }
                 logger.debug("Rich Text Letter template not found");
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
+                return null;
             }
             return serveSeededEditorDocument(request, response, seeded);
         }
@@ -186,7 +182,7 @@ public class DisplayImageController extends PageSupport {
             }
             logger.debug("eForm asset not found");
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
+            return null;
         }
         final StreamData data;
         try {
@@ -194,11 +190,11 @@ public class DisplayImageController extends PageSupport {
         } catch (FileNotFoundException e) {
             logger.debug("eForm asset disappeared before streaming");
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
+            return null;
         } catch (IllegalArgumentException e) {
             logger.debug("eForm asset request rejected (unsupported type)");
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
-            return NONE;
+            return null;
         }
         String contentType = data.contentType();
         try (InputStream stream = data.stream()) {
@@ -207,18 +203,18 @@ public class DisplayImageController extends PageSupport {
                 // logout listener remains injectable and charset handling stays centralized.
                 // LogoutBroadcastFilter can only append the cross-window logout listener to writer-backed HTML.
                 HtmlResponse.writeStoredHtml(response, contentType, stream);
-                return NONE;
+                return null;
             }
             response.setContentType(contentType);
             OutputStream outputStream = response.getOutputStream();
             EFormLegacyLayout.transferAsset(stream, outputStream, contentType, request.getParameter(EFormLegacyLayout.CSS_FLAG));
-            return NONE;
+            return null;
         } catch (IOException | IllegalStateException e) {
             logger.error("Error streaming eform image to response: {}", LogSafe.exceptionTrace(e));
             if (!response.isCommitted()) {
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             }
-            return NONE;
+            return null;
         }
     }
 
@@ -230,13 +226,13 @@ public class DisplayImageController extends PageSupport {
         if (contentType.isEmpty()) {
             logger.debug("eForm asset request rejected (unsupported type in a subfolder)");
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unsupported eform asset type");
-            return NONE;
+            return null;
         }
         Optional<EFormAssetResolver.OpenAsset> found = EFormAssetResolver.openInSubfolder(relativeName);
         if (found.isEmpty()) {
             logger.debug("eForm asset not found");
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
+            return null;
         }
         try (EFormAssetResolver.OpenAsset asset = found.get()) {
             setAssetHeaders(response, contentType.get(), EFormAssetResolver.fileNameOf(relativeName));
@@ -247,7 +243,7 @@ public class DisplayImageController extends PageSupport {
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             }
         }
-        return NONE;
+        return null;
     }
 
     /**
@@ -262,13 +258,13 @@ public class DisplayImageController extends PageSupport {
                 .getResourceAsStream("/prevention/vaccine-brands.json")) {
             if (stream == null) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
+                return null;
             }
             response.setHeader("X-Content-Type-Options", "nosniff");
             response.setContentType("application/json");
             stream.transferTo(response.getOutputStream());
         }
-        return NONE;
+        return null;
     }
 
     /**
@@ -289,7 +285,7 @@ public class DisplayImageController extends PageSupport {
         try (InputStream stream = new FileInputStream(file)) {
             stream.transferTo(response.getOutputStream());
         }
-        return NONE;
+        return null;
     }
 
     /**
@@ -307,7 +303,7 @@ public class DisplayImageController extends PageSupport {
             if (stream == null) {
                 logger.debug("Bundled eForm editor asset missing from WAR");
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
+                return null;
             }
             if (RequestNegotiation.isHtmlContentType(contentType)) {
                 HtmlResponse.writeStoredHtml(response, contentType, stream);
@@ -316,7 +312,7 @@ public class DisplayImageController extends PageSupport {
                 stream.transferTo(response.getOutputStream());
             }
         }
-        return NONE;
+        return null;
     }
 
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use

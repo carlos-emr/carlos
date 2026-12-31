@@ -73,9 +73,8 @@
     </script>
 
 </c:if>
-<form action="<%=request.getContextPath()%>/eform/manageEForm" method="POST" enctype="multipart/form-data" id="eformImportForm">
+<form action="<%=request.getContextPath()%>/eform/importEForm" method="POST" enctype="multipart/form-data" id="eformImportForm">
 
-    <input type="hidden" name="method" value="importEForm">
     <c:if test="${param.scheduleNav eq '1'}">
         <input type="hidden" name="scheduleNav" value="1"/>
     </c:if>

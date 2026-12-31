@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.eform.EFormExportZip;
 import io.github.carlos_emr.carlos.eform.EFormImageFolder;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.eform.service.EFormArchiveService;
 import io.github.carlos_emr.carlos.form.service.FormArchiveImportService;
 import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -103,14 +104,13 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         when(rights.hasPrivilege(any(), eq("_admin.eform"), eq("w"), isNull())).thenReturn(true);
         registerMock(EFormDao.class, eforms);
         when(eforms.findMaxIdForActiveForm(any())).thenReturn(null);
-        registerMock(PlatformTransactionManager.class, transactions);
         when(transactions.getTransaction(any())).thenAnswer(_ -> new SimpleTransactionStatus());
         doAnswer(stored -> {
             ReflectionTestUtils.setField(stored.<EForm>getArgument(0), "id", 1);
             return null;
         }).when(eforms).persist(any(EForm.class));
         pages = PageServletFixture.with(rights, FrmXmlUploadController.class,
-                () -> new FrmXmlUploadController(new FormArchiveImportService(records)));
+                () -> new FrmXmlUploadController(new FormArchiveImportService(records, new EFormArchiveService(transactions))));
     }
 
     @AfterEach

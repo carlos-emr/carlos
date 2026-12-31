@@ -328,7 +328,7 @@
 
                         <% if (tableCanReadTemplates) { %>
                         <a class="btn btn-link"
-                           href='<%= request.getContextPath() %>/eform/manageEForm?method=exportEForm&fid=<%=SafeEncode.forHtmlAttribute((String) curForm.get("fid"))%>'
+                           href='<%= request.getContextPath() %>/eform/exportEForm?fid=<%=SafeEncode.forHtmlAttribute((String) curForm.get("fid"))%>'
                            title='<fmt:message key="eform.uploadhtml.btnExport"/> <%=SafeEncode.forHtmlAttribute((String) curForm.get("formName"))%>'><i
                                 class="fa-solid fa-download" title="<fmt:message key="eform.uploadhtml.btnExport"/>"></i></a>
                         <% } %>

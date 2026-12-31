@@ -35,7 +35,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -56,6 +55,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.ui.ConcurrentModel;
 
 /**
  * Unit tests for {@link ApConfigLookupController}.
@@ -67,6 +67,9 @@ import org.springframework.mock.web.MockHttpSession;
 @DisplayName("ApConfigLookupController Unit Tests")
 class ApConfigLookupControllerUnitTest extends CarlosUnitTestBase {
 
+    private static final String PAGE = "eform/efmformapconfig_lookup";
+
+    private final ConcurrentModel model = new ConcurrentModel();
     private SecurityInfoManager securityInfoManager;
     private EFormDataDao eFormDataDao;
     private ApConfigLookupService lookupService;
@@ -97,7 +100,7 @@ class ApConfigLookupControllerUnitTest extends CarlosUnitTestBase {
         deniedReq.setParameter("fdid", "501");
         MockHttpServletResponse deniedResp = new MockHttpServletResponse();
 
-        assertThat(action.execute(deniedReq, deniedResp)).isEqualTo(PageSupport.NONE);
+        assertThat(show(deniedReq, deniedResp)).isNull();
         assertThat(deniedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verify(eFormDataDao, times(1)).find(Integer.valueOf(501));
         verify(lookupService, never()).lookup(any(), any(), any(), any(), any(), any());
@@ -122,9 +125,8 @@ class ApConfigLookupControllerUnitTest extends CarlosUnitTestBase {
         okReq.setParameter("key", "today");
         MockHttpServletResponse okResp = new MockHttpServletResponse();
 
-        assertThat(action.execute(okReq, okResp)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(action.getLookupViewModel()).isEqualTo(expectedVm);
-        assertThat(okReq.getAttribute(ApConfigLookupController.VIEW_MODEL_ATTR)).isEqualTo(expectedVm);
+        assertThat(show(okReq, okResp)).isEqualTo(PAGE);
+        assertThat(model.getAttribute(ApConfigLookupController.VIEW_MODEL_ATTR)).isEqualTo(expectedVm);
         verify(eFormDataDao, times(2)).find(Integer.valueOf(501));
         logActionMock.verify(() -> LogAction.addLogSynchronous(
                 any(LoggedInInfo.class), eq(LogConst.READ), eq("eform_apconfig_lookup"), eq("18"), eq("77"), isNull()));
@@ -152,7 +154,7 @@ class ApConfigLookupControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("oscarAPCacheLookupType", "patient");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(show(request, response)).isEqualTo(PAGE);
         verify(lookupService).lookup(eq("12"), eq("5"), eq("888888"), eq("42"), eq("patient"), anyList());
         logActionMock.verify(() -> LogAction.addLogSynchronous(
                 any(LoggedInInfo.class), eq(LogConst.READ), eq("eform_apconfig_lookup"), eq("12"), eq("5"), isNull()));
@@ -167,9 +169,13 @@ class ApConfigLookupControllerUnitTest extends CarlosUnitTestBase {
         zeroFidReq.setParameter("fid", "0");
         MockHttpServletResponse zeroFidResp = new MockHttpServletResponse();
 
-        assertThat(action.execute(zeroFidReq, zeroFidResp)).isEqualTo(PageSupport.NONE);
+        assertThat(show(zeroFidReq, zeroFidResp)).isNull();
         assertThat(zeroFidResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verify(lookupService, never()).lookup(anyString(), any(), any(), any(), any(), any());
+    }
+
+    private String show(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
+        return action.show(request, response, LoggedInInfo.getLoggedInInfoFromSession(request), model);
     }
 
     private static MockHttpServletRequest authenticatedRequest(String method) {

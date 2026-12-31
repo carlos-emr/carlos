@@ -90,7 +90,7 @@ clinic's decision before cutover.
    (`999998` for the devcontainer's `carlosdoc`).
 
 3. **Import through the real route.** The script POSTs each ZIP to
-   `/eform/manageEForm?method=importEForm` (`EFormExportZip.importForm`), the same path an
+   `/eform/importEForm` (`EFormExportZip.importForm`), the same path an
    administrator uses. **Do not "simplify" this** to uploading the HTML and images separately: that
    bypasses the importer, and filenames are normalised differently on the two paths. An early run
    did exactly that and produced failures that looked like renderer defects but were harness

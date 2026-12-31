@@ -1480,34 +1480,6 @@ class HttpMethodGuardFilterUnitTest {
                 verify(chain, never()).doFilter(any(), any());
             }
         }
-
-        @ParameterizedTest
-        @ValueSource(strings = {
-                "/eform/manageEForm?method=importEForm"
-        })
-        @DisplayName("should block newly enrolled write parameters and mutator method values on GET and HEAD")
-        void shouldBlockNewlyEnrolledWriteParamsAndMethodValues_onGetAndHead(String routeWithQuery) throws Exception {
-            String[] parts = routeWithQuery.split("\\?");
-            String[] kv = parts[1].split("=");
-            for (String verb : java.util.List.of("GET", "HEAD")) {
-                MockHttpServletResponse res = doFilter(verb, parts[0], kv[0], kv[1]);
-                assertThat(res.getStatus()).isEqualTo(405);
-                assertThat(res.getHeader("Allow")).isEqualTo("POST");
-                verify(chain, never()).doFilter(any(), any());
-            }
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = "/eform/manageEForm?method=exportEForm")
-        @DisplayName("should pass through read-only method dispatches on GET")
-        void shouldPassThrough_forReadOnlyMethodDispatches(String routeWithQuery) throws Exception {
-            String[] parts = routeWithQuery.split("\\?");
-            String[] kv = parts[1].split("=");
-            MockHttpServletResponse res = doFilter("GET", parts[0], kv[0], kv[1]);
-
-            assertThat(res.getStatus()).isEqualTo(200);
-            verify(chain).doFilter(any(), any());
-        }
     }
 
     @Nested

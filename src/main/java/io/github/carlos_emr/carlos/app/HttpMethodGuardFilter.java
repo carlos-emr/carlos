@@ -112,7 +112,7 @@ public class HttpMethodGuardFilter implements Filter {
      * mapped to non-matching URL action names.</p>
      */
     private static final Set<String> MUTATOR_ACTION_NAMES = Set.of(
-            "editform",               // HtmlEditController saves eForm templates; its view is efmformmanageredit.
+            "editform",               // Saves a form of the eForm library; the page that edits it is efmformmanageredit.
             "billingaddcode",         // FeeScheduleController (starts with "billing", not "add")
             // reprocessBill (BC) is dual-purpose too: GET opens Bill Status or a bill's adjust page,
             // which is how every menu, list and Edit link reaches them. BillingReProcessBillController
@@ -200,14 +200,6 @@ public class HttpMethodGuardFilter implements Filter {
             // The colour window: a bare GET opens it, the value saves it (#7110).
             Map.entry("/setProviderColour", Set.of("colour"))
     );
-
-    /** Action routes whose write methods are identified by their exact dispatch values. */
-    public static final Map<String, Set<String>> MUTATOR_METHOD_VALUES_BY_ROUTE = Map.of(
-            "/eform/manageEForm", Set.of("importEForm")
-    );
-
-    private static final Map<String, Set<String>> MUTATOR_METHOD_LOOKUP =
-            lowerCaseRouteLookup(MUTATOR_METHOD_VALUES_BY_ROUTE);
 
     /** {@link #MUTATION_INTENT_PARAMS_BY_ROUTE} with every path and name lowercased, for lookup. */
     private static final Map<String, Set<String>> MUTATION_INTENT_LOOKUP =
@@ -582,11 +574,8 @@ public class HttpMethodGuardFilter implements Filter {
 
         // Check the 'method' request parameter for mixed-method actions
         String methodParam = request.getParameter("method");
-        if (methodParam != null && !methodParam.isEmpty()) {
-            Set<String> routeMethods = MUTATOR_METHOD_LOOKUP.getOrDefault(normalizedPathLower, Set.of());
-            if (isMutatorMethod(methodParam) || routeMethods.contains(methodParam.toLowerCase(Locale.ROOT))) {
-                return true;
-            }
+        if (methodParam != null && !methodParam.isEmpty() && isMutatorMethod(methodParam)) {
+            return true;
         }
 
         // Routes that dispatch their writes on another parameter name

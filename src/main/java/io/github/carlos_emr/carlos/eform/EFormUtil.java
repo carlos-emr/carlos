@@ -68,7 +68,6 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.data.EFormBase;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
 import io.github.carlos_emr.carlos.commn.dao.ClinicalDataRow;
 import io.github.carlos_emr.carlos.commn.dao.EFormListingRow;
@@ -143,14 +142,6 @@ public class EFormUtil {
 
     public static String saveEForm(EForm eForm) {
         return saveEForm(eForm.getFormName(), eForm.getFormSubject(), eForm.getFormFileName(), eForm.getFormHtml(), eForm.getFormCreator(), eForm.isShowLatestFormOnly(), eForm.isPatientIndependent(), eForm.getRoleType());
-    }
-
-    public static String saveEForm(String formName, String formSubject, String fileName, String htmlStr) {
-        return saveEForm(formName, formSubject, fileName, htmlStr, false, false, null);
-    }
-
-    public static String saveEForm(String formName, String formSubject, String fileName, String htmlStr, boolean showLatestFormOnly, boolean patientIndependent, String roleType) {
-        return saveEForm(formName, formSubject, fileName, htmlStr, null, showLatestFormOnly, patientIndependent, roleType);
     }
 
     public static String saveEForm(String formName, String formSubject, String fileName, String htmlStr, String creator, boolean showLatestFormOnly, boolean patientIndependent, String roleType) {
@@ -504,94 +495,12 @@ public class EFormUtil {
         return (curht);
     }
 
-    public static void updateEForm(EFormBase updatedForm) {
-        int id = Integer.parseInt(updatedForm.getFid());
-        io.github.carlos_emr.carlos.commn.model.EForm eform = eformDao().find(id);
-        if (eform == null) {
-            logger.error("Unable to find eForm for update, ID = {}", id);
-            return;
-        }
-
-        eform.setFormName(updatedForm.getFormName());
-        eform.setFileName(updatedForm.getFormFileName());
-        eform.setSubject(updatedForm.getFormSubject());
-        eform.setFormDate(ConversionUtils.fromDateString(updatedForm.getFormDate()));
-        eform.setFormTime(ConversionUtils.fromTimeString(updatedForm.getFormTime()));
-        eform.setFormHtml(updatedForm.getFormHtml());
-        eform.setShowLatestFormOnly(updatedForm.isShowLatestFormOnly());
-        eform.setPatientIndependent(updatedForm.isPatientIndependent());
-        eform.setRoleType(updatedForm.getRoleType());
-
-        eformDao().merge(eform);
-    }
-
-    /*
-     * +--------------+--------------+------+-----+---------+----------------+
-     * | Field        | Type         | Null | Key | Default | Extra          |
-     * +--------------+--------------+------+-----+---------+----------------+
-     * | fid          | int(8)       |      | PRI | NULL    | auto_increment |
-     * | form_name    | varchar(255) | YES  |     | NULL    |                |
-     * | file_name    | varchar(255) | YES  |     | NULL    |                |
-     * | subject      | varchar(255) | YES  |     | NULL    |                |
-     * | form_date    | date         | YES  |     | NULL    |                |
-     * | form_time    | time         | YES  |     | NULL    |                |
-     * | form_creator | varchar(255) | YES  |     | NULL    |                |
-     * | status       | tinyint(1)   |      |     | 1       |                |
-     * | form_html    | text         | YE S |     | NULL    |                |
-     * +--------------+--------------+------+-----+---------+----------------+
-     */
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public static String getEFormParameter(String fid, String fieldName) {
-
-        Integer id = ConversionUtils.fromIntString(fid);
-        io.github.carlos_emr.carlos.commn.model.EForm eform = eformDao().find(id);
-        if (eform == null) {
-            logger.error("Unable to find eForm for parameter lookup, ID = {}", id);
-            return "";
-        }
-
-        if (fieldName.equalsIgnoreCase("formName"))
-            return eform.getFormName();
-        else if (fieldName.equalsIgnoreCase("formSubject"))
-            return eform.getSubject();
-        else if (fieldName.equalsIgnoreCase("formFileName"))
-            return eform.getFileName();
-        else if (fieldName.equalsIgnoreCase("formDate"))
-            return ConversionUtils.toDateString(eform.getFormDate());
-        else if (fieldName.equalsIgnoreCase("formTime"))
-            return ConversionUtils.toTimeString(eform.getFormTime());
-        else if (fieldName.equalsIgnoreCase("formStatus"))
-            return ConversionUtils.toBoolString(eform.isCurrent());
-        else if (fieldName.equalsIgnoreCase("formHtml"))
-            return eform.getFormHtml();
-        else if (fieldName.equalsIgnoreCase("showLatestFormOnly"))
-            return ConversionUtils.toBoolString(eform.isShowLatestFormOnly());
-        else if (fieldName.equalsIgnoreCase("patientIndependent"))
-            return ConversionUtils.toBoolString(eform.isPatientIndependent());
-        else if (fieldName.equalsIgnoreCase("roleType"))
-            return eform.getRoleType();
-
-        logger.warn("Invalid field name");
-
-        return null;
-    }
-
     public static String getEFormIdByName(String name) {
 
         logger.debug("EFORM NAME '" + name + "'");
         Integer maxId = eformDao().findMaxIdForActiveForm(name);
 
         return (maxId == null ? null : maxId.toString());
-    }
-
-    public static void delEForm(String fid) {
-        setFormStatus(fid, false);
-    }
-
-    public static void restoreEForm(String fid) {
-        setFormStatus(fid, true);
     }
 
     /**
@@ -803,12 +712,6 @@ public class EFormUtil {
         return eformDao().findMaxIdForActiveForm(eFormName) != null;
     }
 
-    public static int formExistsInDBn(String formName, String fid) {
-
-        Long result = eformDao().countFormsOtherThanSpecified(formName, ConversionUtils.fromIntString(fid));
-        return result.intValue();
-    }
-
     // --------------eform groups---------
     public static ArrayList<HashMap<String, String>> getEFormGroups() {
         return getGroupCounts(null);
@@ -837,20 +740,6 @@ public class EFormUtil {
             logger.error("eForm group lookup failed (causeType={})", e.getClass().getName());
         }
         return result;
-    }
-
-    public static void delEFormGroup(String name) {
-        EFormGroupDao dao = SpringUtils.getBean(EFormGroupDao.class);
-        dao.deleteByName(name);
-    }
-
-    public static void addEFormToGroup(String groupName, String fid) {
-        eFormGroupDao().addActiveFormIfMissing(groupName, Integer.parseInt(fid));
-    }
-
-    public static void remEFormFromGroup(String groupName, String fid) {
-        EFormGroupDao dao = SpringUtils.getBean(EFormGroupDao.class);
-        dao.deleteByNameAndFormId(groupName, ConversionUtils.fromIntString(fid));
     }
 
     public static ArrayList<HashMap<String, ? extends Object>> listEForms(String sortBy, String deleted, String group, String userRoles) {
@@ -1567,17 +1456,6 @@ public class EFormUtil {
         }
     }
 
-    private static void setFormStatus(String fid, boolean status) {
-
-        io.github.carlos_emr.carlos.commn.model.EForm eform = eformDao().find(ConversionUtils.fromIntString(fid));
-        if (eform == null) {
-            logger.error("Unable to find EForm for {}", LogSafe.sanitize(fid)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            return;
-        }
-        eform.setCurrent(status);
-        eformDao().merge(eform);
-    }
-
     /**
      * The name of an HTML attribute in an eForm tag.
      *
@@ -2006,50 +1884,5 @@ public class EFormUtil {
         eFormData.setRoleType(eForm.getRoleType());
 
         return (eFormData);
-    }
-
-    /**
-     * Errors found during the eForm runtime are logged into the eForm
-     * table and a status of unstable is set.
-     * These logs are added in order to track and pre-emptively discourage use of poorly
-     * developed eForms that are imported from external sources.
-     */
-    public static void logError(int formId, String error) {
-        io.github.carlos_emr.carlos.commn.model.EForm eform = eformDao().findById(formId);
-
-        /*
-         * DEFAULT is always stable = true
-         * Reaching this point indicates an error. This form is not stable.
-         * This status can be reversed by deleting this entry and then uploading
-         * a new stable eform
-         */
-        eform.setStable(Boolean.FALSE);
-
-//		/*
-//		 * Logs are stored and compared with JSON.
-//		 */
-//		if(error != null && ! error.isEmpty()) {
-//			String currentErrors = eform.getErrorLog();
-//			JSONArray jsonArray;
-//			if(currentErrors == null || currentErrors.isEmpty()) {
-//				jsonArray = objectMapper.createArrayNode();
-//				jsonArray.add(error);
-//			} else {
-//				jsonArray = objectMapper.valueToTree(currentErrors);
-//				boolean addError = true;
-//				for(Object jsonArrayObject : jsonArray) {
-//					if(((String)jsonArrayObject).equalsIgnoreCase(error)) {
-//						addError = false;
-//						break;
-//					}
-//				}
-//				if(addError) {
-//					jsonArray.add(error);
-//				}
-//			}
-//			eform.setErrorLog(jsonArray.toString());
-//		}
-
-        eformDao().merge(eform);
     }
 }

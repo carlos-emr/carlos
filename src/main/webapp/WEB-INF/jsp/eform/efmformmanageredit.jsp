@@ -34,6 +34,7 @@
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -151,6 +152,13 @@
                 <fmt:message key="eform.edithtml.msgChangesSaved"/>.
             </div>
             <% } %>
+
+            <%-- Nothing was saved, and no field is to blame. --%>
+            <c:if test="${not empty actionErrors}">
+            <div class="alert alert-danger" role="alert">
+                <carlos:messages value="${actionErrors}" cssClass="action-errors mb-0"/>
+            </div>
+            </c:if>
 
             <%
                 String formNameMissing = errors.get("formNameMissing");

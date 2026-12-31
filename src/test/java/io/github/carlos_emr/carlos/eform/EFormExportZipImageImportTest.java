@@ -76,7 +76,7 @@ class EFormExportZipImageImportTest {
         List<String> errors;
         try (MockedStatic<EFormImageFolder> imgMock = mockStatic(EFormImageFolder.class)) {
             imgMock.when(EFormImageFolder::getImageFolder).thenReturn(imageFolder.toFile());
-            errors = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip));
+            errors = new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(zip));
         }
 
         // The pre-existing image is preserved, not clobbered by the import.
@@ -93,7 +93,7 @@ class EFormExportZipImageImportTest {
         List<String> errors;
         try (MockedStatic<EFormImageFolder> imgMock = mockStatic(EFormImageFolder.class)) {
             imgMock.when(EFormImageFolder::getImageFolder).thenReturn(imageFolder.toFile());
-            errors = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip));
+            errors = new EFormExportZip(read -> read.forEach(EFormUtil::saveEForm)).importForm(new ByteArrayInputStream(zip));
         }
 
         Path written = imageFolder.resolve("newlogo.png");
