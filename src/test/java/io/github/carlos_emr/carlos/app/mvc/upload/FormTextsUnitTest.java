@@ -78,6 +78,44 @@ class FormTextsUnitTest {
         assertThat(read(request(part(headers, "save"))).values()).containsExactly(Map.entry("method", List.of("save")));
     }
 
+    /** The firewall reads the first of two names, or the coded one as it is written; the library reads the last. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "form-data; name=\"note\"; name=\"method\"", "form-data; name=\"note\"; NAME=method",
+            "form-data; name=\"note\"; name*=UTF-8''method", "form-data; name*=UTF-8''method",
+            "form-data; name*=UTF-8''method; name=\"note\"", "form-data; name*0=\"met\"; name*1=\"hod\"",
+            "form-data; name=\"=?UTF-8?B?bWV0aG9k?=\"", "form-data; name=\"me =?UTF-8?Q?thod?=\"",
+            "form-data; name=\"note\"\r\nContent-Disposition: form-data; name=\"method\"",
+            "form-data; name=\"note\\\"; name=\"method\"", "form-data; name=note method", "form-data; name=\"note\"method\"",
+            "form-data; name=\"note\" name=\"method\"", "form-data name=\"method\"", "form-dataset; name=\"method\"",
+            "form-data; \"x; name=\"method\"", "form-data; x; name=\"method\"", "form-data; name=\"note",
+            "form-data; name=\"f\"; filename=\"a.txt\"; filename=\"b.txt\"",
+            "form-data; name=\"f\"; filename*=UTF-8''a.txt; filename*=UTF-8''b.txt",
+            "form-data; name=\"f\"; filename*0=\"a.\"; filename*1=\"txt\""})
+    @DisplayName("should use nothing of a form with a part in which two names could be found")
+    void shouldRefuseForm_whenNameIsAmbiguous(String disposition) {
+        assertRefused(read(request(text("t", "1"), part("Content-Disposition: " + disposition, "x"))), UNREADABLE);
+    }
+
+    /** The library takes it off together with the blanks around the name. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "name=\"=?UTF-8?B?bWV0aG9kAA==?=\"", "name=\"=?UTF-8?Q?=00method?=\"", "name*=UTF-8''method%00",
+            "name=\"f\"; filename*=UTF-8''report.pdf%00", "name=\"f\"; filename*=UTF-8''%00report.pdf",
+            "name=\"f\"; filename=\"=?UTF-8?B?cmVwb3J0LnBkZgA=?=\""})
+    @DisplayName("should use nothing of a form with a NUL character at the edge of a coded name")
+    void shouldRefuseForm_whenCodedNameHidesNul(String names) {
+        assertRefused(read(request(text("t", "1"), part("Content-Disposition: form-data; " + names, "x"))), UNREADABLE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a=?b", "=?", "=?a", "=?UTF-8?X?bWV0aG9k?=", "a;b", "a'b", "name=x", "filename*=UTF-8''x", "a\\b",
+            "\u6f22 \u00e9", "a%22b", "a\\\"b"})
+    @DisplayName("should keep a field name with marks that mean something elsewhere")
+    void shouldKeepName_withUnusualMarks(String field) {
+        assertThat(read(request(text(field, "x"))).values()).containsExactly(Map.entry(field, List.of("x")));
+    }
+
     @Test
     @DisplayName("should accept an eForm with pictures in its fields")
     void shouldAcceptLongTexts_upToTheirLimit() {

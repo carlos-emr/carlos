@@ -138,6 +138,15 @@ The walker is Apache Commons FileUpload with limits of its own:
 | Headers of one part | 10 KiB |
 | Boundary | exactly one, valid by RFC 2046 (above) |
 
+Each part names its field, and perhaps its file, in one `Content-Disposition` header. `PartNames`
+reads it by the letter, as `MultipartBoundary` does with the `Content-Type`, because the firewall
+decides by the name of a field which rules its text has to pass. A part with two such headers, with a
+parameter that comes twice, with a name in pieces (`name*0`, `filename*0`) or with a field name in
+code (`name*`, or `=?UTF-8?B?…?=`) has no single name, and the form is refused. A file name may be in
+code. Where the plain `filename` comes with `filename*`, the plain one counts, as for the firewall.
+`FormTextsUnitTest` and `MultipartRequestUnitTest` list what is refused and what browsers and the
+usual programs send.
+
 A body that breaks a limit, ends early or cannot be read is refused as a whole. None of its fields
 is used, neither by a filter nor by a page, and the log says why in one line without a field name
 or a value. The page servlet then answers 400 with the reason, see [Web pages](web-pages.md#uploads).

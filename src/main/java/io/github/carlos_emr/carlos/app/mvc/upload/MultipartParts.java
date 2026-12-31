@@ -106,7 +106,6 @@ final class MultipartParts {
         if (field == null || field.isBlank()) {
             return;
         }
-        refuseNul(field);
         if (part.isFormField()) {
             if (++fieldCount > MAX_FIELDS) {
                 throw new RefusedBodyException(null, UploadRefusal.TOO_MANY_FIELDS, MAX_FIELDS);
@@ -120,18 +119,10 @@ final class MultipartParts {
             // The browser sends such a part for a file input the user left empty.
             return;
         }
-        refuseNul(name);
         if (++fileCount > MAX_FILES) {
             throw new RefusedBodyException(null, UploadRefusal.TOO_MANY_FILES, MAX_FILES);
         }
         taker.file(field, name, part.getContentType(), part.getInputStream());
-    }
-
-    /** Some programs end a text at a NUL character and others drop it, so they would see different names. */
-    private static void refuseNul(String text) {
-        if (text.indexOf('\0') >= 0) {
-            throw new RefusedBodyException(null, UploadRefusal.UNREADABLE);
-        }
     }
 
     /** The library's parser, with the rules of CARLOS where its own are looser. */
@@ -155,9 +146,9 @@ final class MultipartParts {
             if (++partCount > MAX_FIELDS + MAX_FILES) {
                 throw new RefusedBodyException(null, UploadRefusal.TOO_MANY_FIELDS, MAX_FIELDS);
             }
-            // The library takes one from the end of a name before it shows the name. In a coded name it
-            // is still hidden here.
-            refuseNul(headers);
+            if (headers.indexOf('\0') >= 0) {
+                throw new RefusedBodyException(null, UploadRefusal.UNREADABLE);
+            }
             FileItemHeaders parsed = super.getParsedHeaders(headers);
             String type = parsed.getHeader(CONTENT_TYPE);
             if (type != null && type.regionMatches(true, 0, MULTIPART_MIXED, 0, MULTIPART_MIXED.length())) {
@@ -166,6 +157,16 @@ final class MultipartParts {
                 throw new RefusedBodyException(null, UploadRefusal.UNREADABLE);
             }
             return parsed;
+        }
+
+        @Override
+        public String getFieldName(FileItemHeaders headers) {
+            return PartNames.of(headers).field();
+        }
+
+        @Override
+        public String getFileName(FileItemHeaders headers) {
+            return PartNames.of(headers).file();
         }
     }
 

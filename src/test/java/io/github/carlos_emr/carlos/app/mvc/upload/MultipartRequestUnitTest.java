@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.MultiReadHttpServletRequest;
@@ -115,6 +116,30 @@ class MultipartRequestUnitTest {
         assertThat(form.files().get(1).getContentType()).isNull();
         assertThat(form.refusals()).isEmpty();
         assertThat(filesIn(directory)).hasSize(2);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "browser|filename=\"r\u00e9sum\u00e9 (1).pdf\"|r\u00e9sum\u00e9 (1).pdf",
+            "browser, quote in the name|filename=\"a%22b.pdf\"|a%22b.pdf",
+            "curl, quote in the name|filename=\"a\\\"b.pdf\"|a\\\"b.pdf",
+            ".NET|filename=report.pdf; filename*=utf-8''report.pdf|report.pdf",
+            ".NET, other letters|filename=\"=?utf-8?B?csOpc3Vtw6kucGRm?=\"; filename*=utf-8''r%C3%A9sum%C3%A9.pdf|r\u00e9sum\u00e9.pdf",
+            "Python requests until 2021|filename*=utf-8''r%C3%A9sum%C3%A9.pdf|r\u00e9sum\u00e9.pdf"})
+    @DisplayName("should name a file as browsers and HTTP clients name it")
+    void shouldNameFile_asRealClientsDo(String client, String parameters, String name) {
+        MultipartRequest form = around(PostedForm.part("Content-Disposition: form-data; name=\"f\"; " + parameters, "x"));
+
+        assertThat(form.files()).extracting(UploadedFile::getOriginalName).containsExactly(name);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"filename=\"plain.pdf\"; filename*=UTF-8''other.jsp", "filename*=UTF-8''other.jsp; filename=\"plain.pdf\""})
+    @DisplayName("should take the plain name of a file, which the firewall judges, before a coded one")
+    void shouldPreferPlainName_beforeCodedOne(String parameters) {
+        MultipartRequest form = around(PostedForm.part("Content-Disposition: form-data; name=\"f\"; " + parameters, "x"));
+
+        assertThat(form.files()).extracting(UploadedFile::getOriginalName).containsExactly("plain.pdf");
     }
 
     @Test

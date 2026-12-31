@@ -28,7 +28,7 @@ public final class MultipartBoundary {
     private static final String NAME = "boundary";
 
     /** A name, or a value that needs no quotes (RFC 9110, section 5.6.2). */
-    private static final String UNQUOTED_WORD = "[0-9A-Za-z!#$%&'*+.^_`|~-]++";
+    static final String UNQUOTED_WORD = "[0-9A-Za-z!#$%&'*+.^_`|~-]++";
 
     private static final Pattern TYPE = Pattern.compile(UNQUOTED_WORD + "/" + UNQUOTED_WORD);
 
