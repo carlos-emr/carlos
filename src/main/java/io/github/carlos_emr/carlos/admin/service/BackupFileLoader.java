@@ -110,11 +110,11 @@ public class BackupFileLoader {
     }
 
     /**
-     * @return the name a backup can have for what a request asks for
+     * @return the same name: a backup has the name that was given to it outside CARLOS, with blanks for example
      * @throws io.github.carlos_emr.carlos.utility.FileValidationException if it is no plain name of a file
      */
     public String requireName(String requested) {
-        return PathValidationUtils.validateStrictFileName(requested);
+        return PathValidationUtils.validatePathComponent(requested, "backup");
     }
 
     private static int newestFirst(File one, File other) {

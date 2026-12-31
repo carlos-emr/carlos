@@ -145,6 +145,16 @@ class BackupDownloadControllerUnitTest extends CarlosUnitTestBase {
         verifyAuditedDownloads(1);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"FAKE backup (1).sql.gz", "FAKE-sauvegarde-d\u00e9cembre.sql"})
+    void shouldSendTheBackup_underTheNameThatThePageLists(String filename) throws Exception {
+        grant("_admin");
+        Files.write(directory.resolve(filename), new byte[] {1, 2});
+
+        assertThat(backups.list().files()).extracting(BackupFile::name).containsExactly(filename);
+        assertThat(download(filename).getContentAsByteArray()).containsExactly(1, 2);
+    }
+
     @Test
     void shouldSendNothing_withoutTheRight() throws Exception {
         Files.write(directory.resolve("FAKE-backup.sql"), new byte[] {1});
