@@ -52,13 +52,8 @@
 
 <%@ page
         import="java.util.*" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Billingreferral" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.BillingreferralDao" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%
-    BillingreferralDao billingReferralDao = (BillingreferralDao) SpringUtils.getBean(BillingreferralDao.class);
-%>
 <html>
 
     <head>
@@ -140,14 +135,8 @@
 
             <tbody>
             <%
-                //ReferralBillingData rbd = new ReferralBillingData();
-                if (limit == null) limit = "10";
-                if (lastname == null) lastname = "%";
-                List<Billingreferral> alist = billingReferralDao.getBillingreferralByLastName(lastname);
-                // The DAO answers a search that matches nobody with null, not an empty list.
-                if (alist == null) alist = Collections.emptyList();
-                for (int i = 0; i < alist.size(); i++) {
-                    Billingreferral billingReferral = alist.get(i);
+                for (Object doctor : (List<?>) request.getAttribute("doctors")) {
+                    Billingreferral billingReferral = (Billingreferral) doctor;
             %>
             <tr>
                 <!--td><%=billingReferral.getBillingreferralNo()%></td-->

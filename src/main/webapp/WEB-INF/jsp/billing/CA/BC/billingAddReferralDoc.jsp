@@ -49,12 +49,7 @@
 %>
 
 
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Billingreferral" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.BillingreferralDao" %>
-<%
-    BillingreferralDao billingReferralDao = (BillingreferralDao) SpringUtils.getBean(BillingreferralDao.class);
-%>
+<%@page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReferralDoctorForm" %>
 
 
 <html>
@@ -146,29 +141,27 @@
         <% }%>
 
         <%
-            // The list's billing-number link opens this page with the doctor's id (ViewBillingAddReferralDoc
-            // admits only a plain integer). The form shows that doctor and posts the id back, so AddReferralDoc
-            // updates the row instead of adding another.
-            String id = request.getParameter("id");
-            Billingreferral doctor = (id != null && id.matches("\\d{1,9}")) ? billingReferralDao.getById(Integer.parseInt(id)) : null;
+            // The doctor whom the list opened. The form posts the id back, so AddReferralDoc updates the row instead of
+            // adding another.
+            ReferralDoctorForm doctor = (ReferralDoctorForm) request.getAttribute("doctor");
         %>
         <form name="AddReferralDocForm" id="addReferralDocform" action="${pageContext.request.contextPath}/billing/CA/BC/AddReferralDoc" method="post"
               onsubmit="return checkBillingNumber(event);">
             <% if (doctor != null) { %>
-            <input type="hidden" name="id" value="<carlos:encode value='<%= String.valueOf(doctor.getBillingreferralNo()) %>' context="htmlAttribute"/>"/>
+            <input type="hidden" name="id" value="<carlos:encode value='<%= String.valueOf(doctor.id()) %>' context="htmlAttribute"/>"/>
             <% } %>
             <fieldset>
                 <legend><%=(doctor == null) ? "Add" : "Update"%> Referral Doctor</legend>
-                <label for="referral_no">Billing #:</label><input type="text" name="referral_no" id="referral_no" value="<carlos:encode value='<%= doctor == null ? null : doctor.getReferralNo() %>' context="htmlAttribute"/>" /><br>
-                <label for="last_name">Last Name:</label><input type="text" name="last_name" id="last_name" value="<carlos:encode value='<%= doctor == null ? null : doctor.getLastName() %>' context="htmlAttribute"/>" /> <label for="first_name">First Name:</label><input type="text" name="first_name" id="first_name" value="<carlos:encode value='<%= doctor == null ? null : doctor.getFirstName() %>' context="htmlAttribute"/>" /><br/>
-                <label for="specialty">Specialty:</label><input type="text" name="specialty" id="specialty" value="<carlos:encode value='<%= doctor == null ? null : doctor.getSpecialty() %>' context="htmlAttribute"/>" /></br>
-                <label for="address1">Address 1:</label><input type="text" name="address1" id="address1" size="30" value="<carlos:encode value='<%= doctor == null ? null : doctor.getAddress1() %>' context="htmlAttribute"/>" /><br/>
-                <label for="address2">Address 2:</label><input type="text" name="address2" id="address2" size="30" value="<carlos:encode value='<%= doctor == null ? null : doctor.getAddress2() %>' context="htmlAttribute"/>" /><br/>
-                <label for="city">City:</label><input type="text" name="city" id="city" value="<carlos:encode value='<%= doctor == null ? null : doctor.getCity() %>' context="htmlAttribute"/>" />
-                <label for="province">Province:</label><input type="text" name="province" id="province" value="<carlos:encode value='<%= doctor == null ? null : doctor.getProvince() %>' context="htmlAttribute"/>" /><br/>
-                <label for="postal">Postal:</label><input type="text" name="postal" id="postal" value="<carlos:encode value='<%= doctor == null ? null : doctor.getPostal() %>' context="htmlAttribute"/>" /><br/>
-                <label for="phone">Phone:</label><input data-carlos-phone="phone" type="text" name="phone" id="phone" value="<carlos:encode value='<%= doctor == null ? null : doctor.getPhone() %>' context="htmlAttribute"/>" />
-                <label for="fax">Fax:</label><input data-carlos-phone="fax" type="text" name="fax" id="fax" value="<carlos:encode value='<%= doctor == null ? null : doctor.getFax() %>' context="htmlAttribute"/>" /><br/>
+                <label for="referral_no">Billing #:</label><input type="text" name="referral_no" id="referral_no" value="<carlos:encode value='<%= doctor == null ? null : doctor.referral_no() %>' context="htmlAttribute"/>" /><br>
+                <label for="last_name">Last Name:</label><input type="text" name="last_name" id="last_name" value="<carlos:encode value='<%= doctor == null ? null : doctor.last_name() %>' context="htmlAttribute"/>" /> <label for="first_name">First Name:</label><input type="text" name="first_name" id="first_name" value="<carlos:encode value='<%= doctor == null ? null : doctor.first_name() %>' context="htmlAttribute"/>" /><br/>
+                <label for="specialty">Specialty:</label><input type="text" name="specialty" id="specialty" value="<carlos:encode value='<%= doctor == null ? null : doctor.specialty() %>' context="htmlAttribute"/>" /></br>
+                <label for="address1">Address 1:</label><input type="text" name="address1" id="address1" size="30" value="<carlos:encode value='<%= doctor == null ? null : doctor.address1() %>' context="htmlAttribute"/>" /><br/>
+                <label for="address2">Address 2:</label><input type="text" name="address2" id="address2" size="30" value="<carlos:encode value='<%= doctor == null ? null : doctor.address2() %>' context="htmlAttribute"/>" /><br/>
+                <label for="city">City:</label><input type="text" name="city" id="city" value="<carlos:encode value='<%= doctor == null ? null : doctor.city() %>' context="htmlAttribute"/>" />
+                <label for="province">Province:</label><input type="text" name="province" id="province" value="<carlos:encode value='<%= doctor == null ? null : doctor.province() %>' context="htmlAttribute"/>" /><br/>
+                <label for="postal">Postal:</label><input type="text" name="postal" id="postal" value="<carlos:encode value='<%= doctor == null ? null : doctor.postal() %>' context="htmlAttribute"/>" /><br/>
+                <label for="phone">Phone:</label><input data-carlos-phone="phone" type="text" name="phone" id="phone" value="<carlos:encode value='<%= doctor == null ? null : doctor.phone() %>' context="htmlAttribute"/>" />
+                <label for="fax">Fax:</label><input data-carlos-phone="fax" type="text" name="fax" id="fax" value="<carlos:encode value='<%= doctor == null ? null : doctor.fax() %>' context="htmlAttribute"/>" /><br/>
                 <input class="btn btn-primary" type="submit" value="Save"/>
             </fieldset>
         </form>

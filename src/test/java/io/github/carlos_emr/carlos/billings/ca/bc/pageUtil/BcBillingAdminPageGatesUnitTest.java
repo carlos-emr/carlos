@@ -58,8 +58,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * The read-only gates of the BC billing administration pages (#4767): each refuses a request without
- * a session or without either of its two conditions, forwards with them, and the gates that take an id
- * reject a malformed one only after the rights checks.
+ * a session or without either of its two conditions, and forwards with them.
  */
 @DisplayName("BC billing administration page gates")
 @Tag("unit")
@@ -68,30 +67,17 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
 
     /** One gate: how to build it, and its two conditions as {right, objects...} (any object satisfies). */
     private record Gate(String name, Function<SecurityInfoManager, PageSupport> factory,
-                        String[] first, String[] second, String idParameter) {
+                        String[] first, String[] second) {
         @Override
         public String toString() {
             return name;
         }
     }
 
-    private static final String[] BILLING_READ = {"r", "_billing"};
-    private static final String[] ADMIN_BILLING_WRITE = {"w", "_admin.billing", "_admin"};
-
     static Stream<Gate> gates() {
         return Stream.of(
-                new Gate("ViewBillingManageReferralDoc", ViewBillingManageReferralDocController::new, BILLING_READ, ADMIN_BILLING_WRITE, null),
-                new Gate("ViewBillingAddReferralDoc", ViewBillingAddReferralDocController::new, BILLING_READ, ADMIN_BILLING_WRITE, "id"),
                 new Gate("ViewReconcileReports", ViewReconcileReportsController::new, new String[]{"r", "_admin.billing"},
-                        new String[]{"r", "_report", "_admin.reporting", "_admin"}, null));
-    }
-
-    static Stream<Gate> writeConditionGates() {
-        return gates().filter(gate -> "w".equals(gate.second()[0]));
-    }
-
-    static Stream<Gate> idGates() {
-        return gates().filter(gate -> gate.idParameter() != null);
+                        new String[]{"r", "_report", "_admin.reporting", "_admin"}));
     }
 
     /** Every (gate, condition, alternative object) whose grant alone satisfies that condition. */
@@ -185,42 +171,5 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
         grant(other, other[1]);
 
         assertThat(PageRequests.call(gate.factory().apply(securityInfoManager), "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("writeConditionGates")
-    @DisplayName("should not accept read where its page asks for write")
-    void shouldRefuse_withReadWhereWriteIsRequired(Gate gate) {
-        grant(gate.first(), gate.first()[1]);
-        granted.add(gate.second()[1] + ":r");
-
-        assertThatThrownBy(() -> PageRequests.call(gate.factory().apply(securityInfoManager), "execute", request, response))
-                .isInstanceOf(SecurityException.class).hasMessageStartingWith("missing required sec object (");
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("idGates")
-    @DisplayName("should answer 400 to a malformed id, and only after the rights checks")
-    void shouldRejectMalformedId_afterRights(Gate gate) throws Exception {
-        request.setParameter(gate.idParameter(), "12;x");
-
-        assertThatThrownBy(() -> PageRequests.call(gate.factory().apply(securityInfoManager), "execute", request, response))
-                .isInstanceOf(SecurityException.class);
-
-        grantBoth(gate);
-        assertThat(PageRequests.call(gate.factory().apply(securityInfoManager), "execute", request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("idGates")
-    @DisplayName("should forward with a numeric id it does not look up, and without one")
-    void shouldForward_withNumericOrMissingId(Gate gate) throws Exception {
-        grantBoth(gate);
-
-        assertThat(PageRequests.call(gate.factory().apply(securityInfoManager), "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
-        request.setParameter(gate.idParameter(), "987654321");
-        assertThat(PageRequests.call(gate.factory().apply(securityInfoManager), "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
     }
 }

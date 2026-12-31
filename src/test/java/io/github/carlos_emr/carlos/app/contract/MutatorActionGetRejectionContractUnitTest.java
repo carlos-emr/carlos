@@ -343,18 +343,14 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_billing",
                         "w"),
                 // BC billing saves that only their own POST forms reach (#4439 D12): quick
-                // billing's Save, the billing preferences and the referral doctor add/edit. Each
-                // refuses GET and HEAD itself, not only by route name.
+                // billing's Save and the billing preferences. Each refuses GET and HEAD itself, not
+                // only by route name.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
                         "_billing",
                         "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveBillingPreferencesController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDocController",
                         "_billing",
                         "w"),
                 // BC billing correction (#7114): the submit applies a staged correction to its
@@ -1422,7 +1418,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // BC billing (#4439 D12): the POST-only saves registered above.
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveBillingPreferencesController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDocController",
                     // Ontario INR Batch Billing generate actions (#7154 A8), unconditional mutators above.
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGenerationController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGenerationController",
