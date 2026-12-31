@@ -464,7 +464,7 @@ finished, only linked anew, waits until its own page is finished.
 | A field on a new page | `<label for="…">`. On an old page a click on the text would now do something |
 | A link or picture that is a button | A `<button>`, see [Events](#events) |
 | `<img>` and `<input type="image">` without `alt` | `alt` with what it does, or `alt=""` if the text beside it says the same |
-| An `<iframe>` without `title`, an empty heading, an id that is there twice | A `title`, no heading, two ids. Look first who uses the id |
+| An `<iframe>` without `title`, an empty heading, an id that is there twice | A `title`, no heading, two ids. Look first who uses the id. If the page draws only one of the two, the finding is wrong |
 | An unused function, a variable without `const` or `let`, `==` | Remove or repair it when the script gets its own file |
 
 Do what the rule means. Never switch a rule or a file off, and never write `NOSONAR`. If a finding is wrong, or its repair would
