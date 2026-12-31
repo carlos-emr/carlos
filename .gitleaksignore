@@ -112,3 +112,6 @@ d504f16a7e2533b85da3d2e73905c56ce1b8a539:scripts/coverage/evidence/f5862a0845d3c
 d504f16a7e2533b85da3d2e73905c56ce1b8a539:scripts/coverage/evidence/f5862a0845d3cf5b0f9750d6ebe4c3dfefbbb2ff116dfc675f29944e93a00ab0.json:generic-api-key:134
 # Synthetic request ID used by the signature.test browser fixture.
 0a4dcd8cef5d3d8b93d6945db0e82ed2d2a766e7:scripts/tablet-signature-browser-check.js:generic-api-key:12
+# Names of texts (<fmt:message key="...">) in the page that forwards a report; not keys to anything.
+c15e14ec29bc980c837941a2f2a7416ea955fe3f:src/main/webapp/WEB-INF/jsp/oscarMDS/forwardRecipients.jsp:generic-api-key:51
+c15e14ec29bc980c837941a2f2a7416ea955fe3f:src/main/webapp/WEB-INF/jsp/oscarMDS/forwardRecipients.jsp:generic-api-key:81
