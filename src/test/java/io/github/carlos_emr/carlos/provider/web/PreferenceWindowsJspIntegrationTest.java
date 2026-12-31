@@ -263,4 +263,15 @@ class PreferenceWindowsJspIntegrationTest {
                 .containsEntry(UserProperty.DEFAULT_PRINTER_APPOINTMENT_RECEIPT, "").hasSize(12);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"silentPrintAppointmentReceipt", "silentPrintPDFEnvelope", "silentPrintPDFLabel",
+            "silentPrintPDFAddressLabel", "silentPrintPDFChartLabel", "silentPrintClientLabLabel"})
+    void shouldPrintWithoutAsking_whereTheBoxIsTicked(String box) throws Exception {
+        Document page = open("/EditPrinter");
+
+        page.expectFirst("[name=" + box + "]").attr("checked", "checked");
+        save(page);
+
+        assertThat(open("/EditPrinter").select("[type=checkbox][checked]").eachAttr("name")).containsExactly(box);
+    }
 }

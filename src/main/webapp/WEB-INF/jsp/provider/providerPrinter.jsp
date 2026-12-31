@@ -95,42 +95,42 @@
                                     <td><label for="defaultPrinterName0"><fmt:message key="provider.setDefaultPrinter.appointmentReceipt"/></label></td>
                                     <td><input type="text" id="defaultPrinterName0" name="defaultPrinterNameAppointmentReceipt"
                                                value="${carlos:forHtmlAttribute(printers.defaultPrinterNameAppointmentReceipt)}" size="40">
-                                        <label><input type="checkbox" name="silentPrintAppointmentReceipt"<c:if test="${printers.silentPrintAppointmentReceipt}"> checked</c:if>><fmt:message key="provider.setDefaultPrinter.silentPrint"/></label>
+                                        <label><input type="checkbox" name="silentPrintAppointmentReceipt" value="true"<c:if test="${printers.silentPrintAppointmentReceipt}"> checked</c:if>><fmt:message key="provider.setDefaultPrinter.silentPrint"/></label>
                                     </td>
                                 </tr>
                                 <tr>
                                     <td><label for="defaultPrinterName1"><fmt:message key="provider.setDefaultPrinter.PDFEnvelope"/></label></td>
                                     <td><input type="text" id="defaultPrinterName1" name="defaultPrinterNamePDFEnvelope"
                                                value="${carlos:forHtmlAttribute(printers.defaultPrinterNamePDFEnvelope)}" size="40">
-                                        <label><input type="checkbox" name="silentPrintPDFEnvelope"<c:if test="${printers.silentPrintPDFEnvelope}"> checked</c:if>><fmt:message key="provider.setDefaultPrinter.silentPrint"/></label>
+                                        <label><input type="checkbox" name="silentPrintPDFEnvelope" value="true"<c:if test="${printers.silentPrintPDFEnvelope}"> checked</c:if>><fmt:message key="provider.setDefaultPrinter.silentPrint"/></label>
                                     </td>
                                 </tr>
                                 <tr>
                                     <td><label for="defaultPrinterName2"><fmt:message key="provider.setDefaultPrinter.PDFLabel"/></label></td>
                                     <td><input type="text" id="defaultPrinterName2" name="defaultPrinterNamePDFLabel"
                                                value="${carlos:forHtmlAttribute(printers.defaultPrinterNamePDFLabel)}" size="40">
-                                        <label><input type="checkbox" name="silentPrintPDFLabel"<c:if test="${printers.silentPrintPDFLabel}"> checked</c:if>><fmt:message key="provider.setDefaultPrinter.silentPrint"/></label>
+                                        <label><input type="checkbox" name="silentPrintPDFLabel" value="true"<c:if test="${printers.silentPrintPDFLabel}"> checked</c:if>><fmt:message key="provider.setDefaultPrinter.silentPrint"/></label>
                                     </td>
                                 </tr>
                                 <tr>
                                     <td><label for="defaultPrinterName3"><fmt:message key="provider.setDefaultPrinter.PDFAddressLabel"/></label></td>
                                     <td><input type="text" id="defaultPrinterName3" name="defaultPrinterNamePDFAddressLabel"
                                                value="${carlos:forHtmlAttribute(printers.defaultPrinterNamePDFAddressLabel)}" size="40">
-                                        <label><input type="checkbox" name="silentPrintPDFAddressLabel"<c:if test="${printers.silentPrintPDFAddressLabel}"> checked</c:if>><fmt:message key="provider.setDefaultPrinter.silentPrint"/></label>
+                                        <label><input type="checkbox" name="silentPrintPDFAddressLabel" value="true"<c:if test="${printers.silentPrintPDFAddressLabel}"> checked</c:if>><fmt:message key="provider.setDefaultPrinter.silentPrint"/></label>
                                     </td>
                                 </tr>
                                 <tr>
                                     <td><label for="defaultPrinterName4"><fmt:message key="provider.setDefaultPrinter.PDFChartLabel"/></label></td>
                                     <td><input type="text" id="defaultPrinterName4" name="defaultPrinterNamePDFChartLabel"
                                                value="${carlos:forHtmlAttribute(printers.defaultPrinterNamePDFChartLabel)}" size="40">
-                                        <label><input type="checkbox" name="silentPrintPDFChartLabel"<c:if test="${printers.silentPrintPDFChartLabel}"> checked</c:if>><fmt:message key="provider.setDefaultPrinter.silentPrint"/></label>
+                                        <label><input type="checkbox" name="silentPrintPDFChartLabel" value="true"<c:if test="${printers.silentPrintPDFChartLabel}"> checked</c:if>><fmt:message key="provider.setDefaultPrinter.silentPrint"/></label>
                                     </td>
                                 </tr>
                                 <tr>
                                     <td><label for="defaultPrinterName5"><fmt:message key="provider.setDefaultPrinter.ClientLabLabel"/></label></td>
                                     <td><input type="text" id="defaultPrinterName5" name="defaultPrinterNameClientLabLabel"
                                                value="${carlos:forHtmlAttribute(printers.defaultPrinterNameClientLabLabel)}" size="40">
-                                        <label><input type="checkbox" name="silentPrintClientLabLabel"<c:if test="${printers.silentPrintClientLabLabel}"> checked</c:if>><fmt:message key="provider.setDefaultPrinter.silentPrint"/></label>
+                                        <label><input type="checkbox" name="silentPrintClientLabLabel" value="true"<c:if test="${printers.silentPrintClientLabLabel}"> checked</c:if>><fmt:message key="provider.setDefaultPrinter.silentPrint"/></label>
                                     </td>
                                 </tr>
                                 <tr>
