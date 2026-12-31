@@ -122,6 +122,11 @@
 					if (popup.opener == null) {
 						popup.opener = self;
 					}
+					try {
+						window.opener?.registerEformFaxWindow?.(popup, window);
+					} catch {
+						// A closed or navigated chart cannot accept a fax receipt.
+					}
 					popup.focus();
 				}
 			}

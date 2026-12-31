@@ -31,6 +31,14 @@ import static org.mockito.Mockito.when;
 import java.util.Arrays;
 import java.util.Collections;
 
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.FaxClientLog;
+import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxJobDao;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
@@ -78,7 +86,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
                     updated.setStatus(FaxJob.STATUS.COMPLETE);
                     when(faxProviderClient.fetchFaxStatus(config, fax)).thenReturn(updated);
                 }
-                doThrow(failure).when(faxJobDao).merge(fax);
+                doThrow(failure).when(results).persist(fax);
             }
             default -> throw new AssertionError("Unexpected test scenario");
         }
@@ -106,6 +114,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
     private FaxConfigDao faxConfigDao;
     private FaxProviderClientFactory faxProviderClientFactory;
     private FaxProviderClient faxProviderClient;
+    private FaxPollResultWriter results;
     private FaxStatusUpdater faxStatusUpdater;
 
     @BeforeEach
@@ -114,7 +123,8 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         faxConfigDao = mock(FaxConfigDao.class);
         faxProviderClientFactory = mock(FaxProviderClientFactory.class);
         faxProviderClient = mock(FaxProviderClient.class);
-        faxStatusUpdater = new FaxStatusUpdater(faxJobDao, faxConfigDao, faxProviderClientFactory);
+        results = mock(FaxPollResultWriter.class);
+        faxStatusUpdater = new FaxStatusUpdater(faxJobDao, faxConfigDao, faxProviderClientFactory, results);
     }
 
     @Test
@@ -128,7 +138,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         faxStatusUpdater.updateStatus();
 
         verifyNoInteractions(faxProviderClientFactory);
-        verify(faxJobDao, never()).merge(any());
+        verify(results, never()).persist(any());
         assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
     }
 
@@ -154,7 +164,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         // Then
         assertThat(inProgressFax.getStatus()).isEqualTo(FaxJob.STATUS.COMPLETE);
         assertThat(inProgressFax.getStatusString()).isEqualTo("Delivered to recipient");
-        verify(faxJobDao).merge(inProgressFax);
+        verify(results).persist(inProgressFax);
     }
 
     @Test
@@ -180,7 +190,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         // Then: UNKNOWN is never persisted - it would permanently drop the job out of the
         // in-progress polling set (which selects only SENT/WAITING) after one malformed response
         assertThat(inProgressFax.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
-        verify(faxJobDao, never()).merge(any(FaxJob.class));
+        verify(results, never()).persist(any(FaxJob.class));
     }
 
     @Test
@@ -198,7 +208,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         assertThat(orphanedFax.getStatus()).isEqualTo(FaxJob.STATUS.ERROR);
         assertThat(orphanedFax.getStatusString())
                 .isEqualTo("Fax account configuration was deleted - cannot check status");
-        verify(faxJobDao).merge(orphanedFax);
+        verify(results).persist(orphanedFax);
     }
 
     @Test
@@ -222,7 +232,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         // Then
         verify(faxProviderClientFactory, never()).getClient(any());
         verify(faxProviderClient, never()).fetchFaxStatus(any(), any());
-        verify(faxJobDao, never()).merge(any());
+        verify(results, never()).persist(any());
     }
 
     @Test
@@ -236,7 +246,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
 
         // Then
         verify(faxConfigDao, never()).getConfigByNumber(any());
-        verify(faxJobDao, never()).merge(any());
+        verify(results, never()).persist(any());
     }
 
     @Test
@@ -275,8 +285,8 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
                 .isEqualTo("Status check failed. Delivery status has not been confirmed.");
         assertThat(succeedingFax.getStatus()).isEqualTo(FaxJob.STATUS.COMPLETE);
         assertThat(succeedingFax.getStatusString()).isEqualTo("Sent successfully");
-        verify(faxJobDao).merge(failingFax);
-        verify(faxJobDao).merge(succeedingFax);
+        verify(results).persist(failingFax);
+        verify(results).persist(succeedingFax);
     }
 
     @Test
@@ -315,8 +325,8 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         assertThat(fax1.getStatusString()).isEqualTo("Delivered");
         assertThat(fax2.getStatus()).isEqualTo(FaxJob.STATUS.ERROR);
         assertThat(fax2.getStatusString()).isEqualTo("Invalid fax number");
-        verify(faxJobDao).merge(fax1);
-        verify(faxJobDao).merge(fax2);
+        verify(results).persist(fax1);
+        verify(results).persist(fax2);
     }
 
     @Test
@@ -346,7 +356,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         // Then - second fax still processed despite first crashing
         assertThat(normalFax.getStatus()).isEqualTo(FaxJob.STATUS.COMPLETE);
         assertThat(normalFax.getStatusString()).isEqualTo("OK");
-        verify(faxJobDao).merge(normalFax);
+        verify(results).persist(normalFax);
     }
 
     @Test
@@ -375,7 +385,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         assertThat(fax.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
         assertThat(fax.getStatusString())
                 .isEqualTo("Status check failed. Delivery status has not been confirmed.");
-        verify(faxJobDao).merge(fax);
+        verify(results).persist(fax);
     }
 
     @Test
@@ -408,7 +418,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         // Then: Second fax processed successfully despite first fax's credential failure
         assertThat(normalFax.getStatus()).isEqualTo(FaxJob.STATUS.COMPLETE);
         assertThat(normalFax.getStatusString()).isEqualTo("Delivered");
-        verify(faxJobDao).merge(normalFax);
+        verify(results).persist(normalFax);
         // First fax status should remain unchanged (SENT) - no merge called
         assertThat(decryptFailFax.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
     }
@@ -444,8 +454,8 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
 
         // Make merge throw RuntimeException on first call, succeed on second
         doThrow(new RuntimeException("Database connection lost during merge"))
-                .when(faxJobDao).merge(firstFax);
-        doNothing().when(faxJobDao).merge(secondFax);
+                .when(results).persist(firstFax);
+        doNothing().when(results).persist(secondFax);
 
         // When
         faxStatusUpdater.updateStatus();
@@ -455,14 +465,105 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         verify(client2).fetchFaxStatus(config2, secondFax);
 
         // Then: merge was attempted for both faxes (first threw, second succeeded)
-        verify(faxJobDao).merge(firstFax);
-        verify(faxJobDao).merge(secondFax);
+        verify(results).persist(firstFax);
+        verify(results).persist(secondFax);
 
         // Then: Both faxes had their status updated from provider response
         // (even though first fax's merge failed, the in-memory object was updated)
         assertThat(firstFax.getStatus()).isEqualTo(FaxJob.STATUS.COMPLETE);
         assertThat(secondFax.getStatus()).isEqualTo(FaxJob.STATUS.COMPLETE);
         assertThat(secondFax.getStatusString()).isEqualTo("Delivered");
+    }
+
+    @Test
+    void shouldChartDeliveryOnce_whenTransportConfirmsAfterQueueAndPollIsRepeated() throws FaxProviderException {
+        var logs = mock(FaxClientLogDao.class);
+        var forms = mock(EFormDataDao.class);
+        var chart = mock(CaseManagementManager.class);
+        var writer = new FaxPollResultWriter(faxJobDao, logs, forms, chart, mock(EctProgramManager.class));
+        var updater = new FaxStatusUpdater(faxJobDao, faxConfigDao, faxProviderClientFactory, writer);
+        var job = createFaxJob(51, FAX_LINE_A, FaxJob.STATUS.SENT, 100L);
+        job.setDirection(FaxJob.Direction.OUT);
+        job.setDemographicNo(42);
+        job.setRecipient("Clinic");
+        job.setDestination("16045550101");
+        job.setStamp(new java.util.Date());
+        job.setOscarUser("999998");
+        var audit = new FaxClientLog();
+        audit.setTransactionType("EFORM");
+        audit.setRequestId(7);
+        audit.setProviderNo("999998");
+        var form = new EFormData();
+        form.setFormName("Referral");
+        form.setDemographicId(42);
+        when(forms.find(7)).thenReturn(form);
+        when(logs.findClientLogbyFaxId(51)).thenReturn(audit);
+        when(faxJobDao.findForUpdate(51)).thenReturn(job);
+        when(chart.saveNoteSimpleReturnID(any())).thenReturn(73L);
+
+        var config = createActiveFaxConfig(1, FAX_LINE_A);
+        when(faxConfigDao.getConfigByNumber(FAX_LINE_A)).thenReturn(config);
+        when(faxProviderClientFactory.getClient(config)).thenReturn(faxProviderClient);
+        var pending = new FaxJob(job);
+        pending.setId(51);
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(Collections.singletonList(pending));
+        var confirmed = new FaxJob(job);
+        confirmed.setStatus(FaxJob.STATUS.COMPLETE);
+        confirmed.setStatusString("Sent");
+        when(faxProviderClient.fetchFaxStatus(config, pending)).thenReturn(pending, confirmed);
+
+        updater.updateStatus();
+        verifyNoInteractions(chart);
+        updater.updateStatus();
+        assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.COMPLETE);
+        var note = org.mockito.ArgumentCaptor.forClass(CaseManagementNote.class);
+        verify(chart).saveNoteSimpleReturnID(note.capture());
+        assertThat(note.getValue().getDemographic_no()).isEqualTo("42");
+        assertThat(note.getValue().getProviderNo()).isEqualTo("999998");
+        assertThat(note.getValue().getNote()).contains("delivery confirmed", "Referral", "Clinic (16045550101)", "fax #51");
+        verify(chart).saveNoteLink(org.mockito.ArgumentMatchers.argThat(link ->
+                CaseManagementNoteLink.EFORMDATA.equals(link.getTableName())
+                        && link.getTableId() == 7L && link.getNoteId() == 73L));
+
+        // A late status from an overlapping poll cannot undo completion or file another note.
+        pending.setStatus(FaxJob.STATUS.SENT);
+        writer.persist(pending);
+        pending.setStatus(FaxJob.STATUS.COMPLETE);
+        writer.persist(pending);
+        assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.COMPLETE);
+        verify(chart, times(1)).saveNoteSimpleReturnID(any());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"reassigned", "other-module", "different-job", "error"})
+    void shouldSkipDeliveryNote_whenBindingOrDeliveryUnconfirmed(String scenario) {
+        var logs = mock(FaxClientLogDao.class);
+        var forms = mock(EFormDataDao.class);
+        var chart = mock(CaseManagementManager.class);
+        var writer = new FaxPollResultWriter(faxJobDao, logs, forms, chart, mock(EctProgramManager.class));
+        var job = createFaxJob(51, FAX_LINE_A, FaxJob.STATUS.SENT, 100L);
+        job.setDirection(FaxJob.Direction.OUT);
+        job.setDemographicNo(42);
+        job.setDestination("16045550101");
+        job.setStamp(new java.util.Date());
+        job.setOscarUser("999998");
+        when(faxJobDao.findForUpdate(51)).thenReturn(job);
+        if (scenario.equals("reassigned") || scenario.equals("other-module")) {
+            var audit = new FaxClientLog();
+            audit.setTransactionType(scenario.equals("reassigned") ? "EFORM" : "DOCUMENT");
+            audit.setRequestId(7);
+            audit.setProviderNo("999998");
+            when(logs.findClientLogbyFaxId(51)).thenReturn(audit);
+        }
+        if (scenario.equals("reassigned")) {
+            var form = new EFormData();
+            form.setDemographicId(43);
+            form.setFormName("Referral");
+            when(forms.find(7)).thenReturn(form);
+        }
+        writer.persist(createFaxJob(51, FAX_LINE_A, scenario.equals("error") ? FaxJob.STATUS.ERROR : FaxJob.STATUS.COMPLETE,
+                scenario.equals("different-job") ? 101L : 100L));
+        verifyNoInteractions(chart);
     }
 
     // -- helper methods --
@@ -498,7 +599,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         faxStatusUpdater.updateStatus();
 
         org.mockito.Mockito.verifyNoInteractions(faxProviderClientFactory);
-        org.mockito.Mockito.verify(faxJobDao, org.mockito.Mockito.never()).merge(job);
+        org.mockito.Mockito.verify(results, org.mockito.Mockito.never()).persist(job);
         org.assertj.core.api.Assertions.assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
     }
 
@@ -510,7 +611,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
                 createActiveFaxConfig(1, "4165550100"), createActiveFaxConfig(2, "14165550100")));
         faxStatusUpdater.updateStatus();
         org.mockito.Mockito.verifyNoInteractions(faxProviderClientFactory);
-        org.mockito.Mockito.verify(faxJobDao, org.mockito.Mockito.never()).merge(job);
+        org.mockito.Mockito.verify(results, org.mockito.Mockito.never()).persist(job);
         org.assertj.core.api.Assertions.assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
     }
 
@@ -524,8 +625,8 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
 
         faxStatusUpdater.updateStatus();
 
-        verify(faxJobDao).merge(orphan);
-        verify(faxJobDao, never()).merge(ambiguous);
+        verify(results).persist(orphan);
+        verify(results, never()).persist(ambiguous);
         assertThat(ambiguous.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
     }
 
@@ -552,9 +653,9 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
 
         faxStatusUpdater.updateStatus();
 
-        verify(faxJobDao).merge(active1);
+        verify(results).persist(active1);
         verify(faxProviderClient, never()).fetchFaxStatus(any(), org.mockito.ArgumentMatchers.eq(active2));
-        verify(faxJobDao, never()).merge(active2);
+        verify(results, never()).persist(active2);
         verify(faxConfigDao, times(2)).getConfigByNumber(FAX_LINE_B);
         verify(faxConfigDao, times(2)).findAll(null, null);
     }
@@ -574,7 +675,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
 
         faxStatusUpdater.updateStatus();
 
-        verify(faxJobDao).merge(job);
+        verify(results).persist(job);
         assertThat(job.getStatusString()).isEqualTo("Dialling");
     }
 
@@ -600,6 +701,6 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
 
         faxStatusUpdater.updateStatus();
 
-        verify(faxJobDao, never()).merge(any());
+        verify(results, never()).persist(any());
     }
 }

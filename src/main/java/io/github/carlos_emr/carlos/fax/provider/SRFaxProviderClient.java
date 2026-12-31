@@ -610,7 +610,7 @@ public class SRFaxProviderClient implements FaxProviderClient {
             return FaxJob.STATUS.UNKNOWN;
         }
 
-        String normalized = providerStatus.trim().toLowerCase();
+        String normalized = providerStatus.trim().toLowerCase(java.util.Locale.ROOT);
 
         // Queue/in-progress statuses MUST be checked before terminal statuses because
         // "Sending Email" contains "sent" which would otherwise match COMPLETE.
@@ -620,7 +620,8 @@ public class SRFaxProviderClient implements FaxProviderClient {
         }
 
         // Completed/terminal success statuses (SRFax "Sent" = delivery confirmed)
-        if (normalized.contains("success") || normalized.contains("complete") || normalized.contains("sent")) {
+        // Match whole responses. "Not sent", "incomplete" and "unsuccessful" are not confirmations.
+        if (java.util.Set.of("sent", "successfully sent", "success", "complete", "completed").contains(normalized)) {
             return FaxJob.STATUS.COMPLETE;
         }
 

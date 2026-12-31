@@ -360,6 +360,7 @@
             return false;
         }
         openWindows[name] = popup;
+        if (page.startsWith(ctx + '/eform/')) registerEformFaxWindow(popup);
 
         if (page.indexOf("/encounter/oscarMeasurements/SetupMeasurements") !== -1
                 || page.indexOf("/encounter/oscarMeasurements/ViewTemplateFlowSheet") !== -1
@@ -387,6 +388,47 @@
                 }
             }, 1000);
         }
+    }
+
+    // Keep the binding in this chart, never in shared browser storage. The cover
+    // replaces the eForm document, but its window identity survives navigation.
+    var eformFaxTargets = new WeakMap();
+    var insertedFaxJobs = new Set();
+
+    function registerEformFaxWindow(source, chooser) {
+        var editor = document.getElementById(caseNote);
+        var reference = heldNoteReference();
+        var draft = document.forms.caseManagementEntryForm?.elements.encounterDraftEditor?.value;
+        var previous = eformFaxTargets.get(source);
+        eformFaxTargets.delete(source);
+        if (!editor || editor.readOnly || editor.disabled || reference === null || !draft
+                || document.getElementById('signed' + editorNoteId())?.value !== 'false') return;
+        // A named popup reused during a navigation must not retarget an old confirmation.
+        if (previous && (previous.editor !== editor || previous.reference !== reference || previous.draft !== draft)) return;
+        if (chooser) {
+            var parent = eformFaxTargets.get(chooser);
+            if (!parent || parent.editor !== editor || parent.reference !== reference || parent.draft !== draft) return;
+        }
+        eformFaxTargets.set(source, {editor: editor, reference: reference, draft: draft,
+            patient: String(demographicNo), provider: String(providerNo), context: chartContext});
+    }
+
+    function recordQueuedEformFax(source) {
+        var target = eformFaxTargets.get(source);
+        if (!target || source.closed || source.location.pathname !== ctx + '/fax/faxAction') return false;
+        var receipt = source.document.getElementById('eformFaxReceipt')?.dataset;
+        if (!receipt?.job || !receipt.text || receipt.patient !== target.patient || receipt.provider !== target.provider
+                || target.patient !== String(demographicNo) || target.provider !== String(providerNo)
+                || target.context !== chartContext || heldNoteReference() !== target.reference
+                || document.forms.caseManagementEntryForm.elements.encounterDraftEditor?.value !== target.draft
+                || document.getElementById(caseNote) !== target.editor
+                || document.getElementById('signed' + editorNoteId())?.value !== 'false') return false;
+        if (insertedFaxJobs.has(receipt.job)) return true;
+        if (noteSwitchSavePending || noteLockIsSettling(editorNoteId())) return false;
+        return pasteToEncounterNote(receipt.text, target.editor, function (editor) {
+            insertedFaxJobs.add(receipt.job);
+            editor.dispatchEvent(new Event('input', {bubbles: true}));
+        }, source, true);
     }
 
     function urlencode(str) {

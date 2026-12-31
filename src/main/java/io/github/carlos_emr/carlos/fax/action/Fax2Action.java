@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
+import io.github.carlos_emr.carlos.fax.core.EFormFaxRecord;
 import io.github.carlos_emr.carlos.fax.dto.FaxJobParams;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
@@ -448,7 +449,8 @@ public class Fax2Action extends ActionSupport {
         // to a different patient in the gap between those two requests. Re-check the binding here
         // too, right before persistAndLogFaxJobs, instead of trusting the demographicNo the client
         // resubmitted with the cover-page form.
-        String claimedFaxFilePath = revalidateEformBindingBeforePromotion(transactionType);
+        Promotion promotion = revalidateEformBindingBeforePromotion(transactionType);
+        String claimedFaxFilePath = promotion.path();
 
         // recipient/comments are persisted and rendered raw (encode-at-output, not
         // encode-at-write): pre-encoding here with Encode.forHtml produced literal HTML entities
@@ -483,17 +485,13 @@ public class Fax2Action extends ActionSupport {
             return "faxUncertain";
         }
 
-        boolean success = true;
-        for (FaxJob faxJob : faxJobList) {
-            /*
-             * only one error will derail the entire fax job.
-             */
-            if (STATUS.ERROR.equals(faxJob.getStatus())) {
-                success = false;
-            }
+        // Only an all-ERROR batch is a definite rejection. An incomplete or mixed
+        // acknowledgement must never offer another send or delete a possibly live PDF.
+        if (faxJobList == null || faxJobList.isEmpty() || faxJobList.stream().anyMatch(java.util.Objects::isNull)) {
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            return "faxUncertain";
         }
-
-        if (!success && claimedFaxFilePath != null) {
+        if (faxJobList.stream().allMatch(job -> job.getStatus() == STATUS.ERROR)) {
             // This action consumed ownership of the staged eForm PDF. A definite ERROR
             // batch has no queued jobs, and no other owner remains to remove this source.
             deleteRejectedClaimedFaxFile(claimedFaxFilePath);
@@ -501,12 +499,32 @@ public class Fax2Action extends ActionSupport {
                     "The fax was not queued. Reopen the document or eForm and prepare a new fax preview before trying again.");
             return NONE;
         }
-        request.setAttribute("faxSuccessful", success);
+        if (faxJobList.stream().anyMatch(job -> job.getStatus() != STATUS.WAITING || job.getId() == null)) {
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            return "faxUncertain";
+        }
+        if (transactionType == TransactionType.EFORM) {
+            request.setAttribute("eformFaxQueued", true);
+            FaxJob first = faxJobList.getFirst();
+            String provider = loggedInInfo.getLoggedInProviderNo();
+            if (StringUtils.isNotBlank(promotion.formName()) && first.getStamp() != null
+                    && StringUtils.isNotBlank(provider) && faxJobList.stream().allMatch(job ->
+                    demographicNo.equals(job.getDemographicNo()) && provider.equals(job.getOscarUser())
+                            && StringUtils.isNotBlank(job.getDestination()))) {
+                request.setAttribute("faxNotePatient", demographicNo);
+                request.setAttribute("faxNoteProvider", provider);
+                request.setAttribute("faxNoteJob", first.getId());
+                request.setAttribute("faxNoteText", EFormFaxRecord.queued(promotion.formName(), faxJobList));
+            }
+        }
+        request.setAttribute("faxSuccessful", true);
         request.setAttribute("faxJobList", faxJobList);
         // No database-backed UI enrichment after the sendable jobs have committed.
 
         return "preview";
     }
+
+    private record Promotion(String path, String formName) {}
 
     private String correctFaxCover(LoggedInInfo info, List<FaxRecipient> entries, String message) {
         String ownedPath = authorizedPreviewPath(info, faxFilePath);
@@ -537,10 +555,10 @@ public class Fax2Action extends ActionSupport {
      *         claimed staged PDF is deleted and a user-facing action error is recorded first
      * @return the non-null trusted staged path whose cleanup ownership transfers to this queue attempt
      */
-    private String revalidateEformBindingBeforePromotion(TransactionType transactionType) {
+    private Promotion revalidateEformBindingBeforePromotion(TransactionType transactionType) {
         rejectUnstagedDocumentStorePath();
         if (transactionType == TransactionType.DOCUMENT) {
-            return revalidateDocumentClaimBeforePromotion();
+            return new Promotion(revalidateDocumentClaimBeforePromotion(), null);
         }
         if (transactionType != TransactionType.EFORM) {
             // This action prepares eForm previews only. Consultation and prescription sends
@@ -564,7 +582,7 @@ public class Fax2Action extends ActionSupport {
         }
         if (promotionDemographicNo != null && demographicNo != null
                 && promotionDemographicNo.equals(String.valueOf(demographicNo))) {
-            return claimedFaxFilePath;
+            return new Promotion(claimedFaxFilePath, eFormAtPromotion.getFormName());
         }
         logger.warn("Rejected fax promotion: eForm no longer belongs to the submitted demographic");
         if (claimedFaxFilePath != null) {
