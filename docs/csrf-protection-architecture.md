@@ -146,8 +146,16 @@ Each part names its field, and perhaps its file, in one `Content-Disposition` he
 reads it by the letter, as `MultipartBoundary` does with the `Content-Type`, because the firewall
 decides by the name of a field which rules its text has to pass. A part with two such headers, with a
 parameter that comes twice, with a name in pieces (`name*0`, `filename*0`) or with a field name in
-code (`name*`, or `=?UTF-8?B?…?=`) has no single name, and the form is refused. A file name may be in
-code. Where the plain `filename` comes with `filename*`, the plain one counts, as for the firewall.
+code (`name*`, or `=?UTF-8?B?…?=`) has no single name, and the form is refused. So is one with a
+control character in the name of a field. Every other field name is taken as it was sent: ` method`
+with a blank is another field than `method`, for the firewall and in a form without files too. Only a
+field whose name is nothing but blanks is passed over. A file name may be in code. Where the plain `filename` comes with `filename*`, the plain one counts, as for
+the firewall.
+
+One difference between the two readers is left. In a field name the firewall drops a backslash before
+a quote or another backslash, and CARLOS keeps it, because browsers send a backslash as a part of the
+name. For the firewall such a name still has a quote or a backslash, and none of its rules for forms
+names a field with one.
 `FormTextsUnitTest` and `MultipartRequestUnitTest` list what is refused and what browsers and the
 usual programs send.
 

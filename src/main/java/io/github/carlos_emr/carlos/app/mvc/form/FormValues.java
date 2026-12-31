@@ -102,7 +102,7 @@ final class FormValues {
     private static int[] wholeNumbers(String[] texts) {
         int[] numbers = new int[texts.length];
         for (int i = 0; i < texts.length; i++) {
-            numbers[i] = Integer.parseInt(texts[i].trim());
+            numbers[i] = Integer.parseInt(numberText(new String[] {texts[i]}));
         }
         return numbers;
     }

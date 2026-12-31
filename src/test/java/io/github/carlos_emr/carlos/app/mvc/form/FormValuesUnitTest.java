@@ -138,6 +138,8 @@ class FormValuesUnitTest {
             assertThat(read(type, new String[] {"  " + longest + "  "}, Locale.ENGLISH)).isEqualTo(longest);
             assertThat(read(type, new String[] {longest + "7"}, Locale.ENGLISH)).isEqualTo("refused");
         });
+        assertThat(read(int[].class, new String[] {"0".repeat(64), "1"}, Locale.ENGLISH)).isEqualTo("0|1");
+        assertThat(read(int[].class, new String[] {"1", "0".repeat(65)}, Locale.ENGLISH)).isEqualTo("refused");
     }
 
     @Test

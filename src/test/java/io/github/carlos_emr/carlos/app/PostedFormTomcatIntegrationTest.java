@@ -185,6 +185,17 @@ class PostedFormTomcatIntegrationTest {
                 .contains("\nf|r\u00e9sum\u00e9 \u6f22 99.pdf|application/pdf|4|%PDF\n");
     }
 
+    /** The firewall judges them as two, and lifts a rule for one of them by its name and value. */
+    @Test
+    @DisplayName("should not take a field with a blank in front of its name for the field without it")
+    void shouldTellFieldsApart_whenNamesDifferByBlank() throws Exception {
+        byte[][] form = {text(TOKEN, token), text(" method", "delete"), text("method", "create")};
+
+        assertThat(post("/parts", form).body())
+                .contains("\n method|null|null|6|delete\nmethod|null|null|6|create\n");
+        assertThat(post("/shown", form).body()).isEqualTo("[create] null");
+    }
+
     @Test
     @DisplayName("should keep the files of a servlet private in the directory of the application until the request ends")
     void shouldKeepFilesPrivate_untilRequestEnds() throws Exception {

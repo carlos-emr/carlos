@@ -22,8 +22,14 @@ import io.github.carlos_emr.carlos.app.mvc.upload.MultipartParts.RefusedBodyExce
  * The names a part of a posted form gives itself in its {@code Content-Disposition} header.
  *
  * <p>A firewall in front of the application decides by these names which rules a text has to pass. A
- * header in which two readers could find two different ones is therefore refused, as is a field name in
- * code, which the firewall sees as it was sent. Browsers write both names as they are, in quotes.</p>
+ * header with two of them is therefore refused, as is a field name in code or with a control character.
+ * Any other field name is taken as it was sent, with the blanks at its edges, as the firewall and a form
+ * without files have it; only a field whose name is nothing but blanks is passed over. Browsers write both
+ * names as they are, in quotes.</p>
+ *
+ * <p>One difference is left. The firewall takes a backslash away that stands before a quote or another
+ * backslash. Here it stays, because browsers send it as a part of the name. For the firewall such a name
+ * still has a quote or a backslash, and none of its rules for forms names a field with one.</p>
  *
  * @param field the name of the form field; {@code null} if the part has none
  * @param file  the name of the file; {@code null} for a text, and empty for a file input left empty
@@ -36,6 +42,8 @@ record PartNames(String field, String file) {
     /** One parameter with the semicolon in front of it. A quote may follow a backslash inside the quotes. */
     private static final Pattern PARAMETER = Pattern.compile("[ \\t]*+;[ \\t]*+(" + MultipartBoundary.UNQUOTED_WORD
             + ")[ \\t]*+=[ \\t]*+(?:\"((?:[^\"\\\\]|\\\\.)*+)\"|([^ \\t;\"]*+))", Pattern.DOTALL);
+
+    private static final Pattern CONTROL_CHARACTER = Pattern.compile("\\p{Cntrl}");
 
     private static final String FIELD = "name";
     private static final String FILE = "filename";
@@ -56,8 +64,9 @@ record PartNames(String field, String file) {
             return NONE;
         }
         Map<String, String> sent = parameters(disposition);
-        String field = decoded(FIELD, sent.get(FIELD));
-        if (field != null && !field.equals(sent.get(FIELD).trim())) {
+        String field = sent.get(FIELD);
+        if (field != null
+                && (CONTROL_CHARACTER.matcher(field).find() || !field.trim().equals(decoded(FIELD, field)))) {
             throw refused();
         }
         // Where both are sent, the firewall looks at the plain one alone.
@@ -86,7 +95,7 @@ record PartNames(String field, String file) {
     }
 
     /**
-     * A name as the library reads it, from the text between the quotes. A NUL character is looked for
+     * A name as the library reads a file's, from the text between the quotes. A NUL character is looked for
      * before the blanks around the name are taken off, because it would go with them: some programs end
      * a text there and others drop it, so they would see different names.
      */

@@ -204,8 +204,8 @@ class MultipartRequestUnitTest {
     }
 
     @Test
-    @DisplayName("should not show a parameter of the address that a filter in front hides")
-    void shouldHideParameter_whenFilterInFrontHidesIt() {
+    @DisplayName("should show the parameters of the address as a filter in front leaves them")
+    void shouldShowAddress_asFilterInFrontLeavesIt() {
         MockHttpServletRequest request = request(text("a", "form"));
         request.addParameter("b", "address");
         request.addParameter("hidden", "address");
@@ -215,11 +215,12 @@ class MultipartRequestUnitTest {
             public Map<String, String[]> getParameterMap() {
                 Map<String, String[]> shown = new HashMap<>(super.getParameterMap());
                 shown.remove("hidden");
+                shown.put("b", new String[] {"changed"});
                 return shown;
             }
         });
 
-        assertThat(form.getParameterMap()).containsOnlyKeys("a", "b");
+        assertThat(form.getParameterMap()).containsOnlyKeys("a", "b").containsEntry("b", new String[] {"changed"});
     }
 
     @Test

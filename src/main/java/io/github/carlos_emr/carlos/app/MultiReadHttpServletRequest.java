@@ -202,18 +202,14 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
         Map<String, String[]> address = addressParameters();
         Map<String, String[]> all = new LinkedHashMap<>();
         form.values().forEach((name, values) -> all.put(name, values.toArray(String[]::new)));
-        if (form.refusal().isEmpty()) {
-            address.forEach((name, values) -> {
-                // A filter in front of this one can hide a parameter.
-                if (known.containsKey(name)) {
-                    all.putIfAbsent(name, values);
-                }
-            });
-        }
         known.forEach((name, values) -> {
+            String[] sent = all.get(name);
             int added = values.length - ArrayUtils.getLength(address.get(name));
-            if (added > 0) {
-                all.merge(name, Arrays.copyOf(values, added), (sent, first) -> ArrayUtils.addAll(first, sent));
+            if (sent == null && form.refusal().isEmpty()) {
+                // What was added and what the address has, as the filters in front leave it.
+                all.put(name, values);
+            } else if (added > 0) {
+                all.put(name, ArrayUtils.addAll(Arrays.copyOf(values, added), sent));
             }
         });
         return Collections.unmodifiableMap(all);

@@ -108,6 +108,24 @@ class FormTextsUnitTest {
         assertRefused(read(request(text("t", "1"), part("Content-Disposition: form-data; " + names, "x"))), UNREADABLE);
     }
 
+    /** The firewall takes such a character for a part of the name, and other programs do not show it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"\tmethod", "method\t", "\u0001method", "method\u001f", "meth\u0001od", "method\u007f"})
+    @DisplayName("should use nothing of a form with a control character in the name of a field")
+    void shouldRefuseForm_whenNameHasControlCharacter(String field) {
+        assertRefused(read(request(text("t", "1"), text(field, "x"))), UNREADABLE);
+        assertRefused(read(request(text("t", "1"), file(field, "a.txt", null, "x"))), UNREADABLE);
+    }
+
+    /** As in a form without files, and as the firewall sees it. An installed eForm can have such a name. */
+    @ParameterizedTest
+    @ValueSource(strings = {" method", "method ", "  method  ", " a=?b "})
+    @DisplayName("should take a name with a blank at its edge for the name of another field")
+    void shouldKeepBlank_atEdgeOfName(String field) {
+        assertThat(read(request(text(field, "0"), text(field.trim(), "1"))).values())
+                .containsExactly(Map.entry(field, List.of("0")), Map.entry(field.trim(), List.of("1")));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"a=?b", "=?", "=?a", "=?UTF-8?X?bWV0aG9k?=", "a;b", "a'b", "name=x", "filename*=UTF-8''x", "a\\b",
             "\u6f22 \u00e9", "a%22b", "a\\\"b"})
