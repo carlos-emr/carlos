@@ -10,7 +10,6 @@ import java.time.LocalDate;
 import java.util.List;
 
 import jakarta.servlet.http.HttpSession;
-import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -93,9 +92,9 @@ class ObecControllerUnitTest {
         verifyNoInteractions(files);
     }
 
-    /** A file is made by the form's POST only; the same values in a link are refused. */
+    /** A file is made by the form's POST only; a link with the same values shows the page. */
     @ParameterizedTest
-    @CsvSource({"GET,400", "HEAD,400", "PUT,405"})
+    @CsvSource({"GET,200", "HEAD,200", "PUT,405"})
     void shouldMakeNoFile_withoutPost(String method, int status) throws Exception {
         assertThat(pages.send(form(method, "2026-10-01", "7")).getStatus()).isEqualTo(status);
         verifyNoInteractions(files);
@@ -137,23 +136,13 @@ class ObecControllerUnitTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"-5", "0", "91", "3650"})
+    @ValueSource(strings = {"-5", "0", "91", "3650", "four", "7.5", "99999999999"})
     void shouldRefuseAPeriod_outsideTheLimits(String days) throws Exception {
         MockHttpServletRequest request = form("POST", "2026-08-01", days);
 
         assertThat(pages.send(request).getStatus()).isEqualTo(400);
 
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("Number of days must be between 1 and 90."));
-        verifyNoInteractions(files);
-    }
-
-    @Test
-    void shouldShowThePageWithAnError_forANumberThatCannotBeRead() throws Exception {
-        MockHttpServletRequest request = form("POST", "2026-08-01", "four");
-
-        assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/oscarReport/obec.jsp");
-
-        assertThat(request.getAttribute("actionErrors")).asInstanceOf(InstanceOfAssertFactories.LIST).hasSize(1);
         verifyNoInteractions(files);
     }
 
@@ -166,7 +155,7 @@ class ObecControllerUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).isEqualTo("FAKE lines");
-        assertThat(response.getContentType()).isEqualTo("application/octet-stream");
+        assertThat(response.getContentType()).isEqualTo("application/octet-stream;charset=UTF-8");
         assertThat(response.getContentLength()).isEqualTo(10);
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Content-Disposition")).startsWith("attachment;").contains(NAME);

@@ -80,7 +80,7 @@ public class ObecController {
         this.files = files;
     }
 
-    @GetMapping(value = "/oscarReport/obec", params = "!xml_vdate")
+    @GetMapping("/oscarReport/obec")
     @RequiresPrivilege("_report")
     public String show() {
         return "oscarReport/obec";
@@ -90,10 +90,6 @@ public class ObecController {
     @RequiresPrivilege("_report")
     public String create(@ModelAttribute ObecForm form, BindingResult problems, PageMessages messages, Model model,
             HttpServletRequest request, HttpServletResponse response) {
-        if (problems.hasErrors()) {
-            messages.addErrors(problems);
-            return "oscarReport/obec";
-        }
         if (StringUtils.isEmpty(form.xml_vdate())) {
             return "oscarReport/obec";
         }
@@ -104,14 +100,14 @@ public class ObecController {
             messages.addErrorText(INVALID_DATE);
             return "oscarReport/obec";
         }
-        int days = form.numDays() == null ? 0 : form.numDays();
-        if (days < 1 || days > MAX_NUM_DAYS) {
+        // The number of days is the only field that can be unreadable.
+        if (problems.hasErrors() || form.numDays() == null || form.numDays() < 1 || form.numDays() > MAX_NUM_DAYS) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             messages.addErrorText("Number of days must be between 1 and " + MAX_NUM_DAYS + ".");
             return "oscarReport/obec";
         }
 
-        String name = files.create(first, first.plusDays(days));
+        String name = files.create(first, first.plusDays(form.numDays()));
         if (!name.isEmpty()) {
             BoundedSessionAttributes.put(request.getSession(), DOWNLOADS, DOWNLOAD + name, Boolean.TRUE);
         }
