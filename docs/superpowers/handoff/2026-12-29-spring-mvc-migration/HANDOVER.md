@@ -18,7 +18,7 @@ You take over the move of CARLOS EMR from Struts to modern Spring MVC. **Start w
 ## 1. What is true now
 
 - Struts is gone. Spring MVC answers all 1,802 routes of `src/test/resources/mvc/page-routes.tsv`.
-- **507 controllers have the finished form** (`@Controller`, one object for all requests, collaborators in the constructor, one address, method and right for each operation). **24 classes still have the transitional form** (`@PageController`, `PageSupport`, `@Outcome`).
+- **503 controllers have the finished form** (`@Controller`, one object for all requests, collaborators in the constructor, one address, method and right for each operation). **24 classes still have the transitional form** (`@PageController`, `PageSupport`, `@Outcome`).
 - Twelve of the 17 old servlets are controllers now or gone. The five for the PDF of an eForm are left ([remaining/eform.md](remaining/eform.md), point 3).
 - `src/test/resources/mvc/unfinished-writes.txt` still names 161 writes outside a service, `classes-that-fetch-beans.txt` 330 classes that fetch their own services, `src/test/resources/policy/unfinished-pages.tsv` 1,032 page files with Java or scripts inside.
 - The pages themselves (scope rows 6 and 7) are not begun beyond the standard, its tools and the first examples. Spring Security's web part (row 13) is designed, not begun in code. The complete comparison with the Struts version has not been repeated on the converted controllers.
