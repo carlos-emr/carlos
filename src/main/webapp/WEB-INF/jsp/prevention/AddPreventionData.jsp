@@ -1190,7 +1190,13 @@
                             </div>
                             <%-- Both layouts type a lot into the same field. A catalogue vaccine adds the lots of its brand, others the clinic's own list. --%>
                             <div class="row g-2 align-items-center mb-1">
-                                <div class="col-sm-4"><label for="<%= isCvc ? "cvcLot" : "lot" %>" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.lot"/></label></div>
+                                <div class="col-sm-4">
+                                <% if (isCvc) { %>
+                                <label for="cvcLot" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.lot"/></label>
+                                <% } else { %>
+                                <label for="lot" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.lot"/></label>
+                                <% } %>
+                                </div>
                                 <div class="col-sm-8">
                                 <input type="text" class="form-control form-control-sm" name="lot" id="lot" value="<%=str(lot,"")%>"
                                        <% if (isCvc) { %>style="display:block" aria-describedby="cvcLotWarning" oninput="updateManualCvcLot()"<% } %>/>
@@ -1200,7 +1206,8 @@
                                 </select>
                                 <div id="cvcLotWarning" role="alert" class="text-danger" hidden><fmt:message key="prevention.cvc.lotExpired"/></div>
                                 <% } else { %>
-                                <select onchange="javascript:updateLotNr(this);" class="form-select form-select-sm" id="lotDrop" name="lotItem">
+                                <select onchange="javascript:updateLotNr(this);" class="form-select form-select-sm" id="lotDrop" name="lotItem"
+                                        aria-label="<fmt:message key='oscarprevention.addpreventiondata.lot'/>">
                                 <%
                                     for (String lotnr : lotNrList) {
                                 %>

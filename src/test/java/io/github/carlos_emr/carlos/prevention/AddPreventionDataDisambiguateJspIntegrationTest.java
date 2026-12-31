@@ -854,6 +854,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             assertThat(field.hasAttr("oninput")).isFalse();
         });
         assertThat(FieldNames.of(other, "#lot")).containsExactly("Lot:");
+        assertThat(FieldNames.of(other, "#lotDrop")).containsExactly("Lot:");
         assertThat(other.select("select#lotDrop[name=lotItem] option").eachAttr("value")).containsExactly("-1");
         assertThat(other.select("#cvcLot, #cvcLotWarning, #expiryDate")).isEmpty();
     }
