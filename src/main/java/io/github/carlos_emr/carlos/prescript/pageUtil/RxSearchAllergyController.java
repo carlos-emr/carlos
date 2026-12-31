@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 
+import java.beans.PropertyEditorSupport;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -61,6 +62,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -69,6 +72,32 @@ import org.springframework.web.server.ResponseStatusException;
 public final class RxSearchAllergyController extends PageSupport {
     private static final ObjectReader SEARCH = new ObjectMapper().readerFor(RxSearchAllergy2Form.class)
             .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+
+    // The chooser's four checkboxes have no value attribute. Browsers send "on" for a checked box.
+    @InitBinder("rxSearchAllergyForm")
+    void bindCategoryCheckboxes(WebDataBinder binder) {
+        for (String field : List.of("type1", "type2", "type3", "type4")) {
+            binder.registerCustomEditor(boolean.class, field, new CategoryCheckboxEditor());
+        }
+    }
+
+    private static final class CategoryCheckboxEditor extends PropertyEditorSupport {
+        @Override
+        public void setAsText(String text) {
+            String value = text.trim();
+            super.setValue("on".equals(value) || Boolean.parseBoolean(value));
+        }
+
+        @Override
+        public void setValue(Object value) {
+            // As for other boolean form fields, use the first value when a name is repeated.
+            if (value instanceof String[] values && values.length > 0) {
+                setAsText(values[0]);
+            } else {
+                super.setValue(value);
+            }
+        }
+    }
 
     @GetOrPostMapping({"/carlosrx/searchAllergy", "/carlosrx/searchAllergy2"})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp")
