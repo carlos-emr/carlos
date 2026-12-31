@@ -74,12 +74,14 @@ public class ClaimUnbillController {
         return switch (outcome) {
             // A second click finds the bill deleted already. The page shows what the first one did.
             case DELETED, ALREADY_DELETED -> done;
-            case REFUSED_BILLED_OR_SETTLED -> {
-                model.addAttribute("cannotDelete", true);
-                yield REFUSED;
-            }
+            case REFUSED_BILLED_OR_SETTLED -> refused(model);
             case NOT_FOUND -> REFUSED;
         };
+    }
+
+    private static String refused(Model model) {
+        model.addAttribute("cannotDelete", true);
+        return REFUSED;
     }
 
     /**
@@ -91,10 +93,11 @@ public class ClaimUnbillController {
     public String removeReplaced(@RequestParam(name = "billNo_old", required = false) String billNo,
                                  @RequestParam(name = "billStatus_old", required = false) String shownStatus,
                                  @RequestParam(name = "appointment_no", required = false) String appointmentNo,
-                                 LoggedInInfo user) {
+                                 LoggedInInfo user, Model model) {
         return switch (replacedBills.remove(billNo, shownStatus, appointmentNo, user.getLoggedInProviderNo())) {
             case GONE -> "billing/CA/ON/billingDeleteWithBillNo";
-            case REFUSED, FAILED -> REFUSED;
+            case REFUSED -> refused(model);
+            case FAILED -> REFUSED;
         };
     }
 }

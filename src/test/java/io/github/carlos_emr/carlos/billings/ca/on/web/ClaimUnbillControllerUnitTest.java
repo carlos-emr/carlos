@@ -94,11 +94,13 @@ class ClaimUnbillControllerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"GONE, billing/CA/ON/billingDeleteWithBillNo", "REFUSED, " + REFUSED, "FAILED, " + REFUSED})
-    void shouldShowThePage_forWhatBecameOfTheReplacedBill(Outcome outcome, String page) {
+    @CsvSource({"GONE, billing/CA/ON/billingDeleteWithBillNo,", "REFUSED, " + REFUSED + ", true", "FAILED, " + REFUSED + ","})
+    void shouldShowThePage_forWhatBecameOfTheReplacedBill(Outcome outcome, String page, Boolean cannotDelete) {
         when(replacedBills.remove("42", "O", "880", "999998")).thenReturn(outcome);
 
-        assertThat(controller.removeReplaced("42", "O", "880", user)).isEqualTo(page);
+        assertThat(controller.removeReplaced("42", "O", "880", user, model)).isEqualTo(page);
+
+        assertThat(model.getAttribute("cannotDelete")).isEqualTo(cannotDelete);
     }
 
     private MockHttpServletResponse send(String method, String address, String name, String value) throws Exception {
