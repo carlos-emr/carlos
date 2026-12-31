@@ -282,6 +282,8 @@ public final class CdsExportDataSummaryRegistry {
             child(rules, relation.table(), Kind.ENCOUNTER_FORM, event, links);
         }
 
+        root(rules, "workflow", Kind.WORKFLOW, false, new Event("create_date_time", null), Map.of());
+
         // eForms.
         root(rules, "eform_data", Kind.EFORM, false, new Event("form_date", "form_time"), Map.of());
         child(
