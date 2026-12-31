@@ -23,6 +23,9 @@ Counts are from a text search of the branch after `release/2026.08` at 4fd5efbe2
 | 7 | **Scripts are files.** No inline script, no `on…` attribute, no `javascript:` address. Each page gets a script policy without `unsafe-inline`, each script file an integrity value | 636 pages with script blocks, 669 with event attributes | A test over every page without a list of exceptions; browser checks that watch for refused scripts |
 | 8 | **Requests can be followed.** Each log line of a request has the number that the user sees on an error page; times and errors for each address pattern. No patient data in either | only failures have a number | Tests |
 | 9 | **The guessing filter is gone** (`HttpMethodGuardFilter`), and each class of our own in `app/mvc` does something that plain Spring cannot do | | Route tests, final review |
+| 10 | **No old servlet answers for CARLOS beside Spring MVC.** The 17 plain servlets of `web.xml` (PDF of forms, prescriptions and eForms, downloads, uploads, charts, pictures, the patient list by appointment, the pictures of the sign-in page) become controllers and services at the same addresses, with a declared right. A servlet that has to stay names the reason | 17 servlets, one of them without an address | The list of servlets in a test, contract tests of the addresses |
+
+REST and SOAP are answered by Spring MVC already, through a servlet for each application; their contracts stay as they are. The file servlet of Tomcat, the JSP servlet, the script of CSRFGuard and the terminal servlet of the FHIR protocol stay.
 
 Page policies do not apply to the content of installed eForms: that is data of the clinic and keeps the policy it has.
 
@@ -69,7 +72,7 @@ The owner on 31 December 2026: "if you find real defects unrelated to the conver
 
 1. CI, `release/2026.08`, the open review threads and the finished patches, with their browser checks: the first push.
 2. The common parts, before many people need them: validation, tracing, the test for writes, and for pages a standard, tools and three finished examples.
-3. Controllers and services, module by module, with rows 1 to 5 done in one go for each feature.
+3. Controllers and services, module by module, with rows 1 to 5 done in one go for each feature. The servlets of row 10 go with the module that they belong to.
 4. The complete comparison with the Struts version, **before the pages are rewritten**, so that each difference comes from a controller. It runs in parts as modules are finished, then complete. It runs no script and does not see REST and SOAP; the browser checks and their own tests do.
 5. Pages and scripts, feature by feature. Each is compared with the version just before, with the same data, clock and user: the HTML is the same but for scripts and event attributes. Equal HTML does not prove that a button works, so each portion also has its browser checks and a review by somebody who did not write it.
 6. The transitional form and the guessing filter go. The tests of rows 4, 6 and 7 lose their last exceptions.
