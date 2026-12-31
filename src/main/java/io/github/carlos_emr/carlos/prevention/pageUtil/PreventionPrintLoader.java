@@ -34,6 +34,7 @@ import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -144,6 +145,7 @@ public class PreventionPrintLoader {
     private final BooleanSupplier showComments;
 
     /** Reads the live configuration, chart and provider records. */
+    @Autowired
     public PreventionPrintLoader() {
         this(() -> PreventionDisplayConfig.getInstance().getPreventions(), PreventionPageData::new,
                 PreventionData::getPreventionKeyValues,

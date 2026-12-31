@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.Vector;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -178,6 +179,7 @@ public class RxInteractionWarningService {
     /**
      * Checks against the configured DrugRef service.
      */
+    @Autowired
     public RxInteractionWarningService() {
         this(RxInteractionWarningService::drugRefInteractions);
     }
