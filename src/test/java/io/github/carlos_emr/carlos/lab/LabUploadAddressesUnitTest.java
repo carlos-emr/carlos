@@ -84,7 +84,11 @@ class LabUploadAddressesUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldHandOverTheDelivery_fromTheFieldsOfASender() throws Exception {
-        when(signed.receive(any(), any())).thenReturn(new Answer("uploaded", "FAKE audit", 200, false));
+        // The file is gone when the request is over, so the delivery is read while the page hands it over.
+        when(signed.receive(any(), argThat(sent -> sent != null && sent.service().equals("FAKE_LAB") && sent.key().equals("FAKE key")
+                && sent.signature().equals("FAKE signature") && sent.address().equals("127.0.0.1")
+                && sent.file().getOriginalFilename().equals("FAKE.hl7") && sent.file().getSize() == "FAKE report".length())))
+                .thenReturn(new Answer("uploaded", "FAKE audit", 200, false));
 
         MockHttpServletResponse answer = send(SIGNED, PostedForm.text("service", "FAKE_LAB"), PostedForm.text("key", "FAKE key"),
                 PostedForm.text("signature", "FAKE signature"), report("importFile", "FAKE report"));
@@ -92,9 +96,7 @@ class LabUploadAddressesUnitTest extends CarlosUnitTestBase {
         assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/lab/CA/ALL/uploadComplete.jsp");
         assertThat(request.getAttribute("outcome")).isEqualTo("uploaded");
         assertThat(request.getAttribute("audit")).isEqualTo("FAKE audit");
-        verify(signed).receive(any(), argThat(sent -> sent.service().equals("FAKE_LAB") && sent.key().equals("FAKE key")
-                && sent.signature().equals("FAKE signature") && sent.address().equals("127.0.0.1")
-                && sent.file().getOriginalFilename().equals("FAKE.hl7") && sent.file().getSize() == "FAKE report".length()));
+        verify(signed).receive(any(), any());
     }
 
     @Test

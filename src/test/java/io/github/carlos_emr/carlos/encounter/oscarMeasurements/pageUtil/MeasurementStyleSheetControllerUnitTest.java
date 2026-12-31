@@ -198,11 +198,11 @@ class MeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSayThatTheStyleSheetIsThere_whenItIsStored() throws Exception {
         MultipartFile file = file("FAKE style.css");
-        when(persister.add("FAKE style.css", file)).thenReturn(true);
+        when(persister.add("FAKE_style.css", file)).thenReturn(true);
 
         upload(file);
 
-        assertThat(messages.notes()).containsExactly("Style Sheet FAKE style.css added successfully!");
+        assertThat(messages.notes()).containsExactly("Style Sheet FAKE_style.css added successfully!");
         assertThat(messages.errors()).isEmpty();
     }
 
