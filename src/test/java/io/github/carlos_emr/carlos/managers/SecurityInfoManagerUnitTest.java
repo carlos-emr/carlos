@@ -43,6 +43,7 @@ import org.mockito.quality.Strictness;
 
 import jakarta.servlet.http.HttpSession;
 import java.util.*;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -1275,6 +1276,19 @@ public class SecurityInfoManagerUnitTest extends CarlosUnitTestBase {
             when(mockSecObjPrivilegeDao.findByObjectNames(any())).thenThrow(directive);
             assertThatThrownBy(() -> securityInfoManager.hasDemographicReadPrivileges(mockLoggedInInfo, List.of(1)))
                     .isSameAs(directive);
+        }
+    }
+
+    @Test
+    void shouldEnforcePatientDenialAcrossReferralAndConsultationGrants() {
+        for (String denied : List.of("_con", "_ereferral")) {
+            String granted = "_con".equals(denied) ? "_ereferral" : "_con";
+            stubRows(createPrivilege(ROLE_DOCTOR, granted, "x", 0),
+                    createPrivilege(ROLE_DOCTOR, denied + "$42", "o", 0));
+            assertThat(SmartPrivileges.hasEReferralReadAccessReadOnly(securityInfoManager, mockLoggedInInfo, 42)).isFalse();
+            assertThat(SmartPrivileges.hasEReferralReadAccess(securityInfoManager, mockLoggedInInfo, 42)).isFalse();
+            assertThat(SmartPrivileges.hasEReferralWriteAccess(securityInfoManager, mockLoggedInInfo, 42)).isFalse();
+            assertThat(SmartPrivileges.hasEReferralWriteAccess(securityInfoManager, mockLoggedInInfo, 43)).isTrue();
         }
     }
 

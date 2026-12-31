@@ -113,6 +113,9 @@ public final class OAuthRequestGuardInInterceptor implements RestRequestFilter {
             return boundedRequest(request, maxBodyBytes, maxFormParameters);
         } catch (OAuth1Exception refused) {
             prepareEarlyRejection(response);
+            if ("invalid_request".equals(refused.getMessage())) {
+                OAuthInterceptor.auditMalformedRequest(request);
+            }
             throw refused;
         }
     }
@@ -135,17 +138,29 @@ public final class OAuthRequestGuardInInterceptor implements RestRequestFilter {
             // Opening the servlet stream first keeps Tomcat from consuming form bytes during
             // getParameterMap(). That call should expose only the query parameters.
             InputStream input = request.getInputStream();
-            if (input == null) return request;
-            body = input.readNBytes(byteLimit + 1);
+            body = input == null ? new byte[0] : input.readNBytes(byteLimit + 1);
         } catch (IOException failure) {
             throw new OAuth1Exception(400, "invalid_request_body");
         }
         if (body.length > byteLimit) throw new OAuth1Exception(413, "payload_too_large");
+        // Trigger query decoding even on a GET or a request with no form Content-Type.
         if (isReadMethod(request.getMethod()) || !OAuthRequestParser.isFormUrlEncoded(requestContentType(request))) {
+            queryParameters(request);
             return new ReplayRequest(request, body);
         }
         var parameters = parseAndMergeFormParameters(request, body, parameterLimit);
         return new BoundedFormParametersRequestWrapper(request, body, parameters);
+    }
+
+    private static Map<String, String[]> queryParameters(HttpServletRequest request) {
+        try {
+            return request.getParameterMap();
+        } catch (RuntimeException failure) {
+            if (io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(failure) != null) {
+                throw new OAuth1Exception(400, "invalid_request");
+            }
+            throw failure;
+        }
     }
 
     private static Map<String, String[]> parseAndMergeFormParameters(
@@ -153,15 +168,7 @@ public final class OAuthRequestGuardInInterceptor implements RestRequestFilter {
             byte[] bodyBytes,
             int maxFormParameters) {
         Map<String, List<String>> combined = new LinkedHashMap<>();
-        Map<String, String[]> existing;
-        try {
-            existing = request.getParameterMap();
-        } catch (RuntimeException failure) {
-            if (io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(failure) != null) {
-                throw new OAuth1Exception(400, "invalid_request");
-            }
-            throw failure;
-        }
+        Map<String, String[]> existing = queryParameters(request);
         if (existing != null) {
             for (Map.Entry<String, String[]> entry : existing.entrySet()) {
                 if (entry.getKey() != null && entry.getValue() != null) {

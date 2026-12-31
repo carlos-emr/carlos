@@ -155,7 +155,32 @@ public class EForm extends AbstractModel<Integer> implements Serializable {
     }
 
     public void setFormHtml(String formHtml) {
-        this.formHtml = formHtml;
+        this.formHtml = withoutSessionTokens(formHtml);
+    }
+
+    /**
+     * All template writers, including legacy uploads, use this setter. Parse HTML attribute
+     * names and character references, but preserve the original source outside the tokens:
+     * reserializing a whole eForm changes scripts and invalidates visual editor fingerprints.
+     */
+    private static String withoutSessionTokens(String html) {
+        if (html == null || !org.apache.commons.lang3.StringUtils.containsIgnoreCase(html, "<input")) {
+            return html;
+        }
+        var document = org.jsoup.parser.Parser.htmlParser().setTrackPosition(true).parseInput(html, "");
+        var tokens = document.select("input[name]").stream()
+                .filter(input -> "CSRF-TOKEN".equalsIgnoreCase(input.attr("name").trim()))
+                .map(org.jsoup.nodes.Node::sourceRange)
+                .sorted(java.util.Comparator.comparingInt(range -> range.start().pos()))
+                .toList();
+        if (tokens.isEmpty()) return html;
+        StringBuilder clean = new StringBuilder(html.length());
+        int offset = 0;
+        for (var token : tokens) {
+            clean.append(html, offset, token.start().pos());
+            offset = token.end().pos();
+        }
+        return clean.append(html, offset, html.length()).toString();
     }
 
     public boolean isShowLatestFormOnly() {

@@ -102,6 +102,21 @@ class RestCsrfRequestFilterUnitTest {
         assertAllowed(request);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"cross-site", "same-site", "none", "same-origin"})
+    void shouldGuardAttachmentConsumption(String site) {
+        var request = sessionRequest("GET");
+        request.setPathInfo("/consults/getEReferAttachments.json");
+        request.addHeader("Sec-Fetch-Site", site);
+        if ("same-origin".equals(site)) {
+            request.addHeader("Sec-Fetch-Mode", "cors");
+            assertAllowed(request);
+            request.removeHeader("Sec-Fetch-Mode");
+            request.addHeader("Sec-Fetch-Mode", "navigate");
+        }
+        assertRejectedWith403(request);
+    }
+
     @Test
     @DisplayName("should not interfere with non-session authenticated calls such as OAuth")
     void shouldSkipCheck_whenRequestHasNoAuthenticatedSession() {

@@ -52,7 +52,7 @@ public interface MfaManager {
      * @return true if MFA is enabled, false otherwise.
      */
     static boolean isOscarMfaEnabled() {
-        return Boolean.parseBoolean(CarlosProperties.getInstance().getProperty(MFA_ENABLE_PROPERTY));
+        return factorEnabled(CarlosProperties.getInstance().getProperty(MFA_ENABLE_PROPERTY), false);
     }
 
     /**
@@ -61,8 +61,20 @@ public interface MfaManager {
      * @return true if legacy PIN authentication is enabled, false otherwise.
      */
     static boolean isOscarLegacyPinEnabled() {
-        return Boolean.parseBoolean(CarlosProperties.getInstance()
-                .getProperty(MFA_LEGACY_PIN_ENABLE, String.valueOf(!MfaManager.isOscarMfaEnabled())));
+        boolean fallback = !isOscarMfaEnabled();
+        return factorEnabled(CarlosProperties.getInstance()
+                .getProperty(MFA_LEGACY_PIN_ENABLE, String.valueOf(fallback)), fallback);
+    }
+
+    // Preserve missing-key defaults. Only an explicit negative may disable a configured factor.
+    private static boolean factorEnabled(String value, boolean fallback) {
+        if (value == null) {
+            return fallback;
+        }
+        return switch (value.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "false", "off", "no", "0" -> false;
+            default -> true;
+        };
     }
 
     /**

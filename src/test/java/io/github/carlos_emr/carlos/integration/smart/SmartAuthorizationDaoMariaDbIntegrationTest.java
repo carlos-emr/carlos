@@ -186,11 +186,28 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
     @AfterEach
     void clearHook() {
         authorizationDao.setBeforeActivation(null);
+        authorizationDao.setAfterRotation(null);
         authorizationDao.setBeforeRenewedGrant(null);
         service.setAccountLivenessResolver(null);
     }
 
     /** The column ignores case on MariaDB; client ids are case-sensitive (RFC 6749). */
+    @Test
+    void shouldRefuseReplacementWhenClientRevokesAfterRotationCommit() throws Exception {
+        String code = issueCode("launch offline_access user/ServiceRequest.cruds");
+        Map<String, Object> token = exchange(code);
+        authorizationDao.setAfterRotation(() -> CompletableFuture.runAsync(() -> {
+            TransactionTemplate tx = new TransactionTemplate(transactions);
+            tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+            tx.executeWithoutResult(status -> authorizationDao.revokeByClientId(CLIENT_ID, "ADMIN", Instant.now()));
+        }).orTimeout(20, TimeUnit.SECONDS).join());
+
+        assertThatThrownBy(() -> refresh((String) token.get("refresh_token"), null))
+                .isInstanceOf(SmartProtocolException.class)
+                .hasMessage("Refresh grant was concurrently revoked");
+        assertFamilyRevoked(code, 1);
+    }
+
     @Test
     @DisplayName("should not take a client id in other letters for the registered one")
     void shouldFindClient_onlyByItsExactId() {
@@ -498,6 +515,28 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
      * between using up a refresh token and saving the renewed grant.
      */
     public static class RevocableAuthorizationDao extends SmartAuthorizationDao {
+        private volatile Runnable afterRotation;
+
+        public void setAfterRotation(Runnable hook) {
+            afterRotation = hook;
+        }
+
+        @Override
+        public int consumeRefreshAtomically(Long id, Instant now) {
+            int result = super.consumeRefreshAtomically(id, now);
+            Runnable hook = afterRotation;
+            if (hook != null && result == 1) {
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                hook.run();
+                            }
+                        });
+            }
+            return result;
+        }
+
         private volatile Runnable beforeActivation;
         private volatile Runnable beforeRenewedGrant;
 

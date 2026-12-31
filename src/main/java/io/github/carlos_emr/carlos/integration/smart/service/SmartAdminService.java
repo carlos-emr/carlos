@@ -239,7 +239,7 @@ public class SmartAdminService {
      * Registers an enabled confidential SMART client or updates an existing registration
      * without changing its enabled state ({@code _admin.smart w}).
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SmartClient registerClient(
             LoggedInInfo admin,
             String clientId,
@@ -260,7 +260,7 @@ public class SmartAdminService {
      * locked registration's state and defaults to enabled for a new client. Changes to enablement,
      * credentials, redirect URIs or allowed scopes revoke active grants and evict cached remote JWKS.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SmartClient registerClient(
             LoggedInInfo admin,
             String clientId,
@@ -282,7 +282,7 @@ public class SmartAdminService {
      * preserves an existing client's enabled flag (preventing metadata edits from silently
      * re-enabling a disabled client) and defaults newly created clients to enabled.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SmartClient registerClient(
             LoggedInInfo admin,
             String clientId,
@@ -371,7 +371,7 @@ public class SmartAdminService {
      * @param clientId String target client identifier
      * @param enabled  boolean desired enabled state
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void setClientEnabled(LoggedInInfo admin, String clientId, boolean enabled) {
         requireAdmin(admin, "w");
         String trimmed = trimToNull(clientId);
@@ -620,6 +620,7 @@ public class SmartAdminService {
         }
         TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
         txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+        txTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         for (int attempt = 1; ; attempt++) {
             try {
                 return txTemplate.execute(status -> work.getAsInt());

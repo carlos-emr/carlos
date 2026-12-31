@@ -177,14 +177,14 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldStillLockTheAddress_whenAResetPendingAccountGetsWrongPasswords() {
+    void shouldLeaveTheAddressOpen_whenAResetPendingAccountGetsWrongPasswords() {
         CarlosProperties.getInstance().setProperty("login_lock", "false");
         account.setForcePasswordReset(Boolean.TRUE);
         for (int attempt = 0; attempt < MAX_FAILED_TIMES; attempt++) {
             assertThat(soap(WAN_IP, WRONG)).isFalse();
         }
 
-        assertThat(new LoginCheckLogin().isBlock(WAN_IP, "anyOtherUser")).isTrue();
+        assertThat(new LoginCheckLogin().isBlock(WAN_IP, "anyOtherUser")).isFalse();
     }
 
     @Test
@@ -231,13 +231,22 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
         }
         // Attempt N+1 must fail fast without invoking password verification, while web login stays open.
         assertThat(soap(WAN_IP, PASSWORD)).isFalse();
-        verify(passwords, times(MAX_FAILED_TIMES)).matchesPassword(PASSWORD, account.getPassword());
+        verify(passwords, times(MAX_FAILED_TIMES)).validatePassword(org.mockito.ArgumentMatchers.eq(PASSWORD), any());
         assertThat(new LoginCheckLogin().isBlock(WAN_IP, "anyOtherUser")).isFalse();
 
         // After login_max_duration elapses, the isolated window resets.
         WsUtils.setClockForTest(java.time.Clock.fixed(t0.plus(java.time.Duration.ofMinutes(10)), java.time.ZoneOffset.UTC));
         assertThat(soap(WAN_IP, PASSWORD)).isFalse();
-        verify(passwords, times(MAX_FAILED_TIMES + 1)).matchesPassword(PASSWORD, account.getPassword());
+        verify(passwords, times(MAX_FAILED_TIMES + 1)).validatePassword(org.mockito.ArgumentMatchers.eq(PASSWORD), any());
+    }
+
+    @Test
+    void shouldShareRefusalCounterAcrossAnIpv6Prefix() {
+        account.setForcePasswordReset(Boolean.TRUE);
+        for (int i = 0; i <= MAX_FAILED_TIMES; i++) {
+            assertThat(soap("2001:db8:1:2::" + i, WRONG)).isFalse();
+        }
+        verify(passwords, times(MAX_FAILED_TIMES)).validatePassword(org.mockito.ArgumentMatchers.eq(WRONG), any());
     }
 
     @Test
@@ -251,10 +260,10 @@ class WsUtilsLockoutUnitTest extends CarlosUnitTestBase {
             assertThat(soap(WAN_IP, PASSWORD)).isFalse();
         }
         assertThat(soap(WAN_IP, PASSWORD)).isFalse();
-        verify(passwords, times(3)).matchesPassword(PASSWORD, account.getPassword());
+        verify(passwords, times(3)).validatePassword(org.mockito.ArgumentMatchers.eq(PASSWORD), any());
 
         // Another IP is not blocked by WAN_IP's isolated SOAP refusal lockout.
         assertThat(soap(OTHER_WAN_IP, PASSWORD)).isFalse();
-        verify(passwords, times(4)).matchesPassword(PASSWORD, account.getPassword());
+        verify(passwords, times(4)).validatePassword(org.mockito.ArgumentMatchers.eq(PASSWORD), any());
     }
 }

@@ -151,6 +151,23 @@ class WebServiceLoggingAdviceUnitTest {
     }
 
     @Test
+    void shouldAuditSuccessfulCallEvenWhenTomcatCannotDecodeItsQuery() throws Throwable {
+        MethodInvocation invocation = mockInvocation();
+        var ok = org.springframework.http.ResponseEntity.ok("ok");
+        when(invocation.proceed()).thenReturn(ok);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        try (MockedStatic<RestRequestContext> _ = stubCurrentRequest(request);
+             MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
+            when(request.getParameterMap()).thenThrow(
+                    new org.apache.tomcat.util.http.InvalidParameterException("FAKE%FF"));
+            assertThat(new WebServiceLoggingAdvice().invoke(invocation)).isSameAs(ok);
+            var captor = org.mockito.ArgumentCaptor.forClass(OscarLog.class);
+            logAction.verify(() -> LogAction.addLogSynchronousInNewTransaction(captor.capture()));
+            assertThat(String.valueOf(captor.getValue().getData())).doesNotContain("FAKE%FF");
+        }
+    }
+
+    @Test
     @DisplayName("returns the proceed result and logs only the service.method name at DEBUG")
     void shouldReturnProceedResultAndLogMethodNameOnly_whenLoggingAtDebug() throws Throwable {
         MethodInvocation invocation = mockInvocation();
