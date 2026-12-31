@@ -198,6 +198,10 @@ class StandardControllerUnitTest {
             response.getWriter().write("shown");
         }
 
+        @PostMapping("/restricted-write")
+        public void write(LoggedInInfo user, HttpServletResponse response) throws IOException {
+            response.getWriter().write("written by " + user);
+        }
     }
 
     /** Answers its exceptions, one in each way. */
@@ -498,6 +502,23 @@ class StandardControllerUnitTest {
         }
     }
 
+    @Test
+    @DisplayName("should not run a handler when the session ends after the right was checked")
+    void shouldRefuse_whenSessionEndsBeforeTheHandler() throws Exception {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        try (PageServletFixture restricted = PageServletFixture.with(rights, Restricted.class, Restricted::new)) {
+            MockHttpServletRequest request = restricted.signedIn("POST", "/restricted-write");
+            when(rights.hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenAnswer(asked -> {
+                request.getSession(false).invalidate();
+                return true;
+            });
+
+            MockHttpServletResponse response = restricted.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.getContentAsString()).isEmpty();
+        }
+    }
 
     static Stream<Arguments> mistakes() {
         return Stream.of(
