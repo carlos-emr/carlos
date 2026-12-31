@@ -499,7 +499,19 @@ class MeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
                 .containsExactly("SYNWT", "Synthetic display name", "FAKE description of SYNWT", "in kg", "9");
         assertThat(notes()).isEqualTo(List.of("Measuring Instruction has been added successfully!"));
         assertThat(errors()).isEmpty();
-        inOrder(types).verify(types).lockForAddition();
+    }
+
+    @Test
+    void shouldLetTheChartsUseTheInstructionAtOnce_whenItIsStored() throws Exception {
+        when(types.findByTypeDisplayName("Synthetic display name"))
+                .thenReturn(List.of(type(3, "SYNWT", "Synthetic display name", "4")));
+
+        addInstruction();
+
+        var order = inOrder(types, inCharts);
+        order.verify(types).lockForAddition();
+        order.verify(types).persist(any());
+        order.verify(inCharts).reInit();
     }
 
     @Test

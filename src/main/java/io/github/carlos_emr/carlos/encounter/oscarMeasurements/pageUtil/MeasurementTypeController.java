@@ -104,7 +104,10 @@ public class MeasurementTypeController {
         form.check(messages);
         if (!messages.hasErrors()) {
             switch (persister.addInstruction(form.typeDisplayName(), form.measuringInstrc(), form.validation())) {
-                case ADDED -> messages.addNote("encounter.oscarMeasurements.AddMeasuringInstruction.successful", "!");
+                case ADDED -> {
+                    useInCharts();
+                    messages.addNote("encounter.oscarMeasurements.AddMeasuringInstruction.successful", "!");
+                }
                 case EXISTS -> messages.addError("error.encounter.Measurements.duplicateTypeName");
                 case NO_SUCH_TYPE -> messages.addError("errors.invalid",
                         "The display name " + form.typeDisplayName() + " (no matching measurement type found)");

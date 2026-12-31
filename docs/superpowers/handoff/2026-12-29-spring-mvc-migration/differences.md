@@ -373,6 +373,8 @@ Dnew-chart-37. Types of measurements (Administration, Customize Measurements). A
 
 Dnew-chart-38. Deleting one of several measuring instructions of a type leaves the type in its groups. It was taken out of all groups with the first instruction, although the type was still there, so the entry page of a group lost its field. It goes with the last one. `MeasurementTypePersisterIntegrationTest`. release/2026.08 has the same fault.
 
+Dnew-chart-39. A measuring instruction that has just been added is offered by the charts at once, as a new type is. The charts read the types from a list in memory, which nobody renewed, so the instruction was missing there until some other change of the types or a restart. `MeasurementTypeControllerUnitTest`. release/2026.08 has the same fault.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
