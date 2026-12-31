@@ -74,8 +74,9 @@ public class PhoneReviewController {
 
     @PostMapping("/admin/phoneReviewMarkSeen")
     @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
-    public String markSeen(@RequestParam ListName list, @RequestParam String seenToken, HttpSession session,
+    public String markSeen(@RequestParam ListName list, @RequestParam String seenToken, HttpServletRequest request,
             HttpServletResponse response) throws IOException {
+        HttpSession session = request.getSession();
         response.setHeader("Cache-Control", "no-store");
         if (!list.notes() || !(session.getAttribute(list.marker()) instanceof Seen seen) || !seen.token().equals(seenToken)) {
             return refuse(response, HttpServletResponse.SC_BAD_REQUEST);
