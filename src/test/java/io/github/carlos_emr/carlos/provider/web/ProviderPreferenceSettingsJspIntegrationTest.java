@@ -161,6 +161,10 @@ class ProviderPreferenceSettingsJspIntegrationTest {
     @DisplayName("the chart shows the notes of one year in full when nothing is stored")
     void shouldShowTwelveMonths_withoutAStoredStaleDate() throws Exception {
         assertThat(entered(pages.open(), UserProperty.STALE_NOTEDATE)).isEqualTo("-12");
+
+        // A row without a value is no choice either.
+        pages.settings.put(UserProperty.STALE_NOTEDATE, null);
+        assertThat(entered(pages.open(), UserProperty.STALE_NOTEDATE)).isEqualTo("-12");
     }
 
     @Test

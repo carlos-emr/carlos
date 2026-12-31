@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.ResourceBundle;
 import java.util.Set;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AppDefinitionDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -266,7 +267,10 @@ public class FormsService extends AbstractServiceImpl {
         UserPropertyDAO userPropertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
         String groupName = userPropertyDao.getStringValue(getLoggedInInfo().getLoggedInProviderNo(), "favourite_eform_group");
         logger.debug("favourite eform group name " + groupName);
-        if (groupName == null) return null;
+        // "None" on the page with the preferences is stored as an empty text.
+        if (StringUtils.isBlank(groupName)) {
+            return null;
+        }
         List<EForm> eforms = formsManager.getEfromInGroupByGroupName(getLoggedInInfo(), groupName);
         SummaryTo1 formSummary = new SummaryTo1(groupName, 0, null);
         List<SummaryItemTo1> summaryItems = formSummary.getSummaryItem();
