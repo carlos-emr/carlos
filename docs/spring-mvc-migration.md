@@ -257,6 +257,7 @@ refer to the 1,284 of the old version.
 | Dnew-admin-43 | Pressing "Add" twice for an entry of a lookup list stored it twice | It is stored once |
 | Dnew-admin-44 | A second click on "Create Key Pair" could make the browser drop the key file of a lab program and say that the pair exists. The name could not be used again | The same file comes again. After the download the button is off, and "Create another key pair" opens the next form |
 | Dnew-admin-30 | When a flowsheet could not be switched on or off, the list came back as after a success | The list says that something went wrong |
+| Dnew-admin-48 | When a part of the Preferences page could not be stored, the parts before it were stored all the same | All of it is stored or nothing, and a second window that saves at the same moment waits |
 
 ### Administrators and packagers
 
@@ -293,6 +294,7 @@ refer to the 1,284 of the old version.
 | Dnew-admin-32 | A backup with a space or an accent in its name was listed but could not be downloaded | It can |
 | Dnew-admin-45 | Two administrators who saved at the same moment could store the same code for two issues, or the same name for two REST clients | The second one is told that it is in use |
 | Dnew-admin-46 | The audit log had no row for a new REST client, a new key pair of a lab program, a change of who may open a schedule, and "Fix Roles in Notes". The row of a downloaded backup did not name the file | It has all of them, without any key |
+| Dnew-admin-49 | Opening the schedule for the first time stored a row in `ProviderPreference` for the provider | The defaults are shown. The first save adds the row |
 | Dnew-admin-38 | The window for a group showed a provider as free who had an appointment that began later in the same time, such as 09:05 to 09:20 for a booking from 09:00 to 09:14 | It lists every appointment that takes a part of the time |
 | Dnew-admin-39 | A day template of the schedule could be saved without a name | It is refused with a message, and the form keeps what was typed |
 | Dnew-admin-40 | In a schedule that alternates weekly, week A and week B changed places at some New Years, next at the one of 2028 to 2029 | The weeks are counted from the start of the schedule. Days that are stored already do not change. A period that began before 2023 follows the new count when it is saved again |
@@ -447,7 +449,7 @@ renamed with their class. These classes have a name that the rule does not give:
 | `MfaActions2Action` | `MfaController` |
 | `OneIdActionSupport` | `OneIdWebReplies` |
 | `TeleplanCorrectionActionWCB2Action` | `TeleplanCorrectionWcbController` |
-| `ViewPreferenceAction2Action` | `ViewPreferenceController` |
+| `ViewPreferenceAction2Action` | `ProviderPreferencesController` |
 | `WCBAction22Action` | `WcbFormController` |
 
 Some old names stay, because something outside the code knows them:

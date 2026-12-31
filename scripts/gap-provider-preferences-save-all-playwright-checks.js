@@ -107,7 +107,7 @@ async function workflow(s) {
     const slots = await slotTimes();
     h.assert(slots[0] === '08:00' && slots[1] === '08:15', `The default grid starts ${slots.slice(0, 2).join(',')}`);
     baseline = prefRow();
-    h.assert(baseline[0] === '8' && baseline[1] === '18' && baseline[2] === '15', 'The login did not create the default schedule preference');
+    h.assert(baseline.length === 0, 'Reading the schedule stored a preference row for a login that has saved nothing');
   });
 
   await s.step('a start hour after the end hour is refused by the form alert and nothing is posted', async () => {

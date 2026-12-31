@@ -44,8 +44,6 @@ import io.github.carlos_emr.carlos.commn.dao.CtlBillingServicePremiumDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
-import io.github.carlos_emr.carlos.commn.dao.EFormDao;
-import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -129,13 +127,6 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         BillingONFilenameDao billingONFilenameDao = Mockito.mock(BillingONFilenameDao.class);
         ProviderSiteDao providerSiteDao = Mockito.mock(ProviderSiteDao.class);
 
-        // Manual-billing fallback now resolves providerNo to userNo when
-        // apptProvider_no/xml_provider/providerview are all empty, which
-        // triggers ProviderPreferencesUIBean's static init (loads these DAOs
-        // via SpringUtils). Register stubs so the class loads.
-        EFormDao eFormDao = Mockito.mock(EFormDao.class);
-        EncounterFormDao encounterFormDao = Mockito.mock(EncounterFormDao.class);
-
         // SiteDao + ClinicNbrDao added so the new
         // BillingOnFormSiteContextComposer (multisite + RMA / clinic-nbr
         // pre-load) can resolve through SpringUtils. The composer itself
@@ -165,8 +156,6 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         registerMock(BillingPaymentTypeDao.class, billingPaymentTypeDao);
         registerMock(BillingONFilenameDao.class, billingONFilenameDao);
         registerMock(ProviderSiteDao.class, providerSiteDao);
-        registerMock(EFormDao.class, eFormDao);
-        registerMock(EncounterFormDao.class, encounterFormDao);
         registerMock(io.github.carlos_emr.carlos.commn.dao.SiteDao.class, siteDao);
         registerMock(io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao.class, clinicNbrDao);
         registerMock(BillingOnLookupService.class, billingONLookupService);
@@ -209,7 +198,8 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
                 new BillingOnFormSiteContextComposer(
                         siteDao, oscarAppointmentDao, clinicNbrDao, providerDao),
                 siteIdService,
-                admissionDateLoader);
+                admissionDateLoader,
+                providerPreferenceDao);
     }
 
     @AfterEach

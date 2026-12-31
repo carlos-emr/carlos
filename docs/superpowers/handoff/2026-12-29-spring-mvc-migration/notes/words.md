@@ -118,6 +118,6 @@ Traps:
 - `pom.xml`, configuration of Checkstyle, about line 2361: four excluded files do not exist.
 - `scripts/lint/annotate-improper-unicode.py` line 94 and `scripts/ci/check_gpl2_only_compliance.py` line 7 name classes that
   are gone.
-- Names in the code that still speak of actions: `ProviderPropertyAction`, `LoginResourceAction`,
+- Names in the code that still speak of actions: `LoginResourceAction`,
   `FormViewRoutes.resolveActionPath`, `ActionUtils` and `Action2Utils` below `integration/mcedt`.
 - `app/mvc/IncidentLog.java` writes "in action <class>" into the log.

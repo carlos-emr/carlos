@@ -4,11 +4,11 @@ SPDX-License-Identifier: CC-BY-4.0
 -->
 # Administration, preferences and schedule: state of the move to Spring MVC
 
-"Dnew-admin-n" are rows of `docs/spring-mvc-migration.md`; the full list of changed behaviour is `docs/superpowers/handoff/2026-12-29-spring-mvc-migration/differences/admin.md` (admin-1 to 38).
+"Dnew-admin-n" are rows of `docs/spring-mvc-migration.md`; the full list of changed behaviour is `docs/superpowers/handoff/2026-12-29-spring-mvc-migration/differences/admin.md` (admin-1 to 41).
 
 ## Converted
 - Administration: roles, privileges, unlock, login records, clinic messages, issue codes, lookup lists, REST clients, lab key pairs and the key manager, clinic numbers, backups, clinic logo, flowsheets, text templates, reports of the log, reassigning patients, merging patients (page), jobs, queues, provider linking rules, usage report.
-- Providers: adding and changing a provider record (one transaction), signature, stamp, signature pad, preference windows, laboratory and chart preferences, scratch pad, antenatal and annual planner lists.
+- Providers: the Preferences page and its save (one service, one transaction), adding and changing a provider record (one transaction), signature, stamp, signature pad, preference windows, laboratory and chart preferences, scratch pad, antenatal and annual planner lists.
 - Schedule: week setting, holidays, template codes, day templates, one date, groups of providers, group page and repeats of an appointment, appointment types.
 - Reviewed by four readers up to `71f16ea2121`; "administration" and "provider preferences" are approved. **Not reviewed**: every commit after it (preference services, group page, alternating weeks, Enter key) and the merged pages of provider record, key manager and administration (merge `585efdeea8a`).
 
@@ -21,8 +21,8 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ## Open, most important first
 1. **Browser checks** (none was run on this line): `schedule-*`, `appointment-group-copy-cut`, `appointment-lifecycle`, `concurrency-appointment-edit`, `my-groups`, `admin-*`, `assign-role`, `delegated-admin-*`, `provider-record-admin`, `provider-preferences`, `provider-signature-contact`, `provider-linking-rules`, `document-queue-identity`, `add-login-account`, `billing-bc-wcb-links`, `login`, `logout-broadcast`, `application-health`, `csrf-runtime-form-month-view-group`.
-2. **Preference page** (`providerpreference.jsp`, `providerupdatepreference.jsp`): the JSP still stores everything itself in three separate writes. It needs a service with one transaction; `ProviderPropertyAction` and `ProviderPreferencesUIBean` go with it.
-3. **Classes in the old form**: `ViewProviderPreference`, `ViewProviderUpdatePreference`, `ViewPreference`, `ViewProviderDefaultDxCode`, `ProviderRxInteractionWarningLevel`, `ProviderSignatureImage`, `ProviderView`, `ViewAppointmentAdminDay`, `ViewAppointmentAdminMonth`, `ViewErClerk`, `ViewMainMenu`, `ViewReceptionistFindProvider`, `ViewSchedulePageJs`, `ViewStoreApptInSession`, `ViewTabAlertsRefresh`, `ViewProviderEncounterPrint`, `ViewProviderEncounterSingle`, `ViewFormALPHAprint`, `ViewFormALPHAprint1`, `AdminNewGroup`, `demographic/pageUtil/DemographicMergeRecord`, `ScheduleWorkspace*` (all `*Controller`). Last, with their pages: `AppointmentAddRecord`, `AppointmentUpdateRecord`.
+2. **Rest of the preference page**: `providerpreference.jsp` takes the schedule part from `ProviderPreferenceViewModel`. The other sections still read their settings in the JSP, and its script and handlers are in the page.
+3. **Classes in the old form**: `ViewProviderDefaultDxCode`, `ProviderRxInteractionWarningLevel`, `ProviderSignatureImage`, `ProviderView`, `ViewAppointmentAdminDay`, `ViewAppointmentAdminMonth`, `ViewErClerk`, `ViewMainMenu`, `ViewReceptionistFindProvider`, `ViewSchedulePageJs`, `ViewStoreApptInSession`, `ViewTabAlertsRefresh`, `ViewProviderEncounterPrint`, `ViewProviderEncounterSingle`, `ViewFormALPHAprint`, `ViewFormALPHAprint1`, `AdminNewGroup`, `demographic/pageUtil/DemographicMergeRecord`, `ScheduleWorkspace*` (all `*Controller`). Last, with their pages: `AppointmentAddRecord`, `AppointmentUpdateRecord`.
 4. **Operations without an address of their own**: `/appointment/UpdateRecord` with `buttoncancel` (Cancel, No Show) and `/admin/AdminNewGroup` with `submit`.
 5. The eleven small classes in `schedule/web` belong into four (template, date, period, holiday).
 6. Not started: checks declared on the form classes, one model for each page, SonarCloud pass over the rewritten files, helper classes `SecurityAddSecurityHelper` and `ProviderBillCenter`.

@@ -192,6 +192,32 @@ class ProviderPreferenceSettingsJspIntegrationTest {
     }
 
     @Test
+    void shouldShowTheScheduleSettings_thatAreStored() throws Exception {
+        pages.preference.setMyGroupNo("FAKE \"A\"");
+        Document page = pages.open();
+        assertThat(entered(page, "start_hour")).isEqualTo("8");
+        assertThat(entered(page, "end_hour")).isEqualTo("18");
+        assertThat(entered(page, "every_min")).isEqualTo("15");
+        assertThat(entered(page, "mygroup_no")).isEqualTo("FAKE \"A\"");
+
+        enter(page, "start_hour", "7");
+        enter(page, "mygroup_no", "");
+        pages.save(page);
+
+        assertThat(entered(pages.open(), "start_hour")).isEqualTo("7");
+        assertThat(entered(pages.open(), "mygroup_no")).isEmpty();
+        pages.preference.setStartHour(8);
+    }
+
+    @Test
+    void shouldGiveTheNumberOfTheRequest_whenTheProviderForTicklersDoesNotExist() throws Exception {
+        pages.settings.put(UserProperty.PROVIDER_FOR_TICKLER_WARNING, "FAKE");
+
+        assertThat(pages.send(pages.open()).text()).contains("Failed to save your preferences")
+                .containsPattern("Please contact support with ID: \\S+ Please close this window");
+    }
+
+    @Test
     void shouldOfferTeamsAndBillingForms_byName() throws Exception {
         Document page = pages.open();
 

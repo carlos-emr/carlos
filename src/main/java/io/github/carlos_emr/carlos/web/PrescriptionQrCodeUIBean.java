@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -53,7 +54,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.QrCodeUtils;
 import io.github.carlos_emr.carlos.utility.QrCodeUtils.QrCodesOrientation;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean;
 
 import io.github.carlos_emr.CarlosProperties;
 import ca.uhn.hl7v2.model.v26.message.OMP_O09;
@@ -140,9 +140,7 @@ public final class PrescriptionQrCodeUIBean {
     }
 
     public static boolean isPrescriptionQrCodeEnabledForProvider(String providerNo) {
-        ProviderPreference providerPreference = ProviderPreferencesUIBean.getProviderPreference(providerNo);
-        if (providerPreference == null) providerPreference = new ProviderPreference();
-
-        return (providerPreference.isPrintQrCodeOnPrescriptions());
+        ProviderPreference stored = SpringUtils.getBean(ProviderPreferenceDao.class).find(providerNo);
+        return ProviderPreference.orDefaults(stored, providerNo).isPrintQrCodeOnPrescriptions();
     }
 }

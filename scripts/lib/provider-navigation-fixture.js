@@ -88,7 +88,7 @@ function providerNavigationFixture(sql, testUser, checkName) {
   const specifications = [{table: 'property', owner: 'provider_no',
     suffix: ` AND name IN (${Object.keys(defaults).map(q).join(',')})`}];
   if (checkName === 'schedule-links') {
-    // ProviderPreferencesUIBean changes myGroupNo/other scalars and clears the
+    // ProviderPreferenceService changes myGroupNo/other scalars and clears the
     // two submitted form collections; the quick-link collection is untouched.
     for (const table of ['ProviderPreference', 'ProviderPreferenceAppointmentScreenForm', 'ProviderPreferenceAppointmentScreenEForm']) {
       specifications.push({table, owner: 'providerNo', suffix: ''});

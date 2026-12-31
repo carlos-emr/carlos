@@ -60,7 +60,6 @@ import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.UserActivityFilter;
-import io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean;
 import java.net.URI;
 import java.nio.file.Path;
 import java.sql.Date;
@@ -219,7 +218,6 @@ class AppointmentDaySheetJspIntegrationTest {
 
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .isolateClass(ProviderPreferencesUIBean.class)
                 .bean(SecurityInfoManager.class, security)
                 .bean(SecObjPrivilegeDao.class, privileges())
                 .bean(ProviderDao.class, PROVIDERS)

@@ -47,7 +47,6 @@ class MultisiteSchedulePageStateRegressionTest {
     private static final String JSP_ROOT = "src/main/webapp/WEB-INF/jsp/";
     private static final String DAY_SHEET = "provider/appointmentprovideradminday.jsp";
     private static final String MONTH_VIEW = "provider/appointmentprovideradminmonth.jsp";
-    private static final String PREFERENCE = "provider/providerupdatepreference.jsp";
     private static final Pattern DECLARATION = Pattern.compile("<%!(.*?)%>", Pattern.DOTALL);
     /** A field declaration (not a method parameter) of any of the pages' multisite names. */
     private static final Pattern SITE_FIELD = Pattern.compile(
@@ -127,21 +126,6 @@ class MultisiteSchedulePageStateRegressionTest {
                 .isLessThan(day.indexOf("SiteChoice.offeredOrNull("));
         assertThat(month.indexOf("curUserSites = siteDao.getActiveSitesByProviderNo"))
                 .isLessThan(month.indexOf("SiteChoice.offeredOrNull("));
-    }
-
-    @Test
-    @DisplayName("should remember only a clinic the login's selector offers")
-    void shouldRememberOfferedSiteOnly_onPreferenceSave() throws IOException {
-        String preference = read(PREFERENCE);
-        assertThat(preference)
-                .contains("SiteChoice.offeredOrNull(selected_site,")
-                .contains("SiteChoice.hasAccessPrivacy(securityInfoManager, loggedInInfo)")
-                .contains("session.setAttribute(\"site_selected\", offeredSite);")
-                .doesNotContain("session.setAttribute(\"site_selected\", (selected_site.equals(\"none\") ? null : selected_site));");
-        // A site policy that cannot be read is caught with the save, before anything is stored.
-        String guarded = preference.substring(preference.indexOf("boolean saveSuccess = false;"));
-        assertThat(guarded.substring(guarded.indexOf("try {"), guarded.indexOf("updateOrCreateProviderPreferences(request)")))
-                .contains("SiteChoice.offeredOrNull(selected_site,");
     }
 
     @Test

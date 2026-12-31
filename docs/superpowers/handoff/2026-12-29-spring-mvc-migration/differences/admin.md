@@ -142,3 +142,10 @@ Who called them on the Struts version, from a search of the pages, scripts, conf
 | `/DocumentDescriptionTemplate` | six operations | each has its address | `moved-operations.tsv` |
 | `/lookupListManagerAction` | five operations | each has its address; `order` had no caller | `/lookupListManager{All,Single,AddItem,RemoveItem}` |
 | `/admin/clinicNbrManage`, `/admin/api/clientManage` | operations of the clinic numbers and REST clients | each has its address | `...Add`, `...Remove`; `...List`, `...ListTokens`, `...Add`, `...Delete`, `...RevokeToken` |
+- admin-39 Saving the Preferences page [Dnew-admin-48]. All of it is stored in one transaction or nothing: the preference row, the settings, the contact numbers and the layout of the chart. The provider's row is locked first, so a save in a second window waits. A failure that is no
+  mistake in the form gives the error page with its incident number; before, a text on the page of the save, with the earlier parts stored. A post that lacks the fields for the tickler window, the program default and "keep billing" leaves them as they are; before, it reset them. Test:
+  `ProviderPreferenceSaveUnitTest`, `ProviderPreferenceSettingsJspIntegrationTest`, `scripts/preferences-saved.test.js`.
+- admin-40 Reading the schedule, the Preferences page or the Ontario billing form stores no preference row [Dnew-admin-49]. A provider who has saved nothing sees the defaults (8 to 18 o'clock, 15 minutes). The first save adds the row. Test: `ProviderPreferencesControllerUnitTest`,
+  `ProviderPreferenceSaveUnitTest`.
+- admin-41 `/provider/ViewPreferenceAction` (default diagnostic code) refuses a code of more than four characters with 400 and says why; before, the error page of the database. An `eformId` that is not a number is a 400 for the whole form; before, it was left out. No page sends one.
+  Test: `ProviderPreferencesControllerUnitTest`.

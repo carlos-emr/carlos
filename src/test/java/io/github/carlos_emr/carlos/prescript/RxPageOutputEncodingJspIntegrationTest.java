@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
-import io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
@@ -158,7 +157,6 @@ class RxPageOutputEncodingJspIntegrationTest {
                 .file("WEB-INF/jsp/rx/SideLinksNoEditFavorites.jsp", "<td></td>")
                 .file("WEB-INF/jsp/oscarResearch/oscarDxResearch/dxJSONCodeSearch.jsp", "")
                 .isolateClass(PrescriptionQrCodeUIBean.class)
-                .isolateClass(ProviderPreferencesUIBean.class)
                 .isolateClass(RxPatientData.class)
                 .bean(SecurityInfoManager.class, security)
                 .bean(SecObjPrivilegeDao.class, privileges())

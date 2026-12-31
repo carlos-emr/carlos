@@ -109,7 +109,7 @@ class PhoneFormControlsPolicyUnitTest {
                 if (retired.matcher(source).find()) violations.add(WEB.relativize(page));
             }
         }
-        Path preferences = Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPhoneProperties.java");
+        Path preferences = Path.of("src/main/java/io/github/carlos_emr/carlos/provider/service/ProviderPhoneProperties.java");
         String source = Files.readString(preferences);
         if (source.contains("Pattern.compile(") || source.contains(".matches(")) violations.add(preferences);
         assertThat(violations).as("Page and provider-specific phone validation").isEmpty();

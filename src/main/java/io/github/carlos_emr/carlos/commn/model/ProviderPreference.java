@@ -340,6 +340,20 @@ public class ProviderPreference extends AbstractModel<String> implements Seriali
     }
 
     /**
+     * What applies to a provider: the stored preferences, or the defaults of a new row if nothing is stored yet.
+     *
+     * @param stored the stored preferences, {@code null} if there are none
+     */
+    public static ProviderPreference orDefaults(ProviderPreference stored, String providerNo) {
+        if (stored != null) {
+            return stored;
+        }
+        ProviderPreference defaults = new ProviderPreference();
+        defaults.setProviderNo(providerNo);
+        return defaults;
+    }
+
+    /**
      * Returns a detached deep copy of {@code source} with independent copies of {@code lastUpdated}
      * and all three element collections, or {@code null} when {@code source} is {@code null}.
      *

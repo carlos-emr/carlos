@@ -17,6 +17,6 @@ The four live routes are declared on the controllers of `io.github.carlos_emr.ca
 
 ## Retained preference
 
-`providerupdatepreference.jsp` accepts a single `case_program_id` on POST with preference write permission. The signed-in provider’s active programs come from `EctProgramManagerImpl.getProgramBeans`. Zero represents clinic mode or a provider without available programs. A rejected choice leaves the session unchanged. `casemgmt/prescriptions.jsp` verifies the saved choice against current membership before evaluating prescription permissions. If membership has changed, the provider’s current default applies. This choice has no effect on an open chart’s program context.
+`/provider/ViewProviderUpdatePreference` accepts a single `case_program_id` on POST with preference write permission. The signed-in provider’s active programs come from `EctProgramManagerImpl.getProgramBeans`. Zero represents clinic mode or a provider without available programs. A rejected choice leaves the session unchanged. `casemgmt/prescriptions.jsp` verifies the saved choice against current membership before evaluating prescription permissions. If membership has changed, the provider’s current default applies. This choice has no effect on an open chart’s program context.
 
 The effective `caisi` setting, its overrides and the installation default remain tracked separately in [#7211](https://github.com/carlos-emr/carlos/issues/7211).

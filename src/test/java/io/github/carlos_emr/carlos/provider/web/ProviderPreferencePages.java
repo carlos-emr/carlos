@@ -32,8 +32,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean;
-import io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
@@ -47,8 +45,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 /** The Preferences page and its Save in an embedded Tomcat. The provider's settings are kept in memory. */
 final class ProviderPreferencePages implements AutoCloseable {
     static final String PROVIDER = StoredPreferences.PROVIDER;
-    private static final String PAGE = "/WEB-INF/jsp/provider/providerpreference.jsp";
-    private static final String SAVE = "/WEB-INF/jsp/provider/providerupdatepreference.jsp";
+    private static final String PAGE = "/provider/ViewProviderPreference";
 
     private final StoredPreferences stored = new StoredPreferences();
     /** The settings by name, as a page shows them. */
@@ -65,6 +62,7 @@ final class ProviderPreferencePages implements AutoCloseable {
         preference.setProviderNo(PROVIDER);
         ProviderPreferenceDao preferences = mock(ProviderPreferenceDao.class);
         when(preferences.find(PROVIDER)).thenReturn(preference);
+        when(preferences.findForUpdate(PROVIDER)).thenReturn(preference);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
         ChartSpaceLayoutService layouts = mock(ChartSpaceLayoutService.class);
@@ -76,11 +74,8 @@ final class ProviderPreferencePages implements AutoCloseable {
         SystemPreferencesDao system = mock(SystemPreferencesDao.class);
 
         server = JspRenderServer.builder(directory)
-                .jsp(PAGE, SAVE)
+                .controller(ProviderPreferencesController.class)
                 .jsp(morePages)
-                // Their DAOs are static; the copies in this server must not reach other test classes.
-                .isolateClass(ProviderPreferencesUIBean.class)
-                .isolateClass(PrescriptionQrCodeUIBean.class)
                 .grantRole("doctor", "x", security)
                 .bean(ProviderPreferenceDao.class, preferences)
                 .bean(UserPropertyDAO.class, stored.dao)
@@ -104,9 +99,10 @@ final class ProviderPreferencePages implements AutoCloseable {
 
     /** Opens the Preferences page. */
     Document open() throws Exception {
-        return open(PAGE);
+        return render(server.open(PAGE)).document();
     }
 
+    /** Opens one of the other pages. */
     Document open(String page) throws Exception {
         return render(server.request(page).parameter("provider_no", PROVIDER)).document();
     }
@@ -139,16 +135,12 @@ final class ProviderPreferencePages implements AutoCloseable {
 
     /** Presses Save on the page, and the window closes. */
     void save(Document page) throws Exception {
-        assertThat(send(page).data()).contains("self.close()");
+        assertThat(send(page).select("[data-start=provider.preferencesSaved]")).hasSize(1);
     }
 
     /** Presses Save on the page. */
     Document send(Document page) throws Exception {
-        JspRenderServer.Request request = server.request(SAVE).post();
-        for (Connection.KeyVal field : ((FormElement) page.expectFirst("form[name=UPDATEPRE]")).formData()) {
-            request.parameter(field.key(), field.value());
-        }
-        return render(request).document();
+        return render(server.press(page.expectFirst("form[name=UPDATEPRE] [type=submit]"))).document();
     }
 
     private static JspRenderServer.RenderedPage render(JspRenderServer.Request request) throws Exception {

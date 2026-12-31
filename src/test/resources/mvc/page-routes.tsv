@@ -1434,16 +1434,16 @@
 /provider/ViewFormALPHAprint	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewFormALPHAprintController#viewFormALPHAprint	right:_appointment:r	success=view:/WEB-INF/jsp/provider/formALPHAprint.jsp
 /provider/ViewFormALPHAprint1	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewFormALPHAprint1Controller#viewFormALPHAprint1	right:_appointment:r	success=view:/WEB-INF/jsp/provider/formALPHAprint1.jsp
 /provider/ViewMainMenu	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewMainMenuController#viewMainMenu	right:_appointment:r	success=view:/WEB-INF/jsp/provider/mainMenu.jsp
-/provider/ViewPreferenceAction	POST	io.github.carlos_emr.carlos.providers.gate.ViewPreferenceController#viewPreferenceAction	right:_pref:w	success=view:/WEB-INF/jsp/provider/preference_action.jsp
+/provider/ViewPreferenceAction	POST	io.github.carlos_emr.carlos.provider.web.ProviderPreferencesController#saveDefaultDxCode	right:_pref:w	redirect:/provider/ViewProviderDefaultDxCode
 /provider/ViewProviderChangePassword	GET	io.github.carlos_emr.carlos.provider.web.PasswordChangeController#show	right:_appointment:r	view:/WEB-INF/jsp/provider/providerchangepassword.jsp
 /provider/ViewProviderDefaultDxCode	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewProviderDefaultDxCodeController#viewProviderDefaultDxCode	right:_appointment:r	success=view:/WEB-INF/jsp/provider/providerDefaultDxCode.jsp
 /provider/ViewProviderDisplayMyGroup	GET,POST	io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#showGroups	right:_admin:r	view:/WEB-INF/jsp/provider/providerdisplaymygroup.jsp
 /provider/ViewProviderEncounterPrint	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewProviderEncounterPrintController#viewProviderEncounterPrint	right:_appointment:r	success=view:/WEB-INF/jsp/provider/providerencounterprint.jsp
 /provider/ViewProviderEncounterSingle	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewProviderEncounterSingleController#viewProviderEncounterSingle	right:_appointment:r	success=view:/WEB-INF/jsp/provider/providerencountersingle.jsp
 /provider/ViewProviderNewGroup	GET,POST	io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#showNewGroup	right:_admin:w	view:/WEB-INF/jsp/provider/providernewgroup.jsp
-/provider/ViewProviderPreference	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewProviderPreferenceController#viewProviderPreference	right:_pref:r	success=view:/WEB-INF/jsp/provider/providerpreference.jsp
+/provider/ViewProviderPreference	GET,POST	io.github.carlos_emr.carlos.provider.web.ProviderPreferencesController#show	right:_pref:r	view:/WEB-INF/jsp/provider/providerpreference.jsp
 /provider/ViewProviderUpdatePassword	POST	io.github.carlos_emr.carlos.provider.web.PasswordChangeController#update	right:_appointment:w	redirect:/provider/ViewProviderChangePassword view:/WEB-INF/jsp/provider/providerupdatepassword.jsp
-/provider/ViewProviderUpdatePreference	POST	io.github.carlos_emr.carlos.providers.gate.ViewProviderUpdatePreferenceController#viewProviderUpdatePreference	right:_pref:w	success=view:/WEB-INF/jsp/provider/providerupdatepreference.jsp
+/provider/ViewProviderUpdatePreference	POST	io.github.carlos_emr.carlos.provider.web.ProviderPreferencesController#save	right:_pref:w	view:/WEB-INF/jsp/common/phoneFormError.jsp view:/WEB-INF/jsp/provider/providerupdatepreference.jsp
 /provider/ViewReceptionistFindProvider	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewReceptionistFindProviderController#viewReceptionistFindProvider	right:_appointment:r	success=view:/WEB-INF/jsp/provider/receptionistfindprovider.jsp
 /provider/ViewSchedulePageJs	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewSchedulePageJsController#viewSchedulePageJs	right:_appointment:r	success=view:/WEB-INF/jsp/provider/schedulePage.js.jsp
 /provider/ViewStoreApptInSession	POST	io.github.carlos_emr.carlos.providers.gate.ViewStoreApptInSessionController#viewStoreApptInSession	right:_appointment:r	-

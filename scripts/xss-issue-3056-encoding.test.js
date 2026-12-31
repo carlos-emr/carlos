@@ -54,16 +54,17 @@ test('#2778 ProviderViewController isolates request state, declares its right an
   assert.doesNotMatch(controller, /return null;/);
 });
 
-test('#2776 preference_action.jsp guards missing provider_no with 400 and URI-encodes redirect', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/provider/preference_action.jsp');
-  assert.match(source, /if\s*\(providerNo == null \|\| providerNo\.isBlank\(\)\)\s*\{\s*response\.sendError\(HttpServletResponse\.SC_BAD_REQUEST\);\s*return;\s*\}/);
-  assert.match(source, /SafeEncode\.forUriComponent\(providerNo\)/);
-  assert.doesNotMatch(source, /parameters\.get\("provider_no"\)\[0\]/);
+test('#2776 the default dx code guards missing provider_no with 400 and encodes it in the redirect', () => {
+  const controller = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferencesController.java');
+  const save = controller.slice(controller.indexOf('@PostMapping("/provider/ViewPreferenceAction")'));
+  assert.match(save, /if \(providerNo\.isBlank\(\)\) \{\s*throw new ResponseStatusException\(HttpStatus\.BAD_REQUEST\);/);
+  assert.match(save, /LocalAddress\.of\([^;]*\.with\("provider_no", \w+\)/);
 });
 
 test('#2771 the quick links of the preferences log no request value and take no parameter that names the operation', () => {
   const controller = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferencesController.java');
-  assert.doesNotMatch(controller, /[Ll]ogger/);
+  // A log line is a fixed text without a value.
+  assert.doesNotMatch(controller, /[Ll]ogger\(\)\.\w+\((?!"[^"{}]*"\);)/);
   assert.doesNotMatch(controller, /getParameter/);
   assert.match(controller, /@PostMapping\("\/provider\/ProviderPreferenceQuickLinkAdd"\)\s*public String addQuickLink\(@RequestParam String name, @RequestParam String url,/);
   assert.match(controller, /@PostMapping\("\/provider\/ProviderPreferenceQuickLinkRemove"\)\s*public String removeQuickLink\(@RequestParam String name,/);

@@ -462,7 +462,7 @@ underlines and numeric entities. The scripts set labels with `textContent` only.
 | Layer | Tests |
 | --- | --- |
 | DAO batch queries | `OscarAppointmentDaoProviderRangeIntegrationTest`, `DemographicCustDaoBatchIntegrationTest`, `TicklerDaoBatchIntegrationTest` |
-| Routing and preferences | `ProviderScheduleControllerUnitTest`, `ScheduleViewRouteUnitTest`, `ScheduleWorkspacePreferenceResolverUnitTest`, `ProviderPropertyActionFullFormUnitTest`, `LoginFilterUnitTest` |
+| Routing and preferences | `ProviderScheduleControllerUnitTest`, `ScheduleViewRouteUnitTest`, `ScheduleWorkspacePreferenceResolverUnitTest`, `ProviderPreferenceSaveUnitTest`, `LoginFilterUnitTest` |
 | Server side | `Schedule*UnitTest` and `*ActionUnitTest` in `src/test/java/io/github/carlos_emr/carlos/schedule/workspace/` |
 | Audit trail | `ScheduleViewAuditServiceUnitTest` in `src/test/java/io/github/carlos_emr/carlos/schedule/service/` |
 | Write contract | `MutatorActionGetRejectionContractUnitTest` |

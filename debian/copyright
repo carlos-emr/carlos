@@ -418,7 +418,7 @@ Files: .mvn/checksums/checksums.sha512
        src/test/java/io/github/carlos_emr/carlos/eform/BundledDatabaseApSqlUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/login/LoginJspMigrationRegressionTest.java
        src/test/java/io/github/carlos_emr/carlos/managers/SecurityPrivilegeSnapshotUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferenceSaveUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/provider/web/ScheduleNavigationAssetRegressionTest.java
        src/test/java/io/github/carlos_emr/carlos/schedule/service/ScheduleViewAuditServiceUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/sec/LoginFilterUnitTest.java

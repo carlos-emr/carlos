@@ -28,8 +28,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
  * Reads {@link ScheduleWorkspaceSettings} for one provider: one preference row, one batch of user
  * properties, the clinic's stored resource address and the clinic properties (#7452).
  *
- * <p>Unlike the legacy page's {@code ProviderPreferencesUIBean.getProviderPreference}, a read never
- * creates the provider's preference row: a provider without one gets the entity's defaults (8 to
+ * <p>A read never creates the provider's preference row: a provider without one gets the entity's defaults (8 to
  * 18, 15-minute slots), so a GET stays free of writes. Hours and slot length outside a usable range
  * fall back to those defaults rather than drawing an empty or endless grid.</p>
  *

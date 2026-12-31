@@ -18,8 +18,10 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.service.AppointmentQuickLinkService;
+import io.github.carlos_emr.carlos.provider.service.ProviderPreferenceService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
@@ -39,11 +41,17 @@ class ProviderPreferencesControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String ADD = "/provider/ProviderPreferenceQuickLinkAdd";
     private static final String REMOVE = "/provider/ProviderPreferenceQuickLinkRemove";
+    private static final String SHOW = "/provider/ViewProviderPreference";
+    private static final String SAVE = "/provider/ViewProviderUpdatePreference";
+    private static final String DX_CODE = "/provider/ViewPreferenceAction";
+    private static final String DX_CODE_TOO_LONG = "provider.providerupdatepreference.error.dxCodeTooLong";
     private static final String PREFERENCES = "/carlos/provider/ViewProviderPreference";
     private static final String LONGEST_ADDRESS = "https://example.invalid/" + "a".repeat(231);
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final AppointmentQuickLinkService links = mock(AppointmentQuickLinkService.class);
+    private final ProviderPreferenceService preferences = mock(ProviderPreferenceService.class);
+    private final ProviderPreferenceViewModelAssembler assembler = mock(ProviderPreferenceViewModelAssembler.class);
     private PageServletFixture pages;
     private MockHttpServletRequest request;
 
@@ -51,7 +59,7 @@ class ProviderPreferencesControllerUnitTest extends CarlosUnitTestBase {
     void setUp() {
         when(rights.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(true);
         pages = PageServletFixture.with(rights, ProviderPreferencesController.class,
-                () -> new ProviderPreferencesController(links));
+                () -> new ProviderPreferencesController(links, preferences, assembler, mock(SiteDao.class), rights));
     }
 
     @AfterEach
@@ -132,5 +140,62 @@ class ProviderPreferencesControllerUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo(reason);
         verifyNoInteractions(links);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "POST"})
+    void shouldShowThePreferences_toAUserWhoMayOnlyRead(String method) throws Exception {
+        when(rights.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(false);
+        when(rights.hasPrivilege(any(), eq("_pref"), eq("r"), isNull())).thenReturn(true);
+        Map<String, String> shown = Map.of("start_hour", "9", "end_hour", "24", "every_min", "20", "mygroup_no", "x7");
+
+        assertThat(send(method, SHOW, shown).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/provider/providerpreference.jsp");
+
+        verify(assembler).assemble("999998", new ScheduleShownForm("9", "24", "20", "x7"));
+        verifyNoInteractions(preferences);
+    }
+
+    @Test
+    void shouldOfferWhatTheScheduleShows_onlyForAUsableValue() {
+        ScheduleShownForm shown = new ScheduleShownForm("9", "24", "20", "x7");
+        assertThat(shown.startHourOr(8)).isEqualTo("9");
+        assertThat(shown.endHourOr(18)).isEqualTo("18");
+        assertThat(shown.everyMinOr(15)).isEqualTo("20");
+        assertThat(shown.groupNoOr("Group A")).isEqualTo("Group A");
+        assertThat(new ScheduleShownForm(null, null, null, null).startHourOr(8)).isEqualTo("8");
+    }
+
+    @Test
+    void shouldSaveTheDefaultDxCode_ofTheProviderWhoIsSignedIn() throws Exception {
+        MockHttpServletResponse response = send("POST", DX_CODE,
+                Map.of("provider_no", "10 1", "dxCode", "250", "new_tickler_warning_window", "enabled"));
+
+        verify(preferences).saveDefaultDxCode("999998", "250", "enabled");
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/provider/ViewProviderDefaultDxCode?provider_no=10+1");
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"'', 250, null", "null, 250, null", "999998, 05320, " + DX_CODE_TOO_LONG}, nullValues = "null")
+    void shouldRefuseTheDefaultDxCode_withoutAProviderOrWhenItIsTooLong(String provider, String code, String reason)
+            throws Exception {
+        MockHttpServletResponse response = send("POST", DX_CODE,
+                provider == null ? Map.of("dxCode", code) : Map.of("provider_no", provider, "dxCode", code));
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo(reason);
+        verifyNoInteractions(preferences);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {SAVE, DX_CODE})
+    void shouldSaveNothing_forAGetRequestOrWithoutTheRight(String address) throws Exception {
+        Map<String, String> form = Map.of("provider_no", "999998", "dxCode", "250");
+        assertThat(send("GET", address, form).getStatus()).isEqualTo(405);
+
+        when(rights.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(false);
+        when(rights.hasPrivilege(any(), eq("_pref"), eq("r"), isNull())).thenReturn(true);
+        assertThat(send("POST", address, form).getStatus()).isEqualTo(403);
+
+        verifyNoInteractions(preferences);
     }
 }
