@@ -141,7 +141,6 @@ no transaction: managers.BillingONManager.addBillingComment BillingONCHeader1Dao
 no transaction: managers.DocumentManagerImpl.addDocument DocumentDao.persist
 no transaction: managers.DocumentManagerImpl.saveDocument CtlDocumentDao.persist
 no transaction: managers.DocumentManagerImpl.updateDocument DocumentDao.merge
-no transaction: managers.MessagingManagerImpl.sendSystemMessage MsgMessageData.sendMessageReview
 no transaction: managers.MessagingManagerImpl.setMessageStatus MessageListDao.merge
 no transaction: managers.MessagingManagerImpl.setStatusOfMessage MessageListDao.merge
 no transaction: managers.MessengerDemographicManagerImpl.attachDemographicToMessage MsgDemoMapDao.persist
@@ -154,8 +153,6 @@ no transaction: managers.ProviderManager2.updateHl7OfferFileForOthers PropertyDa
 no transaction: managers.SecurityManager.upgradeSavePasswordHash SecurityDao.upgradePasswordHashIfUnchanged
 no transaction: mds.pageUtil.ReportStatusUpdateController.addComment CommonLabResultData.commentOnReviewedReport
 no transaction: mds.pageUtil.ReportStatusUpdateController.updateStatus CommonLabResultData.updateReviewedReportStatus
-no transaction: messenger.pageUtil.MsgCreateMessageController.archiveRepliedMessage MsgBulkOperationHelper.updateSelectedMessages
-no transaction: messenger.pageUtil.MsgCreateMessageController.send MsgMessageData.sendMessage2
 no transaction: prescript.pageUtil.RxAddFavoriteController.copyReviewedCard RxPrescriptionData$Prescription.AddToFavorites
 no transaction: prescript.pageUtil.RxAddFavoriteController.favouriteSavedDrug RxPrescriptionData.addToFavorites
 no transaction: prescript.pageUtil.RxDeleteFavoriteController.execute RxPrescriptionData.deleteFavorite

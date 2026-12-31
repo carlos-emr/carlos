@@ -63,7 +63,7 @@ import org.apache.commons.text.StringEscapeUtils;
  * 
  * @version 1.0
  * @since 2002
- * @see MsgCreateMessageController
+ * @see MessageComposeController
  */
 public class MsgSessionBean implements java.io.Serializable {
 

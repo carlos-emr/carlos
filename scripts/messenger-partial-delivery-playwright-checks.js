@@ -104,7 +104,7 @@ async function workflow(s) {
   contactOwned = true;
   sql.execute(`INSERT INTO groupMembers_tbl(groupID,provider_No,facilityId) VALUES(0,${q(colleagueNo)},0)`);
 
-  // Written the way MsgMessageData.sendMessage2 writes a local message.
+  // Written the way MessageDeliveryService writes a local message.
   const messageId = sql.value(`INSERT INTO messagetbl(thedate,theime,themessage,thesubject,sentby,sentto,sentbyNo,sentByLocation,type)
     VALUES(CURDATE(),CURTIME(),${q(`${marker} please reply`)},${q(subject)},'FAKE-PW sender','FAKE-PW recipient',
       ${q(SENDER)},${location},0); SELECT LAST_INSERT_ID()`);

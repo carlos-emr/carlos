@@ -37,7 +37,6 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -67,8 +66,9 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
 import io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage;
-import io.github.carlos_emr.carlos.messenger.data.MsgMessageData;
-import io.github.carlos_emr.carlos.messenger.data.MsgProviderData;
+import io.github.carlos_emr.carlos.messenger.service.MessageDeliveryService;
+import io.github.carlos_emr.carlos.messenger.service.MessageDeliveryService.Message;
+import io.github.carlos_emr.carlos.messenger.service.MessageDeliveryService.Recipients;
 import io.github.carlos_emr.carlos.messenger.util.LocalMessageRecipients;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -88,6 +88,8 @@ public class MessagingManagerImpl implements MessagingManager {
     private OscarCommLocationsDao oscarCommLocationsDao;
     @Autowired
     private MessengerDemographicManager messengerDemographicManager;
+    @Autowired
+    private MessageDeliveryService messageDeliveryService;
 
     /**
      * PREFERRED METHOD
@@ -418,50 +420,41 @@ public class MessagingManagerImpl implements MessagingManager {
             return null;
         }
 
-        //TODO transition from using the MsgMessageData Object.
-        MsgMessageData messageData = new MsgMessageData();
-        String[] recipients = removeDuplicates(systemMessage.getRecipients());
-
-        ArrayList<MsgProviderData> providerListing = messageData.getProviderStructure(loggedInInfo, recipients);
+        Recipients recipients = messageDeliveryService.find(loggedInInfo, Arrays.asList(systemMessage.getRecipients()));
         // A deactivated or unknown provider cannot receive a message. The ordinary send leaves them
         // out and still writes the message for the others; its callers (eForm notices, the bulk
         // patient dashboard) learn nothing of the omission, so the log says so. A caller that needs
         // every recipient gets null instead, and nothing is written. The log names neither the
         // recipients nor the subject, which can identify a patient.
-        int unavailable = recipients.length - providerListing.size();
-        if (providerListing.isEmpty()) {
+        int unavailable = recipients.missed();
+        if (recipients.reached().isEmpty()) {
             logger.warn("System message not sent: none of its {} recipient(s) is an active provider", unavailable);
             return null;
         }
         if (unavailable > 0 && everyRecipient) {
             logger.warn("System message not sent: {} of its {} recipients are not active providers,"
-                    + " and it must reach all of them", unavailable, recipients.length);
+                    + " and it must reach all of them", unavailable, recipients.chosen());
             return null;
         }
         if (unavailable > 0) {
             logger.warn("System message not delivered to {} of its {} recipients, who are not active providers",
-                    unavailable, recipients.length);
+                    unavailable, recipients.chosen());
         }
-        String sentToWho = messageData.createSentToString(providerListing);
-        String messageId = messageData.sendMessageReview(
-                systemMessage.getMessage(),
+        Integer messageId = messageDeliveryService.send(new Message(
                 systemMessage.getSubject(),
+                systemMessage.getMessage(),
                 systemMessage.getSentBy(),
-                sentToWho,
                 systemMessage.getSentByNo(),
-                providerListing,
                 systemMessage.getAttachment(),
                 systemMessage.getPdfAttachment(),
                 systemMessage.getType(),
-                systemMessage.getType_link());
+                systemMessage.getType_link()), recipients, () -> { });
 
-        // sendMessageReview has already read this id as a number for every recipient row it wrote.
-        Integer messageIdInteger = Integer.valueOf(messageId);
-        if (systemMessage.getAttachedDemographicNo() != null) {
-            messengerDemographicManager.attachDemographicToMessage(loggedInInfo, messageIdInteger, systemMessage.getAttachedDemographicNo());
+        if (messageId != null && systemMessage.getAttachedDemographicNo() != null) {
+            messengerDemographicManager.attachDemographicToMessage(loggedInInfo, messageId, systemMessage.getAttachedDemographicNo());
         }
 
-        return messageIdInteger;
+        return messageId;
     }
 
     /**
@@ -691,21 +684,6 @@ public class MessagingManagerImpl implements MessagingManager {
             currentLocationId = oscarCommLocationsID;
         }
         return currentLocationId;
-    }
-
-    // HELPER METHODS.
-
-    /**
-     * remove duplicate values from any string array.
-     *
-     * @param strarray
-     * @return
-     */
-    public String[] removeDuplicates(String[] strarray) {
-        List<String> arrayList = new ArrayList<String>(Arrays.asList(strarray));
-        Set<String> hashSet = new HashSet<String>(arrayList);
-        String[] outputArray = new String[hashSet.size()];
-        return hashSet.toArray(outputArray);
     }
 
     private static final void sortByDate(List<MessageTbl> list) {

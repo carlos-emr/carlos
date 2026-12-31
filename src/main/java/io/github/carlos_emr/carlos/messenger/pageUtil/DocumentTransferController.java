@@ -21,37 +21,33 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import jakarta.servlet.http.HttpServletRequest;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PostMapping;
+
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-/**
- * View gate for the document-transfer item selection page (Transfer/SelectItems.jsp).
- * Enforces _msg read privilege before forwarding to the JSP.
- * <p>
- * The selected items are POSTed from this page to
- * {@link MsgTransferPostItemsController}, which writes them into the messenger
- * session bean.
- *
- * @since 2026-04-13
- */
-@PageController
-public final class MsgTransferSelectItemsController extends PageSupport {
+/** Sends items of a chart with a message: the user ticks them on a page of their own, and a compose window opens with them. */
+@Controller
+public class DocumentTransferController {
 
-    /**
-     * Validates {@code _msg} read privilege before forwarding to the item
-     * selection JSP via the Struts {@code success} result.
-     *
-     * @return {@link #SUCCESS} when access is authorized
-     * @throws Exception never thrown here; declared to satisfy the overridden signature
-     * @since 2026-04-13
-     */
     @GetOrPostMapping("/messenger/Transfer/SelectItems")
     @RequiresPrivilege("_msg")
-    @Outcome(view = "/WEB-INF/jsp/messenger/Transfer/SelectItems.jsp")
-    public String execute() throws Exception {
-        return SUCCESS;
+    public String chooseItems() {
+        return "messenger/Transfer/SelectItems";
+    }
+
+    /** The items stand under a new key that only the compose window behind this redirect gets. */
+    @PostMapping("/messenger/Transfer/PostItems")
+    @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
+    public String sendItems(HttpServletRequest request) {
+        String composeWindow = MsgAttachmentStaging.newKey();
+        MsgAttachmentStaging.stageItems(request.getSession(), composeWindow, ChartItemSelection.of(request).toXml());
+        return "redirect:" + LocalAddress.of("/messenger/ViewCreateMessage")
+                .with(MsgAttachmentStaging.KEY_PARAMETER, composeWindow);
     }
 }

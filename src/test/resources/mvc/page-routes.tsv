@@ -709,6 +709,8 @@
 /demographic/DemographicExtensionScript	GET	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExtensionScriptController#send	right:_demographic:r	-
 /demographic/DemographicLinkMsg	GET	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController#choosePatientForMessage	right:_demographic:r	view:/WEB-INF/jsp/messenger/msgSearchDemo.jsp
 /demographic/DemographicPdfLabel	GET,POST	io.github.carlos_emr.carlos.demographic.PatientLabelController#showPatientSheet	sign-in	view:/WEB-INF/jsp/demographic/demographicpdflabel.jsp
+/demographic/DemographicLinkMsg	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController#findPatient	right:_demographic:r	view:/WEB-INF/jsp/messenger/msgSearchDemo.jsp
+/demographic/DemographicPdfLabel	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicPdfLabelController#execute	sign-in	success=view:/WEB-INF/jsp/demographic/demographicpdflabel.jsp
 /demographic/DemographicSearch	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController#search	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicsearchresults.jsp
 /demographic/DemographicSearchChoosePatient	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController#choosePatient	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicsearch2apptresults.jsp
 /demographic/DemographicUpdate	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicUpdateController#save	right:_demographic:w	forward:/demographic/DemographicEdit redirect:/demographic/DemographicEdit view:/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp view:/WEB-INF/jsp/demographic/demographicupdatearecord.jsp view:/WEB-INF/jsp/error/errorpage.jsp
@@ -1232,11 +1234,11 @@
 /mcedt/uploadsSendToMcedt	POST	io.github.carlos_emr.carlos.integration.mcedt.UploadController#send	right:_admin.billing:w	forward:/mcedt/mcedt view:/WEB-INF/jsp/mcedt/uploads.jsp
 /messenger	GET	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#show	right:_admin:r	view:/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp
 /messenger/AddMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#addMember	right:_admin:w	-
-/messenger/AdjustAttachments	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgAdjustAttachmentsController#execute	right:_msg:w	-
+/messenger/AdjustAttachments	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#saveChartItems	right:_msg:w	redirect:/demographic/DemographicLinkMsg
 /messenger/ArchiveMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#archive	right:_msg:w	view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
-/messenger/ClearMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgClearMessageController#execute	right:_msg:w	success=view:/WEB-INF/jsp/messenger/CreateMessage.jsp
+/messenger/ClearMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController#clear	right:_msg:w	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
 /messenger/CreateGroup	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#createGroup	right:_admin:w	-
-/messenger/CreateMessage	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgCreateMessageController#execute	right:_msg:w	error=view:/WEB-INF/jsp/messenger/CreateMessage.jsp submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/messenger/SentMessage.jsp
+/messenger/CreateMessage	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController#send	right:_msg:w	view:/WEB-INF/jsp/common/formSubmissionRefused.jsp view:/WEB-INF/jsp/messenger/CreateMessage.jsp view:/WEB-INF/jsp/messenger/SentMessage.jsp
 /messenger/DeleteGroup	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#deleteGroup	right:_admin:w	-
 /messenger/DeleteMessage	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#archiveOpened	right:_msg:r	view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
 /messenger/DisplayDemographicMessages	GET	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#showForPatient	right:_msg:r	view:/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp
@@ -1247,25 +1249,25 @@
 /messenger/MarkMessagesRead	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#markRead	right:_msg:w	view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
 /messenger/MarkMessagesUnread	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#markUnread	right:_msg:w	view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
 /messenger/PreviewChartItem	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController#preview	right:_msg:w	-
-/messenger/PreviewPDF	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgPreviewPDFController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/generatePreviewPDF.jsp
+/messenger/PreviewPDF	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#showChoices	right:_msg:r	view:/WEB-INF/jsp/messenger/generatePreviewPDF.jsp
 /messenger/ReDisplayMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#restore	right:_msg:w	view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
 /messenger/RemoveGroupMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#removeGroupMember	right:_admin:w	-
 /messenger/RemoveMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#removeMember	right:_admin:w	-
 /messenger/RenameGroup	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#renameGroup	right:_admin:w	redirect:/messenger
 /messenger/ReplyToAll	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageController#replyToAll	right:_msg:r	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
 /messenger/ReplyToSender	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageController#replyToSender	right:_msg:r	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
-/messenger/SendDemoMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgSendDemographicMessageController#execute	right:_msg:w	success=view:/WEB-INF/jsp/messenger/CreateMessage.jsp
-/messenger/Transfer/PostItems	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgTransferPostItemsController#execute	right:_msg:w	-
-/messenger/Transfer/SelectItems	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgTransferSelectItemsController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/Transfer/SelectItems.jsp
+/messenger/SendDemoMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController#showForPatient	right:_msg:w	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
+/messenger/Transfer/PostItems	POST	io.github.carlos_emr.carlos.messenger.pageUtil.DocumentTransferController#sendItems	right:_msg:w	redirect:/messenger/ViewCreateMessage
+/messenger/Transfer/SelectItems	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.DocumentTransferController#chooseItems	right:_msg:r	view:/WEB-INF/jsp/messenger/Transfer/SelectItems.jsp
 /messenger/UnlinkDemographicMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#unlinkFromPatient	right:_msg:w	view:/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp
 /messenger/ViewAttach	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#showChartItems	right:_msg:r	view:/WEB-INF/jsp/messenger/ViewAttachment.jsp
-/messenger/ViewCreateMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewCreateMessageController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/CreateMessage.jsp
+/messenger/ViewCreateMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController#show	right:_msg:r	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
 /messenger/ViewMessage	GET	io.github.carlos_emr.carlos.messenger.pageUtil.MessageController#show	right:_msg:r	redirect:/messenger/DisplayMessages view:/WEB-INF/jsp/messenger/ViewMessage.jsp
 /messenger/ViewMessageByPosition	GET	io.github.carlos_emr.carlos.messenger.pageUtil.MessageController#showByPosition	right:_msg:r	redirect:/messenger/ViewMessage
 /messenger/ViewPDFAttach	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#showPdfList	right:_msg:r	view:/WEB-INF/jsp/messenger/ViewPDFAttachment.jsp
 /messenger/ViewPDFFile	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#sendPdf	right:_msg:r	-
-/messenger/WriteToEncounter	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgWriteToEncounterController#execute	right:_msg:r	-
-/messenger/attachmentFrameset	GET	io.github.carlos_emr.carlos.messenger.gate.ViewAttachmentFramesetController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/attachmentFrameset.jsp
+/messenger/WriteToEncounter	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageController#writeToChart	right:_msg:r	redirect:/encounter/IncomingEncounter
+/messenger/attachmentFrameset	GET	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#showChooser	right:_msg:r	view:/WEB-INF/jsp/messenger/attachmentFrameset.jsp
 /mfa/loginMfa	GET,POST	io.github.carlos_emr.carlos.login.Login2Action#execute	public	error=view:/WEB-INF/jsp/login/loginfailed.jsp mfaHandler=view:/WEB-INF/jsp/mfa/mfa_handler.jsp provider=redirect:/provider/providercontrol
 /notification/create	POST	io.github.carlos_emr.carlos.commn.web.ProviderNotificationController#create	right:_pref:w	-
 /olis/codes	GET	io.github.carlos_emr.carlos.integration.olis.web.OlisSearchController#findCodes	right:_lab:r only:ONTARIO	-

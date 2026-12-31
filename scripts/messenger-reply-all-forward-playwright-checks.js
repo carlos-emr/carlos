@@ -64,7 +64,7 @@ async function workflow(s) {
   }
   const location = sql.value('SELECT locationId FROM oscarcommlocations WHERE current1=1 LIMIT 1');
   h.assert(/^\d+$/.test(location), 'No current messenger location is configured');
-  // Written the way MsgMessageData.sendMessage2 writes a local message to two recipients.
+  // Written the way MessageDeliveryService writes a local message to two recipients.
   const messageId = sql.value(`INSERT INTO messagetbl(thedate,theime,themessage,thesubject,sentby,sentto,sentbyNo,sentByLocation,type)
     VALUES(CURDATE(),CURTIME(),${h.sqlString(lines.join('\n'))},${h.sqlString(subject)},'FAKE-PW sender','FAKE-PW recipients',
       ${h.sqlString(SENDER)},${location},0); SELECT LAST_INSERT_ID()`);

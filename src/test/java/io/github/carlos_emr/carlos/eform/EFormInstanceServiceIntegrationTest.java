@@ -102,6 +102,7 @@ import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
+import io.github.carlos_emr.carlos.messenger.service.MessageDeliveryService;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -844,7 +845,7 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                         .thenReturn(true);
                 EFormInstanceService service = buildTransactionalService(security);
                 MessengerGroupManager contacts = messengerContacts(security);
-                MessagingManager messaging = messaging(security);
+                MessagingManager messaging = messaging(security, contacts);
 
                 AtomicBoolean deactivateBeforeSend = new AtomicBoolean();
                 List<Integer> sent = new ArrayList<>();
@@ -985,13 +986,15 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
         }
 
         /** The real Messenger send, writing through the test database's message DAOs. */
-        private MessagingManagerImpl messaging(SecurityInfoManager security) {
+        private MessagingManagerImpl messaging(SecurityInfoManager security, MessengerGroupManager contacts) {
             MessagingManagerImpl messaging = new MessagingManagerImpl();
             ReflectionTestUtils.setField(messaging, "securityInfoManager", security);
             ReflectionTestUtils.setField(messaging, "messageListDao", getBean(MessageListDao.class));
             ReflectionTestUtils.setField(messaging, "messageTblDao", getBean(MessageTblDao.class));
             ReflectionTestUtils.setField(messaging, "oscarCommLocationsDao", getBean(OscarCommLocationsDao.class));
             ReflectionTestUtils.setField(messaging, "messengerDemographicManager", mock(MessengerDemographicManager.class));
+            ReflectionTestUtils.setField(messaging, "messageDeliveryService", new MessageDeliveryService(contacts,
+                    getBean(OscarCommLocationsDao.class), getBean(MessageTblDao.class), getBean(MessageListDao.class)));
             return messaging;
         }
 

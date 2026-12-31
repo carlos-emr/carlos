@@ -492,7 +492,7 @@ every cell, so assert on phrases and glyph positions (`TestPdfs.glyphs`), not on
   (`MessageTbl.PDF_ATTACHMENT_MAX_BYTES`) since migration `V1.0.59.8`; it was a 65,535-byte `BLOB`, which held one
   chart PDF (with its fonts embedded a PDF is about 40 KB, 55 KB as base64) and cut a second off in the middle. The
   application still refuses what does not fit (a 413 when attaching, the compose page again when sending) instead of
-  letting MariaDB cut the text off, judging it as it is stored (`MsgMessageData.pdfAttachmentFits`: the send doubles
+  letting MariaDB cut the text off, judging it as it is stored (`MessageDeliveryService.pdfRecordsFit`: the send doubles
   each backslash of a title). The migration copies `messagetbl` once, so it takes as long as the table is large.
 - **`:where(…)` in a style sheet** is not known to the engine, which leaves out the whole rule. `/css/carlosPage.css` is the
   one exception: `LocalOnlyUserAgent` gives it to the engine with plain classes, see

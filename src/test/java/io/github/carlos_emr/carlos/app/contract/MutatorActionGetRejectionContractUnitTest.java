@@ -438,15 +438,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.signature.action.SaveSignatureUploadController",
                         "_con",
                         "w"),
-                // --- messenger ---
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.messenger.pageUtil.MsgTransferPostItemsController",
-                        "_msg",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.messenger.pageUtil.MsgAdjustAttachmentsController",
-                        "_msg",
-                        "w"),
                 // --- tickler ---
                 // --- document manager ---
                 Arguments.of(

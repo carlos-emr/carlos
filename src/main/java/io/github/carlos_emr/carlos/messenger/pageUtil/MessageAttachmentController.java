@@ -39,12 +39,15 @@ import org.apache.commons.codec.binary.Base64;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.Doc2PDF;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -79,6 +82,23 @@ public class MessageAttachmentController {
         return "messenger/ViewAttachment";
     }
 
+    /**
+     * Saves the ticked items for the answers to the message whose window shows them, and goes on to the search for the
+     * patient. Each compose window that is opened from this message starts with a copy of them.
+     *
+     * @param forwardKey see {@link MsgAttachmentStaging#forwardKey}
+     */
+    @PostMapping("/messenger/AdjustAttachments")
+    @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
+    public String saveChartItems(@RequestParam(name = MsgAttachmentStaging.KEY_PARAMETER, required = false) String forwardKey,
+            HttpServletRequest request) {
+        if (!MsgAttachmentStaging.isKey(forwardKey)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No message view to forward from");
+        }
+        MsgAttachmentStaging.stageItems(request.getSession(), forwardKey, ChartItemSelection.of(request).toXml());
+        return "redirect:/demographic/DemographicLinkMsg";
+    }
+
     @GetOrPostMapping("/messenger/ViewPDFAttach")
     @RequiresPrivilege("_msg")
     public String showPdfList(@RequestParam(defaultValue = "0") int attachId,
@@ -86,6 +106,19 @@ public class MessageAttachmentController {
         model.addAttribute("PDFAttachment", pdfList(find(user, attachId, chartPatientNo)));
         model.addAttribute("attId", Integer.toString(attachId));
         return "messenger/ViewPDFAttachment";
+    }
+
+    /** The window in which documents of a chart are chosen as PDFs for a message. It shows the list in a frame. */
+    @GetMapping("/messenger/attachmentFrameset")
+    @RequiresPrivilege("_msg")
+    public String showChooser() {
+        return "messenger/attachmentFrameset";
+    }
+
+    @GetOrPostMapping("/messenger/PreviewPDF")
+    @RequiresPrivilege("_msg")
+    public String showChoices() {
+        return "messenger/generatePreviewPDF";
     }
 
     /**

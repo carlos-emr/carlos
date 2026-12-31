@@ -57,7 +57,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.messenger.data.MsgMessageData;
+import io.github.carlos_emr.carlos.messenger.service.MessageDeliveryService;
 import io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPdfConfiguration.ChartNotesAudit;
 import io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPdfConfiguration.EncounterPrinter;
 import io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPdfConfiguration.PdfConverter;
@@ -110,10 +110,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 public class MsgAttachPDFController {
 
     private static final Logger logger = MiscUtils.getLogger();
-
-    /** Why the chart documents were refused: what a message holds is fixed by the column that stores it. */
-    static final String PDFS_TOO_LARGE = "The chosen chart documents are too large to send in one message."
-            + " Attach fewer of them to each message.";
 
     private final SecurityInfoManager securityInfoManager;
     private final DemographicManager demographicManager;
@@ -201,7 +197,7 @@ public class MsgAttachPDFController {
             } catch (MsgEncounterPdfComposer.PrintTooLargeException tooLarge) {
                 // Nothing has been shown, so nothing is audited. Sizes only.
                 logger.warn("Refused a chart notes preview: the print passed the {} bytes a message can carry", budget);
-                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, PDFS_TOO_LARGE);
+                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, MsgAttachmentStaging.PDFS_TOO_LARGE);
                 return null;
             } catch (CdsLegacyProjectionException unsupported) {
                 response.sendError(HttpServletResponse.SC_CONFLICT, unsupported.getMessage());
@@ -301,7 +297,7 @@ public class MsgAttachPDFController {
                 // nothing has left the chart, so nothing is audited. Sizes only.
                 logger.warn("Refused chart notes for a message: the print passed the {} bytes left of {}",
                         budget, MessageTbl.PDF_ATTACHMENT_MAX_BYTES);
-                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, PDFS_TOO_LARGE);
+                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, MsgAttachmentStaging.PDFS_TOO_LARGE);
                 return null;
             }
             pdfs[chartIndex] = printed == null ? null : Base64.getEncoder().encodeToString(printed);
@@ -318,12 +314,12 @@ public class MsgAttachPDFController {
             appendPdfRecord(records, i, pdfs[i], attachments.get(i).title());
         }
         String stored = records.getPDFAttachment();
-        if (!MsgMessageData.pdfAttachmentFits(stored)) {
+        if (!MessageDeliveryService.pdfRecordsFit(stored)) {
             // The column cuts a longer text off without a word and the last PDF would arrive in two. Nothing is
             // staged, so what was attached before stays; only sizes are logged.
             logger.warn("Refused chart PDFs of {} bytes: a message holds {}", stored.length(),
                     MessageTbl.PDF_ATTACHMENT_MAX_BYTES);
-            response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, PDFS_TOO_LARGE);
+            response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, MsgAttachmentStaging.PDFS_TOO_LARGE);
             return null;
         }
         if (chartNotesPrinted) {
@@ -349,7 +345,7 @@ public class MsgAttachPDFController {
             }
         }
         long available = MessageTbl.PDF_ATTACHMENT_MAX_BYTES
-                - MsgMessageData.pdfAttachmentStorageBytes(frames.getPDFAttachment()) - payloadBytes;
+                - MessageDeliveryService.storedSize(frames.getPDFAttachment()) - payloadBytes;
         return Math.max(0, available) / 4 * 3;
     }
 

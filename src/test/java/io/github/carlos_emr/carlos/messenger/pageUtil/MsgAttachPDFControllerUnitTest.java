@@ -50,7 +50,7 @@ import io.github.carlos_emr.carlos.commn.model.EChart;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.messenger.data.MsgMessageData;
+import io.github.carlos_emr.carlos.messenger.service.MessageDeliveryService;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -467,7 +467,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             assertThat(attach(action, "demographic", "prescriptions")).isNull();
 
             assertThat(response.getStatus()).isEqualTo(413);
-            assertThat(response.getErrorMessage()).isEqualTo(MsgAttachPDFController.PDFS_TOO_LARGE);
+            assertThat(response.getErrorMessage()).isEqualTo(MsgAttachmentStaging.PDFS_TOO_LARGE);
             assertThat(stagedPdfs()).contains("FAKE earlier attachment").doesNotContain("AAAA");
         }
 
@@ -493,7 +493,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             assertThat(attach(action, "demographic")).isNull();
 
             assertThat(response.getStatus()).isEqualTo(413);
-            assertThat(response.getErrorMessage()).isEqualTo(MsgAttachPDFController.PDFS_TOO_LARGE);
+            assertThat(response.getErrorMessage()).isEqualTo(MsgAttachmentStaging.PDFS_TOO_LARGE);
             assertThat(stagedPdfs()).contains("FAKE earlier attachment");
         }
 
@@ -519,7 +519,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(stagedPdfs()).contains("<FILE_ID>0</FILE_ID>", "<FILE_ID>1</FILE_ID>", "<FILE_ID>2</FILE_ID>");
             assertThat(stagedPdfs().length()).isGreaterThan(3 * 55_000);
-            assertThat(MsgMessageData.pdfAttachmentFits(stagedPdfs())).isTrue();
+            assertThat(MessageDeliveryService.pdfRecordsFit(stagedPdfs())).isTrue();
         }
 
         @Test
@@ -829,7 +829,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
                 assertThat(attach(action, "demographic", "currentEncounter")).isNull();
 
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-                assertThat(response.getErrorMessage()).isEqualTo(MsgAttachPDFController.PDFS_TOO_LARGE);
+                assertThat(response.getErrorMessage()).isEqualTo(MsgAttachmentStaging.PDFS_TOO_LARGE);
                 assertThat(stagedPdfs()).contains("FAKE earlier attachment").doesNotContain("All current chart notes");
                 assertThat(recordedAttachments).as("nothing left the chart").isEmpty();
                 assertThat(logs.messages()).isNotEmpty()
@@ -849,7 +849,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             // The stored order is still the chooser's (demographic, current encounter, prescriptions), although the
             // chart notes were printed last. Positions only: a failure must not print megabytes of records.
             String stored = stagedPdfs();
-            long bytesWithoutChartPayload = MsgMessageData.pdfAttachmentStorageBytes(stored)
+            long bytesWithoutChartPayload = MessageDeliveryService.storedSize(stored)
                     - Base64.getEncoder().encodeToString(encounterPdf).length();
             assertThat(printBudgets).containsExactly(
                     (MessageTbl.PDF_ATTACHMENT_MAX_BYTES - bytesWithoutChartPayload) / 4 * 3);
@@ -886,7 +886,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
 
             String stored = stagedPdfs();
             assertThat(stored).contains("<STATUS>BAD</STATUS>", "<CONTENT></CONTENT>", "<STATUS>OK</STATUS>");
-            long bytesWithoutChartPayload = MsgMessageData.pdfAttachmentStorageBytes(stored)
+            long bytesWithoutChartPayload = MessageDeliveryService.storedSize(stored)
                     - Base64.getEncoder().encodeToString(encounterPdf).length();
             assertThat(printBudgets).containsExactly(
                     (MessageTbl.PDF_ATTACHMENT_MAX_BYTES - bytesWithoutChartPayload) / 4 * 3);
@@ -911,7 +911,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             assertThat(attach(attach, "currentEncounter")).isEqualTo(DONE);
             assertThat(printBudgets).containsExactly((long) largestPdf, (long) largestPdf);
             assertThat(recordedAttachments).containsExactly(PATIENT);
-            assertThat(MsgMessageData.pdfAttachmentFits(stagedPdfs())).isTrue();
+            assertThat(MessageDeliveryService.pdfRecordsFit(stagedPdfs())).isTrue();
         }
 
         @Test
@@ -937,7 +937,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
         private int chartNotesOnlyByteBudget() {
             MsgSessionBean record = new MsgSessionBean();
             record.setAppendPDFAttachment("A", "All current chart notes and CPP");
-            int framingBytes = MsgMessageData.pdfAttachmentStorageBytes(record.getPDFAttachment()) - 1;
+            int framingBytes = MessageDeliveryService.storedSize(record.getPDFAttachment()) - 1;
             return (MessageTbl.PDF_ATTACHMENT_MAX_BYTES - framingBytes) / 4 * 3;
         }
 

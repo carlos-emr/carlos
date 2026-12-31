@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.util;
 
+import java.util.Set;
+
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -94,8 +96,8 @@ class XmlSerializationUnitTest {
         assertThat(MsgCommxml.toXML(book)).isEqualTo(XML + "<addressBook><group><address desc=\""
                 + ATTRIBUTE + "\" id=\"7\"/></group></addressBook>");
 
-        Document attachment = new MsgSendDocument().parseChecks(
-                "<root><table><item itemId='1'/><item itemId='2'>é &amp; 😀</item></table></root>", "2,");
+        Document attachment = new MsgSendDocument().keep(
+                "<root><table><item itemId='1'/><item itemId='2'>é &amp; 😀</item></table></root>", Set.of("2"));
         assertThat(MsgCommxml.toXML(attachment)).isEqualTo(
                 XML + "<root><table><item itemId=\"2\">é &amp; 😀</item></table></root>");
 

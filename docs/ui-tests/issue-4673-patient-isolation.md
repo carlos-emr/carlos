@@ -420,7 +420,7 @@ this record, found the following; each was fixed here.
   for another patient, attachments released) showed the compose page again with its subject, body,
   patient and attachments, but no recipient ticked, so sending again, as the notices say, answered
   "No valid recipients selected." The recipients ticked on the refused message are ticked again
-  (`MsgCreateMessageControllerTest`). Both tests fail without their fix.
+  (`MessageComposeControllerUnitTest`). Both tests fail without their fix.
 - **Assertions that could not fail, in the checks:**
   - `pmm-attach-note-two-window-isolation` asserted that C's copy has no appointment, but the
     source charts were opened without one. Each source chart is now entered for a visit of its

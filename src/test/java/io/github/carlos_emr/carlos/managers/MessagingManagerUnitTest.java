@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
+import io.github.carlos_emr.carlos.messenger.service.MessageDeliveryService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -90,6 +91,12 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         injectDependency(manager, "messengerDemographicManager", mockMessengerDemographicManager);
 
         loggedInInfo = mock(LoggedInInfo.class);
+    }
+
+    /** System messages are written with the mocks of this test for the contacts that this group manager knows. */
+    private void deliverTo(MessengerGroupManager groups) {
+        injectDependency(manager, "messageDeliveryService",
+                new MessageDeliveryService(groups, mockOscarCommLocationsDao, mockMessageTblDao, mockMessageListDao));
     }
 
     private void grantMsgReadPrivilege() {
@@ -689,42 +696,6 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
     }
 
     // -----------------------------------------------------------------------
-    // removeDuplicates
-    // -----------------------------------------------------------------------
-
-    @Nested
-    @DisplayName("removeDuplicates")
-    class RemoveDuplicates {
-
-        @Test
-        @DisplayName("should remove duplicate strings from array")
-        void shouldRemoveDuplicates_fromTheRecipientList() {
-            String[] input = {"111", "222", "111", "333", "222"};
-
-            String[] result = manager.removeDuplicates(input);
-
-            assertThat(result).containsExactlyInAnyOrder("111", "222", "333");
-        }
-
-        @Test
-        @DisplayName("should return same array when no duplicates")
-        void shouldReturnSame_whenNoDuplicates() {
-            String[] input = {"111", "222", "333"};
-
-            String[] result = manager.removeDuplicates(input);
-
-            assertThat(result).containsExactlyInAnyOrder("111", "222", "333");
-        }
-
-        @Test
-        @DisplayName("should throw NullPointerException when input is null")
-        void shouldThrowException_whenInputIsNull() {
-            assertThatNullPointerException()
-                    .isThrownBy(() -> manager.removeDuplicates(null));
-        }
-    }
-
-    // -----------------------------------------------------------------------
     // createContactIdentifierList (static utility)
     // -----------------------------------------------------------------------
 
@@ -787,7 +758,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldDeliverToTheLiveRecipients_whenOneRecipientIsDeactivated() {
             grantMsgWritePrivilege();
             MessengerGroupManager groups = mock(MessengerGroupManager.class);
-            registerMock(MessengerGroupManager.class, groups);
+            deliverTo(groups);
             io.github.carlos_emr.carlos.messenger.data.MsgProviderData live =
                     new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
             live.setId(new ContactIdentifier("999105"));
@@ -829,7 +800,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldLogNothing_whenEveryRecipientIsActive() {
             grantMsgWritePrivilege();
             MessengerGroupManager groups = mock(MessengerGroupManager.class);
-            registerMock(MessengerGroupManager.class, groups);
+            deliverTo(groups);
             when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenAnswer(invocation -> {
                 io.github.carlos_emr.carlos.messenger.data.MsgProviderData member =
                         new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
@@ -867,7 +838,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldLinkThePatientsToTheReturnedMessage_whenTheMessageNamesPatients() {
             grantMsgWritePrivilege();
             MessengerGroupManager groups = mock(MessengerGroupManager.class);
-            registerMock(MessengerGroupManager.class, groups);
+            deliverTo(groups);
             io.github.carlos_emr.carlos.messenger.data.MsgProviderData live =
                     new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
             live.setId(new ContactIdentifier("999105"));
@@ -896,7 +867,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldSendNothing_whenARequiredRecipientIsDeactivated() {
             grantMsgWritePrivilege();
             MessengerGroupManager groups = mock(MessengerGroupManager.class);
-            registerMock(MessengerGroupManager.class, groups);
+            deliverTo(groups);
             io.github.carlos_emr.carlos.messenger.data.MsgProviderData live =
                     new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
             live.setId(new ContactIdentifier("999105"));
@@ -925,7 +896,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldDeliverToEveryRecipient_whenEachRequiredRecipientIsActive() {
             grantMsgWritePrivilege();
             MessengerGroupManager groups = mock(MessengerGroupManager.class);
-            registerMock(MessengerGroupManager.class, groups);
+            deliverTo(groups);
             when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenAnswer(invocation -> {
                 io.github.carlos_emr.carlos.messenger.data.MsgProviderData member =
                         new io.github.carlos_emr.carlos.messenger.data.MsgProviderData();
@@ -961,7 +932,7 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
         void shouldSendNothing_whenEveryRecipientIsDeactivated() {
             grantMsgWritePrivilege();
             MessengerGroupManager groups = mock(MessengerGroupManager.class);
-            registerMock(MessengerGroupManager.class, groups);
+            deliverTo(groups);
             when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenReturn(null);
             MessengerSystemMessage systemMessage = new MessengerSystemMessage(new String[] {"999104"});
             systemMessage.setSubject("FAKE subject");

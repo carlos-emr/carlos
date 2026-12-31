@@ -291,7 +291,7 @@
 var msgEmptyMessage     = '${carlos:forJavaScript(msg_EmptyMessage)}';
 var msgNoProvider       = '${carlos:forJavaScript(msg_NoProvider)}';
 var msgSubjectTooLong   = '${carlos:forJavaScript(msg_SubjectTooLong)}';
-// messagetbl.thesubject counts Unicode code points (utf8mb4), as Array.from does; MsgCreateMessageController
+// messagetbl.thesubject counts Unicode code points (utf8mb4), as Array.from does; MessageComposeController
 // refuses a longer subject too, and that is the check that holds.
 var subjectMaxLength    = <%= MessageTbl.SUBJECT_MAX_LENGTH %>;
 var msgSelectDemographic = '${carlos:forJavaScript(msg_SelectDemographic)}';
@@ -520,7 +520,7 @@ function validateFields() {
                     <input type="hidden" name="attachmentKey" value="<%= SafeEncode.forHtmlAttribute(attachmentKey) %>">
                     <%-- One send per rendering of this form (new message, reply, reply all, forward, or a refused
                          send shown again): a double click, a re-click during a slow send or a reload of the
-                         confirmation page repeats this token and MsgCreateMessageController sends nothing more. --%>
+                         confirmation page repeats this token and MessageComposeController sends nothing more. --%>
                     <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
                            value="<%= SafeEncode.forHtmlAttribute(FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.MESSENGER_SEND, null)) %>">
                     <input type="hidden" name="archiveMessageId" value="${carlos:forHtmlAttribute(archiveMessageId)}">
@@ -618,7 +618,7 @@ function validateFields() {
                     </div><div class="col">
 					<%-- No maxlength: a browser clips a paste to maxlength in UTF-16 units (an emoji is two
 					     units, one character) before any check runs, which could drop the end of a subject
-					     without a word. validateFields and MsgCreateMessageController refuse one longer than
+					     without a word. validateFields and MessageComposeController refuse one longer than
 					     MessageTbl.SUBJECT_MAX_LENGTH characters. --%>
 					<input type="text" name="subject" id="subject" class="form-control w-75" value="${carlos:forHtmlAttribute(messageSubject)}"> </div>
                     <div id="messagediv"></div></div>

@@ -7,4 +7,3 @@ io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBCSetupController use
 io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBillingController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingSaveBillingController
 io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBillingController
 io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WcbFormController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBCSetupController
-io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessageController uses io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachPDFController
