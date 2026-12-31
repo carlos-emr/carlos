@@ -97,7 +97,7 @@ class NativeFormAddressFilterUnitTest {
 
         assertThat(chain.getRequest()).isNull();
         assertThat(exchange.response.getStatus()).isEqualTo(503);
-        FormExplanation page = (FormExplanation) exchange.request.getAttribute("formExplanation");
+        FormExplanation page = (FormExplanation) exchange.request.getAttribute("page");
         assertThat(page.form()).isEqualTo("FAKE broken");
         assertThat(page.text()).startsWith("What you did last was not saved.").contains("The files of this form are damaged").doesNotContain("digest");
         assertThat(page.links()).isEmpty();
@@ -117,7 +117,7 @@ class NativeFormAddressFilterUnitTest {
         assertThat(chain.getRequest()).isNull();
         assertThat(exchange.response.getStatus()).isEqualTo(409);
         assertThat(exchange.response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form/engine/unavailable.jsp");
-        FormExplanation page = (FormExplanation) exchange.request.getAttribute("formExplanation");
+        FormExplanation page = (FormExplanation) exchange.request.getAttribute("page");
         assertThat(page.form()).isEqualTo("FAKE visit");
         assertThat(page.text()).contains("was not saved");
         assertThat(page.links()).isEqualTo(List.of(new FormExplanation.Link("Open the form again", URL)));

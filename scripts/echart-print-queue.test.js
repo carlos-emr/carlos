@@ -139,6 +139,26 @@ test('date range queues notes whose observation dates use the chart locale', () 
   assert.deepEqual(queued, ['11']);
 });
 
+for (const [kind, observationDate, expected] of [
+  ['with a date typed without its time', {value: ' 02-Oct-2026 '}, ['0-open']],
+  ['outside the range', {value: '04-Oct-2026 09:30'}, []],
+  ['without a field for its date', null, []],
+]) {
+  test(`date range and an open note ${kind}`, () => {
+    const {context, elements} = setup('', 2);
+    elements.nc2 = {down: () => ({id: 'n0-open'})};
+    elements['print0-open'] = {id: 'print0-open'};
+    elements.observationDate = observationDate;
+    const queued = [];
+    context.noteIsQeued = () => -1;
+    context.addPrintQueue = id => queued.push(id);
+    context.alert = () => assert.fail('A valid range must not alert');
+    vm.runInContext(functions('printDateRange', 'printSetup'), context);
+    assert.equal(context.printDateRange(), true);
+    assert.deepEqual(queued, expected);
+  });
+}
+
 test('Today formats the server day through both localized calendars', () => {
   const {context, elements} = setup('');
   elements.serverDate = {value: 'irrelevant localized server text', dataset: {printDate: '2026-01-03'}};

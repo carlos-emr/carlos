@@ -113,7 +113,7 @@
                     <div class="row mb-3">
                         <div class="col-md-5">
                             <label for="service" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddService.service"/></label>
-                            <input type="text" name="service" id="service" class="form-control"/>
+                            <input type="text" name="service" id="service" maxlength="255" class="form-control" value="<carlos:encode value='${service}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
                     <input type="submit" class="btn btn-primary"

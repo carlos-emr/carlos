@@ -37,11 +37,11 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.ErrorResponse;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
@@ -84,9 +84,6 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void prepare() {
         MockServletContext context = new MockServletContext() {
-            @Override public String getRealPath(String path) {
-                return Path.of("src/main/webapp/form").toAbsolutePath().toString();
-            }
             @Override public InputStream getResourceAsStream(String path) {
                 assertThat(path).isEqualTo("/form/VTForm.xml");
                 return definition();
@@ -198,6 +195,19 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute(FLU_WARNING)).isNull();
     }
 
+    /** Opens the form and answers as the page servlet does: with its page, or with the status of a refusal. */
+    private void open() throws Exception {
+        try {
+            String page = newController(FrmSetupFormController.class).show(request.getParameter("formName"), user, request);
+            request.getRequestDispatcher("/WEB-INF/jsp/" + page + ".jsp").forward(request, response);
+        } catch (RuntimeException refused) {
+            if (!(refused instanceof ErrorResponse answer)) {
+                throw refused;
+            }
+            response.sendError(answer.getStatusCode().value());
+        }
+    }
+
     private void openWithPrescriptions(RxPrescriptionData.Prescription... prescriptions) throws Exception {
         request.setMethod("GET");
         request.setParameter("demographic_no", "101");
@@ -209,7 +219,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
              var definitions = mockStatic(EctFindMeasurementTypeUtil.class)) {
             rx.when(() -> RxPatientData.getPatient(user, 101)).thenReturn(patient);
             definitions.when(() -> EctFindMeasurementTypeUtil.checkMeasurmentTypes(any(), eq("VTForm"))).thenReturn(types);
-            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            open();
             verify(billing).findBillings(101, FLU_CODES);
             assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form/formVTForm.jsp");
         }
@@ -239,7 +249,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
                 var definitions = mockStatic(EctFindMeasurementTypeUtil.class)) {
             rx.when(() -> RxPatientData.getPatient(user, 101)).thenReturn(rxPatient);
             definitions.when(() -> EctFindMeasurementTypeUtil.checkMeasurmentTypes(any(), eq("VTForm"))).thenReturn(types);
-            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            open();
             String expected = switch (precision) {case "year" -> "2024";case "month" -> "2024-03";case "unknown" -> "Unknown";default -> "2024-01-01";};
             assertThat((List<?>) request.getAttribute("drugs")).singleElement()
                     .asString().startsWith(expected + "    ").contains("half a tablet nightly");
@@ -276,7 +286,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
             rx.when(() -> RxPatientData.getPatient(user, Integer.parseInt(patient))).thenReturn(rxPatient);
             definitions.when(() -> EctFindMeasurementTypeUtil.checkMeasurmentTypes(any(), eq("VTForm"))).thenReturn(types);
 
-            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            open();
 
             Map<?, ?> values = (Map<?, ?>) request.getAttribute("formValues");
             assertRenderedFormIdentity(patient, formId, values);
@@ -332,7 +342,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
                 var definitions = mockStatic(EctFindMeasurementTypeUtil.class)) {
             rx.when(() -> RxPatientData.getPatient(user, 101)).thenReturn(rxPatient);
             definitions.when(() -> EctFindMeasurementTypeUtil.checkMeasurmentTypes(any(), eq("VTForm"))).thenReturn(types);
-            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            open();
             assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form/formVTForm.jsp");
             assertThat(request.getAttribute("ongoingConcerns")).isEqualTo("Unavailable (chart access required)");
             verifyNoInteractions(caseManagement, charts);
@@ -432,7 +442,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
             default -> throw new IllegalArgumentException(scenario);
         }
         try (var records = mockConstruction(FrmRecordHelp.class)) {
-            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            open();
             assertThat(response.getStatus()).isEqualTo(400);
             response = new MockHttpServletResponse();
             assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
@@ -457,7 +467,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
             default -> { }
         }
         try (var records = mockConstruction(FrmRecordHelp.class)) {
-            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            open();
             assertThat(response.getStatus()).isEqualTo(400);
             response = new MockHttpServletResponse();
             assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
@@ -477,7 +487,12 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         try (var records = mockConstruction(FrmRecordHelp.class)) {
             when(forms.findPatientRecord("formVTForm", 88, 101))
                     .thenReturn(rows);
-            assertThat(setup ? newController(FrmSetupFormController.class).execute(request, response) : newController(FrmFormController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+            if (setup) {
+                open();
+            } else {
+                assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages()))
+                        .isEqualTo(PageSupport.NONE);
+            }
             assertThat(response.getStatus()).isEqualTo(400);
             verify(forms).findPatientRecord("formVTForm", 88, 101);
             verifyNoInteractions(measurements, demographics, charts);
@@ -493,7 +508,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(eq(user), anyString(), anyString(), eq("101"))).thenReturn(false);
         try (var records = mockConstruction(FrmRecordHelp.class)) {
             assertThatThrownBy(() -> {
-                if (setup) newController(FrmSetupFormController.class).execute(request, response); else newController(FrmFormController.class).execute(request, response, PageRequests.messages());
+                if (setup) open(); else newController(FrmFormController.class).execute(request, response, PageRequests.messages());
             }).isInstanceOf(SecurityException.class);
             verifyNoInteractions(forms, measurements, demographics, charts);
             assertThat(records.constructed()).isEmpty();
@@ -528,7 +543,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
             definitions.clearInvocations();
 
             assertThatThrownBy(() -> {
-                if ("setup".equals(operation)) newController(FrmSetupFormController.class).execute(request, response);
+                if ("setup".equals(operation)) open();
                 else newController(FrmFormController.class).execute(request, response, PageRequests.messages());
             }).isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
 
@@ -603,9 +618,8 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
             when(forms.findPatientRecord("formVTForm", 88, 101))
                     .thenThrow(new jakarta.persistence.PersistenceException("Synthetic lookup failure"));
 
-            assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(500);
-            assertThat(response.getErrorMessage()).isEqualTo("Unable to read form record");
+            assertThatThrownBy(this::open).as("the general error page with an incident number")
+                    .isInstanceOf(IllegalStateException.class).hasNoSuppressedExceptions();
             assertThat(response.getForwardedUrl()).isNull();
             assertThat(response.getRedirectedUrl()).isNull();
             assertThat(request.getAttribute("formPatient")).isNull();
@@ -624,7 +638,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         EncounterForm registration = new EncounterForm();
         registration.setFormValue(route);
         when(forms.findByFormTable("formVTForm")).thenReturn(List.of(registration));
-        assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        open();
         assertThat(response.getStatus()).isEqualTo(400);
         response = new MockHttpServletResponse();
         assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);

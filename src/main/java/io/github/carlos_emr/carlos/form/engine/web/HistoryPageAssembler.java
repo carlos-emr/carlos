@@ -80,7 +80,7 @@ public class HistoryPageAssembler {
                 found.problems().stream().map(problem -> new HistoryPage.Problem(problem.label(), problem.clinical())).toList(),
                 records.size(), page, pages, page == 1 ? null : FormUrls.add(url, "page", Integer.toString(page - 1)),
                 page == pages ? null : FormUrls.add(url, "page", Integer.toString(page + 1)),
-                FormUrls.address(FormUrls.PATIENT_FORMS, null, null, patient, null));
+                FormUrls.address(FormUrls.PATIENT_FORMS, null, null, patient, null), PageTexts.confidentiality());
     }
 
     private static HistoryPage.Row row(HistoryEntry entry, int patient, Map<String, String> releases, String author) {

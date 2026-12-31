@@ -109,27 +109,27 @@
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="inst-name" class="form-label">Name</label>
-                            <input type="text" name="name" id="inst-name" class="form-control" value="<carlos:encode value='${institution.name}' context="htmlAttribute"/>"/>
+                            <input type="text" name="name" id="inst-name" maxlength="255" class="form-control" value="<carlos:encode value='${institution.name}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="address" class="form-label">Address</label>
-                            <input type="text" name="address" id="address" class="form-control" value="<carlos:encode value='${institution.address}' context="htmlAttribute"/>"/>
+                            <input type="text" name="address" id="address" maxlength="255" class="form-control" value="<carlos:encode value='${institution.address}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-6">
                             <label for="city" class="form-label">City</label>
-                            <input type="text" name="city" id="city" class="form-control" value="<carlos:encode value='${institution.city}' context="htmlAttribute"/>"/>
+                            <input type="text" name="city" id="city" maxlength="100" class="form-control" value="<carlos:encode value='${institution.city}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="province" class="form-label">Province</label>
-                            <input type="text" name="province" id="province" class="form-control" value="<carlos:encode value='${institution.province}' context="htmlAttribute"/>"/>
+                            <input type="text" name="province" id="province" maxlength="100" class="form-control" value="<carlos:encode value='${institution.province}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-6">
                             <label for="postal" class="form-label">Postal Code</label>
-                            <input type="text" name="postal" id="postal" class="form-control" value="<carlos:encode value='${institution.postal}' context="htmlAttribute"/>"/>
+                            <input type="text" name="postal" id="postal" maxlength="10" class="form-control" value="<carlos:encode value='${institution.postal}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
                     <div class="row mb-2">
@@ -145,11 +145,11 @@
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="website" class="form-label">Website</label>
-                            <input type="text" name="website" id="website" class="form-control" value="<carlos:encode value='${institution.website}' context="htmlAttribute"/>"/>
+                            <input type="text" name="website" id="website" maxlength="100" class="form-control" value="<carlos:encode value='${institution.website}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-6">
                             <label for="email" class="form-label">Email</label>
-                            <input type="text" name="email" id="email" class="form-control" value="<carlos:encode value='${institution.email}' context="htmlAttribute"/>"/>
+                            <input type="text" name="email" id="email" maxlength="50" class="form-control" value="<carlos:encode value='${institution.email}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
                     <div class="row mb-3">

@@ -22,7 +22,6 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.engine.FormJpa;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
@@ -42,7 +41,6 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
-import org.springframework.core.type.filter.AssignableTypeFilter;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.stereotype.Controller;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -106,7 +104,6 @@ class EngineWiringUnitTest {
         assertThat(context.getBean("nativeFormAddresses")).isInstanceOf(NativeFormAddressFilter.class);
 
         var actions = new ClassPathScanningCandidateComponentProvider(false);
-        actions.addIncludeFilter(new AssignableTypeFilter(PageSupport.class));
         actions.addIncludeFilter(new AnnotationTypeFilter(Controller.class));
         var built = new TreeSet<String>();
         for (var action : actions.findCandidateComponents(ENGINE)) {
@@ -114,6 +111,7 @@ class EngineWiringUnitTest {
             built.add(instance.getClass().getSimpleName());
         }
         assertThat(built).contains("NativeFormController", "NativeFormSaveController", "NativeFormDraftController", "NativeFormInvokeController", "NativeFormReportController",
-                "NativeFormAssetController", "NativeFormExportController", "ExportFormsController");
+                "NativeFormAssetController", "NativeFormExportController", "ExportFormsController", "NativeFormWindowController", "NativeHistoryController",
+                "NativeHandlersController");
     }
 }

@@ -128,9 +128,8 @@ registrations remain another runtime caller.
 - `FrmFormController` / `SetupFormPageService`: XML-defined measurement forms use
   `FrmRecordHelp`; the save's TransactionTemplate also writes measurements.
   This is not a completed JPA migration.
-- `FrmFormRHPreventionController` / `FrmFormAddRHWorkFlowController`: existing
-  TransactionTemplate boundaries combine RH form, prevention and workflow
-  writes. Their record/helper portions remain to be migrated together.
+- `RhImmuneGlobulinPersister` (called by `RhImmuneGlobulinController`): one
+  transaction for each save combines the RH form, its readings and the workflow. Their record/helper portions remain to be migrated together.
 - `Rourke2017Dao` / `FormRourke2017` and `Rourke2020Dao` /
   `FormRourke2020` already map the form headers. Their transient boolean maps
   use `FormBooleanValueDao` / `FormBooleanValue` (`form_boolean_value`), including
@@ -414,7 +413,7 @@ and dead `FrmPolicyRecord` (`formNoShowPolicy`, zero UI/JSP/route/WAF callers) w
 
 1. **Tier 2A (Lab requisitions + BCINR + RhImmuneGlobulin):** `FrmLabReqRecord`,
    `FrmLabReq07Record`, `FrmLabReq10Record`, `FrmBCINRRecord`, `FrmRhImmuneGlobulinRecord`
-   (including `FrmFormRHPreventionController` / `FrmFormAddRHWorkFlowController`).
+   (including `RhImmuneGlobulinPersister`).
 2. **Tier 2B (Legacy BC perinatal & newborn):** `FrmBCARRecord`, `FrmBCAR2007Record`,
    `FrmBCAR2012Record`, `FrmBCBrithSumMoRecord`, `FrmBCBirthSumMo2008Record`,
    `FrmBCNewBornRecord`, `FrmBCNewBorn2008Record`.

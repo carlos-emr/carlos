@@ -4440,7 +4440,9 @@
     "Reviewed RxSubmittedCardsValidator: a reason or an original drug name that arrives as the text null counts as missing. The stored fields, the dates and the quantities keep their mapping.",
     "RxSavedDrugService and DrugDaoImpl reviewed with the changes of one saved drug: hide_cpp and position are changed as single columns, the rows written by discontinue are the same",
     "DrugDaoImpl and RxStashSaveService reviewed with the reasons for a drug: one more read of a drug with a lock, and the name of a class in a comment",
-    "Reviewed EctDisplayRxController once more. Its handler now calls show of the base class of the boxes, which returns the page of the box itself. The medications it reads, their order, dates, dose text, dispensing footer and titles are unchanged."
+    "Reviewed EctDisplayRxController once more. Its handler now calls show of the base class of the boxes, which returns the page of the box itself. The medications it reads, their order, dates, dose text, dispensing footer and titles are unchanged.",
+    "Reviewed SetupFormPageService after it was divided into smaller methods. The medications and allergies that it reads, the order and text of their lines and the medication line with its date precision are unchanged.",
+    "Reviewed EctDisplayRxController after its annotations and the name of its method changed. What it reads of the medications and their preference dates is unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "4b2828c1a38d1eb9fcda236f7bc533977a1390d4d5b860a7abd82d8136121295",

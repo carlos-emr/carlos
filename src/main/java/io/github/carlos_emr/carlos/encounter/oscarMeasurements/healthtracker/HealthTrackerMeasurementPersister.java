@@ -26,14 +26,19 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.commons.validator.GenericValidator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Validates a single {@link HealthTrackerEntry} and, when it passes, writes it to
@@ -115,19 +120,27 @@ public class HealthTrackerMeasurementPersister {
      *
      * @param entry the parsed form row
      * @param demographicNo the patient the Health Tracker page was opened for
-     * @param providerNo the logged-in provider, recorded as the measurement's author
+     * @param user the logged-in user, recorded as the measurement's author and in the audit log
      * @param appointmentNo the current appointment, or {@code 0} when the page was
      *        not opened from an appointment
      * @return the outcome; never {@code null}
      */
-    public EntryOutcome persist(HealthTrackerEntry entry, int demographicNo, String providerNo, int appointmentNo) {
-        return persist(entry, demographicNo, providerNo, appointmentNo,
-                validation.getValidationType(entry.measurementType(), entry.measuringInstruction()));
+    @Transactional
+    public EntryOutcome persist(HealthTrackerEntry entry, int demographicNo, LoggedInInfo user, int appointmentNo) {
+        return persist(entry, demographicNo, user.getLoggedInProviderNo(), appointmentNo,
+                validation.getValidationType(entry.measurementType(), entry.measuringInstruction()),
+                stored -> LogAction.addLogStrict(user, LogConst.ADD, LogConst.CON_MEASUREMENT,
+                        String.valueOf(stored.getId()), String.valueOf(demographicNo), null));
     }
 
     /** Uses the rules already resolved with the instruction, avoiding a second catalogue lookup. */
     public EntryOutcome persist(HealthTrackerEntry entry, int demographicNo, String providerNo, int appointmentNo,
                                 List<Validations> rules) {
+        return persist(entry, demographicNo, providerNo, appointmentNo, rules, _ -> { });
+    }
+
+    private EntryOutcome persist(HealthTrackerEntry entry, int demographicNo, String providerNo, int appointmentNo,
+                                 List<Validations> rules, Consumer<Measurement> audit) {
         List<ValidationFailure> failures = validate(entry, rules);
         if (!failures.isEmpty()) {
             return new EntryOutcome(false, failures);
@@ -168,6 +181,7 @@ public class HealthTrackerMeasurementPersister {
         }
 
         measurementDao.persist(measurement);
+        audit.accept(measurement);
         return new EntryOutcome(true, List.of());
     }
 

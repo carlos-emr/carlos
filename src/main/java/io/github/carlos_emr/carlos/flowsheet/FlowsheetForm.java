@@ -18,7 +18,10 @@ import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 public record FlowsheetForm(String name, String template, String scope, String providerNo, Integer demographicNo,
                             String triggers, String recommendationColour, String warningColour) {
 
-    /** Without the provider or the patient whom it is for, a flowsheet would be offered to nobody. */
+    /**
+     * Without the provider or the patient whom it is for, a flowsheet would be offered to nobody. Without a scope it
+     * would be offered to the whole clinic, but stand in no list of the flowsheet manager.
+     */
     boolean namesWhomItIsFor() {
         if (FlowSheetUserCreated.isProviderScope(scope)) {
             return StringUtils.isNotBlank(providerNo);

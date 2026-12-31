@@ -27,6 +27,8 @@
   // The element Ocean's toolbar draws itself into.
   const TOOLBAR_ID = 'ocean_div';
   const CONSULTATION_FORM_ID = 'EctConsultationFormRequest2Form';
+  const NEW_REFERRAL_ADDRESS = '/encounter/eReferAttach';
+  const STORED_REFERRAL_ADDRESS = '/encounter/eReferEdit';
   // The letter that the server expects before the value of each kind of attachment on the form.
   const ATTACHMENT_LETTERS = { docNo: 'D', labNo: 'L', eFormNo: 'E', hrmNo: 'H', formNo: 'F' };
 
@@ -95,13 +97,13 @@
   /**
    * Posts the attachments now on the form.
    *
-   * @param {string} operation "Attach" for a new referral | "Edit" for a stored one
+   * @param {string} address NEW_REFERRAL_ADDRESS | STORED_REFERRAL_ADDRESS
    * @param {string} [requestId] the stored consultation; none for a new referral
    * @param {string} [waitingBatches] see postEReferAttachments
    * @returns {Promise<boolean>} false when attachments of another referral still wait for Ocean; rejected
    *   when the attachments were not taken over
    */
-  async function sendAttachments(operation, requestId, waitingBatches) {
+  async function sendAttachments(address, requestId, waitingBatches) {
     const doc = root.document;
     let documents = '';
     attachmentInputs().forEach(function (input) {
@@ -115,7 +117,7 @@
     });
     const token = doc.getElementById(CONSULTATION_FORM_ID).querySelector('input[name="CSRF-TOKEN"]');
     // A lone separator is an empty list; an empty value would leave the stored attachments as they are.
-    const response = await root.CarlosOceanBridge.postEReferAttachments(resolveContextPath(doc), operation,
+    const response = await root.CarlosOceanBridge.postEReferAttachments(resolveContextPath(doc), address,
       doc.getElementById('demographicNo').value, documents || '|', 'CSRF-TOKEN', token && token.value, requestId,
       waitingBatches);
     if (response.status === 409) {
@@ -153,11 +155,11 @@
    */
   async function queueAttachments() {
     const hasAttachments = attachmentInputs().length > 0;
-    if (!await sendAttachments('Attach', undefined, mayRemoveWaiting ? 'remove' : 'ask')) {
+    if (!await sendAttachments(NEW_REFERRAL_ADDRESS, undefined, mayRemoveWaiting ? 'remove' : 'ask')) {
       if (!root.confirm(root.document.getElementById('ocean').getAttribute('data-attachments-waiting'))) {
         return false;
       }
-      if (!await sendAttachments('Attach', undefined, 'remove')) {
+      if (!await sendAttachments(NEW_REFERRAL_ADDRESS, undefined, 'remove')) {
         throw new Error('Could not clear waiting Ocean attachments');
       }
     }
@@ -198,7 +200,7 @@
    * attachment picker closes, because Ocean manages the referral and the form has no save button.
    */
   function attachOceanAttachments() {
-    sendAttachments('Edit', root.document.getElementById('requestId').value)
+    sendAttachments(STORED_REFERRAL_ADDRESS, root.document.getElementById('requestId').value)
       .catch(reportAttachmentFailure);
   }
 
@@ -227,9 +229,12 @@
     const referContainer = targetDoc.getElementById('oceanReferButton');
     const editContainer = targetDoc.getElementById('editOnOcean');
     const refInput = targetDoc.getElementById('ereferral_ref');
+    const contextPath = resolveContextPath(targetDoc);
 
     if (oceanAnchor) {
       oceanAnchor.setAttribute('data-ocean-origin', origin);
+      // Read by Ocean's own script, not by CARLOS.
+      oceanAnchor.setAttribute('data-erefer-endpoint', contextPath + '/encounter/eRefer');
     }
     if (referContainer) {
       referContainer.setAttribute('data-ocean-origin', origin);

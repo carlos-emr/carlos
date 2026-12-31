@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerEntry;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerMeasurementPersister;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementPersister;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -78,14 +79,16 @@ public class MeasurementDataController {
     private final MeasurementDao measurementDao;
     private final MeasurementTypeDao measurementTypeDao;
     private final HealthTrackerMeasurementPersister entries;
+    private final MeasurementPersister readings;
 
     public MeasurementDataController(SecurityInfoManager securityInfoManager, MeasurementDao measurementDao,
                                      MeasurementTypeDao measurementTypeDao,
-                                     HealthTrackerMeasurementPersister entries) {
+                                     HealthTrackerMeasurementPersister entries, MeasurementPersister readings) {
         this.securityInfoManager = securityInfoManager;
         this.measurementDao = measurementDao;
         this.measurementTypeDao = measurementTypeDao;
         this.entries = entries;
+        this.readings = readings;
     }
 
     /**
@@ -98,17 +101,17 @@ public class MeasurementDataController {
                            @RequestParam String measurementType) throws IOException {
         int patient = patient(request, user, SecurityInfoManager.READ);
 
-        ObjectNode readings = JSON.createObjectNode();
+        ObjectNode found = JSON.createObjectNode();
         for (Measurement measurement : measurementDao.findByType(patient, measurementType)) {
             Date observed = measurement.getDateObserved();
             ObjectNode reading = JSON.valueToTree(measurement);
             reading.put("dateObservedLocal", observed == null ? null : ConversionUtils.toDateString(observed));
-            readings.set(measurement.getId().toString(), reading);
+            found.set(measurement.getId().toString(), reading);
         }
-        if (readings.isEmpty()) {
-            readings.put("-1", "No Results Found");
+        if (found.isEmpty()) {
+            found.put("-1", "No Results Found");
         }
-        JsonResponseWriter.write(response, readings);
+        JsonResponseWriter.write(response, found);
     }
 
     /** Files the reading, or answers why the rule of its type does not allow it. */
@@ -144,7 +147,7 @@ public class MeasurementDataController {
         reading.setDataField(form.value());
         reading.setMeasuringInstruction(form.instruction());
         reading.setDateObserved(observed);
-        measurementDao.persist(reading);
+        readings.add(user, List.of(reading));
         JsonResponseWriter.write(response, Map.of("success", true));
     }
 

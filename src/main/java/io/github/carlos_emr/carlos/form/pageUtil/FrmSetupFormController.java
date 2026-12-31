@@ -29,179 +29,62 @@
 
 package io.github.carlos_emr.carlos.form.pageUtil;
 
-import java.util.*;
-import java.util.regex.Pattern;
-
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
-import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
-/*
- * @Author: Ivy Chan
- * @Company: iConcept Technologes Inc.
- * @Created on: October 31, 2004
+/**
+ * Opens a form that writes to the measurements, a new one or a stored one.
+ *
+ * <p>Such a form consists of the page {@code form<name>.jsp}, the measurements in {@code form/<name>.xml}, the table
+ * {@code form<name>} with a column for each field of the page, and its row in {@code encounterForm}. The Vascular
+ * Tracker ({@code VTForm}) is an example.</p>
  */
+@Controller
+public class FrmSetupFormController {
 
-@PageController
-public final class FrmSetupFormController extends PageSupport {
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient EncounterFormDao encounterFormDao;
-    private final transient SetupFormPageService setupForms;
+    private final SecurityInfoManager security;
+    private final SetupFormNameResolver names;
+    private final SetupFormPageService pages;
 
-    public FrmSetupFormController(SecurityInfoManager securityInfoManager, EncounterFormDao encounterFormDao,
-            SetupFormPageService setupForms) {
-        this.securityInfoManager = securityInfoManager;
-        this.encounterFormDao = encounterFormDao;
-        this.setupForms = setupForms;
+    public FrmSetupFormController(SecurityInfoManager security, SetupFormNameResolver names,
+            SetupFormPageService pages) {
+        this.security = security;
+        this.names = names;
+        this.pages = pages;
     }
 
-    // Pattern to validate form names - only alphanumeric characters and underscores allowed
-    private static final Pattern VALID_FORM_NAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]+$");
-
+    /** @param formName the name of the form in its registered address */
     @GetOrPostMapping("/form/SetupForm")
-    @RequiresSignIn("checks _demographic and _form for the patient")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        final String demo;
-        final String formId;
-        try {
-            demo = EncounterPatientContext.requireDemographicNo(request);
-            formId = requireFormId(request);
-        } catch (IllegalArgumentException invalidContext) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form patient or record");
-            return NONE;
-        }
-        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demo, "_demographic", "w");
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", demo)) {
+    @RequiresSignIn("asks for write access to _demographic and read access to _form for the patient")
+    public String show(@RequestParam(required = false) String formName, LoggedInInfo user,
+            HttpServletRequest request) {
+        String patient = EncounterPatientContext.requireDemographicNo(request);
+        String formId = formId(request);
+        PatientRecordAccess.require(security, user, patient, "_demographic", SecurityInfoManager.WRITE);
+        if (!security.hasPrivilege(user, "_form", SecurityInfoManager.READ, patient)) {
             throw new SecurityException("missing required sec object (_form)");
         }
-
-        /**
-         * To create a new form which can write to measurement, you need to ...
-         * Create a xml file with all the measurement types named <formName>.xml (check form/VTForm.xml as an example)
-         * Create a new jsp file named <formName>.jsp (check form/formVT.jsp)
-         * Create a new table named form<formName> which include the name of all the input elements in the <formName>.jsp
-         * Add the form description to encounterForm table of the database
-         **/
-        //System.gc();
-        MiscUtils.getLogger().debug("SetupFormAction is called");
-        String formName = request.getParameter("formName");
-        
-        // Validate formName before using it as a file stem, redirect target, or table suffix.
-        if (formName == null || !isAllowedSetupFormName(formName)) {
-            MiscUtils.getLogger().warn("Invalid form name attempted");
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form name");
-            return NONE;
-        }
-
-        return setupForms.show(request, response, loggedInInfo, demo, formId, formName, null);
+        String registered = names.registeredName(formName)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST));
+        return pages.show(request, user, patient, formId, registered, null);
     }
 
-    /** Both legacy form-ID spellings must identify the same record, or a new form (0). */
-    static String requireFormId(HttpServletRequest request) {
-        String formId = null;
-        for (String name : new String[]{"formId", "value(formId)"}) {
-            String[] submitted = request.getParameterValues(name);
-            if (submitted == null) continue;
-            for (String value : submitted) {
-                if (value == null || !value.matches("[0-9]{1,10}")) {
-                    throw new IllegalArgumentException("Invalid form record");
-                }
-                String candidate = Integer.toString(Integer.parseInt(value));
-                if (formId != null && !formId.equals(candidate)) {
-                    throw new IllegalArgumentException("Conflicting form records");
-                }
-                formId = candidate;
-            }
+    private static String formId(HttpServletRequest request) {
+        try {
+            return SetupFormNameResolver.requireFormId(request);
+        } catch (IllegalArgumentException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        return formId == null ? "0" : formId;
-    }
-
-    /**
-     * Validates that a form name contains only safe characters to prevent path traversal attacks.
-     * Only allows alphanumeric characters and underscores.
-     * 
-     * @param formName The form name to validate
-     * @return true if the form name is valid, false otherwise
-     */
-    private boolean isValidFormName(String formName) {
-        if (formName == null || formName.isEmpty()) {
-            return false;
-        }
-        
-        // Check for path traversal attempts
-        if (formName.contains("..") || formName.contains("/") || formName.contains("\\")) {
-            return false;
-        }
-        
-        // Only allow alphanumeric characters and underscores
-        return VALID_FORM_NAME_PATTERN.matcher(formName).matches();
-    }
-
-    private boolean isAllowedSetupFormName(String formName) {
-        return validateSetupFormName(formName) != null;
-    }
-
-    private String validateSetupFormName(String formName) {
-        if (!isValidFormName(formName)) {
-            return null;
-        }
-
-        String expectedTable = "form" + formName;
-        List<EncounterForm> configuredForms = encounterFormDao.findByFormTable(expectedTable);
-        for (EncounterForm configuredForm : configuredForms) {
-            String formValue = configuredForm.getFormValue();
-            if (isSetupFormEndpoint(formValue) && containsFormNameParameter(formValue, formName)) {
-                return formName;
-            }
-        }
-        return null;
-    }
-
-    private boolean isSetupFormEndpoint(String formValue) {
-        if (formValue == null) {
-            return false;
-        }
-
-        int index = formValue.indexOf("SetupForm");
-        while (index >= 0) {
-            boolean hasRoutePrefix = index == 0 || formValue.charAt(index - 1) == '/';
-            int next = index + "SetupForm".length();
-            if (formValue.startsWith(".do", next)) next += 3;
-            boolean hasRouteSuffix = next == formValue.length()
-                    || formValue.charAt(next) == '?'
-                    || formValue.charAt(next) == '&'
-                    || formValue.charAt(next) == '#';
-            if (hasRoutePrefix && hasRouteSuffix) {
-                return true;
-            }
-            index = formValue.indexOf("SetupForm", next);
-        }
-        return false;
-    }
-
-    private boolean containsFormNameParameter(String formValue, String formName) {
-        String marker = "formName=" + formName;
-        int index = formValue.indexOf(marker);
-        if (index < 0) {
-            return false;
-        }
-        if (index > 0 && formValue.charAt(index - 1) != '?' && formValue.charAt(index - 1) != '&') {
-            return false;
-        }
-        int next = index + marker.length();
-        return next == formValue.length() || formValue.charAt(next) == '&' || formValue.charAt(next) == '#';
     }
 }

@@ -84,32 +84,39 @@ class NativeFormRoutesUnitTest {
 
     private Exchange save(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeSave", body);
-        assertThat(new NativeFormSaveController(forms, audit).execute(exchange.request, exchange.response)).isEqualTo("none");
+        new NativeFormSaveController(forms, audit).nativeSave(exchange.request, exchange.response);
         return exchange;
     }
 
     private Exchange report(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeReport", body);
-        assertThat(new NativeFormReportController(forms, audit, catalog).execute(exchange.request, exchange.response)).isEqualTo("none");
+        new NativeFormReportController(forms, audit, catalog).nativeReport(exchange.request, exchange.response);
         return exchange;
     }
 
     private Exchange invoke(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeInvoke", body);
-        assertThat(new NativeFormInvokeController(forms, audit).execute(exchange.request, exchange.response)).isEqualTo("none");
+        new NativeFormInvokeController(forms, audit).nativeInvoke(exchange.request, exchange.response);
         return exchange;
     }
 
     private Exchange draft(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeDraft", body);
-        assertThat(new NativeFormDraftController(forms, audit).execute(exchange.request, exchange.response)).isEqualTo("none");
+        new NativeFormDraftController(forms, audit).nativeDraft(exchange.request, exchange.response);
         return exchange;
     }
 
     private Exchange window(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeWindow", body);
-        assertThat(new NativeFormWindowController(forms, audit).execute(exchange.request, exchange.response)).isEqualTo("none");
+        new NativeFormWindowController(forms, audit).nativeWindow(exchange.request, exchange.response);
         return exchange;
+    }
+
+    /** Every route that takes JSON, by the name of its handler. */
+    private Map<String, Object> handlers() {
+        return Map.of("nativeSave", new NativeFormSaveController(forms, audit), "nativeDraft", new NativeFormDraftController(forms, audit),
+                "nativeInvoke", new NativeFormInvokeController(forms, audit), "nativeWindow", new NativeFormWindowController(forms, audit),
+                "nativeReport", new NativeFormReportController(forms, audit, catalog));
     }
 
     private Exchange export(String... parameters) throws Exception {
@@ -242,12 +249,11 @@ class NativeFormRoutesUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"})
     void shouldRefuseEveryContentType_thatAnotherSiteCanSend(String contentType) throws Exception {
-        for (FormRouteController action : List.of(new NativeFormSaveController(forms, audit), new NativeFormDraftController(forms, audit), new NativeFormInvokeController(forms, audit),
-                new NativeFormReportController(forms, audit, catalog))) {
+        for (Map.Entry<String, Object> handler : handlers().entrySet()) {
             Exchange exchange = Exchange.post("/form/x", SAVE);
             exchange.request.setContentType(contentType);
 
-            assertThat(action.execute(exchange.request, exchange.response)).isEqualTo("none");
+            PageRequests.call(handler.getValue(), handler.getKey(), exchange.request, exchange.response);
 
             assertRefused(exchange, 415, "invalid");
         }
@@ -312,7 +318,7 @@ class NativeFormRoutesUnitTest {
             exchange.request.addParameter(name, "12");
             exchange.request.addParameter(name, "12");
 
-            new NativeFormSaveController(forms, audit).execute(exchange.request, exchange.response);
+            new NativeFormSaveController(forms, audit).nativeSave(exchange.request, exchange.response);
 
             assertRefused(exchange, 400, "invalid");
         }
@@ -322,12 +328,7 @@ class NativeFormRoutesUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "post"})
     void shouldRefuseEveryOtherMethod_beforeAnythingRuns(String method) throws Exception {
-        Map<String, FormRouteController> handlers = Map.of("nativeSave", new NativeFormSaveController(forms, audit),
-                "nativeDraft", new NativeFormDraftController(forms, audit),
-                "nativeInvoke", new NativeFormInvokeController(forms, audit),
-                "nativeWindow", new NativeFormWindowController(forms, audit),
-                "nativeReport", new NativeFormReportController(forms, audit, catalog));
-        for (Map.Entry<String, FormRouteController> handler : handlers.entrySet()) {
+        for (Map.Entry<String, Object> handler : handlers().entrySet()) {
             Exchange exchange = Exchange.post("/form/x", SAVE);
             exchange.request.setMethod(method);
 

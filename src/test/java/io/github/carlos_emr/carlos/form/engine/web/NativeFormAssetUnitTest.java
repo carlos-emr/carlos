@@ -82,7 +82,7 @@ class NativeFormAssetUnitTest {
     private Exchange request(String manifest, String path, String etag) throws Exception {
         Exchange exchange = Exchange.get("/form/nativeAsset", "manifest", manifest, "path", path);
         if (etag != null) exchange.request.addHeader("If-None-Match", etag);
-        assertThat(new NativeFormAssetController(audit, catalog, security).execute(exchange.request, exchange.response)).isEqualTo("none");
+        new NativeFormAssetController(audit, catalog, security).nativeAsset(exchange.request, exchange.response);
         return exchange;
     }
 

@@ -89,7 +89,8 @@ public class ConsultationSpecialistController {
                     if (refusal != null) {
                         return refusal;
                     }
-                    ConsultationDirectorySubmission.saved(claim, specialist.getId());
+                    ConsultationDirectorySubmission.saved(request, claim, specialist.getId());
+                    model.addAttribute("specialist", form.forTheNextOne());
                     return FORM;
                 }, id -> {
                     ProfessionalSpecialist added = professionalSpecialistDao.find(id);
@@ -97,6 +98,7 @@ public class ConsultationSpecialistController {
                         return null;
                     }
                     nameIn(model, added);
+                    model.addAttribute("specialist", form.forTheNextOne());
                     return FORM;
                 });
     }
@@ -194,9 +196,7 @@ public class ConsultationSpecialistController {
     }
 
     private static void requireFits(PageMessages messages, String label, String value, int width) {
-        if (value != null && value.codePointCount(0, value.length()) > width) {
-            messages.addError("Appointment.textTooLong", messages.text(LABEL + label), width);
-        }
+        ConsultationDirectoryText.requireFits(messages, LABEL + label, value, width);
     }
 
     private static PhoneColumnForm phones(HttpServletRequest request, ProfessionalSpecialist row) {

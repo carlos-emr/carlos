@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.flowsheet;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -34,6 +35,10 @@ import static org.mockito.Mockito.when;
 /** Flowsheet 7 of a clinic, and a user who may see and change it. */
 abstract class FlowsheetUnitTestBase extends CarlosUnitTestBase {
 
+    /** No XML, XML that breaks off, and the XML of something else. */
+    static final List<String> UNREADABLE = List.of("", "<flowsheet>",
+            "<list xmlns=\"flowsheets.oscarehr.org\"><item measurement_type=\"WT\"/></list>");
+
     final FlowSheetUserCreatedDao flowsheets = mock(FlowSheetUserCreatedDao.class);
     final FlowsheetDefinitionService definitions = new FlowsheetDefinitionService(flowsheets);
     final FlowSheetUserCreated flowsheet = new FlowSheetUserCreated();
@@ -60,6 +65,14 @@ abstract class FlowsheetUnitTestBase extends CarlosUnitTestBase {
     void define(String items, String measurements) {
         flowsheet.setXmlContent("<flowsheet xmlns=\"flowsheets.oscarehr.org\" name=\"FAKE\">"
                 + "<header display_name=\"General\">" + items + "</header>" + measurements + "</flowsheet>");
+    }
+
+    /** A flowsheet with the prevention PSA and the measurement PSA, which has a description. */
+    void definePsaTwice(boolean measurementFirst, String rules) {
+        String measurement = "<item measurement_type=\"PSA\" display_name=\"FAKE result\">" + rules + "</item>";
+        String prevention = "<item prevention_type=\"PSA\" display_name=\"FAKE screening\">" + rules + "</item>";
+        define(measurementFirst ? measurement + prevention : prevention + measurement,
+                "<measurement type=\"PSA\" measuringInstrc=\"in ug/L\"/>");
     }
 
     /** The definition that was stored last. */

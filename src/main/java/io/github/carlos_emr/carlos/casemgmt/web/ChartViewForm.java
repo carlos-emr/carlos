@@ -36,7 +36,7 @@ import java.util.List;
  * @param tab                the tab of the tabbed chart; another text than the name of a tab opens the first one
  * @param ajaxview           {@code ajaxView} if the page asks only for its notes
  * @param newCaseManagement  whether the chart opens in the new layout, if the session has not decided it yet
- * @param hideActiveIssue    whether the resolved issues are hidden; they are if the page says nothing
+ * @param hideActiveIssue    {@code false} to show the resolved issues as well
  * @param prescipt_view      {@code all} for the expired prescriptions as well (the pages spell it so)
  * @param check_issue        the issues to show notes for, each as its number, a dot and its code
  * @param filter_providers   the names of the providers to show notes of
@@ -56,7 +56,7 @@ public record ChartViewForm(String tab, String ajaxview, String newCaseManagemen
     }
 
     boolean hidesResolvedIssues() {
-        return hideActiveIssue == null || Boolean.parseBoolean(hideActiveIssue);
+        return !"false".equals(hideActiveIssue);
     }
 
     boolean showsExpiredPrescriptions() {

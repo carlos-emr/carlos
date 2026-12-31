@@ -1395,16 +1395,6 @@ class HttpMethodGuardFilterUnitTest {
             verify(chain, never()).doFilter(any(), any());
         }
 
-        @Test
-        @DisplayName("should block a Select Forms reorder sent by GET")
-        void shouldBlock_forFormSelectForward() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/form/select",
-                    "forward", "add", "selectedAddTypes", "2 Minute Walk");
-
-            assertThat(res.getStatus()).isEqualTo(405);
-            verify(chain, never()).doFilter(any(), any());
-        }
-
         @ParameterizedTest
         @ValueSource(strings = {"GET", "HEAD"})
         @DisplayName("should block a Teleplan file generation that is not posted")

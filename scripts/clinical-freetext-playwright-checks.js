@@ -253,7 +253,7 @@ const WORKFLOWS = [
     // checkForm() sets `service` before it submits and refuses without one (it also
     // flips the page's `saved` flag, but that input has an id and no name, so the
     // browser never posts it and the replay must not either). This URL carries no requestId and
-    // EctViewRequestController sets no reqId attribute, so ConsultationFormRequest.jsp always
+    // ConsultationController sets no reqId attribute, so ConsultationFormRequest.jsp always
     // renders the new-request form, and its Submit button is what stores the prose.
     // The form saves once per rendering (issue #4225) and refuses other text under a used token (HTTP
     // 409), so the replays carry none.

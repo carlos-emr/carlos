@@ -51,6 +51,12 @@ public record ConsultationSpecialistForm(String firstName, String lastName, Stri
                 specialist.getHideFromView(), specialist.getEformId());
     }
 
+    /** The form for another specialist of the same clinic: somebody who adds one often adds several. */
+    ConsultationSpecialistForm forTheNextOne() {
+        return new ConsultationSpecialistForm(null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, institution, department, hideFromView, eformId);
+    }
+
     /** Everything but the phone numbers, which have checks and a history of their own. */
     void copyTo(ProfessionalSpecialist specialist) {
         specialist.setFirstName(firstName);

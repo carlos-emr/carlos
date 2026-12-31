@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.form.LegacyFormColumns;
 import io.github.carlos_emr.carlos.form.LegacyFormColumns.Column;
 import io.github.carlos_emr.carlos.util.NativeQueryValues;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import jakarta.persistence.Tuple;
 import java.util.ArrayList;
@@ -53,6 +54,8 @@ import org.springframework.cache.CacheManager;
 import org.springframework.cache.Cache;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> implements EncounterFormDao {
@@ -260,6 +263,13 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
             return copyList(results);
         }
         return results;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<EncounterForm> findAllForUpdate() {
+        return entityManager.createQuery("SELECT x FROM EncounterForm x ORDER BY x.formValue", EncounterForm.class)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
 
     @SuppressWarnings("unchecked")

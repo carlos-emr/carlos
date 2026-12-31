@@ -14,7 +14,8 @@ import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 
 /**
  * Takes a form that adds an entry to the consultation directory once, however often the page sends it: a second click, or
- * a reload of the page that confirms the first one, is answered with that page again.
+ * a reload of the page that confirms the first one, is answered with that page again. The same form with other values is
+ * refused: only the first ones are stored, and the page must not confirm a correction that is not.
  */
 final class ConsultationDirectorySubmission {
 
@@ -39,7 +40,9 @@ final class ConsultationDirectorySubmission {
                 }
             }
             case ALREADY_SAVED -> {
-                String page = again.apply(Integer.parseInt(attempt.result()));
+                String[] stored = attempt.result().split(":");
+                String page = stored[1].equals(FormSubmissionGuard.digest(request.getParameterMap()))
+                        ? again.apply(Integer.parseInt(stored[0])) : null;
                 yield page == null ? refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED) : page;
             }
             default -> refuse(request, response, attempt.verdict());
@@ -47,9 +50,9 @@ final class ConsultationDirectorySubmission {
     }
 
     /** Called after the commit. Without a number a repeated form is refused, because nobody can say what was stored. */
-    static void saved(FormSubmissionGuard.Claim claim, Integer id) {
+    static void saved(HttpServletRequest request, FormSubmissionGuard.Claim claim, Integer id) {
         if (claim != null && id != null) {
-            claim.saved(id.toString());
+            claim.saved(id + ":" + FormSubmissionGuard.digest(request.getParameterMap()));
         }
     }
 

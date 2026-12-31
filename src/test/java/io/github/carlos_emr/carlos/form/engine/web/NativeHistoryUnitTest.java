@@ -33,6 +33,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.SavedRelease;
@@ -70,13 +71,13 @@ class NativeHistoryUnitTest {
     private String ask(String... parameters) throws Exception {
         exchange = Exchange.get("/form/nativeHistory", parameters);
         var pages = new HistoryPageAssembler(site.history(), site, site, site.access(), providers);
-        return new NativeHistoryController(pages, site.security, audit).execute(exchange.request, exchange.response);
+        return PageRequests.call(new NativeHistoryController(pages, site.security, audit), "show", exchange.request, exchange.response);
     }
 
     private HistoryPage page(String form, String... more) throws Exception {
         String[] parameters = Stream.concat(Stream.of("form", form, "demographic_no", "7"), Stream.of(more)).toArray(String[]::new);
-        assertThat(ask(parameters)).isEqualTo("success");
-        return (HistoryPage) exchange.request.getAttribute("formHistory");
+        assertThat(ask(parameters)).isEqualTo("form/engine/history");
+        return (HistoryPage) exchange.request.getAttribute("page");
     }
 
     @Test
@@ -184,10 +185,9 @@ class NativeHistoryUnitTest {
     void shouldRefuseAnAddress_whenItIsNotComplete(String first, String value, String second, String other) throws Exception {
         String[] parameters = second.isEmpty() ? new String[] {first, value} : new String[] {first, value, second, other};
 
-        assertThat(ask(parameters)).isEqualTo("none");
+        assertThat(ask(parameters)).isEqualTo("form/engine/unavailable");
         assertThat(exchange.response.getStatus()).isEqualTo(400);
-        assertThat(exchange.response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form/engine/unavailable.jsp");
-        assertThat(exchange.request.getAttribute("formHistory")).isNull();
+        assertThat(exchange.request.getAttribute("page")).isInstanceOf(FormExplanation.class);
     }
 
     /** A form of billing has its history for a user who has only that right, and the other forms do not exist for this user. */
@@ -243,7 +243,7 @@ class NativeHistoryUnitTest {
         exchange = Exchange.get("/form/nativeHistory", "form", "one", "demographic_no", "7");
         exchange.request.setMethod(method);
 
-        DeclaredMethods.refuse(new NativeHistoryController(null, site.security, audit), "execute", exchange.request, exchange.response);
+        DeclaredMethods.refuse(new NativeHistoryController(null, site.security, audit), "show", exchange.request, exchange.response);
         assertThat(exchange.response.getStatus()).isEqualTo(405);
     }
 }

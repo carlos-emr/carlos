@@ -105,7 +105,7 @@ public class FlowsheetController {
                             String recommendationColour, String warningColour, List<ItemDetails> items) {
     }
 
-    record ItemDetails(String type, String displayName, String guideline, String graphable,
+    record ItemDetails(FlowsheetItemKind kind, String type, String displayName, String guideline, String graphable,
                        String measuringInstruction, String validation) {
     }
 
@@ -235,9 +235,9 @@ public class FlowsheetController {
     }
 
     private static ItemDetails details(Flowsheet flowsheet, Item item) {
-        String type = FlowsheetDefinitionService.typeOf(item);
-        Optional<Measurement> measurement = FlowsheetDefinitionService.measurement(flowsheet, type);
-        return new ItemDetails(type, item.getDisplayName(), item.getGuideline(), item.getGraphable(),
+        Optional<Measurement> measurement = FlowsheetDefinitionService.measurement(flowsheet, item);
+        return new ItemDetails(FlowsheetItemKind.of(item), FlowsheetDefinitionService.typeOf(item),
+                item.getDisplayName(), item.getGuideline(), item.getGraphable(),
                 measurement.map(Measurement::getMeasuringInstrc).orElse(null),
                 measurement.map(Measurement::getValidationRule).map(ValidationRule::getName).orElse(null));
     }

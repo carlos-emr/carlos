@@ -71,7 +71,7 @@ public class HealthTrackerSubmissionParser {
      * and a value could be written under the wrong measurement type.
      *
      * <p>The transform is injective, which stripping characters is not.
-     * {@code EctAddMeasurementTypeController} accepts {@code ^[\\w\\s,.?]*$}, so an
+     * {@code MeasurementTypeForm} accepts {@code ^[\\w\\s,.?]*$}, so an
      * administrator can create both {@code FOO BAR} and {@code FOOBAR}; removing the
      * space would give them one field name, one posted parameter, and a value written
      * under whichever type was read last. Every character outside {@code [A-Za-z0-9]}

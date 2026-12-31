@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementHistoryPersister;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -79,9 +80,11 @@ class MeasurementHistoryControllerUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         pages = PageServletFixture.with(rights, MeasurementHistoryController.class,
-                () -> new MeasurementHistoryController(rights, types, measurements, copies));
+                () -> new MeasurementHistoryController(rights, types,
+                        new MeasurementHistoryPersister(measurements, copies)));
         when(rights.hasPrivilege(any(), eq("_measurement"), eq("d"), isNull())).thenReturn(true);
-        when(rights.hasPrivilege(any(), eq("_measurement"), any(), eq("42"))).thenReturn(true);
+        when(rights.hasPrivilege(any(), eq("_measurement"), eq("r"), eq("42"))).thenReturn(true);
+        when(rights.hasPrivilege(any(), eq("_measurement"), eq("d"), eq("42"))).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
         when(types.findByType("BP")).thenReturn(List.of(new MeasurementType()));
     }
@@ -215,9 +218,9 @@ class MeasurementHistoryControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"GET," + HISTORY, "GET," + INDEX, "POST," + DELETE})
-    void shouldAnswer403_withoutTheRightForThisPatient(String method, String address) throws Exception {
-        when(rights.hasPrivilege(any(), eq("_measurement"), any(), eq("42"))).thenReturn(false);
+    @CsvSource({"GET," + HISTORY + ",r", "GET," + INDEX + ",r", "POST," + DELETE + ",d"})
+    void shouldAnswer403_withoutTheRightForThisPatient(String method, String address, String right) throws Exception {
+        when(rights.hasPrivilege(any(), eq("_measurement"), eq(right), eq("42"))).thenReturn(false);
 
         assertRefused(request(method, address, "demographicNo", "42", "type", "BP", "deleteCheckbox", "5"));
     }

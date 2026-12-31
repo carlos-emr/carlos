@@ -23,10 +23,7 @@
 package io.github.carlos_emr.carlos.app.security;
 
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController;
-import io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -69,49 +66,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
 
         securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
-        registerMock(MeasurementCSSLocationDao.class, mock(MeasurementCSSLocationDao.class));
         registerMock(UserPropertyDAO.class, mock(UserPropertyDAO.class));
-    }
-
-    @Test
-    @DisplayName("measurement stylesheet callback should capture valid upload metadata")
-    void shouldCaptureMeasurementStylesheetUpload_whenCallbackReceivesValidFile() throws Exception {
-        Path upload = Files.createTempFile(tempDir, "measurement-style", ".css");
-        UploadedFile uploadedFile = uploadedFile(upload.toFile(), "style.css", "text/css");
-
-        EctAddMeasurementStyleSheetController action = newController(EctAddMeasurementStyleSheetController.class);
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.getFile()).isNotNull();
-        assertThat(action.getFile().getCanonicalPath()).isEqualTo(upload.toFile().getCanonicalPath());
-        assertThat(action.getFileName()).isEqualTo("style.css");
-    }
-
-    @Test
-    @DisplayName("measurement stylesheet callback should convert invalid content to upload error")
-    void shouldRejectMeasurementStylesheetUpload_whenContentIsNotFile() {
-        UploadedFile uploadedFile = uploadedFile(tempDir.toFile(), "style.css", "text/css");
-
-        EctAddMeasurementStyleSheetController action = newController(EctAddMeasurementStyleSheetController.class);
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.getFile()).isNull();
-        assertThat(action.getFileName()).isNull();
-    }
-
-    @Test
-    @DisplayName("form XML callback should capture valid upload content type and filename")
-    void shouldCaptureFormXmlUpload_whenCallbackReceivesValidFile() throws Exception {
-        Path upload = Files.createTempFile(tempDir, "forms", ".zip");
-        UploadedFile uploadedFile = uploadedFile(upload.toFile(), "forms.zip", "application/zip");
-
-        FrmXmlUploadController action = newController(FrmXmlUploadController.class);
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.getFile1()).isNotNull();
-        assertThat(action.getFile1().getCanonicalPath()).isEqualTo(upload.toFile().getCanonicalPath());
-        assertThat(action.getFile1FileName()).isEqualTo("forms.zip");
-        assertThat(action.getFile1ContentType()).isEqualTo("application/zip");
     }
 
     @Test

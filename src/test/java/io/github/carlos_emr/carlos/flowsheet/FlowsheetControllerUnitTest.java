@@ -148,6 +148,7 @@ class FlowsheetControllerUnitTest extends FlowsheetUnitTestBase {
         JsonNode items = read("FlowsheetDetails", "id", "7").get("items");
 
         assertThat(items.findValuesAsText("type")).containsExactly("WT", "Flu");
+        assertThat(items.findValuesAsText("kind")).containsExactly("MEASUREMENT", "PREVENTION");
         assertThat(items.at("/0/graphable").asText()).isEqualTo("no");
         assertThat(items.at("/0/measuringInstruction").asText()).isEqualTo("in kg");
         assertThat(items.at("/0/validation").asText()).isEqualTo("FAKE range");
@@ -189,7 +190,7 @@ class FlowsheetControllerUnitTest extends FlowsheetUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"'',", "FAKE,", "patient,", "provider,", "provider,''"})
-    void shouldRefuseAFlowsheet_thatWouldBeOfferedToNobody(String scope, String providerNo) throws Exception {
+    void shouldRefuseAFlowsheet_thatDoesNotSayWhomItIsFor(String scope, String providerNo) throws Exception {
         assertThat(add("scope", scope, providerNo == null ? "name" : "providerNo", "").getStatus()).isEqualTo(400);
 
         verify(flowsheets, never()).persist(any());

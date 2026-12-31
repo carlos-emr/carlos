@@ -285,6 +285,8 @@ public class CaseManagementViewController {
         model.addAttribute("Allergies", allergies);
         model.addAttribute("AllergyRecordedLabels", cdsTemporalReadService.allergyRecordedLabels(allergies));
 
+        model.addAttribute("resolvedIssuesHidden", chosen.hidesResolvedIssues());
+        model.addAttribute("expiredPrescriptionsShown", chosen.showsExpiredPrescriptions());
         switch (chosen.knownTab()) {
             case "Current Issues" -> addCurrentIssues(model, user, patientNo, program, newLayout, chosen);
             case "Prescriptions" -> addPrescriptions(model, user, patientNo, chosen, request);

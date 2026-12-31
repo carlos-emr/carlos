@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import java.util.List;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -43,6 +44,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
@@ -84,12 +86,15 @@ public class ConsultationServiceController {
         return PAGES + "DisplayService";
     }
 
-    /** @param specialists the ticked ones, null if there is none */
+    /**
+     * @param specialists the ticked ones, and an empty value that the page always sends: a form without any was cut off
+     *                    and must not remove every specialist
+     */
     @PostMapping("/encounter/UpdateServiceSpecialists")
     @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
     public String updateSpecialists(@RequestParam int serviceId,
-                                    @RequestParam(required = false) List<Integer> specialists) {
-        if (!directory.assign(serviceId, ListUtils.emptyIfNull(specialists))) {
+                                    @RequestParam List<Integer> specialists) {
+        if (!directory.assign(serviceId, specialists.stream().filter(Objects::nonNull).toList())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         return PAGES + "ShowAllServices";
@@ -98,15 +103,21 @@ public class ConsultationServiceController {
     /** @param service the name */
     @PostMapping("/encounter/AddService")
     @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
-    public String add(HttpServletRequest request, HttpServletResponse response, Model model,
+    public String add(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages,
                       @RequestParam(required = false) String service) {
         return ConsultationDirectorySubmission.once(request, response,
                 FormSubmissionGuard.Scope.CONSULTATION_SERVICE_ADD, claim -> {
+                    ConsultationDirectoryText.requireFits(messages,
+                            "encounter.oscarConsultationRequest.config.AddService.service", service, 255);
+                    if (messages.hasErrors()) {
+                        model.addAttribute("service", service);
+                        return PAGES + "AddService";
+                    }
                     ConsultationServices added = new ConsultationServices();
                     added.setActive(ConsultationServiceDao.ACTIVE);
                     added.setServiceDesc(service);
                     directory.add(added, claim);
-                    ConsultationDirectorySubmission.saved(claim, added.getId());
+                    ConsultationDirectorySubmission.saved(request, claim, added.getId());
                     return confirm(model, added);
                 }, id -> confirm(model, services.find(id)));
     }

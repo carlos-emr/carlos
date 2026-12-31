@@ -20,7 +20,7 @@
   Saved records of one form of one patient, whether or not the form is installed. A record that cannot be opened keeps its
   line, with the reason and a link to the explanation.
 
-  Request attributes: formHistory (HistoryPage) from form/nativeHistory, and confidentiality, see printed-end.jspf.
+  Request attribute: page (HistoryPage) from form/nativeHistory.
 
   @since 2026-12-22
 --%>
@@ -29,7 +29,6 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
-<c:set var="page" value="${requestScope.formHistory}"/>
 <c:set var="root" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
 <fmt:setLocale value="${page.language()}"/>
 <fmt:setBundle basename="oscarResources"/>

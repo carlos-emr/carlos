@@ -208,7 +208,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceController", "_billing", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoicePrintController", "_billing", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrintController", "_billing", "r"),
-                // Native form engine: JSON routes of an open form. FormRouteController refuses the method.
+                // Native form engine: the routes for the script of an open form.
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormSaveController", "_form", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormDraftController", "_form", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormInvokeController", "_form", "r"),
@@ -472,44 +472,8 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_admin",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController",
-                        "_admin.eform",
-                        "w"),
-                // Every forward value (add/delete/up/down) reorders encounter forms; the
-                // Select Forms panel itself is rendered by the separate form/setupSelect route.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController", "_form", "w"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.AddEFormController", "_eform", "w"),
                 // --- clinical measurements / flowsheets ---
-                // Customize Measurements writes (issue #3335). Every one is the target of a POST
-                // form
-                // and 405s any other method before its privilege check and before any DAO use; the
-                // pages that show those forms are separate GET routes (Setup*, View*).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctEditMeasurementStyleController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementTypeController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasuringInstructionController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDeleteMeasurementTypesController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDeleteMeasurementStyleSheetController",
-                        "_admin.measurements",
-                        "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                         "_flowsheet",
@@ -590,14 +554,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerAddController",
                         "_tickler",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.form.pageUtil.FrmFormRHPreventionController",
-                        "_form",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.form.pageUtil.FrmFormAddRHWorkFlowController",
-                        "_form",
                         "w"),
                 // --- document manager ---
                 Arguments.of(
@@ -1135,8 +1091,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
-                    "io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController",
-                    "io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController",
                     // eform slice: only these are registered; broader slice audit tracked in issue
                     // #2828.
                     "io.github.carlos_emr.carlos.eform.actions.HtmlEditController",
@@ -1366,8 +1320,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_dashboardManager", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                             new String[] {"_rx", "u"}),
-                    Map.entry("io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController",
-                            new String[] {"_form", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",
                             new String[] {"_billing", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",

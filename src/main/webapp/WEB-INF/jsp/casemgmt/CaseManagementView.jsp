@@ -74,7 +74,7 @@
         <input type="hidden" name="providerNo" id="providerNo" value="${carlos:forHtmlAttribute(sessionScope.user)}"/>
         <input type="hidden" name="tab" id="tab" value="${carlos:forHtmlAttribute(param.tab)}"/>
         <input type="hidden" name="id" id="id"/>
-        <input type="hidden" name="hideActiveIssue" id="hideActiveIssue"/>
+        <input type="hidden" name="hideActiveIssue" id="hideActiveIssue" value="${resolvedIssuesHidden}"/>
         <input type="hidden" name="issue_code" value=""/>
 
         <script>
@@ -344,22 +344,8 @@
                 page='<%="/WEB-INF/jsp/casemgmt/" + selectedTab.toLowerCase().replaceAll(" ", "_") + ".jsp"%>'/>
 
 
-        <c:if
-                test="${sessionScope.caseManagementViewForm.note_view!='detailed'}">
-            <input type="hidden" name="note_view" id="note_view" value="summary"/>
-        </c:if>
-        <c:if
-                test="${sessionScope.caseManagementViewForm.note_view=='detailed'}">
-            <input type="hidden" name="note_view" id="note_view" value="detailed"/>
-        </c:if>
-        <c:if
-                test="${sessionScope.caseManagementViewForm.prescipt_view!='all'}">
-            <input type="hidden" name="prescipt_view" id="prescipt_view" value="current"/>
-        </c:if>
-        <c:if
-                test="${sessionScope.caseManagementViewForm.prescipt_view=='all'}">
-            <input type="hidden" name="prescipt_view" id="prescipt_view" value="all"/>
-        </c:if>
+        <input type="hidden" name="note_view" id="note_view" value="${param.note_view == 'detailed' ? 'detailed' : 'summary'}"/>
+        <input type="hidden" name="prescipt_view" id="prescipt_view" value="${expiredPrescriptionsShown ? 'all' : 'current'}"/>
 
         <br/>
         <br/>
@@ -402,8 +388,8 @@
                                 onchange="filter(this.options[this.selectedIndex].text, 'test', 2);">
                             <option value="">All</option>
                             <c:forEach var="provider" items="${providers}">
-                                <option value="${provider.value}">
-                                        ${provider.label}
+                                <option value="${carlos:forHtmlAttribute(provider.value)}">
+                                        ${carlos:forHtml(provider.label)}
                                 </option>
                             </c:forEach>
                         </select> &nbsp; &nbsp; &nbsp; Sort: <select name="note_sort"

@@ -31,23 +31,25 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.time.DateUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementPersister;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.prevention.reports.FollowupManagement;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -57,12 +59,11 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 public class FollowupMeasurementController {
 
     private final SecurityInfoManager securityInfoManager;
-    private final PlatformTransactionManager transactionManager;
+    private final MeasurementPersister measurements;
 
-    public FollowupMeasurementController(SecurityInfoManager securityInfoManager,
-            PlatformTransactionManager transactionManager) {
+    public FollowupMeasurementController(SecurityInfoManager securityInfoManager, MeasurementPersister measurements) {
         this.securityInfoManager = securityInfoManager;
-        this.transactionManager = transactionManager;
+        this.measurements = measurements;
     }
 
     /**
@@ -82,14 +83,21 @@ public class FollowupMeasurementController {
         if (demos.isEmpty() || demos.stream().anyMatch(Objects::isNull)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "demos names no patient");
         }
-        String[] patients = demos.stream().map(String::valueOf).toArray(String[]::new);
-        for (String patient : patients) {
-            PatientRecordAccess.requireCanonicalOrGeneral(securityInfoManager, user, patient, "_measurement", "w");
+        for (Integer patient : demos) {
+            PatientRecordAccess.requireCanonicalOrGeneral(securityInfoManager, user, patient.toString(), "_measurement", "w");
         }
-        Date now = new Date();
-        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
-                new FollowupManagement().markFollowupProcedure(followupType, followupValue, patients,
-                        user.getLoggedInProviderNo(), now, message));
+        Date now = DateUtils.truncate(new Date(), Calendar.SECOND);
+        measurements.add(user, demos.stream().map(patient -> {
+            Measurement followup = new Measurement();
+            followup.setDemographicId(patient);
+            followup.setProviderNo(user.getLoggedInProviderNo());
+            followup.setType(followupType);
+            followup.setDataField(followupValue);
+            followup.setMeasuringInstruction("");
+            followup.setComments(StringUtils.defaultString(message));
+            followup.setDateObserved(now);
+            return followup;
+        }).toList());
 
         response.setContentType("text/plain; charset=UTF-8");
         response.getWriter().print("id=" + encode(id) // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- text/plain response with URLEncoder.encode()

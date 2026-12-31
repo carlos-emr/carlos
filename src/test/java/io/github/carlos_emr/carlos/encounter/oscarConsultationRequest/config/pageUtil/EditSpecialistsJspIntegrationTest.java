@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import java.nio.file.Path;
 
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -60,6 +61,14 @@ class EditSpecialistsJspIntegrationTest {
     void shouldNameTheSavedSpecialist_afterAnEdit() throws Exception {
         assertThat(page("FAKE-First <b>FAKE-Last").select(".alert-success").eachText())
                 .containsExactly("Specialist FAKE-First <b>FAKE-Last has been saved.");
+    }
+
+    @Test
+    void shouldAskBeforeItDeletes_theTickedSpecialists() throws Exception {
+        Element form = page(null).selectFirst("form[method=post]");
+
+        assertThat(form.attr("action")).endsWith("/encounter/DeleteSpecialists");
+        assertThat(form.select("button[type=submit]").attr("onclick")).startsWith("return confirm(");
     }
 
     @Test

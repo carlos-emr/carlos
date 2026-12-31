@@ -98,9 +98,9 @@ public class FlowsheetRuleController {
 
     @GetMapping("/admin/FlowsheetItemWarnings")
     @RequiresPrivilege({"_admin", "_admin.flowsheet"})
-    public void listWarnings(@RequestParam int flowsheetId, @RequestParam String measurementType,
-                             HttpServletResponse response) throws IOException {
-        Rules rules = item(flowsheetId, measurementType).getRules();
+    public void listWarnings(@RequestParam int flowsheetId, @RequestParam FlowsheetItemKind kind,
+                             @RequestParam String measurementType, HttpServletResponse response) throws IOException {
+        Rules rules = item(flowsheetId, kind, measurementType).getRules();
         List<Warning> warnings = rules == null ? List.of()
                 : Arrays.stream(rules.getRecommendationArray()).map(Warning::of).toList();
         JsonResponseWriter.write(response, Map.of("rules", warnings));
@@ -108,8 +108,9 @@ public class FlowsheetRuleController {
 
     @PostMapping("/admin/FlowsheetItemWarningSave")
     @RequiresPrivilege(value = {"_admin", "_admin.flowsheet"}, level = SecurityInfoManager.WRITE)
-    public void saveWarning(@RequestParam int flowsheetId, @ModelAttribute FlowsheetWarningForm form,
-                            HttpServletResponse response) throws IOException {
+    public void saveWarning(@RequestParam int flowsheetId, @RequestParam FlowsheetItemKind kind,
+                            @ModelAttribute FlowsheetWarningForm form, HttpServletResponse response)
+            throws IOException {
         RecommendationCondition condition = new RecommendationCondition();
         condition.setType(form.condition());
         condition.setParam(form.param());
@@ -119,7 +120,7 @@ public class FlowsheetRuleController {
         warning.setText(form.message());
         warning.setRecommendationCondition(List.of(condition));
 
-        change(flowsheetId, form.measurementType(), item -> {
+        change(flowsheetId, kind, form.measurementType(), item -> {
             FlowsheetRuleValidator.validate(warning, form.measurementType());
             append(child(item, "rules"), warning.getFlowsheetXML());
         });
@@ -128,10 +129,10 @@ public class FlowsheetRuleController {
 
     @PostMapping("/admin/FlowsheetItemWarningRemove")
     @RequiresPrivilege(value = {"_admin", "_admin.flowsheet"}, level = SecurityInfoManager.WRITE)
-    public void removeWarning(@RequestParam int flowsheetId, @RequestParam String type, @RequestParam String hash,
-                              HttpServletResponse response) throws IOException {
+    public void removeWarning(@RequestParam int flowsheetId, @RequestParam FlowsheetItemKind kind, @RequestParam String type,
+                              @RequestParam String hash, HttpServletResponse response) throws IOException {
         definitions.change(flowsheetId, flowsheet -> {
-            Rules rules = FlowsheetDefinitionService.item(flowsheet, type).getRules();
+            Rules rules = FlowsheetDefinitionService.item(flowsheet, kind, type).getRules();
             for (int position = rules == null ? -1 : rules.sizeOfRecommendationArray() - 1; position >= 0; position--) {
                 if (hash.equals(Warning.of(rules.getRecommendationArray(position)).hash())) {
                     rules.removeRecommendation(position);
@@ -152,9 +153,9 @@ public class FlowsheetRuleController {
 
     @GetMapping("/admin/FlowsheetItemTargets")
     @RequiresPrivilege({"_admin", "_admin.flowsheet"})
-    public void listTargets(@RequestParam int flowsheetId, @RequestParam String measurementType,
-                            HttpServletResponse response) throws IOException {
-        Ruleset rules = item(flowsheetId, measurementType).getRuleset();
+    public void listTargets(@RequestParam int flowsheetId, @RequestParam FlowsheetItemKind kind,
+                            @RequestParam String measurementType, HttpServletResponse response) throws IOException {
+        Ruleset rules = item(flowsheetId, kind, measurementType).getRuleset();
         List<Target> targets = rules == null ? List.of() : Arrays.stream(rules.getRuleArray())
                 .flatMap(rule -> Arrays.stream(rule.getConditionArray()).map(condition -> Target.of(rule, condition)))
                 .toList();
@@ -164,8 +165,8 @@ public class FlowsheetRuleController {
     /** Adds the condition to the rule for the same indicator: all conditions of a rule must hold. */
     @PostMapping("/admin/FlowsheetItemTargetSave")
     @RequiresPrivilege(value = {"_admin", "_admin.flowsheet"}, level = SecurityInfoManager.WRITE)
-    public void saveTarget(@RequestParam int flowsheetId, @ModelAttribute FlowsheetTargetForm form,
-                           HttpServletResponse response) throws IOException {
+    public void saveTarget(@RequestParam int flowsheetId, @RequestParam FlowsheetItemKind kind,
+                           @ModelAttribute FlowsheetTargetForm form, HttpServletResponse response) throws IOException {
         TargetCondition condition = new TargetCondition();
         condition.setType(form.type());
         condition.setParam(form.param());
@@ -175,7 +176,7 @@ public class FlowsheetRuleController {
         target.setIndicationColor(form.indicator());
         target.setTargetConditions(List.of(condition));
 
-        change(flowsheetId, form.measurementType(), item -> {
+        change(flowsheetId, kind, form.measurementType(), item -> {
             FlowsheetRuleValidator.validate(target);
             XmlElement rule = ruleFor(form.indicator(), child(item, "ruleset"));
             append(rule, condition.getFlowsheetXML());
@@ -186,10 +187,10 @@ public class FlowsheetRuleController {
 
     @PostMapping("/admin/FlowsheetItemTargetRemove")
     @RequiresPrivilege(value = {"_admin", "_admin.flowsheet"}, level = SecurityInfoManager.WRITE)
-    public void removeTarget(@RequestParam int flowsheetId, @RequestParam String type, @RequestParam String hash,
-                             HttpServletResponse response) throws IOException {
+    public void removeTarget(@RequestParam int flowsheetId, @RequestParam FlowsheetItemKind kind, @RequestParam String type,
+                             @RequestParam String hash, HttpServletResponse response) throws IOException {
         definitions.change(flowsheetId, flowsheet -> {
-            Ruleset rules = FlowsheetDefinitionService.item(flowsheet, type).getRuleset();
+            Ruleset rules = FlowsheetDefinitionService.item(flowsheet, kind, type).getRuleset();
             for (int position = rules == null ? -1 : rules.sizeOfRuleArray() - 1; position >= 0; position--) {
                 removeConditions(rules.getRuleArray(position), hash);
                 if (rules.getRuleArray(position).sizeOfConditionArray() == 0) {
@@ -208,13 +209,13 @@ public class FlowsheetRuleController {
         }
     }
 
-    private Item item(int flowsheetId, String type) {
-        return FlowsheetDefinitionService.item(definitions.definition(flowsheetId), type);
+    private Item item(int flowsheetId, FlowsheetItemKind kind, String type) {
+        return FlowsheetDefinitionService.item(definitions.definition(flowsheetId), kind, type);
     }
 
-    private void change(int flowsheetId, String type, Consumer<XmlElement> change) {
+    private void change(int flowsheetId, FlowsheetItemKind kind, String type, Consumer<XmlElement> change) {
         try {
-            definitions.changeItemXml(flowsheetId, type, change);
+            definitions.changeItemXml(flowsheetId, kind, type, change);
         } catch (IllegalArgumentException e) {
             // Either the rule could not be evaluated, or its text holds a character that XML cannot.
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid rule", e);

@@ -73,7 +73,7 @@ class NoteBrowserDocumentControllerUnitTest extends CarlosUnitTestBase {
     private PageServletFixture pages;
     private MockedStatic<EDocUtil> documentChanges;
     private SecurityInfoManager security;
-    private boolean failing;
+    private RuntimeException failure;
 
     static Stream<Arguments> mutations() {
         return Stream.of(
@@ -99,7 +99,7 @@ class NoteBrowserDocumentControllerUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
         documentChanges = mockStatic(EDocUtil.class, change -> {
-            if (failing) throw new IllegalStateException("FAKE failure");
+            if (failure != null) throw failure;
             return null;
         });
         pages = PageServletFixture.withRegisteredMocks(NoteBrowserDocumentController.class);
@@ -146,12 +146,15 @@ class NoteBrowserDocumentControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("mutations")
     void shouldTellTheNoteBrowser_whenTheChangeFails(String address, Map<String, String> document) throws Exception {
-        failing = true;
+        // The second is what a missing folder of documents gives: the rights were asked before.
+        for (RuntimeException cause : List.of(new IllegalStateException("FAKE failure"), new SecurityException("FAKE path"))) {
+            failure = cause;
 
-        MockHttpServletResponse response = pages.send(request("POST", address, document));
+            MockHttpServletResponse response = pages.send(request("POST", address, document));
 
-        assertThat(response.getStatus()).isEqualTo(302);
-        assertThat(response.getRedirectedUrl()).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
+            assertThat(response.getStatus()).isEqualTo(302);
+            assertThat(response.getRedirectedUrl()).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
+        }
     }
 
     @ParameterizedTest

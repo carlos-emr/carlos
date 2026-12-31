@@ -25,8 +25,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import jakarta.servlet.http.HttpServletRequest;
-
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
@@ -35,12 +33,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.stereotype.Service;
 
 /**
- * Resolves the Consultant and Provider (MRP) filters of the Consultations list (issue #3976) into
- * the request attributes {@code ViewConsultationRequests.jsp} renders from.
+ * Decides which Consultant and Provider (MRP) filters of the Consultations list are used (issue #3976).
  *
- * <p>Both addresses that show that page ({@code encounter/ViewConsultation} and the schedule
- * banner's {@code encounter/IncomingConsultation}) call {@link #publish}, so the Provider dropdown
- * is populated however the page is reached. The JSP never reads the raw parameters:</p>
  * <ul>
  *   <li>an unknown or malformed {@code consultantId} is dropped rather than applied;</li>
  *   <li>a {@code filterProviderNo} outside the user's site/team access privacy scope (see
@@ -54,14 +48,17 @@ import org.springframework.stereotype.Service;
 @Service
 public class ConsultationListFilterResolver {
 
-    /** Request attribute: the applied consultant specId (Integer), or absent. */
-    public static final String ATTR_CONSULTANT_ID = "consultListConsultantId";
-    /** Request attribute: "Last, First" of the applied consultant, for re-filling the search box. */
-    public static final String ATTR_CONSULTANT_LABEL = "consultListConsultantLabel";
-    /** Request attribute: the applied, in-scope MRP provider number, or absent. */
-    public static final String ATTR_FILTER_PROVIDER_NO = "consultListFilterProviderNo";
-    /** Request attribute: List of {@link ConsultationMrpOptionDto} for the Provider dropdown. */
-    public static final String ATTR_MRP_OPTIONS = "consultListMrpOptions";
+    /**
+     * What the page shows and applies.
+     *
+     * @param consultantId    the applied consultant specId, or null
+     * @param consultantLabel "Last, First" of the applied consultant, for re-filling the search box, or null
+     * @param providerNo      the applied, in-scope MRP provider number, or null
+     * @param providers       the options of the Provider dropdown
+     */
+    public record Filters(Integer consultantId, String consultantLabel, String providerNo,
+                          List<ConsultationMrpOptionDto> providers) {
+    }
 
     private final ConsultationRequestDao consultationRequestDao;
     private final ProfessionalSpecialistDao professionalSpecialistDao;
@@ -81,56 +78,36 @@ public class ConsultationListFilterResolver {
     }
 
     /**
-     * Publishes the resolved filters and the in-scope Provider dropdown options as request attributes.
-     *
-     * @param request             HttpServletRequest to publish the attributes on
      * @param loggedInInfo        LoggedInInfo the current user (already authorized for {@code _con r})
      * @param rawConsultantId     String the submitted {@code consultantId}; may be null or malformed
      * @param rawFilterProviderNo String the submitted {@code filterProviderNo}; may be null or out of scope
      */
-    public void publish(HttpServletRequest request, LoggedInInfo loggedInInfo,
-                        String rawConsultantId, String rawFilterProviderNo) {
-        resolveConsultantFilter(request, rawConsultantId);
-        resolveProviderFilter(request, loggedInInfo, rawFilterProviderNo);
-    }
+    public Filters resolve(LoggedInInfo loggedInInfo, String rawConsultantId, String rawFilterProviderNo) {
+        Integer consultantId = parsePositiveInt(rawConsultantId);
+        ProfessionalSpecialist consultant = consultantId == null ? null : professionalSpecialistDao.find(consultantId);
+        String consultantLabel = consultant == null ? null
+                : EctViewConsultationRequestsUtil.formatSpecialistName(consultant.getLastName(), consultant.getFirstName());
 
-    private void resolveConsultantFilter(HttpServletRequest request, String rawConsultantId) {
-        Integer specialistId = parsePositiveInt(rawConsultantId);
-        if (specialistId == null) {
-            return;
-        }
-        ProfessionalSpecialist specialist = professionalSpecialistDao.find(specialistId);
-        if (specialist == null) {
-            return;
-        }
-        request.setAttribute(ATTR_CONSULTANT_ID, specialistId);
-        request.setAttribute(ATTR_CONSULTANT_LABEL,
-                EctViewConsultationRequestsUtil.formatSpecialistName(specialist.getLastName(), specialist.getFirstName()));
-    }
-
-    private void resolveProviderFilter(HttpServletRequest request, LoggedInInfo loggedInInfo, String rawFilterProviderNo) {
         Optional<Set<String>> allowed = providerScopeResolver.resolveAllowedProviderNos(loggedInInfo);
         List<ConsultationMrpOptionDto> options = ConsultationListProviderScopeResolver.restrictOptions(
                 consultationRequestDao.findDistinctConsultMrps(), allowed);
-        request.setAttribute(ATTR_MRP_OPTIONS, options);
-
         // Apply only a provider the dropdown itself offers: in scope for this user AND the MRP of at
         // least one patient with a consult. An unknown or out-of-scope value is ignored rather than
         // silently turning the list into an empty (or badge-labelled but meaningless) result.
-        String applied = ConsultationListProviderScopeResolver.sanitizeFilterProviderNo(rawFilterProviderNo, allowed);
-        if (applied != null && options.stream().anyMatch(option -> applied.equals(option.providerNo()))) {
-            request.setAttribute(ATTR_FILTER_PROVIDER_NO, applied);
-        }
+        String provider = ConsultationListProviderScopeResolver.sanitizeFilterProviderNo(rawFilterProviderNo, allowed);
+        boolean offered = provider != null && options.stream().anyMatch(option -> provider.equals(option.providerNo()));
+
+        return new Filters(consultant == null ? null : consultantId, consultantLabel, offered ? provider : null, options);
     }
 
-    static Integer parsePositiveInt(String value) {
+    private static Integer parsePositiveInt(String value) {
         if (value == null || value.isBlank()) {
             return null;
         }
         try {
             int parsed = Integer.parseInt(value.trim());
             return parsed > 0 ? parsed : null;
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return null;
         }
     }

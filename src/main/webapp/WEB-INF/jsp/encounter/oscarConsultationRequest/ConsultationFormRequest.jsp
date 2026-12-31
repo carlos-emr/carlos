@@ -45,7 +45,7 @@
         appNo       - String appointment number (optional, for multisite)
 
     Actions:
-        EctViewRequestController    - opens the form
+        ConsultationController      - opens the form
         ConsultationFormValuesLoader - prepares form data (fillFormValues)
         ConsultationRequestController - saves the request, then confirms, prints or faxes it
         ConsultationPrintPreviewController - prints the form without saving it
@@ -1232,10 +1232,17 @@
 
     <script type="text/javascript">
 
+        const clinicalDataAddresses = {
+            Medications: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataMedications",
+            LongTermMedications: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataLongTermMedications",
+            Allergies: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataAllergies",
+            IssueNote: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataIssueNote"
+        };
+
         function getClinicalData(kind, data, target) {
             jQuery.ajax({
                 method: "POST",
-                url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalData" + kind,
+                url: clinicalDataAddresses[kind],
                 data: data,
                 dataType: 'JSON',
                 success: function (data) {

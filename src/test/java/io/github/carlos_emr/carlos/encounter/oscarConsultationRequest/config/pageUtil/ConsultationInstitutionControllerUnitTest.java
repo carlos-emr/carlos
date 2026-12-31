@@ -109,7 +109,9 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
                 .containsExactly("FAKE New", "1 FAKE Road", "FAKE City", "BC", "V0V 0V0", "fake.example",
                         "fake@example.com", "FAKE note");
         assertThat(request.getAttribute("Added")).isEqualTo("FAKE New");
-        assertThat(request.getAttribute("institution")).as("the form is empty again").isNull();
+        assertThat(shown(request, "name")).isNull();
+        assertThat(shown(request, "address")).isNull();
+        assertThat(shown(request, "annotation")).as("ready for the next one").isEqualTo("FAKE note");
     }
 
     @Test
@@ -196,10 +198,12 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
     @CsvSource({"GET,/encounter/EditInstitutions,8,404", "POST,/encounter/UpdateInstitution,8,404",
             "GET,/encounter/EditDepartments,8,404", "POST,/encounter/UpdateDepartment,8,404",
             "GET,/encounter/EditInstitutions,FAKE,400", "GET,/encounter/EditDepartments,'',400",
-            "GET,/encounter/ShowAllInstitutions,FAKE,400", "POST,/encounter/UpdateInstitutionDepartment,8,404"})
+            "GET,/encounter/ShowAllInstitutions,FAKE,400", "GET,/encounter/ShowAllInstitutions,-1,404",
+            "GET,/encounter/ShowAllInstitutions,1234567890,404", "POST,/encounter/UpdateInstitutionDepartment,8,404"})
     void shouldAnswerAnError_forAnEntryThatDoesNotExist(String method, String address, String id, int status)
             throws Exception {
-        assertThat(pages.send(request(method, address, "id", id, "name", "FAKE After")).getStatus()).isEqualTo(status);
+        assertThat(pages.send(request(method, address, "id", id, "name", "FAKE After", "specialists", "4")).getStatus())
+                .isEqualTo(status);
     }
 
     @Test
@@ -230,6 +234,46 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource({"/encounter/AddInstitution,CONSULTATION_INSTITUTION_ADD", "/encounter/AddDepartment,CONSULTATION_DEPARTMENT_ADD"})
     void shouldAddTheEntryOnce_whenTheSameFormIsSentAgain(String address, FormSubmissionGuard.Scope form) throws Exception {
+        storeUnderTheNumbersOfTheFixture();
+        MockHttpServletRequest first = request("POST", address, "name", "FAKE New", "annotation", "FAKE note");
+        first.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(first.getSession(), form, null));
+        MockHttpServletRequest again = request("POST", address, "name", "FAKE New", "annotation", "FAKE note");
+        again.setSession(first.getSession());
+        again.setParameter(FormSubmissionGuard.PARAMETER, first.getParameter(FormSubmissionGuard.PARAMETER));
+
+        String page = pages.send(first).getForwardedUrl();
+        assertThat(first.getAttribute("Added")).isEqualTo("FAKE New");
+        assertThat(pages.send(again).getForwardedUrl()).isEqualTo(page);
+
+        boolean forInstitutions = address.endsWith("Institution");
+        assertThat(again.getAttribute("Added")).as("the entry that is stored")
+                .isEqualTo(forInstitutions ? "FAKE Institution" : "FAKE Department");
+        assertThat(forInstitutions ? shown(again, "annotation") : again.getAttribute("annotation")).isEqualTo("FAKE note");
+        verify(forInstitutions ? institutions : departments, times(1)).persist(any());
+    }
+
+    /** Corrected and sent again before the first answer came: the page must not confirm what was never stored. */
+    @ParameterizedTest
+    @CsvSource({"/encounter/AddInstitution,CONSULTATION_INSTITUTION_ADD", "/encounter/AddDepartment,CONSULTATION_DEPARTMENT_ADD"})
+    void shouldRefuseTheForm_whenItIsSentAgainWithOtherValues(String address, FormSubmissionGuard.Scope form)
+            throws Exception {
+        storeUnderTheNumbersOfTheFixture();
+        MockHttpServletRequest first = request("POST", address, "name", "FAKE New");
+        first.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(first.getSession(), form, null));
+        MockHttpServletRequest corrected = request("POST", address, "name", "FAKE Corrected");
+        corrected.setSession(first.getSession());
+        corrected.setParameter(FormSubmissionGuard.PARAMETER, first.getParameter(FormSubmissionGuard.PARAMETER));
+
+        pages.send(first);
+        MockHttpServletResponse answer = pages.send(corrected);
+
+        assertThat(answer.getStatus()).isEqualTo(409);
+        assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
+        assertThat(corrected.getAttribute("Added")).isNull();
+        verify(address.endsWith("Institution") ? institutions : departments, times(1)).persist(any());
+    }
+
+    private void storeUnderTheNumbersOfTheFixture() {
         doAnswer(call -> {
             call.<Institution>getArgument(0).setId(12);
             return null;
@@ -238,19 +282,45 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
             call.<Department>getArgument(0).setId(4);
             return null;
         }).when(departments).persist(any());
-        MockHttpServletRequest first = request("POST", address, "name", "FAKE New");
-        first.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(first.getSession(), form, null));
-        MockHttpServletRequest again = request("POST", address, "name", "FAKE Changed");
-        again.setSession(first.getSession());
-        again.setParameter(FormSubmissionGuard.PARAMETER, first.getParameter(FormSubmissionGuard.PARAMETER));
+    }
 
-        String page = pages.send(first).getForwardedUrl();
-        assertThat(first.getAttribute("Added")).isEqualTo("FAKE New");
-        assertThat(pages.send(again).getForwardedUrl()).isEqualTo(page);
+    /** The widths are those of the columns; the database would cut the rest off without a word. */
+    @ParameterizedTest
+    @CsvSource({"name,255,Name", "address,255,Address", "city,100,City", "province,100,Province", "postal,10,Postal",
+            "website,100,Website", "email,50,Email"})
+    void shouldShowTheEntriesAgain_whenAValueIsLongerThanItsColumn(String field, int width, String label) throws Exception {
+        for (String address : List.of("/encounter/AddInstitution", "/encounter/UpdateInstitution")) {
+            MockHttpServletRequest request = request("POST", address, "id", "12", "name", "FAKE New");
+            request.setParameter(field, "1".repeat(width + 1));
 
-        assertThat(again.getAttribute("Added")).as("what the first one stored").asString().startsWith("FAKE ")
-                .isNotEqualTo("FAKE Changed");
-        verify(address.endsWith("Institution") ? institutions : departments, times(1)).persist(any());
+            assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + "AddInstitution.jsp");
+
+            assertThatItIsTooLong(request, label, width);
+            assertThat(shown(request, field)).isEqualTo("1".repeat(width + 1));
+        }
+        verify(institutions, never()).persist(any());
+        verify(institutions, never()).merge(any());
+    }
+
+    @Test
+    void shouldShowTheNameOfADepartmentAgain_whenItIsLongerThanItsColumn() throws Exception {
+        for (String address : List.of("/encounter/AddDepartment", "/encounter/UpdateDepartment")) {
+            MockHttpServletRequest request = request("POST", address, "id", "4", "name", "1".repeat(256));
+
+            assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + "AddDepartment.jsp");
+
+            assertThatItIsTooLong(request, "Name", 255);
+            assertThat(request.getAttribute("name")).isEqualTo("1".repeat(256));
+        }
+        verify(departments, never()).persist(any());
+        verify(departments, never()).merge(any());
+    }
+
+    private static void assertThatItIsTooLong(MockHttpServletRequest request, String label, int width) {
+        assertThat(request.getAttribute("actionErrors")).asInstanceOf(list(String.class))
+                .containsExactly(label + " exceeds the maximum length of " + width
+                        + " characters. Your entries have been kept; shorten the field and save again.");
+        assertThat(request.getAttribute("Added")).isNull();
     }
 
     @ParameterizedTest
@@ -289,7 +359,8 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
         assertThat(stored.getValue().getName()).isEqualTo("FAKE New");
         assertThat(stored.getValue().getAnnotation()).isEqualTo("FAKE note");
         assertThat(request.getAttribute("Added")).isEqualTo("FAKE New");
-        assertThat(request.getAttribute("name")).as("the form is empty again").isNull();
+        assertThat(request.getAttribute("name")).isNull();
+        assertThat(request.getAttribute("annotation")).as("ready for the next one").isEqualTo("FAKE note");
     }
 
     @Test
@@ -307,7 +378,7 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldLinkTheTickedDepartments_toTheInstitution() throws Exception {
         MockHttpServletRequest request = request("POST", "/encounter/UpdateInstitutionDepartment", "id", "12");
-        request.setParameter("specialists", "4", "5");
+        request.setParameter("specialists", "", "4", "5");
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + "ShowAllInstitutions.jsp");
 
@@ -316,9 +387,19 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldLinkNoDepartment_whenNoneIsTicked() throws Exception {
-        pages.send(request("POST", "/encounter/UpdateInstitutionDepartment", "id", "12"));
+        pages.send(request("POST", "/encounter/UpdateInstitutionDepartment", "id", "12", "specialists", ""));
 
         verify(links).replace(12, List.of());
+    }
+
+    /** The page always sends the field: without it the form came incomplete, and nobody asked to remove every link. */
+    @Test
+    void shouldKeepTheDepartments_whenTheListIsMissing() throws Exception {
+        MockHttpServletRequest request = request("POST", "/encounter/UpdateInstitutionDepartment", "id", "12");
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(400);
+
+        verifyNoInteractions(links);
     }
 
     @ParameterizedTest

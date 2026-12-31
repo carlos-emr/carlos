@@ -132,6 +132,28 @@ class InstitutionPagesJspIntegrationTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"Institution", "Department"})
+    void shouldKeepTheNoteForTheNextEntry_afterAnAdd(String entry) throws Exception {
+        Document page = render(server.open("/encounter/Add" + entry).post().parameter("name", "FAKE New")
+                .parameter("annotation", "FAKE <next>"));
+
+        assertThat(page.select(".alert-success").text()).contains("FAKE New");
+        assertThat(page.select("form [name=name]").val()).isEmpty();
+        assertThat(page.select("form [name=annotation]").val()).isEqualTo("FAKE <next>");
+        assertThat(page.select("form[method=post]").attr("action")).endsWith("/encounter/Add" + entry);
+    }
+
+    /** The widths are those of the columns. */
+    @ParameterizedTest
+    @CsvSource({"Institution,name,255", "Institution,address,255", "Institution,city,100", "Institution,province,100",
+            "Institution,postal,10", "Institution,website,100", "Institution,email,50", "Department,name,255"})
+    void shouldLimitTyping_toTheWidthOfTheColumn(String entry, String field, String width) throws Exception {
+        Document page = render(server.request(CONFIG + "Add" + entry + ".jsp"));
+
+        assertThat(page.select("form [name=" + field + "]").attr("maxlength")).isEqualTo(width);
+    }
+
+    @ParameterizedTest
     @CsvSource({"Institutions,institutions,Delete Institution", "Departments,specialists,Delete Department"})
     void shouldAskBeforeItDeletes_inEveryLanguage(String list, String boxes, String label) throws Exception {
         for (String language : List.of("pl", "fr", "en")) {
@@ -150,12 +172,13 @@ class InstitutionPagesJspIntegrationTest {
 
     @Test
     void shouldTickTheDepartments_ofTheInstitution() throws Exception {
-        Document page = render(server.open("/encounter/ShowAllInstitutions").parameter("id", "12")
-                .parameter("name", "FAKE \"Institution\""));
+        Document page = render(server.open("/encounter/ShowAllInstitutions").parameter("id", "12"));
 
+        assertThat(page.select("form").first().previousElementSibling().text()).contains("FAKE \"Institution\"");
         assertThat(page.select("form[method=post]").attr("action")).endsWith("/encounter/UpdateInstitutionDepartment");
         assertThat(page.select("form [name=id]").val()).isEqualTo("12");
-        assertThat(page.select("form [name=specialists]").eachAttr("value")).containsExactly("4", "5");
+        assertThat(page.select("form [name=specialists]").eachAttr("value"))
+                .as("the empty one says that no box is ticked").containsExactly("", "4", "5");
         assertThat(page.select("form [name=specialists][checked]").eachAttr("value")).containsExactly("4");
     }
 }

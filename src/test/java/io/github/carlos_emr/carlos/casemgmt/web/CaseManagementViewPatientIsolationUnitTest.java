@@ -207,6 +207,25 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute(newLayout ? "Issues" : "cme_issues")).isNull();
     }
 
+    /** Before the user has chosen, and for a page that names no choice, the resolved issues are hidden. */
+    @ParameterizedTest
+    @CsvSource(value = {"NULL,true", "'',true", "true,true", "false,false"}, nullValues = "NULL")
+    void shouldTellThePageWhetherTheResolvedIssuesAreHidden_asChosen(String sent, boolean hidden) throws Exception {
+        createAndRegisterMock(CaseManagementNoteDAO.class);
+        createAndRegisterMock(SystemPreferencesDao.class);
+        when(user.getLoggedInProviderNo()).thenReturn("HAR100");
+        when(manager.isClientInProgramDomain("HAR100", "101")).thenReturn(true);
+        if (sent != null) {
+            request.setParameter("hideActiveIssue", sent);
+        }
+
+        openChart(CHART, "demographicNo", "101", "Current Issues");
+
+        verify(manager).getIssues(101, hidden ? false : null);
+        assertThat(request.getAttribute("resolvedIssuesHidden")).isEqualTo(hidden);
+        assertThat(request.getAttribute("expiredPrescriptionsShown")).isEqualTo(false);
+    }
+
     @Test
     void shouldRefuseRegistryWriteBeforeAnyRead_whenTheRegistryPrivilegeIsMissing() throws Exception {
         request.setParameter("demographicNo", "101");

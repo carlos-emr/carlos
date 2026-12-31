@@ -25,8 +25,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -36,13 +38,19 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerMeasurementPersister;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementPersister;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -60,19 +68,23 @@ class MeasurementDataControllerUnitTest extends CarlosUnitTestBase {
     private final MeasurementTypeDao catalogue = mock(MeasurementTypeDao.class);
     private final ValidationsDao rules = mock(ValidationsDao.class);
     private PageServletFixture pages;
+    private MockedStatic<LogAction> audit;
 
     @BeforeEach
     void setUp() {
         registerMock(ValidationsDao.class, rules);
+        audit = mockStatic(LogAction.class);
         when(rights.hasPrivilege(any(), any(), any(), eq("123"))).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), eq(123))).thenReturn(true);
         pages = PageServletFixture.with(rights, MeasurementDataController.class, () -> new MeasurementDataController(
-                rights, measurements, catalogue, new HealthTrackerMeasurementPersister(measurements)));
+                rights, measurements, catalogue, new HealthTrackerMeasurementPersister(measurements),
+                new MeasurementPersister(measurements)));
     }
 
     @AfterEach
     void tearDown() {
         pages.close();
+        audit.close();
     }
 
     @ParameterizedTest
@@ -274,6 +286,19 @@ class MeasurementDataControllerUnitTest extends CarlosUnitTestBase {
             assertThat(pages.send(request).getStatus()).isEqualTo(400);
 
             verifyNoInteractions(measurements);
+        }
+
+        @Test
+        void shouldBeInTheAuditLog_whenItIsFiled() throws Exception {
+            doAnswer(call -> {
+                ReflectionTestUtils.setField(call.getArgument(0), "id", 7);
+                return null;
+            }).when(measurements).persist(any(Measurement.class));
+
+            assertThat(pages.send(weight(SAVE)).getStatus()).isEqualTo(200);
+
+            audit.verify(() -> LogAction.addLogStrict(any(LoggedInInfo.class), eq("add"), eq("measurement"), eq("7"),
+                    eq("123"), isNull()));
         }
 
         private Measurement filed() {

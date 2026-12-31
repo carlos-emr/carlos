@@ -40,7 +40,6 @@
 package io.github.carlos_emr.carlos.workflow;
 
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
 
@@ -71,8 +70,6 @@ public interface WorkFlow {
      *         (the queue page prefixes the context path), and not HTML-escaped
      */
     public String getLink(String demographic, String workFlowId);
-
-    int addToWorkFlow(String providerNo, String demographicNo, Date endDate);
 
     public WorkFlowDS getWorkFlowDS();
 

@@ -101,6 +101,17 @@ public class MeasurementGroupCreationService {
     }
 
     /**
+     * Whether a group can have this name. Older groups may have names that {@link #isValidGroupName} does not let a new
+     * one get.
+     */
+    public static boolean isNameOfAGroup(String groupName) {
+        return groupName != null
+                && !groupName.isBlank()
+                && groupName.length() <= MAX_GROUP_NAME_LENGTH
+                && groupName.matches("[^\\p{Cntrl}]+");
+    }
+
+    /**
      * Parses the style-sheet choice of the Define form. The form's empty option, and anything
      * that is not a non-negative integer, mean "no style sheet" ({@code 0}), which is what the
      * Define step has always stored for them.

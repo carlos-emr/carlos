@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import java.util.List;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -55,6 +56,8 @@ import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationDirectoryText.requireFits;
+
 /** The institutions and the departments of the consultation directory, and which institution has which departments. */
 @Controller
 public class ConsultationInstitutionController {
@@ -77,21 +80,23 @@ public class ConsultationInstitutionController {
         this.institutionDepartments = institutionDepartments;
     }
 
-    /** @param name the name of the institution, as the link has it */
     @GetMapping("/encounter/ShowAllInstitutions")
     @RequiresPrivilege({"_admin", "_admin.consult"})
-    public String showDepartments(Model model, @RequestParam int id, @RequestParam(required = false) String name) {
+    public String showDepartments(Model model, @RequestParam int id) {
         model.addAttribute("id", id);
-        model.addAttribute("name", name);
+        model.addAttribute("name", found(institutionDao.find(id)).getName());
         return "encounter/oscarConsultationRequest/config/DisplayInstitution";
     }
 
-    /** @param departments the ticked ones, null if there is none; the pages call the boxes of departments "specialists" */
+    /**
+     * @param departments the ticked ones, and an empty value that the page always sends: a form without any was cut off
+     *                    and must not remove every department. The pages call the boxes of departments "specialists"
+     */
     @PostMapping("/encounter/UpdateInstitutionDepartment")
     @RequiresPrivilege(value = {"_admin", "_admin.consult"}, level = SecurityInfoManager.WRITE)
     public String updateDepartments(@RequestParam int id,
-                                    @RequestParam(name = "specialists", required = false) List<Integer> departments) {
-        if (!institutionDepartments.replace(id, ListUtils.emptyIfNull(departments))) {
+                                    @RequestParam("specialists") List<Integer> departments) {
+        if (!institutionDepartments.replace(id, departments.stream().filter(Objects::nonNull).toList())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         return "encounter/oscarConsultationRequest/config/ShowAllInstitutions";
@@ -111,7 +116,7 @@ public class ConsultationInstitutionController {
                       @ModelAttribute ConsultationInstitutionForm form) {
         return ConsultationDirectorySubmission.once(request, response,
                 FormSubmissionGuard.Scope.CONSULTATION_INSTITUTION_ADD, claim -> {
-                    if (isNameless(form.name(), messages)) {
+                    if (!accepts(form, messages)) {
                         model.addAttribute("institution", form);
                         return INSTITUTION;
                     }
@@ -119,16 +124,17 @@ public class ConsultationInstitutionController {
                     if (!save(request, response, form, institution, () -> directory.add(institution, claim))) {
                         return "common/phoneFormError";
                     }
-                    ConsultationDirectorySubmission.saved(claim, institution.getId());
-                    return confirm(model, institution);
-                }, id -> confirm(model, institutionDao.find(id)));
+                    ConsultationDirectorySubmission.saved(request, claim, institution.getId());
+                    return confirm(model, institution, form);
+                }, id -> confirm(model, institutionDao.find(id), form));
     }
 
-    private static String confirm(Model model, Institution added) {
+    private static String confirm(Model model, Institution added, ConsultationInstitutionForm form) {
         if (added == null) {
             return null;
         }
         model.addAttribute("Added", added.getName());
+        model.addAttribute("institution", form.forTheNextOne());
         return INSTITUTION;
     }
 
@@ -137,7 +143,7 @@ public class ConsultationInstitutionController {
     public String update(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages,
                          @ModelAttribute ConsultationInstitutionForm form, @RequestParam int id) {
         Institution institution = found(institutionDao.find(id));
-        if (isNameless(form.name(), messages)) {
+        if (!accepts(form, messages)) {
             model.addAttribute("id", id);
             model.addAttribute("institution", form);
             return INSTITUTION;
@@ -171,17 +177,21 @@ public class ConsultationInstitutionController {
                                 @RequestParam(required = false) String annotation) {
         return ConsultationDirectorySubmission.once(request, response,
                 FormSubmissionGuard.Scope.CONSULTATION_DEPARTMENT_ADD, claim -> {
-                    if (isNameless(name, messages)) {
-                        model.addAttribute("annotation", annotation);
+                    model.addAttribute("annotation", annotation);
+                    if (!accepts(name, messages)) {
+                        model.addAttribute("name", name);
                         return DEPARTMENT;
                     }
                     Department department = new Department();
                     department.setName(name);
                     department.setAnnotation(annotation);
                     directory.add(department, claim);
-                    ConsultationDirectorySubmission.saved(claim, department.getId());
+                    ConsultationDirectorySubmission.saved(request, claim, department.getId());
                     return confirm(model, department);
-                }, id -> confirm(model, departmentDao.find(id)));
+                }, id -> {
+                    model.addAttribute("annotation", annotation);
+                    return confirm(model, departmentDao.find(id));
+                });
     }
 
     private static String confirm(Model model, Department added) {
@@ -198,8 +208,9 @@ public class ConsultationInstitutionController {
                                    @RequestParam(required = false) String name,
                                    @RequestParam(required = false) String annotation) {
         Department department = found(departmentDao.find(id));
-        if (isNameless(name, messages)) {
+        if (!accepts(name, messages)) {
             model.addAttribute("id", id);
+            model.addAttribute("name", name);
             model.addAttribute("annotation", annotation);
             return DEPARTMENT;
         }
@@ -225,13 +236,24 @@ public class ConsultationInstitutionController {
         return entry;
     }
 
-    /** The lists show the name as the link to an entry, so one without a name could not be opened again. */
-    private static boolean isNameless(String name, PageMessages messages) {
+    private static boolean accepts(ConsultationInstitutionForm form, PageMessages messages) {
+        accepts(form.name(), messages);
+        requireFits(messages, "encounter.oscarConsultationRequest.config.AddSpecialist.address", form.address(), 255);
+        requireFits(messages, "demographic.demographiceditdemographic.formCity", form.city(), 100);
+        requireFits(messages, "demographic.demographiceditdemographic.formProcvince", form.province(), 100);
+        requireFits(messages, "demographic.demographiceditdemographic.formPostal", form.postal(), 10);
+        requireFits(messages, "encounter.oscarConsultationRequest.config.AddSpecialist.website", form.website(), 100);
+        requireFits(messages, "encounter.oscarConsultationRequest.config.AddSpecialist.email", form.email(), 50);
+        return !messages.hasErrors();
+    }
+
+    private static boolean accepts(String name, PageMessages messages) {
         if (StringUtils.isBlank(name)) {
+            // The lists show the name as the link to an entry, so one without a name could not be opened again.
             messages.addError("encounter.oscarConsultationRequest.config.msgNameRequired");
-            return true;
         }
-        return false;
+        requireFits(messages, "Appointment.formName", name, 255);
+        return !messages.hasErrors();
     }
 
     /** Stores the form unless a new phone number is not readable; then the response is a refusal and nothing is stored. */

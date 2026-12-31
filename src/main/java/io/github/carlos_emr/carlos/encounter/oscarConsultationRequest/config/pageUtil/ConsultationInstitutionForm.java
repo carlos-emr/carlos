@@ -40,6 +40,11 @@ public record ConsultationInstitutionForm(String name, String address, String ci
                 institution.getWebsite(), institution.getEmail(), institution.getAnnotation());
     }
 
+    /** The form for another institution. The note stays, because it is often the same for several. */
+    ConsultationInstitutionForm forTheNextOne() {
+        return new ConsultationInstitutionForm(null, null, null, null, null, null, null, null, null, annotation);
+    }
+
     /** Everything but the phone numbers, which have checks and a history of their own. */
     void copyTo(Institution institution) {
         institution.setName(name);

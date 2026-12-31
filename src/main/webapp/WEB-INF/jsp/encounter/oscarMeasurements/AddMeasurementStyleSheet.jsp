@@ -81,13 +81,7 @@
                                 <table>
                                     <tr>
                                         <td>
-                                            <c:if test="${not empty messages}">
-                                                <tr>
-                                                <c:forEach var="msg" items="${messages}">
-                                                    <td>${carlos:forHtml(msg)}</td>
-                                                    </c:forEach>
-                                                </tr>
-                                            </c:if>
+                                            <carlos:messages value="${actionMessages}" cssClass="actionMessage"/>
                                         </td>
                                     <tr>
                                         <td align="left"><fmt:message key="encounter.oscarMeasurements.createNewMeasurementStyleSheet"/>

@@ -35,7 +35,9 @@
  * a new mutator in that contract a build requirement, so deriving the list means
  * this check cannot cover less than the unit contract does. A hand-written list
  * would fall behind the first time somebody added an action -- exactly the drift
- * the contract exists to prevent, reintroduced one layer up.
+ * the contract exists to prevent, reintroduced one layer up. An address whose
+ * handler declares POST alone is not in that block: the page servlet refuses GET
+ * before the handler, and PageRouteTableUnitTest keeps the declared methods.
  *
  * THE ASSERTION IS 405, and it is unambiguous. The page servlet answers it for
  * every method that an address does not declare, and a controller that declares

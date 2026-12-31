@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.form.gate;
 
+import java.net.MalformedURLException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -37,19 +38,6 @@ public final class FormViewRoutes {
             Pattern.compile("[A-Za-z0-9_/-]+");
     private static final Pattern SAFE_FORM_LINK_PATTERN =
             Pattern.compile("[A-Za-z0-9_-]+\\.(?:jsp|html)");
-    private static final Set<String> RESERVED_FORM_ACTIONS = Set.of(
-            "form/setupSelect",
-            "form/select",
-            "form/xmlUpload",
-            "form/formXmlUpload",
-            "form/formname",
-            "form/forwardshortcutname",
-            "form/forwardname",
-            "form/SetupForm",
-            "form/SubmitForm",
-            "form/RHPrevention",
-            "form/AddRHWorkFlow",
-            "form/BCAR2020");
     private static final Set<String> ALLOWED_WILDCARD_FORM_VIEWS =
             Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
                     "addRhInjection",
@@ -190,37 +178,16 @@ public final class FormViewRoutes {
     private FormViewRoutes() {
     }
 
-    /**
-     * Returns the file below WEB-INF for the given address of a form (without the
-     * leading slash), or {@code null} when it is not one of the known forms.
-     */
-    public static String resolveInternalViewFromAction(
-            String actionName,
-            ServletContext servletContext) {
-        if (actionName == null
-                || servletContext == null
-                || !actionName.startsWith(FORM_ACTION_PREFIX)
-                || RESERVED_FORM_ACTIONS.contains(actionName)) {
-            return null;
+    /** @return the name of the page of this form, or null if CARLOS has none */
+    static String pageOf(String view, ServletContext application) {
+        // The name is taken from the list, never from the address that somebody asked for.
+        String page = ALLOWED_WILDCARD_FORM_VIEWS.stream().filter(known -> known.equals(view)).findFirst()
+                .map(known -> FORM_ACTION_PREFIX + known).orElse(null);
+        try {
+            return page == null || application.getResource("/WEB-INF/jsp/" + page + ".jsp") == null ? null : page;
+        } catch (MalformedURLException impossible) {
+            throw new IllegalStateException(impossible);
         }
-
-        String relativeView = actionName.substring(FORM_ACTION_PREFIX.length());
-        if (!isSafeRelativeView(relativeView)
-                || !ALLOWED_WILDCARD_FORM_VIEWS.contains(relativeView)) {
-            return null;
-        }
-
-        String jspPath = INTERNAL_FORM_PREFIX + relativeView + ".jsp";
-        if (servletContext.getResourceAsStream(jspPath) != null) {
-            return jspPath;
-        }
-
-        String htmlPath = INTERNAL_FORM_PREFIX + relativeView + ".html";
-        if (servletContext.getResourceAsStream(htmlPath) != null) {
-            return htmlPath;
-        }
-
-        return null;
     }
 
     /**

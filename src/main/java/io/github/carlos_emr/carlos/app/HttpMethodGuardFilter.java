@@ -207,8 +207,6 @@ public class HttpMethodGuardFilter implements Filter {
     public static final Map<String, Set<String>> MUTATION_INTENT_PARAMS_BY_ROUTE = Map.ofEntries(
             Map.entry("/rx/favoriteGroups", Set.of("command")),
             Map.entry("/carlosrx/favoriteGroups", Set.of("command")),
-            // Select Forms: forward=add|delete|up|down reorders the encounter form list (#3377).
-            Map.entry("/form/select", Set.of("forward")),
             // Generate Teleplan File: providers (the Create Report form's physician) writes an MSP batch; the menu
             // item and the year archive links open the page without it (#4439 D3).
             Map.entry("/billing/CA/BC/GenerateTeleplanFile", Set.of("providers")),

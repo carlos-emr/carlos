@@ -141,6 +141,9 @@
             }
 
             function saveFlowsheet() {
+                if (!document.getElementById('theForm').reportValidity()) {
+                    return;
+                }
                 jQuery.post('<%=request.getContextPath()%>/admin/FlowsheetAdd',
                     jQuery('#theForm').serialize(),
                     function (data) {
@@ -189,7 +192,7 @@
             <tr>
                 <td><b>Scope:</b></td>
                 <td>
-                    <select name="scope" id="scope" onChange="updateScope()">
+                    <select name="scope" id="scope" required onChange="updateScope()">
                         <option value="">Select Below</option>
                         <option value="<%=FlowSheetUserCreated.SCOPE_CLINIC %>" <%="clinic".equals(scope) ? "selected=\"selected\" " : "" %>>
                             Clinic

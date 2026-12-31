@@ -57,6 +57,7 @@ import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementsForm;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeLoader;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -210,6 +211,7 @@ class FlowsheetPagesJspIntegrationTest {
                 .bean(ProviderDao.class, mock(ProviderDao.class))
                 .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
                 .bean(ValidationsDao.class, validations)
+                .bean(MeasurementTypeLoader.class, new MeasurementTypeLoader(types, validations))
                 .start();
     }
 

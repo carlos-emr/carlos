@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
@@ -183,7 +184,7 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
                 MeasurementGroupStyle group = groups.get(j);
                 winName = group.getGroupName() + bean.demographicNo;
                 hash = NavBarDisplayDAO.popupWindowHash(winName);
-                Dao.addPopUpMenu(500, 1000, String.valueOf(hash), request.getContextPath() + "/encounter/oscarMeasurements/SetupMeasurements?demographicNo=" + bean.demographicNo + "&groupName=" + group.getGroupName());
+                Dao.addPopUpMenu(500, 1000, String.valueOf(hash), request.getContextPath() + entryPage(bean.demographicNo, group.getGroupName()));
                 Dao.addPopUpText(group.getGroupName());
             }
 
@@ -247,6 +248,12 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
     /** Longest value the Measurements box shows whole; a longer one is cut to {@link #PREVIEW_CROP_LEN}. */
     static final int PREVIEW_MAX_LEN = 12;
     static final int PREVIEW_CROP_LEN = 10;
+
+    /** The address of the form for the readings of a group. An older group can have any character in its name. */
+    static String entryPage(String patient, String group) {
+        return LocalAddress.of("/encounter/oscarMeasurements/SetupMeasurements").with("demographicNo", patient)
+                .with("groupName", group).toString();
+    }
 
     /**
      * The value as the Measurements box previews it: line breaks and runs of spaces become one
