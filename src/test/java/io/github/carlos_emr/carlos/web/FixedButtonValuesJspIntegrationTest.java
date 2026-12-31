@@ -62,7 +62,6 @@ import org.springframework.web.context.WebApplicationContext;
 @Tag("web")
 class FixedButtonValuesJspIntegrationTest {
     private static final String CONFIG = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/";
-    private static final String SPECIALISTS = CONFIG + "EditSpecialists.jsp";
     private static final String INSTITUTIONS = CONFIG + "EditInstitutions.jsp";
     private static final String DEPARTMENTS = CONFIG + "EditDepartments.jsp";
     private static final String SCHEDULE_DATE = "/WEB-INF/jsp/schedule/scheduledatepopup.jsp";
@@ -94,7 +93,7 @@ class FixedButtonValuesJspIntegrationTest {
         when(ROLES.assignableRoleNames(any())).thenReturn(List.of("doctor", "nurse"));
         when(ROLES.changeStaffRole(any(), any(), any(), any(), any())).thenReturn("FAKE changed");
         server = JspRenderServer.builder(directory)
-                .jsp(SPECIALISTS, INSTITUTIONS, DEPARTMENTS, SCHEDULE_DATE, TEMPLATE, HOLIDAYS, PROVIDER_ROLE)
+                .jsp(INSTITUTIONS, DEPARTMENTS, SCHEDULE_DATE, TEMPLATE, HOLIDAYS, PROVIDER_ROLE)
                 .grantRole("admin", "x")
                 .bean(ConsultationServiceDao.class, mock(ConsultationServiceDao.class))
                 .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
@@ -148,7 +147,7 @@ class FixedButtonValuesJspIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {SPECIALISTS, INSTITUTIONS, DEPARTMENTS})
+    @ValueSource(strings = {INSTITUTIONS, DEPARTMENTS})
     void shouldPostDelete_fromEveryConsultationEditor(String jsp) throws Exception {
         for (String language : new String[]{"pl", "fr", "en"}) {
             Element delete = render(page(jsp, language)).selectFirst("form [name=delete]");

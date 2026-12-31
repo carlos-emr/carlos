@@ -9,7 +9,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
 import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.commn.model.Institution;
-import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
@@ -50,9 +49,9 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     private static final List<Class<? extends PageSupport>> ACTIONS = List.of(
             EctConAddServiceController.class, EctConDeleteServicesController.class,
             EctConDisplayServiceController.class, EctConDisplayInstitutionController.class,
-            EctConEnableReqRespController.class, EctConAddSpecialistController.class,
+            EctConEnableReqRespController.class,
             EctConAddInstitutionController.class, EctConAddDepartmentController.class,
-            EctConEditSpecialistsController.class, EctConEditInstitutionsController.class,
+            EctConEditInstitutionsController.class,
             EctConEditDepartmentsController.class);
     private MockedStatic<LoggedInInfo> sessions;
     private MockHttpServletRequest request;
@@ -115,12 +114,8 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         if (form instanceof EctConDeleteServicesForm a) a.setService(new String[]{"not-an-id"});
         if (form instanceof EctConDisplayServiceForm a) a.setServiceId("not-an-id");
         if (form instanceof EctConDisplayInstitutionForm a) a.setId("not-an-id");
-        if (form instanceof EctConAddSpecialistForm a) { a.setWhichType(2); a.setSpecId("not-an-id"); }
         if (form instanceof EctConAddInstitutionForm a) { a.setWhichType(2); a.setId("not-an-id"); }
         if (form instanceof EctConAddDepartmentForm a) { a.setWhichType(2); a.setId("not-an-id"); }
-        if (form instanceof EctConEditSpecialistsForm a) {
-            a.setDelete("Delete"); a.setSpecialists(new String[]{"not-an-id"});
-        }
         if (form instanceof EctConEditInstitutionsForm a) {
             a.setDelete("Delete"); a.setInstitutions(new String[]{"not-an-id"});
         }
@@ -171,20 +166,6 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         Set<String> declared = DeclaredMethods.of(type, "execute");
         assertThat(response.getHeader("Allow")).isEqualTo(declared.contains(method) ? "POST" : String.join(", ", declared));
         assertNoStoredDataAccess();
-    }
-
-    @Test
-    void getStillOpensSpecialistEditorWithoutWriting() throws Exception {
-        request.setMethod("GET");
-        ProfessionalSpecialist saved = new ProfessionalSpecialist();
-        saved.setFirstName("Owned"); saved.setLastName("Consultant");
-        when(specialists.find(41)).thenReturn(saved);
-        EctConEditSpecialistsController action = newController(EctConEditSpecialistsController.class);
-        EctConEditSpecialistsForm form = new EctConEditSpecialistsForm(); form.setSpecId("41");
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute("lName")).isEqualTo("Consultant");
-        verify(specialists).find(41); verifyNoMoreInteractions(specialists);
-        verifyNoInteractions(services, serviceLinks, institutionLinks, institutions, departments, properties);
     }
 
     @Test
@@ -326,7 +307,6 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectNonPostWithRawDeleteParamAndPreservePostWithDeleteParam_onEditActions() throws Exception {
         for (Class<? extends PageSupport> type : List.of(
-                EctConEditSpecialistsController.class,
                 EctConEditInstitutionsController.class,
                 EctConEditDepartmentsController.class)) {
             response.reset();
@@ -339,9 +319,6 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         }
         assertNoStoredDataAccess();
 
-        ProfessionalSpecialist specialist = new ProfessionalSpecialist();
-        specialist.setFirstName("Owned");
-        when(specialists.find(41)).thenReturn(specialist);
         Institution inst = new Institution();
         inst.setName("OwnedInst");
         when(institutions.find(42)).thenReturn(inst);
@@ -350,7 +327,6 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         when(departments.find(43)).thenReturn(dept);
 
         for (Class<? extends PageSupport> type : List.of(
-                EctConEditSpecialistsController.class,
                 EctConEditInstitutionsController.class,
                 EctConEditDepartmentsController.class)) {
             response.reset();
@@ -359,10 +335,6 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
             request.setParameter("delete", "");
             PageSupport postAction = newController(type);
             Object postForm = BeanUtils.instantiateClass(FormFields.formOf(type));
-            if (postForm instanceof EctConEditSpecialistsForm a) {
-                a.setSpecialists(new String[0]);
-                a.setSpecId("41");
-            }
             if (postForm instanceof EctConEditInstitutionsForm a) {
                 a.setInstitutions(new String[0]);
                 a.setId("42");

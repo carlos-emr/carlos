@@ -5,10 +5,8 @@
  * directory (ViewShowAllServices) ▸ Edit Institutions / Edit Departments / Edit
  * Specialists ▸ tick a row ▸ Delete (confirm).
  *
- * encounter/EditInstitutions, encounter/EditDepartments and encounter/EditSpecialists
- * delete (hard, hard, soft) on `delete=Delete&<checkbox>=<id>` without any POST
- * check, and their names start with "Edit", which HttpMethodGuardFilter deliberately does
- * not treat as a mutator; none is in MutatorActionGetRejectionContractUnitTest. For each,
+ * encounter/EditInstitutions and encounter/EditDepartments delete on
+ * `delete=Delete&<checkbox>=<id>`, encounter/DeleteSpecialists on `specialists=<id>`. For each,
  * the check deletes owned row A through the page (capturing the exact POST), then replays
  * that request as HEAD and GET against owned row B and asserts B survives and the route
  * answered 405. Every probe is asserted in the LAST step.
@@ -41,7 +39,7 @@ async function workflow(s) {
     { table: 'Department', key: 'id', edit: 'ViewEditDepartments', route: '/encounter/EditDepartments', checkbox: 'specialists',
       seed: n => `INSERT INTO Department(name) VALUES(${q(n)})`, alive: id => `SELECT COUNT(*) FROM Department WHERE id=${id}`,
       owned: names => `SELECT id FROM Department WHERE name IN (${names})`, del: names => `DELETE FROM Department WHERE name IN (${names})` },
-    { table: 'professionalSpecialists', key: 'specId', edit: 'ViewEditSpecialists', route: '/encounter/EditSpecialists', checkbox: 'specialists',
+    { table: 'professionalSpecialists', key: 'specId', edit: 'ViewEditSpecialists', route: '/encounter/DeleteSpecialists', checkbox: 'specialists',
       seed: n => `INSERT INTO professionalSpecialists(fName,lName,lastUpdated,institutionId,departmentId,hideFromView,deleted)
         VALUES('FAKE',${q(n)},NOW(),0,0,0,0)`,
       alive: id => `SELECT COUNT(*) FROM professionalSpecialists WHERE specId=${id} AND deleted=0`,
@@ -69,11 +67,10 @@ async function workflow(s) {
       await box.check();
       const dialogs = await h.withExpectedDialogs(page, async () => {
         captured = await captureRequest(page, url => url.pathname.endsWith(def.route),
-          () => clickAndAwaitReload(page, page.locator('button[name="delete"]').first()));
+          () => clickAndAwaitReload(page, page.locator('button.btn-danger[type="submit"]').first()));
       });
       h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', `${def.table} delete did not confirm once`);
-      h.assert(captured.params.get('delete') && captured.params.getAll(def.checkbox).includes(idA),
-        `${def.table} delete did not post the button label and the ticked id`);
+      h.assert(captured.params.getAll(def.checkbox).includes(idA), `${def.table} delete did not post the ticked id`);
       await expectValue(sql, def.alive(idA), '0', `${def.table} delete through the page did not remove the row`);
       h.assert(sql.value(def.alive(idB)) === '1', `${def.table} delete removed an unticked row`);
     });

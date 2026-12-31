@@ -942,10 +942,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_admin,_admin.consult",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddSpecialistController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddInstitutionController",
                         "_admin,_admin.consult",
                         "w"),
@@ -1256,7 +1252,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.programs.web.ProgramReferralController",
                     "io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController",
                     // Consultation editors (#4620): bare GET opens edit form; delete param requires POST.
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditSpecialistsController",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutionsController",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditDepartmentsController");
 
@@ -1811,8 +1806,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_pref", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                             new String[] {"_admin.misc", "r"}),
-                    Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditSpecialistsController",
-                            new String[] {"_admin,_admin.consult", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutionsController",
                             new String[] {"_admin,_admin.consult", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditDepartmentsController",

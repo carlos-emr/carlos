@@ -34,8 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /** Renders the page that adds and edits a consultation specialist. */
 @Tag("integration")
@@ -59,10 +58,10 @@ class AddSpecialistJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .controller(EctConAddSpecialistController.class, () -> newController(EctConAddSpecialistController.class))
+                .controller(ConsultationSpecialistController.class,
+                        () -> new ConsultationSpecialistController(SPECIALISTS, mock(ReferralSpecialistService.class)))
                 .grantRole("admin", "x", security)
                 .bean(ProfessionalSpecialistDao.class, SPECIALISTS)
-                .bean(ReferralSpecialistService.class, mock(ReferralSpecialistService.class))
                 .bean(InstitutionDao.class, mock(InstitutionDao.class))
                 .bean(InstitutitionDepartmentDao.class, mock(InstitutitionDepartmentDao.class))
                 .bean(DepartmentDao.class, DEPARTMENTS)
@@ -88,6 +87,19 @@ class AddSpecialistJspIntegrationTest {
     private static void signIn(HttpServletRequest request) {
         request.getSession().setAttribute("userrole", "admin");
         request.getSession().setAttribute("user", "999998");
+        LoggedInInfo login = new LoggedInInfo();
+        login.setLoggedInProvider(new Provider("999998"));
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+    }
+
+    /** The FAKE specialist 7, who has institution 3 and this department. */
+    private static ProfessionalSpecialist stored(int department) {
+        ProfessionalSpecialist specialist = new ProfessionalSpecialist();
+        ReflectionTestUtils.setField(specialist, "id", 7);
+        specialist.setLastName("FAKE-Stored");
+        specialist.setInstitutionId(3);
+        specialist.setDepartmentId(department);
+        return specialist;
     }
 
     /** The widths are those of the professionalSpecialists columns. */
@@ -98,37 +110,25 @@ class AddSpecialistJspIntegrationTest {
     }
 
     @Test
-    void shouldShowTheReasonAndKeepTheEntries_whenTheActionRefusesALongValue() throws Exception {
-        Document html = page(request -> {
-            // What the action leaves: attributes of the request and the values of its model.
-            request.setAttribute("fName", "FAKE-First");
-            request.setAttribute("lName", "FAKE-Last");
-            request.setAttribute("actionErrors", List.of("FAKE reason <b>"));
-            request.setAttribute("specId", "");
-            request.setAttribute("referralNo", "1234567");
-            request.setAttribute("hideFromView", false);
-        });
+    void shouldShowTheReason_whenTheFormIsRefused() throws Exception {
+        Document html = page(request -> request.setAttribute("actionErrors", List.of("FAKE reason <b>")));
 
         assertThat(html.select(".action-errors li").eachText()).containsExactly("FAKE reason <b>");
-        assertThat(html.getElementById("firstName").val()).isEqualTo("FAKE-First");
-        assertThat(html.getElementById("lastName").val()).isEqualTo("FAKE-Last");
-        assertThat(html.getElementById("referralNo").val()).isEqualTo("1234567");
     }
 
     /** The shipped pattern takes letters as well, so asking for a number would name the wrong mistake. */
     @Test
     void shouldAskForLettersAndDigits_whenTheReferralNumberIsRefused() throws Exception {
-        assertThat(page(request -> request.setAttribute("refnoinvalid", true)).select(".text-danger").eachText())
+        assertThat(page(request -> request.setAttribute("referralNoInvalid", true)).select(".text-danger").eachText())
                 .containsExactly("This referral number is invalid. Use letters and digits only");
     }
 
-    /** The page gets the reason and every entry from the action that refused them. */
     @Test
     void shouldKeepEveryEntry_whenTheReferralNumberBelongsToSomebodyElse() throws Exception {
-        when(SPECIALISTS.getByReferralNo("90001")).thenReturn(new ProfessionalSpecialist());
+        when(SPECIALISTS.getByReferralNo("90001")).thenReturn(stored(5));
 
         Document page = server.open("/encounter/AddSpecialist").post()
-                .parameter("whichType", "1").parameter("specId", "").parameter("salutation", "")
+                .parameter("salutation", "Dr.")
                 .parameter("firstName", "FAKE \"First\"").parameter("lastName", "FAKE Last")
                 .parameter("proLetters", "FAKE MD").parameter("address", "1 FAKE <Road>")
                 .parameter("annotation", "FAKE note").parameter("phone", "604-555-0100").parameter("fax", "604-555-0101")
@@ -136,12 +136,7 @@ class AddSpecialistJspIntegrationTest {
                 .parameter("privatePhoneNumber", "604-555-0102").parameter("cellPhoneNumber", "604-555-0103")
                 .parameter("pagerNumber", "604-555-0104").parameter("hideFromView", "true").parameter("eformId", "0")
                 .parameter("referralNo", "90001").parameter("institution", "3").parameter("department", "5")
-                .render(request -> {
-                    signIn(request);
-                    LoggedInInfo login = new LoggedInInfo();
-                    login.setLoggedInProvider(new Provider("999998"));
-                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-                }).assertOk().document();
+                .render(AddSpecialistJspIntegrationTest::signIn).assertOk().document();
 
         assertThat(page.select(".text-danger").eachText()).hasSize(1);
         assertThat(page.select("input[name=firstName], input[name=lastName], input[name=proLetters]").eachAttr("value"))
@@ -153,21 +148,34 @@ class AddSpecialistJspIntegrationTest {
                 .containsExactlyInAnyOrder("604-555-0102", "604-555-0103", "604-555-0104");
         assertThat(page.select("#hideFromView option[selected]").eachAttr("value")).containsExactly("true");
         assertThat(page.select("form script").html()).contains("department.value = '5'");
-        assertThat(page.select("input[name=whichType]").val()).isEqualTo("1");
+        assertThat(page.select("#salutation option[selected]").eachAttr("value")).containsExactly("Dr.");
+        assertThat(page.select("form[method=post]").attr("action")).endsWith("/encounter/AddSpecialist");
         assertThat(page.select(".alert-success")).isEmpty();
+    }
+
+    @Test
+    void shouldPostToTheUpdate_whenASpecialistIsOpened() throws Exception {
+        when(SPECIALISTS.find(7)).thenReturn(stored(5));
+
+        Document page = server.open("/encounter/EditSpecialists").parameter("specId", "7")
+                .render(AddSpecialistJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(page.select("form[method=post]").attr("action")).endsWith("/encounter/UpdateSpecialist");
+        assertThat(page.getElementById("specId").val()).isEqualTo("7");
+        assertThat(page.getElementById("lastName").val()).isEqualTo("FAKE-Stored");
+        assertThat(page.title()).isEqualTo("Update Specialist");
+        assertThat(page.select("input[type=submit]").val()).isEqualTo("Update Specialist");
     }
 
     /** Without an option of its own the stored department could be neither seen nor posted. */
     @ParameterizedTest
     @CsvSource({"5,true", "8,false", "0,false"})
-    void shouldOfferTheStoredDepartment_whenTheInstitutionNoLongerListsIt(String department, boolean offered)
+    void shouldOfferTheStoredDepartment_whenTheInstitutionNoLongerListsIt(int department, boolean offered)
             throws Exception {
-        String script = page(request -> {
-            request.setAttribute("specId", "7");
-            request.setAttribute("hideFromView", false);
-            request.setAttribute("institution", "3");
-            request.setAttribute("department", department);
-        }).select("form script").html();
+        when(SPECIALISTS.find(7)).thenReturn(stored(department));
+
+        String script = server.open("/encounter/EditSpecialists").parameter("specId", "7")
+                .render(AddSpecialistJspIntegrationTest::signIn).assertOk().document().select("form script").html();
         // The encoder writes some plain characters as codes too.
         script = Pattern.compile("\\\\x(\\p{XDigit}{2})").matcher(script)
                 .replaceAll(code -> String.valueOf((char) Integer.parseInt(code.group(1), 16)));

@@ -271,6 +271,13 @@ Dnew-chart-6. The editor for a clinic's own flowsheets asked one address, `/admi
 
 Dnew-chart-7. The lists of the consultation form have addresses of their own, `/encounter/ConsultationLookupServices`, `ConsultationLookupSpecialists` and `ConsultationLookupAllSpecialists`, GET only. `/encounter/ConsultationLookup2Action` is gone; without a known `method` it answered an empty 200. A request for the specialists of no service or of a number that cannot be read answers 400 instead of an empty list. `ConsultationLookupControllerUnitTest`.
 
+Dnew-chart-8. The editor for the specialists of the consultation directory has an address for each operation: `/encounter/EditSpecialists` opens one (GET), `/encounter/AddSpecialist`, `/encounter/UpdateSpecialist` and `/encounter/DeleteSpecialists` change the directory (POST). `whichType`, `transType` and the button value `delete` are gone; a form that still sends `whichType` is refused with 400, so an open page from before an upgrade cannot add a specialist twice.
+- When a new specialist is refused, the form keeps the institution and the department too. They used to be empty again.
+- A specialist who does not exist, or a number that cannot be read, answers 404 or 400. The general error page came before, with status 200.
+- A deletion with a number that cannot be read is refused as a whole. Such a number used to be left out, and the others were deleted.
+- An invalid `referral_no.pattern` in `carlos.properties` leads to the error page with an incident number. Before, every billing number was called invalid, and the number was written to the log.
+- `ConsultationSpecialistControllerUnitTest`, `AddSpecialistJspIntegrationTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

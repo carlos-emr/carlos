@@ -99,8 +99,8 @@
                 <% } %>
                 <p><fmt:message key="encounter.oscarConsultationRequest.config.EditSpecialists.msgClickOn"/></p>
 
-                <form action="${pageContext.request.contextPath}/encounter/EditSpecialists" method="post">
-                    <button type="submit" class="btn btn-danger mb-3" name="delete" value="Delete"
+                <form action="${pageContext.request.contextPath}/encounter/DeleteSpecialists" method="post">
+                    <button type="submit" class="btn btn-danger mb-3"
                            onclick="return confirm('Are you sure you want to delete the selected specialists?');"><fmt:message key="encounter.oscarConsultationRequest.config.EditSpecialists.btnDeleteSpecialist"/></button>
                     <table class="table table-sm table-hover table-bordered">
                         <thead>

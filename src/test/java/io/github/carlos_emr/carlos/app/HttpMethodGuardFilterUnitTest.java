@@ -1622,7 +1622,6 @@ class HttpMethodGuardFilterUnitTest {
         @ParameterizedTest
         @ValueSource(strings = {
                 "/admin/UpdateDemographicProvider?update=UpdateMrp",
-                "/encounter/EditSpecialists?delete=Delete",
                 "/encounter/EditInstitutions?delete=Delete",
                 "/encounter/EditDepartments?delete=Delete",
                 "/lookupListManagerAction?method=order",
@@ -1645,7 +1644,6 @@ class HttpMethodGuardFilterUnitTest {
         @ParameterizedTest
         @ValueSource(strings = {
                 "/admin/UpdateDemographicProvider",
-                "/encounter/EditSpecialists",
                 "/encounter/EditInstitutions",
                 "/encounter/EditDepartments"
         })

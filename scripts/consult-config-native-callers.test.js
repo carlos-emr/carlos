@@ -11,8 +11,8 @@ const forms = [
   ['AddService', 'AddService'], ['DeleteServices', 'DelService'],
   ['EnableRequestResponse', 'EnableConRequestResponse'],
   ['DisplayService', 'UpdateServiceSpecialists'], ['DisplayInstitution', 'UpdateInstitutionDepartment'],
-  ['AddSpecialist', 'AddSpecialist'], ['AddInstitution', 'AddInstitution'], ['AddDepartment', 'AddDepartment'],
-  ['EditSpecialists', 'EditSpecialists'], ['EditInstitutions', 'EditInstitutions'], ['EditDepartments', 'EditDepartments'],
+  ['AddSpecialist', 'AddSpecialist'], ['AddSpecialist', 'UpdateSpecialist'], ['AddInstitution', 'AddInstitution'], ['AddDepartment', 'AddDepartment'],
+  ['EditSpecialists', 'DeleteSpecialists'], ['EditInstitutions', 'EditInstitutions'], ['EditDepartments', 'EditDepartments'],
 ];
 
 // These are the actual native forms, rather than synthetic request builders. No GET write caller needs migration.
@@ -21,7 +21,7 @@ for (const [jsp, action] of forms) {
     const source = read(`${jspRoot}${jsp}.jsp`);
     const matching = [...source.matchAll(/<form\b[^>]*>/gi)]
       .map(([form]) => form)
-      .filter((form) => form.includes(`/encounter/${action}"`));
+      .filter((form) => new RegExp(`/encounter/${action}["']`).test(form));
     assert.equal(matching.length, 1, `${jsp} must have exactly one native ${action} form`);
     assert.match(matching[0], /\bmethod\s*=\s*"post"/i);
   });

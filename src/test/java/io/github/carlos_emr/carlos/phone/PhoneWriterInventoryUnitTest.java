@@ -64,7 +64,7 @@ class PhoneWriterInventoryUnitTest {
                     java("phone/PhoneColumnForm", "var result = check();"), columns),
             writer("utility/DemographicContactCreatorSpecialistConversionUnitTest", java("utility/DemographicContactCreator", "form.addJoined("),
                     java("commn/web/ContactController", "DemographicContactCreator.specialistPhones("), java("commn/web/ContactController", "phones.check()"), columns),
-            writer(specialist + "EctConConfigurationWritesControllerUnitTest", java(specialist + "EctConAddSpecialistController", "phones.check()"), columns),
+            writer(specialist + "ConsultationSpecialistControllerUnitTest", java(specialist + "ConsultationSpecialistController", "phones.check()"), columns),
             writer("prescript/pageUtil/RxPharmacyControllerUnitTest", java("prescript/pageUtil/RxPharmacyController", "phones.check()"), columns),
             writer(directory + "ClinicManageControllerPhoneUnitTest", java("commn/web/ClinicManageController", "phones.check()"), columns),
             writer(directory + "SitesManageControllerPhoneUnitTest", java("commn/web/SitesManageController", "phones.check()"), columns),

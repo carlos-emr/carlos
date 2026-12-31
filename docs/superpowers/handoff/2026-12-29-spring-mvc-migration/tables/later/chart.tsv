@@ -22,3 +22,6 @@ encounter/MeasurementData	*	*	. && ^new 404 	Dnew-chart-5	the operations of the 
 admin/Flowsheet	*	*	. && ^new 404 	Dnew-chart-6	the operations of the editor have addresses of their own
 # Dnew-chart-7, lists of the consultation form
 encounter/ConsultationLookup2Action	*	*	. && ^new 404 	Dnew-chart-7	each list has an address of its own
+# Dnew-chart-8, specialists of the consultation directory
+encounter/AddSpecialist	POST	whichType	. && ^new 400 	Dnew-chart-8	the operations of the editor have addresses of their own
+encounter/EditSpecialists	*	*	. && ^new (400|404|405) 	Dnew-chart-8	opens a specialist by GET only; an unknown one is a 404

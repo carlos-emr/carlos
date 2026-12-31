@@ -46,12 +46,11 @@
     }
 %>
 
-<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddSpecialistForm" %>
+<%@page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationSpecialistForm" %>
 <%@page import="java.util.List" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.InstitutionDao" %>
@@ -93,24 +92,13 @@
             && !"0".equals(cpsoSearchRaw);
 %>
 
-<%
-    ResourceBundle oscarR = LocaleUtils.getBundle(request.getLocale());
-
-    String transactionType = new String(oscarR.getString("encounter.oscarConsultationRequest.config.AddSpecialist.addOperation"));
-    String specId = null;
-    int whichType = 1;
-    if (request.getAttribute("upd") != null) {
-        transactionType = new String(oscarR.getString("encounter.oscarConsultationRequest.config.AddSpecialist.updateOperation"));
-        whichType = 2;
-        specId = (String) request.getAttribute("specId");
-    }
-%>
+<fmt:message var="operation" key="${empty specId ? 'encounter.oscarConsultationRequest.config.AddSpecialist.addOperation' : 'encounter.oscarConsultationRequest.config.AddSpecialist.updateOperation'}"/>
 <!DOCTYPE html>
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-        <title><%=transactionType%></title>
+        <title>${carlos:forHtml(operation)}</title>
 
         <script>
             function updateDepartments(i) {
@@ -334,7 +322,7 @@
         <%@ include file="/WEB-INF/jspf/carlos-phone-input.jspf" %>
     <div class="container-fluid">
         <div class="page-header-bar">
-            <h5 class="page-header-title"><%=transactionType%></h5>
+            <h5 class="page-header-title">${carlos:forHtml(operation)}</h5>
         </div>
 
 <c:if test="${not empty actionErrors}">
@@ -364,59 +352,32 @@
                 </div>
                 <% } %>
 
-                <form action="${pageContext.request.contextPath}/encounter/AddSpecialist" method="post">
+                <form action="${pageContext.request.contextPath}${empty specId ? '/encounter/AddSpecialist' : '/encounter/UpdateSpecialist'}" method="post">
                     <%
-                        EctConAddSpecialistForm thisForm;
-                        thisForm = (EctConAddSpecialistForm) request.getAttribute("EctConAddSpecialistForm");
-                        if (thisForm == null) {
-                            thisForm = new EctConAddSpecialistForm();
-                            request.setAttribute("EctConAddSpecialistForm", thisForm);
-                        }
-
-                        if (request.getAttribute("specId") != null) {
-                            thisForm.setFirstName((String) request.getAttribute("fName"));
-                            thisForm.setLastName((String) request.getAttribute("lName"));
-                            thisForm.setProLetters((String) request.getAttribute("proLetters"));
-                            thisForm.setAddress((String) request.getAttribute("address"));
-                            thisForm.setPhone((String) request.getAttribute("phone"));
-                            thisForm.setFax((String) request.getAttribute("fax"));
-                            thisForm.setWebsite((String) request.getAttribute("website"));
-                            thisForm.setEmail((String) request.getAttribute("email"));
-                            thisForm.setSpecType((String) request.getAttribute("specType"));
-                            thisForm.setSpecId((String) request.getAttribute("specId"));
-                            thisForm.setAnnotation((String) request.getAttribute("annotation"));
-                            thisForm.setReferralNo((String) request.getAttribute("referralNo"));
-                            thisForm.setInstitution((String) request.getAttribute("institution"));
-                            thisForm.setDepartment((String) request.getAttribute("department"));
-                            thisForm.setPrivatePhoneNumber((String) request.getAttribute("privatePhoneNumber"));
-                            thisForm.setCellPhoneNumber((String) request.getAttribute("cellPhoneNumber"));
-                            thisForm.setPagerNumber((String) request.getAttribute("pagerNumber"));
-                            thisForm.setSalutation((String) request.getAttribute("salutation"));
-                            thisForm.setHideFromView((Boolean) request.getAttribute("hideFromView"));
-                            thisForm.setEformId((Integer) request.getAttribute("eformId"));
-                    %>
-                    <%
-                        String storedDepartmentId = String.valueOf(request.getAttribute("department"));
-                        Department storedDepartment = storedDepartmentId.matches("[1-9]\\d{0,8}")
-                                ? departmentDao.find(Integer.parseInt(storedDepartmentId)) : null;
+                        ConsultationSpecialistForm specialist = (ConsultationSpecialistForm) request.getAttribute("specialist");
+                        if (specialist != null) {
+                            Department department = specialist.department() == null ? null
+                                    : departmentDao.find(specialist.department().intValue());
                     %>
                     <script>
                         document.addEventListener('DOMContentLoaded', function () {
-                            document.getElementById('institution').value = '<carlos:encode value='<%= String.valueOf(request.getAttribute("institution")) %>' context="javaScriptBlock"/>';
+                            document.getElementById('institution').value = '<carlos:encode value='${specialist.institution}' context="javaScriptBlock"/>';
                             changeInstitution();
                             var department = document.getElementById('department');
-                            department.value = '<carlos:encode value='<%= storedDepartmentId %>' context="javaScriptBlock"/>';
-                            <% if (storedDepartment != null) { %>
+                            department.value = '<carlos:encode value='${specialist.department}' context="javaScriptBlock"/>';
+                            <% if (department != null) { %>
                             // The institution no longer lists this department, but the specialist still has it.
                             if (department.selectedIndex < 0) {
-                                department.add(new Option('<carlos:encode value='<%= storedDepartment.getName() %>' context="javaScriptBlock"/>', '<carlos:encode value='<%= storedDepartmentId %>' context="javaScriptBlock"/>', true, true));
+                                department.add(new Option('<carlos:encode value='<%= department.getName() %>' context="javaScriptBlock"/>', '<carlos:encode value='${specialist.department}' context="javaScriptBlock"/>', true, true));
                             }
                             <% } %>
                         });
                     </script>
                     <% } %>
 
-                    <input type="hidden" name="specId" id="specId" value="<%= specId != null ? specId : "" %>"/>
+                    <c:if test="${not empty specId}">
+                        <input type="hidden" name="specId" id="specId" value="<carlos:encode value='${specId}' context="htmlAttribute"/>"/>
+                    </c:if>
 
                     <%-- CPSO Physician Search card — placed above name fields for a natural search → auto-fill flow --%>
                     <% if (cpsoSearchEnabled) { %>
@@ -454,66 +415,66 @@
                     <div class="row mb-2">
                         <div class="col-md-4">
                             <label for="firstName" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.firstName"/></label>
-                            <input type="text" name="firstName" id="firstName" maxlength="32" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.firstName}' context="htmlAttribute"/>"/>
+                            <input type="text" name="firstName" id="firstName" maxlength="32" class="form-control" value="<carlos:encode value='${specialist.firstName}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-4">
                             <label for="lastName" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.lastName"/></label>
-                            <input type="text" name="lastName" id="lastName" maxlength="32" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.lastName}' context="htmlAttribute"/>"/>
+                            <input type="text" name="lastName" id="lastName" maxlength="32" class="form-control" value="<carlos:encode value='${specialist.lastName}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-4">
                             <label for="proLetters" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.professionalLetters"/></label>
-                            <input type="text" name="proLetters" id="proLetters" maxlength="20" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.proLetters}' context="htmlAttribute"/>"/>
+                            <input type="text" name="proLetters" id="proLetters" maxlength="20" class="form-control" value="<carlos:encode value='${specialist.proLetters}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
 
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="address" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.address"/></label>
-                            <textarea name="address" id="address" maxlength="255" class="form-control" cols="30" rows="3"><carlos:encode value='${EctConAddSpecialistForm.address}' context="html"/></textarea>
+                            <textarea name="address" id="address" maxlength="255" class="form-control" cols="30" rows="3"><carlos:encode value='${specialist.address}' context="html"/></textarea>
                             <small class="form-text text-muted"><%= oscarVariables.getProperty("consultation_comments", "") %></small>
                         </div>
                         <div class="col-md-6">
                             <label for="annotation" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.EditSpecialists.Annotation"/></label>
-                            <textarea name="annotation" id="annotation" class="form-control" cols="30" rows="3"><carlos:encode value='${EctConAddSpecialistForm.annotation}' context="html"/></textarea>
+                            <textarea name="annotation" id="annotation" class="form-control" cols="30" rows="3"><carlos:encode value='${specialist.annotation}' context="html"/></textarea>
                         </div>
                     </div>
 
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="phone" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.phone"/></label>
-                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="phone" id="phone" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.phone}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="phone" id="phone" class="form-control" value="<carlos:encode value='${specialist.phone}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-6">
                             <label for="fax" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.fax"/></label>
-                            <input data-carlos-phone="fax" data-carlos-phone-notes="annotation" type="text" name="fax" id="fax" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.fax}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="fax" data-carlos-phone-notes="annotation" type="text" name="fax" id="fax" class="form-control" value="<carlos:encode value='${specialist.fax}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
 
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="privatePhoneNumber" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.privatePhoneNumber"/></label>
-                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="privatePhoneNumber" id="privatePhoneNumber" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.privatePhoneNumber}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="privatePhoneNumber" id="privatePhoneNumber" class="form-control" value="<carlos:encode value='${specialist.privatePhoneNumber}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-6">
                             <label for="cellPhoneNumber" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.cellPhoneNumber"/></label>
-                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="cellPhoneNumber" id="cellPhoneNumber" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.cellPhoneNumber}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="cellPhoneNumber" id="cellPhoneNumber" class="form-control" value="<carlos:encode value='${specialist.cellPhoneNumber}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
 
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="pagerNumber" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.pagerNumber"/></label>
-                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="pagerNumber" id="pagerNumber" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.pagerNumber}' context="htmlAttribute"/>"/>
+                            <input data-carlos-phone="phone" data-carlos-phone-notes="annotation" type="text" name="pagerNumber" id="pagerNumber" class="form-control" value="<carlos:encode value='${specialist.pagerNumber}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-6">
                             <label for="salutation" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.salutation"/></label>
                             <select name="salutation" id="salutation" class="form-select">
-                                <option value="" ${EctConAddSpecialistForm.salutation == '' ? 'selected' : ''}><fmt:message key="demographic.demographiceditdemographic.msgNotSet"/></option>
-                                <option value="Dr." ${EctConAddSpecialistForm.salutation == 'Dr.' ? 'selected' : ''}><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.msgDr"/></option>
-                                <option value="Mr." ${EctConAddSpecialistForm.salutation == 'Mr.' ? 'selected' : ''}><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.msgMr"/></option>
-                                <option value="Mrs." ${EctConAddSpecialistForm.salutation == 'Mrs.' ? 'selected' : ''}><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.msgMrs"/></option>
-                                <option value="Miss" ${EctConAddSpecialistForm.salutation == 'Miss' ? 'selected' : ''}><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.msgMiss"/></option>
-                                <option value="Ms." ${EctConAddSpecialistForm.salutation == 'Ms.' ? 'selected' : ''}><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.msgMs"/></option>
+                                <option value=""><fmt:message key="demographic.demographiceditdemographic.msgNotSet"/></option>
+                                <option value="Dr." ${specialist.salutation == 'Dr.' ? 'selected' : ''}><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.msgDr"/></option>
+                                <option value="Mr." ${specialist.salutation == 'Mr.' ? 'selected' : ''}><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.msgMr"/></option>
+                                <option value="Mrs." ${specialist.salutation == 'Mrs.' ? 'selected' : ''}><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.msgMrs"/></option>
+                                <option value="Miss" ${specialist.salutation == 'Miss' ? 'selected' : ''}><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.msgMiss"/></option>
+                                <option value="Ms." ${specialist.salutation == 'Ms.' ? 'selected' : ''}><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.msgMs"/></option>
                             </select>
                         </div>
                     </div>
@@ -521,11 +482,11 @@
                     <div class="row mb-2">
                         <div class="col-md-6">
                             <label for="website" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.website"/></label>
-                            <input type="text" name="website" id="website" maxlength="128" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.website}' context="htmlAttribute"/>"/>
+                            <input type="text" name="website" id="website" maxlength="128" class="form-control" value="<carlos:encode value='${specialist.website}' context="htmlAttribute"/>"/>
                         </div>
                         <div class="col-md-6">
                             <label for="email" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.email"/></label>
-                            <input type="text" name="email" id="email" maxlength="128" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.email}' context="htmlAttribute"/>"/>
+                            <input type="text" name="email" id="email" maxlength="128" class="form-control" value="<carlos:encode value='${specialist.email}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
 
@@ -535,7 +496,7 @@
                             <select id="specType" name="specType" class="form-select">
                                 <option value="0" selected>&nbsp;</option>
                                 <c:forEach items="${ specialties }" var="specialtyType">
-                                    <option value="${ specialtyType.serviceId }" ${ specialtyType.serviceId.toString() eq specType ? 'selected' : '' }>
+                                    <option value="${ specialtyType.serviceId }" ${ specialtyType.serviceId.toString() eq specialist.specType ? 'selected' : '' }>
                                         ${carlos:forHtml(specialtyType.serviceDesc)}
                                     </option>
                                 </c:forEach>
@@ -543,16 +504,17 @@
                         </div>
                         <div class="col-md-6">
                             <label for="referralNo" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.referralNo"/></label>
-                            <% if (request.getAttribute("refnoinuse") != null) { %>
+                            <c:if test="${referralNoInUse}">
                             <div class="text-danger mb-1"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.referralNoInUse"/></div>
-                            <% } else if (request.getAttribute("refnoinvalid") != null) { %>
+                            </c:if>
+                            <c:if test="${referralNoInvalid}">
                             <div class="text-danger mb-1">
                                 <fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.referralNoInvalid">
                                     <fmt:param value="${referralNoMsg}" />
                                 </fmt:message>
                             </div>
-                            <% } %>
-                            <input type="text" name="referralNo" id="referralNo" maxlength="6" class="form-control" value="<carlos:encode value='${EctConAddSpecialistForm.referralNo}' context="htmlAttribute"/>"/>
+                            </c:if>
+                            <input type="text" name="referralNo" id="referralNo" maxlength="6" class="form-control" value="<carlos:encode value='${specialist.referralNo}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
 
@@ -561,12 +523,8 @@
                             <label for="institution" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.institution"/></label>
                             <select name="institution" id="institution" class="form-select">
                                 <option value="0">Select Below</option>
-                                <%
-                                    String selectedInst = request.getAttribute("institution") != null ? (String) request.getAttribute("institution") : "0";
-                                    for (Institution institution : institutionDao.findAll()) {
-                                        String instSelected = String.valueOf(institution.getId()).equals(selectedInst) ? " selected" : "";
-                                %>
-                                <option value="<%=institution.getId()%>"<%=instSelected%>><carlos:encode value='<%= institution.getName() %>' context="html"/></option>
+                                <% for (Institution institution : institutionDao.findAll()) { %>
+                                <option value="<%=institution.getId()%>"><carlos:encode value='<%= institution.getName() %>' context="html"/></option>
                                 <% } %>
                             </select>
                         </div>
@@ -582,8 +540,8 @@
                         <div class="col-md-3">
                             <label for="hideFromView" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.hideFromView"/></label>
                             <select name="hideFromView" id="hideFromView" class="form-select">
-                                <option value="false" ${!EctConAddSpecialistForm.hideFromView ? 'selected' : ''}>false</option>
-                                <option value="true" ${EctConAddSpecialistForm.hideFromView ? 'selected' : ''}>true</option>
+                                <option value="false">false</option>
+                                <option value="true" ${specialist.hideFromView ? 'selected' : ''}>true</option>
                             </select>
                         </div>
                     </div>
@@ -591,9 +549,9 @@
                         <div class="col-md-6">
                             <label for="eformId" class="form-label"><fmt:message key="encounter.oscarConsultationRequest.config.AddSpecialist.eform"/></label>
                             <select name="eformId" id="eformId" class="form-select">
-                            <option value="0" ${EctConAddSpecialistForm.eformId == 0 ? 'selected' : ''}>--None--</option>
+                            <option value="0">--None--</option>
                             <c:forEach var="eform" items="${eforms}">
-                                <option value="${eform.id}" ${EctConAddSpecialistForm.eformId == eform.id ? 'selected' : ''}>
+                                <option value="${eform.id}" ${specialist.eformId == eform.id ? 'selected' : ''}>
                                     ${carlos:forHtml(eform.formName)}
                                 </option>
                             </c:forEach>
@@ -601,8 +559,7 @@
                         </div>
                     </div>
 
-                    <input type="hidden" name="whichType" value="<%=whichType%>"/>
-                    <input type="submit" class="btn btn-primary" name="transType" value="<%=transactionType%>"/>
+                    <input type="submit" class="btn btn-primary" value="<carlos:encode value='${operation}' context="htmlAttribute"/>"/>
                 </form>
             </div>
         </div>
