@@ -112,8 +112,9 @@ class SignaturePagesJspIntegrationTest {
         assertThat(script("en")).isBlank();
     }
 
+    /** The address with {@code .jsp} belongs to the page servlet through {@code web.xml}, which this server does not read. */
     private static String script(String language) throws Exception {
-        return server.open("/library/eforms/signatureControl.jsp").header("Accept-Language", language)
+        return server.open("/library/eforms/signatureControl").header("Accept-Language", language)
                 .render(setup -> PageServletFixture.signIn(setup.getSession())).assertOk().body();
     }
 }

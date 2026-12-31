@@ -60,7 +60,10 @@ class DocumentQueueJspIntegrationTest {
 
     @Test
     void shouldListTheQueues_asTheyAreNamed() throws Exception {
-        assertThat(server.open("/admin/ViewAddQueue").render(setup -> PageServletFixture.signIn(setup.getSession()))
+        assertThat(server.open("/admin/ViewAddQueue").render(setup -> {
+            PageServletFixture.signIn(setup.getSession());
+            setup.getSession().setAttribute("userrole", "admin");
+        })
                 .assertOk().document().select("ol li").eachText())
                 .containsExactly("default", "FAKE <b>North</b> & \"South\"");
     }
