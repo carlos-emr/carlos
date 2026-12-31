@@ -121,9 +121,7 @@ public class Allergy extends AbstractModel<Integer> implements DemographicData {
 
     @Transient
     private String startDateFormat;
-    /**
-     * This string is currently nullable because this field never use to exist, therefore all previous entries are null, all new entries should be populated though.
-     */
+    /** Who entered the allergy; an amendment keeps it. {@code null} in records that were stored without it. */
     private String providerNo;
 
 	@Transient

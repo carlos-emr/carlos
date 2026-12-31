@@ -465,7 +465,7 @@ class RxStashSaveService {
         RxPrescriptionData.Prescription rx = null;
         RxPrescriptionData prescription = new RxPrescriptionData();
         String scriptId = prescription.saveScript(loggedInInfo, bean);
-        if (scriptId == null || !scriptId.matches("[1-9][0-9]{0,9}")) {
+        if (scriptId == null || !scriptId.matches("[1-9]\\d{0,9}")) {
             throw new IllegalStateException("Prescription header write did not return an identifier");
         }
         // What the audit rows of this save carry in `data`: the ids of the medication rows written,

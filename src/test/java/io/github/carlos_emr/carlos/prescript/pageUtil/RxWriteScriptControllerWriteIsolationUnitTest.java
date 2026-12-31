@@ -603,6 +603,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(stagedCard, mockRxManager);
     }
 
+    /** The handler's own check. By its address, GET leads to another handler, which shows the prescribing page. */
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldRejectRetiredEditorBeforeRecovery_whenMethodIsNotPost(String method) throws Exception {

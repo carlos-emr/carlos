@@ -107,6 +107,7 @@ public class RxPharmacyService {
     }
 
     /** Save an interactive editor's checked entity, including its native unchanged values. */
+    @Transactional
     public void savePharmacy(PharmacyInfo pharmacy) {
         pharmacy.setStatus(PharmacyInfo.ACTIVE);
         pharmacy.setAddDate(new Date());

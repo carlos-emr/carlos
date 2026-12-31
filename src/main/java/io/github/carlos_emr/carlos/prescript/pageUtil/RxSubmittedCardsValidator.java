@@ -149,7 +149,7 @@ class RxSubmittedCardsValidator {
                         if (elem.equals("drugName_" + num)) {
                             if (matchesCardName(rx, val)) {
                                 // S1: The name the prescriber picked and saw is the one that is recorded and printed.
-                                if (!rx.usesCustomNameEditor() && !StringUtils.isBlank(rx.getDrugPrescribed())) {
+                                if (!rx.usesCustomNameEditor() && !isEmptyInAForm(rx.getDrugPrescribed())) {
                                     rx.setBrandName(val);
                                 }
                                 continue;
@@ -446,7 +446,7 @@ class RxSubmittedCardsValidator {
                 String codingSystem = request.getParameter("codingSystem_" + key);
                 reason = reason == null ? card.getDrugReasonCode() : reason.trim();
                 codingSystem = codingSystem == null ? card.getDrugReasonCodeSystem() : codingSystem.trim();
-                if (!StringUtils.isBlank(reason)
+                if (!isEmptyInAForm(reason)
                         && !new CodingSystemManager().isCodeAvailable(codingSystem, reason)) {
                     return refuse(response, "INVALID_RX_DRAFT");
                 }
@@ -598,5 +598,10 @@ class RxSubmittedCardsValidator {
         JsonResponseWriter.write(response, HttpServletResponse.SC_BAD_REQUEST,
                 Map.of("error", "INVALID_FAVORITE_END_DATE", "cardId", card.getRandomId()));
         return null;
+    }
+
+    /** Whether a value is missing. Forms also send the text "null" for one. */
+    private static boolean isEmptyInAForm(String value) {
+        return io.github.carlos_emr.carlos.util.StringUtils.isNullOrEmpty(value);
     }
 }

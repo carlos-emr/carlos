@@ -257,7 +257,7 @@ live install:
 - **Patient sets and records:** `demographic/ViewAddDemoToPatientSet`,
   `ViewDemographicCohort`, `report/CreateDemographicSet`, `DemographicSetEdit`,
   `SetEligibility`, `demographic/AddRelation` / `DeleteRelation` (with the new contacts UI on),
-  `messenger/ImportDemographic`, `messenger/Transfer/SelectItems` / `PostItems`.
+  `messenger/Transfer/SelectItems` / `PostItems`.
 - **Chart and clinical:** `casemgmt/ViewIssueSearch`, `ViewShowHistory`, `ViewHistoryview`,
   `OscarChartPrint`, `encounter/ViewTimeOut`, `encounter/decisionSupport/ViewGuidelineList` /
   `ViewGuidelineDetail`, `encounter/immunization/ViewSchedule` / `ViewScheduleConfig`,

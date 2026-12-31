@@ -78,7 +78,7 @@ public class VaccineCatalogueController {
     public void findVaccineLots(@RequestParam(defaultValue = "") String snomedConceptId, HttpServletResponse response)
             throws IOException {
         protect(response);
-        if (!snomedConceptId.matches("[0-9]{1,18}")) {
+        if (!snomedConceptId.matches("\\d{1,18}")) {
             refuse(response, "Invalid vaccine concept");
             return;
         }

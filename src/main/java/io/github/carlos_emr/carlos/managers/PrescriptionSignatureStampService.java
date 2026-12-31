@@ -164,7 +164,7 @@ public class PrescriptionSignatureStampService {
             return null;
         }
         // The prescriber is the PERSISTED row's provider_no, never the session bean's. The bean's
-        // provider is always the logged-in user (RxChoosePatientController), so comparing against it
+        // provider is always the logged-in user (PatientSelectionController), so comparing against it
         // would be a tautology, and a re-prescribed stash item carries the ORIGINAL script number
         // (RxPrescriptionData.newPrescription copies script_no) — without this check provider B
         // could bind B's stamp onto a script that provider A wrote.
