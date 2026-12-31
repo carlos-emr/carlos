@@ -60,6 +60,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** One form of a tickler is stored wholly or not at all. */
@@ -148,6 +149,20 @@ class TicklerEditServiceIntegrationTest extends CarlosTestBase {
         assertThatThrownBy(() -> service(failing).edit(user, completeWithComment()))
                 .isInstanceOf(DataAccessResourceFailureException.class);
 
+        assertNothingStored();
+    }
+
+    /** The attachments are written first. A tickler that nobody is to do is refused only after them. */
+    @Test
+    void shouldTakeTheAttachmentsBack_whenTheTicklerIsRefusedAfterThem() {
+        var assignedToNobody = new TicklerEditCommand(id, Tickler.STATUS.C, Tickler.PRIORITY.Normal, "", new Date(),
+                "FAKE comment", null, Map.of(), null);
+
+        assertThatThrownBy(() -> service(comments).edit(user, assignedToNobody))
+                .isInstanceOfSatisfying(TicklerEditRefusedException.class, refused -> assertThat(refused.getReason())
+                        .isEqualTo(TicklerEditRefusedException.Reason.UNUSABLE));
+
+        verify(attachments).syncAttachments(any(), any(), any(), any());
         assertNothingStored();
     }
 

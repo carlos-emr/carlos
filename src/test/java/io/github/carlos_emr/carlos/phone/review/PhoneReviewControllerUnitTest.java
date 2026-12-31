@@ -169,7 +169,7 @@ class PhoneReviewControllerUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"+1", "01", "2.0", "4x", " 8", "2147483648", "-0"})
+    @ValueSource(strings = {"", "+1", "01", "2.0", "4x", " 8", "2147483648", "-0"})
     void shouldRejectMalformedClinicKeys_beforeReading(String raw) throws Exception {
         assertThat(send("GET", PAGE, "table", "clinic", "record", raw).getStatus()).isEqualTo(400);
         verifyNoInteractions(dao, clinics);

@@ -110,7 +110,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
     void shouldRefuseSavedMessage_whenProviderIsNeitherSenderNorRecipient(String operation) {
         assertNotFound(() -> execute(operation));
 
-        assertThat(model.asMap()).isEmpty();
+        assertThat(model.asMap()).as("no text, no patient and no key to the saved attachments").isEmpty();
         verifyNoInteractions(messaging, demographics);
     }
 
@@ -130,6 +130,9 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
 
         assertThat((String) model.getAttribute("view".equals(operation) ? "viewMessageMessage" : "ReText"))
                 .contains("FAKE confidential body");
+        // Only a window that writes a message gets a key to the attachments that were saved with this one.
+        assertThat(MsgAttachmentStaging.isKey((String) model.getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)))
+                .isEqualTo(!"view".equals(operation));
     }
 
     @ParameterizedTest
