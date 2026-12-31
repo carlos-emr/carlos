@@ -24,6 +24,7 @@ import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.stereotype.Controller;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 import org.springframework.util.StringUtils;
@@ -205,7 +206,7 @@ public final class PageRequests {
      * @param handler the name of the handler method, usually {@code execute}
      * @param rights  who has which right, for example a mock
      * @param more    as in {@link #call}
-     * @return the outcome; {@link PageSupport#NONE} if the HTTP method was refused
+     * @return the page; if the HTTP method was refused {@code null}, or {@link PageSupport#NONE} in the older form
      * @throws SecurityException if the user may not use the address
      */
     public static String answer(Object controller, String handler, SecurityInfoManager rights,
@@ -214,7 +215,8 @@ public final class PageRequests {
         if (StringUtils.hasLength(request.getMethod())
                 && !DeclaredMethods.of(DeclaredRights.typeOf(controller), handler).contains(request.getMethod())) {
             DeclaredMethods.refuse(controller, handler, request, response);
-            return PageSupport.NONE;
+            return AnnotatedElementUtils.hasAnnotation(DeclaredRights.typeOf(controller), Controller.class)
+                    ? null : PageSupport.NONE;
         }
         DeclaredRights.check(controller, handler, rights, request);
         return call(controller, handler, request, response, more);

@@ -41,6 +41,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.context.support.GenericWebApplicationContext;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver;
 import org.springframework.web.multipart.MultipartFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -213,6 +214,9 @@ class PageRouteTableUnitTest {
             if (outcome.onFailure()) {
                 flags.add("on-failure:" + outcome.name());
             }
+        }
+        if (new ExceptionHandlerMethodResolver(handler.getBeanType()).resolveMethod(new PageFault()) != null) {
+            flags.add("on-failure");
         }
         return flags.isEmpty() ? "-" : String.join(" ", flags);
     }

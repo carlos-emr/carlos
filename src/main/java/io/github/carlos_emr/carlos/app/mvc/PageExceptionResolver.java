@@ -102,10 +102,10 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
         if (ReportBusyNotice.causedBy(cause)) {
             show(request, IncidentLog.busy(controller, request));
             request.setAttribute(ReportBusyNotice.ATTRIBUTE, Boolean.TRUE);
-            return page(failurePage(handler), HttpStatus.SERVICE_UNAVAILABLE, response);
+            return fault(handler, HttpStatus.SERVICE_UNAVAILABLE, request, response);
         }
         show(request, IncidentLog.fault(cause, controller, request));
-        return page(failurePage(handler), HttpStatus.INTERNAL_SERVER_ERROR, response);
+        return fault(handler, HttpStatus.INTERNAL_SERVER_ERROR, request, response);
     }
 
     /**
@@ -134,10 +134,15 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
         return new ModelAndView(view);
     }
 
-    private OutcomeView failurePage(Object handler) {
-        OutcomeView own = handler instanceof HandlerMethod method
+    /** The page that the controller has for its faults, or the general error page. */
+    private ModelAndView fault(Object handler, HttpStatus status, HttpServletRequest request,
+                               HttpServletResponse response) {
+        OutcomeView named = handler instanceof HandlerMethod method
                 ? mapping.route(method.getMethod()).failurePage() : null;
-        return own == null ? ERROR_PAGE : own;
+        ModelAndView general = page(named == null ? ERROR_PAGE : named, status, response);
+        ModelAndView own = named == null
+                ? declared.resolveException(request, response, handler, new PageFault()) : null;
+        return own == null ? general : own;
     }
 
     private static void show(HttpServletRequest request, String incident) {

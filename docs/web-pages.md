@@ -495,12 +495,22 @@ it is drawn:
 | A value or a form could not be read | 400 |
 | `SecurityException`, `AccessDeniedException` | 403 with the refusal page |
 | `ResponseStatusException`, for example with `HttpStatus.NOT_FOUND` for a record that does not exist | Its status |
-| Anything else | 500 with the error page |
+| Anything else | 500 with the error page, or with the page that the controller has for a `PageFault` |
 
 The refusal page and the error page show an incident number. The log has the same number with the type of the exception,
 the controller and the provider number. The text of an exception appears neither on the page nor in the log, because it
 can contain anything, a patient's name included. So write what you need for a diagnosis to the log yourself, through
 `LogSafe`.
+
+A box inside a larger page cannot show the general error page. Its controller declares the page that takes its place;
+status, incident number and log entry stay the same:
+
+```java
+@ExceptionHandler(PageFault.class)
+public String failed() {
+    return "encounter/LeftNavBarError";
+}
+```
 
 A module with an error page of its own has a class with `@ControllerAdvice` for its package. `OntarioBillingFailures`
 and `McedtFailures` are examples. Their methods call `IncidentLog.expected(…)`, so that these cases get a number as

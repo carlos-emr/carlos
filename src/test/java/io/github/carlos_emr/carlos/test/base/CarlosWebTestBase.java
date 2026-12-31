@@ -31,7 +31,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -265,7 +264,7 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
      *
      * @param more what the handler takes besides the request and the response, see {@link PageRequests#call}
      */
-    protected String executeAction(PageSupport action, Object... more) throws Exception {
+    protected String executeAction(Object action, Object... more) throws Exception {
         return PageRequests.isHandler(action, "execute")
                 ? executeActionMethod(action, "execute", more)
                 : PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse, more);
@@ -275,7 +274,7 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
      * Calls one handler method of a controller as the page servlet does: with the HTTP method and the right that it
      * declares. A method without an address is called directly.
      */
-    protected String executeActionMethod(PageSupport action, String methodName, Object... more) throws Exception {
+    protected String executeActionMethod(Object action, String methodName, Object... more) throws Exception {
         return PageRequests.isHandler(action, methodName)
                 ? PageRequests.answer(action, methodName, mockSecurityInfoManager, mockRequest, mockResponse, more)
                 : PageRequests.call(action, methodName, mockRequest, mockResponse, more);

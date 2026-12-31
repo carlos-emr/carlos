@@ -30,6 +30,7 @@ import org.mockito.stubbing.Answer;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver;
 
@@ -99,10 +100,26 @@ class PageExceptionResolverUnitTest {
         }
     }
 
+    /** Fails with what the test wants, with a page of its own for that. */
+    @Controller
+    @PublicPage
+    public static class FailingBox {
+
+        @GetOrPostMapping("/failingBox")
+        public String fail() throws Exception {
+            throw failure;
+        }
+
+        @ExceptionHandler(PageFault.class)
+        public String failed() {
+            return "encounter/LeftNavBarError";
+        }
+    }
+
     @BeforeEach
     void start() {
-        pages = new PageServletFixture(Failing.class, FailingTwice.class, OntarioBillingFailures.class,
-                McedtFailures.class);
+        pages = new PageServletFixture(Failing.class, FailingTwice.class, FailingBox.class,
+                OntarioBillingFailures.class, McedtFailures.class);
         log = LogCapture.forLogger(IncidentLog.class);
     }
 
@@ -171,6 +188,42 @@ class PageExceptionResolverUnitTest {
         assertThat(rendered()).matches("Report refused \\[incident " + UUID + "]: all report sessions are in use "
                 + "\\(setting db_report_max_active\\) in action \\Q" + CONTROLLER
                 + "\\E \\(POST\\) provider=999998").contains(incident(request));
+    }
+
+    @Test
+    @DisplayName("should show the page that a controller has for its faults, with status, number and log entry as always")
+    void shouldShowPageOfController_forFault() throws Exception {
+        MockHttpServletRequest request = pages.signedIn("GET", "/failingBox");
+
+        MockHttpServletResponse response = send(request, new IllegalStateException("FAKE-Patient"));
+
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/encounter/LeftNavBarError.jsp");
+        assertThat(event().getLevel()).isEqualTo(Level.ERROR);
+        assertThat(firstLine()).startsWith("Unhandled java.lang.IllegalStateException").contains(incident(request));
+        assertThat(rendered()).doesNotContain("FAKE-Patient");
+    }
+
+    @Test
+    @DisplayName("should tell the page of a controller from a busy server by the status")
+    void shouldKeepStatusOfBusyServer_forPageOfController() throws Exception {
+        MockHttpServletRequest request = pages.signedIn("GET", "/failingBox");
+
+        MockHttpServletResponse response = send(request, new ReportCapacityException());
+
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/encounter/LeftNavBarError.jsp");
+        assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
+    }
+
+    @Test
+    @DisplayName("should refuse as everywhere when a controller has a page for its faults")
+    void shouldShowRefusalPage_whenRightIsMissingInController() throws Exception {
+        MockHttpServletResponse response = send(pages.signedIn("GET", "/failingBox"),
+                new SecurityException("missing required sec object (_eChart)"));
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
     }
 
     @Test
