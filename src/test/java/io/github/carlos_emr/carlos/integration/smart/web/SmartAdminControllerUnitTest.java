@@ -273,6 +273,14 @@ class SmartAdminControllerUnitTest {
     }
 
     @Test
+    void shouldMakeNoKey_whenTheFormerWayOfWithdrawingOneIsUsed() throws Exception {
+        assertThat(post("rotateKey", Map.of("actionMode", "deactivate", "deactivateKid", "FAKE-key")).getStatus())
+                .isEqualTo(400);
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void shouldWithdrawTheKey_whoseButtonWasPressed() throws Exception {
         MockHttpServletResponse answer = post("withdrawKey", Map.of("kid", "FAKE-key"));
 

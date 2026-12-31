@@ -40,12 +40,14 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Administration of the applications that open from a chart by SMART-on-FHIR: which are registered, the keys this
@@ -112,7 +114,7 @@ public class SmartAdminController {
     }
 
     /** Makes a new key, which signs from now on. The one before it stays valid until its last token has run out. */
-    @PostMapping("/admin/smart/rotateKey")
+    @PostMapping(value = "/admin/smart/rotateKey", params = "actionMode!=deactivate")
     @RequiresPrivilege(value = SmartPrivileges.SMART_ADMIN, level = SecurityInfoManager.WRITE)
     public String rotateKey(@RequestParam(required = false) String algorithm, LoggedInInfo user) {
         String chosen = StringUtils.isBlank(algorithm)
@@ -132,33 +134,48 @@ public class SmartAdminController {
         return "redirect:/admin/smart/viewClients?withdrawn=1";
     }
 
-    // Each address below refuses a request that names a target it does not use: the sender meant another button.
-
-    @PostMapping(value = "/admin/smart/revokeGrantsOfClient", params = "!targetProviderNo")
+    @PostMapping("/admin/smart/revokeGrantsOfClient")
     @RequiresPrivilege(value = SmartPrivileges.SMART_ADMIN, level = SecurityInfoManager.WRITE)
-    public String revokeGrantsOfClient(@RequestParam String targetClientId, LoggedInInfo user) {
+    public String revokeGrantsOfClient(@RequestParam String targetClientId,
+            @RequestParam(required = false) String targetProviderNo, LoggedInInfo user) {
+        refuseOtherTarget(targetProviderNo);
         int revoked = administration.getObject().revokeGrants(user, targetClientId, null, false);
         return revoked(user, "client " + targetClientId.trim(), revoked);
     }
 
-    @PostMapping(value = "/admin/smart/revokeGrantsOfProvider", params = "!targetClientId")
+    @PostMapping("/admin/smart/revokeGrantsOfProvider")
     @RequiresPrivilege(value = SmartPrivileges.SMART_ADMIN, level = SecurityInfoManager.WRITE)
-    public String revokeGrantsOfProvider(@RequestParam String targetProviderNo, LoggedInInfo user) {
+    public String revokeGrantsOfProvider(@RequestParam String targetProviderNo,
+            @RequestParam(required = false) String targetClientId, LoggedInInfo user) {
+        refuseOtherTarget(targetClientId);
         int revoked = administration.getObject().revokeGrants(user, null, targetProviderNo, false);
         return revoked(user, "provider " + targetProviderNo.trim(), revoked);
     }
 
     /** Ends the access that was granted by users who had signed in with ONE ID. */
-    @PostMapping(value = "/admin/smart/revokeGrantsFromOneId", params = {"!targetClientId", "!targetProviderNo"})
+    @PostMapping("/admin/smart/revokeGrantsFromOneId")
     @RequiresPrivilege(value = SmartPrivileges.SMART_ADMIN, level = SecurityInfoManager.WRITE)
-    public String revokeGrantsFromOneId(LoggedInInfo user) {
+    public String revokeGrantsFromOneId(@RequestParam(required = false) String targetClientId,
+            @RequestParam(required = false) String targetProviderNo, LoggedInInfo user) {
+        refuseOtherTarget(targetClientId);
+        refuseOtherTarget(targetProviderNo);
         return revoked(user, "ONE ID", administration.getObject().revokeOneIdGrants(user));
     }
 
-    @PostMapping(value = "/admin/smart/revokeGrantsAll", params = {"!targetClientId", "!targetProviderNo"})
+    @PostMapping("/admin/smart/revokeGrantsAll")
     @RequiresPrivilege(value = SmartPrivileges.SMART_ADMIN, level = SecurityInfoManager.WRITE)
-    public String revokeGrantsAll(LoggedInInfo user) {
+    public String revokeGrantsAll(@RequestParam(required = false) String targetClientId,
+            @RequestParam(required = false) String targetProviderNo, LoggedInInfo user) {
+        refuseOtherTarget(targetClientId);
+        refuseOtherTarget(targetProviderNo);
         return revoked(user, "all", administration.getObject().revokeGrants(user, null, null, true));
+    }
+
+    /** Whoever names a target that the address does not use, even an empty one, meant another button. */
+    private static void refuseOtherTarget(String target) {
+        if (target != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
     }
 
     private static String revoked(LoggedInInfo user, String target, int grants) {

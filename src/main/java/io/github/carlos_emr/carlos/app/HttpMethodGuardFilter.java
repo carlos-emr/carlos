@@ -463,6 +463,10 @@ public class HttpMethodGuardFilter implements Filter {
             "/oneid/disconnect",
             "/oneid/unlink",
             "/oneid/backchannellogout",
+            "/admin/smart/revokegrantsall",
+            "/admin/smart/revokegrantsfromoneid",
+            "/admin/smart/revokegrantsofclient",
+            "/admin/smart/revokegrantsofprovider",
             // DHDR (issue #3983): each logs a transaction, prints a patient's history or
             // saves a preference, and none of their names starts with a mutator prefix.
             "/dhdr/search",

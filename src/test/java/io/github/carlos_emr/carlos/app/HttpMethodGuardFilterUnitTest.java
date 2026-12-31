@@ -179,6 +179,8 @@ class HttpMethodGuardFilterUnitTest {
     @ValueSource(strings = {
             "/oneId/login", "/oneId/connect", "/oneId/linkStart", "/oneId/linkCancel", "/oneId/disconnect",
             "/oneId/unlink", "/oneId/backchannelLogout",
+            "/admin/smart/revokeGrantsAll", "/admin/smart/revokeGrantsFromOneId",
+            "/admin/smart/revokeGrantsOfClient", "/admin/smart/revokeGrantsOfProvider",
             "/dhdr/search", "/dhdr/print", "/dhdr/searchDefault", "/dhdr/consentDecision",
             "/dhdr/consentContext", "/dhdr/viewletAttempt", "/dhdr/viewletOutcome", "/dhdr/consentSession",
             "/admin/dhdr/settings/save", "/admin/TriggerHrmPoll", "/admin/AcknowledgeHrmAlert"
