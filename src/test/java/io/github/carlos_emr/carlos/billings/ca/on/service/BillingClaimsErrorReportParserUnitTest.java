@@ -116,12 +116,12 @@ class BillingClaimsErrorReportParserUnitTest {
 
         BillingClaimsErrorReportParser parser = new BillingClaimsErrorReportParser(fileWith(line + "\n"));
 
-        // Header2 records are NOT added to the list directly; only when
-        // followed by a "T" record do they aggregate. So we test via
-        // a paired H+T.
-        // For now, header2 alone produces no records (parser style) —
-        // verify by parsing a fixed pair below.
         assertThat(parser.isVerdict()).isTrue();
+        assertThat(parser.getClaimsErrorReportRecords()).singleElement().satisfies(header -> {
+            assertThat(header.getHin()).isEqualTo("1234567890");
+            assertThat(header.getAccount()).isEqualTo("BILL0001");
+            assertThat(header.getServicecode()).isNull();
+        });
     }
 
     @Test

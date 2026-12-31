@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.entities.BillHistory;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingHistory;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
@@ -320,4 +323,55 @@ public class BillingHistoryDaoIntegrationTest extends CarlosTestBase {
         }
     }
 
+
+    @Test
+    void shouldReturnOnlyInvoiceLinesIncludingUnknownPayments_whenAnotherLineIdMatchesBillNo() throws Exception {
+        int unrelated = persistLine(900001, 101);
+        int first = persistLine(unrelated, 102);
+        int second = persistLine(unrelated, 102);
+        for (int line : List.of(unrelated, first, second)) {
+            BillingHistory history = new BillingHistory();
+            EntityDataGenerator.generateTestDataForModelClass(history);
+            history.setBillingMasterNo(line);
+            history.setPaymentTypeId(0);
+            history.setAmountReceived("10.00");
+            dao.persist(history);
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        BillingHistoryDAO history = new BillingHistoryDAO();
+        var invoice = history.getBillHistoryByBillNo(Integer.toString(unrelated));
+        assertThat(invoice).extracting(BillHistory::getBillingMasterNo).containsExactlyInAnyOrder(first, second);
+        assertThat(invoice).extracting(BillHistory::getPaymentTypeId).containsOnly("0");
+        assertThat(history.getBillHistory(Integer.toString(unrelated)))
+                .extracting(BillHistory::getBillingMasterNo).containsExactly(unrelated);
+    }
+
+    private int persistLine(int billingNo, int patient) {
+        Billingmaster line = new Billingmaster();
+        line.setBillingNo(billingNo);
+        line.setDemographicNo(patient);
+        entityManager.persist(line);
+        return line.getBillingmasterNo();
+    }
+
+    @Test
+    void shouldRetainLineWithoutPaymentType_whenLegacySchemaAllowsNull() throws Exception {
+        // Installed BC uses NOT NULL DEFAULT 0. The generated schema also permits legacy nulls.
+        org.junit.jupiter.api.Assumptions.assumeFalse("flyway".equals(System.getenv("CARLOS_TEST_MARIADB_SCHEMA")));
+        BillingHistory entry = new BillingHistory();
+        EntityDataGenerator.generateTestDataForModelClass(entry);
+        entry.setBillingMasterNo(901234);
+        entry.setPaymentTypeId(null);
+        entry.setAmountReceived("10.00");
+        dao.persist(entry);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(new BillingHistoryDAO().getBillHistory("901234")).singleElement().satisfies(row -> {
+            assertThat(row.getPaymentTypeId()).isEmpty();
+            assertThat(row.getPaymentTypeDesc()).isEmpty();
+        });
+    }
 }

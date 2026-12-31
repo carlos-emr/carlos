@@ -75,7 +75,7 @@ public class BillingHistory extends AbstractModel<Integer> {
     private String amountReceived;
 
     @Column(name = "payment_type_id")
-    private int paymentTypeId;
+    private Integer paymentTypeId = 0;
 
     @Column(name = "payee_practitioner_no")
     private int payeePractitionerNo;
@@ -153,11 +153,11 @@ public class BillingHistory extends AbstractModel<Integer> {
         this.amountReceived = amountReceived;
     }
 
-    public int getPaymentTypeId() {
+    public Integer getPaymentTypeId() {
         return paymentTypeId;
     }
 
-    public void setPaymentTypeId(int paymentTypeId) {
+    public void setPaymentTypeId(Integer paymentTypeId) {
         this.paymentTypeId = paymentTypeId;
     }
 
