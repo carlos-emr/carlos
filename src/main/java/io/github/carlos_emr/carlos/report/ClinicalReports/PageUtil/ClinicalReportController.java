@@ -30,7 +30,6 @@ package io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.http.HttpStatus;
@@ -44,6 +43,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.Denominator;
@@ -172,7 +172,7 @@ public class ClinicalReportController {
     @ExceptionHandler
     public String limitReached(ConfiguredReportQuery.LimitExceededException refusal, HttpServletRequest request,
             HttpServletResponse response) {
-        String incident = UUID.randomUUID().toString();
+        String incident = RequestNumber.current();
         logger.warn("Clinical report refused by its {} limit of {} [incident {}]", refusal.limit().setting(),
                 refusal.value(), incident);
         ReportLimitNotice.publish(request, refusal.limit(), refusal.value());

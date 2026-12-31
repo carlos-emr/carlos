@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.test.support;
 
 import java.io.IOException;
+import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
@@ -15,10 +16,12 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import org.springframework.beans.factory.ObjectFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -27,9 +30,11 @@ import org.springframework.beans.factory.config.DependencyDescriptor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.annotation.ConfigurationClassPostProcessor;
+import org.springframework.context.annotation.ScannedGenericBeanDefinition;
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.util.ClassUtils;
 
@@ -90,6 +95,17 @@ public final class ApplicationBeans {
         return types;
     }
 
+    /** The classes that Spring finds by their annotation. Those in the XML files are given what stands there. */
+    public List<Class<?>> found() {
+        List<Class<?>> found = new ArrayList<>();
+        for (String name : definitions.getBeanDefinitionNames()) {
+            if (definitions.getBeanDefinition(name) instanceof ScannedGenericBeanDefinition scanned) {
+                found.add(ClassUtils.resolveClassName(Objects.requireNonNull(scanned.getBeanClassName()), null));
+            }
+        }
+        return found;
+    }
+
     /** Says why Spring cannot build an object of this class; empty if it can. */
     public List<String> problems(Class<?> built) {
         String name = built.getSimpleName();
@@ -111,7 +127,7 @@ public final class ApplicationBeans {
             }
             for (Field field : type.getDeclaredFields()) {
                 if (field.isAnnotationPresent(Autowired.class)) {
-                    given.add(new DependencyDescriptor(field, true));
+                    given.add(new DependencyDescriptor(field, isRequired(field)));
                 }
             }
         }
@@ -120,10 +136,16 @@ public final class ApplicationBeans {
 
     private static List<DependencyDescriptor> arguments(Executable called) {
         List<DependencyDescriptor> arguments = new ArrayList<>();
+        boolean required = isRequired(called);
         for (int index = 0; index < called.getParameterCount(); index++) {
-            arguments.add(new DependencyDescriptor(MethodParameter.forExecutable(called, index), true));
+            arguments.add(new DependencyDescriptor(MethodParameter.forExecutable(called, index), required));
         }
         return arguments;
+    }
+
+    private static boolean isRequired(AnnotatedElement marked) {
+        Autowired mark = marked.getAnnotation(Autowired.class);
+        return mark == null || mark.required();
     }
 
     /** The one that Spring takes: the marked one, else the only one, else the one without arguments. */
@@ -137,19 +159,19 @@ public final class ApplicationBeans {
     }
 
     /**
-     * Says why Spring cannot choose the bean for an argument or a field; empty if it can. An {@link ObjectProvider}
-     * needs its bean as well: it only puts off the creation.
+     * Says why Spring cannot choose the bean for an argument or a field; empty if it can. An {@link ObjectProvider} and an
+     * {@link ObjectFactory} need their bean as well: they only put off the creation.
      *
      * @param user what the argument belongs to, for the message
      */
     private Optional<String> problem(String user, DependencyDescriptor wanted) {
         DependencyDescriptor bean = wanted;
-        if (wanted.getDependencyType() == ObjectProvider.class) {
+        if (wanted.getDependencyType() == ObjectProvider.class || wanted.getDependencyType() == ObjectFactory.class) {
             bean = new DependencyDescriptor(wanted);
             bean.increaseNestingLevel();
         }
         bean.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
-        if (!isOneBean(bean) || chosen(bean).isPresent()) return Optional.empty();
+        if (!isOneBean(bean) || chosen(bean).isPresent() || !wanted.isRequired() && candidates(bean).isEmpty()) return Optional.empty();
         return Optional.of(user + " needs one " + bean.getDependencyType().getSimpleName() + " \"" + bean.getDependencyName()
                 + "\" but finds " + candidates(bean));
     }
@@ -164,11 +186,11 @@ public final class ApplicationBeans {
         if (definitions.getAutowireCandidateResolver().getSuggestedValue(wanted) != null) return false;
         Class<?> type = wanted.getDependencyType();
         // These take any number of beans, also none.
-        if (Collection.class.isAssignableFrom(type) || Map.class.isAssignableFrom(type) || type == ObjectProvider.class || type == Optional.class) {
+        if (type.isArray() || Collection.class.isAssignableFrom(type) || Map.class.isAssignableFrom(type) || type == ObjectProvider.class || type == Optional.class) {
             return false;
         }
         // CARLOS and Spring add these to the factory itself.
-        return !type.getName().startsWith("org.springframework.context.") && !type.isInstance(definitions);
+        return !type.getName().startsWith("org.springframework.context.") && type != ResourceLoader.class && !type.isInstance(definitions);
     }
 
     private List<String> candidates(DependencyDescriptor wanted) {

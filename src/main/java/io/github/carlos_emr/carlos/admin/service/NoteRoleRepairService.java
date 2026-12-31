@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.admin.service;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,7 +49,7 @@ public class NoteRoleRepairService {
     private final SecRoleDao roles;
     private final CaseManagementNoteDAO notes;
 
-    public NoteRoleRepairService(SecRoleDao roles, CaseManagementNoteDAO notes) {
+    public NoteRoleRepairService(SecRoleDao roles, @Qualifier("caseManagementNoteDAO") CaseManagementNoteDAO notes) {
         this.roles = roles;
         this.notes = notes;
     }

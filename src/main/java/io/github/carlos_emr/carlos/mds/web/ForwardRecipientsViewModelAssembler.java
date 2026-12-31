@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.mds.web;
 
 import java.util.Objects;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -47,7 +48,8 @@ public class ForwardRecipientsViewModelAssembler {
     private final ProviderLabRoutingFavoritesDao favourites;
     private final ProviderDao providers;
 
-    public ForwardRecipientsViewModelAssembler(ProviderLabRoutingFavoritesDao favourites, ProviderDao providers) {
+    public ForwardRecipientsViewModelAssembler(@Qualifier("providerLabRoutingFavoritesDaoImpl") ProviderLabRoutingFavoritesDao favourites,
+            ProviderDao providers) {
         this.favourites = favourites;
         this.providers = providers;
     }

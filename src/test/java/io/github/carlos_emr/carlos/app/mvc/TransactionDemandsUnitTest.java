@@ -56,7 +56,7 @@ class TransactionDemandsUnitTest {
         Set<StoredWrites.Node> entries = EntryPoints.of(classes, calls, beans.definitions());
         assertThat(entries).extracting(WriteBoundaries::describe).as("One entry point of each kind").contains(
                 "tickler.pageUtil.AddTicklerController.execute", "webserv.rest.PersonaService.updatePreference", "webserv.DemographicWs.getDemographic",
-                "report.pageUtil.RptDownloadCSVServlet.service", "login.RootEntryRedirectFilter.doFilter", "documentManager.inbox.InboxItemIncludeTag.doTag",
+                "form.pdfservlet.FrmPDFServlet.service", "login.RootEntryRedirectFilter.doFilter", "documentManager.inbox.InboxItemIncludeTag.doTag",
                 "web.OscarSessionListener.sessionDestroyed", "service.OscarSuperManagerImpl.init", "mobile.MobileAdministrationService.maintain",
                 "commn.jobs.OscarJobUtils$ScheduledInvocation.run").hasSizeGreaterThan(1_500);
 

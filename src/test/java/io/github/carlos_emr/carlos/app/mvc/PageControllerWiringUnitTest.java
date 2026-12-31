@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.app.mvc;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Phaser;
 import java.util.stream.Stream;
 
@@ -25,9 +26,9 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Asks the start-up configuration of CARLOS whether Spring can build every page controller. A controller is built when
- * somebody opens its page: without this check, an argument that no bean or more than one bean fits fails that request
- * and not the start of the server.
+ * Asks the start-up configuration of CARLOS whether Spring can build every page controller and every service. A controller
+ * is built when somebody opens its page: without this check, an argument that no bean or more than one bean fits fails that
+ * request and not the start of the server. The same mistake in a service stops the start.
  *
  * @since 2026-12-29
  */
@@ -38,6 +39,11 @@ class PageControllerWiringUnitTest {
     /** Fewer than there are. A check that found nothing to look at would pass as well. */
     private static final int ARGUMENTS = 1000;
     private static final int BEANS = 600;
+    private static final int SERVICES = 400;
+
+    /** These take every bean of a kind through their provider ({@code orderedStream}), so they may find several. */
+    private static final Set<String> ASK_FOR_ALL = Set.of("ChartSpaceLayoutValidator", "CdsExportCategoryOccurrenceRegistry",
+            "CdsExportDataSummaryOccurrenceService", "CdsExportNativeCaptureService");
 
     private static ApplicationBeans application;
 
@@ -53,6 +59,16 @@ class PageControllerWiringUnitTest {
         assertThat(controllers.stream().flatMap(controller -> ApplicationBeans.given(controller).stream())).hasSizeGreaterThan(ARGUMENTS);
         assertThat(Stream.concat(controllers.stream(), PageControllers.advice().stream())
                 .flatMap(built -> application.problems(built).stream())).isEmpty();
+    }
+
+    /** The services and DAOs that Spring finds by their annotation are built while the server starts: one mistake, and it does not start. */
+    @Test
+    void shouldFindOneBean_forEverythingAServiceIsGiven() {
+        List<Class<?>> services = application.found();
+
+        assertThat(services).hasSizeGreaterThan(SERVICES);
+        assertThat(services.stream().filter(service -> !ASK_FOR_ALL.contains(service.getSimpleName()))
+                .flatMap(service -> application.problems(service).stream())).isEmpty();
     }
 
     /**

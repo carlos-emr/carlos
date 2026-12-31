@@ -61,10 +61,6 @@ class ControllerWritesUnitTest {
             "Each write is complete by itself and has to stay whatever becomes of the sign-in: the count of failed codes in a"
                     + " transaction of its DAO, the renewed password hash in one conditional update. The tests of carlos-ctl read this file",
             List.of("login.Login2Action.authenticateCredentials", "login.Login2Action.validateMfaAndCompleteLogin"),
-            "Joins the transaction of an upload and opens its own one where there is none",
-            List.of("lab.ca.all.LabMeasurementFilingService.archive", "lab.ca.all.LabMeasurementFilingService.fileAfterCommit",
-                    "lab.ca.all.LabMeasurementFilingService.fileInTransaction", "lab.ca.all.LabMeasurementFilingService.lockReports",
-                    "lab.ca.all.LabMeasurementFilingService.store"),
             "Records each answer of the broker by itself; no transaction may be open while the broker is asked",
             List.of("integration.oneid.service.OneIdTokenCleanupService.attemptRowRevocation",
                     "integration.oneid.service.OneIdTokenCleanupService.recordFailureOutcome",
