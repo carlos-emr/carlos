@@ -209,7 +209,9 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldFailClosed_whenPrivilegeMetadataIsMissing() throws Exception {
         when(security.getSecurityObjects(user)).thenReturn(null);
 
-        assertThat(pages.send(request).getStatus()).isEqualTo(403);
+        MockHttpServletResponse refusal = pages.send(request);
+        assertThat(refusal.getStatus()).isEqualTo(403);
+        assertThat(refusal.getContentAsByteArray()).isEmpty();
 
         verifyNoInteractions(demographics, customFields, appointments);
     }

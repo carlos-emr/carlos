@@ -20,7 +20,6 @@ import io.github.carlos_emr.carlos.commn.dao.EFormGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.form.FrmBCARRecord;
 import io.github.carlos_emr.carlos.form.FrmLabReq07Record;
 import io.github.carlos_emr.carlos.form.FrmLabReq10Record;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -124,28 +123,6 @@ class PregnancyFormServiceUnitTest extends CarlosUnitTestBase {
 
         assertThat(new ObjectMapper().readTree(response.getContentAsString()).get("value").asText())
                 .isEqualTo("FAKE brand,FAKE custom,FAKE special");
-    }
-
-    /** A box that is no longer ticked is not sent. */
-    @Test
-    void shouldReplaceTheShownPageOnly_whenAPageOfTheFormIsSaved() throws Exception {
-        ask(Map.of("form_class", "BCAR", "demographic_no", "42", "formId", "7", "c_lastVisited", "2", "2_kept", "new"));
-        Properties stored = new Properties();
-        stored.putAll(Map.of("1_other", "old", "2_kept", "old", "2_unticked", "on"));
-        Properties[] saved = new Properties[1];
-        try (var forms = mockConstruction(FrmBCARRecord.class, (form, context) -> {
-            when(form.getFormRecord(any(), anyInt(), anyInt())).thenReturn(stored);
-            when(form.saveFormRecord(any(Properties.class))).thenAnswer(call -> {
-                saved[0] = call.getArgument(0);
-                return 8;
-            });
-        })) {
-            service.saveFormAjax(request, response);
-        }
-
-        assertThat(saved[0]).contains(Map.entry("1_other", "old"), Map.entry("2_kept", "new"), Map.entry("provider_no", "999998"))
-                .doesNotContainKey("2_unticked");
-        assertThat(new ObjectMapper().readTree(response.getContentAsString()).get("value").asText()).isEqualTo("8");
     }
 
     private void ask(Map<String, String> parameters) {

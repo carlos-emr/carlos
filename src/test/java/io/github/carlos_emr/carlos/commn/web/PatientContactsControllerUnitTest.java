@@ -374,6 +374,18 @@ class PatientContactsControllerUnitTest extends CarlosUnitTestBase {
             verifyNoInteractions(links);
         }
 
+        /** Such a number is a mistake in the request; it says nothing about the rights of the user. */
+        @ParameterizedTest
+        @CsvSource({"contact_1,-1", "procontact_1,-71"})
+        void shouldRefuseTheWholeForm_whenTheNumberOfALinkIsNegative(String row, int id) throws Exception {
+            row("contact_2", 0, "46", "2");
+            row(row, id, "45", "2");
+
+            assertRefused(400);
+
+            verifyNoInteractions(links);
+        }
+
         // Adding
 
         @Test

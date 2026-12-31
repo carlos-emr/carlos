@@ -173,8 +173,10 @@ class DemographicLookupControllerUnitTest {
     void shouldRefuse_withoutTheRight(String verb, String address, String level) throws Exception {
         when(rights.hasPrivilege(any(), eq("_demographic"), eq(level), any())).thenReturn(false);
 
-        assertThat(send(verb, address, Map.of("demographicNo", "7", "firstName", "FAKE", "lastName", "FAKE")).getStatus())
-                .isEqualTo(403);
+        MockHttpServletResponse refusal = send(verb, address,
+                Map.of("demographicNo", "7", "firstName", "FAKE", "lastName", "FAKE"));
+        assertThat(refusal.getStatus()).isEqualTo(403);
+        assertThat(refusal.getContentAsByteArray()).isEmpty();
 
         verifyNoInteractions(patients, histories);
     }

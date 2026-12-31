@@ -46,10 +46,6 @@ import io.github.carlos_emr.carlos.commn.model.EFormGroup;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.form.FrmLabReq07Record;
 import io.github.carlos_emr.carlos.form.FrmLabReq10Record;
-import io.github.carlos_emr.carlos.form.FrmRecord;
-import io.github.carlos_emr.carlos.form.FrmRecordFactory;
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
@@ -62,13 +58,11 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
@@ -82,9 +76,6 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class PregnancyFormService {
-
-    /** Only these forms are saved; the name in the request must not load any other class. */
-    private static final Set<String> FORMS = Set.of("BCAR", "BCAR2007", "BCAR2012", "BCAR2020");
 
     private static final String FORM_RIGHT = "_form";
     private static final String PATIENT = "demographicNo";
@@ -227,56 +218,6 @@ public class PregnancyFormService {
             return drug.getBrandName();
         }
         return drug.getCustomName() != null && !drug.getCustomName().isEmpty() ? drug.getCustomName() : drug.getSpecial();
-    }
-
-    /** Answers with the number of the saved form, or with {@code error}. */
-    public void saveFormAjax(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        requireForms(request, SecurityInfoManager.WRITE);
-        String formClass = request.getParameter("form_class");
-        if (formClass == null || !FORMS.contains(formClass)) {
-            String shown = LogSafe.sanitize(formClass);
-            MiscUtils.getLogger().warn("A pregnancy form of the unknown kind {} was not saved", shown);
-            write(response, RESULT, "error");
-            return;
-        }
-        String saved;
-        try {
-            saved = String.valueOf(save(formClass, request));
-        } catch (SQLException | RuntimeException failure) {
-            MiscUtils.getLogger().error("Pregnancy form could not be saved: {}", LogSafe.exceptionTrace(failure));
-            saved = "error";
-        }
-        write(response, RESULT, saved);
-    }
-
-    private static int save(String formClass, HttpServletRequest request) throws SQLException {
-        FrmRecord form = new FrmRecordFactory().factory(formClass);
-        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String patient = request.getParameter("demographic_no");
-        Properties fields = new Properties();
-        if (request.getParameter("c_lastVisited") != null) {
-            fields = form.getFormRecord(user, Integer.parseInt(patient), Integer.parseInt(request.getParameter("formId")));
-            clearShownPage(fields, request);
-        }
-        for (String name : Collections.list(request.getParameterNames())) {
-            fields.setProperty(name, request.getParameter(name));
-        }
-        fields.setProperty("provider_no", (String) request.getSession().getAttribute("user")); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): reads authenticated provider from own session (set by Login2Action post-auth)
-        int id = form.saveFormRecord(fields);
-        LogAction.addLog(user.getLoggedInProviderNo(), LogConst.ADD, formClass, String.valueOf(id), request.getRemoteAddr(), patient);
-        return id;
-    }
-
-    /** A box that is not ticked is not sent, so the fields of the page that was shown start empty. */
-    private static void clearShownPage(Properties fields, HttpServletRequest request) {
-        String visited = request.getParameter("c_lastVisited");
-        String page = (visited.length() > 3 ? visited.substring(0, 1) : visited) + "_";
-        String common = request.getParameter("commonField") == null ? "&'" : request.getParameter("commonField");
-        for (String name : fields.stringPropertyNames()) {
-            if (name.startsWith(page) || (name.startsWith(common) && request.getParameterMap().containsKey(name))) {
-                fields.remove(name);
-            }
-        }
     }
 
     public void getMeasurementsAjax(HttpServletRequest request, HttpServletResponse response) throws IOException {

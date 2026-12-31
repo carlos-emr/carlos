@@ -112,7 +112,7 @@ class ClinicManageControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"5,200", "6,404", "0,404", "-1,404", "abc,400"})
+    @CsvSource({"5,200", "6,404", "0,404", "-1,404", "abc,404", "'',404"})
     void shouldShowTheClinicOnly_whenTheLinkMeansThisOne(String expected, int status) throws Exception {
         assertThat(send("GET", "/admin/ManageClinic", Map.of("expectedClinicId", expected)).getStatus()).isEqualTo(status);
     }
