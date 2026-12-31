@@ -878,7 +878,6 @@
 /ereferral/viewWorkqueue	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkqueueController#show	sign-in only:ONTARIO	view:/WEB-INF/jsp/integration/ereferral/workqueue.jsp
 /errorpage	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showError	sign-in	view:/WEB-INF/jsp/error/errorpage.jsp
 /failure	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showFailure	sign-in	view:/WEB-INF/jsp/error/failure.jsp
-/fax/SearchFaxRecipient	GET	io.github.carlos_emr.carlos.fax.action.FaxRecipientSearchController#execute	sign-in	-
 /fax/SearchFaxRecipient	GET	io.github.carlos_emr.carlos.fax.action.FaxRecipientSearchController#search	sign-in	-
 /fax/faxAction	GET,POST	io.github.carlos_emr.carlos.fax.action.FaxController#execute	sign-in	eFormError=view:/WEB-INF/jsp/fax/EFormFaxError.jsp eFormMissingContent=view:/WEB-INF/jsp/fax/EFormMissingContent.jsp error=view:/WEB-INF/jsp/error/errorpage.jsp faxUncertain=view:/WEB-INF/jsp/fax/FaxSubmissionUncertain.jsp preview=view:/WEB-INF/jsp/fax/CoverPage.jsp renderBusy=view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp
 /forcepasswordreset	GET	io.github.carlos_emr.carlos.login.gate.ViewForcePasswordResetController#show	public	redirect:/loginfailed?errorCode=* view:/WEB-INF/jsp/login/forcepasswordreset.jsp

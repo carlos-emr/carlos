@@ -149,7 +149,6 @@ io.github.carlos_emr.carlos.integration.mcedt.mailbox.SentFilesController	pageNo
 io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController	addUploadFile:MultipartFile fileName:String resourceType:String	-
 io.github.carlos_emr.carlos.integration.mchcv.ValidateSwipeCardController	magneticStripe:String	-
 io.github.carlos_emr.carlos.integration.olis.web.OlisAuditController	demographicNo:String limit:Integer patientLastName:String	-
-io.github.carlos_emr.carlos.integration.olis.web.OlisAuditController	demographicNo:Integer limit:Integer patientLastName:String	-
 io.github.carlos_emr.carlos.integration.olis.web.OlisConsentController	blockType:String consentBasis:String decision:String dropped:Integer ending:String error:String[] reason:String status:String success:String[] transactionLogId:Long transport:String utility:String[]	-
 io.github.carlos_emr.carlos.integration.olis.web.OlisQueryController	abnormalFlag:String birthDate:String consentBasis:String consentOverride:boolean consentReason:String dateAxis:String emergencyRisk:String endDate:String hin:String placerGroupAuthority:String placerGroupNumber:String profile:String requestCodes:String resultCodes:String sdmFirstName:String sdmLastName:String startDate:String status:String transport:String	-
 io.github.carlos_emr.carlos.integration.olis.web.OlisReportController	labNo:Integer overrideApplied:boolean patientConfirmed:boolean reportIndex:Integer resultHandle:String	-
@@ -169,9 +168,6 @@ io.github.carlos_emr.carlos.integration.oneid.web.OneIdStatusController	reason:S
 io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController	selectedUaoUpi:String	-
 io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController	algorithm:String allowedScopes:String authMethod:String clientId:String clientSecret:String displayName:String enabled:boolean fhirBaseUrl:String jwksJson:String jwksUri:String kid:String redirectUris:String revoked:String rotated:String saved:String smartEnabled:boolean targetClientId:String targetProviderNo:String withdrawn:String	-
 io.github.carlos_emr.carlos.integration.smart.web.SmartLaunchController	clientId:String demographicNo:Integer	-
-io.github.carlos_emr.carlos.login.Login2Action	code:String confirmPassword:String mfaRegistrationFlow:boolean newPassword:String oldPassword:String password:String pin:String propname:String username:String	-
-io.github.carlos_emr.carlos.login.UploadLoginTextController	foreverFrom:String importFile:MultipartFile validDurationNumber:String validDurationPeriod:String validForever:String	-
-io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController	ajaxcall:String comment:String labType:String multiID:String segmentID:Integer status:String	-
 io.github.carlos_emr.carlos.lab.ca.all.pageUtil.EmbeddedLabDocumentController	group:String labNo:String legacy:String segment:String	-
 io.github.carlos_emr.carlos.lab.ca.all.pageUtil.SignedLabUploadController	importFile:MultipartFile key:String service:String signature:String use_http_response_code:String	-
 io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.PathNetLabUploadController	importFile:MultipartFile	-

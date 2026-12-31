@@ -156,7 +156,7 @@ class EmbeddedLabDocumentControllerUnitTest extends CarlosUnitTestBase {
         send();
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
         assertThat(response.getContentAsByteArray()).isEqualTo(PathL7EmbeddedDocumentMessage.PDF);
         assertThat(response.getContentLength()).isEqualTo(PathL7EmbeddedDocumentMessage.PDF.length);
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("inline; filename=\"Lab-456.pdf\"");
@@ -439,7 +439,7 @@ class EmbeddedLabDocumentControllerUnitTest extends CarlosUnitTestBase {
         send();
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
         assertThat(response.getContentAsByteArray()).isEmpty();
         logActionMock.verifyNoInteractions();
     }
