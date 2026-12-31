@@ -232,6 +232,7 @@
 <%@ include file="/WEB-INF/jsp/documentManager/documentMutationScripts.jspf" %>
     <script>const ctx = window.CarlosDocumentMetadataContext;</script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/dompurify/purify.min.js"></script>
+    <carlos:script src="/js/carlosPage.js"/>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/oscarMDSIndex.js"></script>
 </head>
 <body>

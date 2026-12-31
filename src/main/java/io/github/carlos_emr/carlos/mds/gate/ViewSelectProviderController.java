@@ -12,30 +12,37 @@
  */
 package io.github.carlos_emr.carlos.mds.gate;
 
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+
+import jakarta.servlet.http.HttpServletRequest;
+
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.mds.web.ForwardRecipientsViewModelAssembler;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RequestNegotiation;
 
 /**
- * View gate for {@code oscarMDS/SelectProvider.jsp}. Enforces {@code _lab}
- * {@code r} privilege before forwarding to the JSP at its
- * {@code /WEB-INF/jsp/oscarMDS/} location. Part of the oscarMDS (multi-
- * vendor lab inbox) security-hardening migration (2Action gate pattern
- * from #1109, #1629, #1632, #1644, #1662, #1663, #1665, #1666, #1667, #1668).
- *
- * <p>HTTP method is not enforced; only {@code _lab} read privilege is required.
+ * The choice of the providers to whom a lab or document is forwarded. The lab pages open it as a window, and
+ * {@code ForwardSelectedRows} of {@code oscarMDSIndex.js} loads it into the dialog of the Inbox and the document viewers.
  *
  * @since 2026-04-13
  */
-@PageController
-public final class ViewSelectProviderController extends PageSupport {
+@Controller
+public class ViewSelectProviderController {
+
+    private final ForwardRecipientsViewModelAssembler recipients;
+
+    public ViewSelectProviderController(ForwardRecipientsViewModelAssembler recipients) {
+        this.recipients = recipients;
+    }
 
     @GetOrPostMapping("/oscarMDS/ViewSelectProvider")
     @RequiresPrivilege("_lab")
-    @Outcome(view = "/WEB-INF/jsp/oscarMDS/SelectProvider.jsp")
-    public String execute() {
-        return SUCCESS;
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
+        boolean window = !RequestNegotiation.isAjax(request);
+        model.addAttribute("page", recipients.assemble(user.getLoggedInProviderNo(), window));
+        return window ? "oscarMDS/SelectProvider" : "oscarMDS/forwardRecipients";
     }
 }

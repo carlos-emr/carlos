@@ -73,6 +73,7 @@
         var contextpath = "<carlos:encode value='${pageContext.request.contextPath}' context="javaScript"/>";
         var providerNo = "<carlos:encode value='${sessionScope.user}' context="javaScript"/>";
     </script>
+    <carlos:script src="/js/carlosPage.js"/>
     <script src="${pageContext.request.contextPath}/share/javascript/oscarMDSIndex.js"></script>
     <title><fmt:message key="inboxhub.title"/></title>
 </head>

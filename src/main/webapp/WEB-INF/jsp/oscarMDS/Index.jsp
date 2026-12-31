@@ -109,6 +109,7 @@
         var ctx = "${carlos:forJavaScriptBlock(ctxPath)}";
         var contextpath = ctx;
     </script>
+    <carlos:script src="/js/carlosPage.js"/>
     <script src="${carlos:forHtmlAttribute(ctxPath)}/share/javascript/oscarMDSIndex.js"></script>
 </head>
 <body>

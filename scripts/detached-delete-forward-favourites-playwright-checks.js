@@ -15,8 +15,7 @@
  *   detached-delete pattern). Last: the Inbox list's Forward dialog opens without a script error,
  *   "<<" works and provider search selects the intended recipient. Cancel writes nothing; reopening and
  *   forwarding to the searched recipient adds exactly its routing row without changing favourites.
- *   The Inbox parent must load the shared autocomplete dependencies because sanitized dialog fragments
- *   execute inline initialization but do not load SelectProvider.jsp's external script elements.
+ *   The dialog loads its scripts itself (carlosPage.insert); the Inbox page brings jQuery UI.
  * Fixtures: the owned FAKE- patient (runWorkflow; its NULL HIN set to the empty HIN the
  *   demographic form stores, which the inbox name search needs), one owned PDF in DOCUMENT_DIR
  *   with its document, ctl_document, patientLabRouting and providerLabRouting rows, and two

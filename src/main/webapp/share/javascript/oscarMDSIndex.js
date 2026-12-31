@@ -1667,24 +1667,11 @@ function ForwardSelectedRows(files, searchProviderNo, status) {
         url: url,
         method: "POST",
         data: data
-    }).done(function (html) {
-        if (typeof DOMPurify === 'undefined') {
-            console.error('DOMPurify is required but not loaded. Forward dialog blocked to prevent XSS.');
-            dialogContainer.html('<p style="color:red">Unable to display content safely. Please reload the page.</p>');
-            return;
-        }
-        // Extract inline scripts before DOMPurify strips them.
-        var parser = new DOMParser();
-        var doc = parser.parseFromString(html, 'text/html');
-        var inlineScripts = Array.from(doc.querySelectorAll('script:not([src])')).filter(function(s) { return s.textContent; });
-
-        // Sanitize HTML and re-attach same-origin event handlers to surviving elements.
-        var fragment = sanitizeWithHandlers(html, {
-            ADD_TAGS: ['input', 'select', 'option', 'textarea'],
-            ADD_ATTR: ['value', 'selected', 'checked', 'multiple', 'id', 'name', 'type', 'class']
-        });
-
-        dialogContainer.empty().append(fragment).dialog({
+    }).then(async function (html) {
+        // The provider search puts its menu into the dialog around it, so the dialog is there first, and is shown when
+        // its content is.
+        dialogContainer.empty().dialog({
+            autoOpen: false,
             modal: true,
             width: 685,
             height: 355,
@@ -1715,24 +1702,18 @@ function ForwardSelectedRows(files, searchProviderNo, status) {
             open: function () {
                 // Applies Bootstrap 5 card styles if Bootstrap is included; otherwise, it will render as a normal jQuery dialog box.
                 styleDialogAsCard();
-                // Re-execute inline scripts from the same-origin JSP response.
-                // These define dialog functions (copyProvider, removeProvider) and initialize
-                // the provider autocomplete widget needed by the dialog's event handlers.
-                inlineScripts.forEach(function(script) {
-                    var newScript = document.createElement('script');
-                    newScript.textContent = script.textContent;
-                    document.head.appendChild(newScript).parentNode.removeChild(newScript);
-                });
             },
             close: function () {
                 jQuery(this).find("select[multiple]#fwdProviders").val('');
                 jQuery(this).find("select[multiple]#fwdFavorites").val('');
             }
-        }).dialog("open");
-    }).fail(function (xhr, status, error) {
+        });
+        await carlosPage.insert(dialogContainer[0], html);
+        dialogContainer.dialog("open");
+    }).catch(function (failure, status = 'error', error = failure.message) {
         console.error('Forward dialog request failed:', status, error);
         dialogContainer.html('<p style="color:red">Failed to load the forwarding dialog. Please reload the page and try again.</p>');
-        dialogContainer.dialog({ modal: true, title: "Error", buttons: { "Close": function() { jQuery(this).dialog("close"); } } });
+        dialogContainer.dialog({ autoOpen: true, modal: true, title: "Error", buttons: { "Close": function() { jQuery(this).dialog("close"); } } });
     });
 }
 

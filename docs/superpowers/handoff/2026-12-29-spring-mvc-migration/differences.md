@@ -256,6 +256,10 @@ Dnew-td-5. Assigning an issue that the open note listed already set it to chroni
 Dnew-bc-1. Adjust Bill showed a server error for every bill, wherever it was opened from: Bill Status, a remittance report, the receipt, the Teleplan simulation report or the WorkSafeBC correction page. The page looked up the invoice of the bill before it asked for the right to the patient, and the lookup refused to run without a transaction, which only a save has at that point. The lookup now starts a transaction of its own if there is none. During a save it still reads inside the transaction of the save. `BcBillingDaoTransactionIntegrationTest` opens a bill through the controller and the real DAO, and looks up invoices inside and outside a transaction.
 ## Pages
 
+Dnew-page-1. The window and the dialog that forward a lab or document could not open when a favourite of the user named a provider whose record is gone. They now open without this favourite, and forwarding saves the favourites that are shown, so it is removed then. `ForwardRecipientsViewModelAssemblerUnitTest` covers it.
+
+Dnew-page-2. The request with which the Inbox loads this choice (`/oscarMDS/ViewSelectProvider` with `X-Requested-With`) now answers with the part for the dialog alone. It used to answer with a whole page, of which the Inbox dropped everything outside the body. A request without this header still gets the window.
+
 Dnew-page-3. The SF-36 questionnaire opened without a `formId` showed a server error. It now shows a new form, as `formId=0` does. A `formId` that is no number is still an error. `FormPageViewModelAssemblerUnitTest` covers both.
 
 ## Test fixtures
