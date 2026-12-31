@@ -3,7 +3,7 @@ table	entity owners	projection sites	locking reads	write exceptions or SQL owner
 access_type	AccessType CaisiAccessType	4		-
 admission	Admission	36		-
 agency		0		-
-allergies	Allergy	11		bulk:update:commn/dao/AllergyDaoImpl#archiveIfActive
+allergies	Allergy	11		bulk:update:commn/dao/AllergyDaoImpl#changeArchived
 app_lookuptable	LookupTableDefValue	1		-
 app_lookuptable_fields	FieldDefValue	1		-
 appdefinition	AppDefinition	1		-
@@ -461,7 +461,7 @@ pharmacyinfo	PharmacyInfo	7		sql:update:commn/dao/PharmacyInfoDaoImpl#deletePhar
 phone_number_original		5	phone/review/PhoneReviewDao#markSeen	sql:delete:phone/conversion/PhoneNumberConversion#removeReplacedOriginals sql:insert:phone/archive/PhoneOriginalWriter#insert sql:insert:phone/archive/PhoneOriginalWriter#insertRun sql:update:phone/archive/PhoneOriginalWriter#finishRun
 pmm_log		0		-
 prescribe	Prescribe	0		-
-prescription	Prescription	8	managers/RxSourceVersionValidator#updateCommentLocked	sql:update:managers/RxSourceVersionValidator#updateCommentLocked
+prescription	Prescription	7	managers/RxSourceVersionValidator#updateCommentLocked	sql:update:managers/RxSourceVersionValidator#updateCommentLocked
 preventionreport	PreventionReport	1		-
 preventions	Prevention	19		sql:update:form/engine/operation/StoredPreventionDao#retire
 preventionsext	PreventionExt	5		-
@@ -575,7 +575,7 @@ tickler	Tickler	22	commn/dao/TicklerDaoImpl#lockPatientForUpdate	-
 tickler_category	TicklerCategory	1		-
 tickler_comments	TicklerComment	1		-
 tickler_link	TicklerLink	2		-
-tickler_text_suggest	TicklerTextSuggest	2		-
+tickler_text_suggest	TicklerTextSuggest	2		bulk:update:commn/dao/TicklerTextSuggestDaoImpl#setActive
 tickler_update	TicklerUpdate	0		-
 ticklerdocs	TicklerDocs	9		-
 user_ds_message_prefs	UserDSMessagePrefs	3		-
