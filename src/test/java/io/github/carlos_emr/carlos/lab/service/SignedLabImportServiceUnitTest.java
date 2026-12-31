@@ -19,7 +19,7 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
+package io.github.carlos_emr.carlos.lab.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,20 +28,17 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarKeyDao;
 import io.github.carlos_emr.carlos.commn.dao.OtherIdDAO;
 import io.github.carlos_emr.carlos.commn.dao.PublicKeyDao;
 import io.github.carlos_emr.carlos.commn.model.OscarKey;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.SignedLabUploadController;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.HHSEmrDownloadHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
@@ -83,19 +80,21 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.ui.Model;
+import org.springframework.web.multipart.MultipartFile;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Synthetic legacy-envelope fixtures exercise authentication before durable saving, then the
  * release storage helper's transaction lifecycle. Both sender modes retain the release's
- * action result, attributes and HTTP calls. These mock responses do not execute the JSP
- * error dispatch; actual XML/HTML bodies and multipart interception need container checks.
+ * page, its data and HTTP calls. These mock responses do not execute the JSP
+ * error dispatch; actual XML/HTML bodies need container checks.
  */
 @Tag("unit")
 @Tag("lab")
 @Tag("security")
-class LabUploadControllerUnitTest extends CarlosUnitTestBase {
+class SignedLabImportServiceUnitTest extends CarlosUnitTestBase {
     private static final String SERVICE = "SYNTHETIC_LAB";
     private static final String AUDIT = "synthetic audit";
     private static final String REJECTION = "ExcellerisON message 2 could not be imported.";
@@ -108,10 +107,11 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
     @TempDir Path fixtureRoot;
     private Path documentDir;
     private Path uploadedPath;
-    private File uploadedFile;
+    private MultipartFile sent;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private SecurityInfoManager security;
+    private LoggedInInfo user;
+    private Model model;
     private PublicKeyDao publicKeyDao;
     private OscarKeyDao oscarKeyDao;
     private FileUploadCheckDao uploadDao;
@@ -138,7 +138,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
         CONFIRMED_ROLLBACK, SIGNATURE_BAD, SIGNATURE_MISSING, SIGNATURE_MALFORMED,
         SAVED_TRUNCATED, SAVE_NULL, WRONG_RECEIVER_KEY, BAD_AES_BLOCK, RECEIVER_KEY_MISSING,
         SERVICE_UNKNOWN, SERVICE_MISSING, SERVICE_BLANK, UNKNOWN_WITH_LONG_FIELD, SENDER_LOOKUP_FAILED, SENDER_KEY_INVALID,
-        NO_FILE, INVALID_FILENAME, SOURCE_REJECTED, HHS_FILTERED, PRIVILEGE_DENIED,
+        NO_FILE, INVALID_FILENAME, UPLOAD_UNREADABLE, HHS_FILTERED,
         STAGED_SIGNATURE_READ_FAILURE, SAVED_SIGNATURE_READ_FAILURE, STAGING_CREATE_FAILURE,
         STAGING_INSIDE_DOCUMENT_DIR
     }
@@ -163,11 +163,9 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/lab/newLabUpload");
         request.setParameter("service", SERVICE);
         response = new MockHttpServletResponse();
-        LoggedInInfo info = mock(LoggedInInfo.class);
-        when(info.getLoggedInProviderNo()).thenReturn("999998");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
-        security = createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(), eq("_lab"), eq("w"), isNull())).thenReturn(true);
+        user = mock(LoggedInInfo.class);
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
+        model = new ExtendedModelMap();
         publicKeyDao = createAndRegisterMock(PublicKeyDao.class);
         senderRow = mock(io.github.carlos_emr.carlos.commn.model.PublicKey.class);
         when(senderRow.getBase64EncodedPublicKey()).thenReturn(
@@ -206,13 +204,6 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                     stagedFiles.add(staged.toPath());
                     return staged;
                 });
-        paths.when(() -> PathValidationUtils.openValidatedUploadInputStream(any(File.class)))
-                .thenAnswer(call -> {
-                    if (!runRealMethods) return null;
-                    InputStream encrypted = spy((InputStream) call.callRealMethod());
-                    encryptedStreams.add(encrypted);
-                    return encrypted;
-                });
         utilities = mockStatic(Utilities.class, call -> runRealMethods
                 ? call.callRealMethod() : RETURNS_DEFAULTS.answer(call));
         utilities.when(() -> Utilities.saveFile(any(InputStream.class), anyString()))
@@ -227,7 +218,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                         assertThat(Files.getPosixFilePermissions(stagedFiles.get(0))).isEqualTo(
                                 EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
                     }
-                    assertThat(LabUploadController.validateSignature(senderKeys.getPublic(),
+                    assertThat(SignedLabMessage.isSignedBy(senderKeys.getPublic(),
                             request.getParameter("signature"), stagedFiles.get(0).toFile())).isTrue();
                     assertThat(documentDir).isEmptyDirectory();
                     String savedPath = (String) call.callRealMethod();
@@ -244,13 +235,14 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
         handlers.when(() -> HandlerClassFactory.getHandler(anyString())).thenReturn(handler);
         SecretKey messageKey = newMessageKey();
         byte[] ciphertext = encrypt(messageKey, MESSAGE);
-        // Surefire user properties may update java.io.tmpdir after the JDK's default
-        // temp root was cached. Choose the CURRENT validator root explicitly.
-        Path uploadRoot = Path.of(System.getProperty("java.io.tmpdir")).toRealPath();
-        uploadedPath = Files.createTempFile(uploadRoot, "labupload-unit", ".enc");
-        assertThat(uploadedPath.toRealPath().startsWith(uploadRoot)).isTrue();
-        Files.write(uploadedPath, ciphertext);
-        uploadedFile = uploadedPath.toFile();
+        uploadedPath = Files.write(fixtureRoot.resolve("synthetic.enc"), ciphertext);
+        sent = mock(MultipartFile.class);
+        when(sent.getOriginalFilename()).thenReturn("synthetic.enc");
+        when(sent.getInputStream()).thenAnswer(_ -> {
+            InputStream encrypted = spy(Files.newInputStream(uploadedPath));
+            encryptedStreams.add(encrypted);
+            return encrypted;
+        });
         request.setParameter("key", wrap(messageKey));
         request.setParameter("signature", sign(senderKeys, MESSAGE));
     }
@@ -326,15 +318,13 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             case SENDER_LOOKUP_FAILED -> when(publicKeyDao.find(SERVICE))
                     .thenThrow(new IllegalStateException("synthetic sender key lookup fault"));
             case SENDER_KEY_INVALID -> when(senderRow.getBase64EncodedPublicKey()).thenReturn("AQA=");
-            case NO_FILE -> uploadedFile = null;
-            case SOURCE_REJECTED -> paths.when(() -> PathValidationUtils.validateUpload(uploadedFile))
-                    .thenThrow(new SecurityException("synthetic invalid source"));
+            case NO_FILE -> sent = null;
+            case INVALID_FILENAME -> when(sent.getOriginalFilename()).thenReturn("../synthetic.enc");
+            case UPLOAD_UNREADABLE -> when(sent.getInputStream()).thenThrow(new IOException("synthetic read fault"));
             case HHS_FILTERED -> {
                 when(senderRow.getType()).thenReturn("HHSEMR");
                 when(config.getProperty("lab.hhsemr.filter_ordering_provider", "false")).thenReturn("true");
             }
-            case PRIVILEGE_DENIED -> when(security.hasPrivilege(any(), eq("_lab"), eq("w"), isNull()))
-                    .thenReturn(false);
             case STAGING_CREATE_FAILURE -> paths.when(() ->
                     PathValidationUtils.createSecureTempFile("LabUploadVerify", ".tmp"))
                     .thenThrow(new IOException("synthetic staging fault"));
@@ -351,10 +341,10 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                     HHSEmrDownloadHandler.class, (filter, context) ->
                             when(filter.getClientRef()).thenReturn("SYNTHETIC_REF"));
                 MockedStatic<OtherIdManager> otherIds = mockStatic(OtherIdManager.class);
-                MockedStatic<LabUploadController> signatures = mockStatic(LabUploadController.class, call -> runRealMethods
+                MockedStatic<SignedLabMessage> signatures = mockStatic(SignedLabMessage.class, call -> runRealMethods
                         ? call.callRealMethod() : RETURNS_DEFAULTS.answer(call))) {
             if (testCase == Case.STAGED_SIGNATURE_READ_FAILURE || testCase == Case.SAVED_SIGNATURE_READ_FAILURE) {
-                signatures.when(() -> LabUploadController.validateSignature(any(), anyString(), any(File.class)))
+                signatures.when(() -> SignedLabMessage.isSignedBy(any(), anyString(), any(File.class)))
                         .thenAnswer(call -> {
                             File file = call.getArgument(2);
                             List<Path> targets = testCase == Case.STAGED_SIGNATURE_READ_FAILURE ? stagedFiles : savedFiles;
@@ -363,20 +353,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                         });
             }
             runRealMethods = true;
-            LabUploadController action = newController(LabUploadController.class);
-            action.setImportFile(uploadedFile);
-            if (testCase == Case.INVALID_FILENAME) {
-                UploadedFile part = mock(UploadedFile.class);
-                when(part.getContent()).thenReturn(uploadedFile);
-                when(part.getOriginalName()).thenReturn("../synthetic.enc");
-                action.withUploadedFiles(List.of(part));
-            }
-            if (testCase == Case.PRIVILEGE_DENIED) {
-                assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
-                assertBeforeActionFailure();
-                return;
-            }
-            String result = action.execute(request, response);
+            String result = receive();
             // A passing failure response must come from the intended phase, not an earlier
             // source-validation rejection that happens to share its outcome or status.
             boolean unavailableSender = EnumSet.of(Case.SERVICE_UNKNOWN, Case.SERVICE_MISSING, Case.SERVICE_BLANK,
@@ -393,12 +370,13 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                 }
             }
             boolean noStage = unavailableSender || EnumSet.of(Case.NO_FILE, Case.INVALID_FILENAME,
-                    Case.SOURCE_REJECTED, Case.STAGING_CREATE_FAILURE).contains(testCase);
+                    Case.STAGING_CREATE_FAILURE).contains(testCase);
             assertThat(stagedFiles).hasSize(noStage ? 0 : 1);
-            boolean opensEncrypted = !noStage && testCase != Case.STAGING_INSIDE_DOCUMENT_DIR;
+            boolean opensEncrypted = !noStage && testCase != Case.STAGING_INSIDE_DOCUMENT_DIR
+                    && testCase != Case.UPLOAD_UNREADABLE;
             assertThat(encryptedStreams).hasSize(opensEncrypted ? 1 : 0);
             int code = switch (testCase) {
-                case ACCEPTED, NOT_APPLIED, NO_FILE, INVALID_FILENAME, SOURCE_REJECTED, HHS_FILTERED -> 200;
+                case ACCEPTED, NOT_APPLIED, NO_FILE, INVALID_FILENAME, HHS_FILTERED -> 200;
                 case DUPLICATE -> 409;
                 case SIGNATURE_BAD, SIGNATURE_MISSING, SIGNATURE_MALFORMED, SAVED_TRUNCATED,
                         STAGED_SIGNATURE_READ_FAILURE, SAVED_SIGNATURE_READ_FAILURE -> 406;
@@ -415,14 +393,18 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             };
             // A named rejection is answered with the result view under its failure status.
             boolean sendsError = useHttpResponseCode && code >= 400 && testCase != Case.PARSE_REJECTED;
-            assertThat(result).isEqualTo(sendsError ? null : PageSupport.SUCCESS);
+            assertThat(result).isEqualTo(sendsError ? null : "lab/CA/ALL/uploadComplete");
             assertThat(response.getStatus()).isEqualTo(useHttpResponseCode ? code : 200);
             assertThat(response.getErrorMessage()).isEqualTo(sendsError ? outcome : null);
-            assertThat(request.getAttribute("outcome")).isEqualTo(outcome);
-            // On release, parse-null leaves audit empty; HHS early acknowledgement leaves it absent.
-            assertThat(request.getAttribute("audit")).isEqualTo(testCase == Case.ACCEPTED ? AUDIT
-                    : testCase == Case.PARSE_REJECTED || testCase == Case.NOT_APPLIED ? REJECTION
-                    : testCase == Case.HHS_FILTERED ? null : "");
+            if (sendsError) {
+                assertThat(model.asMap()).isEmpty();
+            } else {
+                assertThat(model.getAttribute("outcome")).isEqualTo(outcome);
+                // On release, parse-null leaves audit empty; HHS early acknowledgement leaves it absent.
+                assertThat(model.getAttribute("audit")).isEqualTo(testCase == Case.ACCEPTED ? AUDIT
+                        : testCase == Case.PARSE_REJECTED || testCase == Case.NOT_APPLIED ? REJECTION
+                        : testCase == Case.HHS_FILTERED ? null : "");
+            }
             boolean retainsSaved = EnumSet.of(Case.ACCEPTED, Case.HHS_FILTERED, Case.UNKNOWN_COMMIT)
                     .contains(testCase);
             try (Stream<Path> files = Files.list(documentDir)) {
@@ -452,7 +434,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                     Case.SAVED_TRUNCATED, Case.SAVE_NULL, Case.HHS_FILTERED,
                     Case.SAVED_SIGNATURE_READ_FAILURE).contains(testCase);
             if (callsSaver) {
-                utilities.verify(() -> Utilities.saveFile(any(InputStream.class), eq(uploadedFile.getName())));
+                utilities.verify(() -> Utilities.saveFile(any(InputStream.class), eq(stagedFiles.getFirst().getFileName().toString())));
             } else {
                 utilities.verify(() -> Utilities.saveFile(any(InputStream.class), anyString()), never());
             }
@@ -466,20 +448,11 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                     Case.STAGED_SIGNATURE_READ_FAILURE, Case.STAGING_CREATE_FAILURE, Case.STAGING_INSIDE_DOCUMENT_DIR,
                     Case.WRONG_RECEIVER_KEY,
                     Case.BAD_AES_BLOCK, Case.RECEIVER_KEY_MISSING, Case.NO_FILE, Case.INVALID_FILENAME,
-                    Case.SOURCE_REJECTED).contains(testCase)) {
+                    Case.UPLOAD_UNREADABLE).contains(testCase)) {
                 assertThat(saveCalls).isZero();
                 verifyNoInteractions(uploadDao);
             }
         }
-    }
-
-    private void assertBeforeActionFailure() {
-        assertThat(request.getAttribute("outcome")).isNull();
-        assertThat(request.getAttribute("audit")).isNull();
-        assertThat(stagedFiles).isEmpty();
-        assertThat(encryptedStreams).isEmpty();
-        assertThat(saveCalls).isZero();
-        verifyNoInteractions(uploadDao, handler);
     }
 
     /** A parser quotes the text it cannot read, and a database the value it refuses. */
@@ -490,12 +463,9 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                 "FAKE^RESULT", new java.sql.SQLException("Incorrect string value: 'FAKE^RESULT'")));
         runRealMethods = true;
         try (LogCapture log = LogCapture.forLogger("io.github.carlos_emr.carlos")) {
-            LabUploadController action = newController(LabUploadController.class);
-            action.setImportFile(uploadedFile);
+            receive();
 
-            action.execute(request, response);
-
-            assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+            assertThat(model.getAttribute("outcome")).isEqualTo("exception");
             List<LogEvent> errors = log.events().stream().filter(event -> event.getLevel() == Level.ERROR).toList();
             assertThat(errors).hasSize(1);
             assertThat(errors.getFirst().getThrown()).isNull();
@@ -512,7 +482,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                         PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)));
         InputStream decrypted = spy(new ByteArrayInputStream(MESSAGE));
         try {
-            LabUploadController.stageDecrypted(decrypted, staged.toFile());
+            SignedLabImportService.stage(decrypted, staged.toFile());
             assertThat(Files.readAllBytes(staged)).isEqualTo(MESSAGE);
             assertThat(Files.getPosixFilePermissions(staged)).isEqualTo(
                     EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
@@ -526,7 +496,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldCloseDecryptedStream_whenStagingOutputCannotOpen() throws Exception {
         Path directory = Files.createDirectory(fixtureRoot.resolve("cannot-open-as-file"));
         InputStream decrypted = spy(new ByteArrayInputStream(MESSAGE));
-        assertThatThrownBy(() -> LabUploadController.stageDecrypted(decrypted, directory.toFile()))
+        assertThatThrownBy(() -> SignedLabImportService.stage(decrypted, directory.toFile()))
                 .isInstanceOf(IOException.class);
         verify(decrypted).close();
     }
@@ -540,9 +510,14 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             for (MockedStatic<?> open : Arrays.asList(handlers, utilities, paths, properties)) {
                 if (open != null) open.close();
             }
-            if (uploadedPath != null) Files.deleteIfExists(uploadedPath);
             for (Path staged : stagedFiles) Files.deleteIfExists(staged);
         }
+    }
+
+    private String receive() throws IOException {
+        var reports = new SignedLabImportService(new LabSenderLoader(publicKeyDao, oscarKeyDao));
+        return new SignedLabUploadController(reports).receive(sent, request.getParameter("service"), request.getParameter("key"),
+                request.getParameter("signature"), request.getParameter("use_http_response_code"), user, request, response, model);
     }
 
     private static SecretKey newMessageKey() throws Exception {

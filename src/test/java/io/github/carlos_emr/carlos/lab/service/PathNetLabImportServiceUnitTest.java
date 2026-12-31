@@ -19,21 +19,15 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil;
+package io.github.carlos_emr.carlos.lab.service;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.Connection;
 import io.github.carlos_emr.carlos.lab.ca.bc.PathNet.HL7.Message;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import java.io.ByteArrayInputStream;
+import io.github.carlos_emr.carlos.utility.FileValidationException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -41,79 +35,65 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
-/** Exercises PathNet upload authorization and its independent file-reader lifecycle.
+/** What becomes of a batch from PathNet: the reports, the checksum and the kept file.
  * @since 2026-09-20
  */
 @Tag("unit")
 @Tag("lab")
-class LabUploadControllerUnitTest extends CarlosUnitTestBase {
+class PathNetLabImportServiceUnitTest extends CarlosUnitTestBase {
     @TempDir Path root;
-    private MockHttpServletRequest request;
-    private LoggedInInfo info;
-    private SecurityInfoManager security;
     private RecordingTransactionManager transactions;
+    private MultipartFile sent;
 
     @BeforeEach
-    void setUpAction() {
-        request = new MockHttpServletRequest();
-        request.getSession().setAttribute("user", "999998");
-        info = mock(LoggedInInfo.class);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
-        security = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, security);
-        when(security.hasPrivilege(eq(info), eq("_lab"), eq("w"), isNull())).thenReturn(true);
+    void setUpTransactions() {
         transactions = new RecordingTransactionManager();
         registerMock(PlatformTransactionManager.class, transactions);
     }
 
     @Test
-    void shouldRejectUpload_whenLabWritePrivilegeMissing() {
-        when(security.hasPrivilege(eq(info), eq("_lab"), eq("w"), isNull())).thenReturn(false);
+    void shouldRefuseBatch_whenNameOfTheFileIsAPath() throws Exception {
+        Path uploaded = Files.writeString(root.resolve("source.hl7"), "MSH|fixture PathNet content");
 
-        assertThatThrownBy(() -> execute(null)).isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_lab");
+        assertThatThrownBy(() -> execute(uploaded, "../source.hl7")).isInstanceOf(FileValidationException.class);
+
+        assertThat(transactions.begun).isZero();
     }
 
     @Test
-    void shouldRenderUploadFormWithoutError_whenOpenedWithGet() {
-        request.setMethod("GET");
-        assertThat(execute(null)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute("outcome")).isNull();
-    }
+    void shouldReportException_whenTheFileCannotBeRead() throws Exception {
+        MultipartFile sent = mock(MultipartFile.class);
+        when(sent.getOriginalFilename()).thenReturn("source.hl7");
+        when(sent.getBytes()).thenThrow(new IOException("synthetic read failure"));
 
-    @Test
-    void shouldExplainMissingUpload_whenNoFileProvided() {
-        assertThat(execute(null)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+        assertThat(new PathNetLabImportService().receive("999998", sent)).isEqualTo("exception");
+
+        assertThat(transactions.begun).isZero();
     }
 
     @Test
     void shouldParseAndArchiveHashedSnapshot_whenDuplicateCheckConsumesInput() throws Exception {
         Path uploaded = Files.writeString(root.resolve("source.hl7"), "MSH|fixture PathNet content");
         Path documentDir = Files.createDirectory(root.resolve("document-store"));
-        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
-             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
              MockedStatic<FileUploadCheck> duplicateCheck = mockStatic(FileUploadCheck.class, CALLS_REAL_METHODS);
              MockedConstruction<Connection> connections = mockConstruction(Connection.class, (connection, context) ->
                      when(connection.Retrieve(any(InputStream.class))).thenAnswer(invocation -> {
@@ -124,9 +104,6 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                          return new ArrayList<>(List.of("MSH|stored message"));
                      }));
              MockedConstruction<Message> messages = mockConstruction(Message.class)) {
-            paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile()))
-                    .thenReturn(uploaded.toFile());
-            List<TrackedStream> opened = trackOpenedStreams(paths, uploaded);
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
@@ -145,9 +122,9 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                         return 1;
                     });
 
-            assertThat(execute(uploaded, "original.hl7")).isEqualTo(PageSupport.SUCCESS);
+            String outcome = execute(uploaded, "original.hl7");
 
-            assertThat(request.getAttribute("outcome")).isEqualTo("success");
+            assertThat(outcome).isEqualTo("success");
             assertThat(transactions.commits).isEqualTo(1);
             assertThat(connections.constructed()).hasSize(1);
             verify(messages.constructed().get(0)).Parse("MSH|stored message");
@@ -158,8 +135,9 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                 assertThat(archived.get(0).getFileName().toString()).startsWith("LabUpload.original.hl7.");
                 assertThat(archived.get(0)).hasBinaryContent("MSH|fixture PathNet content".getBytes(StandardCharsets.UTF_8));
             }
-            // The upload is read once into a snapshot shared by all three readers, and the file stream is closed.
-            assertThat(opened).hasSize(1).allMatch(TrackedStream::isClosed);
+            // Read once, for all three readers.
+            verify(sent).getBytes();
+            verify(sent, never()).getInputStream();
         }
     }
 
@@ -167,21 +145,18 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldArchiveOriginalBytesWithoutParsing_whenChecksumLookupFails() throws Exception {
         Path uploaded = Files.writeString(root.resolve("lookup-failure.hl7"), "MSH|lookup failure fixture");
         Path documentDir = Files.createDirectory(root.resolve("document-store"));
-        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
-             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
              MockedStatic<FileUploadCheck> duplicateCheck = mockStatic(FileUploadCheck.class, CALLS_REAL_METHODS);
              MockedConstruction<Connection> connections = mockConstruction(Connection.class)) {
-            paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile())).thenReturn(uploaded.toFile());
-            List<TrackedStream> opened = trackOpenedStreams(paths, uploaded);
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
             duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class)))
                     .thenThrow(new IllegalStateException("synthetic checksum outage"));
 
-            assertThat(execute(uploaded, "original.hl7")).isEqualTo(PageSupport.SUCCESS);
+            String outcome = execute(uploaded, "original.hl7");
 
-            assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+            assertThat(outcome).isEqualTo("exception");
             assertThat(connections.constructed()).isEmpty();
             assertThat(transactions.commits).isZero();
             assertThat(transactions.rollbacks).isEqualTo(1);
@@ -192,7 +167,8 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                 assertThat(archived.get(0).getFileName().toString()).startsWith("LabUpload.original.hl7.");
                 assertThat(archived.get(0)).hasBinaryContent("MSH|lookup failure fixture".getBytes(StandardCharsets.UTF_8));
             }
-            assertThat(opened).hasSize(1).allMatch(TrackedStream::isClosed);
+            verify(sent).getBytes();
+            verify(sent, never()).getInputStream();
         }
     }
 
@@ -200,27 +176,24 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldSkipParseAndArchive_whenDuplicateCheckRejectsUpload() throws Exception {
         Path uploaded = Files.writeString(root.resolve("duplicate.hl7"), "MSH|duplicate PathNet content");
         Path documentDir = Files.createDirectory(root.resolve("document-store"));
-        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
-             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
              MockedStatic<FileUploadCheck> duplicateCheck = mockStatic(FileUploadCheck.class, CALLS_REAL_METHODS);
              MockedConstruction<Connection> connections = mockConstruction(Connection.class)) {
-            paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile()))
-                    .thenReturn(uploaded.toFile());
-            List<TrackedStream> opened = trackOpenedStreams(paths, uploaded);
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
             duplicateCheck.when(() -> FileUploadCheck.isFileRecorded(any(InputStream.class))).thenReturn(true);
 
-            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
+            String outcome = execute(uploaded);
 
-            assertThat(request.getAttribute("outcome")).isEqualTo("uploadedPreviously");
+            assertThat(outcome).isEqualTo("uploadedPreviously");
             assertThat(connections.constructed()).isEmpty();
             assertThat(transactions.begun).isEqualTo(1);
             try (var children = Files.list(documentDir)) {
                 assertThat(children.toList()).isEmpty();
             }
-            assertThat(opened).hasSize(1).allMatch(TrackedStream::isClosed);
+            verify(sent).getBytes();
+            verify(sent, never()).getInputStream();
         }
     }
 
@@ -228,8 +201,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldRollBackChecksumAndReportException_whenMessageCannotBeStored() throws Exception {
         Path uploaded = Files.writeString(root.resolve("broken.hl7"), "MSH|broken PathNet content");
         Path documentDir = Files.createDirectory(root.resolve("document-store"));
-        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
-             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
              MockedStatic<FileUploadCheck> duplicateCheck = mockStatic(FileUploadCheck.class, CALLS_REAL_METHODS);
              MockedConstruction<Connection> connections = mockConstruction(Connection.class, (connection, context) ->
                      when(connection.Retrieve(any(InputStream.class))).thenReturn(new ArrayList<>(List.of("MSH|1", "MSH|2"))));
@@ -238,8 +210,6 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                      doThrow(new java.sql.SQLException("result insert failed")).when(message).ToDatabase();
                  }
              })) {
-            paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile())).thenReturn(uploaded.toFile());
-            trackOpenedStreams(paths, uploaded);
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
@@ -247,11 +217,11 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
+            String outcome = execute(uploaded);
 
             // The first message's rows and the checksum roll back with the failing second message,
             // so a retry stores the batch instead of being answered uploadedPreviously.
-            assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+            assertThat(outcome).isEqualTo("exception");
             assertThat(messages.constructed()).hasSize(2);
             assertThat(transactions.rollbacks).isEqualTo(1);
             assertThat(transactions.commits).isZero();
@@ -265,13 +235,10 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldRollBackChecksumAndReportException_whenUploadHoldsNoMessages() throws Exception {
         Path uploaded = Files.writeString(root.resolve("empty.hl7"), "not a PathNet batch");
         Path documentDir = Files.createDirectory(root.resolve("document-store"));
-        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
-             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
              MockedStatic<FileUploadCheck> duplicateCheck = mockStatic(FileUploadCheck.class, CALLS_REAL_METHODS);
              MockedConstruction<Connection> connections = mockConstruction(Connection.class, (connection, context) ->
                      when(connection.Retrieve(any(InputStream.class))).thenReturn(null))) {
-            paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile())).thenReturn(uploaded.toFile());
-            trackOpenedStreams(paths, uploaded);
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
@@ -279,10 +246,10 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
+            String outcome = execute(uploaded);
 
             // Before, an unreadable batch kept its checksum and left the outcome empty.
-            assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+            assertThat(outcome).isEqualTo("exception");
             assertThat(transactions.rollbacks).isEqualTo(1);
             assertThat(transactions.commits).isZero();
         }
@@ -292,15 +259,12 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldRollBackChecksumAndReportException_whenBatchDeclaresZeroMessages() throws Exception {
         Path uploaded = Files.writeString(root.resolve("zero.hl7"), "<Batch MessageCount=\"0\"/>");
         Path documentDir = Files.createDirectory(root.resolve("document-store"));
-        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
-             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
              MockedStatic<FileUploadCheck> duplicateCheck = mockStatic(FileUploadCheck.class, CALLS_REAL_METHODS);
              // Retrieve answers an empty list, not null, for a well-formed batch declaring no messages.
              MockedConstruction<Connection> connections = mockConstruction(Connection.class, (connection, context) ->
                      when(connection.Retrieve(any(InputStream.class))).thenReturn(new ArrayList<>()));
              MockedConstruction<Message> messages = mockConstruction(Message.class)) {
-            paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile())).thenReturn(uploaded.toFile());
-            trackOpenedStreams(paths, uploaded);
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
@@ -308,10 +272,10 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
+            String outcome = execute(uploaded);
 
             // Committing here would record a checksum for a batch that stored nothing and refuse the retry.
-            assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+            assertThat(outcome).isEqualTo("exception");
             assertThat(messages.constructed()).isEmpty();
             assertThat(transactions.rollbacks).isEqualTo(1);
             assertThat(transactions.commits).isZero();
@@ -323,14 +287,11 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
         Path uploaded = Files.writeString(root.resolve("unarchived.hl7"), "MSH|unarchivable PathNet content");
         // A regular file where DOCUMENT_DIR should be: every archive write fails.
         Path notADirectory = Files.writeString(root.resolve("document-store"), "not a directory");
-        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
-             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
              MockedStatic<FileUploadCheck> duplicateCheck = mockStatic(FileUploadCheck.class, CALLS_REAL_METHODS);
              MockedConstruction<Connection> connections = mockConstruction(Connection.class, (connection, context) ->
                      when(connection.Retrieve(any(InputStream.class))).thenReturn(new ArrayList<>(List.of("MSH|1"))));
              MockedConstruction<Message> messages = mockConstruction(Message.class)) {
-            paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile())).thenReturn(uploaded.toFile());
-            trackOpenedStreams(paths, uploaded);
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(notADirectory.toString());
@@ -338,12 +299,12 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
+            String outcome = execute(uploaded);
 
             // Before, the messages and checksum committed first and the failed archive answered a
             // retryable "exception" that the retry then refused as uploadedPreviously.
             verify(messages.constructed().get(0)).ToDatabase();
-            assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+            assertThat(outcome).isEqualTo("exception");
             assertThat(transactions.rollbacks).isEqualTo(1);
             assertThat(transactions.commits).isZero();
         }
@@ -353,15 +314,12 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldAvoidSecondArchive_whenPartialWriteCannotBeDeleted() throws Exception {
         Path uploaded = Files.writeString(root.resolve("unarchived.hl7"), "MSH|unarchivable PathNet content");
         Path documentDir = Files.createDirectory(root.resolve("document-store"));
-        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
-             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
              MockedStatic<FileUploadCheck> duplicateCheck = mockStatic(FileUploadCheck.class, CALLS_REAL_METHODS);
              MockedConstruction<Connection> connections = mockConstruction(Connection.class, (connection, context) ->
                      when(connection.Retrieve(any(InputStream.class))).thenReturn(new ArrayList<>(List.of("MSH|1"))));
              MockedConstruction<Message> messages = mockConstruction(Message.class);
              MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
-            paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile())).thenReturn(uploaded.toFile());
-            trackOpenedStreams(paths, uploaded);
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
@@ -380,12 +338,12 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
+            String outcome = execute(uploaded);
 
             // Before, the messages and checksum committed first and the failed archive answered a
             // retryable "exception" that the retry then refused as uploadedPreviously.
             verify(messages.constructed().get(0)).ToDatabase();
-            assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+            assertThat(outcome).isEqualTo("exception");
             assertThat(transactions.rollbacks).isEqualTo(1);
             assertThat(transactions.commits).isZero();
             files.verify(() -> Files.newOutputStream(any(Path.class),
@@ -401,14 +359,11 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
         Path uploaded = Files.writeString(root.resolve("unacknowledged.hl7"), "MSH|unacknowledged PathNet content");
         Path documentDir = Files.createDirectory(root.resolve("document-store"));
         transactions.failCommit = true;
-        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
-             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
              MockedStatic<FileUploadCheck> duplicateCheck = mockStatic(FileUploadCheck.class, CALLS_REAL_METHODS);
              MockedConstruction<Connection> connections = mockConstruction(Connection.class, (connection, context) ->
                      when(connection.Retrieve(any(InputStream.class))).thenReturn(new ArrayList<>(List.of("MSH|1"))));
              MockedConstruction<Message> messages = mockConstruction(Message.class)) {
-            paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile())).thenReturn(uploaded.toFile());
-            trackOpenedStreams(paths, uploaded);
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
@@ -416,11 +371,11 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
+            String outcome = execute(uploaded);
 
             // The batch may have committed with its archive, so the failure path must not archive
             // a second copy of it.
-            assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+            assertThat(outcome).isEqualTo("exception");
             try (var children = Files.list(documentDir)) {
                 assertThat(children.toList()).hasSize(1);
             }
@@ -432,14 +387,11 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
         Path uploaded = Files.writeString(root.resolve("rolledback.hl7"), "MSH|rolled back PathNet content");
         Path documentDir = Files.createDirectory(root.resolve("document-store"));
         transactions.rollBackOnCommit = true;
-        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
-             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
+        try (MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class);
              MockedStatic<FileUploadCheck> duplicateCheck = mockStatic(FileUploadCheck.class, CALLS_REAL_METHODS);
              MockedConstruction<Connection> connections = mockConstruction(Connection.class, (connection, context) ->
                      when(connection.Retrieve(any(InputStream.class))).thenReturn(new ArrayList<>(List.of("MSH|1"))));
              MockedConstruction<Message> messages = mockConstruction(Message.class)) {
-            paths.when(() -> PathValidationUtils.validateUpload(uploaded.toFile())).thenReturn(uploaded.toFile());
-            trackOpenedStreams(paths, uploaded);
             CarlosProperties properties = mock(CarlosProperties.class);
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             when(properties.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
@@ -447,11 +399,11 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             duplicateCheck.when(() -> FileUploadCheck.recordFile(anyString(), any(InputStream.class), eq("999998")))
                     .thenReturn(1);
 
-            assertThat(execute(uploaded)).isEqualTo(PageSupport.SUCCESS);
+            String outcome = execute(uploaded);
 
             // The confirmed rollback removed the in-transaction archive, so the failure path wrote
             // the one diagnostic copy that remains.
-            assertThat(request.getAttribute("outcome")).isEqualTo("exception");
+            assertThat(outcome).isEqualTo("exception");
             assertThat(transactions.rollbacks).isEqualTo(1);
             try (var children = Files.list(documentDir)) {
                 assertThat(children.toList()).hasSize(1);
@@ -459,49 +411,15 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /** Serves each validated reopen of {@code uploaded} as a stream whose closure the test can assert. */
-    private static List<TrackedStream> trackOpenedStreams(MockedStatic<PathValidationUtils> paths, Path uploaded) {
-        List<TrackedStream> opened = new CopyOnWriteArrayList<>();
-        paths.when(() -> PathValidationUtils.openValidatedUploadInputStream(uploaded.toFile()))
-                .thenAnswer(invocation -> {
-                    TrackedStream stream = new TrackedStream(Files.readAllBytes(uploaded));
-                    opened.add(stream);
-                    return stream;
-                });
-        return opened;
+    private String execute(Path uploaded) throws IOException {
+        return execute(uploaded, uploaded.getFileName().toString());
     }
 
-    private String execute(Path uploaded) {
-        return execute(uploaded, null);
-    }
-
-    private String execute(Path uploaded, String originalName) {
-        LabUploadController action = newController(LabUploadController.class);
-        if (uploaded != null && originalName != null) {
-            var multipart = mock(UploadedFile.class);
-            when(multipart.getContent()).thenReturn(uploaded.toFile());
-            when(multipart.getOriginalName()).thenReturn(originalName);
-            action.withUploadedFiles(List.of(multipart));
-        } else if (uploaded != null) action.setImportFile(uploaded.toFile());
-        DeclaredRights.check(action, "execute", security, request);
-        return action.execute(request);
-    }
-
-    private static final class TrackedStream extends ByteArrayInputStream {
-        private volatile boolean closed;
-
-        private TrackedStream(byte[] content) {
-            super(content);
-        }
-
-        boolean isClosed() {
-            return closed;
-        }
-
-        @Override
-        public void close() throws IOException {
-            closed = true;
-            super.close();
-        }
+    /** The content is read from the file whenever somebody asks for it, as with a real upload. */
+    private String execute(Path uploaded, String name) throws IOException {
+        sent = mock(MultipartFile.class);
+        when(sent.getOriginalFilename()).thenReturn(name);
+        when(sent.getBytes()).thenAnswer(_ -> Files.readAllBytes(uploaded));
+        return new PathNetLabImportService().receive("999998", sent);
     }
 }

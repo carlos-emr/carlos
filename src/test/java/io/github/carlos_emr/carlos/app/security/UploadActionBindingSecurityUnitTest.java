@@ -51,7 +51,13 @@ class UploadActionBindingSecurityUnitTest {
             "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUploadController.java",
             "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java",
             "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java",
-            "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/OutboxFile.java");
+            "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/OutboxFile.java",
+            "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/SignedLabUploadController.java",
+            "src/main/java/io/github/carlos_emr/carlos/lab/service/SignedLabImportService.java",
+            "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/pageUtil/PathNetLabUploadController.java",
+            "src/main/java/io/github/carlos_emr/carlos/lab/service/PathNetLabImportService.java",
+            "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/CmlLabUploadController.java",
+            "src/main/java/io/github/carlos_emr/carlos/lab/service/CmlLabImportService.java");
 
     @Test
     @DisplayName("should not fill what an upload brings from an ordinary field of the request")
@@ -120,9 +126,9 @@ class UploadActionBindingSecurityUnitTest {
                 "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/InsideLabUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/pageUtil/LabUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/LabUploadController.java"
+                "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/SignedLabUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/pageUtil/PathNetLabUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/CmlLabUploadController.java"
         );
     }
 
@@ -166,9 +172,6 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFiles", List.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFilesContentType", List.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFilesFileName", List.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUploadController", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadController", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.LabUploadController", "setImportFile", File.class),
                 binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImage", File.class),
                 binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImageFileContentType", String.class),
                 binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImageFileName", String.class),

@@ -167,7 +167,7 @@ establish MariaDB-native comparison, metadata or transaction behavior.
 | [FrmSetupFormController.java](../../src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupFormController.java) | `loadFormRecord` | #5547 |
 | [MessageUploader.java](../../src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/MessageUploader.java) | `routeReport` | #5548 |
 | [HL7Handler.java](../../src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/HL7Handler.java) | `updateLabStatus` | #5548 |
-| [LabUploadController.java](../../src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/LabUploadController.java) | `saveParsedLab` | #5548 |
+| [CmlLabImportService.java](../../src/main/java/io/github/carlos_emr/carlos/lab/service/CmlLabImportService.java) | `store` | #5548 |
 | [DBHelp.java](../../src/main/java/io/github/carlos_emr/carlos/login/DBHelp.java) | `searchDBRecord` | #5549 |
 | [CategoryData.java](../../src/main/java/io/github/carlos_emr/carlos/mds/data/CategoryData.java) | `getLabCountForPatientSearch`, `getDocumentCountForPatientSearch`, `queryTrustedCount` | #5548 |
 | [MsgGenerate.java](../../src/main/java/io/github/carlos_emr/carlos/messenger/docxfer/send/MsgGenerate.java) | `constructTable` | #5548 |
