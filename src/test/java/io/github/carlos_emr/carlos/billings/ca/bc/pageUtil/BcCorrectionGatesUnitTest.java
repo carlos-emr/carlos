@@ -94,6 +94,11 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        registerMock(BillingCorrectionSubmitService.class, submitService);
+        when(submitService.invoicePatient(4242)).thenReturn(101);
+        when(submitService.invoicePatient(Integer.MAX_VALUE)).thenReturn(101);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", "101")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
@@ -181,9 +186,6 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("xml_billing_no", "4242");
         request.setParameter(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, STATE);
-        when(submitService.invoicePatient(4242)).thenReturn(101);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", "101")).thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
 
         assertThat(new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
@@ -208,8 +210,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("xml_billing_no", "4242");
         request.setParameter(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, STATE);
-        when(submitService.invoicePatient(4242)).thenReturn(101);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", "101")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(false);
         assertThatThrownBy(() -> new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute())
                 .isInstanceOf(SecurityException.class);
     }

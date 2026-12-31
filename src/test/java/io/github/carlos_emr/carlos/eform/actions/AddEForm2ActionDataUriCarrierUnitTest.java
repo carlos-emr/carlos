@@ -18,6 +18,12 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import java.util.Set;
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.EFormValue;
+import io.github.carlos_emr.carlos.eform.data.EForm;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -465,5 +471,41 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getContentAsString()).isEqualTo("prose refused");
         verify(mockEformDataManager, never()).saveEformData(any(), any());
         eFormUtilMock.verify(() -> EFormUtil.addEFormValues(any(), any(), anyInt(), anyInt(), anyInt()), never());
+    }
+
+    @Test
+    void shouldRejectForgedStamp_beforeSavingForm() {
+        mockRequest.setParameter("current_user_id", "900003");
+        org.assertj.core.api.Assertions.assertThatThrownBy(new AddEForm2Action()::execute)
+                .isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(mockEformDataManager);
+    }
+
+    @Test
+    void shouldKeepVerifiedStamp_whenStaffResaveAnotherAuthorsRevision() {
+        var data = mock(EFormDataDao.class);
+        var values = mock(EFormValueDao.class);
+        registerMock(EFormDataDao.class, data);
+        registerMock(EFormValueDao.class, values);
+        EFormData prior = new EFormData();
+        prior.setFormId(1);
+        prior.setDemographicId(123);
+        prior.setProviderNo("staff2");
+        prior.setStampSigner("900003");
+        when(data.find(41)).thenReturn(prior);
+        EFormValue field = new EFormValue();
+        field.setVarName("current_user_id");
+        field.setVarValue("900003");
+        when(values.findByFormDataIdAndKey(41, "current_user_id")).thenReturn(field);
+        mockRequest.setParameter(EFormSubmissionGuard.PARAMETER, EFormSubmissionGuard.issue(
+                mockRequest.getSession(), "1", "123", new EFormSubmissionGuard.CopySource(41, Set.of())));
+        mockRequest.setParameter("current_user_id", "900003");
+
+        new AddEForm2Action().execute();
+
+        var saved = ArgumentCaptor.forClass(EForm.class);
+        verify(mockEformDataManager).saveEformData(eq(mockLoggedInInfo), saved.capture());
+        assertThat(saved.getValue().getStampSigner()).isEqualTo("900003");
+        assertThat(storedValue("current_user_id")).isEqualTo("900003");
     }
 }

@@ -145,3 +145,37 @@ test('Reset forgets the patient of the last search', async () => {
     await browser.close();
   }
 });
+
+test('Resend posts the selected log and CSRF token to the composer in another tab', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/manageEmails.jsp'), 'utf8');
+  const start = source.indexOf('        function resend(emailLogId)');
+  const end = source.indexOf('        function resetForm()', start);
+  const form = source.match(/<form id="resendEmailForm"[\s\S]*?<\/form>/);
+  assert.ok(start >= 0 && end > start && form, 'Missing the resend form or handler');
+  const browser = await launchTestChromium();
+  try {
+    const page = await browser.newPage();
+    const url = 'https://example.invalid/carlos/admin/ManageEmails';
+    await page.context().route(url, route => route.fulfill({contentType: 'text/html',
+      body: form[0].replace('${ctx}', '/carlos')}));
+    await page.goto(url);
+    await page.addScriptTag({content: source.slice(start, end)});
+    const [popup, request] = await Promise.all([
+      page.context().waitForEvent('page', {timeout: 15000}),
+      page.context().waitForEvent('request', {predicate: req => req.url() === url, timeout: 10000}),
+      page.evaluate(() => {
+        // Simulate the token injected by CSRFGuard into the page's forms.
+        document.getElementById('resendEmailForm').insertAdjacentHTML('beforeend',
+          '<input type="hidden" name="CSRF-TOKEN" value="synthetic">');
+        window.resend(7003);
+      }),
+    ]);
+    assert.equal(request.method(), 'POST');
+    assert.deepEqual(Object.fromEntries(new URLSearchParams(request.postData())), {
+      method: 'resendEmail', logId: '7003', 'CSRF-TOKEN': 'synthetic',
+    });
+    assert.notEqual(popup, page);
+  } finally {
+    await browser.close();
+  }
+});

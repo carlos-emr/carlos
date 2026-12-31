@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -395,10 +396,11 @@ public class EmailManager {
         }
 
         List<EmailLog> resultList = emailLogDao.getEmailStatusByDateDemographicSenderStatus(dateBegin, dateEnd, demographic_no, senderEmailAddress, emailStatus);
-        return retriveEmailStatusResultList(resultList.stream()
-                .filter(log -> log.getDemographic() != null && securityInfoManager.isAllowedAccessToPatientRecord(
-                        loggedInInfo, log.getDemographic().getDemographicNo()))
-                .toList());
+        var linked = resultList.stream().filter(log -> log.getDemographic() != null).toList();
+        var allowed = PatientRecordAccess.unlockedPatients(securityInfoManager, loggedInInfo,
+                linked.stream().map(log -> log.getDemographic().getDemographicNo()).toList());
+        return retriveEmailStatusResultList(linked.stream()
+                .filter(log -> allowed.contains(log.getDemographic().getDemographicNo())).toList());
     }
 
     /**

@@ -2938,4 +2938,17 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             assertThat(revision.getId()).isEqualTo(SAVED_FDID);
         }
     }
+
+    @Test
+    void shouldBindStrictSigner_whenCreatingInstance() {
+        EForm template = template(true, null);
+        template.setFormHtml("<input type='hidden' name='current_user_id'>");
+        when(eFormDao.findById(FID)).thenReturn(template);
+        assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null,
+                Map.of("current_user_id", "900003"), CONTEXT)).isInstanceOf(SecurityException.class);
+        assertThat(savedForms).isEmpty();
+
+        service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, Map.of("current_user_id", "999998"), CONTEXT);
+        assertThat(savedForms.getFirst().getStampSigner()).isEqualTo("999998");
+    }
 }

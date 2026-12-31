@@ -157,7 +157,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
             String opened = request.getParameter("billingmaster_no");
             if (opened == null || !BILL_NUMBER.matcher(opened).matches()) return LIST;
             Integer invoice = billingmasterDAO.invoiceNumberForClaim(Integer.parseInt(opened));
-            Billing bill = invoice == null ? null : billingDao.find(invoice);
+            Billing bill = invoice == null ? null : billingDao.find(invoice.intValue());
             if (bill == null) return LIST;
             PatientRecordAccess.require(securityInfoManager, loggedInInfo,
                     String.valueOf(bill.getDemographicNo()), "_billing", "w");
