@@ -111,3 +111,11 @@ ERROR Teleplan.TeleplanAPI (TeleplanAPI.java:270) @TeleplanAPI.processRequest ::
 ERROR service.BillingOnReviewDiagPersister (BillingOnReviewDiagPersister.java:121)
 # rx-print-profile owned compact rollback probe (#7425)
 ERROR mvc.IncidentLog (IncidentLog.java:80) @CaseManagementTmpSaveDaoImpl.removeCaptured :: org.hibernate.exception.JDBCConnectionException java.sql.SQLTransientConnectionException
+# Read from the code on 2026-12-31, not printed by an installed server: where the log calls of these entries stand now.
+ERROR action.EmailComposeController (EmailComposeController.java:346) @EmailComposeManager.patientAttachmentIds :: io.github.carlos_emr.carlos.utility.PDFGenerationException
+ERROR actions.AddEditDocumentController (AddEditDocumentController.java:813)
+ERROR pageUtil.FrmXmlUploadController (FrmXmlUploadController.java:204)
+ERROR service.BillingOnReviewDiagPersister (BillingOnReviewDiagPersister.java:109)
+ERROR service.BillingOnReviewDiagPersister (BillingOnReviewDiagPersister.java:116)
+ERROR eform.EFormUtil (EFormUtil.java:1574)
+ERROR healthtracker.HealthTrackerSubmissionService (HealthTrackerSubmissionService.java:177)
