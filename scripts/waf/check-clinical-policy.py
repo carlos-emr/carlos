@@ -883,6 +883,15 @@ def print_cases(variants, corpus):
     # Each page of the mental health form prints at its own address: the texts of another page have no business there.
     cases.append(request_case("form-print-field-of-another-page", 5400, "/carlos/form/formmhoutcomeprint", "r_refComments",
                               RFI, extra=(("form_class", "MentalHealth"),), **refused))
+    # A lab report and a document keep the comment in the form that "Print" and the macros post.
+    for name, route in (("print", "/carlos/lab/CA/ALL/PrintPDF"), ("macro", "/carlos/oscarMDS/RunMacro?name=FAKE")):
+        identity = (("segmentID", "12"), ("labType", "HL7"))
+        for variant, value in variants:
+            cases.append(request_case(f"report-{name}-{variant}", 5400, route, "comment", value, extra=identity))
+        cases.append(request_case(f"report-{name}-wrong-route", 5400, route.split("?")[0] + "Evil", "comment", RFI, **refused))
+        cases.append(request_case(f"report-{name}-wrong-method", 5400, route, "comment", RFI, "GET", **refused))
+        cases.append(request_case(f"report-{name}-other-field", 5400, route, "segmentID", RFI, **refused))
+        cases.append(request_case(f"report-{name}-xss", 5400, route, "comment", XSS, extra=identity, **xss))
     return cases
 
 
