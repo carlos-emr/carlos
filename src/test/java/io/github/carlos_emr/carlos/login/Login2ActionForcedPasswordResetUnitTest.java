@@ -240,6 +240,61 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAuthorizeResetOnlyAfterEnrolledTotpWithoutAskingTwice() throws Exception {
+        Security security = forcedResetSecurity();
+        security.setUsingMfa(true);
+        security.setMfaSecret("FAKE-encrypted-secret");
+        when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
+        when(securityDao.find(12345)).thenReturn(security);
+        when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
+        when(securityDao.recordMfaAttemptBeforeForcedReset(eq(security), org.mockito.ArgumentMatchers.nullable(Long.class)))
+                .thenAnswer(call -> call.getArgument(1) == null ? SecurityDao.MfaAttempt.INVALID : SecurityDao.MfaAttempt.ACCEPTED);
+        when(securityManager.encodePassword(OLD_PASSWORD)).thenReturn(ENCODED_OLD_PASSWORD);
+        when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
+        when(securityManager.encodePassword(VALID_PASSWORD)).thenReturn("encoded-new-password");
+        stubSavedPasswordReset(security);
+        stubSuccessfulProviderLogin();
+        request.setRequestURI("/carlos/login");
+        request.setParameter("forcedpasswordchange", "false");
+        try (var mfa = mockStatic(MfaManager.class);
+             var checks = mockConstruction(LoginCheckLogin.class, (mock, context) -> {
+                 when(mock.auth(eq(USERNAME), anyString(), eq("2026"), anyString())).thenReturn(STR_AUTH);
+                 when(mock.getSecurity()).thenReturn(security);
+             });
+             var generator = mockConstruction(TotpGenerator.class, (mock, context) -> {
+                 when(mock.getAlgorithm()).thenReturn("HmacSHA1");
+                 when(mock.getTimeStep()).thenReturn(java.time.Duration.ofSeconds(30));
+                 when(mock.generateOneTimePasswordString(any(), any())).thenReturn("123456");
+             })) {
+            mfa.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
+            Login2Action login = newAction(null, null, null);
+            login.setUsername(USERNAME);
+            login.setPassword(OLD_PASSWORD);
+            login.setPin("2026");
+            assertThat(login.execute()).isEqualTo("mfaHandler");
+            assertThat(request.getSession().getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
+            Login2Action wrong = newAction(null, null, null);
+            submitMfaCode(wrong, "999999");
+            wrong.execute();
+            assertThat(request.getSession().getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
+            verify(accountAccessRevocationService, never()).resetPasswordAndRevoke(any(), any(), any());
+
+            Login2Action valid = newAction(null, null, null);
+            submitMfaCode(valid, "123456");
+            valid.execute();
+            assertThat(response.getRedirectedUrl()).endsWith("/forcepasswordreset");
+            assertThat(request.getSession().getAttribute("user")).isNull();
+            response.setCommitted(false);
+            response.reset();
+            request.setRequestURI("/carlos/forcepasswordresetSubmit");
+            request.setParameter("forcedpasswordchange", "true");
+            assertThat(newAction(OLD_PASSWORD, VALID_PASSWORD, VALID_PASSWORD).execute()).isEqualTo(ActionSupport.NONE);
+            verify(accountAccessRevocationService).resetPasswordAndRevoke(eq(12345), anyString(), eq("encoded-new-password"));
+            assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
+        }
+    }
+
+    @Test
     @DisplayName("should stage forced reset when mandatory reset property is enabled")
     void shouldStageForcedReset_whenMandatoryResetPropertyEnabled() throws Exception {
         String originalMandatoryReset = CarlosProperties.getInstance().getProperty("mandatory_password_reset");

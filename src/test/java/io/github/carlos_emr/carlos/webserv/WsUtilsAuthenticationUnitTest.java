@@ -276,30 +276,28 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
             Consumer<WsUtilsAuthenticationUnitTest> arrange) {
         // An integration that keeps retrying the right password must not lock every account at
         // its address under the default address-keyed lockout; the web login does not count it.
-        // Verification must also be read-only (matchesPassword, never validatePassword) so a
-        // refused SOAP login never mutates the security table (#6779).
         arrange.accept(this);
         when(passwords.matchesPassword(PASSWORD, account.getPassword())).thenReturn(true);
 
         assertThat(authenticate(PASSWORD)).as(state).isFalse();
 
         assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request)).isNull();
-        verify(passwords).matchesPassword(PASSWORD, account.getPassword());
-        verify(passwords, never()).validatePassword(any(), any());
+        verifyOnlyTheDecoyWasChecked(PASSWORD);
+        verify(passwords, never()).matchesPassword(any(), any());
         verify(lockout(), never()).updateLoginList(anyString(), anyString());
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("refusedAfterThePassword")
-    void shouldCountAWrongPassword_whenThePolicyRefusesAfterThePassword(String state,
+    void shouldIsolateAWrongPassword_whenThePolicyRefusesAfterThePassword(String state,
             Consumer<WsUtilsAuthenticationUnitTest> arrange) {
         arrange.accept(this);
 
         assertThat(authenticate(PASSWORD)).as(state).isFalse();
 
-        verify(passwords).matchesPassword(PASSWORD, account.getPassword());
-        verify(passwords, never()).validatePassword(any(), same(account));
-        verify(lockout()).updateLoginList(WAN_IP, USER);
+        verifyOnlyTheDecoyWasChecked(PASSWORD);
+        verify(passwords, never()).matchesPassword(any(), any());
+        verify(lockout(), never()).updateLoginList(anyString(), anyString());
     }
 
     @Test
@@ -332,6 +330,21 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
         request.setRemoteAddr(LAN_IP);
         when(passwords.validatePassword(PASSWORD, account)).thenReturn(true);
         assertThat(authenticate(PASSWORD)).isTrue();
+    }
+
+    @Test
+    void shouldRestoreRemotePinForMfaAccountWhenMfaDisabled() {
+        when(properties.getProperty("mfa.enabled")).thenReturn(" false ");
+        account.setUsingMfa(true);
+        account.setBRemotelockset(1);
+        assertThat(authenticate(PASSWORD)).isFalse();
+        verifyOnlyTheDecoyWasChecked(PASSWORD);
+    }
+
+    @Test
+    void shouldBucketUnknownSecurityIds() {
+        assertThat(WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "securityId:41", null, PASSWORD)).isFalse();
+        verify(lockout()).isBlockAndReserve(WAN_IP, WsUtils.UNUSABLE_NAME_LOCK);
     }
 
     @Test
@@ -488,9 +501,9 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
         void shouldSpendTheDecoyCheck_whenARefusedAccountsLegacyHashRefusesThePassword() {
             provider.setStatus("0");
             assertThat(authenticate(PASSWORD)).isFalse();
-            verify(passwords).matchesPassword(PASSWORD, LEGACY_SHA);
+            verify(passwords, never()).matchesPassword(PASSWORD, LEGACY_SHA);
             verifyTheDecoyWasChecked(PASSWORD);
-            verify(lockout()).updateLoginList(WAN_IP, USER);
+            verify(lockout(), never()).updateLoginList(anyString(), anyString());
             verifyNoInteractions(store);
         }
 
@@ -527,14 +540,14 @@ class WsUtilsAuthenticationUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldSpendNoDecoy_whenARefusedAccountsBcryptHashRefusesThePassword() {
+        void shouldSpendOnlyDecoy_whenARefusedAccountsBcryptHashRefusesThePassword() {
             provider.setStatus("0");
             String bcryptHash = PasswordHashHelper.encodePassword("FAKE-other-password");
             account.setPassword(bcryptHash);
             assertThat(authenticate(PASSWORD)).isFalse();
-            verify(passwords).matchesPassword(PASSWORD, bcryptHash);
-            verify(passwords, never()).validatePassword(any(), any());
-            verify(lockout()).updateLoginList(WAN_IP, USER);
+            verify(passwords, never()).matchesPassword(PASSWORD, bcryptHash);
+            verifyOnlyTheDecoyWasChecked(PASSWORD);
+            verify(lockout(), never()).updateLoginList(anyString(), anyString());
             verifyNoInteractions(store);
         }
     }

@@ -40,6 +40,7 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void closeLockout() {
         lockouts.close();
+        OscarUsernameTokenValidator.PASSWORD_FAILURES.invalidateAll();
     }
 
     /** Runs the validator for {@code securityId} and {@code credential} against {@code accounts}. */
@@ -95,7 +96,7 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
         verify(passwords).validatePassword(eq("FAKE-wrong-password"),
                 argThat(candidate -> candidate != null && DECOY_HASH.equals(candidate.getPassword())));
         verifyNoInteractions(tokens);
-        verify(lockouts.constructed().get(0)).updateLoginList(request.getRemoteAddr(), "securityId:99");
+        verify(lockouts.constructed().get(0)).updateLoginList(request.getRemoteAddr(), WsUtils.UNUSABLE_NAME_LOCK);
     }
 
     private ProviderDao registerActiveProvider() {
@@ -126,6 +127,11 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
         // The entity defaults to a pending forced reset; a settled account has it cleared.
         account.setForcePasswordReset(Boolean.FALSE);
         when(accounts.find(Integer.valueOf(41))).thenReturn(account);
+        for (int i = 0; i < 31; i++) {
+            validate(accounts, "99", "FAKE-wrong-password");
+        }
+        verify(accounts, org.mockito.Mockito.times(30)).find(99);
+        org.mockito.Mockito.clearInvocations(passwords);
         String value = "ct1." + "A".repeat(43);
         when(tokens.validate(account, value)).thenReturn(true);
         var token = mock(UsernameToken.class);

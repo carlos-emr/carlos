@@ -404,8 +404,21 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldRestorePinWhenMfaIsDisabledForEnrolledAccount() {
+            account.setBRemotelockset(1);
+            account.setUsingMfa(true);
+            when(properties.getProperty("mfa.enabled")).thenReturn(" false ", "true ", "yes", "typo");
+            assertThat(LoginCheckLoginBean.isPinRequired(account, WAN_IP)).isTrue();
+            assertThat(LoginCheckLoginBean.isPinRequired(account, WAN_IP)).isFalse();
+            assertThat(LoginCheckLoginBean.isPinRequired(account, WAN_IP)).isFalse();
+            assertThat(LoginCheckLoginBean.isPinRequired(account, WAN_IP)).isFalse();
+        }
+
+        @Test
         @DisplayName("should not ask an MFA account for the legacy PIN")
         void shouldCheckRealPassword_whenAccountUsesMfa() {
+            when(properties.getProperty("mfa.enabled")).thenReturn("true");
+            when(properties.getProperty("mfa.legacy.pin.enable", "false")).thenReturn("true");
             account.setBRemotelockset(1);
             account.setUsingMfa(true);
 

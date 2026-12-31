@@ -455,6 +455,10 @@ public final class OAuthScopes {
         if (domain == null) {
             return UNMAPPED_ENDPOINT;
         }
+        // Ocean consumes (archives) the queued attachments even for GET and implicit HEAD.
+        if (segments.equals(List.of("consults", "getereferattachments"))) {
+            return domain + "." + WRITE;
+        }
         boolean read = isSafeMethod(httpMethod)
             || (isPostMethod(httpMethod) && isNonSafeRead(root, segments)
                 && (!pathHasMatrixParameters || isNonSafeRead(unstripped.get(0), unstripped)));

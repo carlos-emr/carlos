@@ -60,6 +60,20 @@ public final class RestServlet extends HttpServlet {
     @Override
     protected void service(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        try {
+            dispatch(request, response);
+        } catch (ServletException | IOException | RuntimeException failure) {
+            if (io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(failure) == null) throw failure;
+            io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.auditMalformedRequest(request);
+            if (!response.isCommitted()) {
+                response.resetBuffer();
+                surface.exceptionResolver().writeResponseEntity(response,
+                        new OAuth1ExceptionMapper().toResponse(new OAuth1Exception(400, "invalid_request")));
+            }
+        }
+    }
+
+    private void dispatch(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         XmlWireProfile profile;
         try {
             var values = RestRequestContext.headers(request, XmlWireProfile.HEADER);

@@ -136,6 +136,22 @@ class OAuthInterceptorAuditLoggingUnitTest extends CarlosUnitTestBase {
         return captor.getValue();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldAuditInvalidQueryDuringDetectionOrExtraction(boolean detection) {
+        var failure = new org.apache.tomcat.util.http.InvalidParameterException("FAKE%ZZ");
+        if (detection) {
+            when(request.getParameter("oauth_consumer_key")).thenThrow(failure);
+        } else {
+            when(request.getParameter("oauth_consumer_key")).thenReturn("consumer");
+            when(request.getParameterMap()).thenThrow(failure);
+        }
+        assertThatThrownBy(() -> interceptor.filter(request, null))
+                .isInstanceOfSatisfying(OAuth1Exception.class, e -> assertThat(e.getHttpCode()).isEqualTo(400))
+                .hasMessage("invalid_request");
+        assertThat(captureSingleLog().getAction()).isEqualTo("OAUTH_LOGIN_FAILURE");
+    }
+
     @Test
     @DisplayName("logs OAUTH_LOGIN_SUCCESS with providerNo, IP and consumer key on success")
     void shouldLogSuccess_whenAuthenticationSucceeds() {

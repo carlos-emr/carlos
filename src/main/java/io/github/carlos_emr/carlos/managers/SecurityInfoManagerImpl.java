@@ -262,41 +262,9 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         }
 
         if (canonicalDemoNo != null) {
-            String patientObjectName = trimmedObjectName + "$" + canonicalDemoNo;
-            List<Object> patientVec = privilegeLookup.apply(patientObjectName);
-            // getPrivilegeProp() always returns a 4-element structural vector even when zero DB rows exist;
-            // null or <2 elements indicates a malformed lookup response and fails closed.
-            if (patientVec == null || patientVec.size() < 2) {
-                return false;
-            }
-            List<PrivilegeRow> patientRows = OscarRoleObjectPrivilege.extractRows(patientVec, patientObjectName);
-            if (OscarRoleObjectPrivilege.hasEveryoneNoRights(patientRows)) {
-                lockSessionIfRequested(loggedInInfo, markAccountLocked);
-                return false;
-            }
-
-            boolean matchedSpecificPatient = false;
-            for (PrivilegeRow row : patientRows) {
-                if (identity.matchesRow(row)) {
-                    matchedSpecificPatient = true;
-                    break;
-                }
-            }
-            if (matchedSpecificPatient && OscarRoleObjectPrivilege.evaluateRows(patientRows, patientObjectName,
-                    identity.providerNo(), identity.activeRoles(), true, NORIGHTS)) {
-                lockSessionIfRequested(loggedInInfo, markAccountLocked);
-                return false;
-            }
-            if (!READ.equals(normalizedPrivilege) && OscarRoleObjectPrivilege.isReadOnlyForEveryone(patientRows)) {
-                return false;
-            }
-            if (matchedSpecificPatient) {
-                if (requestingNoRights) {
-                    return false;
-                }
-                return OscarRoleObjectPrivilege.evaluateRows(patientRows, patientObjectName,
-                        identity.providerNo(), identity.activeRoles(), true, normalizedPrivilege);
-            }
+            Boolean decision = patientDecision(loggedInInfo, trimmedObjectName, normalizedPrivilege,
+                    canonicalDemoNo, markAccountLocked, identity, privilegeLookup);
+            if (decision != null) return decision;
         }
 
         if (requestingNoRights) {
@@ -310,6 +278,54 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         List<PrivilegeRow> generalRows = OscarRoleObjectPrivilege.extractRows(generalVec, trimmedObjectName);
         return OscarRoleObjectPrivilege.evaluateRows(generalRows, trimmedObjectName,
                 identity.providerNo(), identity.activeRoles(), false, normalizedPrivilege);
+    }
+
+    @Override
+    public boolean hasPatientDenial(LoggedInInfo info, String object, String privilege, int patient, boolean markLocked) {
+        return Boolean.FALSE.equals(patientDecision(info, object, privilege, Integer.toString(patient), markLocked,
+                resolveIdentity(info), OscarRoleObjectPrivilege::getPrivilegeProp));
+    }
+
+    // null means no applicable patient override. A missing global grant is not a patient denial.
+    private Boolean patientDecision(LoggedInInfo loggedInInfo, String trimmedObjectName, String normalizedPrivilege,
+            String canonicalDemoNo, boolean markAccountLocked, ResolvedIdentity identity,
+            Function<String, ? extends List<Object>> privilegeLookup) {
+        String patientObjectName = trimmedObjectName + "$" + canonicalDemoNo;
+        List<Object> patientVec = privilegeLookup.apply(patientObjectName);
+        // getPrivilegeProp() always returns a 4-element structural vector even when zero DB rows exist;
+        // null or <2 elements indicates a malformed lookup response and fails closed.
+        if (patientVec == null || patientVec.size() < 2) {
+            return false;
+        }
+        List<PrivilegeRow> patientRows = OscarRoleObjectPrivilege.extractRows(patientVec, patientObjectName);
+        if (OscarRoleObjectPrivilege.hasEveryoneNoRights(patientRows)) {
+            lockSessionIfRequested(loggedInInfo, markAccountLocked);
+            return false;
+        }
+
+        boolean matchedSpecificPatient = false;
+        for (PrivilegeRow row : patientRows) {
+            if (identity.matchesRow(row)) {
+                matchedSpecificPatient = true;
+                break;
+            }
+        }
+        if (matchedSpecificPatient && OscarRoleObjectPrivilege.evaluateRows(patientRows, patientObjectName,
+                identity.providerNo(), identity.activeRoles(), true, NORIGHTS)) {
+            lockSessionIfRequested(loggedInInfo, markAccountLocked);
+            return false;
+        }
+        if (!READ.equals(normalizedPrivilege) && OscarRoleObjectPrivilege.isReadOnlyForEveryone(patientRows)) {
+            return false;
+        }
+        if (matchedSpecificPatient) {
+            if (NORIGHTS.equals(normalizedPrivilege)) {
+                return false;
+            }
+            return OscarRoleObjectPrivilege.evaluateRows(patientRows, patientObjectName,
+                    identity.providerNo(), identity.activeRoles(), true, normalizedPrivilege);
+        }
+        return null;
     }
 
     private static void lockSessionIfRequested(LoggedInInfo loggedInInfo, boolean markAccountLocked) {

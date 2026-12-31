@@ -63,6 +63,9 @@ public interface SecurityInfoManager {
      * Use for discovery that may inspect records belonging to several patients. */
     public boolean hasPrivilegeReadOnly(LoggedInInfo loggedInInfo, String objectName, String privilege, String demographicNo);
 
+    /** Whether a patient override forbids this operation, independently of any global grant. */
+    boolean hasPatientDenial(LoggedInInfo info, String object, String privilege, int patient, boolean markLocked);
+
     /** Evaluate a privilege with the existing session effects and propagate policy lookup failures. */
     default boolean hasPrivilegeOrThrow(LoggedInInfo loggedInInfo, String objectName,
             String privilege, String demographicNo) {

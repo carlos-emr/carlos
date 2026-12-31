@@ -510,7 +510,7 @@ public final class LoginCheckLoginBean {
     }
 
     private static boolean isPinRequired(Security security, boolean wan) {
-        if (!MfaManager.isOscarLegacyPinEnabled() || security.isUsingMfa()) {
+        if (!MfaManager.isOscarLegacyPinEnabled() || (MfaManager.isOscarMfaEnabled() && security.isUsingMfa())) {
             return false;
         }
         Integer lockFlag = wan ? security.getBRemotelockset() : security.getBLocallockset();

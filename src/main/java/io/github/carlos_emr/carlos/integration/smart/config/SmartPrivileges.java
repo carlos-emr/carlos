@@ -249,13 +249,7 @@ public final class SmartPrivileges {
             SecurityInfoManager securityInfoManager,
             LoggedInInfo loggedInInfo,
             Integer demographicNo) {
-        if (securityInfoManager == null || loggedInInfo == null
-                || demographicNo == null || demographicNo <= 0) {
-            return false;
-        }
-        String demoStr = String.valueOf(demographicNo);
-        return securityInfoManager.hasPrivilege(loggedInInfo, EREFERRAL_CLINICAL, "r", demoStr)
-                || securityInfoManager.hasPrivilege(loggedInInfo, CON, "r", demoStr);
+        return referralAccess(securityInfoManager, loggedInInfo, demographicNo, "r", false);
     }
 
     /**
@@ -270,13 +264,7 @@ public final class SmartPrivileges {
             SecurityInfoManager securityInfoManager,
             LoggedInInfo loggedInInfo,
             Integer demographicNo) {
-        if (securityInfoManager == null || loggedInInfo == null
-                || demographicNo == null || demographicNo <= 0) {
-            return false;
-        }
-        String demoStr = String.valueOf(demographicNo);
-        return securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, EREFERRAL_CLINICAL, "r", demoStr)
-                || securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, CON, "r", demoStr);
+        return referralAccess(securityInfoManager, loggedInInfo, demographicNo, "r", true);
     }
 
     /**
@@ -292,13 +280,28 @@ public final class SmartPrivileges {
             SecurityInfoManager securityInfoManager,
             LoggedInInfo loggedInInfo,
             Integer demographicNo) {
-        if (securityInfoManager == null || loggedInInfo == null
-                || demographicNo == null || demographicNo <= 0) {
+        return referralAccess(securityInfoManager, loggedInInfo, demographicNo, "w", false);
+    }
+
+    /** Write affordances must respect both patient overrides without locking a listing session. */
+    public static boolean hasEReferralWriteAccessReadOnly(SecurityInfoManager manager, LoggedInInfo info, Integer patient) {
+        return referralAccess(manager, info, patient, "w", true);
+    }
+
+    private static boolean referralAccess(SecurityInfoManager manager, LoggedInInfo info, Integer patient,
+                                          String privilege, boolean readOnly) {
+        if (manager == null || info == null || patient == null || patient <= 0
+                || manager.hasPatientDenial(info, CON, privilege, patient, !readOnly)
+                || manager.hasPatientDenial(info, EREFERRAL, privilege, patient, !readOnly)) {
             return false;
         }
-        String demoStr = String.valueOf(demographicNo);
-        return securityInfoManager.hasPrivilege(loggedInInfo, EREFERRAL_CLINICAL, "w", demoStr)
-                || securityInfoManager.hasPrivilege(loggedInInfo, CON, "w", demoStr);
+        String id = patient.toString();
+        if (readOnly) {
+            return manager.hasPrivilegeReadOnly(info, EREFERRAL, privilege, id)
+                    || manager.hasPrivilegeReadOnly(info, CON, privilege, id);
+        }
+        return manager.hasPrivilege(info, EREFERRAL, privilege, id)
+                || manager.hasPrivilege(info, CON, privilege, id);
     }
 
     /**

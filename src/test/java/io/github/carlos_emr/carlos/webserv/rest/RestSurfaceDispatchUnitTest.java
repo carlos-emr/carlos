@@ -63,6 +63,19 @@ class RestSurfaceDispatchUnitTest {
     }
 
     @Test
+    void shouldRefuseWrappedMalformedParametersWithoutEchoingThem() throws Exception {
+        RestRequestFilter before = (request, response) -> {
+            throw new IllegalStateException(new org.apache.tomcat.util.http.InvalidParameterException("FAKE%ZZ"));
+        };
+        start(before);
+        try (var log = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            var response = dispatch("GET", "/metadata", null, null);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("invalid_request").doesNotContain("FAKE");
+        }
+    }
+
+    @Test
     void shouldRejectAnEmptyResourceRegistryAtStartup() {
         assertThatThrownBy(() -> new RestApplication(List.of(), List.of(), List.of()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Missing REST resources");

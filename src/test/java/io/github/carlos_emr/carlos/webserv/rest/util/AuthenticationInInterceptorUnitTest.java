@@ -71,6 +71,18 @@ class AuthenticationInInterceptorUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldAuditUnauthorizedRequestEvenWhenTomcatCannotDecodeItsQuery() {
+        var request = new MockHttpServletRequest("GET", "/ws/rs/probe") {
+            @Override
+            public java.util.Map<String, String[]> getParameterMap() {
+                throw new org.apache.tomcat.util.http.InvalidParameterException("FAKE%ZZ");
+            }
+        };
+        assertThat(dispatch(interceptor, request).getStatusCode().value()).isEqualTo(401);
+        assertThat(auditRows(1).getFirst().getAction()).isEqualTo(NOT_AUTHORIZED);
+    }
+
+    @Test
     @DisplayName("should authenticate the session before Spring WebMVC handler selection")
     void shouldRegisterBeforeDispatch() throws Exception {
         assertThat(RestConfiguration.classes("jaxrServer", "filters"))
