@@ -1020,6 +1020,25 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should lock the program before it changes whether the program is active")
+        void shouldLockTheProgram_beforeItsStateChanges() {
+            ClinicalProgram program = activeProgram(10, "Foot Care", true, false);
+            when(programDao.findForUpdate(10)).thenReturn(program);
+            ClinicalProgramManagerImpl realProgramManager = new ClinicalProgramManagerImpl(
+                    programDao, staffDao, referralDao, siteDao, accessService);
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class);
+                 MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+                realProgramManager.setActive(loggedInInfo, 10, false);
+            }
+
+            assertThat(program.isActive()).isFalse();
+            verify(programDao).merge(program);
+            verify(programDao, never()).find(Integer.valueOf(10));
+        }
+
+        @Test
         @DisplayName("should flag reassignmentNeeded even when the last active staff member was removed")
         void shouldFlagReassignmentNeeded_whenLastStaffRemovedFromProgram() {
             ClinicalProgram prog = activeProgram(75, "Foot Care", true, false);

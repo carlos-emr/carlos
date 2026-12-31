@@ -213,7 +213,8 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
         if (programId == null || programId <= 0) {
             throw new SecurityException("Clinical program is not accessible.");
         }
-        ClinicalProgram entity = programDao.find(programId);
+        // Locked first: the whole row is written back, and removeStaff clears its default lead.
+        ClinicalProgram entity = programDao.findForUpdate(programId);
         if (entity == null) {
             throw new SecurityException("Clinical program is not accessible.");
         }
