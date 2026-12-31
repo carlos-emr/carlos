@@ -696,6 +696,9 @@
 /casemgmt/ViewGroupNoteSelectAction	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#closeGroupNote	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp
 /casemgmt/ViewNoteBrowser	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#noteBrowser	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/noteBrowser.jsp
 /casemgmt/ViewUploadimage	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#patientPhoto	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/uploadimage.jsp
+/chooseConsultationAttachments	GET	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPickerController#chooseForConsultation	sign-in	view:/WEB-INF/jsp/documentManager/attachDocument.jsp
+/chooseEFormAttachments	GET	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPickerController#chooseForEForm	sign-in	view:/WEB-INF/jsp/documentManager/attachDocument.jsp
+/chooseTicklerAttachments	GET	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPickerController#chooseForTickler	sign-in	view:/WEB-INF/jsp/documentManager/attachDocument.jsp
 /common/OntarioMDRedirect	GET	io.github.carlos_emr.carlos.common.OntarioMdController#openGuideline	right:_admin:r	view:/WEB-INF/jsp/common/OntarioMDRedirect.jsp
 /common/omdDiseaseList	GET	io.github.carlos_emr.carlos.common.OntarioMdController#diseases	right:_eChart:r	view:/WEB-INF/jsp/common/omdDiseaseList.jsp
 /contentRenderingServlet/**	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxPrescriptionQrController#show	right:_rx:r	-
@@ -823,11 +826,13 @@
 /documentManager/ManageDocumentViewPage	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentDisplayController#viewPage	right:_edoc:r	-
 /documentManager/PatientName	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentInformationController#patientName	sign-in	-
 /documentManager/SaveAnnotatedDocument	POST	io.github.carlos_emr.carlos.documentManager.actions.SaveAnnotatedDocumentController#execute	sign-in	-
+/documentManager/SaveUploadDestination	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#saveDestination	right:_edoc:w	-
+/documentManager/SaveUploadIncomingFolder	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#saveIncomingFolder	right:_edoc:w	-
 /documentManager/SplitDocument	POST	io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutationController#execute	sign-in	-
 /documentManager/ViewAddEditHtml	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController#editHtml	right:_edoc:w	view:/WEB-INF/jsp/documentManager/addedithtmldocument.jsp
 /documentManager/ViewDocumentBrowser	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentBrowserController#browse	right:_edoc:r	view:/WEB-INF/jsp/documentManager/documentBrowser.jsp
 /documentManager/ViewDocumentReport	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentBrowserController#list	right:_edoc:r	view:/WEB-INF/jsp/documentManager/documentReport.jsp
-/documentManager/ViewDocumentUploader	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.ViewDocumentUploaderController#execute	right:_edoc:w	success=view:/WEB-INF/jsp/documentManager/documentUploader.jsp
+/documentManager/ViewDocumentUploader	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentUploaderController#show	right:_edoc:w	view:/WEB-INF/jsp/documentManager/documentUploader.jsp
 /documentManager/ViewEditDocument	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController#edit	right:_edoc:w	view:/WEB-INF/jsp/documentManager/editDocument.jsp
 /documentManager/ViewHtml5AddDocuments	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController#addSeveral	right:_edoc:w	view:/WEB-INF/jsp/documentManager/html5AddDocuments.jsp
 /documentManager/ViewIncomingDocs	GET	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#show	right:_edoc:r	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
@@ -838,7 +843,7 @@
 /documentManager/addEditHtml	POST	io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController#addEditHtml	right:_edoc:w	failed=view:/WEB-INF/jsp/documentManager/addedithtmldocument.jsp
 /documentManager/addLink	POST	io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController#addLink	right:_edoc:w	failed=view:/WEB-INF/jsp/documentManager/documentReport.jsp
 /documentManager/combinePDFs	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.CombinePDFController#execute	right:_edoc:w	success=view:/WEB-INF/jsp/documentManager/documentReport.jsp
-/documentManager/documentUpload	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#execute	right:_edoc:w uploads	input=view:/WEB-INF/jsp/documentManager/uploadRejected.jsp
+/documentManager/documentUpload	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#upload	right:_edoc:w uploads	-
 /documentManager/inboxManage	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController#execute	sign-in	dms_index=view:/WEB-INF/jsp/oscarMDS/Index.jsp dms_page=view:/WEB-INF/jsp/oscarMDS/Page.jsp document_in_queues=view:/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp error=view:/WEB-INF/jsp/error/errorpage.jsp
 /documentManager/removeUnavailableHrm	POST	io.github.carlos_emr.carlos.documentManager.actions.RemoveUnavailableHrmController#execute	right:_con:w	-
 /dxCodeSearchICD10JSON	GET,POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController#searchICD10	right:_dxresearch,_rx,_billing,_report,_admin.reporting:r	-
@@ -1487,7 +1492,12 @@
 /prevention/ViewPreventionListManager	GET	io.github.carlos_emr.carlos.prevention.web.PreventionSettingsController#showList	right:_prevention:w	view:/WEB-INF/jsp/prevention/PreventionListManager.jsp
 /prevention/ViewPreventionManager	GET	io.github.carlos_emr.carlos.prevention.web.PreventionSettingsController#showNotifications	right:_prevention:w	view:/WEB-INF/jsp/prevention/PreventionManager.jsp
 /prevention/printPrevention	GET,POST	io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintController#execute	right:_prevention:r on-failure:error	error=view:/WEB-INF/jsp/prevention/index.jsp
-/previewDocs	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentPreviewController#execute	sign-in	fetchDocuments=view:/WEB-INF/jsp/documentManager/attachDocument.jsp
+/previewEForm	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.EFormPreviewController#preview	sign-in	-
+/previewEncounterForm	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPreviewController#previewEncounterForm	sign-in	-
+/previewHrmReport	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPreviewController#previewHospitalReport	sign-in	-
+/previewLabReport	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPreviewController#previewLabReport	sign-in	-
+/previewPreparedPdf	GET	io.github.carlos_emr.carlos.documentManager.actions.PreparedPdfController#show	sign-in	-
+/previewStoredDocument	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPreviewController#previewDocument	sign-in	-
 /printReferralLabelAction	GET	io.github.carlos_emr.carlos.commn.web.ReferralLabelController#print	right:_demographic:r	-
 /printReferralLabelChecklist	GET	io.github.carlos_emr.carlos.commn.web.ReferralLabelController#printList	right:_demographic:r	-
 /programs/ProgramAdmin	GET	io.github.carlos_emr.carlos.programs.web.ProgramAdminController#list	right:_admin,_admin.programs:r	view:/WEB-INF/jsp/programs/programAdminList.jsp

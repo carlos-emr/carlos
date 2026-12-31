@@ -21,7 +21,7 @@
 
   SPDX-License-Identifier: GPL-3.0-or-later
 
-  Purpose: Scriptlet-free PDF document intake uploader backed by ViewDocumentUploaderController.
+  Purpose: Scriptlet-free PDF document intake uploader backed by DocumentUploaderController.
   @since 2026-12-19
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
@@ -36,6 +36,7 @@
 <fmt:message key="dms.documentUploader.fileError" var="msgFileError"/>
 <fmt:message key="dms.documentUploader.uploaded" var="msgUploaded"/>
 <fmt:message key="dms.documentUploader.selectPdfs" var="msgSelectPdfs"/>
+<fmt:message key="dms.documentUploader.choiceNotSaved" var="msgChoiceNotSaved"/>
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
@@ -66,7 +67,7 @@
     <h1 class="h4 mb-3"><fmt:message key="inboxmanager.document.title"/></h1>
 
     <form id="fileupload"
-          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/documentUpload?method=executeUpload"
+          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/documentUpload"
           method="POST"
           enctype="multipart/form-data">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
@@ -156,6 +157,7 @@
     var MSG_UPLOADED = "${carlos:forJavaScriptBlock(msgUploaded)}";
     var MSG_REMOVE = "${carlos:forJavaScriptBlock(msgRemove)}";
     var MSG_FILE_ERROR = "${carlos:forJavaScriptBlock(msgFileError)}";
+    var MSG_CHOICE_NOT_SAVED = "${carlos:forJavaScriptBlock(msgChoiceNotSaved)}";
 
     var destinationDrop = document.getElementById("destinationDrop");
     var providerDrop = document.getElementById("providerDrop");
@@ -188,9 +190,17 @@
         folderGroup.style.display = isIncoming ? "" : "none";
     }
 
-    function postPreference(body) {
+    // The choice holds for this page in any case. Only the next one opens without it if it could not be stored.
+    function postPreference(address, body) {
         var xhr = new XMLHttpRequest();
-        xhr.open("POST", contextPath + "/documentManager/documentUpload", true);
+        xhr.open("POST", contextPath + address, true);
+        xhr.onloadend = function () {
+            if (xhr.status !== 204) {
+                msgEl.textContent = MSG_CHOICE_NOT_SAVED;
+            } else if (msgEl.textContent === MSG_CHOICE_NOT_SAVED) {
+                msgEl.textContent = "";
+            }
+        };
         xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
         xhr.send(body);
     }
@@ -316,12 +326,12 @@
     destinationDrop.addEventListener("change", function () {
         destinationInput.value = destinationDrop.value;
         syncDestinationGroups();
-        postPreference("method=setUploadDestination&destination=" + encodeURIComponent(destinationDrop.value));
+        postPreference("/documentManager/SaveUploadDestination", "destination=" + encodeURIComponent(destinationDrop.value));
     });
 
     folderSelect.addEventListener("change", function () {
         destFolderInput.value = folderSelect.value;
-        postPreference("method=setUploadIncomingDocumentFolder&destFolder=" + encodeURIComponent(folderSelect.value));
+        postPreference("/documentManager/SaveUploadIncomingFolder", "destFolder=" + encodeURIComponent(folderSelect.value));
     });
 
     providerDrop.addEventListener("change", function () {

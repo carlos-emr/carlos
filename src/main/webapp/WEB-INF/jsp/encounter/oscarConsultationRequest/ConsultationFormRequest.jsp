@@ -2740,7 +2740,7 @@ if (userAgent != null) {
                                                 <%-- <fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.attachDoc"/> --%>
                                             <a href="javascript:void(0);" id="attachDocumentPanelBtn"
                                                title="${carlos:forHtmlAttribute(manageAttachmentsTitle)}"
-                                               data-poload="${ ctx }/previewDocs?method=fetchConsultDocuments&amp;demographicNo=<carlos:encode value='${__enc_2}' context="htmlAttribute"/>&amp;requestId=<carlos:encode value='${__enc_3}' context="htmlAttribute"/>">
+                                               data-poload="${ ctx }/chooseConsultationAttachments?demographicNo=<carlos:encode value='${__enc_2}' context="htmlAttribute"/>&amp;requestId=<carlos:encode value='${__enc_3}' context="htmlAttribute"/>">
                                                 <fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.btnManageAttachments"/>
                                             </a>
                                                                                       
@@ -2751,7 +2751,7 @@ if (userAgent != null) {
                                                 } else { %>
                                             <a href="javascript:void(0);" id="attachDocumentPanelBtn"
                                                title="${carlos:forHtmlAttribute(manageAttachmentsTitle)}"
-                                               data-poload="${ ctx }/previewDocs?method=fetchConsultDocuments&amp;demographicNo=<carlos:encode value='${__enc_2}' context="htmlAttribute"/>&amp;requestId=<carlos:encode value='${__enc_3}' context="htmlAttribute"/>">
+                                               data-poload="${ ctx }/chooseConsultationAttachments?demographicNo=<carlos:encode value='${__enc_2}' context="htmlAttribute"/>&amp;requestId=<carlos:encode value='${__enc_3}' context="htmlAttribute"/>">
                                                 <fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.btnManageAttachments"/>
                                             </a>
 
@@ -4026,11 +4026,10 @@ function removeUnavailableHrmAttachments(button) {
                     text: 'Preview',
                     title: 'Preview'
                 }).click(function () {
-                    const formPreviewParameters = 'method=renderFormPDF'
-                            + '&formId=' + encodeURIComponent(formValue)
+                    const formPreview = 'previewEncounterForm?formId=' + encodeURIComponent(formValue)
                             + '&formName=' + encodeURIComponent(formName)
                             + '&demographicNo=' + encodeURIComponent(demographicNo);
-                    getPdf('FORM', formValue, formPreviewParameters);
+                    getPdf('FORM', formValue, formPreview);
                 });
 
                 const newLiFormElement = jQuery('<li>', {

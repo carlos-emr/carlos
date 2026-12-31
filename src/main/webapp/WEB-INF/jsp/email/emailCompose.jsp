@@ -656,7 +656,7 @@
                                                          screen reader's frame list. --%>
                                                     <iframe id="emailAttachmentPDF${loop.count}"
                                                             title="Attachment preview: ${carlos:forHtmlAttribute(emailAttachment.fileName)}"
-                                                            src="${ctx}/previewDocs?method=renderPDF&amp;previewToken=${emailAttachment.previewToken}"
+                                                            src="${ctx}/previewPreparedPdf?previewToken=${emailAttachment.previewToken}"
                                                             style="width: 100%; height: 500px; border: 0;"></iframe>
                                                     <%-- Outside the iframe on purpose. Unlike <object>, which this preview
                                                          used to be, an iframe's child markup is ignored by every browser
@@ -664,7 +664,7 @@
                                                          be reached. A sibling link to the same URL is reachable whether
                                                          or not the inline PDF renders. --%>
                                                     <p class="text-muted mb-0 mt-1">
-                                                        <a href="${ctx}/previewDocs?method=renderPDF&amp;previewToken=${emailAttachment.previewToken}"
+                                                        <a href="${ctx}/previewPreparedPdf?previewToken=${emailAttachment.previewToken}"
                                                            target="_blank" rel="noopener">
                                                             ${carlos:forHtml(emailAttachment.fileName)}
                                                         </a>

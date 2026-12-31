@@ -32,8 +32,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * Renders the attachment picker, documentManager/attachDocument.jsp, the {@code fetchDocuments}
- * result of {@code previewDocs} that consultation requests, eForms and ticklers load into their
+ * Renders the attachment picker, documentManager/attachDocument.jsp, which
+ * consultation requests, eForms and ticklers load into their
  * Manage Attachments dialog, with a patient's HRM report and its earlier versions.
  *
  * <p>4f6f848e7ca3 (#6135) made the HRM rows list a report's earlier versions from the validated
@@ -148,7 +148,7 @@ class AttachDocumentJspIntegrationTest {
         }
     }
 
-    /** What DocumentPreviewController leaves for a patient with one HRM report and three earlier versions. */
+    /** What AttachmentPickerController leaves for a patient with one HRM report and three earlier versions. */
     private static void openPicker(HttpServletRequest request, List<HrmVersionService.Version> versions) {
         request.getSession().setAttribute("userrole", "doctor");
         request.getSession().setAttribute("user", "999998");

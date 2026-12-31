@@ -1385,7 +1385,7 @@ eformToolbarJQuery()(document).on('click', '*[data-poload]', function () {
     const fdid = document.getElementById("fdid").value;
     const context = document.getElementById("context").value;
     let trigger = jq(this);
-    trigger.data('poload', context + '/previewDocs?method=fetchEFormDocuments&demographicNo=' + demographicNo + '&fdid=' + fdid);
+    trigger.data('poload', context + '/chooseEFormAttachments?demographicNo=' + demographicNo + '&fdid=' + fdid);
     trigger.off('click');
     let title = trigger.attr("title");
     let pickerLoaded = false;
@@ -1548,11 +1548,10 @@ function addFormIfNotFound(form, demographicNo, delegate) {
         text: 'Preview',
         title: 'Preview'
     }).click(function () {
-        const formPreviewParameters = 'method=renderFormPDF'
-            + '&formId=' + encodeURIComponent(formValue)
+        const formPreview = 'previewEncounterForm?formId=' + encodeURIComponent(formValue)
             + '&formName=' + encodeURIComponent(formName)
             + '&demographicNo=' + encodeURIComponent(demographicNo);
-        getPdf('FORM', formValue, formPreviewParameters);
+        getPdf('FORM', formValue, formPreview);
     });
 
     const newLiFormElement = jQuery('<li>', {

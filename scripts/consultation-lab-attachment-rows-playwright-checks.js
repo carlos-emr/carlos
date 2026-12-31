@@ -191,9 +191,9 @@ legacyHarness.runLegacyCheck('consultation-lab-attachment-rows',async({cancellat
     assert(cacheIsolated, 'PDF cache confused lab sources');
     const rejectedPreview = await page.evaluate(async ({id, patient}) => {
       const token = document.querySelector('input[name="CSRF-TOKEN"]');
-      const params = new URLSearchParams({method:'renderLabPDF', segmentId:id, demographicNo:patient, labType:'MDS'});
+      const params = new URLSearchParams({segmentId:id, demographicNo:patient, labType:'MDS'});
       if (token) params.set('CSRF-TOKEN', token.value);
-      const response = await fetch(`${window.location.pathname.substring(0, window.location.pathname.indexOf('/encounter/'))}/previewDocs?${params}`, {credentials:'same-origin'});
+      const response = await fetch(`${window.location.pathname.substring(0, window.location.pathname.indexOf('/encounter/'))}/previewLabReport?${params}`, {credentials:'same-origin'});
       return {status:response.status, text:await response.text()};
     }, {id:labNo, patient:demographicNo});
     cancellation?.throwIfCancelled();

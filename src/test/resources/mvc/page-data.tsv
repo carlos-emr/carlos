@@ -159,17 +159,21 @@ io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordAddressController	r
 io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordWindowController	patient:String	-
 io.github.carlos_emr.carlos.documentManager.actions.AddEditDocumentController	abnormal:String appointmentNo:String contentDateTime:String curUser:String docClass:String docCreator:String docDesc:String docPublic:String docSubClass:String docType:String extraReviewDoc:boolean extraReviewerId:String function:String functionId:String functionid:String html:String mode:String observationDate:String parentAjaxId:String receivedDate:String responsibleId:String restrictToProgram:boolean reviewDateTime:String reviewDoc:boolean reviewerId:String source:String sourceFacility:String	-
 io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController	abnormal:String appointmentNo:String contentDateTime:String docClass:String docCreator:String docDesc:String docPublic:String docSubClass:String docType:String extraReviewDoc:boolean extraReviewerId:String function:String functionId:String functionid:String html:String mode:String observationDate:String receivedDate:String responsibleId:String restrictToProgram:boolean reviewDateTime:String reviewDoc:boolean reviewerId:String source:String sourceFacility:String	-
+io.github.carlos_emr.carlos.documentManager.actions.AttachmentPickerController	demographicNo:int fdid:String	-
+io.github.carlos_emr.carlos.documentManager.actions.AttachmentPreviewController	demographicNo:int eDocId:int formId:int formName:String hrmId:int labType:String segmentId:int	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentBrowserController	appointmentNo:String categorykey:String function:String functionid:String segmentID:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentDeleteController	categorykey:String curUser:String delDocumentNo:String doctype:String function:String functionid:String source:String view:String viewstatus:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentDisplayController	curPage:int documentNo:int dpi:String method:String page:int	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController	editDocumentNo:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentInformationController	demographicNo:int documentNo:int term:String	-
-io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController	destFolder:String destination:String method:String provider:String queue:String source:String	-
+io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController	destFolder:String destination:String docFile:MultipartFile filedata:MultipartFile provider:String queue:String source:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentRefileController	categorykey:String demographicID:String doctype:String function:String functionid:String queueId:String refileDocumentNo:String viewstatus:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController	categorykey:String curUser:String doctype:String function:String functionid:String source:String undelDocumentNo:String view:String viewstatus:String	-
 io.github.carlos_emr.carlos.documentManager.actions.FaxDocumentController	docId:int	-
+io.github.carlos_emr.carlos.documentManager.actions.EFormPreviewController	demographicNo:int eFormId:int renderApproval:String	-
 io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentPreviewController	curPage:int pdfDir:String pdfName:String queueId:String	-
 io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController	defaultEntryMode:String defaultImageType:String defaultQueue:String degrees:int entryMode:String imageType:String lastdemographic_no:String pdfDir:String pdfExtractPageNumber:String pdfName:String pdfNo:String pdfPageNumber:String queueId:String sourceRevision:String	-
+io.github.carlos_emr.carlos.documentManager.actions.PreparedPdfController	previewToken:String	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxAssociationsController	file:MultipartFile replace:Boolean	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController	codeSystem:String keyword:String	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxQuickListController	quickListItems:List quickListName:String selectedCodingSystem:String xml_research1:String xml_research2:String xml_research3:String xml_research4:String xml_research5:String	-

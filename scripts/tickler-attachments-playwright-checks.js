@@ -464,7 +464,7 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     // A picker whose load fails must not replace the selection: open it with the endpoint
     // blocked, close the empty dialog, and check that nothing was dropped or marked submitted.
-    const pickerRoute = '**/previewDocs?method=fetchTicklerDocuments*';
+    const pickerRoute = '**/chooseTicklerAttachments?*';
     await editPage.route(pickerRoute, (route) => route.abort());
     cancellation?.throwIfCancelled();
     const delegatesBefore = await editPage.locator('.delegateAttachment').count();
@@ -655,10 +655,10 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
     }, config.baseUrl.pathname);
     cancellation?.throwIfCancelled();
     assert(getStatus === 405, `GET to the address that saves the edit returned ${getStatus}, expected 405`);
-    const badPicker = await verbPage.request.get(`${config.baseUrl.href}/previewDocs?method=fetchTicklerDocuments&demographicNo=abc`);
+    const badPicker = await verbPage.request.get(`${config.baseUrl.href}/chooseTicklerAttachments?demographicNo=abc`);
     cancellation?.throwIfCancelled();
     assert(badPicker.status() === 400, `picker endpoint returned ${badPicker.status()} for a non-numeric demographic, expected 400`);
-    const picker = await verbPage.request.get(`${config.baseUrl.href}/previewDocs?method=fetchTicklerDocuments&demographicNo=${encodeURIComponent(demographicNo)}`);
+    const picker = await verbPage.request.get(`${config.baseUrl.href}/chooseTicklerAttachments?demographicNo=${encodeURIComponent(demographicNo)}`);
     cancellation?.throwIfCancelled();
     assert(picker.status() === 200 && /attachDocumentsForm/.test(await picker.text()), 'picker endpoint did not render the picker for the patient');
     cancellation?.throwIfCancelled();
