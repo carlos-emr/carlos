@@ -251,6 +251,10 @@ Dnew-td-4. When one of several ticked issues could not be saved, those before it
 
 Dnew-td-5. Assigning an issue that the open note listed already set it to chronic, uncertain, not major and unresolved, and the next save of the note stored all four. Now only the last one is left: a resolved issue is open again, in the list at once and in the chart with the next save of the note. Acute, certain and major stay as they are stored. An issue that another user has added since the note was opened (Dnew-td-4) is treated in the same way. `CaseManagementCompactSaveTransactionIntegrationTest` assigns an acute, certain, major and resolved issue from both charts and saves the note with both forms.
 
+## Opening a BC bill for adjustment
+
+Dnew-bc-1. Adjust Bill showed a server error for every bill, wherever it was opened from: Bill Status, a remittance report, the receipt or the Teleplan simulation report. The page looked up the invoice of the bill before it asked for the right to the patient, and the lookup refused to run without a transaction, which only a save has at that point. The lookup now starts a transaction of its own if there is none. During a save it still reads inside the transaction of the save. `BcBillingDaoTransactionIntegrationTest` opens a bill through the controller and the real DAO, and looks up invoices inside and outside a transaction.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
