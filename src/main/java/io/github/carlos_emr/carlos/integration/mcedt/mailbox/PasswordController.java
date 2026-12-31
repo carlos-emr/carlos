@@ -31,11 +31,8 @@ package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -52,10 +49,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequiresPrivilege("_admin.billing")
 public class PasswordController {
 
-    private final UserPropertyDAO userPropertyDAO;
+    private final McedtPasswordService passwords;
 
-    public PasswordController(UserPropertyDAO userPropertyDAO) {
-        this.userPropertyDAO = userPropertyDAO;
+    public PasswordController(McedtPasswordService passwords) {
+        this.passwords = passwords;
     }
 
     @GetMapping(value = "/mcedt/kaichpass", params = "!method")
@@ -74,8 +71,7 @@ public class PasswordController {
         } else if (!password.equals(conPassword)) {
             messages.addError("admin.securityrecord.msgPasswordNotConfirmed");
         } else {
-            userPropertyDAO.replaceMcedtPassword(
-                    UserProperty.MCEDT_PASSWORD_PREFIX + EncryptionUtils.encrypt(password));
+            passwords.replace(password);
             DelegateFactory.refreshDelegates();
             model.addAttribute("passwordChanged", true);
         }

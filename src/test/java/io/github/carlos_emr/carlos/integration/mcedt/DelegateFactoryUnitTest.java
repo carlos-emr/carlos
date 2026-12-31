@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderConfig;
+import io.github.carlos_emr.carlos.integration.mcedt.mailbox.McedtPasswordService;
 import io.github.carlos_emr.carlos.integration.mcedt.mailbox.PasswordController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
@@ -65,7 +66,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
             var initial = DelegateFactory.getEDTDelegateInstance(null);
             assertThat(DelegateFactory.getEDTDelegateInstance("default")).isSameAs(initial);
             assertThat(configs.getFirst().getUserNameTokenPassword()).isEqualTo("synthetic legacy");
-            new PasswordController(dao).change("synthetic replacement", "synthetic replacement",
+            new PasswordController(new McedtPasswordService(dao)).change("synthetic replacement", "synthetic replacement",
                     new ExtendedModelMap(), PageRequests.messages());
             verify(dao).replaceMcedtPassword(row.getValue());
             assertThat(row.getValue()).startsWith(UserProperty.MCEDT_PASSWORD_PREFIX + "{ENC}").doesNotContain("synthetic replacement");
@@ -92,7 +93,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
         try (var encryption = mockStatic(EncryptionUtils.class);
              var factory = mockStatic(DelegateFactory.class)) {
             encryption.when(() -> EncryptionUtils.encrypt("example")).thenThrow(new IllegalStateException());
-            assertThatThrownBy(() -> new PasswordController(dao).change("example", "example",
+            assertThatThrownBy(() -> new PasswordController(new McedtPasswordService(dao)).change("example", "example",
                     new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(IllegalStateException.class);
             verify(dao, never()).replaceMcedtPassword(any(String.class));
             factory.verifyNoInteractions();

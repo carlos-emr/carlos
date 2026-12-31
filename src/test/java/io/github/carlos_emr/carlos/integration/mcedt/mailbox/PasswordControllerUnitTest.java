@@ -67,7 +67,7 @@ class PasswordControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private void change(String password, String confirmation) throws Exception {
-        assertThat(new PasswordController(properties).change(password, confirmation, model, messages))
+        assertThat(new PasswordController(new McedtPasswordService(properties)).change(password, confirmation, model, messages))
                 .isEqualTo("mcedt/mailbox/changepass");
     }
 }
