@@ -6,12 +6,14 @@ package io.github.carlos_emr.carlos.app.mvc.form;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.io.File;
 import java.io.InputStream;
 import java.math.BigDecimal;
 import java.net.URL;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -231,7 +233,7 @@ class FormBindingUnitTest {
 
     @ParameterizedTest
     @CsvSource({"count, 1 2", "count, 0x10", "count, 1.5", "count, 12abc", "count, 99999999999", "count, '1,2'",
-            "amount, abc", "colour, BLUE"})
+            "amount, abc", "amount, 1E999999999", "colour, BLUE"})
     @DisplayName("should refuse a value it cannot read, and guess nothing")
     void shouldRefuse_unreadableValue(String field, String text) throws Exception {
         assertThat(post("/plain", "name", "FAKE", field, text).getStatus()).isEqualTo(400);
@@ -241,6 +243,14 @@ class FormBindingUnitTest {
         assertThat(unreadable).containsExactly(field);
         assertThat(((PlainForm) seen).name()).isEqualTo("FAKE");
         assertThat(((PlainForm) seen).count()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/plain, count", "/plain, amount", "/single, size"})
+    @DisplayName("should refuse millions of digits at once, in a form and as an argument")
+    void shouldRefuseNumber_withVeryManyDigits(String address, String field) {
+        assertTimeoutPreemptively(Duration.ofSeconds(20), () ->
+                assertThat(post(address, "id", "5", field, "7".repeat(5_000_000)).getStatus()).isEqualTo(400));
     }
 
     @Test
