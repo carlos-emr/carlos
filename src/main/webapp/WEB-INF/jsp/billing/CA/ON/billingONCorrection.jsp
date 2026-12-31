@@ -818,7 +818,7 @@
                     <small id="diagnosisScope" class="form-text"><fmt:message key="billing.billingCorrection.diagnosisScope"/></small>
 
                     <div class="input-group">
-                        <input type="text" name="xml_diagnostic_detail" maxlength="4" aria-describedby="diagnosisScope" value="${carlos:forHtmlAttribute(__diagCode)}" class="col-md-8">
+                        <input type="text" name="xml_diagnostic_detail" maxlength="4" aria-label="<fmt:message key='billing.billingCorrection.formDiagnosticCode'/>" aria-describedby="diagnosisScope" value="${carlos:forHtmlAttribute(__diagCode)}" class="col-md-8">
                         <a href="javascript:ScriptAttach()" class="btn btn-secondary"><i class="fa-solid fa-magnifying-glass"></i></a>
                     </div>
 
