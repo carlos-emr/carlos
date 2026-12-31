@@ -880,6 +880,9 @@ def print_cases(variants, corpus):
         ):
             cases.append(request_case(f"{name}-{label}", 5400, target, argument, RFI, method, extra=extra, **refused))
         cases.append(request_case(f"{name}-xss", 5400, route, field, XSS, extra=identity, **xss))
+    # Nine forms share one address: each only with its own fields.
+    cases.append(request_case("form-print-field-of-another-form", 5400, "/carlos/form/createpdf", "pg1_curMedic",
+                              RFI, extra=(("form_class", "Invoice"),), **refused))
     # Each page of the mental health form prints at its own address: the texts of another page have no business there.
     cases.append(request_case("form-print-field-of-another-page", 5400, "/carlos/form/formmhoutcomeprint", "r_refComments",
                               RFI, extra=(("form_class", "MentalHealth"),), **refused))

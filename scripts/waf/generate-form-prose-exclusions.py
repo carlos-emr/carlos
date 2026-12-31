@@ -46,7 +46,12 @@ How a form is resolved:
     cells there: "Print" does, to /form/createpdf or to a page of its own. The cells of the
     pages that do so are exempted there as well, or a text could be saved and not printed.
     These rules follow those of the save routes. A function that no button calls counts
-    too, so do not keep one;
+    too, so do not keep one. The script files that a page loads are read as well;
+  * an address that cannot be read there stops the generator with the name of the page, because
+    a missing rule would only be noticed as a 403 at a clinic. Write the address out, as
+    form.action = "<%= request.getContextPath() %>/form/...", put a saved one back
+    (saved = form.action; ... form.action = saved), or read it by hand and name it in
+    SAVE_ADDRESSES. Not seen are a form that a script builds itself and a request without a form;
   * the form_class is the hidden <input name="form_class"> — a literal value, or the JSP's
     `String formClass = "..."` assignment when the input renders that variable;
   * a JSP with prose cells but no <form> tag is a page that another JSP includes with
@@ -61,7 +66,8 @@ import sys
 from collections import OrderedDict, defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FORM_DIR = os.path.join(ROOT, "src", "main", "webapp", "WEB-INF", "jsp", "form")
+WEBAPP = os.path.join(ROOT, "src", "main", "webapp")
+FORM_DIR = os.path.join(WEBAPP, "WEB-INF", "jsp", "form")
 OUTPUT = os.path.join(ROOT, "debian", "assets", "modsecurity",
                       "REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf")
 FIRST_RULE_ID = 1200
@@ -94,7 +100,21 @@ EMBEDDED_TAGS = ("<carlos:encode", "<fmt:message")
 # with whitespace), so each name character is scanned once even when no "=" follows.
 ATTR_RE = re.compile(r"""(?:^|[^a-zA-Z_:-])([a-zA-Z_:-]++)\s*=\s*("([^"]*)"|'([^']*)')""", re.DOTALL)
 # A script that sends the form to another address: document.forms[0].action = "<%= ... %>/form/createpdf?..."
-ACTION_ASSIGN_RE = re.compile(r"""\.action\s*=\s*["'](?:[^"'\n]*/)?(form/[A-Za-z0-9_]+)""")
+ACTION_ASSIGN_RE = re.compile(r"\.action[ \t]*=(?!=)[ \t]*([^;\n]*)")
+ACTION_ROUTE_RE = re.compile(r"""(["'])(?:[^"'\n]*/)?(form/[A-Za-z0-9_]+)(?:\?|\1\s*(?:$|["}]))""")
+# The other ways to give a form or a button an address. None of the forms needs one.
+OTHER_ACTION_RE = re.compile(
+    r"""(?:(?:setAttribute|attr|prop)\(\s*["']action["']\s*,|\[\s*["']action["']\s*\]\s*=(?!=)|"""
+    r"""\.formAction\s*=(?!=)|\sformaction\s*=\s*["'])[^\n]*""", re.IGNORECASE)
+VARIABLE_RE = re.compile(r"[A-Za-z_$][\w$]*")
+OWN_ACTION_RE = re.compile(r"""[\w.$\[\]()"']+\.action""")
+SCRIPT_FILE_RE = re.compile(r"""\bsrc\s*=\s*["'][^\n]*?([\w./-]+\.js)(?:\?[^"'\n]*)?["']""")
+# Addresses that a script puts together, read by hand: each is the address that saves the form.
+SAVE_ADDRESSES = {
+    ("WEB-INF/jsp/form/formlabreq07.jsp", '"${formAction}"'),  # <c:url value="form/formname">
+    ("js/formBCAR2020Record.js", "bcarFormAction()"),
+    ("js/formBCAR2020Record.js", 'bcarFormAction() + "?method=print"'),
+}
 DYNAMIC_RE = re.compile(r"<%|\$\{")
 # The only characters libmodsecurity accepts in a literal ctl target name.
 LITERAL_TARGET_RE = re.compile(r"^[A-Za-z0-9_.\-]+$")
@@ -123,11 +143,48 @@ def strip_comments(text):
     return HTML_COMMENT_RE.sub(" ", JSP_COMMENT_RE.sub(" ", text))
 
 
-def scripted_routes(source):
-    """The routes that the scripts of a page set as the action of its form. A browser runs a script
-    that is wrapped in <!-- -->, so only JSP comments and commented script lines are left out."""
+def puts_back(script, value):
+    """Whether the value is a variable that never holds anything but the form's own address, or nothing yet."""
+    if not VARIABLE_RE.fullmatch(value):
+        return False
+    held = re.findall(r"(?:^|[;{}(,]|\b(?:var|let|const)\b)[ \t]*" + re.escape(value) + r"[ \t]*=(?!=)[ \t]*([^;\n]*)",
+                      script, re.MULTILINE)
+    return bool(held) and all(address.strip() in ('""', "''") or OWN_ACTION_RE.fullmatch(address.strip()) for address in held)
+
+
+def scripted_routes(source, name, page=None):
+    """The routes that the scripts of a file set as the action of its form. A browser runs a script
+    that is wrapped in <!-- -->, so only JSP comments and commented script lines are left out. Stops
+    at an address that it cannot read. name is the path of the file under src/main/webapp, page the
+    form that loads it if it is a script file."""
     script = SCRIPT_LINE_COMMENT_RE.sub(" ", JSP_COMMENT_RE.sub(" ", source))
-    return list(OrderedDict.fromkeys("/carlos/" + m.group(1) for m in ACTION_ASSIGN_RE.finditer(script)))
+    unread = [m.group(0).strip() for m in OTHER_ACTION_RE.finditer(script)]
+    routes = OrderedDict()
+    for value in (m.group(1).strip() for m in ACTION_ASSIGN_RE.finditer(script)):
+        route = ACTION_ROUTE_RE.match(value)
+        if route:
+            routes["/carlos/" + route.group(2)] = True
+        elif (name, value) not in SAVE_ADDRESSES and not puts_back(script, value):
+            unread.append(value)
+    if unread:
+        sys.exit(f"{name}{' (loaded by ' + page + ')' if page else ''}: a script sends the form to an address that cannot be read here: {'; '.join(unread)}\n"
+                 "Without a rule the firewall can refuse the text there that it lets the user save. "
+                 "See \"How a form is resolved\" in this script.")
+    return list(routes)
+
+
+def script_files(source):
+    """The script files that a page loads, as paths under src/main/webapp; one of a jar or of another host is not there."""
+    names = OrderedDict.fromkeys(m.group(1).lstrip("/") for m in SCRIPT_FILE_RE.finditer(JSP_COMMENT_RE.sub(" ", source)))
+    return [name for name in names if os.path.isfile(os.path.join(WEBAPP, name))]
+
+
+def routes_of_scripts(source, page_key):
+    routes = OrderedDict.fromkeys(scripted_routes(source, posixpath.join("WEB-INF/jsp/form", page_key)))
+    for name in script_files(source):
+        with open(os.path.join(WEBAPP, name), encoding="utf-8", errors="replace") as script:
+            routes.update(OrderedDict.fromkeys(scripted_routes(script.read(), name, page_key)))
+    return list(routes)
 
 
 def attrs(raw):
@@ -216,7 +273,7 @@ def analyse(path, page_key):
         source = page.read()
     text = strip_comments(source)
     info = {"route": None, "form_class": None, "names": [], "dynamic": [], "has_form": False,
-            "scripted": scripted_routes(source),
+            "scripted": routes_of_scripts(source, page_key),
             "includes": [include_key(page_key, m.group(1) or m.group(2)) for m in INCLUDE_RE.finditer(text)]}
     for tag, raw in find_tags(text):
         a = attrs(raw)
@@ -256,10 +313,12 @@ def resolve(f, infos, includers, depth=0):
     info = infos[f]
     if info["route"] is not None:
         form_class = info["form_class"]
+        scripted = OrderedDict.fromkeys(info["scripted"])
         for page in info["includes"]:
-            if form_class is None and page in infos:
-                form_class = infos[page]["form_class"]
-        return info["route"], form_class, [route for route in info["scripted"] if route != info["route"]]
+            if page in infos:
+                form_class = infos[page]["form_class"] if form_class is None else form_class
+                scripted.update(OrderedDict.fromkeys(infos[page]["scripted"]))
+        return info["route"], form_class, [route for route in scripted if route != info["route"]]
     if not info["has_form"] and f in includers and depth < 5:
         return resolve(includers[f], infos, includers, depth + 1)
     return None, None, []

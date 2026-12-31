@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 
 import java.io.IOException;
@@ -37,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -45,6 +47,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Pins the generated per-form WAF exclusions for clinician prose on the encounter forms.
@@ -65,7 +69,8 @@ import org.junit.jupiter.api.Test;
 @Tag("security")
 class FormProseWafExclusionRegressionTest {
 
-    private static final Path FORM_DIR = resolveProjectPath(Path.of("src", "main", "webapp", "WEB-INF", "jsp", "form"));
+    private static final Path WEBAPP = resolveProjectPath(Path.of("src", "main", "webapp"));
+    private static final Path FORM_DIR = WEBAPP.resolve(Path.of("WEB-INF", "jsp", "form"));
     private static final Path GENERATED = resolveProjectPath(
             Path.of("debian", "assets", "modsecurity", "REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf"));
     private static final Path MAIN_CONF = resolveProjectPath(Path.of("debian", "assets", "modsecurity", "main.conf"));
@@ -87,8 +92,21 @@ class FormProseWafExclusionRegressionTest {
     private static final Pattern HTML_COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
     private static final Pattern SCRIPT_LINE_COMMENT = Pattern.compile("^\\s*//.*$", Pattern.MULTILINE);
     /** A script that sends the form to another address than that of its tag, as "Print" does. */
-    private static final Pattern ACTION_ASSIGN = Pattern.compile(
-            "\\.action\\s*=\\s*[\"'](?:[^\"'\\n]*/)?(form/[A-Za-z0-9_]+)");
+    private static final Pattern ACTION_ASSIGN = Pattern.compile("\\.action[ \\t]*=(?!=)[ \\t]*([^;\\n]*)");
+    private static final Pattern ACTION_ROUTE = Pattern.compile(
+            "([\"'])(?:[^\"'\\n]*/)?(form/[A-Za-z0-9_]+)(?:\\?|\\1\\s*(?:$|[\"}]))");
+    /** The other ways to give a form or a button an address. None of the forms needs one. */
+    private static final Pattern OTHER_ACTION = Pattern.compile(
+            "(?:(?:setAttribute|attr|prop)\\(\\s*[\"']action[\"']\\s*,|\\[\\s*[\"']action[\"']\\s*\\]\\s*=(?!=)|"
+                    + "\\.formAction\\s*=(?!=)|\\sformaction\\s*=\\s*[\"'])[^\\n]*", Pattern.CASE_INSENSITIVE);
+    private static final Pattern VARIABLE = Pattern.compile("[A-Za-z_$][\\w$]*");
+    private static final Pattern OWN_ACTION = Pattern.compile("[\\w.$\\[\\]()\"']+\\.action");
+    private static final Pattern SCRIPT_FILE = Pattern.compile(
+            "\\bsrc\\s*=\\s*[\"'][^\\n]*?([\\w./-]+\\.js)(?:\\?[^\"'\\n]*)?[\"']");
+    /** Addresses that a script puts together, read by hand: each is the address that saves the form. */
+    private static final Map<String, Set<String>> SAVE_ADDRESSES = Map.of(
+            "WEB-INF/jsp/form/formlabreq07.jsp", Set.of("\"${formAction}\""),
+            "js/formBCAR2020Record.js", Set.of("bcarFormAction()", "bcarFormAction() + \"?method=print\""));
     private static final String[] EMBEDDED_TAGS = {"<carlos:encode", "<fmt:message"};
     // An attribute name starts only after a non-name character (the tag's attribute text
     // begins with whitespace), so each name character is scanned once even when no "=" follows.
@@ -147,6 +165,26 @@ class FormProseWafExclusionRegressionTest {
     /** Where the cells of a page are posted: the route that saves them, and the others that a script of the page sets. */
     private record Posting(String route, String formClass, List<String> others) { }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "form.action = target;",
+            "var target = '/form/createpdf'; form.action = target;",
+            "var target = form.action; target = '/form/createpdf'; form.action = target;",
+            "form.action = '/form/' + kind;",
+            "form.action = '/form/form' + kind;",
+            "form.action = printAddress();",
+            "form.action = '/other/address';",
+            "form.setAttribute('action', '/form/createpdf');",
+            "form['action'] = '/form/createpdf';",
+            "$('#form').attr('action', '/form/createpdf');",
+            "button.formAction = '/form/createpdf';",
+            "<button type=\"submit\" formaction=\"/form/createpdf\">"})
+    @DisplayName("should name the page when a script sends the form to an address that cannot be read")
+    void shouldNameThePage_forAnAddressThatCannotBeRead(String script) {
+        assertThatIllegalStateException().isThrownBy(() -> scriptedRoutes("<script>\n" + script + "\n</script>", "pages/formX.jsp"))
+                .withMessageContaining("pages/formX.jsp");
+    }
+
     @Test
     @DisplayName("should follow a print button to the route its script sets, also inside an HTML comment")
     void shouldFindOtherRoutes_forActionsThatAScriptSets() {
@@ -157,10 +195,24 @@ class FormProseWafExclusionRegressionTest {
                 document.forms[0].action = '/<%=project_home%>/form/formname';
                 form.action="form/formname?__title=B";
                 // form.action = "/form/unused";
-                form.action = mainAction;
-                form.action = "/other/address";
+                var mainAction = "";
+                mainAction = document.forms[0].action;
+                if (mainAction != "") { form.action = mainAction; }
+                if (form.action == other) { stay(); }
                 // --></script>
-                """)).containsExactly("/carlos/form/createpdf", "/carlos/form/formname");
+                <input type="button" onclick="this.form.action='/form/onclick'">
+                """, "form.jsp")).containsExactly("/carlos/form/createpdf", "/carlos/form/formname", "/carlos/form/onclick");
+    }
+
+    @Test
+    @DisplayName("should read the script files that a page loads")
+    void shouldFindScriptFiles_forTheSourcesOfAPage() {
+        assertThat(scriptFiles("""
+                <script src="<%= request.getContextPath() %>/form/formScripts.js"></script>
+                <script type="text/javascript" src='${pageContext.request.contextPath}/js/global.js?v=2'></script>
+                <%-- <script src="/js/formTicks.js"></script> --%>
+                <script src="https://example.org/js/elsewhere.js"></script>
+                """)).containsExactly("form/formScripts.js", "js/global.js");
     }
 
     @Test
@@ -244,7 +296,10 @@ class FormProseWafExclusionRegressionTest {
         String source = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).replace("\r\n", "\n");
         String text = HTML_COMMENT.matcher(JSP_COMMENT.matcher(source).replaceAll(" ")).replaceAll(" ");
         PageInfo info = new PageInfo();
-        info.scripted.addAll(scriptedRoutes(source));
+        info.scripted.addAll(scriptedRoutes(source, "WEB-INF/jsp/form/" + pageKey));
+        for (String name : scriptFiles(source)) {
+            info.scripted.addAll(scriptedRoutes(new String(Files.readAllBytes(WEBAPP.resolve(name)), StandardCharsets.UTF_8), name));
+        }
         Matcher inc = INCLUDE.matcher(text);
         while (inc.find()) {
             info.includes.add(includeKey(pageKey, inc.group(inc.group(1) != null ? 1 : 2)));
@@ -292,12 +347,47 @@ class FormProseWafExclusionRegressionTest {
     }
 
     /**
-     * The routes that the scripts of a page set as the action of its form. A browser runs a script
+     * The routes that the scripts of a file set as the action of its form. A browser runs a script
      * that is wrapped in an HTML comment, so only JSP comments and commented script lines are left out.
+     *
+     * @param name path of the file under {@code src/main/webapp}
+     * @throws IllegalStateException if an address cannot be read: its rule would be missing without a word
      */
-    private static List<String> scriptedRoutes(String source) {
+    private static List<String> scriptedRoutes(String source, String name) {
         String script = SCRIPT_LINE_COMMENT.matcher(JSP_COMMENT.matcher(source).replaceAll(" ")).replaceAll(" ");
-        return ACTION_ASSIGN.matcher(script).results().map(found -> "/carlos/" + found.group(1)).distinct().toList();
+        List<String> unread = new ArrayList<>(OTHER_ACTION.matcher(script).results().map(MatchResult::group).toList());
+        Set<String> routes = new LinkedHashSet<>();
+        for (String value : ACTION_ASSIGN.matcher(script).results().map(found -> found.group(1).strip()).toList()) {
+            Matcher route = ACTION_ROUTE.matcher(value);
+            if (route.lookingAt()) {
+                routes.add("/carlos/" + route.group(2));
+            } else if (!SAVE_ADDRESSES.getOrDefault(name, Set.of()).contains(value) && !putsBack(script, value)) {
+                unread.add(value);
+            }
+        }
+        if (!unread.isEmpty()) {
+            throw new IllegalStateException(name + " sends the form to an address that cannot be read: " + unread);
+        }
+        return List.copyOf(routes);
+    }
+
+    /** Whether the value is a variable that never holds anything but the form's own address, or nothing yet. */
+    private static boolean putsBack(String script, String value) {
+        if (!VARIABLE.matcher(value).matches()) {
+            return false;
+        }
+        List<String> held = Pattern.compile("(?:^|[;{}(,]|\\b(?:var|let|const)\\b)[ \\t]*" + Pattern.quote(value)
+                        + "[ \\t]*=(?!=)[ \\t]*([^;\\n]*)", Pattern.MULTILINE)
+                .matcher(script).results().map(found -> found.group(1).strip()).toList();
+        return !held.isEmpty() && held.stream()
+                .allMatch(address -> address.equals("\"\"") || address.equals("''") || OWN_ACTION.matcher(address).matches());
+    }
+
+    /** The script files that a page loads, as paths under the web root; one of a jar or of another host is not there. */
+    private static List<String> scriptFiles(String source) {
+        return SCRIPT_FILE.matcher(JSP_COMMENT.matcher(source).replaceAll(" ")).results()
+                .map(found -> found.group(1).replaceFirst("^/+", "")).distinct()
+                .filter(name -> Files.isRegularFile(WEBAPP.resolve(name))).toList();
     }
 
     /**
@@ -409,13 +499,13 @@ class FormProseWafExclusionRegressionTest {
         PageInfo info = infos.get(file);
         if (info.route != null) {
             String formClass = info.formClass;
-            for (String page : info.includes) {
-                if (formClass == null && infos.containsKey(page)) {
-                    formClass = infos.get(page).formClass;
-                }
+            Set<String> scripted = new LinkedHashSet<>(info.scripted);
+            for (PageInfo page : info.includes.stream().filter(infos::containsKey).map(infos::get).toList()) {
+                formClass = formClass == null ? page.formClass : formClass;
+                scripted.addAll(page.scripted);
             }
-            return new Posting(info.route, formClass == null ? "" : formClass,
-                    info.scripted.stream().filter(route -> !route.equals(info.route)).toList());
+            scripted.remove(info.route);
+            return new Posting(info.route, formClass == null ? "" : formClass, List.copyOf(scripted));
         }
         if (!info.hasForm && includers.containsKey(file) && depth < 5) {
             return resolve(includers.get(file), infos, includers, depth + 1);

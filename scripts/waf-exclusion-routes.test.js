@@ -956,35 +956,73 @@ function loadedRoutes() {
 const PAGES_DIR = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp');
 
 /**
- * The forms of a page that are sent by POST to more than one address: { fields, targets: Map(address -> line) }.
+ * Addresses that a script sets and that cannot be read off the page, or not for which form, read by hand: page -> value.
+ * Each must lead where the fields of the form have their exclusions.
+ */
+const ADDRESSES_READ_BY_HAND = new Map([
+  // Back to the page that opened the search: an appointment, a tickler or a new patient.
+  ['demographic/demographicsearch2apptresults.jsp', ['"<carlos:encode value=\'<%= originalpage %>\' context="javaScript"/>"']],
+  ['form/formlabreq07.jsp', ['"${formAction}"']], // <c:url value="form/formname">
+  // acknowledgeForm_<segment>: comment (rule 1120).
+  ['lab/CA/ALL/labDisplay.jsp', ['"lab/CA/ALL/PrintPDF"']],
+  ['lab/CA/ALL/labDisplayAjax.jsp', ['"<%=request.getContextPath()%>/lab/CA/ALL/PrintPDF"']],
+  // The address of serviceform itself.
+  ['tickler/ticklerAdd.jsp', ['"<%= request.getContextPath() %>/tickler/DbTicklerAdd?writeToEncounter=true"',
+    '"<%= request.getContextPath() %>/tickler/DbTicklerAdd"']],
+]);
+
+/** Whether the value is a variable that never holds anything but the form's own address, or nothing yet. */
+function putsBack(text, value) {
+  if (!/^\w+$/.test(value)) return false;
+  const held = [...text.matchAll(/(?:^|[;{}(,]|\b(?:var|let|const)\b)[ \t]*(\w+)[ \t]*=(?!=)[ \t]*([^;\n]*)/gm)]
+    .filter((found) => found[1] === value).map((found) => found[2].trim());
+  return held.length > 0 && held.every((address) => /^(?:""|''|[\w.$[\]()"']+\.action)$/.test(address));
+}
+
+/**
+ * What a page sends by POST: { forms: [{ fields, targets: Map(address -> line) }], unread: [{ line, value }] }.
  *
  * An address counts if the page writes it out: in `action`, in the `formaction` of a button, or in a script of the page as
- * `….action = '…'`, there for the form that the script names by number or name, or for the only form of the page. Not seen
- * are an address that an expression chooses, one that a script gets from a variable, and scripts in files of their own.
+ * `….action = '…'`, there for the form that the script names by number or name, or for the only form of the page. A script
+ * address that cannot be read, or not for which form, is unread. Not seen are an address of a tag that an expression
+ * chooses, scripts in files of their own, and requests without a form.
  */
-function formsWithSeveralAddresses(source) {
+function postedForms(source) {
   // Comments and expressions become blanks: an address then begins with its slash, and no quote or ">" in them misleads.
-  const text = source.replace(/<%--[\s\S]*?--%>|<%[\s\S]*?%>|\$\{[^}]*\}/g, (part) => part.replace(/[^\n]/g, ' '));
+  const text = source.replace(/<%--[\s\S]*?--%>|<%[\s\S]*?%>|\$\{[^}]*\}|^[ \t]*\/\/.*$/gm, (part) => part.replace(/[^\n]/g, ' '));
+  const line = (index) => text.slice(0, index).split('\n').length;
   const attributes = (from, to) => [...text.slice(from, to).matchAll(/\s(action|formaction|method|name|id)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)]
     .map((found) => ({ name: found[1].toLowerCase(), value: (found[2] ?? found[3]).trim(), index: from + found.index }));
-  const tags = [...text.matchAll(/<form\b(?:"[^"]*"|'[^']*'|[^"'>])*>/gi)];
-  const scripted = [...text.matchAll(/(?:[[(]\s*['"]?(\w+)['"]?\s*[\])]|\b(\w+))\.action\s*=\s*(["'])([^"']*)\3/g)]
-    .map((found) => ({ form: found[1] ?? found[2], value: found[4].trim(), index: found.index }));
-  return tags.flatMap((tag, number) => {
+  const tags = [...text.matchAll(/<form\b(?:"[^"]*"|'[^']*'|[^"'>])*>/gi)].map((tag, number) => {
     const inside = tag.index + tag[0].length;
     const end = text.toLowerCase().indexOf('</form', inside);
     const own = attributes(tag.index, inside);
-    const rest = attributes(inside, end < 0 ? text.length : end);
-    if (own.find(({ name }) => name === 'method')?.value.toLowerCase() !== 'post') return [];
-    const names = [String(number), ...own.filter(({ name }) => name === 'name' || name === 'id').map(({ value }) => value)];
+    return { own, rest: attributes(inside, end < 0 ? text.length : end),
+      names: [String(number), ...own.filter(({ name }) => name === 'name' || name === 'id').map(({ value }) => value)] };
+  });
+  const unread = [...text.matchAll(/(?:(?:setAttribute|attr|prop)\(\s*["']action["']\s*,|\[\s*["']action["']\s*\]\s*=(?!=)|\.formAction\s*=(?!=))[^\n]*/g)]
+    .map((found) => ({ index: found.index, length: found[0].length }));
+  const scripted = [];
+  for (const found of text.matchAll(/(?:[[(]\s*['"]?(\w+)['"]?\s*[\])]|\b(\w+))?\.action[ \t]*=(?!=)[ \t]*([^;\n]*)/g)) {
+    const value = found[3].trim();
+    const form = found[1] ?? found[2];
+    const address = /^(["'])\s*(?:\/\s+)?\/?([A-Za-z][\w./]*)(?:[?;]|\1\s*(?:$|["}]))/.exec(value)?.[2];
+    if (address && (tags.length === 1 || tags.some(({ names }) => names.includes(form)))) {
+      scripted.push({ form, value: `/${address}`, index: found.index });
+    } else if (!putsBack(text, value)) {
+      unread.push({ index: found.index + found[0].length - found[3].length, length: found[3].length });
+    }
+  }
+  const forms = tags.filter(({ own }) => own.find(({ name }) => name === 'method')?.value.toLowerCase() === 'post').map(({ own, rest, names }) => {
     const targets = new Map();
     for (const { value, index } of [...own.filter(({ name }) => name === 'action'), ...rest.filter(({ name }) => name === 'formaction'),
       ...scripted.filter(({ form }) => tags.length === 1 || names.includes(form))]) {
       const address = /^\/[A-Za-z][\w./]*/.exec(value)?.[0];
-      if (address && !targets.has(address)) targets.set(address, text.slice(0, index).split('\n').length);
+      if (address && !targets.has(address)) targets.set(address, line(index));
     }
-    return targets.size > 1 ? [{ targets, fields: new Set(rest.filter(({ name }) => name === 'name').map(({ value }) => value)) }] : [];
+    return { targets, fields: new Set(rest.filter(({ name }) => name === 'name').map(({ value }) => value)) };
   });
+  return { forms, unread: unread.map(({ index, length }) => ({ line: line(index), value: source.slice(index, index + length).trim() })) };
 }
 
 /** Address -> field -> the groups of rules that do not read the field there when it is sent by POST. */
@@ -1001,16 +1039,22 @@ function exemptFieldsByAddress(policies) {
   return fields;
 }
 
-/** Buttons that send a field to an address where the firewall reads it as code, although it does not at another button. */
+/**
+ * Buttons that send a field to an address where the firewall reads it as code, although it does not at another button, and
+ * script addresses of a page with such fields that this check cannot read.
+ */
 function unevenButtons(file, source, exempt) {
-  return formsWithSeveralAddresses(source).flatMap((form) => {
-    const groups = (address, name) => [...(exempt.get(address)?.get(name) ?? [])];
-    return [...form.targets].flatMap(([address, line]) => [...form.fields].flatMap((name) => {
-      const missing = new Set([...form.targets.keys()].flatMap((other) => groups(other, name)));
-      groups(address, name).forEach((group) => missing.delete(group));
-      return missing.size ? [`${file}:${line}: sends ${name} to ${address}, where no exclusion names it for ${[...missing].sort().join(', ')}`] : [];
-    }));
-  });
+  const { forms, unread } = postedForms(source);
+  const groups = (address, name) => [...(exempt.get(address)?.get(name) ?? [])];
+  const uneven = forms.flatMap((form) => [...form.targets].flatMap(([address, line]) => [...form.fields].flatMap((name) => {
+    const missing = new Set([...form.targets.keys()].flatMap((other) => groups(other, name)));
+    groups(address, name).forEach((group) => missing.delete(group));
+    return missing.size ? [`${file}:${line}: sends ${name} to ${address}, where no exclusion names it for ${[...missing].sort().join(', ')}`] : [];
+  })));
+  const exempted = forms.some(({ targets, fields }) => [...targets.keys()].some((address) => [...fields].some((name) => groups(address, name).length)));
+  const known = ADDRESSES_READ_BY_HAND.get(file.replaceAll(path.sep, '/')) ?? [];
+  return [...uneven, ...unread.filter(({ value }) => exempted && !known.includes(value))
+    .map(({ line, value }) => `${file}:${line}: a script sets an address that this check cannot read, or not for which form: ${value}`)];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1155,7 +1199,7 @@ test('shouldExemptTheSameFields_forEveryButtonOfAForm', () => {
   let forms = 0;
   const problems = pages.flatMap((name) => {
     const source = fs.readFileSync(path.join(PAGES_DIR, name), 'utf8');
-    forms += formsWithSeveralAddresses(source).length;
+    forms += postedForms(source).forms.filter(({ targets }) => targets.size > 1).length;
     return unevenButtons(name, source, exempt);
   });
   assert.ok(forms >= 10, `expected 10+ forms with several addresses, found ${forms}`);
@@ -1168,7 +1212,24 @@ test('shouldExemptTheSameFields_forEveryButtonOfAForm', () => {
   const notes = (...groups) => new Map([['notes', new Set(groups)], ['other', new Set(['xss'])]]);
   assert.deepEqual(unevenButtons('p.jsp', page, new Map([['/a/Save', notes('sqli', 'xss')], ['/a/Copy', notes('xss')], ['/a/Cut', notes('sqli', 'xss')]])),
     ['p.jsp:2: sends notes to /a/Cancel, where no exclusion names it for sqli, xss',
-      'p.jsp:4: sends notes to /a/Copy, where no exclusion names it for sqli']);
+      'p.jsp:4: sends notes to /a/Copy, where no exclusion names it for sqli',
+      'p.jsp:4: a script sets an address that this check cannot read, or not for which form: "/a/Else"']);
+});
+
+test('shouldNameThePage_whenTheAddressOfAScriptCannotBeRead', () => {
+  const exempt = new Map([['/a/Save', new Map([['notes', new Set(['sqli'])]])]]);
+  const page = (script, field = 'notes') => `<form method="post" name="F" action="/a/Save"><textarea name="${field}"></textarea></form>\n<form></form>\n${script}`;
+  for (const script of ['document.F.action = target;', "var target = '/a/Copy'; document.F.action = target;", "document.F.action = '/a/' + kind;",
+    "form.action = '/a/Save';", "document.forms['F_' + id].action = '/a/Copy';", "form.setAttribute('action', '/a/Copy');", "$('#F').attr('action', url);", "button.formAction = '/a/Copy';"]) {
+    const problems = unevenButtons('p.jsp', page(script), exempt);
+    assert.equal(problems.length, 1, script);
+    assert.match(problems[0], /^p\.jsp:3: a script sets an address that this check cannot read, or not for which form: /);
+    assert.deepEqual(unevenButtons('p.jsp', page(script, 'other'), exempt), [], 'no field of the page has an exclusion');
+  }
+  for (const script of ["// document.F.action = target;", "let saved = ''; saved = document.F.action; document.F.action = saved;",
+    'document.F.action = "a/Save?x=" + y;', 'document.F.action = "/<%= home %>/a/Save";', 'if (document.F.action == target) go();']) {
+    assert.deepEqual(unevenButtons('p.jsp', page(script), exempt), [], script);
+  }
 });
 
 test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFixes', () => {
