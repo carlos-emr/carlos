@@ -60,6 +60,7 @@
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
 "http://www.w3.org/TR/html4/loose.dtd">
 
+<%@page import="io.github.carlos_emr.carlos.lab.gate.ViewLinkReq2Action" %>
 <%@page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.forms.FormsDao" %>
@@ -76,7 +77,12 @@
     String rptId = request.getParameter("rptid"); //this is the lab no.
     String reqId = request.getParameter("reqid"); //already has a link
     String linkReqId = request.getParameter("linkReqId"); //internal - make the link
-    String demographicNo = request.getParameter("demographicNo");
+    // The patient the report is filed under decides which requisitions are listed (ViewLinkReq2Action);
+    // the opener's own patient number counts only for a report that has no patient yet.
+    String demographicNo = (String) request.getAttribute(ViewLinkReq2Action.REQUISITION_PATIENT);
+    if (demographicNo == null) {
+        demographicNo = request.getParameter("demographicNo");
+    }
 
     String sql = null;
     String reqDateLink = "";
@@ -178,7 +184,7 @@
         }
 
 
-    } else { //Make the link
+    } else if (request.getAttribute(ViewLinkReq2Action.REQUISITION_UNAVAILABLE) == null) { //Make the link
 
         if (linkReqId.equals("-1")) {
             LabRequestReportLink.delete(table, Long.valueOf(rptId));

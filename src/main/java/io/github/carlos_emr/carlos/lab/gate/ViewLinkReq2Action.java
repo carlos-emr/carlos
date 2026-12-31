@@ -15,9 +15,18 @@ package io.github.carlos_emr.carlos.lab.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import java.util.List;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -30,9 +39,23 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * trigger is supplied (CSRF hardening). GET without trigger params is
  * allowed so the initial form renders via popup/navigation.
  *
+ * <p>A report that is filed under a patient is linked only with a requisition of that patient: the
+ * window lists that patient's requisitions, whatever patient the request names, and a choice of
+ * another patient's requisition is not saved. A report without a patient has nothing to compare
+ * with, so its window keeps every requisition.</p>
+ *
  * @since 2026-04-13
  */
 public final class ViewLinkReq2Action extends ActionSupport {
+
+    /** Request attribute: the patient whose requisitions the window lists; absent for a report without a patient. */
+    public static final String REQUISITION_PATIENT = "requisitionPatient";
+
+    /** Request attribute: the chosen requisition is not one of the report's patient, so nothing may be saved. */
+    public static final String REQUISITION_UNAVAILABLE = "requisitionUnavailable";
+
+    /** The value of the choice that removes the link. */
+    private static final String NO_REQUISITION = "-1";
 
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
@@ -64,6 +87,57 @@ public final class ViewLinkReq2Action extends ActionSupport {
             return NONE;
         }
 
+        List<Integer> patients = reportPatients(request.getParameter("table"), request.getParameter("rptid"));
+        if (!patients.isEmpty()) {
+            int named = ConversionUtils.fromIntString(request.getParameter("demographicNo"));
+            request.setAttribute(REQUISITION_PATIENT,
+                    Integer.toString(patients.contains(named) ? named : patients.getFirst()));
+            if (linkReqId != null && !linkReqId.isEmpty() && !NO_REQUISITION.equals(linkReqId)
+                    && patients.stream().noneMatch(patient -> isRequisitionOf(patient, linkReqId))) {
+                request.setAttribute(REQUISITION_UNAVAILABLE, true);
+            }
+        }
+
         return SUCCESS;
+    }
+
+    /** The patients a report is filed under; empty while nobody has matched it. */
+    private static List<Integer> reportPatients(String table, String reportId) {
+        String labType = "hl7TextMessage".equals(table) ? "HL7"
+                : "labPatientPhysicianInfo".equals(table) ? "CML" : null;
+        int labNo = ConversionUtils.fromIntString(reportId);
+        if (labType == null || labNo <= 0) {
+            return List.of();
+        }
+        return SpringUtils.getBean(PatientLabRoutingDao.class).findByLabNoAndLabType(labNo, labType).stream()
+                .map(PatientLabRouting::getDemographicNo)
+                .filter(patient -> patient != null && patient > 0)
+                .distinct().toList();
+    }
+
+    /**
+     * Tells whether a choice of the window ({@code form:<table>:<id>} or {@code eform:<fid>:<fdid>})
+     * is one that the window lists for {@code patient}.
+     */
+    private static boolean isRequisitionOf(Integer patient, String choice) {
+        String[] parts = choice.split(":");
+        if (parts.length < 3) {
+            return false;
+        }
+        int id = ConversionUtils.fromIntString(parts[2]);
+        if ("eform".equals(parts[0])) {
+            EFormData requisition = SpringUtils.getBean(EFormDataDao.class).find(id);
+            return requisition != null && patient.equals(requisition.getDemographicId());
+        }
+        if (!CarlosProperties.getInstance().isOntarioBillingRegion()) {
+            return false;
+        }
+        FormsDao forms = SpringUtils.getBean(FormsDao.class);
+        List<Object[]> requisitions = switch (parts[1]) {
+            case "formLabReq07" -> forms.findIdFormCreatedAndPatientNameFromFormLabReq07(patient.toString());
+            case "formLabReq10" -> forms.findIdFormCreatedAndPatientNameFromFormLabReq10(patient.toString());
+            default -> List.of();
+        };
+        return requisitions.stream().anyMatch(row -> Integer.valueOf(id).equals(row[0]));
     }
 }
