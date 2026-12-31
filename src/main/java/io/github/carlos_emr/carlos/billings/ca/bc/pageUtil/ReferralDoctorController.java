@@ -1,7 +1,55 @@
-/*
- * SPDX-FileCopyrightText: 2026 CARLOS Contributors
- * SPDX-License-Identifier: AGPL-3.0-or-later
+/**
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ 
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from AddReferralDoc2Action.java.
  */
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ * Modifications by CARLOS Contributors, 2026: rewritten from ViewBillingAddReferralDoc2Action.java.
+ */
+
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -67,16 +115,18 @@ public class ReferralDoctorController {
     @PostMapping("/billing/CA/BC/AddReferralDoc")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     public String save(@ModelAttribute ReferralDoctorForm form, HttpServletRequest request, Model model) {
-        Billingreferral stored = form.id() == null ? null : stored(form.id());
-        boolean saved = stored == null ? doctors.add(form.referral_no(), form::putInto, request)
-                : doctors.change(form.id(), form.referral_no(), form::putInto, request);
+        boolean saved;
+        if (form.id() == null) {
+            saved = doctors.add(form.referral_no(), form::putInto, request);
+        } else {
+            stored(form.id());
+            saved = doctors.change(form.id(), form.referral_no(), form::putInto, request);
+        }
         if (saved) {
             return list(ANYBODY, model);
         }
         model.addAttribute("Error", "Billing # already in use");
-        if (stored != null) {
-            model.addAttribute("doctor", ReferralDoctorForm.of(stored));
-        }
+        model.addAttribute("doctor", form);
         return FORM;
     }
 

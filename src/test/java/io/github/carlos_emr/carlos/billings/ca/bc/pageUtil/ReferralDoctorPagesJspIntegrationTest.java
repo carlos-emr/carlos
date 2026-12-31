@@ -87,6 +87,20 @@ class ReferralDoctorPagesJspIntegrationTest {
         assertThat(fields(page)).hasSize(11).doesNotContainKey("id").allSatisfy((_, value) -> assertThat(value).isEmpty());
     }
 
+    /** A refused new doctor is still a new one. */
+    @Test
+    void shouldKeepWhatWasTyped_whenANewDoctorWasRefused() throws Exception {
+        ReferralDoctorForm unsaved = new ReferralDoctorForm(null, "90001", "FAKE-Last", null, null, null, null, null, null,
+                null, null, null);
+
+        Document page = render(FORM, "", Map.of("doctor", unsaved, "Error", "Billing # already in use"));
+
+        assertThat(page.select(".alert-danger").text()).contains("Billing # already in use");
+        assertThat(page.select("legend").text()).isEqualTo("Add Referral Doctor");
+        assertThat(fields(page)).doesNotContainKey("id").containsEntry("referral_no", "90001").containsEntry("last_name", "FAKE-Last")
+                .containsEntry("fax", "");
+    }
+
     @Test
     void shouldLinkEachDoctor_toTheForm() throws Exception {
         Billingreferral doctor = new Billingreferral();

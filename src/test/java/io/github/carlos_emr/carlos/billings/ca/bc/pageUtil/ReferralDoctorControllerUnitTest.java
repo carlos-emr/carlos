@@ -95,6 +95,11 @@ class ReferralDoctorControllerUnitTest {
         send("POST", "AddReferralDoc", parameters);
     }
 
+    private static ReferralDoctorForm typed(Integer id) {
+        return new ReferralDoctorForm(id, "90001", "FAKE-Last", "FAKE-First", "FAKE-Specialty", "1 FAKE Street", "Unit FAKE",
+                "Faketown", "BC", "V0V0V0", "604-555-0100", "604-555-0101");
+    }
+
     private void assertPage(String page) {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/CA/BC/" + page + ".jsp");
@@ -218,15 +223,16 @@ class ReferralDoctorControllerUnitTest {
     }
 
     @Test
-    void shouldSayThatTheBillingNumberIsInUse_whenAnotherDoctorHasIt() throws Exception {
+    void shouldKeepWhatWasTyped_whenAnotherDoctorHasTheBillingNumber() throws Exception {
         save();
         assertPage("billingAddReferralDoc");
         assertThat(request.getAttribute("Error")).isEqualTo("Billing # already in use");
+        assertThat(request.getAttribute("doctor")).isEqualTo(typed(null));
 
         save("id", "7");
         assertPage("billingAddReferralDoc");
         assertThat(request.getAttribute("Error")).isEqualTo("Billing # already in use");
-        assertThat(((ReferralDoctorForm) request.getAttribute("doctor")).id()).isEqualTo(7);
+        assertThat(request.getAttribute("doctor")).isEqualTo(typed(7));
         verify(doctors, never()).named(any());
     }
 }

@@ -141,17 +141,17 @@
         <% }%>
 
         <%
-            // The doctor whom the list opened. The form posts the id back, so AddReferralDoc updates the row instead of
-            // adding another.
+            // The doctor whom the list opened, or what was typed if the save was refused. The form posts the id back, so
+            // AddReferralDoc updates the row instead of adding another; a new doctor has none.
             ReferralDoctorForm doctor = (ReferralDoctorForm) request.getAttribute("doctor");
         %>
         <form name="AddReferralDocForm" id="addReferralDocform" action="${pageContext.request.contextPath}/billing/CA/BC/AddReferralDoc" method="post"
               onsubmit="return checkBillingNumber(event);">
-            <% if (doctor != null) { %>
+            <% if (doctor != null && doctor.id() != null) { %>
             <input type="hidden" name="id" value="<carlos:encode value='<%= String.valueOf(doctor.id()) %>' context="htmlAttribute"/>"/>
             <% } %>
             <fieldset>
-                <legend><%=(doctor == null) ? "Add" : "Update"%> Referral Doctor</legend>
+                <legend><%=(doctor == null || doctor.id() == null) ? "Add" : "Update"%> Referral Doctor</legend>
                 <label for="referral_no">Billing #:</label><input type="text" name="referral_no" id="referral_no" value="<carlos:encode value='<%= doctor == null ? null : doctor.referral_no() %>' context="htmlAttribute"/>" /><br>
                 <label for="last_name">Last Name:</label><input type="text" name="last_name" id="last_name" value="<carlos:encode value='<%= doctor == null ? null : doctor.last_name() %>' context="htmlAttribute"/>" /> <label for="first_name">First Name:</label><input type="text" name="first_name" id="first_name" value="<carlos:encode value='<%= doctor == null ? null : doctor.first_name() %>' context="htmlAttribute"/>" /><br/>
                 <label for="specialty">Specialty:</label><input type="text" name="specialty" id="specialty" value="<carlos:encode value='<%= doctor == null ? null : doctor.specialty() %>' context="htmlAttribute"/>" /></br>
