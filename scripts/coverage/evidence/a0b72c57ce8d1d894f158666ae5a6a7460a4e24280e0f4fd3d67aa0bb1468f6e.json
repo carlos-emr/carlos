@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "79c805fa61e65571e7781e36232dd3b2ef1f31c9",
+  "comparisonSha256": "63c4111cd5a41b4770e8743b5c72cee939f696d27c3a3466d7d9a207e3d6f78d",
+  "baselineCommit": "222948eaec2dd45f7c99ca3e34312f110404ef13",
+  "baselineSourceTree": "79c805fa61e65571e7781e36232dd3b2ef1f31c9",
+  "baselineReportSha256": "0ca018456ede0a8817868f3597bfafce260ab52c8b220528a270024c62cf56e9",
+  "baselineLane": "PR #6157 after merging release/2026.08: focused prevention Drools (DTaP-IPV, Td, Pneu-C/Rota, influenza, mammography, varicella, CIG date review), calendar-day/month, print and H2 persistence integration tests. Temurin 25.0.5+8, JaCoCo 0.8.16, one Surefire fork. The complete release lane is separate.",
+  "baselineTestCounts": {
+    "tests": 369,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestRunCommit": "222948eaec2dd45f7c99ca3e34312f110404ef13",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted Surefire manifest, one <sha256>  <filename> line per report",
+  "baselineTestReportsSha256": "2aae18b2f8ef710972ca8a8e96f1ae099b5c25f1ca6ebf09d02d028beace669c",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/Prevention.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 38,
+      "sourceBlob": "88f56132fb8314d312227590a9216e90a8234f66"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}
