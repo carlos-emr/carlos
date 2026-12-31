@@ -39713,7 +39713,9 @@
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java",
-          "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java"
+          "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java",
+          "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java",
+          "src/main/java/io/github/carlos_emr/carlos/prescript/service/RxSavedDrugService.java"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
         "tests": [
@@ -39733,8 +39735,8 @@
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java#shouldRequireAnEndDate_whenTheImportedRenewalHasNoRepresentableTreatmentCourse",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java#shouldHonorClearedDuration_whenCopyingADetailedFavorite",
           "src/test/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionDataRenewalDefaultsIntegrationTest.java#shouldIssueFromAStoredFavoriteWithoutLosingItsCourse",
-          "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerWriteIsolationUnitTest.java#shouldIssueTheUnchangedFavoriteCourseFromTheLegacyForm",
-          "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerWriteIsolationUnitTest.java#shouldKeepEveryDraftUnchanged_whenALegacyFavoriteStillNeedsAnEndDate",
+          "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java#shouldLeaveStoredFavoriteCourseUnchangedOnBlur",
+          "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java#shouldKeepEveryCardUnchanged_whenAFavoriteOnTheSecondCardNeedsAnEndDate",
           "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java#shouldRefuseAnUnusableFavoriteEndAndAllowRetryOnTheSameDraft",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceEndpointTest.java#shouldRefuseAnUnchangedRenewal_whenSingleDrugWriteReceivesItsPrompt",
           "src/test/java/io/github/carlos_emr/carlos/webserv/rest/RxWebServiceUnitTest.java#shouldRequireAnEndDate_whenUpdatingAnIncompleteImportedRenewal",
@@ -40214,7 +40216,7 @@
       }
     },
     "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupFormController reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions.",
-    "sha256": "2da809e64a715f4f789b58028ff7d54dda4645bd080febbe18dae14e12dd0672"
+    "sha256": "f45286826041a59b9a9aeb40c4fe69645fbfa1b30a2911e748dbcf9f7e9e21eb"
   },
   "root": "cds:OmdCds",
   "schemas": [

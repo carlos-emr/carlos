@@ -433,7 +433,7 @@ class CdsExportMedicationCaptureMariaDbIntegrationTest {
     void shouldCarryTheCurrentRowOfAStoredImportedPrescription_throughExportAndImport(
             @org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
         // An imported prescription, written by the real persister and DAO, is then hidden from
-        // the CPP (RxHideCppController updates hide_cpp in place). The row read back through the
+        // the CPP (RxSavedDrugService updates hide_cpp in place). The row read back through the
         // owning DAO reconciles without a hold; the retained assembler adds
         // CARLOS.Medication.CurrentSource.v1 with that stored row; the composed, schema-valid
         // document is read by the CARLOS importer, which keeps the carrier as protected source.

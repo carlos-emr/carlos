@@ -134,7 +134,6 @@
 18	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/wcbForms.jsp
 18	3	src/main/webapp/WEB-INF/jsp/calendar/oscarCalendarPopup.jsp
 22	0	src/main/webapp/WEB-INF/jsp/carlosrx/AddReaction2.jsp
-2	0	src/main/webapp/WEB-INF/jsp/carlosrx/AddRxComment.jsp
 5	0	src/main/webapp/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp
 10	0	src/main/webapp/WEB-INF/jsp/carlosrx/ChooseDrug.jsp
 3	0	src/main/webapp/WEB-INF/jsp/carlosrx/CopyFavorites2.jsp
@@ -149,7 +148,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/carlosrx/Print.jsp
 12	0	src/main/webapp/WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp
 7	1	src/main/webapp/WEB-INF/jsp/carlosrx/RenalDosing.jsp
-29	0	src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp
+28	0	src/main/webapp/WEB-INF/jsp/carlosrx/SearchDrug.jsp
 5	0	src/main/webapp/WEB-INF/jsp/carlosrx/SelectPharmacy2.jsp
 6	0	src/main/webapp/WEB-INF/jsp/carlosrx/SelectReason.jsp
 4	0	src/main/webapp/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp
@@ -165,7 +164,6 @@
 1	0	src/main/webapp/WEB-INF/jsp/carlosrx/activeAllergies.jspf
 17	0	src/main/webapp/WEB-INF/jsp/carlosrx/allergyRecords.jspf
 2	0	src/main/webapp/WEB-INF/jsp/carlosrx/chartDrugProfile.jsp
-2	0	src/main/webapp/WEB-INF/jsp/carlosrx/completeMedRec.jsp
 5	0	src/main/webapp/WEB-INF/jsp/carlosrx/displayMedHistory.jsp
 26	0	src/main/webapp/WEB-INF/jsp/carlosrx/prescribe.jsp
 2	0	src/main/webapp/WEB-INF/jsp/carlosrx/updateForm.jsp
@@ -468,7 +466,7 @@
 1	0	src/main/webapp/WEB-INF/jsp/layouts/html_top.jspf
 3	0	src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp
 6	0	src/main/webapp/WEB-INF/jsp/messenger/CreateMessage.jsp
-17	0	src/main/webapp/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp
+16	0	src/main/webapp/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp
 49	5	src/main/webapp/WEB-INF/jsp/messenger/DisplayMessages.jsp
 4	0	src/main/webapp/WEB-INF/jsp/messenger/SentMessage.jsp
 3	20	src/main/webapp/WEB-INF/jsp/messenger/Transfer/SelectItems.jsp
@@ -591,7 +589,6 @@
 88	0	src/main/webapp/WEB-INF/jsp/report/reportonbilledphcp.jsp
 18	0	src/main/webapp/WEB-INF/jsp/report/reportonbilledvisitprovider.jsp
 21	0	src/main/webapp/WEB-INF/jsp/rx/AddReaction2.jsp
-2	0	src/main/webapp/WEB-INF/jsp/rx/AddRxComment.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/ChooseAllergy2.jsp
 11	1	src/main/webapp/WEB-INF/jsp/rx/ChooseDrug.jsp
 3	0	src/main/webapp/WEB-INF/jsp/rx/CopyFavorites2.jsp
@@ -606,10 +603,10 @@
 2	0	src/main/webapp/WEB-INF/jsp/rx/Print.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/PrintDrugProfile2.jsp
 13	1	src/main/webapp/WEB-INF/jsp/rx/RenalDosing.jsp
-30	0	src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp
+29	0	src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/SelectPharmacy2.jsp
 6	0	src/main/webapp/WEB-INF/jsp/rx/SelectReason.jsp
-28	4	src/main/webapp/WEB-INF/jsp/rx/ShowAllergies2.jsp
+27	4	src/main/webapp/WEB-INF/jsp/rx/ShowAllergies2.jsp
 3	0	src/main/webapp/WEB-INF/jsp/rx/ShowPreviousPrints.jsp
 11	1	src/main/webapp/WEB-INF/jsp/rx/SideLinksEditFavorites2.jsp
 5	0	src/main/webapp/WEB-INF/jsp/rx/SideLinksNoEditFavorites.jsp
@@ -620,7 +617,6 @@
 55	0	src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp
 39	0	src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp
 2	0	src/main/webapp/WEB-INF/jsp/rx/chartDrugProfile.jsp
-2	0	src/main/webapp/WEB-INF/jsp/rx/completeMedRec.jsp
 7	0	src/main/webapp/WEB-INF/jsp/rx/displayMedHistory.jsp
 154	0	src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp
 2	0	src/main/webapp/WEB-INF/jsp/rx/updateForm.jsp

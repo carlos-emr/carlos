@@ -192,7 +192,8 @@ test('both editors load the shared calculation handlers and submit only to their
         window.updateQty({id: 'quantity_42', value: '10'});
         window.parseIntr({id: 'instructions_42', value: 'Take 1 daily'});
         assert.deepEqual(requests.map(request => request.url),
-            ['/clinic/' + workspace + '/WriteScript', '/clinic/' + workspace + '/UpdateScript']);
+            ['/clinic/' + workspace + '/writeScriptUpdateQuantity',
+                '/clinic/' + workspace + '/writeScriptParseInstructions']);
         assert.equal(requests[0].options.failureTimeoutMs, 15000);
         assert.equal(requests[1].options.synchronous, true);
     }

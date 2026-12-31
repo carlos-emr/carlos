@@ -3,7 +3,7 @@
  * Source tests for the links that open the add/edit immunization form (issue #6999).
  *
  * The form is shown by the read route /prevention/ViewAddPreventionData and saved by the POST-only
- * route /prevention/AddPrevention. The flowsheet and health tracker pages opened the save route in a
+ * route /prevention/AddPrevention; its buttons Save & Submit and Delete have POST-only routes too. The flowsheet and health tracker pages opened the save route in a
  * popup, which is a GET, so every "add" button and every recorded immunization answered HTTP 405.
  *
  * Run with:
@@ -18,6 +18,7 @@ const test = require('node:test');
 const WEBAPP = path.join(__dirname, '..', 'src', 'main', 'webapp');
 const MEASUREMENTS = path.join(WEBAPP, 'WEB-INF', 'jsp', 'encounter', 'oscarMeasurements');
 const SAVE_ROUTE = '/prevention/AddPrevention';
+const WRITE_ROUTES = [SAVE_ROUTE, '/prevention/AddPreventionAndSubmit', '/prevention/DeletePrevention'];
 const VIEW_ROUTE = '/prevention/ViewAddPreventionData';
 
 /** Every page, fragment and script of the web application, as [relative path, source]. */
@@ -48,7 +49,7 @@ test('shouldOpenTheImmunizationForm_atItsViewRoute', () => {
 test('shouldNeverPutParametersOnTheSaveRoute_inAnyPage', () => {
   // A query string on the save route is the mark of a link: saves post their fields in the body.
   const offenders = webSources()
-    .filter(([, source]) => source.includes(`${SAVE_ROUTE}?`))
+    .filter(([, source]) => WRITE_ROUTES.some((route) => source.includes(`${route}?`)))
     .map(([file]) => file);
   assert.deepEqual(offenders, []);
 });
@@ -58,13 +59,15 @@ test('shouldPostEveryUseOfTheSaveRoute_fromAFormOrAFetch', () => {
   for (const [file, source] of webSources()) {
     const lines = source.split('\n');
     lines.forEach((line, index) => {
-      if (!line.includes(SAVE_ROUTE) || line.includes('<%--')) { return; }
+      if (!WRITE_ROUTES.some((route) => line.includes(route)) || line.includes('<%--')) { return; }
       // The request that names the route also names its method: on the <form> tag itself, or in
       // the fetch() call a few lines below a `var url = ...` assignment.
       const nearby = lines.slice(index, index + 6).join('\n');
-      uses.push({ where: `${file}:${index + 1}`, post: /method\s*[=:]\s*["']post["']/i.test(nearby) });
+      // A button with an address of its own sends the form that it stands in.
+      const button = /formaction=/.test(line);
+      uses.push({ where: `${file}:${index + 1}`, post: button || /method\s*[=:]\s*["']post["']/i.test(nearby) });
     });
   }
-  assert.ok(uses.length >= 3, 'expected the immunization, Rh injection and Rh immune globulin forms');
+  assert.ok(uses.length >= 5, 'expected the immunization form with two buttons, the Rh injection and Rh immune globulin forms');
   assert.deepEqual(uses.filter((use) => !use.post).map((use) => use.where), []);
 });

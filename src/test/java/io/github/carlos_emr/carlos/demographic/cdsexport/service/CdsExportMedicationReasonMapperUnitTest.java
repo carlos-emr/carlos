@@ -36,8 +36,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Medication reasons ({@code drugReason}) as CARLOS writes them: the Rx reason page
- * ({@code RxReasonController}, primary checkbox, archive with a reason) and the prescription page
- * ({@code RxWriteScriptController}, always unflagged, empty comments).
+ * ({@code DrugReasonController}, primary checkbox, archive with a reason) and the prescription page
+ * ({@code RxStashSaveService}, always unflagged, empty comments).
  */
 @Tag("unit")
 @Tag("cds-export")

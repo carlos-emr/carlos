@@ -49,5 +49,12 @@ public interface DrugReasonDao extends AbstractDao<DrugReason>, CdsExportPatient
 
     List<DrugReason> getReasonsForDrugID(Integer drugId, boolean onlyActive);
 
+    /**
+     * Archives a reason that is still active. Changes nothing else in the row.
+     *
+     * @return the number of changed rows, 0 or 1
+     */
+    int archiveIfActive(int id, String archivedReason);
+
     List<DrugReason> getReasonsByIcd9CodeAndDemographicNo(String icd9Code, Integer demographicNo);
 }

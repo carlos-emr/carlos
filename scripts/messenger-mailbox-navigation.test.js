@@ -60,8 +60,21 @@ test('bulk operations submit CSRF-protected POSTs while navigation stays free of
     assert.match(messages[0], /method="post"/);
     // The shared CsrfGuardScriptInjectionFilter populates the POST token.
     assert.doesNotMatch(messages[1], /<csrf:tokenname\/>/);
-    for (const button of ['btnDelete', 'btnRead', 'btnUnread']) {
-        assert.ok(messages[1].includes('name="' + button + '"'));
-        assert.doesNotMatch(source, new RegExp('href="[^"\\n]*[?&]' + button + '='));
+    for (const address of ['ArchiveMessages', 'MarkMessagesRead', 'MarkMessagesUnread', 'ReDisplayMessages']) {
+        const buttons = messages[1].match(new RegExp('<button formaction="[^\\n]*listAddress \\+ "' + address
+            + '" \\+ listQuery[^\\n]* type="submit"', 'g')) || [];
+        assert.equal(buttons.length, 2, address + ' above and below the list');
+        assert.doesNotMatch(source, new RegExp('href="[^"\\n]*/messenger/' + address));
     }
+});
+
+test('"all messages" below the messages of a patient stays with this patient and keeps the order', () => {
+    const page = fs.readFileSync(path.join(__dirname,
+        '../src/main/webapp/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp'), 'utf8');
+    const link = page.match(/<a\s+href="((?:(?!<a\s)[\s\S])*?)">\s*<fmt:message key="messenger\.DisplayMessages\.msgAllMessage"\/>/);
+    assert.ok(link, 'the link exists');
+    const values = {listAddress: '/carlos/messenger/DisplayDemographicMessages?demographic_no=42', orderby: '!date'};
+    const address = link[1].replace(/<carlos:encode value='<%= (\w+) %>' context="\w+"\/>/g, (_, name) => values[name])
+        .replaceAll('&amp;', '&');
+    assert.equal(address, '/carlos/messenger/DisplayDemographicMessages?demographic_no=42&orderby=!date&moreMessages=true');
 });

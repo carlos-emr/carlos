@@ -88,6 +88,8 @@ class MessengerJspRouteMigrationTest {
                 .contains("<c:if test=\"${canCurrentEncounter}\">")
                 .contains("name=\"item\" value=\"prescriptions\"")
                 .contains("name=\"previewItem\"")
+                .contains("form.action = '${pageContext.request.contextPath}/messenger/PreviewChartItem';")
+                .contains("form.action = '${pageContext.request.contextPath}/messenger/Doc2PDF';")
                 // Items are offered only with the read Doc2PDF enforces, and the encounter is not
                 // even looked up without _eChart read (its existence and timestamp are chart data).
                 .contains("MsgPdfAttachmentResolver.canReadItem(")

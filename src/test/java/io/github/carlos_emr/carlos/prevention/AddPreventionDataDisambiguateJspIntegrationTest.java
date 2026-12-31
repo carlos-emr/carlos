@@ -341,7 +341,8 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
                         .parameter("prevention", "Tdap").parameter("snomedId", SNOMED_ID)
                         .render(AddPreventionDataDisambiguateJspIntegrationTest::signIn).assertOk().document();
                 assertThat(html.select("input[name=snomedId]").val()).isEqualTo(SNOMED_ID);
-                assertThat(html.select("input[name=action]")).hasSize(patient == MARKUP_PATIENT ? 2 : 1);
+                assertThat(html.select("#savePrevention")).hasSize(1);
+                assertThat(html.select("#savePreventionAndSubmit")).hasSize(patient == MARKUP_PATIENT ? 1 : 0);
             }
         } finally {
             if (old == null) properties.remove("dhir.enabled");

@@ -5,7 +5,7 @@
  *   (tickler/ViewTicklerSuggestedText) > Add Text > Save (tickler/EditTicklerTextSuggest); the
  *   reloaded New Tickler offers it > Save; Suggested Text > ">>" (inactive) > Save; Schedule >
  *   WorkFlow (oscarWorkflow/WorkFlowList) only when WORKFLOW=yes; E-Chart > Documents > owned PDF
- *   (showDocument) > "open ticklers" (ticklerDemoMain) > Complete (tickler/DbTicklerDemoMain).
+ *   (showDocument) > "open ticklers" (ticklerDemoMain) > Complete (tickler/CompletePatientTicklers).
  * Asserts the owned suggestion row (active, creator), that saving the suggestion page leaves every
  * pre-existing suggestion untouched, the tickler saved from the suggestion, deactivation removing
  * the offer, that EditTicklerTextSuggest refuses GET, and the Complete status change.
@@ -163,7 +163,7 @@ async function workflow(s) {
   await s.step('EditTicklerTextSuggest refuses GET with 405 and changes nothing', async () => {
     const id = sql.value(`SELECT id FROM tickler_text_suggest WHERE suggested_text=${S} AND id>${baselineMax}`);
     const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl,
-      `/tickler/EditTicklerTextSuggest?method=updateTextSuggest&activeText=${id}&inactiveText=0`), { maxRedirects: 0 });
+      `/tickler/EditTicklerTextSuggest?activeText=${id}&inactiveText=0`), { maxRedirects: 0 });
     h.assert(response.status() === 405, `GET EditTicklerTextSuggest answered HTTP ${response.status()}`);
     h.assert(sql.value(ownedSuggestion) === '1:0' && existing() === before, 'A refused GET changed suggestions');
   });
@@ -174,14 +174,14 @@ async function workflow(s) {
     sql.rows(`SELECT * FROM tickler_comments WHERE tickler_no=${ticklerNo}`),
     sql.rows(`SELECT * FROM ticklerdocs WHERE tickler_id=${ticklerNo}`),
   ]);
-  await s.step('Tickler routes refuse cross-operation dispatch and malformed suggested-text lists without writes',async()=>{
+  await s.step('Tickler routes refuse the form of each other and malformed suggested-text lists without writes',async()=>{
     h.assert(/^[1-9]\d*$/.test(ticklerNo),'Ambiguous owned task identity');
     const initial=taskSnapshot(),id=sql.value(`SELECT id FROM tickler_text_suggest WHERE suggested_text=${S} AND id>${baselineMax}`);
     const day=sql.value(`SELECT DATE_FORMAT(service_date,'%Y-%m-%d') FROM tickler WHERE tickler_no=${ticklerNo}`);
     for(const [route,form] of [
-      ['EditTicklerTextSuggest',{method:'editTickler',ticklerNo,status:'C',priority:'High',assignedToProviders:provider,xml_appointment_date:day}],
-      ['EditTickler',{method:'updateTextSuggest',activeText:id,inactiveText:'0'}],
-      ['EditTicklerTextSuggest',{method:'updateTextSuggest'}],
+      ['EditTicklerTextSuggest',{ticklerNo,status:'C',priority:'High',assignedToProviders:provider,xml_appointment_date:day}],
+      ['EditTickler',{activeText:id,inactiveText:'0'}],
+      ['EditTicklerTextSuggest',{}],
     ]) {
       const response=await authenticatedProbe(s,h.appUrl(s.config.baseUrl,'/tickler/'+route),
         {method:'POST',allowPost:true,mutatingPost:true,form});
@@ -234,7 +234,7 @@ async function workflow(s) {
     console.log('  PASS tickler-refusals: reconciled the exact owned iframe 403 after UI and no-write checks');
     const reader={...s,context};
     for(const [route,options] of [
-      ['/tickler/EditTicklerTextSuggest',{method:'POST',allowPost:true,mutatingPost:true,form:{method:'updateTextSuggest'}}],
+      ['/tickler/EditTicklerTextSuggest',{method:'POST',allowPost:true,mutatingPost:true,form:{activeText:'0',inactiveText:'0'}}],
       ['/tickler/AddTickler',{method:'POST',allowPost:true,mutatingPost:true,form:{demo:s.patient,message:loginMarker}}],
       ['/tickler/ForwardDemographicTickler?demographic_no='+s.patient,{}],
     ]) {
@@ -292,7 +292,7 @@ async function workflow(s) {
     });
   }
 
-  await s.step('E-Chart document > open ticklers > Complete (DbTicklerDemoMain) completes the owned tickler', async () => {
+  await s.step('E-Chart document > open ticklers > Complete (CompletePatientTicklers) completes the owned tickler', async () => {
     const owner = fs.statSync(store);
     fs.writeFileSync(docFile, textPdf(marker), { flag: 'wx', mode: 0o640 });
     fs.chownSync(docFile, owner.uid, owner.gid);

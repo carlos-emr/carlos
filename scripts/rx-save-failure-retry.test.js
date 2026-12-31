@@ -12,7 +12,7 @@ test('late Rx fault rejects an unowned scope before producing executable SQL',()
 });
 
 test('Rx fault accounting removes a wrapper-attributed error only with the one owned response and preserves unrelated diagnostics',()=>{
-  const base='https://127.0.0.1/carlos',owned={status:500,method:'POST',url:base+'/rx/WriteScript'},wrapped={type:'error',text:'Failed to load resource: the server responded with a status of 500 ()',location:{url:base+'/csrfguard'}};
+  const base='https://127.0.0.1/carlos',owned={status:500,method:'POST',url:base+'/rx/writeScriptSaveAllDrugs'},wrapped={type:'error',text:'Failed to load resource: the server responded with a status of 500 ()',location:{url:base+'/csrfguard'}};
   const other={type:'error',text:'unrelated application error',location:{url:base+'/other'}};
   const session={config:{baseUrl:new URL(base)},recorder:{badResponses:[owned],consoleIssues:[wrapped,other],requestFailures:[]}},mark={responses:0,console:0,failures:0};
   consumeRxRefusal(session,mark,500);assert.deepEqual(session.recorder.badResponses,[]);assert.deepEqual(session.recorder.consoleIssues,[other]);

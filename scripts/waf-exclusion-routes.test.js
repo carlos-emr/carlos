@@ -968,6 +968,8 @@ const ADDRESSES_READ_BY_HAND = new Map([
   // acknowledgeForm_<segment>: comment (rule 1120) and label (1160).
   ['lab/CA/ALL/labDisplay.jsp', ['"lab/CA/ALL/PrintPDF"']],
   ['lab/CA/ALL/labDisplayAjax.jsp', ['"<%=request.getContextPath()%>/lab/CA/ALL/PrintPDF"']],
+  // RxStashForm sends the number of a card and its version, to editStashCard or deleteStashCard.
+  ['rx/WriteScript.jsp', ['"${carlos:forJavaScript(ctx)}/rx/" + operation']],
   // The address of serviceform itself.
   ['tickler/ticklerAdd.jsp', ['"<%= request.getContextPath() %>/tickler/DbTicklerAdd?writeToEncounter=true"',
     '"<%= request.getContextPath() %>/tickler/DbTicklerAdd"']],
@@ -1332,7 +1334,7 @@ test('shouldExpandAlternationsAndOptionalGroups_intoRequiredRoutes', () => {
     ['ws/rs/eform/json', 'ws/services/eform/json']);
   assert.deepEqual(expandRoutePattern('ws/(?:rs|services)/eform/(?:[0-9]+/)?json').map((route) => route.text).sort(),
     ['ws/rs/eform/0/json', 'ws/rs/eform/json', 'ws/services/eform/0/json', 'ws/services/eform/json']);
-  assert.deepEqual(required('rx/(?:writeScript|WriteScript)').sort(), ['rx/WriteScript', 'rx/writeScript']);
+  assert.deepEqual(required('rx/(?:writeScript|deleteStashCard)').sort(), ['rx/deleteStashCard', 'rx/writeScript']);
   assert.deepEqual(required('a/(?:b|c(?:d)?)/e').sort(), ['a/b/e', 'a/c/e']);
   assert.throws(() => expandRoutePattern('a/(?=b)'), /unsupported group construct/);
 });

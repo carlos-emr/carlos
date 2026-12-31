@@ -31,14 +31,12 @@ const { stageExisting } = require('./lib/rx-ui-workflow');
 
 const TIMEOUT = 30000;
 
-function isRxActionPost(response, route, action, parameter = 'action') {
-  const request = response.request();
-  return request.method() === 'POST' && h.pathOnly(response.url()).endsWith(route)
-    && new URLSearchParams(request.postData() || '').get(parameter) === action;
+function isRxActionPost(response, route) {
+  return response.request().method() === 'POST' && h.pathOnly(response.url()).endsWith(route);
 }
 
 function isStashRestore(response) {
-  return isRxActionPost(response, '/rx/WriteScript', 'iterateStash', 'parameterValue');
+  return isRxActionPost(response, '/rx/writeScriptShowStash');
 }
 
 // Save pauses for review if a new warning arrives after the click. Let the
@@ -106,7 +104,7 @@ async function workflow(s) {
     'A custom medication must validate while typing and commit its name on change');
     await rx.locator(`#instructions_${key}`).fill('Take 1 tab po daily');
     const [parsed] = await Promise.all([
-      rx.waitForResponse(r => isRxActionPost(r, '/rx/UpdateScript', 'parseInstructions'), { timeout: TIMEOUT }),
+      rx.waitForResponse(r => isRxActionPost(r, '/rx/writeScriptParseInstructions'), { timeout: TIMEOUT }),
       rx.locator(`label[for="jsonDxSearch_${key}"]`).click(),
     ]);
     h.assert(parsed.status() === 200, `parseInstructions answered HTTP ${parsed.status()}`);
@@ -114,7 +112,7 @@ async function workflow(s) {
     const qty = rx.locator(`#quantity_${key}`);
     await qty.fill('45 mL');
     const [unitResp] = await Promise.all([
-      rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty'), { timeout: TIMEOUT }),
+      rx.waitForResponse(r => isRxActionPost(r, '/rx/writeScriptUpdateQuantity'), { timeout: TIMEOUT }),
       qty.blur(),
     ]);
     h.assert(unitResp.status() === 200, `updateQty(45 mL) answered HTTP ${unitResp.status()}`);
@@ -125,7 +123,7 @@ async function workflow(s) {
 
     await qty.fill('7.50');
     const [decResp] = await Promise.all([
-      rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty'), { timeout: TIMEOUT }),
+      rx.waitForResponse(r => isRxActionPost(r, '/rx/writeScriptUpdateQuantity'), { timeout: TIMEOUT }),
       qty.blur(),
     ]);
     h.assert(decResp.status() === 200, `updateQty(7.50) answered HTTP ${decResp.status()}`);
@@ -148,8 +146,7 @@ async function workflow(s) {
     }
     await pharmacyInput.fill(pharmacyNote);
     const [pharmacyUpdate] = await Promise.all([
-      rx.waitForResponse(response => isRxActionPost(response, '/rx/WriteScript',
-        'updateSpecialInstruction', 'parameterValue'), { timeout: TIMEOUT }),
+      rx.waitForResponse(response => isRxActionPost(response, '/rx/writeScriptUpdateSpecialInstruction'), { timeout: TIMEOUT }),
       pharmacyInput.blur(),
     ]);
     const posted = new URLSearchParams(pharmacyUpdate.request().postData());
@@ -174,8 +171,7 @@ async function workflow(s) {
     h.assert(await note.inputValue() === pharmacyNote, 'ReRx lost a line break from the recorded pharmacy note');
     const edits = [];
     const watchEdit = request => {
-      if (request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/rx/WriteScript')
-          && new URLSearchParams(request.postData() || '').get('parameterValue') === 'updateSpecialInstruction') edits.push(request);
+      if (request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/rx/writeScriptUpdateSpecialInstruction')) edits.push(request);
     };
     rx.on('request', watchEdit);
     try {
@@ -202,7 +198,7 @@ async function workflow(s) {
     const qty = rx.locator(`#quantity_${staleKey}`);
     await qty.fill('14');
     const [conflictResp] = await Promise.all([
-      rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty'), { timeout: TIMEOUT }),
+      rx.waitForResponse(r => isRxActionPost(r, '/rx/writeScriptUpdateQuantity'), { timeout: TIMEOUT }),
       qty.blur(),
     ]);
     h.assert(conflictResp.status() === 409, `Expected 409 for stale draftRevision, got HTTP ${conflictResp.status()}`);
@@ -214,19 +210,36 @@ async function workflow(s) {
       'Retry button must stay hidden on STALE_RX_STASH conflict');
     h.assert(await rx.locator(`#set_${staleKey}`).getAttribute('data-calculation-blocked') === 'true',
       'Conflicted card must remain calculation-blocked');
-    consumeSingleExpectedFailure(recorder, 409, '/rx/WriteScript', responseStart, consoleStart);
+    consumeSingleExpectedFailure(recorder, 409, '/rx/writeScriptUpdateQuantity', responseStart, consoleStart);
   });
 
-  await s.step('an old Edit link returns to the prescribing card and accepts a decimal quantity', async () => {
+  await s.step('the Edit link of the retired editor returns to the prescribing card and accepts a decimal quantity', async () => {
     const page = await context.newPage();
-    await h.gotoApp(page, config.baseUrl,
-      `/rx/stash?demographicNo=${patient}&action=edit&randomId=${encodeURIComponent(staleKey)}&draftRevision=${encodeURIComponent(staleRealRevision)}`);
+    await h.gotoApp(page, config.baseUrl, `/rx/writeScript?demographicNo=${patient}`);
+    // The editor sends the card and its version with a form of its own.
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'load', timeout: TIMEOUT }),
+      page.evaluate(({ card, revision, demographicNo }) => {
+        const form = document.createElement('form');
+        form.method = 'post';
+        form.action = `${ctx}/rx/editStashCard`;
+        for (const [name, value] of Object.entries({ randomId: card, draftRevision: revision, demographicNo })) {
+          const field = document.createElement('input');
+          field.type = 'hidden';
+          field.name = name;
+          field.value = value;
+          form.append(field);
+        }
+        document.body.append(form);
+        form.requestSubmit();
+      }, { card: staleKey, revision: staleRealRevision, demographicNo: patient }),
+    ]);
     await h.assertNotErrorPage(page, 'Rx prescribing page');
     const qty = page.locator(`#quantity_${staleKey}`);
     await qty.waitFor({ state: 'visible', timeout: TIMEOUT });
     await qty.fill('7.50');
     const [submitted] = await Promise.all([
-      page.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty'), { timeout: TIMEOUT }),
+      page.waitForResponse(r => isRxActionPost(r, '/rx/writeScriptUpdateQuantity'), { timeout: TIMEOUT }),
       qty.blur(),
     ]);
     h.assert(submitted.ok(), `Updating the restored card answered HTTP ${submitted.status()}`);

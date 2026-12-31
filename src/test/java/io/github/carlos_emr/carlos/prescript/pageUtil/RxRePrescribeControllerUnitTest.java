@@ -373,7 +373,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
     @DisplayName("should keep the staged source drug ids so the save archives the source medication")
     void shouldArchiveSourceDrug_whenReprescribedFromDrugIdsParameter() throws Exception {
         // drugIds path of represcribeMultiple: the request list says what to stage. Every staged,
-        // owned source id must end up on the session ReRx list, because saveDrug() archives a
+        // owned source id must end up on the session ReRx list, because the save archives a
         // re-prescribed source only when its id is in that list. Clearing it (older behaviour)
         // saved the replacement and left the source active. Ids already listed are kept (#3908):
         // archiveReRxDrugs archives only sources whose replacement is actually saved.
@@ -412,7 +412,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         assertThat(bean.getStashItem(0).getDrugReferenceId()).isEqualTo(5);
         assertThat(bean.getReRxDrugIdList()).containsExactly("99", "5");
 
-        // The save then archives that source, as saveDrug() does with the saved replacements.
+        // The save then archives that source, as it does with the saved replacements.
         io.github.carlos_emr.carlos.managers.RxManager rxManager =
                 mock(io.github.carlos_emr.carlos.managers.RxManager.class);
         when(rxManager.archiveDrug(eq(mockLoggedInInfo), eq(5), eq(1), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), any()))

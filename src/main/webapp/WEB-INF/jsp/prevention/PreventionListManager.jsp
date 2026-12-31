@@ -28,10 +28,8 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@page import="io.github.carlos_emr.carlos.managers.PreventionManager" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="java.util.*" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@page import="java.util.HashMap" %>
+<%@page import="java.util.List" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -94,22 +92,9 @@
 
         <tbody>
         <%
-            PreventionManager preventionManager = SpringUtils.getBean(PreventionManager.class);
-
-            if (request.getParameter("formAction") != null && request.getParameter("formAction").equals("update")) {
-                preventionManager.addCustomPreventionItems(request.getParameter("prevention-bin"));
-            }
-
-            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-            ArrayList<HashMap<String, String>> prevList = preventionManager.getPreventionTypeDescList();
-
-            String customPreventionItems = "";
-
-            boolean propertyExists = preventionManager.isHidePrevItemExist();
-
-            if (propertyExists) {
-                customPreventionItems = preventionManager.getCustomPreventionItems();
-            }
+            @SuppressWarnings("unchecked")
+            List<HashMap<String, String>> prevList = (List<HashMap<String, String>>) request.getAttribute("preventions");
+            String customPreventionItems = (String) request.getAttribute("hiddenPreventions");
 
             String prevId = null;
             String prevName = null;
@@ -140,7 +125,7 @@
 </div><!-- container -->
 
 
-<form action="<%=request.getContextPath()%>/prevention/ViewPreventionListManager?formAction=update" method="post">
+<form action="<%=request.getContextPath()%>/prevention/SavePreventionList" method="post">
     <!-- Modal -->
     <div id="modalConfirm" class="modal fade" tabindex="-1" aria-labelledby="modalConfirmLabel"
          aria-hidden="true">

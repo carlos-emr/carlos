@@ -48,9 +48,6 @@ class ReturnedOutcomesUnitTest {
             # Only a request made by hand asks this address for something that belongs to another one.
             documentManager.actions.DmsInboxManageController#execute doclabPreview
             fax.admin.ManageFaxesController#execute eFormError, eFormMissingContent, error, faxUncertain, preview, renderBusy
-            prescript.pageUtil.RxWriteScriptController#carlosrxWriteScript newRx
-            prescript.pageUtil.RxWriteScriptController#rxWriteScriptPage newRx
-            prescript.pageUtil.RxWriteScriptController#updateScript addAnother, newRx, refresh, viewScript
             provider.web.ProviderPropertyController#setProviderStaleDate complete, error, genHideOldEchartLinkInAppt
             provider.web.ProviderPropertyController#setTicklerPreferences gen, genAckCommentLab, genAppointmentCardPrefs, \
             genCppSingleLine, genDashboardPrefs, genDefaultDocQueue, genDisplayDocumentAs, genEDocBrowserInDocumentReport, \
@@ -63,10 +60,7 @@ class ReturnedOutcomesUnitTest {
             appointment.gate.ViewAppointmentSelfPostController#appointmentaddrecordprint groupSaved, submissionRefused
             appointment.gate.ViewAppointmentSelfPostController#appointmenteditrepeatbooking groupSaved, submissionRefused
             appointment.gate.ViewAppointmentSelfPostController#appointmentrepeatbooking groupSaved, submissionRefused
-            prescript.pageUtil.RxAddAllergyController#addAllergy success
-            prescript.pageUtil.RxAddAllergyController#addCarlosRxAllergy success
             providers.gate.ViewStoreApptInSessionController#viewStoreApptInSession success
-            tickler.pageUtil.EditTicklerTextSuggestController#editTicklerTextSuggest attachmentsRefused, staleRefused
             """;
 
     /** Names that the code of a controller does not show, by where they come from. */

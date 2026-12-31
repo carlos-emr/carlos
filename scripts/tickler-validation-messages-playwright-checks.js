@@ -280,7 +280,7 @@ async function workflow(s) {
     const priorityBefore = sql.value(`SELECT priority FROM tickler WHERE tickler_no=${ticklerNo}`);
     const historyBefore = sql.value(`SELECT COUNT(*) FROM tickler_update WHERE tickler_no=${ticklerNo}`);
     const unsafeGet = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/tickler/EditTickler'), {
-      params: { method: 'editTickler', ticklerNo, status: 'C', priority: 'High',
+      params: { ticklerNo, status: 'C', priority: 'High',
         assignedToProviders: provider, xml_appointment_date: editDate, newMessage: 'must not save via GET' },
       maxRedirects: 0,
     });

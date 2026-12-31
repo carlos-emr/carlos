@@ -54,9 +54,9 @@ async function workflow(s) {
     // The page opens with only Drug Classes ticked (setDefaults); brand names are searched only
     // when Brand Names is ticked as well.
     await page.locator('#type1').check();
-    const [answer] = await Promise.all([page.waitForResponse(isPost('/rx/searchAllergy2'), { timeout: 60000 }),
+    const [answer] = await Promise.all([page.waitForResponse(isPost('/rx/searchAllergy'), { timeout: 60000 }),
       page.locator('#searchStringButton').click()]);
-    h.assert(answer.status() === 200, `searchAllergy2 answered HTTP ${answer.status()}`);
+    h.assert(answer.status() === 200, `searchAllergy answered HTTP ${answer.status()}`);
     const brands = page.locator('#searchResultsContainer a[data-type="13"]');
     await brands.first().waitFor({ state: 'visible', timeout: TIMEOUT });
     h.assert(await classLinks.count() > 0,
@@ -75,18 +75,18 @@ async function workflow(s) {
   });
 
   await s.step('the class link records the allergy against the class', async () => {
-    const [opened] = await Promise.all([page.waitForResponse(isPost('/rx/addReaction2'), { timeout: TIMEOUT }), classLinks.first().click()]);
-    h.assert(opened.status() === 200, `addReaction2 answered HTTP ${opened.status()}`);
+    const [opened] = await Promise.all([page.waitForResponse(isPost('/rx/addReaction'), { timeout: TIMEOUT }), classLinks.first().click()]);
+    h.assert(opened.status() === 200, `addReaction answered HTTP ${opened.status()}`);
     const form = page.locator('#RxAddAllergyForm');
     await form.waitFor({ state: 'visible', timeout: TIMEOUT });
     h.assert(await form.locator('input[name="name"]').inputValue() === chosen.name, 'The reaction form is not for the chosen class');
     await form.locator('#reactionDescription').fill(`${marker} class`);
     const [saved] = await Promise.all([
-      page.waitForResponse(isPost('/rx/addAllergy2'), { timeout: TIMEOUT }),
+      page.waitForResponse(isPost('/rx/addAllergy'), { timeout: TIMEOUT }),
       page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame(), timeout: TIMEOUT }),
       form.locator('input[type="submit"][value="Add Allergy"]').click(),
     ]);
-    h.assert([302, 303].includes(saved.status()), `addAllergy2 answered HTTP ${saved.status()} instead of the success redirect`);
+    h.assert([302, 303].includes(saved.status()), `addAllergy answered HTTP ${saved.status()} instead of the success redirect`);
     await page.locator('#searchString').waitFor({ state: 'visible', timeout: TIMEOUT });
     await h.assertNotErrorPage(page, 'allergy list after the save');
     await expectValue(sql, `SELECT CONCAT(TYPECODE,'|',drugref_id,'|',DESCRIPTION) FROM allergies WHERE demographic_no=${patient}

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // E-Chart > owned PDF > open ticklers > Deleted. No erase control is offered;
-// legacy Erase Completely submissions retain tasks and history, including when none are selected.
+// the erase form of old pages finds no address, so tasks and history stay, also when none are selected.
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
+const { assertEraseHasNoAddress } = require('./lib/tickler-confirmation');
 const { directory, ownedPdfDocuments, seedOwnedPdfDocuments, removeOwnedPdfDocuments,
   assertOwnedPdfDocumentsRemoved } = require('./lib/stored-pdf-documents');
 
@@ -57,45 +58,26 @@ async function workflow(s) {
     await list.locator('form[name="serviceform"] select[name="ticklerview"]').selectOption('D');
     await ui.clickAndAwaitReload(list, list.locator('form[name="serviceform"] input[type="submit"]'), { label: 'Deleted task report' });
   }
-  const erase = () => list.locator('form[name="ticklerform"] input[onclick*="submit_form.value=\'Erase Completely\'"]');
+  const erase = () => list.locator('form[name="ticklerform"] input[onclick*="Erase"]');
   const box = id => list.locator(`form[name="ticklerform"] input[name="checkbox"][value="${id}"]`);
-  async function legacyErase(selected) {
-    const [response] = await Promise.all([
-      list.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/tickler/DbTicklerDemoMain')),
-      list.waitForNavigation({ waitUntil: 'domcontentloaded' }),
-      list.evaluate(() => {
-        const form = document.forms['ticklerform'];
-        form.submit_form.value = 'Erase Completely';
-        form.submit();
-      }),
-    ]);
-    h.assert(response.status() < 400, `Legacy erase answered HTTP ${response.status()}`);
-    const submitted = new URLSearchParams(response.request().postData());
-    h.assert(JSON.stringify(submitted.getAll('checkbox')) === JSON.stringify(selected) && submitted.get('CSRF-TOKEN'),
-      'Legacy erase posted other tasks or omitted CSRF protection');
-    await h.assertNotErrorPage(list, 'the task list after a legacy erase submission');
-    const returned = new URL(list.url()).searchParams;
-    h.assert(returned.get('demoview') === s.patient && !returned.has('failCount'),
-      'Legacy erase returned to another patient or reported a failed task update');
-  }
-  await s.step('Deleted has no erase action and a legacy erase with no selection changes nothing', async () => {
+  await s.step('Deleted has no erase action and an old erase form with no selection changes nothing', async () => {
     await deleted();
     h.assert(await box(ids[0]).count() === 1 && await box(ids[1]).count() === 1 && await box(ids[2]).count() === 0,
       'Deleted listed the wrong patient tasks');
     h.assert(await erase().count() === 0, 'Deleted still renders an erase action');
     const before = snapshot();
-    await legacyErase([]);
-    h.assert(snapshot() === before, 'Legacy erase without selection changed a task or its history');
+    await assertEraseHasNoAddress(s, 'DbTicklerDemoMain', []);
+    h.assert(snapshot() === before, 'An old erase form without selection changed a task or its history');
   });
-  await s.step('a legacy erase retains the checked Deleted task and history and preserves unchecked tasks', async () => {
-    await deleted(); await box(ids[0]).check();
+  await s.step('an old erase form retains the named Deleted task and history and preserves the other tasks', async () => {
+    await deleted();
     const before = snapshot();
-    await legacyErase([ids[0]]);
-    h.assert(snapshot() === before, 'Legacy erase changed a task or its status history');
+    await assertEraseHasNoAddress(s, 'DbTicklerDemoMain', [ids[0]]);
+    h.assert(snapshot() === before, 'An old erase form changed a task or its status history');
     await deleted();
     h.assert(await box(ids[0]).count() === 1 && await box(ids[1]).count() === 1 && await box(ids[2]).count() === 0,
-      'Legacy erase changed which tasks remain in Deleted');
-    h.assert(await erase().count() === 0, 'Deleted renders an erase action after a legacy submission');
+      'An old erase form changed which tasks remain in Deleted');
+    h.assert(await erase().count() === 0, 'Deleted renders an erase action after an old erase form');
   });
 }
 if (require.main === module) runWorkflow('tickler-patient-erase', workflow);

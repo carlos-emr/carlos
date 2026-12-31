@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicPharmacyDao;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicPharmacy;
 import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
+import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -56,6 +57,7 @@ class PharmacyManagerUnitTest extends CarlosUnitTestBase {
     @Mock private DemographicPharmacyDao mockDemographicPharmacyDao;
     @Mock private PharmacyInfoDao mockPharmacyInfoDao;
     @Mock private DemographicDao mockDemographicDao;
+    @Mock private RxPharmacyService mockRxPharmacyService;
 
     private PharmacyManager manager;
     private LoggedInInfo loggedInInfo;
@@ -69,6 +71,7 @@ class PharmacyManagerUnitTest extends CarlosUnitTestBase {
         injectDependency(manager, "demographicPharmacyDao", mockDemographicPharmacyDao);
         injectDependency(manager, "pharmacyInfoDao", mockPharmacyInfoDao);
         injectDependency(manager, "demographicDao", mockDemographicDao);
+        injectDependency(manager, "rxPharmacyService", mockRxPharmacyService);
 
         loggedInInfo = mock(LoggedInInfo.class);
     }
@@ -145,20 +148,18 @@ class PharmacyManagerUnitTest extends CarlosUnitTestBase {
         @DisplayName("should add pharmacy to demographic")
         void shouldAddPharmacy_toDemographic() {
             DemographicPharmacy expected = createDemographicPharmacy(1, 100, 50);
-            when(mockDemographicDao.lockForMerge(100)).thenReturn(true);
-            when(mockDemographicPharmacyDao.addPharmacyToDemographic(50, 100, 1)).thenReturn(expected);
+            when(mockRxPharmacyService.setPreferredPharmacy(50, 100, 1)).thenReturn(new PharmacyInfo());
+            when(mockDemographicPharmacyDao.findByDemographicId(100))
+                    .thenReturn(List.of(createDemographicPharmacy(2, 100, 51), expected));
 
             DemographicPharmacy result = manager.addPharmacy(loggedInInfo, 100, 50, 1);
 
             assertThat(result).isSameAs(expected);
-            InOrder order = inOrder(mockDemographicDao, mockDemographicPharmacyDao);
-            order.verify(mockDemographicDao).lockForMerge(100);
-            order.verify(mockDemographicPharmacyDao).addPharmacyToDemographic(50, 100, 1);
         }
 
         @Test
-        @DisplayName("should add nothing when there is no such patient")
-        void shouldAddNothing_whenPatientDoesNotExist() {
+        @DisplayName("should throw when the pharmacy cannot be chosen for the patient")
+        void shouldThrow_whenPharmacyCannotBeChosen() {
             assertThatThrownBy(() -> manager.addPharmacy(loggedInInfo, 100, 50, 1))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("Unable to locate");

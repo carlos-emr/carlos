@@ -9,7 +9,7 @@
  *      ▸ reaction ▸ Add Allergy;
  *   1. stage the drug to be prescribed, which the patient is now allergic to: the allergy alert
  *      names the allergen and the reaction; the card's remove link unstages it;
- *   2. stage it again ▸ Instructions (rx/UpdateScript parses them) ▸ Save And Print (a prescriber
+ *   2. stage it again ▸ Instructions (rx/writeScriptParseInstructions parses them) ▸ Save And Print (a prescriber
  *      may prescribe despite the warning):
  *      the print window (rx/viewScript) opens over the Rx page with the saved script's preview;
  *   3. the print window's Print prints that preview frame (rx/ViewPreview2), not the page around it;
@@ -45,7 +45,6 @@ const CHANGED_INSTRUCTIONS = '2 tab PO BID x 30 days';
 const TIMEOUT = 30000;
 const q = h.sqlString;
 const isPost = route => response => response.request().method() === 'POST' && h.pathOnly(response.url()).endsWith(route);
-// The allergy page posts to the numbered routes (rx/searchAllergy2, rx/addReaction2).
 const isPostTo = route => response => response.request().method() === 'POST' && h.pathOnly(response.url()).includes(route);
 const squash = text => String(text).replace(/\s+/g, ' ').trim();
 
@@ -62,8 +61,7 @@ async function stageFromSearch(rx, term, name) {
   const option = name ? options.filter({ hasText: name }).first() : options.first();
   await option.waitFor({ state: 'visible' });
   const [staged] = await Promise.all([
-    rx.waitForResponse(r => isPost('/rx/WriteScript')(r)
-      && new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'createNewRx'),
+    rx.waitForResponse(r => isPost('/rx/writeScriptNewDrug')(r)),
     option.click(),
   ]);
   h.assert(staged.ok(), `Staging the drug answered HTTP ${staged.status()}`);
@@ -73,15 +71,15 @@ async function stageFromSearch(rx, term, name) {
   return cards.find(id => id === new URLSearchParams(staged.request().postData()).get('randomId')) || cards[cards.length - 1];
 }
 
-/** Type instructions into a staged card and leave the field so rx/UpdateScript parses them. */
+/** Type instructions into a staged card and leave the field so rx/writeScriptParseInstructions parses them. */
 async function enterInstructions(rx, card, text) {
   await rx.locator(`#instructions_${card}`).fill(text);
   const [parsed] = await Promise.all([
-    rx.waitForResponse(isPost('/rx/UpdateScript')),
+    rx.waitForResponse(isPost('/rx/writeScriptParseInstructions')),
     // Leave for the indication label so parsing does not also trigger Qty/price updates.
     rx.locator(`label[for="jsonDxSearch_${card}"]`).click(),
   ]);
-  h.assert(parsed.status() === 200, `rx/UpdateScript answered HTTP ${parsed.status()}`);
+  h.assert(parsed.status() === 200, `rx/writeScriptParseInstructions answered HTTP ${parsed.status()}`);
   return parsed.json();
 }
 
@@ -182,7 +180,7 @@ async function workflow(s) {
 
   await s.step('a drug the patient is allergic to shows the allergy alert as it is staged; removing the card stages nothing', async () => {
     const [allergyCheck] = await Promise.all([
-      rx.waitForResponse(r => isPost('/rx/showAllergy')(r), { timeout: 60000 }),
+      rx.waitForResponse(r => isPost('/rx/checkDrugAllergies')(r), { timeout: 60000 }),
       stageFromSearch(rx, DRUG_TERM, DRUG_NAME),
     ]);
     h.assert(allergyCheck.status() < 400, `The allergy check answered HTTP ${allergyCheck.status()}`);
@@ -256,7 +254,7 @@ async function workflow(s) {
     h.assert(String(body.takeMin) === '2' && body.frequency === 'BID' && String(body.duration) === '30',
       `The changed instructions parsed to ${JSON.stringify(body)}`);
     const [saved] = await Promise.all([
-      rx.waitForResponse(r => isPost('/rx/WriteScript')(r) && new URL(r.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs'),
+      rx.waitForResponse(r => isPost('/rx/writeScriptSaveAllDrugs')(r)),
       rx.locator('#saveOnlyButton').click(),
     ]);
     h.assert(saved.status() === 200, `Save Only answered HTTP ${saved.status()}`);
@@ -285,7 +283,7 @@ async function workflow(s) {
     await rx.locator('#disReason').selectOption('adverseReaction');
     await rx.locator('#disComment').fill(comment);
     const [response] = await Promise.all([
-      rx.waitForResponse(r => isPost('/rx/deleteRx')(r) && new URL(r.url()).searchParams.get('parameterValue') === 'Discontinue'),
+      rx.waitForResponse(isPost('/rx/discontinueDrug')),
       panel.locator('input[onclick*="Discontinue2("]').click(),
     ]);
     h.assert(response.status() === 200, `Discontinue answered HTTP ${response.status()}`);

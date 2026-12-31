@@ -32,7 +32,6 @@
 package io.github.carlos_emr.carlos.managers;
 
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
@@ -54,10 +53,12 @@ import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -120,42 +121,8 @@ public class MessagingManagerImpl implements MessagingManager {
         }
 
         MessageTbl messageTbl = getMessage(loggedInInfo, messageId);
-        MsgDisplayMessage msgDisplayMessage = new MsgDisplayMessage();
-        String attachedDemographics = messengerDemographicManager.getAttachedDemographicNamesAndAges(loggedInInfo, messageTbl.getId());
-
-        String sentDate = new SimpleDateFormat("dd-MM-yyyy").format(messageTbl.getDate());
-        String sentTime = messageTbl.getTime().toString();
-
-        Integer messageType = messageTbl.getType();
-        if (messageType == null) {
-            messageType = 0;
-        }
-
-        msgDisplayMessage.setStatus(messageTbl.getActionStatus());
-        msgDisplayMessage.setMessageId(messageTbl.getId() + "");
-        msgDisplayMessage.setSentby(messageTbl.getSentBy());
-        msgDisplayMessage.setSentto(messageTbl.getSentTo());
-        msgDisplayMessage.setThedate(sentDate);
-        msgDisplayMessage.setThetime(sentTime);
-        msgDisplayMessage.setThesubject(messageTbl.getSubject());
-        msgDisplayMessage.setNameage(attachedDemographics);
-        msgDisplayMessage.setMessageBody(messageTbl.getMessage());
-        msgDisplayMessage.setType(messageType);
-        msgDisplayMessage.setTypeLink(messageTbl.getType_link());
-
-        String attachment = messageTbl.getAttachment();
-        byte[] pdfAttachment = messageTbl.getPdfAttachment();
-
-        if (attachment == null || "".equals(attachment)) {
-            msgDisplayMessage.setAttach("0");
-        } else {
-            msgDisplayMessage.setAttach("1");
-        }
-        if (pdfAttachment == null) {
-            msgDisplayMessage.setPdfAttach("0");
-        } else {
-            msgDisplayMessage.setPdfAttach("1");
-        }
+        MsgDisplayMessage msgDisplayMessage = MsgDisplayMessage.of(messageTbl);
+        msgDisplayMessage.setNameage(messengerDemographicManager.getAttachedDemographicNamesAndAges(loggedInInfo, messageTbl.getId()));
 
         return msgDisplayMessage;
     }
@@ -329,6 +296,41 @@ public class MessagingManagerImpl implements MessagingManager {
             if (LocalMessageRecipients.includes(message, localLocations)) {
                 setMessageStatus(loggedInInfo, message, MessageList.STATUS_DELETED);
             }
+        }
+    }
+
+    // Each message is a change of its own: no transaction holds them together, so the others stay changed when one fails.
+    @Override
+    public int setStatusOfMessages(LoggedInInfo loggedInInfo, List<Long> messageIds, String status) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.WRITE, null)) {
+            throw new SecurityException("missing required sec object (_msg)");
+        }
+        Set<Integer> localLocations = LocalMessageRecipients.locationIds(oscarCommLocationsDao);
+        int unchanged = 0;
+        for (Long messageId : messageIds) {
+            if (!setStatusOfMessage(loggedInInfo, messageId, status, localLocations)) {
+                unchanged++;
+            }
+        }
+        return unchanged;
+    }
+
+    private boolean setStatusOfMessage(LoggedInInfo loggedInInfo, Long messageId, String status, Set<Integer> localLocations) {
+        if (messageId == null || messageId <= 0) {
+            return false;
+        }
+        try {
+            List<MessageList> received = messageListDao.findByProviderNoAndMessageNo(loggedInInfo.getLoggedInProviderNo(), messageId);
+            List<MessageList> receivedHere = received.stream()
+                    .filter(message -> LocalMessageRecipients.includes(message, localLocations)).toList();
+            for (MessageList message : receivedHere) {
+                message.setStatus(status);
+                messageListDao.merge(message);
+            }
+            return received.isEmpty() || !receivedHere.isEmpty();
+        } catch (DataAccessException failure) {
+            logger.error("The status of message {} was not changed: {}", messageId, LogSafe.exceptionTrace(failure));
+            return false;
         }
     }
 

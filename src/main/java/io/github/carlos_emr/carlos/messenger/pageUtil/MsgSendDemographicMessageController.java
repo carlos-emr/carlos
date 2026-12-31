@@ -42,77 +42,23 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import io.github.carlos_emr.carlos.providers.data.ProviderData;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-/**
- * Struts2 action for initiating a new message composition for a specific patient demographic.
- * 
- * <p>This action sets up the messaging session for composing a new message that will be
- * associated with a specific patient's demographic record. It's typically invoked from
- * a patient's chart or demographic view when a provider wants to send a message related
- * to that patient's care.</p>
- * 
- * <p>Key functionality:</p>
- * <ul>
- *   <li>Creates a new message session bean with provider context</li>
- *   <li>Validates write permissions for messaging operations</li>
- *   <li>Sets up the provider's name and number in the session</li>
- *   <li>Preserves the demographic number for message association</li>
- * </ul>
- * 
- * <p>This action serves as the entry point for demographic-specific messaging, ensuring
- * that messages can be properly linked to patient records for medical documentation
- * and care coordination purposes.</p>
- * 
- * @version 2.0
- * @since 2006
- * @see MsgSessionBean
- * @see ProviderData
- * @see MsgCreateMessageController
- */
+/** Opens the compose page for a message about one patient. */
 @PageController
 public class MsgSendDemographicMessageController extends PageSupport {
-    /**
-     * Executes the demographic message initialization workflow.
-     * 
-     * <p>This method performs the following operations:</p>
-     * <ol>
-     *   <li>Retrieves the current provider number from the session</li>
-     *   <li>Validates that the user has write permissions for messaging</li>
-     *   <li>Creates a new message session bean</li>
-     *   <li>Sets the provider number and name in the session bean</li>
-     *   <li>Stores the session bean for use in message composition</li>
-     *   <li>Preserves the demographic number for message association</li>
-     * </ol>
-     * 
-     * <p>After successful execution, the user is forwarded to the message
-     * composition page with the session properly initialized and the
-     * demographic context preserved.</p>
-     * 
-     * @return SUCCESS constant to forward to message composition page
-     * @throws IOException if there's an I/O error
-     * @throws ServletException if there's a servlet processing error
-     */
+    private final MsgSessionBeanResolver sessionBeans;
+
+    public MsgSendDemographicMessageController(MsgSessionBeanResolver sessionBeans) {
+        this.sessionBeans = sessionBeans;
+    }
+
     @GetOrPostMapping("/messenger/SendDemoMessage")
     @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
     public String execute(HttpServletRequest request) throws IOException, ServletException {
-        // Get current provider number from session
-        String provNo = (String) request.getSession().getAttribute("user");
-
-        // Create and initialize new message session bean
-        MsgSessionBean bean = new MsgSessionBean();
-        bean.setProviderNo(provNo);
-        
-        // Set provider name using utility class
-        // Note: Creating ProviderData instance is unnecessary here
-        ProviderData pd = new ProviderData();
-        bean.setUserName(ProviderData.getProviderName(provNo));
-
-        // Store session bean and demographic context
-        request.getSession().setAttribute("msgSessionBean", bean); // nosemgrep: tainted-session-from-http-request -- session bean built from authenticated providerNo and DAO-loaded provider name
+        sessionBeans.resolve(request.getSession(), LoggedInInfo.getLoggedInInfoFromSession(request));
         request.setAttribute("demographic_no", request.getParameter("demographic_no"));
-        
         return SUCCESS;
     }
 }

@@ -11,7 +11,7 @@ const context = require(path.join(__dirname, '../src/main/webapp/share/javascrip
 
 test('withPatient appends demographicNo to Rx routes', () => {
     const rx = context.create('1001');
-    assert.equal(rx.withPatient('/carlos/rx/WriteScript'), '/carlos/rx/WriteScript?demographicNo=1001');
+    assert.equal(rx.withPatient('/carlos/rx/writeScriptUpdateProperty'), '/carlos/rx/writeScriptUpdateProperty?demographicNo=1001');
     assert.equal(rx.withPatient('/carlos/rx/viewScript?scriptId=5'), '/carlos/rx/viewScript?scriptId=5&demographicNo=1001');
     assert.equal(rx.withPatient('/carlos/rx/x?a=1#top'), '/carlos/rx/x?a=1&demographicNo=1001#top');
 });
@@ -39,17 +39,17 @@ test('AJAX keeps chart context when the request body already names its patient',
         jQuery: { ajaxPrefilter(fn) { this.filter = fn; } },
     };
     context.create('1001', 'chart-alpha').install(win);
-    win.CarlosAjax.request('/carlos/rx/WriteScript', { parameters: 'demographicNo=1001' });
-    win.CarlosAjax.request('/carlos/rx/WriteScript', { parameters: 'demographicNo=1001&chartContext=chart-bravo' });
-    win.CarlosAjax.request('/carlos/rx/WriteScript', { parameters: 'demographicNo=2002' });
-    assert.deepEqual(seen, ['/carlos/rx/WriteScript?chartContext=chart-alpha',
-        '/carlos/rx/WriteScript', '/carlos/rx/WriteScript']);
-    const options = { url: '/carlos/rx/WriteScript', data: { demographicNo: '1001' } };
+    win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', { parameters: 'demographicNo=1001' });
+    win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', { parameters: 'demographicNo=1001&chartContext=chart-bravo' });
+    win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', { parameters: 'demographicNo=2002' });
+    assert.deepEqual(seen, ['/carlos/rx/writeScriptUpdateProperty?chartContext=chart-alpha',
+        '/carlos/rx/writeScriptUpdateProperty', '/carlos/rx/writeScriptUpdateProperty']);
+    const options = { url: '/carlos/rx/writeScriptUpdateProperty', data: { demographicNo: '1001' } };
     win.jQuery.filter(options);
-    assert.equal(options.url, '/carlos/rx/WriteScript?chartContext=chart-alpha');
+    assert.equal(options.url, '/carlos/rx/writeScriptUpdateProperty?chartContext=chart-alpha');
     context.create('1001', 'chart-bravo').install(win);
-    win.CarlosAjax.request('/carlos/rx/WriteScript', { parameters: 'demographicNo=1001' });
-    assert.equal(seen.at(-1), '/carlos/rx/WriteScript?chartContext=chart-bravo');
+    win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', { parameters: 'demographicNo=1001' });
+    assert.equal(seen.at(-1), '/carlos/rx/writeScriptUpdateProperty?chartContext=chart-bravo');
 });
 
 test('explicit blank, malformed or conflicting URL patients never inherit chart context', () => {
@@ -60,13 +60,13 @@ test('explicit blank, malformed or conflicting URL patients never inherit chart 
         'demographicNo=1001&demographic_no=2002', 'demographicNo=1.001e3',
         'demographicNo=1001.0', 'demographicNo=%201001%20',
     ]) {
-        const url = '/carlos/rx/WriteScript?' + query;
+        const url = '/carlos/rx/writeScriptUpdateProperty?' + query;
         assert.equal(rx.withPatient(url), url, query);
     }
-    assert.equal(rx.withPatient('/carlos/rx/WriteScript?demographicNo=0001001&demographic_no=1001'),
-        '/carlos/rx/WriteScript?demographicNo=0001001&demographic_no=1001&chartContext=chart-alpha');
-    assert.equal(rx.withPatient('/carlos/rx/WriteScript?demographicNo=&chartContext=chart-bravo'),
-        '/carlos/rx/WriteScript?demographicNo=&chartContext=chart-bravo');
+    assert.equal(rx.withPatient('/carlos/rx/writeScriptUpdateProperty?demographicNo=0001001&demographic_no=1001'),
+        '/carlos/rx/writeScriptUpdateProperty?demographicNo=0001001&demographic_no=1001&chartContext=chart-alpha');
+    assert.equal(rx.withPatient('/carlos/rx/writeScriptUpdateProperty?demographicNo=&chartContext=chart-bravo'),
+        '/carlos/rx/writeScriptUpdateProperty?demographicNo=&chartContext=chart-bravo');
 });
 
 test('AJAX preserves explicit empty patient bodies without adding a patient or chart token', () => {
@@ -90,7 +90,7 @@ test('AJAX preserves explicit empty patient bodies without adding a patient or c
         { demographicNo: [] },
         { demographicNo: ['1001', ''] }, { demographicNo: '1001', demographic_no: '2002' },
     ];
-    const url = '/carlos/rx/WriteScript';
+    const url = '/carlos/rx/writeScriptUpdateProperty';
     for (const body of bodies) {
         const options = { parameters: body };
         win.CarlosAjax.request(url, options);
@@ -185,14 +185,14 @@ test('withPatient does not touch non-Rx or cross-origin URLs', () => {
 
 test('isRxUrl never classifies an off-origin or non-http URL as an Rx route', () => {
     for (const url of [
-        '//other.example/rx/WriteScript',
-        'ht\ttps://other.example/rx/WriteScript',
-        'htt\nps://other.example/rx/WriteScript',
-        '/\r/other.example/rx/WriteScript',
-        '  //other.example/rx/WriteScript',
-        '/\\other.example/rx/WriteScript',
-        '\\\\other.example/rx/WriteScript',
-        'https://other.example/rx/WriteScript',
+        '//other.example/rx/writeScriptUpdateProperty',
+        'ht\ttps://other.example/rx/writeScriptUpdateProperty',
+        'htt\nps://other.example/rx/writeScriptUpdateProperty',
+        '/\r/other.example/rx/writeScriptUpdateProperty',
+        '  //other.example/rx/writeScriptUpdateProperty',
+        '/\\other.example/rx/writeScriptUpdateProperty',
+        '\\\\other.example/rx/writeScriptUpdateProperty',
+        'https://other.example/rx/writeScriptUpdateProperty',
         'http://other.example/carlos/rx/viewScript?scriptId=1',
         'javascript:alert(1)//rx/x',
         'data:text/html,/rx/x',
@@ -209,18 +209,18 @@ test('isRxUrl accepts relative Rx routes and absolute http(s) Rx URLs on this or
         configurable: true,
     });
     try {
-        assert.equal(context.isRxUrl('/carlos/rx/WriteScript'), true);
-        assert.equal(context.isRxUrl('rx/WriteScript'), true);
-        assert.equal(context.isRxUrl('https://emr.example/carlos/rx/WriteScript'), true);
-        assert.equal(context.isRxUrl('https://emr.example.evil.test/carlos/rx/WriteScript'), false);
-        assert.equal(context.isRxUrl('http://emr.example/carlos/rx/WriteScript'), false);
-        assert.equal(context.isRxUrl('//emr.example/carlos/rx/WriteScript'), false);
+        assert.equal(context.isRxUrl('/carlos/rx/writeScriptUpdateProperty'), true);
+        assert.equal(context.isRxUrl('rx/writeScriptUpdateProperty'), true);
+        assert.equal(context.isRxUrl('https://emr.example/carlos/rx/writeScriptUpdateProperty'), true);
+        assert.equal(context.isRxUrl('https://emr.example.evil.test/carlos/rx/writeScriptUpdateProperty'), false);
+        assert.equal(context.isRxUrl('http://emr.example/carlos/rx/writeScriptUpdateProperty'), false);
+        assert.equal(context.isRxUrl('//emr.example/carlos/rx/writeScriptUpdateProperty'), false);
         assert.equal(context.isRxUrl('/carlos/encounter/x'), false);
 
         const rx = context.create('1001');
-        assert.equal(rx.withPatient('https://emr.example/carlos/rx/WriteScript'),
-            'https://emr.example/carlos/rx/WriteScript?demographicNo=1001');
-        assert.equal(rx.withPatient('//other.example/rx/WriteScript'), '//other.example/rx/WriteScript');
+        assert.equal(rx.withPatient('https://emr.example/carlos/rx/writeScriptUpdateProperty'),
+            'https://emr.example/carlos/rx/writeScriptUpdateProperty?demographicNo=1001');
+        assert.equal(rx.withPatient('//other.example/rx/writeScriptUpdateProperty'), '//other.example/rx/writeScriptUpdateProperty');
         assert.equal(rx.withPatient('javascript:void(0)//rx/'), 'javascript:void(0)//rx/');
     } finally {
         if (previous) {
@@ -242,7 +242,7 @@ test('withPatient never adds a patient to a URL with embedded control characters
 
 test('install does not tag a protocol-relative link to another host', () => {
     const listeners = {};
-    const attrs = { href: '//other.example/rx/WriteScript' };
+    const attrs = { href: '//other.example/rx/writeScriptUpdateProperty' };
     const link = {
         getAttribute: (name) => attrs[name],
         setAttribute: (name, value) => { attrs[name] = value; },
@@ -256,12 +256,12 @@ test('install does not tag a protocol-relative link to another host', () => {
     };
     context.create('1001').install(win);
     listeners.click({ target: link });
-    assert.equal(attrs.href, '//other.example/rx/WriteScript');
+    assert.equal(attrs.href, '//other.example/rx/writeScriptUpdateProperty');
 });
 
 test('without a patient nothing is rewritten', () => {
     const rx = context.create(null);
-    assert.equal(rx.withPatient('/carlos/rx/WriteScript'), '/carlos/rx/WriteScript');
+    assert.equal(rx.withPatient('/carlos/rx/writeScriptUpdateProperty'), '/carlos/rx/writeScriptUpdateProperty');
 });
 
 test('install tags CarlosAjax, jQuery and popupWindow calls once', () => {
@@ -278,14 +278,14 @@ test('install tags CarlosAjax, jQuery and popupWindow calls once', () => {
     rx.install(win);
     rx.install(win);
 
-    win.CarlosAjax.request('/carlos/rx/WriteScript', {});
+    win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', {});
     win.CarlosAjax.updater('rxText', '/carlos/rx/rePrescribe2', {});
     win.popupWindow(1, 1, '/carlos/rx/ViewShowPreviousPrints?scriptNo=3', 'x');
     const options = { url: '/carlos/rx/drugInfo' };
     win.jQuery.filter(options);
 
     assert.deepEqual(seen, [
-        ['request', '/carlos/rx/WriteScript?demographicNo=1001'],
+        ['request', '/carlos/rx/writeScriptUpdateProperty?demographicNo=1001'],
         ['updater', 'rxText', '/carlos/rx/rePrescribe2?demographicNo=1001'],
         ['popup', '/carlos/rx/ViewShowPreviousPrints?scriptNo=3&demographicNo=1001'],
     ]);
@@ -338,21 +338,21 @@ test('wrappers installed for one patient follow the context when a later page in
     // Same window, next Rx page for another patient; the wrapped globals were not recreated.
     context.create('2002').install(win);
 
-    win.CarlosAjax.request('/carlos/rx/WriteScript', {});
+    win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', {});
     win.CarlosAjax.updater('rxText', '/carlos/rx/rePrescribe2', {});
     win.popupWindow(1, 1, '/carlos/rx/ViewShowPreviousPrints?scriptNo=3', 'x');
     win.popup2(1, 1, 0, 0, '/carlos/rx/searchDrug?rx2=true', 'n');
     const options = { url: '/carlos/rx/drugInfo' };
     win.jQuery.filter(options);
     listeners.submit({ target: {
-        getAttribute: () => '/carlos/rx/deleteRx',
+        getAttribute: () => '/carlos/rx/rePrescribe',
         querySelector: () => null,
         querySelectorAll: () => [],
         appendChild: (el) => appended.push(el),
     } });
 
     assert.deepEqual(seen, [
-        ['request', '/carlos/rx/WriteScript?demographicNo=2002'],
+        ['request', '/carlos/rx/writeScriptUpdateProperty?demographicNo=2002'],
         ['updater', '/carlos/rx/rePrescribe2?demographicNo=2002'],
         ['popupWindow', '/carlos/rx/ViewShowPreviousPrints?scriptNo=3&demographicNo=2002'],
         ['popup2', '/carlos/rx/searchDrug?rx2=true&demographicNo=2002'],
@@ -363,8 +363,8 @@ test('wrappers installed for one patient follow the context when a later page in
     // A later page with no patient must not keep tagging with the previous one.
     context.create(null).install(win);
     seen.length = 0;
-    win.CarlosAjax.request('/carlos/rx/WriteScript', {});
-    assert.deepEqual(seen, [['request', '/carlos/rx/WriteScript']]);
+    win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', {});
+    assert.deepEqual(seen, [['request', '/carlos/rx/writeScriptUpdateProperty']]);
 });
 
 test('a request whose body already names its patient is not tagged again on the URL', () => {
@@ -381,25 +381,25 @@ test('a request whose body already names its patient is not tagged again on the 
     };
     context.create('1001').install(win);
 
-    win.CarlosAjax.request('/carlos/rx/WriteScript?parameterValue=updateSaveAllDrugs',
+    win.CarlosAjax.request('/carlos/rx/writeScriptSaveAllDrugs',
         { method: 'post', postBody: 'drugName_1=X&demographicNo=1001&repeats_1=0' });
-    win.CarlosAjax.request('/carlos/rx/WriteScript', { parameters: 'demographic_no=1001&x=1' });
-    win.CarlosAjax.request('/carlos/rx/WriteScript', { parameters: { demographicNo: '1001' } });
-    win.CarlosAjax.request('/carlos/rx/WriteScript',
+    win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', { parameters: 'demographic_no=1001&x=1' });
+    win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', { parameters: { demographicNo: '1001' } });
+    win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty',
         { parameters: new URLSearchParams('demographicNo=1001') });
     win.CarlosAjax.updater('rxText', '/carlos/rx/rePrescribe2', { parameters: 'demographicNo=1001' });
     // A body that does not name the patient still gets the URL tag; "xdemographicNo" is not one.
-    win.CarlosAjax.request('/carlos/rx/WriteScript', { postBody: 'xdemographicNo=5&a=1' });
-    win.CarlosAjax.request('/carlos/rx/WriteScript');
+    win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', { postBody: 'xdemographicNo=5&a=1' });
+    win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty');
 
     assert.deepEqual(seen.map((entry) => entry[1]), [
-        '/carlos/rx/WriteScript?parameterValue=updateSaveAllDrugs',
-        '/carlos/rx/WriteScript',
-        '/carlos/rx/WriteScript',
-        '/carlos/rx/WriteScript',
+        '/carlos/rx/writeScriptSaveAllDrugs',
+        '/carlos/rx/writeScriptUpdateProperty',
+        '/carlos/rx/writeScriptUpdateProperty',
+        '/carlos/rx/writeScriptUpdateProperty',
         '/carlos/rx/rePrescribe2',
-        '/carlos/rx/WriteScript?demographicNo=1001',
-        '/carlos/rx/WriteScript?demographicNo=1001',
+        '/carlos/rx/writeScriptUpdateProperty?demographicNo=1001',
+        '/carlos/rx/writeScriptUpdateProperty?demographicNo=1001',
     ]);
 
     const withBody = { url: '/carlos/rx/drugInfo', data: 'a=1&demographicNo=1001' };
@@ -443,7 +443,7 @@ test('install tags followed Rx links and form submissions with the page patient'
     assert.equal(other.getAttribute('href'), 'javascript:void(0)');
 
     const form = {
-        getAttribute: () => '/carlos/rx/deleteRx',
+        getAttribute: () => '/carlos/rx/rePrescribe',
         querySelector: () => null,
         querySelectorAll: () => [],
         appendChild: (el) => appended.push(el),

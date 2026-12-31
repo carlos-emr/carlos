@@ -199,7 +199,7 @@
         "CARLOS_LOG_JOURNAL_UNIT",
         "ALLERGY_PIN"
       ],
-      "notes": "Adds a Penicillins allergy through the allergy page's Penicillin shortcut, checks the chart and amends it (archive plus replacement). The shortcut records an ATC class allergen (#4576): the reaction form carries TYPECODE 8, the class code J01C and no DrugRef id, and both rows are stored that way. Last, for app-findings-log.md finding 178 (fixed): both the added allergy and its amendment carry the ATC class code J01C and no regional_identifier (a class has no DIN), and RxAddAllergyController logs no ERROR in the run's window of the server journal (CARLOS_LOG_JOURNAL_UNIT; without it the check ends SKIP after its row assertions). Until #4576 the shortcut posted DrugRef id 44452, which the packaged DrugRef holds as a multivitamin brand, so both identifiers were empty. The script is a runCheck script whose stages before step 6 are unlabelled; the stored rows and the run's window of the server journal are READ in a labelled step of their own (\"the added allergy and its amendment are stored, and this run's window of the server journal is read\"), so a journal it cannot read is a failure elsewhere.",
+      "notes": "Adds a Penicillins allergy through the allergy page's Penicillin shortcut, checks the chart and amends it (archive plus replacement). The shortcut records an ATC class allergen (#4576): the reaction form carries TYPECODE 8, the class code J01C and no DrugRef id, and both rows are stored that way. Last, for app-findings-log.md finding 178 (fixed): both the added allergy and its amendment carry the ATC class code J01C and no regional_identifier (a class has no DIN), and RxAllergyController logs no ERROR in the run's window of the server journal (CARLOS_LOG_JOURNAL_UNIT; without it the check ends SKIP after its row assertions). Until #4576 the shortcut posted DrugRef id 44452, which the packaged DrugRef holds as a multivitamin brand, so both identifiers were empty. The script is a runCheck script whose stages before step 6 are unlabelled; the stored rows and the run's window of the server journal are READ in a labelled step of their own (\"the added allergy and its amendment are stored, and this run's window of the server journal is read\"), so a journal it cannot read is a failure elsewhere.",
       "fixtures": "Owned FAKE-PW patient (lib/owned-patient.js, created through the harness mysql client): the added allergy, its archived original and the amendment, and the chart rows opening the eChart writes (eChart, note lock) are removed by the patient's key and asserted gone, then the patient. It no longer runs on demo patient 1, whose \"No Known Drug Allergies\" row the application archives when an allergy is added. No clinic-wide state is changed."
     },
     {
@@ -8371,7 +8371,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Seeds two secObjPrivilege rows of a marker role, a throwaway provider and login holding doctor (lib/throwaway-login-fixture.js), two messages to the test provider and one ICD-9 row with a marker code; each write is performed once by the real page's POST and replayed as GET/HEAD against the second owned row. Cleanup deletes those rows and the recyclebin copies the privilege and role pages write, and asserts it.",
-      "notes": "Issue #3394: writes named by a parameter other than method (admin/ProviderPrivilege buttonUpdate and submit, admin/ProviderRole submit/buttonUpdate/buttonSetPrimaryRole, messenger/HandleMessages delete, report/DxresearchReport method=editDesc). The code-description editor has no link that fills its hidden code fields, so the check sets them on the page before Modify."
+      "notes": "Issue #3394: writes named by a parameter other than method (admin/ProviderPrivilege buttonUpdate and submit, admin/ProviderRole submit/buttonUpdate/buttonSetPrimaryRole, messenger/DeleteMessage, report/DxresearchReport method=editDesc). The code-description editor has no link that fills its hidden code fields, so the check sets them on the page before Modify."
     },
     {
       "name": "get-reject-chart-notes",
@@ -9510,7 +9510,7 @@
       "timeoutSec": 420,
       "env": [],
       "fixtures": "Owns the synthetic patient; deletes its drugs, prescription, drugReason, partial_date, DigitalSignature and chart-note rows between modes and in cleanup and asserts none remain. Needs DrugRef (RX_EDIT_DRUG_TERM/RX_EDIT_DRUG_NAME).",
-      "notes": "Passes on 2026.08: Rx Save yields one drugs row and one prescription row (RxWriteScriptController consumes each staged card once)."
+      "notes": "Passes on 2026.08: Rx Save yields one drugs row and one prescription row (RxSavePrescriptionController consumes each staged card once)."
     },
     {
       "name": "double-submit-eform",
@@ -12051,7 +12051,7 @@
       "timeoutSec": 420,
       "env": [],
       "fixtures": "One owned allergy seeded by SQL for the owned FAKE- patient; cleanup deletes every allergies row of that patient and asserts none remain. Session B takes the chart lock over with the explicit same-login confirm (accepted and counted). Two sessions of the shared test login.",
-      "notes": "Session B's stale amendment is refused with HTTP 409 and the chart keeps exactly one active version (issue #4410: RxAddAllergyController refuses an amendment of an allergy that is no longer active, and archives the original with a conditional update in the same transaction as the replacement). Before the fix it added a second active allergy with the same description and a different severity."
+      "notes": "Session B's stale amendment is refused with HTTP 409 and the chart keeps exactly one active version (issue #4410: RxAllergyController refuses an amendment of an allergy that is no longer active, and archives the original with a conditional update in the same transaction as the replacement). Before the fix it added a second active allergy with the same description and a different severity."
     },
     {
       "name": "allergy-stale-amend-refused",
@@ -13835,7 +13835,7 @@
         "WAF_CORPUS_SKIP",
         "WAF_AUDIT_LOG"
       ],
-      "notes": "Stages a custom drug and types each length-bounded corpus chunk into its name box. Requires the uppercase WriteScript saveCustomName key-up request to succeed; regression for #4572 (finding 210). The plain-text control is separate and must pass. EXPECT_FRONT_DOOR=true verifies the real nginx response header; WAF refusals include correlated audit-rule diagnostics."
+      "notes": "Stages a custom drug and types each length-bounded corpus chunk into its name box. Requires the key-up request to rx/writeScriptSaveCustomName to succeed; regression for #4572 (finding 210). The plain-text control is separate and must pass. EXPECT_FRONT_DOOR=true verifies the real nginx response header; WAF refusals include correlated audit-rule diagnostics."
     },
     {
       "name": "waf-clinical-text-corpus-rx-custom-drug-save",
@@ -14483,7 +14483,7 @@
         "RX_FAX_DOCUMENT_DIR"
       ],
       "fixtures": "Owned synthetic patient with three active ticklers due today, a comment, legacy link, active and detached attachment associations, and one PDF document (row, ctl_document link and file) so the document viewer offers the patient tickler list; all removed and asserted gone. SKIPs without DOCUMENT_DIR.",
-      "notes": "Patient tickler list (tickler/ViewTicklerDemoMain) Delete and Complete through tickler/DbTicklerDemoMain, the Active/Completed/Deleted views and the buttons each offers, and GET and tokenless POST refusals. Deleted has no erase action. Delete and a legacy Erase Completely submission retain the task, comments, links, attachments and tickler_update history (#4993)."
+      "notes": "Patient tickler list (tickler/ViewTicklerDemoMain) Delete and Complete through tickler/DeletePatientTicklers and tickler/CompletePatientTicklers, the Active/Completed/Deleted views and the buttons each offers, and GET and tokenless POST refusals. Deleted has no erase action. Delete retains the task, comments, links, attachments and tickler_update history, and the erase form of old pages finds no address (#4993)."
     },
     {
       "name": "tickler-main-list-lifecycle",
@@ -14498,7 +14498,7 @@
       "timeoutSec": 240,
       "env": [],
       "fixtures": "Owned synthetic patient with four ticklers carrying the run marker; every tickler, comment, link, attachment and tickler_update row is removed and asserted gone.",
-      "notes": "Provider-wide task list (tickler/ViewTicklerMain) status lifecycle, issue #4993: the footer follows the status filter in place (Deleted has no Complete, Delete or erase action, and Active gets Complete and Delete back); a popup edit that reactivates a Completed task refreshes the opener through the carlos_tickler_refresh_all channel without Create Report; a legacy Erase Completely submission retains the task and tickler_update history and leaves an unticked deleted task alone."
+      "notes": "Provider-wide task list (tickler/ViewTicklerMain) status lifecycle, issue #4993: Enter on a ticked task sends no POST and changes nothing; the footer follows the status filter in place (Deleted has no Complete, Delete or erase action, and Active gets Complete and Delete back); a popup edit that reactivates a Completed task refreshes the opener through the carlos_tickler_refresh_all channel without Create Report; the erase form of old pages finds no address, and the deleted tasks and their tickler_update history stay."
     },
     {
       "name": "admin-login-agreement-upload",
@@ -15633,7 +15633,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "The owned FAKE- patient only; the note is written through the Rx page (Note \u25b8 Save Only). Cleanup removes the patient's drugs, prescriptions, drugReason and DigitalSignature rows, and asserts none remain. No clinic-wide state is changed.",
-      "notes": "The Rx page's Note button (rx/WriteScript parameterValue=newCustomNote) stages a free-text card with no drug; Save Only stores it as a drugs row with custom_note=1 under its own prescription. Steps: Note warns, then stages one card with quantity and repeats disabled at 0; Save Only stores exactly one current, not long-term note row with no drug code or brand, carrying the typed text, under one prescription holding only that row; the profile lists the note's text; LAST, the note is stored and listed without a stray \"null\" before its text. Fails at the last step before the fix: a note whose Name box is left empty is stored as \"null\" + newline + its text, pending #4873 (fixed on release/2026.08 by #4874). The check turns green on develop when that release fix reaches it in the forward merge; drop this note then."
+      "notes": "The Rx page's Note button (rx/writeScriptNewCustomNote) stages a free-text card with no drug; Save Only stores it as a drugs row with custom_note=1 under its own prescription. Steps: Note warns, then stages one card with quantity and repeats disabled at 0; Save Only stores exactly one current, not long-term note row with no drug code or brand, carrying the typed text, under one prescription holding only that row; the profile lists the note's text; LAST, the note is stored and listed without a stray \"null\" before its text. Fails at the last step before the fix: a note whose Name box is left empty is stored as \"null\" + newline + its text, pending #4873 (fixed on release/2026.08 by #4874). The check turns green on develop when that release fix reaches it in the forward merge; drop this note then."
     },
     {
       "name": "rx-profile-reorder",
@@ -15663,7 +15663,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "The owned FAKE- patient and three marker-named current custom drugs inserted for it (A, B, C). Cleanup removes the patient's drugs, prescriptions, drugReason and DigitalSignature rows, and asserts none remain. No clinic-wide state is changed.",
-      "notes": "The Rx page's ReRx confirmation box: Cancel takes every ticked drug off the session's ReRx list (rx/WriteScript updateReRxDrug removeFromReRxDrugIdList), and Save Only does the same, after a warning, for ticks left unstaged. Steps: ticking A and B adds each to the list and shows the box with 2 selected; Cancel takes both off the list, unticks them, hides the box and stages nothing, and the reloaded profile ticks neither; ticking only C, Stage medication and Save Only re-prescribe C alone; with A staged and B ticked but unstaged, Save Only warns, saves A's copy and leaves B current and off the list."
+      "notes": "The Rx page's ReRx confirmation box: Cancel takes every ticked drug off the session's ReRx list (rx/writeScriptRemoveFromReRxList), and Save Only does the same, after a warning, for ticks left unstaged. Steps: ticking A and B adds each to the list and shows the box with 2 selected; Cancel takes both off the list, unticks them, hides the box and stages nothing, and the reloaded profile ticks neither; ticking only C, Stage medication and Save Only re-prescribe C alone; with A staged and B ticked but unstaged, Save Only warns, saves A's copy and leaves B current and off the list."
     },
     {
       "name": "rx-search-keyboard",
@@ -15678,7 +15678,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "The owned FAKE- patient only. Staging is session-only; cleanup removes the patient's drugs and prescriptions by key in case a regression saved one, and asserts none remain. No clinic-wide state is changed.",
-      "notes": "The Rx page's drug search box from the keyboard (SearchDrug3.jsp, jQuery UI autocomplete). Steps: typing a product name lists its products, and Enter with nothing highlighted picks nothing and submits nothing; ArrowDown highlights the first row without filling the box, and Enter stages it (one rx/WriteScript createNewRx naming that row's drug id and name, one new card); ArrowDown twice then Enter stages the second row; Escape closes the list and Enter then picks nothing; staging wrote no drugs row; LAST, a search with no match offers no row that can be picked. Optional RX_SEARCH_TERM (default LIPITOR) must list two or more DrugRef products; needs carlos-emr-drugref. The last step pins the fix for DrugRef's \"None found\" row (id 0): with no match, ArrowDown and Enter stage nothing, add no card and show no notice."
+      "notes": "The Rx page's drug search box from the keyboard (SearchDrug3.jsp, jQuery UI autocomplete). Steps: typing a product name lists its products, and Enter with nothing highlighted picks nothing and submits nothing; ArrowDown highlights the first row without filling the box, and Enter stages it (one rx/writeScriptNewDrug naming that row's drug id and name, one new card); ArrowDown twice then Enter stages the second row; Escape closes the list and Enter then picks nothing; staging wrote no drugs row; LAST, a search with no match offers no row that can be picked. Optional RX_SEARCH_TERM (default LIPITOR) must list two or more DrugRef products; needs carlos-emr-drugref. The last step pins the fix for DrugRef's \"None found\" row (id 0): with no match, ArrowDown and Enter stage nothing, add no card and show no notice."
     },
     {
       "name": "rx-favourite-card-handoff",
@@ -16094,7 +16094,7 @@
         "RX_FAX_DOCUMENT_DIR"
       ],
       "fixtures": "Owned synthetic patient, three tasks and one PDF document/file; cleanup removes and verifies tasks, their history/links, the document and chart support rows.",
-      "notes": "E-Chart > document > open ticklers > Deleted: no erase control; legacy Erase Completely submissions with empty or selected tasks retain every task and its existing history, preserving deleted and active controls (#4993). Packaged validation remains pending for this revision."
+      "notes": "E-Chart > document > open ticklers > Deleted: no erase control; the erase form of old pages finds no address, with or without selected tasks, and every task and its history stay (#4993). Packaged validation remains pending for this revision."
     },
     {
       "name": "patient-letter-template-delete",

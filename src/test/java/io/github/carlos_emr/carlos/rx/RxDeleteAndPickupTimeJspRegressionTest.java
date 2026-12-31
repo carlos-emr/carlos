@@ -39,7 +39,7 @@ class RxDeleteAndPickupTimeJspRegressionTest {
         assertThat(start).isPositive();
         String delete2 = source.substring(start, source.indexOf("return false;", start));
 
-        assertThat(delete2).contains("\"/rx/deleteRx?parameterValue=Delete2\"").contains("onFailure: reportRefusedDelete");
+        assertThat(delete2).contains("\"/rx/deleteDrug\"").contains("onFailure: reportRefusedDelete");
         assertThat(source).contains("<fmt:message key=\"" + KEY + "\"             var=\"msg_deleteRefused\"/>");
         assertThat(source).contains("deleteRefused: '${carlos:forJavaScript(msg_deleteRefused)}',");
         assertThat(source).containsPattern("function reportRefusedDelete\\(\\) \\{\\s*alert\\(jsMsg\\.deleteRefused\\);\\s*\\}");

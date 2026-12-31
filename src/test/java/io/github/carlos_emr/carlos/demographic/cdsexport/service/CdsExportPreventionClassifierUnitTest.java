@@ -401,7 +401,7 @@ class CdsExportPreventionClassifierUnitTest {
     @Test
     void shouldExportAnRhImmuneGlobulinInjection_asAnImmunizationUnlessConfiguredOtherwise()
             throws Exception {
-        // The Rh Immune Globulin form saves type RH, which AddPreventionController accepts without a
+        // The Rh Immune Globulin form saves type RH, which PreventionRecordController accepts without a
         // configured item; it was held as UNKNOWN_TYPE. A configured RH item still decides.
         var shipped = from(XML, List.of());
         assertThat(shipped.classify("RH", null))

@@ -7,7 +7,7 @@
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ Messenger "+"
  * (messenger/SendDemoMessage, the compose page with this patient linked) ▸
  * Attach ▸ "Demographic information" ▸ Preview. The preview posts only the item key
- * (previewItem=demographic) to messenger/Doc2PDF, which renders DemographicPdfLabel
+ * (previewItem=demographic) to messenger/PreviewChartItem, which renders DemographicPdfLabel
  * on the server and answers with the PDF the clinician sees (issue #4133: no page
  * HTML travels from the browser any more).
  *
@@ -205,12 +205,12 @@ async function workflow(s) {
 
   let held;
   await s.step('Preview posts the item key for the owned patient, not page HTML', async () => {
-    // Hold the page's own Doc2PDF POST (unchanged) until its body is checked, so a
+    // Hold the page's own POST (unchanged) until its body is checked, so a
     // failure of the conversion is reported by its own step below.
     let release;
     held = new Promise(resolve => { release = resolve; });
     // Await the registration so the route is active before the click can fire the POST.
-    await chooser.route('**/messenger/Doc2PDF', route => release(route), { times: 1 });
+    await chooser.route('**/messenger/PreviewChartItem', route => release(route), { times: 1 });
     await preview.click();
   });
 
@@ -221,12 +221,12 @@ async function workflow(s) {
     let timer;
     route = await Promise.race([held, new Promise(resolve => { timer = setTimeout(resolve, TIMEOUT, null); })]);
     clearTimeout(timer);
-    h.assert(route, 'The preview never posted to messenger/Doc2PDF');
+    h.assert(route, 'The preview never posted to messenger/PreviewChartItem');
     const body = new URLSearchParams(route.request().postData() || '');
-    h.assert(body.get('isPreview') === 'true' && body.get('previewItem') === 'demographic',
-      'The preview did not ask messenger/Doc2PDF for the Demographic information item');
+    h.assert(body.get('previewItem') === 'demographic',
+      'The preview did not ask messenger/PreviewChartItem for the Demographic information item');
     h.assert(body.get('demographic_no') === s.patient, 'The preview asked for another patient');
-    h.assert(!body.has('srcText'), 'The preview still posts page HTML (srcText) to messenger/Doc2PDF');
+    h.assert(!body.has('srcText'), 'The preview still posts page HTML (srcText) to messenger/PreviewChartItem');
     h.assert(persisted() === '0', 'Previewing an attachment persisted a message or patient link');
   });
 
@@ -239,10 +239,10 @@ async function workflow(s) {
     const bytes = await response.body();
     await route.fulfill({ response });
     // Re-checked once the conversion request has completed, so a write made by
-    // Doc2PDF itself is caught too.
-    h.assert(persisted() === '0', 'The preview conversion (messenger/Doc2PDF) persisted a message or patient link');
+    // the conversion itself is caught too.
+    h.assert(persisted() === '0', 'The preview conversion (messenger/PreviewChartItem) persisted a message or patient link');
     // A front-door WAF that refuses the preview POST leaves the clinician with no preview.
-    h.assert(response.status() === 200, `messenger/Doc2PDF answered HTTP ${response.status()} instead of the preview PDF`);
+    h.assert(response.status() === 200, `messenger/PreviewChartItem answered HTTP ${response.status()} instead of the preview PDF`);
     assertIsPdf({ label: 'Demographic information preview' }, response.status(), response.headers()['content-type'] || '', bytes);
     text = pdfText(bytes);
     layout = pdfText(bytes, true);

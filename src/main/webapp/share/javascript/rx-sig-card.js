@@ -200,7 +200,7 @@ var RxSigCard = (function () {
                 }
                 showRxCalculationState(card, rand);
             };
-            const data = 'parameterValue=updateDrug&randomId=' + rand + '&action=' + action
+            const data = 'randomId=' + rand
                 + '&' + (instructions ? 'instruction' : 'quantity') + '=' + encodeURIComponent(submittedValue)
                 + (carryingPendingQuantity ? '&pendingQuantity=' + encodeURIComponent(pendingQty.value) : '')
                 + '&draftRevision=' + encodeURIComponent(revision ? revision.value : '') + '&calculationSequence=' + sequence
@@ -209,7 +209,7 @@ var RxSigCard = (function () {
 
             // parseInstructions and finishBeforeSave stay synchronous by contract so staged session state
             // settles before Save/Print or calculateRxData's subsequent updateQty reads it.
-            host.CarlosAjax.request(host.ctx + '/' + actionPath + (instructions ? '/UpdateScript' : '/WriteScript'), {
+            host.CarlosAjax.request(host.ctx + '/' + actionPath + (instructions ? '/writeScriptParseInstructions' : '/writeScriptUpdateQuantity'), {
                 method: 'POST', parameters: data, synchronous: instructions || finishBeforeSave,
                 failureTimeoutMs: 15000,
                 requestHeaders: {Accept: 'application/json'},

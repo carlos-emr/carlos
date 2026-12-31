@@ -57,7 +57,7 @@ async function workflow(s) {
   });
   await s.step('Save Only persists LU text on the selected medication and reprint preview',async()=>{
     const [saved]=await Promise.all([
-      rx.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname.endsWith('/rx/WriteScript')),
+      rx.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname.endsWith('/rx/writeScriptSaveAllDrugs')),
       rx.locator('#saveOnlyButton').click(),
     ]);
     h.assert(saved.status()===200,'Saving the limited-use prescription failed');script=String((await saved.json()).scriptId);

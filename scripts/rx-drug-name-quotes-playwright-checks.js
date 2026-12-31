@@ -106,8 +106,7 @@ async function stageCatalogueDrug(rx, term, name) {
   }
   const shown = (await option.innerText()).replace(/\s+/g, ' ').trim();
   const [staged] = await Promise.all([
-    rx.waitForResponse(r => isPost('/rx/WriteScript')(r)
-      && new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'createNewRx'),
+    rx.waitForResponse(r => isPost('/rx/writeScriptNewDrug')(r)),
     option.click(),
   ]);
   h.assert(staged.ok(), `Staging "${shown}" answered HTTP ${staged.status()}`);

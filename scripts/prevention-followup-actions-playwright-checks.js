@@ -20,7 +20,7 @@ async function workflow(s){
     editor=await s.popup(index,index.locator(`[onclick*="ViewAddPreventionData"][onclick*="id=${id}"]`).first(),'prevention-followup-edit');
   };
   const save=async()=>{
-    await Promise.all([editor.waitForEvent('close'),editor.locator('input[type="submit"][name="action"]').first().click()]);
+    await Promise.all([editor.waitForEvent('close'),editor.locator('#savePrevention').click()]);
     id=activePrevention(sql,patient);
     await index.locator(`[onclick*="ViewAddPreventionData"][onclick*="id=${id}"]`).first().waitFor();
   };

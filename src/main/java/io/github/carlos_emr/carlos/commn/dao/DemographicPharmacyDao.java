@@ -39,15 +39,17 @@ import io.github.carlos_emr.carlos.commn.model.DemographicPharmacy;
 public interface DemographicPharmacyDao extends AbstractDao<DemographicPharmacy>, CdsExportPatientTableReadDao {
 
     /**
-     * Adds the pharmacy to those of the patient, or moves it to that place. The caller holds the lock of the patient
-     * ({@link DemographicDao#lockForMerge}).
+     * Adds the pharmacy to those of the patient, or moves it to that place. The caller has a transaction with
+     * {@link org.springframework.transaction.annotation.Isolation#READ_COMMITTED} that holds the lock of the patient
+     * ({@link DemographicDao#lockForMerge}): with REPEATABLE READ the list could be read as it was before the lock, and
+     * the change that another user has just made would be lost.
      */
     public DemographicPharmacy addPharmacyToDemographic(Integer pharmacyId, Integer demographicNo,
                                                         Integer preferredOrder);
 
     /**
      * Takes the pharmacy off the list of the patient, also when it is there more than once, and numbers the others from
-     * 1. The caller holds the lock of the patient ({@link DemographicDao#lockForMerge}).
+     * 1. The caller has the same transaction and lock as for {@link #addPharmacyToDemographic}.
      */
     public void unlinkPharmacy(Integer pharmacyId, Integer demographicNo);
 

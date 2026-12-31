@@ -11,7 +11,7 @@
  * archive it first with a background POST to messenger/DisplayMessages, so a refused reply left the message archived
  * with no reply, and a clinician who closed the window found it in the archive unanswered.
  *
- * User path: Schedule ▸ Msg ▸ a message from another provider ▸ Reply (messenger/HandleMessages) ▸ Send and Archive.
+ * User path: Schedule ▸ Msg ▸ a message from another provider ▸ Reply (messenger/ReplyToSender) ▸ Send and Archive.
  * Asserted:
  *   1. Reply opens the compose page with the sender ticked, the subject prefixed "Re:" and a Send and Archive button.
  *      A controlled disabled-recipient form fault then sends a real native Send POST without recipients. The server's
@@ -116,7 +116,7 @@ async function workflow(s) {
     await settle(inbox);
     await clickAndLoad(inbox, listed().first(), '/messenger/ViewMessage');
     await inbox.locator('#msgSubject').waitFor();
-    await clickAndLoad(inbox, inbox.locator('button[name="reply"]'), '/messenger/HandleMessages');
+    await clickAndLoad(inbox, inbox.locator('button[formaction$="/messenger/ReplyToSender"]'), '/messenger/ReplyToSender');
     await inbox.locator('#subject').waitFor();
     const ticked = (await inbox.locator('input[name="provider"][id^="0-"]:checked').evaluateAll(boxes => boxes.map(box => box.value)))
       .map(value => value.split('-')[0]);
@@ -176,11 +176,11 @@ async function workflow(s) {
     await inbox.locator(`input[name="provider"][value="${recipient}"]`).first().check();
   });
 
-  // Background archive POSTs (the old flow) seen while a Send and Archive is pressed: there must be none.
+  // Archive POSTs of the page itself, seen while a Send and Archive is pressed: there must be none.
   async function sendAndArchive() {
     const archivePosts = [];
     const watch = request => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/messenger/DisplayMessages')) archivePosts.push(request);
+      if (request.method() === 'POST' && /\/messenger\/(DisplayMessages|ArchiveMessages|DeleteMessage)$/.test(new URL(request.url()).pathname)) archivePosts.push(request);
     };
     inbox.on('request', watch);
     try {

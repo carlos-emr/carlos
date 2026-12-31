@@ -112,7 +112,7 @@ const FAMILIES = [
       { status: 403, as: 'locked', path: 'rx/choosePatient', query: PATIENT },
       { status: 403, as: 'clerk', path: 'rx/choosePatient', query: PATIENT },
       { status: 404, path: 'rx/NoSuchRxAction', query: PATIENT },
-      { status: 405, path: 'rx/deleteRx', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
+      { status: 405, path: 'rx/deleteDrug', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
     ],
   },
   {
@@ -169,7 +169,7 @@ const FAMILIES = [
     name: 'messenger',
     probes: [
       // Doc2PDF names a patient before it touches the compose session; the name is the bad patient number.
-      { status: 400, method: 'POST', token: true, path: 'messenger/Doc2PDF', form: { demographicNoParam: '{LAST}', hin: '{HIN}' } },
+      { status: 400, method: 'POST', token: true, path: 'messenger/Doc2PDF', form: { demographic_no: '{LAST}', hin: '{HIN}' } },
       { status: 403, method: 'POST', path: 'messenger/CreateMessage', form: PATIENT },
       { status: 404, path: 'messenger/NoSuchMessengerAction', query: PATIENT },
       { status: 405, path: 'messenger/CreateMessage', query: PATIENT },

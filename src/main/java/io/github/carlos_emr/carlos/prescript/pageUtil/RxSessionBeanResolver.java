@@ -306,11 +306,11 @@ public final class RxSessionBeanResolver {
     }
 
     /**
-     * Loads an already authorised chart, caching it for this request only. The choose-patient
-     * action must check existence before activation. Other callers should use resolvePatient
+     * Loads an already authorised chart, caching it for this request only. The page that
+     * opens Rx checks with it that the patient exists before it opens the workspace. Other callers should use resolvePatient
      * so they also require an open Rx session for this patient.
      */
-    static RxPatientData.Patient loadPatient(HttpServletRequest request, int demographicNo) {
+    public static RxPatientData.Patient loadPatient(HttpServletRequest request, int demographicNo) {
         Object cached = request.getAttribute(PATIENT_REQUEST_ATTRIBUTE);
         if (cached instanceof RxPatientData.Patient patient && patient.getDemographicNo() == demographicNo) {
             return patient;

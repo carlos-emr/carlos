@@ -4,7 +4,7 @@
 --%>
 <%--
     Displays configured DrugRef product details and local name-search results without an external redirect.
-    RxDrugInfoController requires prescription read access and supplies the view attributes.
+    DrugInformationController requires prescription read access and supplies the view attributes.
     Request selectors: DIN identifies a prescribed product; BN is a chooser product key; GN is a name search.
     Exact identifiers take precedence. Missing information and service errors remain on this page.
     @since 2026-10-05

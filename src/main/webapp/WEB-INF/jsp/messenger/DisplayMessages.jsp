@@ -62,8 +62,9 @@
     - Font Awesome 6 (action icons: trash, folder, undo, search, caret)
 
     Form Routing:
-    - Inbox/Sent/Demographic views POST to DisplayMessages (MsgDisplayMessagesController)
-    - Deleted/Archived view POSTs to ReDisplayMessages (MsgReDisplayMessagesController)
+    - The search goes to DisplayMessages.
+    - Each button of the list has an address of its own (MessageListController): ArchiveMessages, MarkMessagesRead and
+      MarkMessagesUnread in the inbox, ReDisplayMessages in the archive. All of them answer with this page.
 
     @since 2002-11-08
 --%>
@@ -349,19 +350,13 @@
 </div>
 
                     <%
-                        // The form goes to a different address for each view:
-                        // - Inbox/Sent/Demographic → DisplayMessages (handles delete, read, unread)
-                        // - Deleted/Archived → ReDisplayMessages (handles unarchive, mark as read)
-                        String contextPath = request.getContextPath();
-                        String listAddress = contextPath + "/messenger/DisplayMessages";
-                        if (pageType == 2) {
-                            listAddress = contextPath + "/messenger/ReDisplayMessages";
-                        }
-                        listAddress += "?boxType=" + pageType + "&orderby=" + SafeEncode.forUriComponent(orderby)
+                        // Each button of the list has its own address and keeps the mailbox, the order and the filter.
+                        String listAddress = request.getContextPath() + "/messenger/";
+                        String listQuery = "?boxType=" + pageType + "&orderby=" + SafeEncode.forUriComponent(orderby)
                                 + "&searchString=" + SafeEncode.forUriComponent(DisplayMessagesBeanId.getFilter());
                     %>
 
-                    <form action="<%=SafeEncode.forHtmlAttribute(listAddress)%>" method="post" id="msgList">
+                    <form action="<carlos:encode value='<%= listAddress + "DisplayMessages" + listQuery %>' context="htmlAttribute"/>" method="post" id="msgList">
                     <% if (pageType == 3) { %>
                         <input name="demographic_no" type="hidden" value="<%=SafeEncode.forHtmlAttribute(demographic_no)%>">
                     <% } %>
@@ -437,11 +432,11 @@
                     <tr>
                         <td style="padding: 10px;" ><span class="action-controls" style="display: none;">
                             <%if (pageType == 0){%>
-                                    <button name="btnDelete" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.formArchive"/>"><i class="fa-solid fa-box-archive"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.formArchive"/></button>
-                                    <button name="btnRead" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.markRead"/>"><i class="fa-solid fa-envelope-open-text"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.markRead"/></button>
-                                    <button name="btnUnread" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.markUnRead"/>"><i class="fa-solid fa-envelope"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.markUnRead"/></button>
+                                    <button formaction="<carlos:encode value='<%= listAddress + "ArchiveMessages" + listQuery %>' context="htmlAttribute"/>" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.formArchive"/>"><i class="fa-solid fa-box-archive"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.formArchive"/></button>
+                                    <button formaction="<carlos:encode value='<%= listAddress + "MarkMessagesRead" + listQuery %>' context="htmlAttribute"/>" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.markRead"/>"><i class="fa-solid fa-envelope-open-text"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.markRead"/></button>
+                                    <button formaction="<carlos:encode value='<%= listAddress + "MarkMessagesUnread" + listQuery %>' context="htmlAttribute"/>" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.markUnRead"/>"><i class="fa-solid fa-envelope"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.markUnRead"/></button>
                             <%}else if (pageType == 2){%>
-                                    <button name="btnUnarchive" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.formUnarchive"/>"><i class="fa-solid fa-box-open"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.formUnarchive"/></button>
+                                    <button formaction="<carlos:encode value='<%= listAddress + "ReDisplayMessages" + listQuery %>' context="htmlAttribute"/>" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.formUnarchive"/>"><i class="fa-solid fa-box-open"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.formUnarchive"/></button>
                             <%}%>
                             &nbsp;</span>
                         <span class="float-end">
@@ -626,11 +621,11 @@
                             <tr><td colspan="6">
                             <span class="action-controls" style="display: none;">
                             <%if (pageType == 0){%>
-                                    <button name="btnDelete" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.formArchive"/>"><i class="fa-solid fa-box-archive"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.formArchive"/></button>
-                                    <button name="btnRead" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.markRead"/>"><i class="fa-solid fa-envelope-open-text"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.markRead"/></button>
-                                    <button name="btnUnread" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.markUnRead"/>"><i class="fa-solid fa-envelope"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.markUnRead"/></button>
+                                    <button formaction="<carlos:encode value='<%= listAddress + "ArchiveMessages" + listQuery %>' context="htmlAttribute"/>" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.formArchive"/>"><i class="fa-solid fa-box-archive"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.formArchive"/></button>
+                                    <button formaction="<carlos:encode value='<%= listAddress + "MarkMessagesRead" + listQuery %>' context="htmlAttribute"/>" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.markRead"/>"><i class="fa-solid fa-envelope-open-text"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.markRead"/></button>
+                                    <button formaction="<carlos:encode value='<%= listAddress + "MarkMessagesUnread" + listQuery %>' context="htmlAttribute"/>" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.markUnRead"/>"><i class="fa-solid fa-envelope"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.markUnRead"/></button>
                             <%}else if (pageType == 2){%>
-                                    <button name="btnUnarchive" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.formUnarchive"/>"><i class="fa-solid fa-box-open"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.formUnarchive"/></button>
+                                    <button formaction="<carlos:encode value='<%= listAddress + "ReDisplayMessages" + listQuery %>' context="htmlAttribute"/>" type="submit" class="btn btn-light" title="<fmt:message key="messenger.DisplayMessages.formUnarchive"/>"><i class="fa-solid fa-box-open"></i>&nbsp;<fmt:message key="messenger.DisplayMessages.formUnarchive"/></button>
                             <%}%>
                             &nbsp;</span>
                         <span class="float-end">

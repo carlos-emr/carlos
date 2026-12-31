@@ -39,7 +39,6 @@
                         <div class="fw-bold px-3 pt-3"><fmt:message key="phone.review.worthALook"/></div>
                     </c:if>
                     <c:url var="tabUrl" value="/admin/phoneReview">
-                        <c:param name="method" value="view"/>
                         <c:param name="list" value="${tab.name()}"/>
                     </c:url>
                     <a class="list-group-item list-group-item-action ${tab eq q.list() ? 'active' : ''}"
@@ -52,7 +51,6 @@
         <section class="col-lg-9">
             <h2 class="h4"><fmt:message key="phone.review.${list}"/></h2>
             <form action="<carlos:encode value='${review}' context='htmlAttribute'/>" method="get">
-                <input type="hidden" name="method" value="view">
                 <input type="hidden" name="list" value="<carlos:encode value='${list}' context='htmlAttribute'/>">
                 <div class="d-flex align-items-center flex-wrap gap-3 mb-3">
                     <c:if test="${list eq 'toReview' and empty q.record()}">
@@ -99,7 +97,6 @@
                                             <c:out value="${row.table()}"/> <c:out value="${row.field()}"/>
                                             <c:if test="${not empty row.id()}">
                                                 <c:url var="recordUrl" value="/admin/phoneReview">
-                                                    <c:param name="method" value="view"/>
                                                     <c:param name="table" value="${row.table()}"/>
                                                     <c:param name="record" value="${row.id()}"/>
                                                 </c:url>
@@ -150,8 +147,7 @@
                 </div>
             </form>
             <c:if test="${not empty requestScope.seenToken}">
-                <form method="post" action="<carlos:encode value='${review}' context='htmlAttribute'/>">
-                    <input type="hidden" name="method" value="markSeen">
+                <form method="post" action="${pageContext.request.contextPath}/admin/phoneReviewMarkSeen">
                     <input type="hidden" name="list" value="<carlos:encode value='${list}' context='htmlAttribute'/>">
                     <input type="hidden" name="seenToken" value="<carlos:encode value='${requestScope.seenToken}' context='htmlAttribute'/>">
                     <button class="btn btn-primary" type="submit"><fmt:message key="phone.review.markSeen"/></button>

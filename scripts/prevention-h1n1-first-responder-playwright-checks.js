@@ -46,7 +46,7 @@ async function workflow(s) {
     const live = forms.active();
     // The clinician deletes the record the cases left, so the legacy one is the only live H1N1.
     const current = await forms.open(live);
-    await clickAndAwaitClose(current, current.locator('input[name="delete"]'));
+    await clickAndAwaitClose(current, current.locator('#deletePrevention'));
     await expectValue(sql, `SELECT deleted FROM preventions WHERE id=${live}`, '1', 'Delete did not archive the record');
     // The closing popup refreshes the Preventions page; the deleted row going away shows that refresh has finished.
     await forms.record(live).waitFor({ state: 'detached' });

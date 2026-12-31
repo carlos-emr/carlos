@@ -55,7 +55,7 @@ async function workflow(s) {
     const card = await stageFromSearch(rx, DRUG_TERM, DRUG_NAME);
     await rx.locator(`#instructions_${card}`).fill('1 tab PO BID x 14 days');
     await rx.locator(`label[for="jsonDxSearch_${card}"]`).click();
-    const saved = rx.waitForResponse(r => r.request().method() === 'POST' && /\/rx\/WriteScript\?[^#]*parameterValue=updateSaveAllDrugs/.test(r.url()), { timeout: 30000 });
+    const saved = rx.waitForResponse(r => r.request().method() === 'POST' && /\/rx\/writeScriptSaveAllDrugs(?:\?|$)/.test(r.url()), { timeout: 30000 });
     saved.catch(() => {});
     await rx.locator('#saveOnlyButton').click();
     h.assert((await saved).status() === 200, 'Save did not answer 200');

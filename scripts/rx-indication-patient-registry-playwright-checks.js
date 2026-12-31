@@ -4,7 +4,7 @@
 // medication's indication (#5000).
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ the medication's Reason link in the
 // profile (ListDrugs.jsp ▸ popupRxReasonWindow ▸ rx/RxReason, SelectReason.jsp) ▸ the patient's 401
-// diagnosis under "Patient Dx Registry" ▸ Save (POST rx/RxReason method=addDrugReason).
+// diagnosis under "Patient Dx Registry" ▸ Save (POST rx/addDrugReason).
 // The registry link used to put the diagnosis DESCRIPTION into the box Save reads and validates as the
 // ICD9 code, so every registry pick was refused as an invalid code. Now:
 //   1. the link puts 401 in that box and shows the description beside it;
@@ -67,12 +67,12 @@ async function workflow(s) {
 
   await s.step('the Patient Dx Registry link fills and saves exactly that drug indication', async () => {
     const [saved] = await Promise.all([
-      popup.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/rx/RxReason')),
+      popup.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/rx/addDrugReason')),
       popup.locator('#saveRxReason').click(),
     ]);
     h.assert(saved.status() === 200, `Save answered HTTP ${saved.status()}`);
     const body = new URLSearchParams(saved.request().postData() || '');
-    h.assert(body.get('method') === 'addDrugReason' && body.get('jsonDxSearch') === '401' && body.get('drugId') === drug,
+    h.assert(body.get('jsonDxSearch') === '401' && body.get('drugId') === drug,
       `Save posted ${JSON.stringify(Object.fromEntries(body))}`);
     await expectValue(sql, `SELECT COUNT(*) FROM drugReason WHERE demographicNo=${patient}`, '1',
       'Save did not file exactly one indication for the patient');

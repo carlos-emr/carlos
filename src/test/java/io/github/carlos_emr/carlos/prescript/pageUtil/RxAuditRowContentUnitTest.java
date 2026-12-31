@@ -22,16 +22,24 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
 import io.github.carlos_emr.carlos.commn.model.Icd9;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.RxManager;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.service.DrugReasonService;
+import io.github.carlos_emr.carlos.prescript.service.RxSavedDrugService;
+import io.github.carlos_emr.carlos.prescript.web.DrugReasonController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -50,6 +58,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -108,6 +117,12 @@ class RxAuditRowContentUnitTest {
                     : dependencies.computeIfAbsent(type, Mockito::mock);
         });
         logActionMock = mockStatic(LogAction.class);
+        // The real services over the mocked rows: what they answer decides what is audited.
+        dependencies.put(RxSavedDrugService.class, new RxSavedDrugService(dependency(RxManager.class),
+                dependency(RxSourceVersionValidator.class), dependency(DrugDao.class), dependency(CaseManagementManager.class),
+                dependency(CaseManagementNoteLinkDAO.class), dependency(SecRoleDao.class)));
+        dependencies.put(DrugReasonService.class, new DrugReasonService(dependency(DrugDao.class),
+                dependency(DrugReasonDao.class), dependency(Icd9Dao.class)));
 
         request = new MockHttpServletRequest();
         request.setMethod("POST");
@@ -157,24 +172,11 @@ class RxAuditRowContentUnitTest {
     }
 
     @Test
-    void shouldAuditDeleteByDrugIdOnly_whenTheDrugListIsDeleted() throws Exception {
-        Drug drug = storedDrug(77);
-        RxDeleteRxController action = newController(RxDeleteRxController.class);
-
-        action.execute(request, response, "77");
-
-        logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.DELETE, LogConst.CON_PRESCRIPTION, "77",
-                "192.0.2.7", PATIENT, null));
-        Mockito.verify(drug, never()).getAuditString();
-        assertNoClinicalTextIsAudited();
-    }
-
-    @Test
     void shouldAuditDeleteByDrugIdOnly_whenOneDrugIsDeletedFromTheProfile() throws Exception {
         Drug drug = storedDrug(77);
         request.setParameter("deleteRxId", "rxRow_77");
 
-        newController(RxDeleteRxController.class).Delete2(request, response);
+        PageRequests.call(newController(RxSavedDrugController.class), "deleteDrug", request, response);
 
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.DELETE, LogConst.CON_PRESCRIPTION, "77",
                 "192.0.2.7", PATIENT, null));
@@ -188,18 +190,21 @@ class RxAuditRowContentUnitTest {
         drug.setDemographicId(DEMOGRAPHIC_NO);
         when(dependency(DrugDao.class).find(5)).thenReturn(drug);
         when(dependency(Icd9Dao.class).getIcd9Code("250")).thenReturn(List.of(new Icd9()));
-        request.setParameter("method", "addDrugReason");
+        Mockito.doAnswer(call -> {
+            call.getArgument(0, DrugReason.class).setId(3);
+            return null;
+        }).when(dependency(DrugReasonDao.class)).persist(any(DrugReason.class));
         request.setParameter("drugId", "5");
         request.setParameter("codingSystem", "icd9");
         request.setParameter("jsonDxSearch", "250");
         request.setParameter("comments", "FAKE-COMMENT poorly controlled");
 
-        String result = newController(RxReasonController.class).execute(request, response, PageRequests.messages());
+        String result = PageRequests.call(newController(DrugReasonController.class), "add", request, response);
 
-        assertThat(result).isEqualTo("close");
+        assertThat(result).isEqualTo("forward:/rx/close.html");
         // The diagnostic code (250) and the comment are clinical content: the row names the medication row.
         logActionMock.verify(() -> LogAction.addLog(eq(PROVIDER_NO), eq(LogConst.ADD), eq(LogConst.CON_DRUGREASON),
-                anyString(), eq("192.0.2.7"), eq(PATIENT), eq("drugId=5")));
+                eq("3"), eq("192.0.2.7"), eq(PATIENT), eq("drugId=5")));
         assertNoClinicalTextIsAudited();
     }
 
@@ -213,15 +218,12 @@ class RxAuditRowContentUnitTest {
         reason.setCode("250");
         reason.setComments("FAKE-COMMENT poorly controlled");
         when(dependency(DrugReasonDao.class).find(3)).thenReturn(reason);
-        request.setParameter("method", "archiveReason");
+        when(dependency(DrugReasonDao.class).archiveIfActive(3, "FAKE-COMMENT entered in error")).thenReturn(1);
         request.setParameter("reasonId", "3");
         request.setParameter("archiveReason", "FAKE-COMMENT entered in error");
 
-        // The action ends by looking up a localized message, which needs a Struts container this
-        // unit test does not start; the audit row under test is written before that lookup.
-        org.assertj.core.api.Assertions.catchThrowable(() -> newController(RxReasonController.class).execute(request, response, PageRequests.messages()));
+        PageRequests.call(newController(DrugReasonController.class), "archive", request, response);
 
-        Mockito.verify(dependency(DrugReasonDao.class)).merge(reason);
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.ARCHIVE, LogConst.CON_DRUGREASON, "3",
                 "192.0.2.7", PATIENT, "drugId=5"));
         assertNoClinicalTextIsAudited();
@@ -289,11 +291,11 @@ class RxAuditRowContentUnitTest {
         Drug foreign = mock(Drug.class);
         when(foreign.getDemographicId()).thenReturn(DEMOGRAPHIC_NO + 1);
         when(dependency(DrugDao.class).find(78)).thenReturn(foreign);
-        RxDeleteRxController action = newController(RxDeleteRxController.class);
+        request.setParameter("deleteRxId", "rxRow_78");
+        RxSavedDrugController controller = newController(RxSavedDrugController.class);
 
-        action.execute(request, response, "78");
-
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertThatThrownBy(() -> PageRequests.call(controller, "deleteDrug", request, response))
+                .hasMessageContaining("403");
         logActionMock.verify(() -> LogAction.addLog(any(String.class), anyString(), anyString(), anyString(),
                 nullable(String.class), nullable(String.class), isNull()), never());
     }

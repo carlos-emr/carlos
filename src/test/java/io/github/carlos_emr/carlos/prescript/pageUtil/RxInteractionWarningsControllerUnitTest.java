@@ -47,9 +47,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -190,7 +190,7 @@ class RxInteractionWarningsControllerUnitTest {
                             : Map.of("Code", "ATC_LIST_TOO_LARGE", "MaxCodes", 128));
                     return sources;
                 }))) {
-            assertThat(action(new RxInteractionWarningService()).execute(request, response)).isEqualTo(PageSupport.NONE);
+            action(new RxInteractionWarningService()).check(loggedInInfo, request, response);
             assertThat(clients.constructed()).hasSize(1);
         }
         JsonNode result = json();
@@ -211,7 +211,7 @@ class RxInteractionWarningsControllerUnitTest {
         stageCipro();
         request.setParameter("demographicNo", String.valueOf(PATIENT));
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
+        action().check(loggedInInfo, request, response);
 
         JsonNode json = json();
         assertThat(json.get("status").asText()).isEqualTo("checked");
@@ -262,7 +262,7 @@ class RxInteractionWarningsControllerUnitTest {
             spring.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(mock(SystemPreferencesDao.class));
             spring.when(() -> SpringUtils.getBean(DemographicMergeResolver.class)).thenReturn(merges);
             spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
-            newController(RxInteractionWarningsController.class).execute(request, response);
+            newController(RxInteractionWarningsController.class).check(loggedInInfo, request, response);
             assertThat(clients.constructed()).hasSize(readable ? 1 : 0);
         }
         assertThat(json().path("status").asText()).isEqualTo(readable ? "checked" : "unavailable");
@@ -316,7 +316,7 @@ class RxInteractionWarningsControllerUnitTest {
             when(merges.findHead(PATIENT)).thenReturn(PATIENT);
             spring.when(() -> SpringUtils.getBean(DemographicMergeResolver.class)).thenReturn(merges);
             spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
-            newController(RxInteractionWarningsController.class).execute(request, response);
+            newController(RxInteractionWarningsController.class).check(loggedInInfo, request, response);
             assertThat(clients.constructed()).as("a coded note must not trigger a drug lookup").isEmpty();
         }
 
@@ -356,7 +356,7 @@ class RxInteractionWarningsControllerUnitTest {
         bean.getStashList().add(note);
         request.setParameter("demographicNo", String.valueOf(PATIENT));
 
-        action().execute(request, response);
+        action().check(loggedInInfo, request, response);
 
         JsonNode json = json();
         assertThat(json.get("status").asText()).isEqualTo("checked");
@@ -376,7 +376,7 @@ class RxInteractionWarningsControllerUnitTest {
         none.setValue("4");
         when(userPropertyDao.getProp(PROVIDER, RxInteractionWarningLevelResolver.PROPERTY_NAME)).thenReturn(none);
 
-        action().execute(request, response);
+        action().check(loggedInInfo, request, response);
 
         JsonNode json = json();
         assertThat(json.get("status").asText()).isEqualTo("off");
@@ -397,7 +397,7 @@ class RxInteractionWarningsControllerUnitTest {
             throw new java.net.SocketTimeoutException("timed out");
         }), demographicNo -> currentMedications);
 
-        failing.execute(request, response);
+        failing.check(loggedInInfo, request, response);
 
         assertThat(json().get("status").asText()).isEqualTo("unavailable");
         assertThat(json().get("uncheckedCurrent")).extracting(JsonNode::asText).containsExactly("Synthetic cream");
@@ -413,7 +413,7 @@ class RxInteractionWarningsControllerUnitTest {
                     throw new IllegalStateException("database down");
                 });
 
-        failing.execute(request, response);
+        failing.check(loggedInInfo, request, response);
 
         assertThat(json().get("status").asText()).isEqualTo("unavailable");
     }
@@ -427,7 +427,7 @@ class RxInteractionWarningsControllerUnitTest {
         request.setParameter("demographicNo", String.valueOf(PATIENT));
         currentMedications = null; // reading them would fail the check
 
-        action().execute(request, response);
+        action().check(loggedInInfo, request, response);
 
         JsonNode json = json();
         assertThat(json.get("status").asText()).isEqualTo("checked");
@@ -443,7 +443,7 @@ class RxInteractionWarningsControllerUnitTest {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(false);
 
         RxInteractionWarningsController action = action();
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "check", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         assertThat(lookups).isEmpty();
@@ -457,7 +457,7 @@ class RxInteractionWarningsControllerUnitTest {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), eq(PATIENT))).thenReturn(false);
 
         RxInteractionWarningsController action = action();
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> action.check(loggedInInfo, request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         assertThat(lookups).isEmpty();
@@ -472,7 +472,7 @@ class RxInteractionWarningsControllerUnitTest {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(false);
 
         RxInteractionWarningsController action = action();
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.check(loggedInInfo, request, response)).isInstanceOf(SecurityException.class);
         assertThat(lookups).isEmpty();
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -486,9 +486,7 @@ class RxInteractionWarningsControllerUnitTest {
             request.setParameter("demographicNo", demographicNo);
         }
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertRefused(400);
         assertThat(lookups).isEmpty();
     }
 
@@ -499,9 +497,7 @@ class RxInteractionWarningsControllerUnitTest {
         request.setParameter("demographicNo", String.valueOf(PATIENT));
         request.setParameter("demographic_no", "2002");
 
-        action().execute(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertRefused(400);
     }
 
     @Test
@@ -510,9 +506,13 @@ class RxInteractionWarningsControllerUnitTest {
         stageCipro();
         request.setParameter("demographicNo", "2002");
 
-        action().execute(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(404);
+        assertRefused(404);
         assertThat(lookups).isEmpty();
+    }
+
+    private void assertRefused(int status) {
+        assertThatThrownBy(() -> action().check(loggedInInfo, request, response))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(status));
     }
 }

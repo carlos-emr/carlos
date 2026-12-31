@@ -316,7 +316,7 @@ public final class RxRePrescribeController extends PageSupport {
      * Legacy form path: stages copies of the drugs in {@code drugList}.
      *
      * Each source drug must belong to the patient (a drug of another patient is skipped or refused), and each
-     * staged source id is recorded once on the ReRx list so {@code saveDrug()} archives it when its
+     * staged source id is recorded once on the ReRx list so the save archives it when its
      * replacement is saved.
      *
      * @return {@code represcribe}, or {@code null} after a redirect
@@ -593,7 +593,7 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
      * archival.
      *
      * Each source drug must belong to the patient (a drug of another patient is skipped or refused), and each
-     * staged source id is recorded once on the ReRx list so {@code saveDrug()} archives it when its
+     * staged source id is recorded once on the ReRx list so the save archives it when its
      * replacement is saved.
      *
      * @return {@code null} (AJAX) or after a redirect
@@ -661,7 +661,7 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
      * Stages a copy of one saved drug ({@code drugId}).
      *
      * Each source drug must belong to the patient (a drug of another patient is skipped or refused), and each
-     * staged source id is recorded once on the ReRx list so {@code saveDrug()} archives it when its
+     * staged source id is recorded once on the ReRx list so the save archives it when its
      * replacement is saved.
      *
      * @return the staged-card result, or {@code null} after a redirect
@@ -714,7 +714,7 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
             auditStr.append(rx.getAuditString() + "\n");
 
             // RxUtil.printStashContent(beanRX);
-            RxWriteScriptController.setRenderedCards(request, beanRX, listReRx);
+            RxStagedCards.setRenderedCards(request, beanRX, listReRx);
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
             return refuseRenewalForReview(response, review);
         } catch (Exception e) {
@@ -735,7 +735,7 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
      * Stages copies of all of the patient's long-term medications.
      *
      * Each source drug must belong to the patient (a drug of another patient is skipped or refused), and each
-     * staged source id is recorded once on the ReRx list so {@code saveDrug()} archives it when its
+     * staged source id is recorded once on the ReRx list so the save archives it when its
      * replacement is saved.
      *
      * @return the staged-card result, or {@code null} after a redirect
@@ -806,7 +806,7 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
 
         }
         // RxUtil.printStashContent(beanRX);
-        RxWriteScriptController.setRenderedCards(request, beanRX, listLongTerm);
+        RxStagedCards.setRenderedCards(request, beanRX, listLongTerm);
 
         return "repcbLongTerm";
     }
@@ -820,7 +820,7 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
      * added to the ReRx list, never replacing it, so a source staged by an earlier batch is still archived.
      *
      * Each source drug must belong to the patient (a drug of another patient is skipped or refused), and each
-     * staged source id is recorded once on the ReRx list so {@code saveDrug()} archives it when its
+     * staged source id is recorded once on the ReRx list so the save archives it when its
      * replacement is saved.
      *
      * @return {@code represcribe}, or {@code null} after a redirect
@@ -893,7 +893,7 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
             return NONE;
         }
         CopyOnWriteArrayList<RxPrescriptionData.Prescription> listReRxDrug = new CopyOnWriteArrayList<Prescription>();
-        // Source ids staged below. Each must be on the bean's ReRx list until the save: saveDrug()
+        // Source ids staged below. Each must be on the bean's ReRx list until the save, which
         // archives a re-prescribed source only when its id is in that list (archiveReRxDrugs).
         int staged = 0;
         for (Prescription oldRx : sources) {
@@ -908,7 +908,7 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
         }
         // Counts only: drug ids and prescriptions correlate to the patient's chart.
         logger.debug("represcribeMultiple: {} requested, {} staged", reRxDrugList.size(), staged);
-        RxWriteScriptController.setRenderedCards(request, bean, listReRxDrug);
+        RxStagedCards.setRenderedCards(request, bean, listReRxDrug);
         return "represcribe";
     }
 
@@ -944,7 +944,7 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
     }
 
     /**
-     * Records an ownership-checked source drug on the bean's ReRx list, once. {@code saveDrug()}
+     * Records an ownership-checked source drug on the bean's ReRx list, once. The save
      * archives a re-prescribed source only when its id is listed and its replacement was saved, so
      * every staging path records its source here; a repeated id is not added twice, and ids staged
      * by earlier requests are kept (#3908).

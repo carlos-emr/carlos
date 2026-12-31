@@ -35,7 +35,7 @@ async function workflow(s){
       await reason.locator(`a[onclick="toggleArchiveMenu('archive${target}')"]`).click();
       const text=`${marker} diagnosis corrected`;
       await reason.locator(`#archive${target} input[name="archiveReason"]`).fill(text);
-      const [response]=await Promise.all([reason.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/RxReason')&&r.request().method()==='POST'),reason.locator(`#archive${target} input[type="submit"]`).click()]);
+      const [response]=await Promise.all([reason.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/archiveDrugReason')&&r.request().method()==='POST'),reason.locator(`#archive${target} input[type="submit"]`).click()]);
       h.assert(response.status()===200,'Archiving indication was refused');
       await expectValue(sql,`SELECT CONCAT(archivedFlag,'|',archivedReason) FROM drugReason WHERE id=${target}`,`1|${text}`,'Archive did not preserve its reason');
       h.assert(sql.value(`SELECT archivedFlag FROM drugReason WHERE id=${kept}`)==='0','Archive changed the other drug indication');

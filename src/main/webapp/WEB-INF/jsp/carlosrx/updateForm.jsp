@@ -70,7 +70,7 @@
         <title>Drug Reason</title>
         <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
-        <%-- ViewUpdateFormController loads the drug, authorises its patient (read, or write for a POSTed
+        <%-- DrugRecordController loads the drug, authorises its patient (read, or write for a POSTed
              update) and applies the change; this page only renders what it set (#3908). --%>
         <%
             Object drugIdAttribute = request.getAttribute("drugId");
@@ -96,7 +96,7 @@
 
     <%-- A real action URL: CSRFGuard only injects its token into forms with one, and the page's
          <base href> made action="" post to the application root instead of this page. --%>
-    <form action="<%= request.getContextPath() %>/carlosrx/ViewUpdateForm" method="post">
+    <form action="<%= request.getContextPath() %>/carlosrx/updateDrugForm" method="post">
 
         <h3>Current form is: <b><carlos:encode value='<%= drugForm %>'/>
         </b></h3>
@@ -211,7 +211,6 @@
             });
         </script>
         <input type="hidden" name="id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="action" value="update"/>
         <input type="hidden" name="originalVersion" value="<carlos:encode value='${requestScope.drugFormVersion}' context="htmlAttribute"/>"/>
         <% if (Boolean.TRUE.equals(request.getAttribute("drugFormConflict"))) { %>
         <p><fmt:message key="oscarRx.rejectedForm"/> <carlos:encode value="${requestScope.rejectedDrugForm}"/></p>

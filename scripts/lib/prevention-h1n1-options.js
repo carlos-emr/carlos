@@ -5,7 +5,7 @@
  * H1N1 is the one prevention type on the "h1n1" layout of AddPreventionData.jsp. Its Info box carries a chronic
  * condition and a healthcare-worker category (selects whose first option, No, posts "false"), and independent
  * checkboxes for pregnancy, a remote setting, household contact, police and firefighter first responders and the
- * first and second dose. AddPreventionController stores each posted value as one preventionsExt row under the field's
+ * first and second dose. PreventionRecordController stores each posted value as one preventionsExt row under the field's
  * name; an unticked box posts nothing, so its row is absent rather than "false".
  *
  * Each case is reached through the real form: a new record is saved for the first case and every later case edits the

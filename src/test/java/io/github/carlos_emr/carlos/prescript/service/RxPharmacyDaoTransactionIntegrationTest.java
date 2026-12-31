@@ -46,6 +46,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -57,6 +58,7 @@ import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
@@ -75,8 +77,11 @@ import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import io.github.carlos_emr.carlos.commn.model.DemographicPharmacy;
 import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.PharmacyManager;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -85,6 +90,7 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 /**
  * The service with its real transactions, on H2 or, with {@code CARLOS_TEST_MARIADB_DAO=true}, on MariaDB. Only MariaDB
@@ -111,6 +117,8 @@ class RxPharmacyDaoTransactionIntegrationTest {
     @Autowired private IsolatedJpaTestDatabase database;
     @Autowired private ObservedLinks observedLinks;
     @PersistenceContext private EntityManager entityManager;
+
+    private final LoggedInInfo user = mock(LoggedInInfo.class);
 
     private int first;
     private int second;
@@ -409,6 +417,45 @@ class RxPharmacyDaoTransactionIntegrationTest {
         assertOrder(patient, first);
     }
 
+    @Test
+    void shouldDeleteThePharmacy_whenTheTransactionOfTheCallerIsRolledBack() {
+        choose(patient, first, second);
+        TransactionTemplate caller = new TransactionTemplate(transactions);
+        caller.executeWithoutResult(status -> {
+            assertOrder(patient, first, second);
+            service().savePharmacy(newPharmacy("FAKE Pharmacy that is rolled back"));
+            service().deletePharmacy(first);
+            status.setRollbackOnly();
+        });
+
+        assertOrder(patient, second);
+        assertThat(statusOfTheFirst()).isEqualTo(PharmacyInfo.DELETED);
+        assertThat(pharmacies.getAllPharmacies()).extracting(PharmacyInfo::getId).containsExactlyInAnyOrder(second, third);
+    }
+
+    @Test
+    void shouldAddOnlyAnActivePharmacy_throughTheManager() {
+        PharmacyManager manager = manager();
+        pharmacies.deletePharmacy(second);
+        choose(patient, first);
+
+        try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
+            assertThat(manager.addPharmacy(user, patient, third, 1).getPreferredOrder()).isEqualTo(1);
+            log.verify(() -> LogAction.addLogSynchronous(user, "PharmacyManager.addPharmacy",
+                    "demographicNo=" + patient + ",pharmacyId=" + third));
+            log.clearInvocations();
+            for (int refused : new int[]{second, third + 1000}) {
+                assertThatThrownBy(() -> manager.addPharmacy(user, patient, refused, 1))
+                        .isInstanceOf(IllegalArgumentException.class);
+            }
+            assertThatThrownBy(() -> manager.addPharmacy(user, laterPatient + 1000, third, 1))
+                    .isInstanceOf(IllegalArgumentException.class);
+            log.verifyNoInteractions();
+        }
+
+        assertOrder(patient, third, first);
+    }
+
     /** Both patients use the three pharmacies. The change is made after the first patient has lost the pharmacy. */
     private void deleteTheFirst(String snapshotIsolation, Runnable changeOfAnotherUser) {
         useSnapshotIsolation(snapshotIsolation);
@@ -495,10 +542,15 @@ class RxPharmacyDaoTransactionIntegrationTest {
     }
 
     private int pharmacy(String name) {
-        PharmacyInfo pharmacy = new PharmacyInfo();
-        pharmacy.setName(name);
+        PharmacyInfo pharmacy = newPharmacy(name);
         service().savePharmacy(pharmacy);
         return pharmacy.getId();
+    }
+
+    private static PharmacyInfo newPharmacy(String name) {
+        PharmacyInfo pharmacy = new PharmacyInfo();
+        pharmacy.setName(name);
+        return pharmacy;
     }
 
     private int patient() {
@@ -521,11 +573,24 @@ class RxPharmacyDaoTransactionIntegrationTest {
 
     private RxPharmacyService service(PharmacyInfoDao pharmacyInfoDao, DemographicPharmacyDao demographicPharmacyDao,
             DemographicDao demographicDao) {
-        ProxyFactory factory = new ProxyFactory(new RxPharmacyService(
-                pharmacyInfoDao, demographicPharmacyDao, demographicDao, transactions));
+        return inTransactions(new RxPharmacyService(pharmacyInfoDao, demographicPharmacyDao, demographicDao, transactions));
+    }
+
+    private PharmacyManager manager() {
+        PharmacyManager manager = new PharmacyManager();
+        ReflectionTestUtils.setField(manager, "demographicPharmacyDao", links);
+        ReflectionTestUtils.setField(manager, "pharmacyInfoDao", pharmacies);
+        ReflectionTestUtils.setField(manager, "demographicDao", patients);
+        ReflectionTestUtils.setField(manager, "rxPharmacyService", service());
+        return inTransactions(manager);
+    }
+
+    @SuppressWarnings("unchecked") // the proxy extends the class of its target
+    private <T> T inTransactions(T target) {
+        ProxyFactory factory = new ProxyFactory(target);
         factory.setProxyTargetClass(true);
         factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
-        return (RxPharmacyService) factory.getProxy();
+        return (T) factory.getProxy();
     }
 
     @Configuration

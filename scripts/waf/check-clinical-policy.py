@@ -71,7 +71,8 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 LETTER = "/carlos/eform/addEForm"
-RX = "/carlos/rx/WriteScript"
+RX = "/carlos/rx/writeScriptSaveAllDrugs"
+RX_NAME = "/carlos/rx/writeScriptSaveCustomName"
 TICKLERS = "/carlos/tickler/ListTicklers"
 ENCOUNTER = "/carlos/encounter/IncomingEncounter"
 VITALS = "/carlos/encounter/Measurements"
@@ -149,6 +150,9 @@ SMUGGLING_SHAPES = (
 # fields the save (eform/addEForm) posts. Every argument stays fully inspected, 921110 included;
 # only a match that spans two fields of the raw body is skipped, as on the save.
 SAME_FORM_ROUTES = ("eform/efmPrintPDF", "eform/efmPrintPDF.do")
+# The Save of all cards of a prescription is listed for the same reason. Its numbered fields are
+# exempt by name in the AFTER-CRS file, but not from the protocol rules.
+RX_SAVE_ROUTES = ("rx/writeScriptSaveAllDrugs", "carlosrx/writeScriptSaveAllDrugs")
 # Ordinary text that the 2026.08.0 second-pass sweep found refused on fields with no
 # exclusion: a line, or a clause after ";" or "&", beginning with an everyday word CRS also
 # knows as a command (932110/932115), and a value beginning with a lower-case "head" or
@@ -784,8 +788,8 @@ def body_smuggling_targets(repo):
 
     The route list is read from the rule itself, so a route added there without a
     prose argument here (or the reverse) stops the run instead of passing untested.
-    SAME_FORM_ROUTES have no excluded argument; they must be listed and are tested
-    on their own.
+    SAME_FORM_ROUTES and RX_SAVE_ROUTES have no argument that is excluded from 921110;
+    they must be listed and are tested on their own.
     """
     before = (repo / "debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf").read_text()
     rule = re.search(r'SecRule REQUEST_URI "@rx \^/carlos/\(\?:([^()"]+)\)\(\?:\[;\?\]\|\$\)" \\\n'
@@ -794,10 +798,11 @@ def body_smuggling_targets(repo):
         raise ValueError("exclusion 1099 is missing or changed shape")
     # The rule escapes the dot of an OSCAR 19 ".do" alias.
     routes = [route.replace("\\.", ".") for route in rule[1].split("|")]
-    missing = [route for route in SAME_FORM_ROUTES if route not in routes]
+    body_only = SAME_FORM_ROUTES + RX_SAVE_ROUTES
+    missing = [route for route in body_only if route not in routes]
     if missing:
         raise ValueError(f"exclusion 1099 no longer lists {', '.join(missing)}")
-    routes = [route for route in routes if route not in SAME_FORM_ROUTES]
+    routes = [route for route in routes if route not in body_only]
     # The routes whose prose argument is selected by another argument, or whose prose
     # names carry a row number, so no route rule names them literally.
     special = {
@@ -906,10 +911,14 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/rx/addFavorite2", ("favoriteName",)),
         ("/carlos/rx/addFavoriteWriteScript", ("favoriteName",)),
         ("/carlos/rx/updateFavorite2", ("favoriteName",)),
+        ("/carlos/carlosrx/addFavorite2", ("favoriteName",)),
+        ("/carlos/carlosrx/addFavoriteWriteScript", ("favoriteName",)),
+        ("/carlos/carlosrx/updateFavorite2", ("favoriteName",)),
     ):
+        name = route.removeprefix("/carlos/").removeprefix("rx/").replace("/", "-")
         for field in fields:
             for variant, value in variants:
-                cases.append(request_case(f"medication-prose-{route.split('/')[-1]}-{field}-{variant}", 6424, route, field, value))
+                cases.append(request_case(f"medication-prose-{name}-{field}-{variant}", 6424, route, field, value))
     # The favourite editor accepts pack and supply descriptions with full quantity inspection.
     for name, quantity in (
         ("plain", "30 tablets"),
@@ -962,8 +971,12 @@ def build_cases(phrases, corpus, repo=ROOT):
     # the combined case proves the complete corpus survives in one field.
     fields = [
         ("letter", 4571, LETTER, "Letter", "POST", ()),
-        ("custom-name", 4572, RX, "customName", "POST", (("parameterValue", "saveCustomName"), ("randomId", "522730"))),
-        *[(f"rx-{name}", 4573, RX + "?parameterValue=updateSaveAllDrugs", field + "_522730", "POST", ())
+        ("custom-name", 4572, RX_NAME, "customName", "POST", (("randomId", "522730"),)),
+        ("custom-name-carlosrx", 4572, "/carlos/carlosrx/writeScriptSaveCustomName", "customName", "POST",
+         (("randomId", "522730"),)),
+        ("sig-carlosrx", 4573, "/carlos/carlosrx/writeScriptParseInstructions", "instruction", "POST",
+         (("randomId", "522730"),)),
+        *[(f"rx-{name}", 4573, RX, field + "_522730", "POST", ())
           for name, field in rx_fields.items()],
         ("tickler-search", 4575, TICKLERS, "search[value]", "GET", ()),
         ("encounter-reason", 4575, ENCOUNTER, "reason", "GET", ()),
@@ -981,18 +994,18 @@ def build_cases(phrases, corpus, repo=ROOT):
             cases.append(request_case(f"{name}-{variant}", issue, route, field, value, method, extra))
 
     inbound = {"expect": "inbound", "signatures": ("931100",)}
-    for name, issue, route, field in (("letter", 4571, LETTER, "Letter"), ("custom-name", 4572, RX, "customName")):
+    for name, issue, route, field in (("letter", 4571, LETTER, "Letter"), ("custom-name", 4572, RX_NAME, "customName")):
         for suffix in ("Evil", "/child"):
             cases.append(request_case(f"{name}-route-{suffix.replace('/', '-')}", issue, route + suffix, field, RFI, **inbound))
         for method in ("GET", "PUT"):
             cases.append(request_case(f"{name}-wrong-{method}", issue, route, field, RFI, method, **inbound))
         cases.append(request_case(f"{name}-other-argument", issue, route, "unrelatedField", RFI, **inbound))
-    cases.append(request_case("custom-name-xss", 4572, RX, "customName", XSS,
+    cases.append(request_case("custom-name-xss", 4572, RX_NAME, "customName", XSS,
                               expect="inbound", signatures=("941100", "941110")))
 
     for name, field in rx_fields.items():
         for number in ("0", "17", "987654321"):
-            cases.append(request_case(f"{name}-numeric-{number}", 4573, RX + "?parameterValue=updateSaveAllDrugs",
+            cases.append(request_case(f"{name}-numeric-{number}", 4573, RX,
                                       f"{field}_{number}", corpus))
         # Both anchoring edges, a missing suffix, signs, decimals and letters.
         for i, malformed in enumerate((f"{field}_", f"{field}_abc", f"{field}_1x", f"x{field}_12",
@@ -1004,7 +1017,7 @@ def build_cases(phrases, corpus, repo=ROOT):
                                       expect="inbound", signatures=("941100", "941110")))
         cases.append(request_case(f"{name}-sqli-still-inspected", 4573, RX, field + "_522730", "1' OR 1=1--",
                                   expect="inbound", signatures=("942100",)))
-    cases.append(Case("rx-all-three-names", 4573, "POST", RX + "?parameterValue=updateSaveAllDrugs",
+    cases.append(Case("rx-all-three-names", 4573, "POST", RX,
                       urlencode([(f"{field}_522730", corpus) for field in rx_fields.values()])))
     cases.append(request_case("rx-nonprose-random-id", 4573, RX, "randomId", RFI, **inbound))
     for field in ("quantity_522730", "repeats_522730"):
@@ -1017,7 +1030,7 @@ def build_cases(phrases, corpus, repo=ROOT):
          (("form_class", "Growth0_36"), ("form_link", "formGrowth0_36.jsp"), ("submit", "save"))),
         ("growth-chart-comment", "/carlos/form/formname", "comment_1",
          (("form_class", "GrowthChart"), ("form_link", "formGrowthChart.jsp"), ("submit", "save"))),
-        ("rx-legacy-comment", RX + "?parameterValue=updateSaveAllDrugs", "comment_522730", ()),
+        ("rx-legacy-comment", RX, "comment_522730", ()),
     ]
     for name, route, field, extra in legacy_comments:
         cases.append(request_case(f"{name}-plain", 4573, route, field, "Routine follow up.", extra=extra))
@@ -1125,6 +1138,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(request_case(f"prevention-{field}-baseline", 4742, PREVENTION, field, "Routine follow up."))
         for variant, value in variants:
             cases.append(request_case(f"prevention-{field}-{variant}", 4742, PREVENTION, field, value))
+    for operation in ("AddPreventionAndSubmit", "DeletePrevention"):
+        cases.append(request_case(f"prevention-{operation}", 4742, "/carlos/prevention/" + operation, "neverReason", RFI))
     cases.append(request_case("prevention-route-Evil", 4742, PREVENTION + "Evil", "neverReason", RFI, **inbound))
     cases.append(request_case("prevention-wrong-GET", 4742, PREVENTION, "neverReason", RFI, "GET", **inbound))
     cases.append(request_case("prevention-nonprose-lot", 4742, PREVENTION, "lot", RFI, **inbound))
@@ -1169,33 +1184,60 @@ def build_cases(phrases, corpus, repo=ROOT):
     post_line, next_line = SMUGGLING_SHAPES[1][1].split("\n", 1)
     cases.append(request_case("body-smuggling-eform-addEForm-across-fields", 6910, "/carlos/eform/addEForm",
                               "notes2", "\n" + next_line, extra=(("notes", post_line),)))
-    for route in SAME_FORM_ROUTES:
+    # The same holds for the save of a prescription: a comment under directions.
+    for route, query, first, second in (
+            *((route, "?submit=graph", "notes", "notes2") for route in SAME_FORM_ROUTES),
+            *((route, "", "instructions_522730", "rxComment_522730") for route in RX_SAVE_ROUTES)):
         slug = route.replace("/", "-").replace(".", "-")
-        target = f"/carlos/{route}?submit=graph"
+        target = f"/carlos/{route}{query}"
         for shape, value in SMUGGLING_SHAPES:
             last_line, next_line = value.split("\n", 1)
-            across = (("notes", last_line),)
-            cases.append(request_case(f"body-smuggling-{slug}-{shape}-across-fields", 6910, target, "notes2",
+            across = ((first, last_line),)
+            cases.append(request_case(f"body-smuggling-{slug}-{shape}-across-fields", 6910, target, second,
                                       "\n" + next_line, extra=across))
-        across = (("notes", post_line),)
+        across = ((first, post_line),)
         next_value = "\n" + next_line
-        cases.append(request_case(f"body-smuggling-{slug}-one-field", 6910, target, "notes",
+        cases.append(request_case(f"body-smuggling-{slug}-one-field", 6910, target, first,
                                   SMUGGLING_SHAPES[1][1], **smuggling))
         cases.append(request_case(f"body-smuggling-{slug}-route-Evil", 6910,
-                                  f"/carlos/{route}Evil?submit=graph", "notes2", next_value,
+                                  f"/carlos/{route}Evil{query}", second, next_value,
                                   extra=across, **smuggling))
-        cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, "notes2", next_value,
+        cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, second, next_value,
                                   "PUT", extra=across, **smuggling))
         cases.append(request_case(f"body-smuggling-{slug}-argument-name", 6910, target, "post /admin\nx", "1",
                                   **smuggling))
 
-    # Messenger: Reply, Reply All, Forward and Delete post the message page's form to
-    # HandleMessages, which reads the message from the database and has no exclusion. The page
+    # Each of these operations takes one text. The text of its neighbours is refused there.
+    for operations in ((("writeScriptUpdateSpecialInstruction", "specialInstruction"),
+                        ("writeScriptNewCustomDrug", "name"), ("writeScriptChangeToCustomDrug", "customDrugName"),
+                        ("writeScriptSaveCustomName", "customName"), ("writeScriptNewDrug", "text"),
+                        ("writeScriptUpdateProperty", "propertyValue"), ("writeScriptSuggestInstructions", "term")),
+                       (("addDrugReason", "comments"), ("archiveDrugReason", "archiveReason"))):
+        for workspace in ("rx", "carlosrx"):
+            for operation, own in operations:
+                target = f"/carlos/{workspace}/{operation}"
+                cases.append(request_case(f"rx-own-text-{workspace}-{operation}", 7678, target, own, RFI))
+                for _, other in operations:
+                    if other != own:
+                        cases.append(request_case(f"rx-own-text-{workspace}-{operation}-{other}", 7678, target, other,
+                                                  RFI, **inbound))
+    # What names the drug, the field or the card stays inspected beside the text.
+    for route in ("rx", "carlosrx"):
+        for operation, own, other in (("writeScriptNewDrug", "text", "drugId"),
+                                      ("writeScriptUpdateProperty", "propertyValue", "elementId"),
+                                      ("writeScriptSuggestInstructions", "term", "randomId")):
+            cases.append(request_case(f"rx-own-text-{route}-{operation}-{other}", 7678,
+                                      f"/carlos/{route}/{operation}", other, RFI,
+                                      extra=((own, "1 tab po bid x 7 days"),), **inbound))
+
+    # Messenger: Reply, Reply All, Forward and Delete post the message page's form to addresses of
+    # their own, which read the message from the database and have no exclusion. The page
     # must not post the body back (ViewMessage.jsp's box has no name): with it, an ordinary
     # message line is refused; without it, every button reaches the controller.
-    handle = "/carlos/messenger/HandleMessages"
-    for button in ("reply", "replyAll", "forward", "delete"):
-        selection = (("messageNo", "4242"), (button, "1"))
+    for button, address in (("reply", "ReplyToSender"), ("replyAll", "ReplyToAll"), ("forward", "ForwardMessage"),
+                            ("delete", "DeleteMessage")):
+        handle = f"/carlos/messenger/{address}"
+        selection = (("messageNo", "4242"),)
         cases.append(Case(f"messenger-{button}-without-body", 6910, "POST", handle, urlencode(selection)))
         cases.append(request_case(f"messenger-{button}-with-body-refused", 6910, handle, "Message",
                                   SMUGGLING_SHAPES[1][1], extra=selection,
@@ -1207,7 +1249,11 @@ def build_cases(phrases, corpus, repo=ROOT):
     # still refused, and so is script markup in the named field.
     second_pass = (
         ("/carlos/form/createcustomedpdf", ("rx", "rx_no_newlines", "additNotes"), ()),
+        ("/carlos/carlosrx/createcustomedpdf", ("rx", "rx_no_newlines", "additNotes"), ()),
         ("/carlos/rx/WriteToEncounter", ("body",), ()),
+        ("/carlos/carlosrx/WriteToEncounter", ("body",), ()),
+        *[(f"/carlos/{route}/discontinueDrug", ("comment", "reason", "drugSpecial"), ()) for route in ("rx", "carlosrx")],
+        *[(f"/carlos/{route}/ViewAddRxComment", ("comment",), ()) for route in ("rx", "carlosrx")],
         ("/carlos/Scratch", ("scratchpad",), ()),
         ("/carlos/documentManager/addEditDocument", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
         ("/carlos/documentManager/addEditHtml", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
@@ -1252,7 +1298,13 @@ def build_cases(phrases, corpus, repo=ROOT):
         *[(f"/carlos/encounter/RequestConsultation{operation}", ("address",), ())
           for operation in ("Create", "CreateAndPrintPreview", "CreateAndFax", "Update", "UpdateAndPrintPreview",
                             "UpdateAndFax", "PrintPreview")],
-        ("/carlos/rx/RxReason", ("archiveReason",), ()),
+        *[(f"/carlos/{workspace}/{operation}", (field,), ()) for workspace in ("rx", "carlosrx")
+          for operation, field in (("addDrugReason", "comments"), ("archiveDrugReason", "archiveReason"),
+                                   ("writeScriptUpdateSpecialInstruction", "specialInstruction"),
+                                   ("writeScriptNewCustomDrug", "name"),
+                                   ("writeScriptChangeToCustomDrug", "customDrugName"),
+                                   ("writeScriptNewDrug", "text"), ("writeScriptUpdateProperty", "propertyValue"),
+                                   ("writeScriptSuggestInstructions", "term"))],
         *[(f"/carlos/{route}", ("pharmacyName", "pharmacyAddress"), ())
           for route in ("rx/addPharmacy", "rx/savePharmacy", "carlosrx/addPharmacy", "carlosrx/savePharmacy")],
         ("/carlos/email/emailSendAction", ("subjectEmail", "encryptedMessage", "emailPDFPasswordClue"), ()),
@@ -2509,8 +2561,8 @@ class MechanicsTests(unittest.TestCase):
         common = {"attack-sqli", "attack-rce", "attack-injection-php", "attack-protocol", "attack-lfi", "attack-rfi"}
         routes = [
             ("1146", "/carlos/formBPMH", {"form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction"}),
-            ("1147", "/carlos/rx/(?:addFavorite2|addFavoriteWriteScript)", {"favoriteName"}),
-            ("1112", "/carlos/rx/updateFavorite2", {"special", "customName", "favoriteName"}),
+            ("1147", "/carlos/(?:rx/addFavorite2|rx/addFavoriteWriteScript|carlosrx/addFavorite2|carlosrx/addFavoriteWriteScript)", {"favoriteName"}),
+            ("1112", "/carlos/(?:rx/updateFavorite2|carlosrx/updateFavorite2)", {"special", "customName", "favoriteName"}),
         ]
         for rule, route, approved_fields in routes:
             with self.subTest(rule=rule):

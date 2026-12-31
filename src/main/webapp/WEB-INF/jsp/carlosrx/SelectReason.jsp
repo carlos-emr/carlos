@@ -34,7 +34,7 @@
     Purpose:
     Files and archives the indications (ICD9 reasons) of one prescribed medication. Opened from the
     Reason link of a drug in the Rx profile (ListDrugs.jsp, popupRxReasonWindow) through the
-    carlosrx/RxReason action (RxReasonController), which renders this page and handles its posts.
+    carlosrx/RxReason address (DrugReasonController). Its forms are sent to addDrugReason and archiveDrugReason.
 
     Features:
     - Patient Dx Registry: the patient's diagnoses; a link puts its ICD9 code in the indication box
@@ -253,10 +253,9 @@
                 <span style="color:red;"><carlos:encode value='<%= String.valueOf(request.getAttribute("message")) %>' context="html"/></span>
                 <%} %>
 
-                <form action="${pageContext.request.contextPath}/carlosrx/RxReason" method="post" id="rxReasonForm">
+                <form action="${pageContext.request.contextPath}/carlosrx/addDrugReason" method="post" id="rxReasonForm">
 
                     <fieldset>
-                        <input type="hidden" name="method" value="addDrugReason"/>
                         <input type="hidden" name="demographicNo" value="<carlos:encode value='<%= demoStr %>' context="htmlAttribute"/>"/>
                         <input type="hidden" name="drugId" value="<carlos:encode value='<%= drugIdStr %>' context="htmlAttribute"/>"/>
 
@@ -346,13 +345,12 @@
                                         <td colspan="7">
                                             <div>
 
-                                                <form action="${pageContext.request.contextPath}/carlosrx/RxReason" method="post">
+                                                <form action="${pageContext.request.contextPath}/carlosrx/archiveDrugReason" method="post">
                                                     <fieldset>
                                                         <legend>Archive Coding
                                                             System: <carlos:encode value='<%= drugReason.getCodingSystem() %>' context="html"/>
                                                             Code: <carlos:encode value='<%= drugReason.getCode() %>' context="html"/>
                                                         </legend>
-                                                        <input type="hidden" name="method" value="archiveReason"/>
                                                         <input type="hidden" name="reasonId"
                                                                value="<%=drugReason.getId()%>"/>
                                                         <label>Reason: <input type="text" name="archiveReason"/></label>

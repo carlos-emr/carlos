@@ -4,8 +4,8 @@
  * Concurrency check: two sessions discontinue the same medication.
  *
  * User path (both sessions of the shared test login): Schedule > Search > Master Record > Prescriptions
- * (Rx module) > the drug row's Discon link > reason + comment > Discontinue (rx/deleteRx
- * parameterValue=Discontinue). Both Rx pages are loaded while the drug is active. Session A
+ * (Rx module) > the drug row's Discon link > reason + comment > Discontinue (rx/discontinueDrug).
+ * Both Rx pages are loaded while the drug is active. Session A
  * discontinues it for "doseChange"; session B, whose profile still shows it as active, discontinues it
  * for "allergy".
  *
@@ -23,8 +23,7 @@ const { openSecondSession, failureMark, consumeExpectedFailure } = require('./li
 const { clickOpensPopup } = require('./lib/playwright-ui');
 const { masterRecordLink } = require('./lib/master-record-link');
 
-const isDiscontinue = response => response.request().method() === 'POST' && h.pathOnly(response.url()).endsWith('/rx/deleteRx')
-  && new URL(response.url()).searchParams.get('parameterValue') === 'Discontinue';
+const isDiscontinue = response => response.request().method() === 'POST' && h.pathOnly(response.url()).endsWith('/rx/discontinueDrug');
 
 async function discontinue(rx, drug, reason, comment) {
   await rx.locator(`#discont_${drug}`).click();
@@ -89,14 +88,14 @@ async function workflow(s) {
     h.assert((await second.json()).error === 'STALE_RX_DISCONTINUE', 'The 409 was not a stale medication refusal');
     await bRx.locator('#discontinueChanged').waitFor({ state: 'visible' });
     h.assert(await bRx.locator('#disComment').inputValue() === `${marker} B`, 'The typed comment was lost');
-    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/rx\/deleteRx$/ });
+    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/rx\/discontinueDrug$/ });
   });
   await s.step('the first discontinue reason stands and the chart holds one discontinue note', async () => {
     const state = sql.value(archived);
     const notes = notesFor();
     h.assert(state === '1|doseChange' && notes === '1',
       `After two sessions discontinued the same drug it is archived as '${state.split('|')[1]}' with ${notes} chart note(s) (expected the first reason, one note). `
-      + 'RxDeleteRxController.Discontinue only checks the drug belongs to the patient, so the stale second discontinue overwrites archived_reason and archived_date '
+      + 'RxSavedDrugService.discontinue has to let only one of the two requests archive the drug; otherwise the stale second discontinue overwrites archived_reason and archived_date '
       + 'and files a second, contradictory discontinue note.');
   });
 }

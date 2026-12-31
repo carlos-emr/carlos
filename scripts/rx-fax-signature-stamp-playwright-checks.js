@@ -512,7 +512,7 @@ async function writeCustomRxThroughUi(page) {
 
   // Identify exactly the prescription(s) this run created by our fixture drug name — not by
   // MAX(script_no), which a concurrent prescription for the same provider/patient could perturb.
-  // "Save And Print" now writes exactly ONE prescription (updateSaveAllDrugs persists it and
+  // "Save And Print" now writes exactly ONE prescription (writeScriptSaveAllDrugs persists it and
   // RxViewScriptController reuses that row instead of re-saving), so this list should have one entry;
   // a stray duplicate from re-saving would show as a second entry and is caught by runChecks.
   checkPhase = 'verify-created-prescription';
@@ -542,7 +542,7 @@ async function runChecks(context, cancellation) {
     createdScriptId = scriptId;
 
     // One "Save And Print" must create exactly ONE prescription — the duplicate this PR fixes was a
-    // SECOND row (updateSaveAllDrugs, then RxViewScriptController re-saving). createdCount is the number
+    // SECOND row (writeScriptSaveAllDrugs, then RxViewScriptController re-saving). createdCount is the number
     // of distinct scripts carrying THIS run's fixture drug name, so an unrelated concurrent
     // prescription is never miscounted as our duplicate and a real duplicate is never missed.
     visited.push({ label: 'prescriptions-created', count: createdCount });

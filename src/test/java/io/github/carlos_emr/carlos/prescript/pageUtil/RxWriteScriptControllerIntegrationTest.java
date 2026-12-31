@@ -23,13 +23,13 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.service.RxSavedDrugService;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
@@ -62,11 +62,11 @@ import static org.mockito.Mockito.when;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
- * Tests for {@link RxWriteScriptController}.
+ * The prescribing page and its cards: directions, long-term prescriptions, renewals and the save.
  *
  * @since 2026-05-31
  */
-@DisplayName("RxWriteScriptController Tests")
+@DisplayName("Prescribing page")
 @Tag("integration")
 @Tag("prescription")
 class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
@@ -82,8 +82,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
     @Mock
     private io.github.carlos_emr.carlos.managers.RxSourceVersionValidator versions;
 
-    private RxStashSaveService stashSaves;
-    private RxWriteScriptController action;
+    private PrescribingPage page;
 
     @BeforeEach
     void setUp() {
@@ -98,8 +97,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         // MockHttpServletRequest defaults to no method; the mutating entry points require POST.
         mockRequest.setMethod("POST");
-        stashSaves = newController(RxStashSaveService.class);
-        action = newController(RxWriteScriptController.class, stashSaves);
+        page = new PrescribingPage();
     }
 
     /**
@@ -164,12 +162,11 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         rx.setRandomId(123);
         bean.getStashList().add(rx);
         addRequestParameter("demographicNo", "1001");
-        addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
         addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", instruction);
 
-        executeActionMethod(action, "updateDrug");
+        page.parseInstructions(mockRequest, mockResponse);
 
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         JsonNode body = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
@@ -212,12 +209,11 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         rx.setUnit("MG");
         bean.getStashList().add(rx);
         addRequestParameter("demographicNo", "1001");
-        addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
         addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", instruction);
 
-        executeActionMethod(action, "updateDrug");
+        page.parseInstructions(mockRequest, mockResponse);
 
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         JsonNode body = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
@@ -250,12 +246,11 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         rx.setQuantity("200");
         bean.getStashList().add(rx);
         addRequestParameter("demographicNo", "1001");
-        addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
         addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", instruction);
 
-        executeActionMethod(action, "updateDrug");
+        page.parseInstructions(mockRequest, mockResponse);
 
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         JsonNode body = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
@@ -283,7 +278,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         drug.setCdsCurrentness("CURRENT");
         drug.setRowVersion(4L);
         when(mockDrugDao.find(id)).thenReturn(drug);
-        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(PageSupport.NONE);
+        assertThat(page.updateLongTermStatus(mockRequest, mockResponse)).isNull();
         assertThat(getMockResponse().getStatus()).isEqualTo("bad".equals(version) ? 400 : 409);
         verify(mockDrugDao, never()).persist(any(Drug.class));
         verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class), any());
@@ -307,7 +302,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         drug.setCdsCurrentness("CURRENT");
         drug.setRowVersion(4L);
         when(mockDrugDao.find(id)).thenReturn(drug);
-        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(PageSupport.NONE);
+        assertThat(page.updateLongTermStatus(mockRequest, mockResponse)).isNull();
         assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isTrue();
         verify(versions).updateImportedLongTerm(any(), eq(patient), eq(id), eq(4L), eq(true));
         verify(mockDrugDao, never()).persist(any(Drug.class));
@@ -332,12 +327,11 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         rx.setFrequencyCode("OD");
         bean.getStashList().add(rx);
         addRequestParameter("demographicNo", "1001");
-        addRequestParameter("action", "updateQty");
         addRequestParameter("randomId", "123");
         addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("quantity", "30000");
 
-        executeActionMethod(action, "updateDrug");
+        page.updateQuantity(mockRequest, mockResponse);
 
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(getMockResponse().getContentAsString()).isNotEmpty();
@@ -364,7 +358,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("calculationAck", "0");
         addRequestParameter("customName", "Metformin 1000 mg");
 
-        executeActionMethod(action, "saveCustomName");
+        page.saveCustomName(mockRequest, mockResponse);
 
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         JsonNode body = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
@@ -387,12 +381,11 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         RxUtil.instrucParser(rx);
         bean.getStashList().add(rx);
         addRequestParameter("demographicNo", "1001");
-        addRequestParameter("action", "updateQty");
         addRequestParameter("randomId", "123");
         addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("quantity", "1");
 
-        executeActionMethod(action, "updateDrug");
+        page.updateQuantity(mockRequest, mockResponse);
 
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         JsonNode body = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
@@ -411,12 +404,11 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         RxUtil.instrucParser(rx);
         bean.getStashList().add(rx);
         addRequestParameter("demographicNo", "1001");
-        addRequestParameter("action", "updateQty");
         addRequestParameter("randomId", "123");
         addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("quantity", quantity);
 
-        executeActionMethod(action, "updateDrug");
+        page.updateQuantity(mockRequest, mockResponse);
 
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         JsonNode body = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
@@ -435,12 +427,11 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         RxUtil.instrucParser(rx);
         bean.getStashList().add(rx);
         addRequestParameter("demographicNo", "1001");
-        addRequestParameter("action", "updateQty");
         addRequestParameter("randomId", "123");
         addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("quantity", "2");
 
-        executeActionMethod(action, "updateDrug");
+        page.updateQuantity(mockRequest, mockResponse);
 
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         JsonNode body = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
@@ -463,12 +454,11 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         rx.setCustomName("Polyethylene glycol powder");
         bean.getStashList().add(rx);
         addRequestParameter("demographicNo", "1001");
-        addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
         addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", "Take 17 g per dose PO daily x 7 days");
 
-        executeActionMethod(action, "updateDrug");
+        page.parseInstructions(mockRequest, mockResponse);
 
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         JsonNode body = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
@@ -496,12 +486,11 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         rx.setRandomId(123);
         bean.getStashList().add(rx);
         addRequestParameter("demographicNo", "1001");
-        addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
         addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", instruction);
 
-        executeActionMethod(action, "updateDrug");
+        page.parseInstructions(mockRequest, mockResponse);
 
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         JsonNode body = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
@@ -536,9 +525,9 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         drug.setScriptNo(4004);
         when(mockDrugDao.find(drugId)).thenReturn(drug);
 
-        String result = executeActionMethod(action, "updateLongTermStatus");
+        String result = page.updateLongTermStatus(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verify(mockDrugDao, never()).persist(any(Drug.class));
         verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class), any());
@@ -585,10 +574,9 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
                 eq(demographicNo),
                 eq(Drug.ARCHIVED_REASON_LT_ENABLED), any())).thenReturn(true);
 
-        String result = executeActionMethod(action, "updateLongTermStatus");
+        String result = page.updateLongTermStatus(mockRequest, mockResponse);
 
-        // JSON is written directly, so Struts processing ends with NONE rather than a bare null.
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         JsonNode responseBody = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
         assertThat(responseBody.get("success").asBoolean()).isTrue();
@@ -631,8 +619,8 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         archivedDrug.archive("allergy", new java.util.Date());
         when(mockDrugDao.find(drugId)).thenReturn(archivedDrug);
 
-        String result = executeActionMethod(action, "updateLongTermStatus");
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        String result = page.updateLongTermStatus(mockRequest, mockResponse);
+        assertThat(result).isNull();
         assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isFalse();
         verify(mockDrugDao, never()).persist(any(Drug.class));
         verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class), any());
@@ -666,23 +654,26 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         var txManager = org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class);
         var status = new org.springframework.transaction.support.SimpleTransactionStatus();
         when(txManager.getTransaction(any())).thenReturn(status);
-        replaceSpringUtilsBean(org.springframework.transaction.PlatformTransactionManager.class, txManager);
-        action = newController(RxWriteScriptController.class, stashSaves);
-        String rollbackResult = executeActionMethod(action, "updateLongTermStatus");
-        assertThat(rollbackResult).isEqualTo(PageSupport.NONE);
+        var drugs = new org.springframework.aop.framework.ProxyFactory(newController(RxSavedDrugService.class));
+        drugs.setProxyTargetClass(true);
+        drugs.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(txManager,
+                new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource()));
+        replaceSpringUtilsBean(RxSavedDrugService.class, (RxSavedDrugService) drugs.getProxy());
+        page = new PrescribingPage(page.saves);
+        String rollbackResult = page.updateLongTermStatus(mockRequest, mockResponse);
+        assertThat(rollbackResult).isNull();
         assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isFalse();
         var writes = org.mockito.Mockito.inOrder(mockDrugDao, mockRxManager);
         writes.verify(mockDrugDao).persist(any(Drug.class));
         writes.verify(mockRxManager).archiveDrug(any(), eq(activeDrugId), eq(demographicNo), eq(Drug.ARCHIVED_REASON_LT_DISABLED), any());
-        assertThat(status.isRollbackOnly()).isTrue();
-        verify(txManager).commit(status);
+        verify(txManager).rollback(status);
 
         getMockResponse().reset();
         var racingTransaction = new org.springframework.transaction.support.SimpleTransactionStatus();
         when(txManager.getTransaction(any())).thenReturn(racingTransaction);
         when(mockRxManager.archiveDrug(any(), eq(activeDrugId), eq(demographicNo), any(String.class), any()))
                 .thenThrow(new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict());
-        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(PageSupport.NONE);
+        assertThat(page.updateLongTermStatus(mockRequest, mockResponse)).isNull();
         assertThat(getMockResponse().getStatus()).isEqualTo(409);
         assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("error").asText()).isEqualTo("RX_SOURCE_CHANGED");
         verify(txManager).rollback(racingTransaction);
@@ -693,7 +684,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         org.mockito.Mockito.clearInvocations(mockDrugDao, mockRxManager);
         org.mockito.Mockito.doThrow(new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict())
                 .when(versions).checkSources(eq(demographicNo), any());
-        assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(PageSupport.NONE);
+        assertThat(page.updateLongTermStatus(mockRequest, mockResponse)).isNull();
         assertThat(getMockResponse().getStatus()).isEqualTo(409);
         verify(mockDrugDao, never()).persist(any(Drug.class));
         verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class), any());
@@ -709,12 +700,12 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         int drugOwnerDemographicNo = 2002;
         int drugId = 3003;
 
-        RxSessionBean bean = stageReRxRequest(sessionDemographicNo, "addToReRxDrugIdList", String.valueOf(drugId));
+        RxSessionBean bean = stageReRxRequest(sessionDemographicNo, String.valueOf(drugId));
         when(mockDrugDao.find(drugId)).thenReturn(drugOwnedBy(drugId, drugOwnerDemographicNo));
 
-        String result = executeActionMethod(action, "updateReRxDrug");
+        String result = page.addRenewal(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(bean.getReRxDrugIdList()).isEmpty();
     }
@@ -725,10 +716,10 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         int demographicNo = 1001;
         int drugId = 3003;
 
-        RxSessionBean bean = stageReRxRequest(demographicNo, "addToReRxDrugIdList", String.valueOf(drugId));
+        RxSessionBean bean = stageReRxRequest(demographicNo, String.valueOf(drugId));
         when(mockDrugDao.find(drugId)).thenReturn(drugOwnedBy(drugId, demographicNo));
 
-        String result = executeActionMethod(action, "updateReRxDrug");
+        String result = page.addRenewal(mockRequest, mockResponse);
 
         assertThat(result).isNull();
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -738,9 +729,8 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should keep the cursor on the same card when a ReRx card before it is removed")
     void shouldKeepCursorOnSameCard_whenReRxCardBeforeCursorRemoved() throws Exception {
-        // removeFromReRxDrugIdList removed the card with an iterator, bypassing removeStashItem's
-        // cursor adjustment, so the cursor then pointed one card too far (#3908).
-        RxSessionBean bean = stageReRxRequest(1001, "removeFromReRxDrugIdList", "3003");
+        // The cursor counts the cards, so it moves with them (#3908).
+        RxSessionBean bean = stageReRxRequest(1001, "3003");
         bean.addReRxDrugIdList("3003");
         RxPrescriptionData.Prescription reRxCard = new RxPrescriptionData.Prescription(0, "999998", 1001);
         reRxCard.setDrugReferenceId(3003);
@@ -751,7 +741,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         bean.getStashList().add(edited);
         bean.setStashIndex(2);
 
-        executeActionMethod(action, "updateReRxDrug");
+        page.removeRenewal(mockRequest, mockResponse);
 
         assertThat(bean.getStashList()).containsExactly(second, edited);
         assertThat(bean.getStashIndex()).isEqualTo(1);
@@ -762,11 +752,11 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should reject re-Rx staging when drug id is malformed")
     void shouldRejectReRxStaging_whenDrugIdMalformed() throws Exception {
-        RxSessionBean bean = stageReRxRequest(1001, "addToReRxDrugIdList", "not-a-number");
+        RxSessionBean bean = stageReRxRequest(1001, "not-a-number");
 
-        String result = executeActionMethod(action, "updateReRxDrug");
+        String result = page.addRenewal(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(bean.getReRxDrugIdList()).isEmpty();
         verify(mockDrugDao, never()).find(anyInt());
@@ -777,12 +767,12 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
     void shouldRejectReRxStaging_whenDrugNotFound() throws Exception {
         int drugId = 3003;
 
-        RxSessionBean bean = stageReRxRequest(1001, "addToReRxDrugIdList", String.valueOf(drugId));
+        RxSessionBean bean = stageReRxRequest(1001, String.valueOf(drugId));
         when(mockDrugDao.find(drugId)).thenReturn(null);
 
-        String result = executeActionMethod(action, "updateReRxDrug");
+        String result = page.addRenewal(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(bean.getReRxDrugIdList()).isEmpty();
     }
@@ -806,7 +796,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(foreignDrugId, ownedDrugId), java.util.Map.of(),
+            page.saves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(foreignDrugId, ownedDrugId), java.util.Map.of(),
                     "127.0.0.1", "audit");
 
             commitAuditTransaction(logAction);
@@ -835,7 +825,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(firstDrugId, secondDrugId), java.util.Map.of(),
+            page.saves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(firstDrugId, secondDrugId), java.util.Map.of(),
                     "127.0.0.1", "audit");
 
             commitAuditTransaction(logAction);
@@ -857,7 +847,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         bean.getReRxDrugIdList().add("not-a-number");
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(), java.util.Map.of(), "127.0.0.1", "audit");
+            page.saves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(), java.util.Map.of(), "127.0.0.1", "audit");
 
             // A skipped drug is never archived, so it must not appear in the audit trail either.
             logAction.verifyNoInteractions();
@@ -869,45 +859,15 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
     }
 
     @Test
-    @DisplayName("should reject re-Rx update when action parameter is missing")
-    void shouldRejectReRxUpdate_whenActionMissing() throws Exception {
-        RxSessionBean bean = stageReRxSession(1001);
-        addRequestParameter("demographicNo", "1001");
-        addRequestParameter("reRxDrugId", "3003");
-
-        String result = executeActionMethod(action, "updateReRxDrug");
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        assertThat(bean.getReRxDrugIdList()).isEmpty();
-        // Rejection happens before any lookup, so the drug is never read.
-        verify(mockDrugDao, never()).find(anyInt());
-    }
-
-    @Test
-    @DisplayName("should reject re-Rx update when action is unrecognized")
-    void shouldRejectReRxUpdate_whenActionUnrecognized() throws Exception {
-        RxSessionBean bean = stageReRxRequest(1001, "bogusAction", "3003");
-
-        String result = executeActionMethod(action, "updateReRxDrug");
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        assertThat(bean.getReRxDrugIdList()).isEmpty();
-        verify(mockDrugDao, never()).find(anyInt());
-    }
-
-    @Test
     @DisplayName("should reject re-Rx update when request method is GET")
     void shouldRejectReRxUpdate_whenMethodIsGet() throws Exception {
         RxSessionBean bean = stageReRxSession(1001);
-        addRequestParameter("action", "addToReRxDrugIdList");
         addRequestParameter("reRxDrugId", "3003");
         mockRequest.setMethod("GET");
 
-        String result = executeActionMethod(action, "updateReRxDrug");
+        String result = page.addRenewal(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         // CSRFGuard does not cover GET, so the rejection has to land before anything is staged.
         assertThat(bean.getReRxDrugIdList()).isEmpty();
@@ -918,13 +878,12 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
     @DisplayName("should reject re-Rx update when request method is HEAD")
     void shouldRejectReRxUpdate_whenMethodIsHead() throws Exception {
         RxSessionBean bean = stageReRxSession(1001);
-        addRequestParameter("action", "addToReRxDrugIdList");
         addRequestParameter("reRxDrugId", "3003");
         mockRequest.setMethod("HEAD");
 
-        String result = executeActionMethod(action, "updateReRxDrug");
+        String result = page.addRenewal(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(bean.getReRxDrugIdList()).isEmpty();
         verify(mockDrugDao, never()).find(anyInt());
@@ -937,11 +896,10 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         RxSessionBean beanA = stageReRxSession(1001);
         // Patient B's Rx page was opened last, so B is the no-patient fallback.
         RxSessionBean beanB = stageReRxSession(2002);
-        addRequestParameter("action", "addToReRxDrugIdList");
         addRequestParameter("reRxDrugId", String.valueOf(drugId));
         when(mockDrugDao.find(drugId)).thenReturn(drugOwnedBy(drugId, 2002));
 
-        executeActionMethod(action, "updateReRxDrug");
+        page.addRenewal(mockRequest, mockResponse);
 
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(getMockResponse().getRedirectedUrl()).isNull();
@@ -955,10 +913,10 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         int demographicNo = 1001;
         int drugId = 3003;
 
-        RxSessionBean bean = stageReRxRequest(demographicNo, "addToReRxDrugIdList", String.valueOf(drugId));
+        RxSessionBean bean = stageReRxRequest(demographicNo, String.valueOf(drugId));
         bean.getReRxDrugIdList().add(String.valueOf(drugId));
 
-        String result = executeActionMethod(action, "updateReRxDrug");
+        String result = page.addRenewal(mockRequest, mockResponse);
 
         // A double-click must not 403: the name is valid, only the list state makes it a no-op.
         assertThat(result).isNull();
@@ -981,7 +939,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(ownedDrugId), java.util.Map.of(), "127.0.0.1", "audit");
+            page.saves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(ownedDrugId), java.util.Map.of(), "127.0.0.1", "audit");
 
             commitAuditTransaction(logAction);
             verifyAudited(logAction, ownedDrugId);
@@ -1009,7 +967,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(savedDrugId), java.util.Map.of(), "127.0.0.1", "audit");
+            page.saves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(savedDrugId), java.util.Map.of(), "127.0.0.1", "audit");
 
             commitAuditTransaction(logAction);
             verifyNotAudited(logAction, tickedOnlyDrugId);
@@ -1039,7 +997,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(deniedDrugId, ownedDrugId), java.util.Map.of(),
+            page.saves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(deniedDrugId, ownedDrugId), java.util.Map.of(),
                     "127.0.0.1", "audit");
 
             commitAuditTransaction(logAction);
@@ -1059,40 +1017,18 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         RxReprintWorkspace.store(getMockSession(), reprint, "reprint comment");
         addRequestParameter("demographicNo", "1001");
 
-        String result = executeActionMethod(action, "updateSaveAllDrugs");
+        String result = page.saveCards(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(RxReprintWorkspace.find(getMockSession(), 1001)).isNotNull();
         assertThat(bean.getStashSize()).isZero();
     }
 
     @Test
-    @DisplayName("should neither save nor archive when the stash is empty")
-    void shouldSkipSaveAndArchival_whenStashEmpty() {
-        RxSessionBean bean = stageReRxSession(1001);
-        bean.getReRxDrugIdList().add("3003");
-        addRequestParameter("demographicNo", "1001");
-
-        try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            action.saveDrug(getMockRequest(), mockResponse);
-
-            logAction.verifyNoInteractions();
-        }
-
-        verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class), any());
-        verify(mockRxManager, never()).archiveDrug(any(), anyInt(), anyInt(), any(String.class));
-        verify(mockDrugDao, never()).merge(any(Drug.class));
-        assertThat(getMockRequest().getAttribute("scriptId")).isNull();
-        // The ReRx selection survives so the prescriber can still stage it.
-        assertThat(bean.getReRxDrugIdList()).containsExactly("3003");
-    }
-
-    @Test
     @DisplayName("should archive the re-prescribed sources once and clear the ReRx list when the stash is persisted")
     void shouldArchiveSourcesAndClearReRxList_whenStashPersisted() {
-        // persistStash is the one persistence every save path uses (updateSaveAllDrugs,
-        // updateAndPrint, the write-script fallback), so the ReRx invariant holds on all of them,
+        // persistStash is the one persistence every save path uses, so the ReRx invariant holds on all of them,
         // and a second save from the same window cannot archive the sources again (#3908).
         RxSessionBean bean = stageReRxSession(1001);
         bean.setProviderNo("999998");
@@ -1114,7 +1050,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
              var _ =
                      org.mockito.Mockito.mockConstruction(io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.class,
                              (mock, context) -> when(mock.saveScript(any(), any())).thenReturn("77"))) {
-            scriptId = action.persistStash(mockRequest, mockLoggedInInfo, bean);
+            scriptId = page.saves.persistStash(mockRequest, mockLoggedInInfo, bean);
             // Every stash save now commits its own REQUIRES_NEW transaction before returning.
             // Its audit must already be queued, independently of the enclosing test transaction.
             verifyAudited(logAction, 3003);
@@ -1139,9 +1075,9 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         beanB.getReRxDrugIdList().add("4004");
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            String result = executeActionMethod(action, "updateSaveAllDrugs");
+            String result = page.saveCards(mockRequest, mockResponse);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
             logAction.verifyNoInteractions();
         }
@@ -1157,9 +1093,9 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "2002");
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            String result = executeActionMethod(action, "updateSaveAllDrugs");
+            String result = page.saveCards(mockRequest, mockResponse);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(result).isNull();
             assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
             logAction.verifyNoInteractions();
         }
@@ -1175,7 +1111,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         bean.getReRxDrugIdList().add("3003");
         when(mockRxManager.archiveDrug(any(), eq(3003), eq(1001), eq(Drug.REPRESCRIBED), any())).thenReturn(true);
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            assertThat(stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(3003), java.util.Map.of(), "127.0.0.1", "audit")).isTrue();
+            assertThat(page.saves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(3003), java.util.Map.of(), "127.0.0.1", "audit")).isTrue();
             verifyAudited(logAction, 3003);
             TestTransaction.flagForRollback();
             TestTransaction.end();
@@ -1242,11 +1178,10 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
      *
      * @return the session bean, so tests can assert on what did or did not get staged
      */
-    private RxSessionBean stageReRxRequest(int demographicNo, String reRxAction, String drugId) {
+    private RxSessionBean stageReRxRequest(int demographicNo, String drugId) {
         RxSessionBean bean = stageReRxSession(demographicNo);
         // Staging only acts on the patient the request names (#3875).
         addRequestParameter("demographicNo", String.valueOf(demographicNo));
-        addRequestParameter("action", reRxAction);
         addRequestParameter("reRxDrugId", drugId);
         return bean;
     }
