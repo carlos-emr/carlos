@@ -1188,12 +1188,19 @@
                             </select>
                                 </div>
                             </div>
-                            <%if (!isCvc) { %>
+                            <%-- Both layouts type a lot into the same field. A catalogue vaccine adds the lots of its brand, others the clinic's own list. --%>
                             <div class="row g-2 align-items-center mb-1">
-                                <div class="col-sm-4"><label for="lot" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.lot"/></label></div>
-                                <div class="col-sm-8"><input type="text" class="form-control form-control-sm" name="lot" id="lot"
-                                                                 value="<%=str(lot,"")%>"/>
-                            <select onchange="javascript:updateLotNr(this);" class="form-select form-select-sm" id="lotDrop" name="lotItem">
+                                <div class="col-sm-4"><label for="<%= isCvc ? "cvcLot" : "lot" %>" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.lot"/></label></div>
+                                <div class="col-sm-8">
+                                <input type="text" class="form-control form-control-sm" name="lot" id="lot" value="<%=str(lot,"")%>"
+                                       <% if (isCvc) { %>style="display:block" aria-describedby="cvcLotWarning" oninput="updateManualCvcLot()"<% } %>/>
+                                <% if (isCvc) { %>
+                                <select onchange="javascript:updateCvcLot();" class="form-select form-select-sm" id="cvcLot" name="cvcLot"
+                                        aria-describedby="cvcLotWarning" style="display:none;">
+                                </select>
+                                <div id="cvcLotWarning" role="alert" class="text-danger" hidden><fmt:message key="prevention.cvc.lotExpired"/></div>
+                                <% } else { %>
+                                <select onchange="javascript:updateLotNr(this);" class="form-select form-select-sm" id="lotDrop" name="lotItem">
                                 <%
                                     for (String lotnr : lotNrList) {
                                 %>
@@ -1201,23 +1208,11 @@
                                 </option>
                                 <%}%>
                                 <option value="-1"><fmt:message key="oscarprevention.addpreventiondata.other"/></option>
-                            </select></div>
-                            </div>
-                            <%} else { %>
-                            <div id="cvcLotDiv">
-                                <div class="row g-2 align-items-center mb-1">
-                                    <div class="col-sm-4"><label for="cvcLot" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.lot"/></label></div>
-                                    <div class="col-sm-8">
-                                <input type="text" class="form-control form-control-sm" name="lot" id="lot" value="<%=str(lot,"")%>" style="display:block"
-                                       aria-describedby="cvcLotWarning" oninput="updateManualCvcLot()"/>
-
-                                <select onchange="javascript:updateCvcLot();" class="form-select form-select-sm" id="cvcLot" name="cvcLot"
-                                        aria-describedby="cvcLotWarning" style="display:none;">
                                 </select>
-                                <div id="cvcLotWarning" role="alert" class="text-danger" hidden><fmt:message key="prevention.cvc.lotExpired"/></div>
-                                    </div>
+                                <% } %>
                                 </div>
                             </div>
+                            <% if (isCvc) { %>
                             <div class="row g-2 align-items-center mb-1">
                                 <div class="col-sm-4"><label for="expiryDate" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.expirydate"/></label></div>
                                 <div class="col-sm-8"><input type="text" class="form-control form-control-sm" name="expiryDate"

@@ -835,6 +835,30 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
     }
 
     @Test
+    void shouldOfferOneLotFieldWithTheListOfItsLayout_forCatalogueAndOtherVaccines() throws Exception {
+        Document catalogue = openForm("lotNumber", "LOT-123", "");
+        assertThat(catalogue.select("#lot")).singleElement().satisfies(field -> {
+            assertThat(field.attr("name")).isEqualTo("lot");
+            assertThat(field.attr("aria-describedby")).isEqualTo("cvcLotWarning");
+            assertThat(field.attr("oninput")).isEqualTo("updateManualCvcLot()");
+        });
+        assertThat(catalogue.select("select#cvcLot[name=cvcLot]")).hasSize(1);
+        assertThat(FieldNames.of(catalogue, "#cvcLot")).containsExactly("Lot:");
+        assertThat(catalogue.select("#lotDrop")).isEmpty();
+        assertThat(catalogue.select("input#expiryDate[name=expiryDate]")).hasSize(1);
+
+        Document other = openRecordedOn("2019-01-01", null, "Tdap", null);
+        assertThat(other.select("#lot")).singleElement().satisfies(field -> {
+            assertThat(field.attr("name")).isEqualTo("lot");
+            assertThat(field.hasAttr("aria-describedby")).isFalse();
+            assertThat(field.hasAttr("oninput")).isFalse();
+        });
+        assertThat(FieldNames.of(other, "#lot")).containsExactly("Lot:");
+        assertThat(other.select("select#lotDrop[name=lotItem] option").eachAttr("value")).containsExactly("-1");
+        assertThat(other.select("#cvcLot, #cvcLotWarning, #expiryDate")).isEmpty();
+    }
+
+    @Test
     void shouldNeverPickAnArbitraryType_whenTwoConfiguredVaccinesPreferTheSameGeneric() throws Exception {
         Object oldConfig = ReflectionTestUtils.getField(PreventionDisplayConfig.class, "preventionDisplayConfig");
         var mappings = mock(CVCMappingDao.class);
