@@ -6416,7 +6416,7 @@ ProblemCode was ever written and no reason was accounted. It is now `MAPPED_SOUR
 MedicationsAndTreatments scope, read by `CdsExportMedicationReasonSourceReader` through
 `DrugReasonDao` and `Plan.DRUG_REASONS`: every reason, archived ones included, whose
 `demographicNo` is the patient and whose `drugId` is one of the patient's `drugs` rows.
-CARLOS writes a reason only on the patient's own drug (`RxReasonController` checks the drug's owner,
+CARLOS writes a reason only on the patient's own drug (`DrugReasonController` checks the drug's owner,
 `RxStashSaveService` files the prescription's own reason), so
 `CdsExportPatientTableReadSupport.requireLocalDrugReasonAssociations` refuses, before any row is
 read, a reason whose two owners disagree (it would show on the drug owner's Rx profile and on the

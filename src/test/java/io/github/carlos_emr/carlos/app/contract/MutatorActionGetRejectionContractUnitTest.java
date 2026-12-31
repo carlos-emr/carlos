@@ -1091,11 +1091,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // RxPatientWriteAuthorizationUnitTest.shouldRejectStagingOrDrugWrite_whenMethodIsNotPost
                     // and shouldRejectUnsafeMethod_forPrescriptionReprintDispatch below.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
-                    // Drug reasons: the popup view (GET, no method) stays verb-open;
-                    // method=addDrugReason /
-                    // archiveReason write the chart and reject GET/HEAD. Covered by
-                    // RxPatientWriteAuthorizationUnitTest.shouldRejectReasonWrite_whenMethodIsNotPost.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxReasonController",
                     // Favourite sharing/copying writes require POST; the selection page permits
                     // GET.
                     // Targeted guard from PR #2478, covered by CopyFavoritesControllerUnitTest.
@@ -1459,10 +1454,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
                     "io.github.carlos_emr.carlos.email.action.EmailSendController",
-                    // prescript slice: RxReasonController's add/archive drug-reason writes are
-                    // POST-only; the popup
-                    // view stays GET (conditional mutator, #3908).
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxReasonController",
                     // commn.web slice: the package is not in IN_SCOPE_PACKAGE_PREFIXES, so
                     // SitesManageController registers
                     // explicitly (conditional mutator, #4700).

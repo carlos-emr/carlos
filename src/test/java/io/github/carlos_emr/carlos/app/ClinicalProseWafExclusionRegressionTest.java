@@ -170,7 +170,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1112", "/carlos/(?:rx/updateFavorite2|carlosrx/updateFavorite2)", "POST",
                         List.of("special", "customName", "favoriteName")),
                 Arguments.of("1113", "/carlos/(?:rx/addAllergy|carlosrx/addAllergy)", "POST", List.of("reactionDescription")),
-                Arguments.of("1114", "/carlos/(?:rx/RxReason|carlosrx/RxReason)", "POST", List.of("comments", "archiveReason")),
+                Arguments.of("1114", "/carlos/(?:rx/addDrugReason|rx/archiveDrugReason|carlosrx/addDrugReason|carlosrx/archiveDrugReason)", "POST", List.of("comments", "archiveReason")),
                 Arguments.of("1115", "/carlos/(?:rx/addPharmacy|rx/savePharmacy|carlosrx/addPharmacy|carlosrx/savePharmacy)", "POST",
                         List.of("pharmacyNotes", "pharmacyName", "pharmacyAddress")),
                 Arguments.of("1116", "/carlos/encounter/MeasurementData", "POST", List.of("instruction")),

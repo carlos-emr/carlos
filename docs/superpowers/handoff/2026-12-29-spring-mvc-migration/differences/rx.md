@@ -122,6 +122,13 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - rx-13 Finding a patient and opening the prescribing page (`PatientSelectionController`). Addresses, rights, pages and the checks of the patient are the same.
   - The search takes POST only, as its form sends it: a surname in an address would stand in the access log. The pages that only show something take GET only; no page and no check sends them a POST.
   Tests: `PatientSelectionControllerUnitTest`, `RxRequestedPatientAccessUnitTest`, `RxRepeatedPatientBindingIntegrationTest`.
+- rx-14 The reasons for a drug (`DrugReasonController`, `DrugReasonService`).
+  - The window stays at `/rx/RxReason` and `/carlosrx/RxReason` and takes GET only. A reason is filed with `/rx/addDrugReason` and archived with `/rx/archiveDrugReason`, the same below `/carlosrx/`; both take POST only. A window that was open during the update gets 400 or 405 when it is sent, and nothing is stored.
+  - A reason that cannot be stored gives the failure page. Before, the window closed as after a success and the audit log named a reason that did not exist.
+  - Two clicks on Save file one reason: the drug is locked while the code is looked up and the reason is stored.
+  - A reason that is archived already keeps its first explanation, and no second entry goes to the audit log.
+  - A missing or unreadable number of a drug or a reason is 400, before 403.
+  Tests: `DrugReasonControllerUnitTest`, `DrugReasonServiceIntegrationTest`, `RxPatientWriteAuthorizationUnitTest`, `RxAuditRowContentUnitTest`.
 
 ## Nothing reaches it
 

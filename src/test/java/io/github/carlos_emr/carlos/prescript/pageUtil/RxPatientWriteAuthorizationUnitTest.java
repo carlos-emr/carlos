@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.web.DrugReasonController;
 import io.github.carlos_emr.carlos.prescript.web.PatientSelectionController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -239,86 +240,6 @@ class RxPatientWriteAuthorizationUnitTest {
             verifyNoInteractions(dependency.getValue());
         }
         logActionMock.verifyNoInteractions();
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest(name = "{0} method={1}")
-    @org.junit.jupiter.params.provider.CsvSource({"GET,addDrugReason", "GET,archiveReason",
-            "HEAD,addDrugReason", "HEAD,archiveReason"})
-    @DisplayName("should refuse a drug-reason write that is not a POST before touching anything")
-    void shouldRejectReasonWrite_whenMethodIsNotPost(String httpMethod, String method) throws Exception {
-        // CSRFGuard does not check GET, so a link or image tag must not file or archive a reason.
-        request.setMethod(httpMethod);
-        request.setParameter("method", method);
-        request.setParameter("drugId", "5");
-        request.setParameter("reasonId", "3");
-        request.setParameter("jsonDxSearch", "250");
-
-        String result = newController(RxReasonController.class).execute(request, response, PageRequests.messages());
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(securityInfoManager);
-        for (Object dependency : dependencies.values()) {
-            verifyNoInteractions(dependency);
-        }
-        logActionMock.verifyNoInteractions();
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "FAKE", "view"})
-    @DisplayName("should file no reason when a POST names neither of the two operations")
-    void shouldRefuseReasonPost_withoutKnownOperation(String method) throws Exception {
-        request.setParameter("method", method);
-        request.setParameter("drugId", "5");
-        request.setParameter("codingSystem", "icd9");
-        request.setParameter("jsonDxSearch", "250");
-
-        assertThat(newController(RxReasonController.class).execute(request, response, PageRequests.messages()))
-                .isEqualTo(PageSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(400);
-        for (Object dependency : dependencies.values()) {
-            verifyNoInteractions(dependency);
-        }
-        logActionMock.verifyNoInteractions();
-    }
-
-    @org.junit.jupiter.api.Test
-    @DisplayName("should open the drug-reason popup by GET with patient-level read only")
-    void shouldRenderReasonPopup_whenGetNamesReadablePatient() throws Exception {
-        // SearchDrug3 opens the popup with a GET; viewing needs _rx read, not write.
-        request.setMethod("GET");
-        request.setParameter("drugId", "5");
-        io.github.carlos_emr.carlos.commn.model.Drug drug = new io.github.carlos_emr.carlos.commn.model.Drug();
-        drug.setDemographicId(DEMOGRAPHIC_NO);
-        when(dependency(io.github.carlos_emr.carlos.commn.dao.DrugDao.class).find(5)).thenReturn(drug);
-        when(securityInfoManager.hasPrivilege(any(), anyString(), org.mockito.ArgumentMatchers.eq("w"), anyInt()))
-                .thenReturn(false);
-
-        String result = newController(RxReasonController.class).execute(request, response, PageRequests.messages());
-
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute("drugId")).isEqualTo(5);
-        assertThat(request.getAttribute("demoNo")).isEqualTo(DEMOGRAPHIC_NO);
-        logActionMock.verifyNoInteractions();
-    }
-
-    @org.junit.jupiter.api.Test
-    @DisplayName("should refuse the drug-reason popup for a patient the caller may not read")
-    void shouldRefuseReasonPopup_whenPatientReadDenied() {
-        request.setMethod("GET");
-        request.setParameter("drugId", "5");
-        when(securityInfoManager.hasPrivilege(any(), anyString(), org.mockito.ArgumentMatchers.eq("r"), anyInt()))
-                .thenReturn(false);
-
-        RxReasonController action = newController(RxReasonController.class);
-        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages()))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_rx)");
-        for (Object dependency : dependencies.values()) {
-            verifyNoInteractions(dependency);
-        }
     }
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0} denied")
@@ -623,8 +544,7 @@ class RxPatientWriteAuthorizationUnitTest {
                 request.setParameter("drugId", "5");
                 request.setParameter("codingSystem", "icd9");
                 request.setParameter("jsonDxSearch", "250");
-                request.setParameter("method", "addDrugReason");
-                return () -> newController(RxReasonController.class).execute(request, response, PageRequests.messages());
+                return () -> PageRequests.call(newController(DrugReasonController.class), "add", request, response);
             case "reason.archiveReason":
                 // Archiving must read the reason to learn its patient; only that read may happen.
                 io.github.carlos_emr.carlos.commn.model.DrugReason reason = new io.github.carlos_emr.carlos.commn.model.DrugReason();
@@ -632,8 +552,7 @@ class RxPatientWriteAuthorizationUnitTest {
                 when(dependency(io.github.carlos_emr.carlos.commn.dao.DrugReasonDao.class).find(3)).thenReturn(reason);
                 request.setParameter("reasonId", "3");
                 request.setParameter("archiveReason", "entered in error");
-                request.setParameter("method", "archiveReason");
-                return () -> newController(RxReasonController.class).execute(request, response, PageRequests.messages());
+                return () -> PageRequests.call(newController(DrugReasonController.class), "archive", request, response);
             default:
                 return onPrescribingPage(path.substring("page.".length()), cardKey);
         }

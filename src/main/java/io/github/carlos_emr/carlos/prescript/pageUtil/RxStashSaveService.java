@@ -505,7 +505,7 @@ class RxStashSaveService {
                 auditStr.append(i == 0 ? "" : ",").append(rx.getDrugId());
 
                 // save drug reason. Method borrowed from
-                // RxReasonController.
+                // DrugReasonController.
                 int reasonSource = earlierSave > 0 ? earlierSave : rx.getDrugReferenceId();
                 if (reasonSource > 0) {
                     drugDao.copyVersionDetails(reasonSource, rx.getDrugId(), false, false);

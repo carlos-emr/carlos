@@ -38,6 +38,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Set;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 
@@ -148,6 +149,11 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
                 .setParameter("id", drugId).setParameter("patient", demographicNo).executeUpdate();
         if (changed == 1) entityManager.refresh(entityManager.getReference(Drug.class, drugId));
         return changed;
+    }
+
+    @Override
+    public Drug findForUpdate(int drugId) {
+        return entityManager.find(Drug.class, drugId, LockModeType.PESSIMISTIC_WRITE);
     }
 
     @Override

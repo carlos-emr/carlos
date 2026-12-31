@@ -49,6 +49,13 @@ public interface DrugDao extends AbstractDao<Drug>, CdsExportPatientTableReadDao
 
     public boolean addNewDrug(Drug d);
 
+    /**
+     * Reads a drug and locks its row until the transaction ends.
+     *
+     * @return {@code null} if there is no such drug
+     */
+    Drug findForUpdate(int drugId);
+
     /** Atomically archives an active drug owned by the patient; returns one only to the winning request. */
     int archiveIfActive(int drugId, int demographicNo, String reason, Date archivedDate);
 

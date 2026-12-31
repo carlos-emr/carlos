@@ -4437,7 +4437,8 @@
     "Reviewed RxPrescriptionData and RxWriteScriptController after two changes. A length or a number of repeats typed at a card is refused when the end of the course lies after the year 9999, which no end date can hold; stored and imported courses are read as before. The unused method that replaced the notes of a printed prescription without comparing them is gone. The fields that the CDS medication readers take and their mappings are unchanged.",
     "Reviewed RxWriteScriptController and RxStashSaveService after the code of the retired full-page form left them: the second way to change and save a single staged prescription, which no request reached. The cards change and save prescriptions as before; dates, course, amount, unit and repeats of the stored row come from the same code. Two tests named as evidence for the course of a favourite now drive the cards.",
     "Reviewed RxWriteScriptController after it was divided by operation. The change of a card stays in it; the check of the submitted cards, the end date of a favourite course included, is in RxSubmittedCardsValidator, and the copy of a drug whose mark for long-term medication changes is in RxSavedDrugService; both are named as readers. What is read from and written to a drug row is unchanged. CdsExportNativeMedicationMapper, UniqueMedicationList and RxStashSaveService changed in a comment, and RxStashSaveService holds the token of a submitted draft that the controller computed.",
-    "RxSavedDrugService and DrugDaoImpl reviewed with the changes of one saved drug: hide_cpp and position are changed as single columns, the rows written by discontinue are the same"
+    "RxSavedDrugService and DrugDaoImpl reviewed with the changes of one saved drug: hide_cpp and position are changed as single columns, the rows written by discontinue are the same",
+    "DrugDaoImpl and RxStashSaveService reviewed with the reasons for a drug: one more read of a drug with a lock, and the name of a class in a comment"
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "4b2828c1a38d1eb9fcda236f7bc533977a1390d4d5b860a7abd82d8136121295",
@@ -4448,7 +4449,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDao.java": "1235041392f3e76f15eb0610e505bc23824fb52ca4cd677bf71a5a1954b4c9ef",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDaoImpl.java": "9ecce50920aa7ab992517620f9687741d02fa893f2de7f202170349716da8a60",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsImportPreparationDao.java": "9fc12bccefd4187f7f7ad0e8ca64e99a02512a5a9923978255241b6562fdcaa7",
-    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": "4025b0e9cc971d1db69cb563a0c26ab2602b47c69578aa50f616bbaccbf164d4",
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": "f5258e9470859c982d51c435b70ae6f3c5a5d8e662fc745535bcfbd635c0af00",
     "src/main/java/io/github/carlos_emr/carlos/commn/dto/CdsExportSelectionRowDto.java": "8e6a1ce73e7ba0c44151a0bbec5213e3b3d1029aea9a2c726a0833482d4fc6da",
     "src/main/java/io/github/carlos_emr/carlos/commn/hl7/v2/OmpO09Builder.java": "cac21975a43685f3fa9d274e0e2d49b0d7a85ee5ff5135f536823135acf70a5f",
     "src/main/java/io/github/carlos_emr/carlos/commn/model/Appointment.java": "b350db3313015cb8d186e2c8a0af08e99c99db7c5bf2d5ebaebaa3aa8db82fc3",
@@ -4578,7 +4579,7 @@
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java": "3ff2bfb59ff0ac3340fe48fc57890ac46bcc6c76d28e3a6029c00890d857e7ac",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "e4430d7e82cce76316f081d21aefd9f4d4dac70973955a81a556bb49e0990a0d",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": "f45961aef8d37aeb7d0b48c7d2c72a260fed5f6e0f9c3976f37ded1b29470836",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java": "6b651f1cf045c2d538d6227a94d5fdf000511774c4700b3c7f17ca7a2c457082",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java": "d03845721c4cdab1992cc9c2b773865f708b6d6b8eceb5d4add45b408dab407a",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java": "890bb93a51f9b2ea7bbc9c83a593c04cce21af9d0d5574526ae42c217e65410a",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java": "286133e86ec1a9566bf022ca25f0b7761743d8f8319d12538116a32a56ba1c4b",
     "src/main/java/io/github/carlos_emr/carlos/prescript/service/RxSavedDrugService.java": "80ec3b8289969e44e04facf8ec48c440973be45f30d8e1395f45194ebab270fc",

@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.web.DrugReasonController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -176,18 +177,21 @@ class RxAuditRowContentUnitTest {
         drug.setDemographicId(DEMOGRAPHIC_NO);
         when(dependency(DrugDao.class).find(5)).thenReturn(drug);
         when(dependency(Icd9Dao.class).getIcd9Code("250")).thenReturn(List.of(new Icd9()));
-        request.setParameter("method", "addDrugReason");
+        Mockito.doAnswer(call -> {
+            call.getArgument(0, DrugReason.class).setId(3);
+            return null;
+        }).when(dependency(DrugReasonDao.class)).persist(any(DrugReason.class));
         request.setParameter("drugId", "5");
         request.setParameter("codingSystem", "icd9");
         request.setParameter("jsonDxSearch", "250");
         request.setParameter("comments", "FAKE-COMMENT poorly controlled");
 
-        String result = newController(RxReasonController.class).execute(request, response, PageRequests.messages());
+        String result = PageRequests.call(newController(DrugReasonController.class), "add", request, response);
 
-        assertThat(result).isEqualTo("close");
+        assertThat(result).isEqualTo("forward:/rx/close.html");
         // The diagnostic code (250) and the comment are clinical content: the row names the medication row.
         logActionMock.verify(() -> LogAction.addLog(eq(PROVIDER_NO), eq(LogConst.ADD), eq(LogConst.CON_DRUGREASON),
-                anyString(), eq("192.0.2.7"), eq(PATIENT), eq("drugId=5")));
+                eq("3"), eq("192.0.2.7"), eq(PATIENT), eq("drugId=5")));
         assertNoClinicalTextIsAudited();
     }
 
@@ -201,15 +205,12 @@ class RxAuditRowContentUnitTest {
         reason.setCode("250");
         reason.setComments("FAKE-COMMENT poorly controlled");
         when(dependency(DrugReasonDao.class).find(3)).thenReturn(reason);
-        request.setParameter("method", "archiveReason");
+        when(dependency(DrugReasonDao.class).archiveIfActive(3, "FAKE-COMMENT entered in error")).thenReturn(1);
         request.setParameter("reasonId", "3");
         request.setParameter("archiveReason", "FAKE-COMMENT entered in error");
 
-        // The action ends by looking up a localized message, which needs a Struts container this
-        // unit test does not start; the audit row under test is written before that lookup.
-        org.assertj.core.api.Assertions.catchThrowable(() -> newController(RxReasonController.class).execute(request, response, PageRequests.messages()));
+        PageRequests.call(newController(DrugReasonController.class), "archive", request, response);
 
-        Mockito.verify(dependency(DrugReasonDao.class)).merge(reason);
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.ARCHIVE, LogConst.CON_DRUGREASON, "3",
                 "192.0.2.7", PATIENT, "drugId=5"));
         assertNoClinicalTextIsAudited();

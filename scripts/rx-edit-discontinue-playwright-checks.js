@@ -5,7 +5,7 @@
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions (Rx module) ▸ drug search ▸
  * staged card Instructions (rx/writeScriptParseInstructions parses dose/frequency/duration) ▸ Save ▸ "Timeline
- * Drug Profile" (rx/ViewChartDrugProfile) ▸ drug row indication link (rx/RxReason popup) ▸
+ * Drug Profile" (rx/ViewChartDrugProfile) ▸ drug row indication link (rx/RxReason popup, saved by rx/addDrugReason) ▸
  * "Discon" (rx/discontinueDrug) ▸ drug row ▸ static script ▸ prescription details
  * (rx/ViewDisplayRxRecord) ▸ Form "Update" (rx/ViewUpdateForm) ▸ reopen Rx ▸ search the
  * discontinued product again.
@@ -15,8 +15,8 @@
  * graphs the drug; the indication is stored as an un-archived primary icd9 `drugReason` and listed
  * when the popup is reopened; the discontinue writes archived=1, the chosen archived_reason and
  * today's archived_date, keeps end_date, and links a chart note; the record popup shows the saved
- * fields and the form update round-trips through `drugs`; GET is refused (405) by RxReason,
- * clearPending, ViewUpdateForm, writeScriptParseInstructions and Discontinue; re-choosing the discontinued product
+ * fields and the form update round-trips through `drugs`; GET is refused (405) by addDrugReason,
+ * clearPending, updateDrugForm, writeScriptParseInstructions and discontinueDrug; re-choosing the discontinued product
  * warns with its reason and declining unstages it without saving.
  *
  * Fixtures: the owned synthetic patient; prescription, drugs, drugReason, partial_date,
@@ -196,7 +196,7 @@ async function workflow(s) {
     await timeline.close();
   });
 
-  await s.step('the indication link files an icd9 reason on the drug through rx/RxReason and lists it when reopened', async () => {
+  await s.step('the indication link files an icd9 reason on the drug through rx/addDrugReason and lists it when reopened', async () => {
     const comment = `${marker} indication`;
     const openReason = () => s.popup(rx, rx.locator(`a[onclick*="popupRxReasonWindow("][onclick*=",${drug})"]`).first(), 'rx-reason');
     const reason = await openReason();
@@ -211,8 +211,8 @@ async function workflow(s) {
     await reason.locator('#comments').fill(comment);
     await reason.locator('#primaryReasonFlag').check();
     const closed = reason.waitForEvent('close', { timeout: 20000 });
-    const [posted] = await Promise.all([reason.waitForResponse(isPost('/rx/RxReason')), reason.locator('#saveRxReason').click()]);
-    h.assert(posted.status() === 200, `rx/RxReason answered HTTP ${posted.status()}`);
+    const [posted] = await Promise.all([reason.waitForResponse(isPost('/rx/addDrugReason')), reason.locator('#saveRxReason').click()]);
+    h.assert(posted.status() === 200, `rx/addDrugReason answered HTTP ${posted.status()}`);
     await closed;
     await expectValue(sql, `SELECT COUNT(*) FROM drugReason WHERE drugId=${drug} AND demographicNo=${patient}
       AND codingSystem='icd9' AND code=${h.sqlString(code)} AND comments=${h.sqlString(comment)} AND primaryReasonFlag=1
@@ -287,7 +287,7 @@ async function workflow(s) {
       (SELECT CONCAT(archived,drug_form) FROM drugs WHERE drugid=${drug}),(SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}))`);
     const before = snapshot();
     for (const path of [
-      `/rx/RxReason?method=addDrugReason&demographicNo=${patient}&drugId=${drug}&codingSystem=icd9&jsonDxSearch=250`,
+      `/rx/addDrugReason?demographicNo=${patient}&drugId=${drug}&codingSystem=icd9&jsonDxSearch=250`,
       `/rx/clearPending?demographicNo=${patient}&action=close`,
       `/rx/updateDrugForm?id=${drug}&drugForm=Gel`,
       `/rx/writeScriptParseInstructions?randomId=1&instruction=x&demographicNo=${patient}`,
