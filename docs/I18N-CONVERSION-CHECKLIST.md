@@ -44,10 +44,10 @@ Add a **single** `<fmt:setBundle>` immediately after all taglib declarations, be
 Change `<html>` (or `<html lang="en">`) to use the dynamic locale:
 
 ```jsp
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 ```
 
-- [ ] `<html>` tag uses `${pageContext.request.locale.language}`, not hardcoded `"en"`
+- [ ] `<html>` tag uses `${pageContext.response.locale.language}`, not hardcoded `"en"`
 
 ### Step 4: Inventory All Hardcoded Strings
 
@@ -238,7 +238,7 @@ at the top of the file (before `<!DOCTYPE>`). Remove all inline occurrences.
 
 If `<html lang="en">` is hardcoded, update to the dynamic locale:
 ```jsp
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 ```
 
 - [ ] `<html>` tag uses dynamic locale

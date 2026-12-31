@@ -193,7 +193,7 @@ and before `<!DOCTYPE html>`. Do **not** repeat it inline before each `fmt:messa
 <fmt:setBundle basename="oscarResources"/>
 
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 ```
 
 ### Legacy Pattern to Avoid
@@ -215,11 +215,12 @@ per file in the `legacy_bundle_count` column of the CSV output.
 
 ## HTML lang Attribute
 
-Always use the **dynamic** locale from the request, not a hardcoded `"en"`:
+Always use the **dynamic** locale of the response, not a hardcoded `"en"`. It is the language that the texts of the page
+are in. The locale of the request is the first language of the browser, also if CARLOS has no texts in it:
 
 ```jsp
 <%-- CORRECT: dynamic locale --%>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 
 <%-- WRONG: hardcoded to English --%>
 <html lang="en">
@@ -288,13 +289,16 @@ tickler.ticklerList.msgFoundCount=Found {0} ticklers for {1}.
 ```
 
 ```jsp
-<fmt:message key="tickler.ticklerList.msgFoundCount">
+<fmt:message key="tickler.ticklerList.msgFoundCount" var="found">
     <fmt:param value="${ticklerCount}"/>
-    <fmt:param value="${carlos:forHtml(providerName)}"/>
+    <fmt:param value="${providerName}"/>
 </fmt:message>
+<carlos:encode value="${found}"/>
 ```
 
-Always OWASP-encode `fmt:param` values that originate from user input or database data.
+Encode the whole sentence, as here. A number that is encoded before it goes into the sentence is a text, and loses the
+separators of its thousands. Only if the text in the bundle has tags of its own, encode each value instead:
+`<fmt:param value="${carlos:forHtml(providerName)}"/>`.
 
 ### Apostrophes
 
@@ -379,8 +383,8 @@ strings into JavaScript. Never use `${someVar}` directly inside `<script>` block
 
 ### Reference Implementations
 
-- [`demographic/demographiceditdemographic.jsp`](../src/main/webapp/demographic/demographiceditdemographic.jsp) — Pattern A (`var i18n = {}` object)
-- [`tickler/ticklerAdd.jsp`](../src/main/webapp/tickler/ticklerAdd.jsp) — Pattern B (individual constants) + `alert()` i18n
+- [`demographic/demographiceditdemographic.jsp`](../src/main/webapp/WEB-INF/jsp/demographic/demographiceditdemographic.jsp) — Pattern A (`var i18n = {}` object)
+- [`tickler/ticklerAdd.jsp`](../src/main/webapp/WEB-INF/jsp/tickler/ticklerAdd.jsp) — Pattern B (individual constants) + `alert()` i18n
 
 ---
 
@@ -495,7 +499,7 @@ iconv -f UTF-8 -t UTF-8 src/main/resources/oscarResources_fr.properties >/dev/nu
 <%-- Change from: --%>
 <html lang="en">
 <%-- To: --%>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 ```
 
 ### Running Validation Locally

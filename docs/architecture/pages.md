@@ -189,6 +189,8 @@ Inside the page a right becomes a flag of the page model:
 | `objectName="_x,_y"` | The same with `"_x,_y"`: one of them is enough |
 | `objectName="_demographic$7"` or `"_eChart$7"` with `rights="o"` (the user is locked out) | `!rights.isAllowedAccessToPatientRecord(user, 7)` |
 | Another object with a patient and `rights="o"` | `!rights.hasPrivilege(user, "_x", "r", 7)`. Never ask for `"o"`: the answer is always `false` |
+| An object without a patient, `rights="o"` and `reverse="true"` | Only in `form/formmentalhealth.jsp`. Everybody may see it who is not locked out, also a user who was never given the object. `hasPrivilege` cannot ask that. `!OscarRoleObjectPrivilege.checkPrivilege(…, "o")` with the roles of the user does |
+| `OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(…)` | The same method with `rights` and `user`. `hasPrivilege` with the first object would forget the second |
 | `roleName="_principal"` or `"_all"` | Two places in `encounter/Index2.jsp`. They read the policy of everybody, not a right of the user. Keep that question in its own service |
 | `roleName="…"` made from the session | Nothing, `user` has the roles |
 | More than about five such questions | One `rights.readOnlySnapshot(user, List.of("_x", "_y", …))` and ask it |
@@ -276,7 +278,8 @@ the tag when you finish the page.
 - Text goes into the page with `textContent`, elements with `createElement`. For HTML there are [two functions](#html).
 - Not allowed: `eval`, `new Function`, `setTimeout('text')`, HTML with `on…` attributes. A `document.write` into the page
   itself would now replace the whole page: have the server draw it.
-- A text for the user comes from the page, not from the script.
+- A text for the user comes from the page, not from the script. `form/formScripts.js`, which many old forms share, still has
+  English texts of its own. They wait until that file is finished.
 
 ### Declare the policy
 
@@ -661,6 +664,9 @@ finished, only linked anew, waits until its own page is finished.
 | An `<iframe>` without `title`, an empty heading, an id that is there twice | A `title`, no heading, two ids. Look first who uses the id. If the page draws only one of the two, the finding is wrong |
 | An unused function, a variable without `const` or `let`, `==` | Remove or repair it when the script gets its own file |
 
+Do what the rule means. Never switch a rule or a file off, and never write `NOSONAR`. If a finding is wrong, or its repair would
+change the name of a field or an address, leave the code and say why in the pull request.
+
 ### Add a doctype
 
 Without a doctype the browser uses other rules for sizes. These lines in the `<style>` of the page keep the look:
@@ -674,13 +680,10 @@ Without a doctype the browser uses other rules for sizes. These lines in the `<s
 
 A pixel here or there that is left needs no repair. Say it in the commit.
 
-Do what the rule means. Never switch a rule or a file off, and never write `NOSONAR`. If a finding is wrong, or its repair would
-change the name of a field or an address, leave the code and say why in the pull request.
-
 ## Finish a page, step by step
 
-1. Look up who uses the page: its controller, the pages that link, include or load it, who calls its functions, and the
-   checks in `scripts/`.
+1. Look up who uses the page: its controller, the pages that link, include or load it, who calls its functions, the
+   checks in `scripts/`, and the tests that read its source (`grep -rl reviews.jsp src/test scripts`).
 2. Write the page test against the old page and record it.
 3. Let [the tool](#the-mechanical-part) do what it can. Move the rest of the Java into the assembler and the record, and
    compare. Commit.
