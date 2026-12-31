@@ -227,6 +227,14 @@ D166. In both the Rx and CarlosRx allergy choosers, ticking a category could sen
 
 D167. The saved-form XML writer in the release stopped the Spring build at Checkstyle because its storage switch lacked a default. A future unsupported storage type now stops the export through the existing XML write error. SQL null, empty text and empty binary values keep distinct XML elements. `CdsExportSavedFormXmlUnitTest` exercises every storage type, including these three empty values.
 
+## The audit entry of an acknowledgement
+
+Dnew-td-1. After a report was acknowledged, the button of the inbox and the macros looked its patient up for the audit log. If somebody had moved the report to another chart in between, the entry named the patient of that chart. Now the transaction that stores the review also reads the patient, while the report is locked, and the entry names that one. For a document, the button now takes the patient from the document's own link to the chart, as the macros did before. If the patient cannot be read, the review is not stored. `ReportAcknowledgementPatientIntegrationTest` moves the report between the two transactions, for the button and for a macro.
+
+## Acknowledging a document after a refused comment
+
+Dnew-td-2. On the page of a document with several pages, saving a comment put the status of the comment into the form that Acknowledge sends. If the server refused the comment, Acknowledge then sent a comment again and the document stayed in the inbox. The comment now sends its status without changing the form. `scripts/multi-page-document-comment.test.js` acknowledges after a refused comment.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
