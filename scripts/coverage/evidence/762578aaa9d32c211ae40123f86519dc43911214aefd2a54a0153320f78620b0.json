@@ -1,0 +1,460 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "905c4622c690fc701e6ef0c9a8be32f051dcdddc",
+  "comparisonSha256": "60dd97633d5cd576832e71f40a8f1eed14385bd5b4ec62cddfac68d79cf5343c",
+  "baselineCommit": "de87e3f2d686a69ec6b75fac55e6957a227e6936",
+  "baselineSourceTree": "905c4622c690fc701e6ef0c9a8be32f051dcdddc",
+  "baselineReportSha256": "a330e9c1a0a868b405533a89c5e44e4e530e3bc013c6b635d9ff7d15d37b6e6b",
+  "baselineLane": "Issue #7615, focused DAO and related regression suites, JDK 25 and H2, JaCoCo 0.8.16. 1208 passed, one MariaDB-only case skipped and verified separately on MariaDB. Higher prior floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/Hl7ObrDao.java": {
+      "executableLines": 17,
+      "lines": 52.94117647058823,
+      "instructions": 52.38095238095238,
+      "branches": 100.0,
+      "sourceBlob": "c51f6f05d8417aef2d5992af80c3c357c74a8890"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/Hl7PidDao.java": {
+      "executableLines": 43,
+      "lines": 41.86046511627907,
+      "instructions": 42.68292682926829,
+      "branches": 50.0,
+      "sourceBlob": "09fa4b3936d442865e2508b96f3909a3c2bf7211"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanAdjCodesDao.java": {
+      "executableLines": 5,
+      "lines": 40.0,
+      "instructions": 23.529411764705884,
+      "branches": 100.0,
+      "sourceBlob": "02aba9d3c7433e2e6ee13bc2e09a27c0010f10ce"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanC12Dao.java": {
+      "executableLines": 114,
+      "lines": 13.157894736842104,
+      "instructions": 10.945273631840797,
+      "branches": 6.666666666666667,
+      "sourceBlob": "2c1cf41a7e769b8037493556592f4246eb93eb6d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanRefusalCodeDao.java": {
+      "executableLines": 5,
+      "lines": 40.0,
+      "instructions": 23.529411764705884,
+      "branches": 100.0,
+      "sourceBlob": "9096667509032489f3e6a92b627c9290e002ca52"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/TeleplanS00Dao.java": {
+      "executableLines": 46,
+      "lines": 60.869565217391305,
+      "instructions": 59.48717948717949,
+      "branches": 33.333333333333336,
+      "sourceBlob": "68346e4b42aa5ae5e35f6741a68008acd8a1b9d4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/WcbDao.java": {
+      "executableLines": 9,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a90f53b740d82ff4116822fa5754c8d811df2cf9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/WcbNoiCodeDao.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e6367b1a3ab5fb69783fce98c073c1db1c9d4468"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/dao/BillingDetailDaoImpl.java": {
+      "executableLines": 18,
+      "lines": 72.22222222222223,
+      "instructions": 71.83098591549296,
+      "branches": 0.0,
+      "sourceBlob": "c0d805524d8dceb669daae325b9267d87b69f2d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/dao/GstControlDaoImpl.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0223e6480d90ba269ddd7f28dda947a73fce8e8d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/dao/WcbBpCodeDaoImpl.java": {
+      "executableLines": 9,
+      "lines": 22.22222222222222,
+      "instructions": 7.8431372549019605,
+      "branches": 0.0,
+      "sourceBlob": "015d56c20fb6cb21e575c2d4db87261f04b22b82"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingPreferencesDAO.java": {
+      "executableLines": 9,
+      "lines": 77.77777777777777,
+      "instructions": 84.375,
+      "branches": 100.0,
+      "sourceBlob": "538564d711fe08f554d228da4b4fadf0c0972e02"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/SupServiceCodeAssocDAO.java": {
+      "executableLines": 60,
+      "lines": 8.333333333333334,
+      "instructions": 6.4393939393939394,
+      "branches": 5.555555555555555,
+      "sourceBlob": "cee1cfd8bc81c85bc9667308245a891337fe5e40"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AbstractDaoImpl.java": {
+      "executableLines": 245,
+      "lines": 77.95918367346938,
+      "instructions": 78.74285714285715,
+      "branches": 70.0,
+      "sourceBlob": "85fde477912fe72240d441ed5bd1f429b6149307"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppDefinitionDaoImpl.java": {
+      "executableLines": 10,
+      "lines": 20.0,
+      "instructions": 10.81081081081081,
+      "branches": 0.0,
+      "sourceBlob": "6259345f42601ec158221a2f6a99e1f35656e1a3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingDaoImpl.java": {
+      "executableLines": 289,
+      "lines": 64.3598615916955,
+      "instructions": 58.435374149659864,
+      "branches": 55.68181818181818,
+      "sourceBlob": "a47a19f61c2ed80e8709e51e31db0de21da0823c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONExtDaoImpl.java": {
+      "executableLines": 243,
+      "lines": 72.8395061728395,
+      "instructions": 73.94296951819075,
+      "branches": 67.24137931034483,
+      "sourceBlob": "3dad570357594d267d95491ce50ee4e1ffbeaf9f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingONItemDaoImpl.java": {
+      "executableLines": 46,
+      "lines": 60.869565217391305,
+      "instructions": 62.82722513089005,
+      "branches": 50.0,
+      "sourceBlob": "abfcabba266adcaf83e9c024b06ae8a32aa4f52b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/BillingServiceDaoImpl.java": {
+      "executableLines": 328,
+      "lines": 58.84146341463415,
+      "instructions": 56.120527306967986,
+      "branches": 33.59375,
+      "sourceBlob": "6ddaa2c75e128cd269e59e46c4999d7d580dac2a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CtlBillingServiceAgeRulesDaoImpl.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "78cda38a1f11f050ff047417450b5101a3c008d5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CtlBillingServicePremiumDaoImpl.java": {
+      "executableLines": 87,
+      "lines": 60.91954022988506,
+      "instructions": 48.148148148148145,
+      "branches": 43.47826086956522,
+      "sourceBlob": "cba70dd5b0343adfbe0b4da5a83c1ed63beef0c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CtlBillingServiceSexRulesDaoImpl.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "263935bdd9f51b9102792961e1812514c50728c9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CtlDocTypeDaoImpl.java": {
+      "executableLines": 40,
+      "lines": 60.0,
+      "instructions": 64.77987421383648,
+      "branches": 66.66666666666667,
+      "sourceBlob": "9104a54ae88139ad8117efd3691595e9edcc14ba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DHIRSubmissionLogDaoImpl.java": {
+      "executableLines": 30,
+      "lines": 50.0,
+      "instructions": 56.0,
+      "branches": 75.0,
+      "sourceBlob": "cc847a241dab5a9dab6c7cadae2c98ab8d90161e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicMergedDaoImpl.java": {
+      "executableLines": 38,
+      "lines": 52.63157894736842,
+      "instructions": 44.38502673796791,
+      "branches": 0.0,
+      "sourceBlob": "0957d50d2a0f7f73540663fce1171b79224595b2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicPharmacyDaoImpl.java": {
+      "executableLines": 91,
+      "lines": 34.065934065934066,
+      "instructions": 32.142857142857146,
+      "branches": 18.75,
+      "sourceBlob": "44db37fdd1a6283c0b47b6d2b598ff28224fcacc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DepartmentDaoImpl.java": {
+      "executableLines": 4,
+      "lines": 50.0,
+      "instructions": 33.333333333333336,
+      "branches": 100.0,
+      "sourceBlob": "7df4936944242ad93ccf2d57163cde87958d3638"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DrugDaoImpl.java": {
+      "executableLines": 291,
+      "lines": 70.44673539518901,
+      "instructions": 67.89951151430566,
+      "branches": 57.8125,
+      "sourceBlob": "fb1e558f10586f355490c6f4283fbac64ec4db67"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EChartDaoImpl.java": {
+      "executableLines": 94,
+      "lines": 26.595744680851062,
+      "instructions": 29.761904761904763,
+      "branches": 33.333333333333336,
+      "sourceBlob": "c431a8138f39ab3db533fe612b6fa0101aa585d8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/EncounterWindowDaoImpl.java": {
+      "executableLines": 5,
+      "lines": 40.0,
+      "instructions": 21.05263157894737,
+      "branches": 100.0,
+      "sourceBlob": "8dfbfa50c15cb192e6af57ae01a13c75c9d9945e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FileUploadCheckDaoImpl.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d0be1bc845d14ee916d13a8bdc068884cfe7ee2a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/GroupsDaoImpl.java": {
+      "executableLines": 9,
+      "lines": 55.55555555555556,
+      "instructions": 45.0,
+      "branches": 0.0,
+      "sourceBlob": "adbabc87507a9b948360a939a0a0e739913057b6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java": {
+      "executableLines": 266,
+      "lines": 42.857142857142854,
+      "instructions": 37.7847604084839,
+      "branches": 38.04347826086956,
+      "sourceBlob": "3d8800c2a243819173592f5fd930f2c7058b3c31"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/IchppccodeDaoImpl.java": {
+      "executableLines": 30,
+      "lines": 6.666666666666667,
+      "instructions": 3.225806451612903,
+      "branches": 0.0,
+      "sourceBlob": "6020bd7a948778a8aded3fcc39e6e0f6f3b23753"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/InstitutionDaoImpl.java": {
+      "executableLines": 4,
+      "lines": 50.0,
+      "instructions": 33.333333333333336,
+      "branches": 100.0,
+      "sourceBlob": "11097d03640e506807b8b99b56968768a4909ebf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/LabTestResultsDaoImpl.java": {
+      "executableLines": 24,
+      "lines": 79.16666666666667,
+      "instructions": 79.79797979797979,
+      "branches": 100.0,
+      "sourceBlob": "127d5ff89878f9bb9e24391c7d969f396f218e32"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MdsZMNDaoImpl.java": {
+      "executableLines": 19,
+      "lines": 78.94736842105263,
+      "instructions": 81.92771084337349,
+      "branches": 100.0,
+      "sourceBlob": "d14ea4a0b0de317ea1c08b4d436bbb83af939db3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementCSSLocationDaoImpl.java": {
+      "executableLines": 8,
+      "lines": 75.0,
+      "instructions": 70.37037037037037,
+      "branches": 100.0,
+      "sourceBlob": "347761b4eb38434055f392a91f096db2af85ef23"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "executableLines": 601,
+      "lines": 68.05324459234609,
+      "instructions": 68.54775059194948,
+      "branches": 75.71428571428571,
+      "sourceBlob": "1a8ba5e7977392dd06a2688915f1e6a142634eb4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementGroupDaoImpl.java": {
+      "executableLines": 28,
+      "lines": 7.142857142857143,
+      "instructions": 3.8095238095238093,
+      "branches": 0.0,
+      "sourceBlob": "501f98278621f7db8173d58735bb777fe934e193"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementGroupStyleDaoImpl.java": {
+      "executableLines": 13,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9ecd08df5a1517246740ca34c20eb6ec89b1f0fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MessageListDaoImpl.java": {
+      "executableLines": 78,
+      "lines": 7.6923076923076925,
+      "instructions": 6.41399416909621,
+      "branches": 0.0,
+      "sourceBlob": "f6c7a93bf981edb6d3e17b92ec67bfb6964fdd76"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MessageTblDaoImpl.java": {
+      "executableLines": 18,
+      "lines": 27.77777777777778,
+      "instructions": 23.61111111111111,
+      "branches": 0.0,
+      "sourceBlob": "6673d6fe3f7d5e4bb3f1f1c28108fa74ff567e29"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MyGroupDaoImpl.java": {
+      "executableLines": 148,
+      "lines": 73.64864864864865,
+      "instructions": 60.475482912332836,
+      "branches": 53.57142857142857,
+      "sourceBlob": "c616d6c208527f99da4dae2c246fb9950e77ddf8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "executableLines": 555,
+      "lines": 90.45045045045045,
+      "instructions": 87.69716088328076,
+      "branches": 81.64556962025317,
+      "sourceBlob": "0597f2d006279b75a6dc46360ed630ba4078310e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDaoImpl.java": {
+      "executableLines": 131,
+      "lines": 42.74809160305343,
+      "instructions": 42.51207729468599,
+      "branches": 60.0,
+      "sourceBlob": "7636bea688afdf11289e43a7abbcb553b212da7f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProfessionalContactDaoImpl.java": {
+      "executableLines": 117,
+      "lines": 76.06837606837607,
+      "instructions": 74.76340694006309,
+      "branches": 44.23076923076923,
+      "sourceBlob": "cbafca0a7809c615749d77aaf724d69be966ab48"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PropertyDaoImpl.java": {
+      "executableLines": 157,
+      "lines": 41.40127388535032,
+      "instructions": 41.58878504672897,
+      "branches": 31.944444444444443,
+      "sourceBlob": "980fb798c17c49a52415eddb7994a757bc6ab517"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderDataDaoImpl.java": {
+      "executableLines": 148,
+      "lines": 66.21621621621621,
+      "instructions": 65.1890482398957,
+      "branches": 53.333333333333336,
+      "sourceBlob": "3aa0a837829415639e5fa52a10fb6c7a788e08f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/QuickListDaoImpl.java": {
+      "executableLines": 34,
+      "lines": 64.70588235294117,
+      "instructions": 69.11764705882354,
+      "branches": 50.0,
+      "sourceBlob": "e7069ffba48acc3d627f0a87c3b87cca5df300e8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RScheduleDaoImpl.java": {
+      "executableLines": 53,
+      "lines": 22.641509433962263,
+      "instructions": 20.346320346320347,
+      "branches": 100.0,
+      "sourceBlob": "c1ba6a4c847b17fbc14e099407bfbb34c51b557d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RaDetailDaoImpl.java": {
+      "executableLines": 138,
+      "lines": 63.04347826086956,
+      "instructions": 51.851851851851855,
+      "branches": 11.11111111111111,
+      "sourceBlob": "de17f44bc50ce7b99d7e76918ff140b5b18eb941"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/RemoteAttachmentsDaoImpl.java": {
+      "executableLines": 5,
+      "lines": 40.0,
+      "instructions": 23.529411764705884,
+      "branches": 100.0,
+      "sourceBlob": "5662c9fe311ee4ce8ecf81310655de58ec827bc8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ReportByExamplesFavoriteDaoImpl.java": {
+      "executableLines": 14,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7f0ca59b97625fb39e0c251732e7b3513b31c68b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ReportProviderDaoImpl.java": {
+      "executableLines": 27,
+      "lines": 7.407407407407407,
+      "instructions": 4.301075268817204,
+      "branches": 100.0,
+      "sourceBlob": "45b4134b38766242beb9c0c720ea458d8e3c475a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ReportTemplatesDaoImpl.java": {
+      "executableLines": 12,
+      "lines": 50.0,
+      "instructions": 46.51162790697674,
+      "branches": 0.0,
+      "sourceBlob": "1b74d4c9001f823b2ab1532869cd143f7c92a369"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleDateDaoImpl.java": {
+      "executableLines": 85,
+      "lines": 44.705882352941174,
+      "instructions": 43.85964912280702,
+      "branches": 60.0,
+      "sourceBlob": "935fcb5bb334818e3b33661c02f9515f15c275ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleHolidayDaoImpl.java": {
+      "executableLines": 8,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8162f15b09a6a9270bf3df3c794d7e14daca9252"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScratchPadDaoImpl.java": {
+      "executableLines": 76,
+      "lines": 98.6842105263158,
+      "instructions": 99.46808510638297,
+      "branches": 87.5,
+      "sourceBlob": "116d0bfec5200345edb2f40e51c577e2ccbbf3dd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ServiceAccessTokenDaoImpl.java": {
+      "executableLines": 21,
+      "lines": 80.95238095238095,
+      "instructions": 83.56164383561644,
+      "branches": 100.0,
+      "sourceBlob": "12f50c12ee7f71e41c89e8341fa8f3a2c4dd24df"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ServiceClientDaoImpl.java": {
+      "executableLines": 11,
+      "lines": 18.181818181818183,
+      "instructions": 8.16326530612245,
+      "branches": 100.0,
+      "sourceBlob": "833684e7b4298651ae04c1cddf22001d6b705e36"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/UserDSMessagePrefsDaoImpl.java": {
+      "executableLines": 40,
+      "lines": 77.5,
+      "instructions": 80.11363636363636,
+      "branches": 57.142857142857146,
+      "sourceBlob": "78bbbf01c1ead6ba4f2ffb268fa3c8e954898029"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ValidationsDaoImpl.java": {
+      "executableLines": 38,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "00274053a8137fe4b7cef31b7b7e5db6f8cb76d8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/WaitingListDaoImpl.java": {
+      "executableLines": 34,
+      "lines": 73.52941176470588,
+      "instructions": 75.71428571428571,
+      "branches": 100.0,
+      "sourceBlob": "a3c92231c8e16f56f65938cfda8ccdd12bea45da"
+    }
+  }
+}
