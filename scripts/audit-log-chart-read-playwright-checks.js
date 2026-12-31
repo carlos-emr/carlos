@@ -111,7 +111,7 @@ async function workflow(s) {
     await chart.locator('#imgPrintEncounter').click();
     await chart.locator('#printOps').waitFor({ state: 'visible' });
     await chart.locator('#printopAll').check();
-    const downloaded = watchChartPrintDownload(chart.context(), h.appUrl(s.config.baseUrl, '/CaseManagementEntry'));
+    const downloaded = watchChartPrintDownload(chart.context(), h.appUrl(s.config.baseUrl, '/CaseManagementEntryPrint'));
     try {
       await chart.locator('#printOp').click();
       const file = await downloaded.promise;

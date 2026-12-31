@@ -200,18 +200,18 @@ for (const token of ['', 'patient101.program7.signature +&?#', 'patient101.progr
         assert.deepEqual(fields.docextrainfo.nodes, []);
         page.PrintEncounter();
         page.reloadNoteBrowser();
-        for (const [address, route] of [[fields.docdisp.iframe.src, 'CaseManagementEntry'],
-            [page.printed, 'CaseManagementEntry'], [page.window.location.href, 'casemgmt/ViewNoteBrowser']]) {
+        for (const [address, route] of [[fields.docdisp.iframe.src, 'CaseManagementEntryDisplayNotes'],
+            [page.printed, 'CaseManagementEntryPrint'], [page.window.location.href, 'casemgmt/ViewNoteBrowser']]) {
             const url = new URL(address, 'https://clinic.test');
             assert.equal(url.pathname, `/carlos/${route}`);
             assert.deepEqual(url.searchParams.getAll('chartContext'), token ? [token] : []);
-            assert.equal(url.searchParams.get(route === 'CaseManagementEntry' ? 'demographicNo' : 'demographic_no'), '101');
+            const notes = route.startsWith('CaseManagementEntry');
+            assert.equal(url.searchParams.has('method'), false);
+            assert.equal(url.searchParams.get(notes ? 'demographicNo' : 'demographic_no'), '101');
             assert.equal(url.searchParams.has('CSRF-TOKEN'), false);
-            if (route === 'CaseManagementEntry') assert.equal(url.searchParams.get('notes2print'), '501,502');
+            if (notes) assert.equal(url.searchParams.get('notes2print'), '501,502');
             else assert.equal(url.searchParams.get('view'), 'type + & /');
         }
-        assert.equal(new URL(fields.docdisp.iframe.src, 'https://clinic.test').searchParams.get('method'), 'displayNotes');
-        assert.equal(new URL(page.printed, 'https://clinic.test').searchParams.get('method'), 'print');
     });
 }
 

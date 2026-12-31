@@ -97,8 +97,8 @@ const FAMILIES = [
   {
     name: 'chart',
     probes: [
-      // method=print validates the dates before it writes a byte; the name and the HIN are the bad dates.
-      { status: 400, path: 'CaseManagementEntry', query: { method: 'print', demographicNo: '{N}', hin: '{HIN}', pType: 'dates', pStartDate: '{LAST}', pEndDate: '{HIN}' } },
+      // The print validates the dates before it writes a byte; the name and the HIN are the bad dates.
+      { status: 400, path: 'CaseManagementEntryPrint', query: { demographicNo: '{N}', hin: '{HIN}', pType: 'dates', pStartDate: '{LAST}', pEndDate: '{HIN}' } },
       { status: 403, as: 'locked', path: 'OscarChartPrint', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
       { status: 403, as: 'clerk', path: 'OscarChartPrint', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },
       { status: 404, path: 'encounter/NoSuchEncounterAction', query: { demographicNo: '{N}', hin: '{HIN}', last_name: '{LAST}' } },

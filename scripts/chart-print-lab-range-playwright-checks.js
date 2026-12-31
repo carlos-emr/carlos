@@ -203,6 +203,7 @@ async function workflow(s) {
     // A dialog rendered before the right was removed, or a crafted form, still posts the section's flag. Each
     // print differs from the notes-only print below by that one flag, so its 403 is that section's refusal.
     const endpoint = new URL(await restrictedChart.locator('#caseManagementEntryForm').evaluate(form => form.action));
+    endpoint.pathname += 'Print';
     const setFlags = flags => restrictedChart.evaluate(values => {
       for (const [id, value] of Object.entries(values)) document.getElementById(id).value = value;
     }, flags);
@@ -221,7 +222,6 @@ async function workflow(s) {
         predicate: response => response.url() === endpoint.href
           && response.request().resourceType() === 'document'
           && response.request().method() === 'POST'
-          && new URLSearchParams(response.request().postData() || '').get('method') === 'print'
           && new URLSearchParams(response.request().postData() || '').get(section.flag) === 'true',
         timeout: 40000,
       });

@@ -146,7 +146,7 @@ async function workflow(s) {
     h.assert(await browser.locator(`#encounterlist option[value="${noteId}"]`).count() === 1, 'The owned note is missing from the encounter list');
     // The page's whole script must parse: OnLoad, the list handlers and every button live in it.
     h.assertStrictPage(s.recorder);
-    // OnLoad selects the first encounter and shows it through CaseManagementEntry displayNotes.
+    // OnLoad selects the first encounter and shows it through CaseManagementEntryDisplayNotes.
     const preview = browser.frameLocator('#docdisp iframe');
     await preview.locator('body', { hasText: texts[2] }).waitFor();
   });
@@ -247,8 +247,7 @@ async function workflow(s) {
     const [printRequest] = await Promise.all([
       s.context.waitForEvent('request', { predicate: request => {
         const url = new URL(request.url());
-        return request.isNavigationRequest() && url.pathname.endsWith('/CaseManagementEntry')
-          && url.searchParams.get('method') === 'print';
+        return request.isNavigationRequest() && url.pathname.endsWith('/CaseManagementEntryPrint');
       }, timeout: 30000 }),
       browser.locator('#imgPrintEncounter').click(),
     ]);

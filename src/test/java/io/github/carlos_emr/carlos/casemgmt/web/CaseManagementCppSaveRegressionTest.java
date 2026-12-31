@@ -139,7 +139,7 @@ class CaseManagementCppSaveRegressionTest {
         String rule = readExclusionRule("1010");
 
         assertThat(rule)
-                .contains("^/carlos/CaseManagementEntry(?:[;?]|$)")
+                .contains("^/carlos/(?:CaseManagementEntry|CaseManagementEntryPrint)(?:[;?]|$)")
                 .contains("@streq POST");
         for (String argument : CLINICIAN_FREE_TEXT_ARGUMENTS) {
             for (String tag : CONTENT_ATTACK_TAGS) {

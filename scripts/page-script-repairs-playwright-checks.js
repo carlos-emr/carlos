@@ -368,14 +368,14 @@ async function workflow(s) {
     };
     s.context.on('request', listener);
     // Chromium may deliver the download to the opener before the print popup appears.
-    const downloaded = watchChartPrintDownload(s.context, h.appUrl(s.config.baseUrl, '/CaseManagementEntry'), { timeout: TIMEOUT });
+    const downloaded = watchChartPrintDownload(s.context, h.appUrl(s.config.baseUrl, '/CaseManagementEntryPrint'), { timeout: TIMEOUT });
     let popup;
     try {
       [popup] = await Promise.all([notes.waitForEvent('popup', { timeout: TIMEOUT }), notes.locator('#imgPrintEncounter').click()]);
       const download = await downloaded.promise;
       h.assert(download && await download.failure() === null, 'The note print download failed');
       const params = new URL(download.url()).searchParams;
-      h.assert(params.get('method') === 'print' && params.get('demographicNo') === patient && params.get('notes2print') === noteId,
+      h.assert(params.get('demographicNo') === patient && params.get('notes2print') === noteId,
         'The downloaded print was not for the selected patient and note');
       const file = await download.path();
       h.assert(fs.readFileSync(file).subarray(0, 5).toString('latin1') === '%PDF-', 'The note print is not a PDF');

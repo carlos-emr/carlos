@@ -68,11 +68,8 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementNoteProgramRes
 import io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException;
 import io.github.carlos_emr.carlos.casemgmt.service.PatientIssuesChangedException;
 import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
-import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
-import io.github.carlos_emr.carlos.casemgmt.service.ChartPrintDateRange;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
-import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -92,7 +89,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.io.PrintWriter;
 import java.io.Serializable;
 import java.text.ParseException;
 import java.time.DateTimeException;
@@ -123,7 +119,7 @@ public class CaseManagementEntryController extends PageSupport {
     private final CaseManagementIssueListLoader issueListLoader;
     private final CaseManagementNoteProgramResolver noteProgramResolver;
     private final MessageEncounterService messageEncounterService;
-    private final CdsLegacyProjectionService cdsLegacyProjectionService;
+    private final ChartNoteAccessValidator noteAccess;
     private final ProviderDao providerDao;
     private final ProviderDataDao providerDataDao;
     private final ProgramProviderDAO programProviderDao;
@@ -152,7 +148,7 @@ public class CaseManagementEntryController extends PageSupport {
             CaseManagementIssueListLoader issueListLoader,
             CaseManagementNoteProgramResolver noteProgramResolver,
             MessageEncounterService messageEncounterService,
-            CdsLegacyProjectionService cdsLegacyProjectionService,
+            ChartNoteAccessValidator noteAccess,
             ProviderDao providerDao,
             ProviderDataDao providerDataDao,
             ProgramProviderDAO programProviderDao,
@@ -179,7 +175,7 @@ public class CaseManagementEntryController extends PageSupport {
         this.issueListLoader = issueListLoader;
         this.noteProgramResolver = noteProgramResolver;
         this.messageEncounterService = messageEncounterService;
-        this.cdsLegacyProjectionService = cdsLegacyProjectionService;
+        this.noteAccess = noteAccess;
         this.providerDao = providerDao;
         this.providerDataDao = providerDataDao;
         this.programProviderDao = programProviderDao;
@@ -199,7 +195,6 @@ public class CaseManagementEntryController extends PageSupport {
     /** Fixed date patterns used in this action; formatters are cached per-thread by {@link CachedDateFormats}. */
     private static final String DD_MMM_YYYY_HMM_PATTERN = "dd-MMM-yyyy H:mm";
     private static final String DD_MMM_YYYY_PATTERN = "dd-MMM-yyyy";
-    private static final String HEADER_PATTERN = "yyyy-MM-dd.HH.mm.ss";
     private static final String YYYY_MM_DD_PATTERN = "yyyy-MM-dd";
     private static final String YYYY_MM_DD_HHMM_PATTERN = "yyyy-MM-dd HH:mm";
     /** A date as typed in the CPP item editor: a year, a year and month, or a full date. */
@@ -537,10 +532,6 @@ public class CaseManagementEntryController extends PageSupport {
             return restore(request, response);
         } else if ("cleanup".equals(method)) {
             return cleanup(request);
-        } else if ("displayNotes".equals(method)) {
-            return displayNotes(request, response);
-        } else if ("print".equals(method)) {
-            return print(request, response);
         } else if ("ticklerSaveNote".equals(method)) {
             return ticklerSaveNote(request, response);
         } else if ("ticklerGetNote".equals(method)) {
@@ -745,7 +736,7 @@ public class CaseManagementEntryController extends PageSupport {
             // The draft was typed for a revision that has been replaced since. No save is accepted
             // there, and the chart asks for one before it opens another note, so an editor holding
             // the draft could not be left. Open the newest revision instead and show the text beside it.
-            if (mayReadChartNotes(loggedInInfo, demono)) publishOutdatedDraft(request, tmpsavenote);
+            if (noteAccess.mayReadNotesOf(loggedInInfo, demono)) publishOutdatedDraft(request, tmpsavenote);
             if (opensOnDraft && mayOpenNewestRevision(loggedInInfo, demono, programIdString, newerRevision)) {
                 requestedNoteId = Math.toIntExact(newerRevision.getId());
                 nId = String.valueOf(requestedNoteId);
@@ -1006,25 +997,11 @@ public class CaseManagementEntryController extends PageSupport {
     /** Authorizes a referenced note before its history, editor model or links can be changed. */
     private boolean authorizeEditorNoteReference(HttpServletResponse response,
             LoggedInInfo login, String patient, String program, CaseManagementNote note) {
-        if (!mayReadEditorNote(login, patient, program, note)) {
+        if (!noteAccess.mayRead(login, patient, program, note)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return false;
         }
         return true;
-    }
-
-    private boolean mayReadEditorNote(LoggedInInfo login, String patient, String program, CaseManagementNote note) {
-        return patient.equals(note.getDemographic_no())
-                && mayReadChartNotes(login, patient)
-                && !caseManagementMgr.filterNotes(login,
-                    login.getLoggedInProviderNo(), List.of(note), program).isEmpty();
-    }
-
-    private boolean mayReadChartNotes(LoggedInInfo login, String patient) {
-        return securityInfoManager.hasPrivilege(login, "_eChart", "r", patient)
-                && securityInfoManager.hasPrivilege(login, "_casemgmt.notes", "r", patient)
-                && securityInfoManager.isAllowedAccessToPatientRecord(login, Integer.parseInt(patient))
-                && caseManagementMgr.isClientInProgramDomain(login.getLoggedInProviderNo(), patient);
     }
 
     /**
@@ -1034,7 +1011,7 @@ public class CaseManagementEntryController extends PageSupport {
      */
     private boolean mayOpenNewestRevision(LoggedInInfo login, String patient, String program, CaseManagementNote newest) {
         return (newest.isSigned() || Objects.equals(login.getLoggedInProviderNo(), newest.getProviderNo()))
-                && mayReadEditorNote(login, patient, program, newest);
+                && noteAccess.mayRead(login, patient, program, newest);
     }
 
     /**
@@ -1061,7 +1038,7 @@ public class CaseManagementEntryController extends PageSupport {
         CaseManagementTmpSave draft = firstDraft(provider, patient, program, openedOnNoteId);
         while (draft != null && draft.getId() != null) {
             CaseManagementNote newest = caseManagementMgr.getNewerRevision(draft);
-            if (newest == null || !mayReadChartNotes(login, patient)
+            if (newest == null || !noteAccess.mayReadNotesOf(login, patient)
                     || hasUnsavedText(login, patient, program, draft, newest)) return draft;
             caseManagementMgr.discardTmpSave(provider, patient, program, draft.getId());
             CaseManagementTmpSave next = firstDraft(provider, patient, program, openedOnNoteId);
@@ -1083,7 +1060,7 @@ public class CaseManagementEntryController extends PageSupport {
                                    CaseManagementTmpSave draft, CaseManagementNote newest) {
         String text = comparableNoteText(draft.getNote());
         return !text.isEmpty() && !(text.equals(comparableNoteText(newest.getNote()))
-                && mayReadEditorNote(login, patient, program, newest));
+                && noteAccess.mayRead(login, patient, program, newest));
     }
 
     /** Hands the text of a draft that can no longer be saved to the page, which shows it for copying. */
@@ -4107,218 +4084,6 @@ public class CaseManagementEntryController extends PageSupport {
             ++idx;
         }
         return issueIds;
-    }
-
-    public String displayNotes(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        response.setCharacterEncoding(java.nio.charset.StandardCharsets.UTF_8.name());
-        doDisplayNotes(request, response, response.getWriter());
-        return null;
-    }
-
-    public void doDisplayNotes(HttpServletRequest request, HttpServletResponse response,
-            PrintWriter out) throws Exception {
-        String patient = requirePrintReadAccess(request, response);
-        if (patient == null) return;
-        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String ids = request.getParameter("notes2print");
-        String[] noteIds = StringUtils.isEmpty(ids) ? new String[0] : ids.split(",", -1);
-        List<Long> selectedIds = new ArrayList<>();
-        for (String id : noteIds) {
-            Long selectedId = parseExistingNoteId(id);
-            if (selectedId == null || selectedId <= 0) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                return;
-            }
-            selectedIds.add(selectedId);
-        }
-        List<CaseManagementNote> selectedNotes = new ArrayList<>();
-        String program = ChartProgramContext.resolveForPrint(request, login);
-        for (Long id : selectedIds) {
-            CaseManagementNote note = caseManagementMgr.getNote(id.toString());
-            if (note == null || !authorizeEditorNoteReference(response, login, patient, program, note)) {
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                return;
-            }
-            selectedNotes.add(note);
-        }
-        String textStr;
-
-        ResourceBundle props = ResourceBundle.getBundle("oscarResources", request.getLocale());
-
-        response.setContentType("text/html;charset=UTF-8");
-        out.println("<!DOCTYPE html><html><head><meta http-equiv='Content-Type' content='text/html; charset=UTF-8'></head><body>");
-
-        for (CaseManagementNote note : selectedNotes) {
-            if (note.isLocked()) {
-                String observation = NoteObservationDate.format(note.getObservation_date());
-                if (observation.isEmpty()) observation = props.getString("provider.providerencountersingle.unknown");
-                textStr = observation + " " + note.getProviderName() + " " + props.getString("encounter.noteBrowser.msgNoteLocked");
-            } else {
-                textStr = note.getNote();
-            }
-            textStr = SafeEncode.forHtmlContent(textStr).replace("\n", "<br>");
-            // textStr is SafeEncode.forHtmlContent output followed only by fixed br tags.
-            // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer
-            out.println(textStr);
-            out.println("<br><br>");
-        }
-
-        out.println("</body></html>");
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String print(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String patient = requirePrintReadAccess(request, response);
-        if (patient == null) return NONE;
-        String printProvider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
-        if (!caseManagementMgr.isClientInProgramDomain(printProvider, patient)) {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            return NONE;
-        }
-        Date now = new Date();
-        String headerDate = CachedDateFormats.format(now, HEADER_PATTERN);
-
-        response.setContentType("application/pdf"); // octet-stream
-        response.setHeader("Content-Disposition", "attachment; filename=\"Encounter-" + headerDate + ".pdf\"");
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        Integer demographicNo = Integer.valueOf(patient);
-        String ids = request.getParameter("notes2print");
-
-        String pStartDate = null;
-        String pEndDate = null;
-        String pType = null;
-
-        Calendar cStartDate = null;
-        Calendar cEndDate = null;
-
-        pStartDate = request.getParameter("pStartDate");
-        pEndDate = request.getParameter("pEndDate");
-        pType = request.getParameter("pType");
-
-        try {
-            if ("dates".equals(pType)) {
-                cStartDate = ChartPrintDateRange.parseDialogDate(pStartDate, LocaleUtils.resolveBundleLocale(request));
-                cEndDate = ChartPrintDateRange.parseDialogDate(pEndDate, LocaleUtils.resolveBundleLocale(request));
-                ChartPrintDateRange.from(cStartDate, cEndDate);
-            }
-        } catch (IllegalArgumentException _) {
-            sendPrintError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid print date range");
-            return null;
-        }
-
-        if (ids == null) {
-            sendPrintError(response, HttpServletResponse.SC_BAD_REQUEST, "Missing note selection");
-            return null;
-        }
-        boolean printAllNotes = "ALL_NOTES".equals(ids);
-        String[] noteIds;
-        if (ids.length() > 0) {
-            noteIds = ids.split(",");
-        } else {
-            noteIds = new String[]{};
-        }
-        boolean printCPP = Boolean.parseBoolean(request.getParameter("printCPP"));
-        boolean printRx = Boolean.parseBoolean(request.getParameter("printRx"));
-        boolean printLabs = request.getParameter("printLabs") != null && request.getParameter("printLabs").equalsIgnoreCase("true");
-        boolean printPreventions = request.getParameter("printPreventions") != null && request.getParameter("printPreventions").equalsIgnoreCase("true");
-        boolean printAllergies = request.getParameter("printAllergies") != null && request.getParameter("printAllergies").equalsIgnoreCase("true");
-
-        // Each printed section's own read boundary comes before anything that reads that section, the CDS
-        // check included: its answer would otherwise tell a reader without it that imported data exists.
-        String unreadableSection = CaseManagementPrint.unreadablePrintedSection(
-                object -> securityInfoManager.hasPrivilege(loggedInInfo, object, SecurityInfoManager.READ, patient),
-                printRx, printLabs, printPreventions, printAllergies);
-        if (unreadableSection != null) {
-            sendPrintError(response,
-                    HttpServletResponse.SC_FORBIDDEN, "missing required sec object (" + unreadableSection + ")");
-            return NONE;
-        }
-
-        java.util.Set<String> projectedCategories = CaseManagementPrint.printedCdsCategories(printAllNotes, noteIds,
-                printCPP, printRx, printLabs, printPreventions, printAllergies);
-        if (!projectedCategories.isEmpty()) {
-            try {
-                cdsLegacyProjectionService.requireSupported(demographicNo, projectedCategories);
-            } catch (io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException unsupported) {
-                response.setHeader("Content-Disposition", null);
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                response.setContentType("text/plain;charset=UTF-8");
-                response.setHeader("Cache-Control", "no-store");
-                response.getWriter().write(unsupported.getMessage());
-                return NONE;
-            }
-        }
-
-        CaseManagementPrint cmp = new CaseManagementPrint();
-        try {
-            cmp.doPrint(loggedInInfo, demographicNo, printAllNotes, noteIds, printCPP, printRx, printLabs, printPreventions, printAllergies, "dates".equals(pType), cStartDate, cEndDate, request,
-                    auditedChartPrintOutput(loggedInInfo, patient, response.getOutputStream()));
-        } catch (CaseManagementPrint.NoteAccessDeniedException deniedNote) {
-            sendPrintError(response, HttpServletResponse.SC_FORBIDDEN, "Selected note access denied");
-        } catch (Exception e) {
-            // Replace an uncommitted PDF with the container error page. A merge that has already
-            // committed bytes can only be logged; an error page would corrupt the partial PDF.
-            logger.error("Encounter chart print failed ({})", e.getClass().getSimpleName());
-            sendPrintError(response,
-                    HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to generate the chart print");
-        }
-
-        return null;
-    }
-
-    /** Audit the first disclosed PDF byte, after renderer authorization and before disclosure. */
-    private java.io.OutputStream auditedChartPrintOutput(LoggedInInfo login, String patient,
-                                                        java.io.OutputStream destination) {
-        return new java.io.FilterOutputStream(destination) {
-            private boolean recorded;
-            private void audit() {
-                if (!recorded) {
-                    LogAction.addLogStrict(login, "print", "echart", patient, patient, null);
-                    recorded = true;
-                }
-            }
-            @Override
-            public void write(int value) throws IOException {
-                audit();
-                out.write(value);
-            }
-            @Override
-            public void write(byte[] bytes, int offset, int length) throws IOException {
-                if (length > 0) audit();
-                out.write(bytes, offset, length);
-            }
-        };
-    }
-
-    /** Clears failed PDF output while retaining the request's security, cache and session headers. */
-    private void sendPrintError(HttpServletResponse response, int status, String message) throws IOException {
-        if (response.isCommitted()) return;
-        response.resetBuffer();
-        for (String header : List.of("Content-Type", "Content-Disposition", "Content-Length", "Content-Encoding")) {
-            // Tomcat 11 removes null headers. Header removal also avoids charset-monitor wrappers
-            // that expect a non-null argument to setContentType.
-            response.setHeader(header, null);
-        }
-        response.sendError(status, message);
-    }
-
-    /** Direct print routes need the same patient boundary as the chart that normally opens them. */
-    private String requirePrintReadAccess(HttpServletRequest printRequest, HttpServletResponse response) {
-        String patient;
-        try {
-            patient = EncounterPatientContext.requireDemographicNo(printRequest);
-        } catch (IllegalArgumentException invalidPatient) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return null;
-        }
-        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(printRequest);
-        PatientRecordAccess.require(securityInfoManager, login, patient, "_demographic", "r");
-        PatientRecordAccess.require(securityInfoManager, login, patient, "_eChart", "r");
-        PatientRecordAccess.require(securityInfoManager, login, patient, "_casemgmt.notes", "r");
-        ChartProgramContext.resolveForPrint(printRequest, login);
-        return patient;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

@@ -85,7 +85,7 @@ async function workflow(s) {
   // The queue icons exist only on rendered notes: wait for the three seeded notes.
   for (const id of Object.values(ids)) await chart.locator(`#print${id}`).waitFor({state: 'attached', timeout: 20000});
   const posted = [];
-  chart.on('request', r => { if (r.method() === 'POST' && /method=print/.test(r.postData() || '')) posted.push(r.url()); });
+  chart.on('request', r => { if (r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntryPrint')) posted.push(r.url()); });
 
   await s.step('queued notes print and an unqueued note does not (Print selected)', async () => {
     await chart.locator(`#print${ids.old}`).click();
@@ -191,8 +191,8 @@ async function workflow(s) {
   await s.step('invalid date-range requests return HTTP 400 before generating a PDF', async () => {
     const fields = await chart.evaluate(() => Object.fromEntries(new FormData(document.forms.caseManagementEntryForm)));
     for (const [start, end] of [['', '03-Oct-2026'], ['invalid', '03-Oct-2026'], ['31-Feb-2026', '03-Oct-2026'], ['29-Feb-2026', '03-Oct-2026'], ['03-Oct-2026junk', '03-Oct-2026'], ['04-Oct-2026', '03-Oct-2026']]) {
-      const response = await s.context.request.post(h.appUrl(s.config.baseUrl, '/CaseManagementEntry'), {
-        form: {...fields, method: 'print', pType: 'dates', pStartDate: start, pEndDate: end},
+      const response = await s.context.request.post(h.appUrl(s.config.baseUrl, '/CaseManagementEntryPrint'), {
+        form: {...fields, pType: 'dates', pStartDate: start, pEndDate: end},
       });
       h.assert(response.status() === 400, `Invalid print date range answered HTTP ${response.status()}`);
     }

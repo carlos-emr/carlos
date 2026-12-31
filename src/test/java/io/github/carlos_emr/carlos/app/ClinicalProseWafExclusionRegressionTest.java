@@ -533,6 +533,8 @@ class ClinicalProseWafExclusionRegressionTest {
 
         Set<String> expected = new HashSet<>();
         expected.add("CaseManagementEntry");
+        // The print window sends the open editor along, with its unsaved text.
+        expected.add("CaseManagementEntryPrint");
         expected.add("eform/addEForm");
         // The Rourke Baby Record 2014 eForm posts the same form to the growth-graph print as to the save.
         expected.add("eform/efmPrintPDF");

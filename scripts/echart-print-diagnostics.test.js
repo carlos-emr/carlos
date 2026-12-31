@@ -12,6 +12,7 @@ const { textPdf } = require('./lib/stored-pdf-documents');
 
 const driver = path.join(__dirname, 'echart-print-playwright-checks.js');
 const endpoint = 'http://127.0.0.1:8080/carlos/CaseManagementEntry';
+const printEndpoint = `${endpoint}Print`;
 const note = 'FAKE print regression body';
 function load({ fileSystem } = {}) {
   const source = fs.readFileSync(process.env.ECHART_PRINT_REVIEW_SOURCE || driver, 'utf8');
@@ -92,13 +93,13 @@ function nativePrint(t, { corrupt = false, requestChanges = {}, throwClick = fal
   page.evaluate = async (fn, arg) => fn(arg);
   page.locator = selector => selector === '#printopAll' ? { check: async () => {} } : { click: async () => {
     if (throwClick) throw new Error('native print click failed');
-    const body = new URLSearchParams({ method: 'print', demographicNo: '101', chartContext: 'signed-owned',
+    const body = new URLSearchParams({ demographicNo: '101', chartContext: 'signed-owned',
       caseNote_note: note, notes2print: 'ALL_NOTES', pType: '', printCPP: 'false', printRx: 'false',
       printLabs: 'false', printPreventions: 'false', printAllergies: 'false', ...requestChanges });
-    if (requestChanges.extraMethod) { body.delete('extraMethod'); body.append('method', 'autosave'); }
+    if (requestChanges.extraPatient) { body.delete('extraPatient'); body.append('demographic_no', '202'); }
     context.emit('page', popup);
-    popup.emit('download', { url: () => endpoint, failure: async () => null, path: async () => file });
-    context.emit('response', response({ body: body.toString() }));
+    popup.emit('download', { url: () => printEndpoint, failure: async () => null, path: async () => file });
+    context.emit('response', response({ body: body.toString(), url: printEndpoint }));
   } };
   return { box, context, page, popup };
 }
@@ -120,7 +121,7 @@ test('standalone print retains the actual popup PDF, full identity, and cancels 
 });
 for (const [label, changes, message] of [
   ['foreign chart context', { chartContext: 'another-chart' }, /owned chart context/],
-  ['repeated conflicting method', { extraMethod: true }, /unexpected method/],
+  ['second conflicting patient', { extraPatient: true }, /foreign patient alias/],
   ['wrong selected sections', { printCPP: 'true' }, /unexpected printCPP/],
   ['wrong note body', { caseNote_note: 'another note' }, /unexpected caseNote_note/],
   ['nonempty All date sentinel', { pType: 'false' }, /unexpected pType/],
@@ -143,12 +144,12 @@ test('a failed native print trigger cancels response and download observers', as
 function nativeAllIdentity(noteText, submitted, extra = []) {
   const box = load();
   const body = new URLSearchParams([
-    ['method', 'print'], ['demographicNo', '101'], ['chartContext', 'signed-owned'],
+    ['demographicNo', '101'], ['chartContext', 'signed-owned'],
     ['caseNote_note', submitted], ['notes2print', 'ALL_NOTES'], ['pType', ''],
     ...['printCPP', 'printRx', 'printLabs', 'printPreventions', 'printAllergies'].map(name => [name, 'false']),
     ...extra,
   ]);
-  const request = { method: () => 'POST', url: () => endpoint, postData: () => body.toString() };
+  const request = { method: () => 'POST', url: () => printEndpoint, postData: () => body.toString() };
   return () => box.assertPrintRequestIdentity(request, endpoint, 'signed-owned', noteText, []);
 }
 

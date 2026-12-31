@@ -333,14 +333,13 @@ async function completePrintNavigation(page, sql) {
 function assertPrintRequestIdentity(request, endpoint, context, noteText, flags) {
   const actual = new URL(request.url());
   const expected = new URL(endpoint);
-  assert(request.method() === 'POST' && actual.origin === expected.origin && actual.pathname === expected.pathname,
+  assert(request.method() === 'POST' && actual.origin === expected.origin && actual.pathname === `${expected.pathname}Print`,
     'The print POST did not target the owned application action');
   const body = new URLSearchParams(request.postData() || '');
   const only = (name, value) => {
     const values = body.getAll(name);
     assert(values.length === 1 && values[0] === value, `The print POST carried an unexpected ${name}`);
   };
-  only('method', 'print');
   only('demographicNo', demographicNo);
   const aliases = body.getAll('demographic_no').concat(actual.searchParams.getAll('demographicNo'),
     actual.searchParams.getAll('demographic_no'));
@@ -512,9 +511,8 @@ async function cleanUpNoteDraft(page, originalNote) {
  * Print, and returns the print POST's response together with what the browser
  * downloaded: whether the bytes start with the PDF signature, and how many.
  *
- * The Content-Type alone does not prove a print. CaseManagementEntry.print() sets
- * application/pdf before it generates, so a failure after the response is
- * committed can still answer a PDF-typed 200 with a truncated or empty body. A
+ * The Content-Type alone does not prove a print. A connection
+ * that ends early still leaves a PDF-typed 200 with a truncated body. A
  * successful print arrives as a download, so the bytes are read from that.
  *
  * The print dialog is positioned by printSetup() off a mouse event and the flag
@@ -577,9 +575,8 @@ async function printChart(page, noteText, flags, expectAutosave) {
   let finishResponse;
   const receivedResponse = response => {
     const address = new URL(response.url());
-    if (address.origin === endpoint.origin && address.pathname === endpoint.pathname
-      && response.request().method() === 'POST'
-      && new URLSearchParams(response.request().postData() || '').getAll('method').includes('print')) {
+    if (address.origin === endpoint.origin && address.pathname === `${endpoint.pathname}Print`
+      && response.request().method() === 'POST') {
       finishResponse(response);
     }
   };
@@ -598,7 +595,7 @@ async function printChart(page, noteText, flags, expectAutosave) {
   // Chromium can assign the native download to either this chart or the
   // transient print page. Observe both before the click and retain the bytes
   // from the actual download; never substitute an API replay of the POST.
-  const downloaded = watchChartPrintDownload(page.context(), appUrl('/CaseManagementEntry'));
+  const downloaded = watchChartPrintDownload(page.context(), appUrl('/CaseManagementEntryPrint'));
   try {
     await page.locator('#printOp').click();
     const response = await printResponse;
@@ -721,8 +718,7 @@ require('./lib/legacy-check').runLegacyCheck('echart-print',async({cancellation}
         let delayedRequests = 0;
         const slowPrint = async route => {
           if (route.request().method() === 'POST'
-            && new URL(route.request().url()).pathname.endsWith('/CaseManagementEntry')
-            && new URLSearchParams(route.request().postData() || '').get('method') === 'print') {
+            && new URL(route.request().url()).pathname.endsWith('/CaseManagementEntryPrint')) {
             delayedRequests++;
             await new Promise(resolve => setTimeout(resolve, 4000));
           }
@@ -785,8 +781,8 @@ require('./lib/legacy-check').runLegacyCheck('echart-print',async({cancellation}
     const failed = printResults.filter((result) => result.status !== 200);
     assert(failed.length === 0, `chart print did not return HTTP 200: ${JSON.stringify(failed, null, 2)}`);
 
-    // A 200 alone is not a print. CaseManagementEntry.print() is a direct-response
-    // action, so a failure inside it can still answer 200 with an HTML error page
+    // A 200 alone is not a print. The print is a direct response,
+    // so a failure inside it could still answer 200 with an HTML error page
     // (see the rules for direct responses in CLAUDE.md). Require the PDF.
     const notPdf = printResults.filter((result) => !/application\/pdf/i.test(result.contentType));
     assert(notPdf.length === 0,
