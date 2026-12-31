@@ -1,4 +1,8 @@
 old address	parameter=value	new address	old address	firewall
+/ClinicMessage	method=delete	/ClinicMessageDelete	-	-
+/ClinicMessage	method=edit	/ClinicMessageEdit	-	-
+/ClinicMessage	method=expire	/ClinicMessageExpire	-	-
+/ClinicMessage	method=save	/ClinicMessageSave	-	-
 /PageMonitoringService	method=cancel	/PageMonitoringCancel	-	-
 /PageMonitoringService	method=update	/PageMonitoringUpdate	-	-
 /Scratch	method=delete	/ScratchDeleteVersion	-	sends no text
@@ -70,6 +74,8 @@ old address	parameter=value	new address	old address	firewall
 /dxCodeSearchJSON	method=searchICD9	/dxCodeSearchICD9JSON	-	-
 /dxCodeSearchJSON	method=searchMSP	/dxCodeSearchMSPJSON	-	-
 /dxCodeSearchJSON	method=validateCode	/dxCodeValidateJSON	-	-
+/issueAdmin	method=edit	/issueAdminEdit	-	-
+/issueAdmin	method=save	/issueAdminSave	-	-
 /messenger/AddGroup	type2=1	/messenger/CreateGroup	-	-
 /messenger/AddGroup	type2=2	/messenger/RenameGroup	-	-
 /messenger	method=add	/messenger/AddMember	-	-

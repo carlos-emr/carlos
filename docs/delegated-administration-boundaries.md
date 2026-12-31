@@ -111,7 +111,5 @@ stays unrestricted.
 - `scripts/admin-role-management-playwright-checks.js` checks the role-rights page (ProviderPrivilege)
   for each grant. A delegated `_admin.userAdmin` write holder sees the list only: no Add form and no row
   Update or Delete.
-- Two installed checks need the `caisi-admin` profile:
-  - `scripts/admin-issue-editor-save-playwright-checks.js`: issue Edit saves the existing row in place.
-  - `scripts/admin-facility-messages-playwright-checks.js`: an all-facilities message saves in place, and a
-    malformed expiry is answered 400.
+- `scripts/admin-issue-editor-save-playwright-checks.js`: issue Edit saves the existing row in place.
+- `scripts/admin-messages-playwright-checks.js`: a clinic message is edited in place, expired and deleted.

@@ -19,6 +19,9 @@ import io.github.carlos_emr.carlos.eform.actions.AddGroupController;
 import io.github.carlos_emr.carlos.eform.actions.DeleteGroupController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEnableReqRespController;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
+import io.github.carlos_emr.carlos.www.ClinicMessageController;
+import io.github.carlos_emr.carlos.www.ClinicMessageForm;
+import io.github.carlos_emr.carlos.www.ClinicMessageSiteLoader;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTAddGroupController;
@@ -36,8 +39,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.annotation.Rollback;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.ui.ExtendedModelMap;
 
 import java.util.List;
 
@@ -183,29 +186,21 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldPreserveSystemMessageRows_onGetWhilePersistingOnPost() {
+    void shouldPreserveSystemMessageRows_onGetWhilePersistingOnPost() throws Exception {
         int baselineCount = systemMessageDao.findAll().size();
-        io.github.carlos_emr.carlos.commn.dto.ClinicMessageFormDto draft =
-                new io.github.carlos_emr.carlos.commn.dto.ClinicMessageFormDto();
-        draft.setMessage("FAKE-SYSMSG-3059");
-        draft.setExpiryDate("2099-12-31");
-        draft.setExpiryTime("23:59");
+        var clinicMessages = registered(ClinicMessageManager.class);
+        ClinicMessageController controller = new ClinicMessageController(clinicMessages,
+                new ClinicMessageSiteLoader(clinicMessages, registered(SiteDao.class)));
+        ClinicMessageForm draft = new ClinicMessageForm(null, "FAKE-SYSMSG-3059", null, "2099-12-31", "23:59");
 
         request.setMethod("GET");
-        request.setParameter("method", "save");
-        io.github.carlos_emr.carlos.www.ClinicMessageController getAction =
-                newController(io.github.carlos_emr.carlos.www.ClinicMessageController.class, permissiveSecurity);
-        ReflectionTestUtils.setField(getAction, "clinicMessage", draft);
-        assertThat(getAction.execute(request, response, PageRequests.messageKeys())).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(controller, "save", request, response);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(systemMessageDao.findAll()).hasSize(baselineCount);
 
-        request.setMethod("POST");
-        io.github.carlos_emr.carlos.www.ClinicMessageController postAction =
-                new io.github.carlos_emr.carlos.www.ClinicMessageController(registered(ClinicMessageManager.class), permissiveSecurity, registered(SiteDao.class));
-        ReflectionTestUtils.setField(postAction, "clinicMessage", draft);
-        assertThat(postAction.execute(request, response, PageRequests.messageKeys())).isEqualTo("list");
+        assertThat(controller.save(draft, loggedInInfo, PageRequests.messageKeys(), new ExtendedModelMap()))
+                .isEqualTo("redirect:/ClinicMessage?done=saved");
         hibernateTemplate.flush();
         assertThat(systemMessageDao.findAll()).hasSize(baselineCount + 1);
     }

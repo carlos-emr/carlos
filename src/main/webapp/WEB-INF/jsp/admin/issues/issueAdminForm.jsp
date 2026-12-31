@@ -28,9 +28,8 @@
 <%--
     Issue Editor: add/edit issue form (Administration > eChart > Issue Editor).
 
-    Rendered by IssueAdminController (route issueAdmin) as its "edit" result, both for
-    method=edit and when a save is refused for a duplicate code. The form POSTs
-    method=save (or method=cancel) back to issueAdmin.
+    Shown by IssueAdminController for a new issue, for a stored one and when a save is refused.
+    The form posts to issueAdminSave.
 
     This page MUST stay a full HTML document (<head> and <body>). The page is loaded
     as its own document in the Administration panel's iframe, and
@@ -90,38 +89,36 @@
 
     <div class="card shadow-sm">
         <div class="card-body">
-            <form action="${pageContext.request.contextPath}/issueAdmin" method="post">
-                <input type="hidden" name="method" value="save"/>
-                <input type="hidden" name="id" id="id" value="${carlos:forHtmlAttribute(issueAdmin.id)}"/>
-                <input type="hidden" name="issueAdmin.id" value="${carlos:forHtmlAttribute(issueAdmin.id)}"/>
+            <form action="${pageContext.request.contextPath}/issueAdminSave" method="post">
+                <input type="hidden" name="id" value="${carlos:forHtmlAttribute(issueAdmin.id)}"/>
 
                 <div class="mb-3">
-                    <label for="issueAdmin.code" class="form-label fw-semibold"><fmt:message key="issueAdmin.code"/></label>
-                    <input type="text" name="issueAdmin.code" id="issueAdmin.code" class="form-control"
+                    <label for="issueCode" class="form-label fw-semibold"><fmt:message key="issueAdmin.code"/></label>
+                    <input type="text" name="code" id="issueCode" class="form-control"
                            value="${carlos:forHtmlAttribute(issueAdmin.code)}" maxlength="20" required/>
                 </div>
 
                 <div class="mb-3">
-                    <label for="issueAdmin.description" class="form-label fw-semibold"><fmt:message key="issueAdmin.description"/></label>
-                    <input type="text" name="issueAdmin.description" id="issueAdmin.description" class="form-control"
+                    <label for="issueDescription" class="form-label fw-semibold"><fmt:message key="issueAdmin.description"/></label>
+                    <input type="text" name="description" id="issueDescription" class="form-control"
                            value="${carlos:forHtmlAttribute(issueAdmin.description)}" maxlength="255" required/>
                 </div>
 
                 <div class="mb-4">
-                    <label for="issueAdmin.role" class="form-label fw-semibold"><fmt:message key="issueAdmin.role"/></label>
-                    <select name="issueAdmin.role" id="issueAdmin.role" class="form-select" required>
+                    <label for="issueRole" class="form-label fw-semibold"><fmt:message key="issueAdmin.role"/></label>
+                    <select name="role" id="issueRole" class="form-select" required>
                         <option value="" disabled <c:if test="${empty issueAdmin.role}">selected</c:if>>-- Select Role --</option>
-                        <c:forEach var="caisiRole" items="${caisiRoles}">
-                            <option value="${carlos:forHtmlAttribute(caisiRole.name)}"
-                                    <c:if test="${caisiRole.name == issueAdmin.role}">selected</c:if>>
-                                ${carlos:forHtml(caisiRole.name)}
+                        <c:forEach var="role" items="${roles}">
+                            <option value="${carlos:forHtmlAttribute(role)}"
+                                    <c:if test="${role == issueAdmin.role}">selected</c:if>>
+                                ${carlos:forHtml(role)}
                             </option>
                         </c:forEach>
                     </select>
                 </div>
 
                 <div class="d-flex gap-2">
-                    <button type="submit" name="submit" value="Save" class="btn btn-primary">Save</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
                     <a class="btn btn-outline-secondary" href="${pageContext.request.contextPath}/issueAdmin">Cancel</a>
                 </div>
             </form>

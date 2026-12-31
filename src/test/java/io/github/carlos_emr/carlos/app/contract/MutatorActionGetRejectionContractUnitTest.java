@@ -1215,9 +1215,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                     // Manage eForm: GET serves exportEForm(); method=importEForm must be POST (#4531).
                     "io.github.carlos_emr.carlos.eform.actions.ManageEFormController",
-                    // Issue/Message/DefaultEncounterIssue admin editors (#4531): save/delete/remove require POST.
-                    "io.github.carlos_emr.carlos.www.IssueAdminController",
-                    "io.github.carlos_emr.carlos.www.ClinicMessageController",
+                    // Clinical program editors (#4531): save/delete/remove require POST.
                     "io.github.carlos_emr.carlos.programs.web.ProgramAdminController",
                     "io.github.carlos_emr.carlos.programs.web.ProgramReferralController",
                     "io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController",
@@ -1535,9 +1533,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.eform.actions.RemoveFromGroupController",
                     "io.github.carlos_emr.carlos.eform.actions.ManageEFormController",
                     "io.github.carlos_emr.carlos.eform.upload.HtmlUploadController",
-                    "io.github.carlos_emr.carlos.eform.upload.ImageUploadController",
-                    "io.github.carlos_emr.carlos.www.IssueAdminController",
-                    "io.github.carlos_emr.carlos.www.ClinicMessageController");
+                    "io.github.carlos_emr.carlos.eform.upload.ImageUploadController");
 
     @ParameterizedTest(name = "{0} rejects GET and HEAD without side-effects")
     @MethodSource("unconditionalMutators")
@@ -1673,11 +1669,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_billing", "w", "savePayment"),
                 Arguments.of("io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController",
                         "_billing", "w", "deletePayment"),
-                Arguments.of("io.github.carlos_emr.carlos.www.IssueAdminController", "_admin", "w", "save"),
-                Arguments.of("io.github.carlos_emr.carlos.www.IssueAdminController", "_admin", "w", "delete"),
-                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessageController", "_admin", "w", "save"),
-                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessageController", "_admin", "w", "expire"),
-                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessageController", "_admin", "w", "delete"),
                 Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdminController", "_admin", "w", "save"),
                 Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdminController", "_admin", "w", "activate"),
                 Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdminController", "_admin", "w", "deactivate"),

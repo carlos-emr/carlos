@@ -5062,9 +5062,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Creates one SystemMessage through the administration UI and deletes it by id/marker; asserts the day-sheet banner shows and then drops it. SKIPs when the CAISI module (caisi=on) is off, because the menu entry is CAISI-gated.",
-      "notes": "CAISI profile live validation on 2026-11-01: empty-message refusal passed; the literal script-text save was blocked by WAF XSS rules, finding 330. Later banner/expiry steps remain unverified.",
-      "profile": "caisi-admin",
+      "fixtures": "Creates two SystemMessage rows through Administration > Clinic Messages, one after the other, and deletes them by id/marker; asserts the day-sheet banner shows and then drops the first. SKIPs when the login is offered no Clinic Messages.",
+      "notes": "The packaged front door refuses a message with a literal script text (WAF XSS rules, finding 330), so that save and its banner come last; every other step has to pass.",
       "expectedFailure": {
         "finding": 330,
         "step": "a punctuated message with a script literal is listed and stored with a future expiry"
@@ -5225,13 +5224,9 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Owns one PW<hex>-coded issue (plus a GET-probe code) and the synthetic patient's notes/casemgmt_issue/CPP/eChart rows; adds the issue through Administration > CAISI > Issue Editor and assigns it from the chart's CPP item editor.",
-      "notes": "The #6078 CSRF repair restores native issue creation, chart lookup/assignment and duplicate/GET refusal controls. The remaining silent duplicate-code message is finding 362 (#5479 item 6); the separate admin-issue-editor-save check requires Save/Cancel tokens and continued token-less POST refusal.",
-      "profile": "caisi-admin",
-      "expectedFailure": {
-        "finding": 362,
-        "step": "the refused duplicate shows \"Issue code already exists.\" on the form"
-      }
+      "fixtures": "Owns one PW<hex>-coded issue (plus a GET-probe code) and the synthetic patient's notes/casemgmt_issue/CPP/eChart rows; adds the issue through Administration > Issue Editor and assigns it from the chart's CPP item editor.",
+      "notes": "The #6078 CSRF repair restores native issue creation, chart lookup/assignment and duplicate/GET refusal controls. The last step holds the message of a refused duplicate code (finding 362, #5479 item 6); the separate admin-issue-editor-save check requires a token with Save and continued token-less POST refusal.",
+      "profile": "caisi-admin"
     },
     {
       "name": "admin-issue-editor-save",
@@ -5249,9 +5244,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "profile": "caisi-admin",
-      "fixtures": "Three marker-owned issue codes; native Save creates one row, Edit (opened by URL) updates that row in place, Cancel and the token-less POST create none. Cleanup requires the owned code and marker description.",
-      "notes": "Release repair for #6078, adapted from #6116: the real add form loads the CSRFGuard client, sends its token for Save and Cancel, and still refuses a token-less POST. Kept separate from the broader chart/duplicate-message workflow."
+      "fixtures": "Three marker-owned issue codes; native Save creates one row, Edit updates that row in place, Cancel and the token-less POST create none. Cleanup requires the owned code and marker description.",
+      "notes": "Release repair for #6078, adapted from #6116: the real add form loads the CSRFGuard client, sends its token for Save, and still refuses a token-less POST; Cancel sends no form. Kept separate from the broader chart/duplicate-message workflow."
     },
     {
       "name": "security-password-length",
@@ -14191,9 +14185,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "None: the editors are opened and their calendars used, but nothing is saved, so no message rows are written. SKIPs when the CAISI module (caisi=on) is off, because both editors' menu entries are CAISI-gated.",
-      "notes": "The System Message and Facility Message editors' Expiry Day calendar (calendar/oscarCalendarPopup?type=caisi). Steps: the System Messages calendar opens on the current month for the editor's form and field; Next and Last move one month each way; the Facility Messages calendar opens for its own form and field; LAST, picking a day closes the popup and writes the date into the editor's Expiry Day box, in both editors. Fails at the last step on develop: the editors' forms lost the names the popup looks them up by when the Struts 1 tags went, so the pick writes nothing (#4916). Its release fix #4923 merged on 18 Oct; on develop the check waits for it in the forward merge; drop this note then. Skips on the packaged default (caisi=off).",
-      "profile": "caisi-admin"
+      "fixtures": "None: the editor is opened and its fields used, but nothing is saved, so no message rows are written. SKIPs when the login is offered no Clinic Messages.",
+      "notes": "The expiry fields of the clinic message editor. Steps: a new message is offered a week until 23:59; the browser's date and time fields take a day and a time and no impossible ones; without a date or a time the browser asks for it and sends nothing."
     },
     {
       "name": "calendar-keyboard",

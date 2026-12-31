@@ -55,7 +55,7 @@ A JSP opened as its own document in a popup, tab or Administration iframe must r
 Otherwise its classic POST has no client-populated token and is refused with HTTP 403.
 The Issue Editor repair for #6078 uses the full document pattern from #6116.
 `CaisicoreJspCsrfTokenRegressionUnitTest` checks the CAISI POST forms through the real filter;
-`admin-issue-editor-save` verifies native Save, Cancel and continued refusal of token-less POSTs.
+`admin-issue-editor-save` verifies native Save and Edit and continued refusal of token-less POSTs.
 
 **Operational invariant:** CSRF validation still runs on protected POST requests to pages through
 `CarlosCsrfGuardFilter`. The `FORWARD`-only script-injection mapping changes where the client

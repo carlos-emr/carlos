@@ -144,10 +144,12 @@ function verifySourceContracts() {
     'groupPreferences.jsp must require _admin w privilege',
   );
 
-  // #6649: the admin and clinical-program pages bind flat *FormDto types and edit forms submit explicit IDs
+  // #6649: the admin and clinical-program pages bind flat form types, never an entity, and edit forms submit explicit IDs
+  for (const [name, form] of [['ClinicMessageController', 'ClinicMessageForm'], ['IssueAdminController', 'IssueAdminForm']]) {
+    const src = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', `${name}.java`);
+    assert(new RegExp(`@ModelAttribute\\("\\w+"\\) ${form} form`).test(src), `${name} must bind ${form}`);
+  }
   const dtoBindings = [
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'ClinicMessageController.java'], 'ClinicMessageFormDto'],
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'IssueAdminController.java'], 'IssueAdminFormDto'],
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'commn', 'web', 'ClinicManageController.java'], 'ClinicFormDto'],
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramAdminController.java'], 'ClinicalProgramFormDto'],
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramReferralController.java'], 'ProgramReferralFormDto'],

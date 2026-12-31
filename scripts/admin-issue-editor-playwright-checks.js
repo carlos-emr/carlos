@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * CAISI Issue Editor and where its issues are used (coverage plan §3.7 admin-issue-editor).
+ * Issue Editor and where its issues are used (coverage plan §3.7 admin-issue-editor).
  *
  * User path: Master Record ▸ E-Chart ▸ Save a starter CPP note (binds the session's case
  * program, whose provider role governs which issues the chart may search), then
- * Schedule ▸ Administration ▸ CAISI ▸ "Issue Editor" (issueAdmin?method=list in the
+ * Schedule ▸ Administration ▸ "Issue Editor" (issueAdmin in the
  * #dynamic-content iframe) ▸ Add Issue ▸ code + description + role ▸ Save, then back
  * in the E-Chart: Social History ▸ Add Item ▸ "Assign Issues" (#issueAutocompleteCPP,
  * the chart's issue search backed by CaseManagementEntry?method=issueList) ▸ Sign & Save.
@@ -14,11 +14,11 @@
  * with the same code is refused ("Issue code already exists.") and leaves one row; the
  * chart's issue search offers exactly the new issue; selecting it attaches it to the
  * CPP item (issue_id checkbox) and Sign & Save writes casemgmt_issue for the patient
- * joined to the saved note through casemgmt_issue_notes; a GET against method=save
+ * joined to the saved note through casemgmt_issue_notes; a GET against issueAdminSave
  * creates nothing.
  *
- * Not covered: the Issue Editor offers no edit path (list links and form binding are
- * commented out) and casemgmt/ViewIssueSearch has no UI opener; both reported.
+ * Not covered: casemgmt/ViewIssueSearch has no UI opener (reported). admin-issue-editor-save
+ * covers Edit.
  *
  * Fixtures and cleanup: one marker-coded issue (PW<hex>) and the owned patient's note,
  * casemgmt_issue, CPP and eChart rows; all removed in cleanup and asserted gone.
@@ -34,16 +34,14 @@ const DIALOG = '#showEditNote';
 
 
 
-/** Admin ▸ CAISI ▸ Issue Editor, inside the administration iframe. */
+/** Administration ▸ Issue Editor, inside the administration iframe. */
 async function openIssueEditor(s) {
   const {page: admin} = await clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel,#admin2').first(),
     {context: s.context, recorder: s.recorder, label: 'issue-administration', timeout: 20000});
   const link = admin.getByRole('link', {name: 'Issue Editor', exact: true, includeHidden: true}).first();
-  // leftNav.jspf offers the item only inside the CAISI group, which needs the caisi
-  // module (caisi=on); its fallback copy is shown only to users without _admin.caisi.
+  // leftNav.jspf offers the item to users who may read _admin or _admin.issueEditor.
   if (await link.count() === 0) {
-    throw new h.SkipCheck('Administration offers no Issue Editor link to this login; it needs the CAISI module '
-      + '(caisi=on in carlos.properties) or a login without _admin.caisi that still holds _admin.issueEditor');
+    throw new h.SkipCheck('Administration offers no Issue Editor link to this login; it needs _admin or _admin.issueEditor');
   }
   await revealAuditLink(admin, link, 20000);
   await link.click();
@@ -51,7 +49,7 @@ async function openIssueEditor(s) {
   await iframe.waitFor();
   const frame = await (await iframe.elementHandle()).contentFrame();
   h.assert(frame, 'The issue editor iframe did not load');
-  await frame.getByRole('button', {name: 'Add Issue'}).waitFor();
+  await frame.getByRole('link', {name: 'Add Issue'}).waitFor();
   async function navigate(action) {
     const navigated = admin.waitForEvent('framenavigated', {predicate: candidate => candidate === frame, timeout: 20000});
     navigated.catch(() => {});
@@ -113,18 +111,18 @@ async function workflow(s) {
   });
 
   const {frame, navigate} = await openIssueEditor(s);
-  const form = () => frame.locator('form[action$="/issueAdmin"]');
+  const form = () => frame.locator('form[action$="/issueAdminSave"]');
   let issueId;
   await s.step('Issue Editor adds a coded issue and lists it', async () => {
-    await navigate(() => frame.getByRole('button', {name: 'Add Issue'}).click());
-    await form().locator('input[name="issueAdmin.code"]').fill(code);
-    await form().locator('input[name="issueAdmin.description"]').fill(description);
-    await form().locator('select[name="issueAdmin.role"]').selectOption(role);
-    await navigate(() => form().locator('input[type="submit"][value="Save"]').click());
+    await navigate(() => frame.getByRole('link', {name: 'Add Issue'}).click());
+    await form().locator('input[name="code"]').fill(code);
+    await form().locator('input[name="description"]').fill(description);
+    await form().locator('select[name="role"]').selectOption(role);
+    await navigate(() => form().getByRole('button', {name: 'Save', exact: true}).click());
     const row = frame.locator('table tr').filter({has: frame.locator('td', {hasText: code})});
     h.assert(await row.count() === 1, 'The saved issue is not listed exactly once');
     const cells = await row.first().locator('td').allInnerTexts();
-    h.assert(cells.map(cell => cell.trim()).join('|') === [code, description, role].join('|'), 'The listed issue does not show its code, description and role');
+    h.assert(cells.map(cell => cell.trim()).join('|') === [code, description, role, 'Custom', 'Edit'].join('|'), 'The listed issue does not show its code, description, role and type');
     issueId = sql.value(`SELECT issue_id FROM issue WHERE code=${h.sqlString(code)} AND description=${h.sqlString(description)}
       AND role=${h.sqlString(role)}`);
     h.assert(/^[1-9]\d*$/.test(issueId), 'The issue row was not stored with its code, description and role');
@@ -165,25 +163,25 @@ async function workflow(s) {
   });
 
   await s.step('a second issue with the same code is refused and leaves one row', async () => {
-    await navigate(() => frame.getByRole('button', {name: 'Add Issue'}).click());
-    await form().locator('input[name="issueAdmin.code"]').fill(code);
-    await form().locator('input[name="issueAdmin.description"]').fill(`${description} duplicate`);
-    await navigate(() => form().locator('input[type="submit"][value="Save"]').click());
-    h.assert(await form().locator('input[name="issueAdmin.code"]').count() === 1, 'The refused save did not return to the form');
+    await navigate(() => frame.getByRole('link', {name: 'Add Issue'}).click());
+    await form().locator('input[name="code"]').fill(code);
+    await form().locator('input[name="description"]').fill(`${description} duplicate`);
+    await form().locator('select[name="role"]').selectOption(role);
+    await navigate(() => form().getByRole('button', {name: 'Save', exact: true}).click());
+    h.assert(await form().locator('input[name="code"]').count() === 1, 'The refused save did not return to the form');
     h.assert(issueCount(code) === '1', 'The duplicate code was stored');
   });
 
   await s.step('a GET against the issue save creates nothing', async () => {
-    const url = new URL(h.appUrl(s.config.baseUrl, '/issueAdmin'));
-    url.search = new URLSearchParams({method: 'save', 'issueAdmin.code': probeCode,
-      'issueAdmin.description': `${description} via GET`, 'issueAdmin.role': role}).toString();
+    const url = new URL(h.appUrl(s.config.baseUrl, '/issueAdminSave'));
+    url.search = new URLSearchParams({code: probeCode, description: `${description} via GET`, role}).toString();
     const response = await authenticatedProbe(s, url.href);
     h.assert(response.status() === 405, `Issue saves must reject GET; got HTTP ${response.status()}`);
     h.assert(issueCount(probeCode) === '0', 'A GET request created an issue');
   });
 
   await s.step('the refused duplicate shows "Issue code already exists." on the form', async () => {
-    h.assert(await frame.locator('td.error', {hasText: 'Issue code already exists.'}).count() === 1,
+    h.assert(await frame.locator('.alert-danger', {hasText: 'Issue code already exists.'}).count() === 1,
       'The duplicate-code refusal is silent: the form shows no error message');
   });
 }
