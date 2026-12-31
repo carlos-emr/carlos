@@ -117,7 +117,7 @@ class BillingOnPaymentControllerUnitTest {
 
         assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_tasks)");
+                .hasMessage("missing required sec object (_admin)");
     }
 
     @Test
@@ -129,7 +129,10 @@ class BillingOnPaymentControllerUnitTest {
 
         assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_admin.invoices");
+                .hasMessage("missing required sec object (_admin)");
+        for (String accepted : java.util.List.of("_admin", "_admin.billing", "_admin.invoices")) {
+            verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq(accepted), eq("r"), isNull());
+        }
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class), any(LoggedInInfo.class), anyBoolean(), anyBoolean());
     }
 
