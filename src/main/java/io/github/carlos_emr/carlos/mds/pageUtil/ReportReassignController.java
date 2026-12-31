@@ -229,7 +229,7 @@ public class ReportReassignController extends PageSupport {
             try {
                 syncFavorites(providerNo, newFavorites);
             } catch (RuntimeException e) {
-                logger.error("Lab forwarded, but the forwarding favourites were not saved", e);
+                logger.error("Lab forwarded, but the forwarding favourites were not saved: {}", LogSafe.exceptionTrace(e));
             }
         }
 
@@ -244,7 +244,7 @@ public class ReportReassignController extends PageSupport {
             response.sendRedirect(returnUrl(request,
                     labs.get(0)[0], providerNo)); // nosemgrep: javasecurity.S5146, java.lang.security.audit.servlets.unvalidated-redirect.unvalidated-redirect-java -- see comment above
         } catch (IOException e) {
-            logger.error("Could not send the lab forward redirect", e);
+            logger.error("Could not send the lab forward redirect: {}", LogSafe.exceptionTrace(e));
         }
         return NONE;
     }
@@ -421,7 +421,7 @@ public class ReportReassignController extends PageSupport {
             response.getWriter().print(result);
             response.getWriter().flush();
         } catch (IOException e) {
-            logger.error("Error with JSON response ", e);
+            logger.error("Error with JSON response: {}", LogSafe.exceptionTrace(e));
         }
     }
 }
