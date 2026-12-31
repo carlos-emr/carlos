@@ -102,8 +102,8 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     private LabDisplayController reports() {
         return new LabDisplayController(security, routings, new LabPrintoutComposer());
     }
-    private void print() throws Exception {
-        assertThat(PageRequests.answer(reports(), "print", security, request, response)).isNull();
+    private String print() throws Exception {
+        return PageRequests.answer(reports(), "print", security, request, response);
     }
     private String execute(Gate gate) throws Exception {
         LabDisplayController reports = reports();
@@ -257,7 +257,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     void printPreservesNativePdfRenderingForAnUnlockedOrUnassignedLab(int patient)throws Exception{owner(77,"HL7",patient);MessageHandler handler=mock(MessageHandler.class);when(handler.getPatientName()).thenReturn("Allowed Patient");when(handler.getHeaders()).thenReturn(new ArrayList<>(List.of("LAB")));factory.when(()->Factory.getHandler("77")).thenReturn(handler);
         try(MockedConstruction<LabPDFCreator> pdf=mockConstruction(LabPDFCreator.class,(mock,context)->{
             OutputStream output=(OutputStream)context.arguments().get(0);doAnswer(call->{output.write("%PDF-allowed-lab %%EOF".getBytes(StandardCharsets.UTF_8));return null;}).when(mock).printPdf();doAnswer(call->{Files.copy(((File)call.getArgument(0)).toPath(),(OutputStream)call.getArgument(1));return null;}).when(mock).addEmbeddedDocuments(any(File.class),any(OutputStream.class));})){
-            print();assertThat(response.getContentType()).isEqualTo("application/pdf");assertThat(response.getContentAsString()).isEqualTo("%PDF-allowed-lab %%EOF");assertThat(pdf.constructed()).hasSize(1);if(patient>0)verify(security).isAllowedAccessToPatientRecord(login,patient);else verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}}
+            assertThat(print()).isNull();assertThat(response.getContentType()).isEqualTo("application/pdf");assertThat(response.getContentAsString()).isEqualTo("%PDF-allowed-lab %%EOF");assertThat(pdf.constructed()).hasSize(1);if(patient>0)verify(security).isAllowedAccessToPatientRecord(login,patient);else verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}}
     @Test void unresolvedOwnershipLookupCannotSilentlyTreatKnownLabAsUnassigned(){when(routings.findByLabNoAndLabType(77,"HL7")).thenReturn(null);assertThatThrownBy(()->execute(Gate.DISPLAY)).isInstanceOf(SecurityException.class);factory.verifyNoInteractions();}
     @Test void forwardedJspSelectionPreflightRefusesEveryLockedVersionBeforeAnyParser(){
         owner(77,"HL7",456);owner(88,"HL7",123);locked(123);
@@ -282,10 +282,6 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         assertThat(all).isPositive();assertThat(first).isBetween(all,firstParser-1);
         int selected=jsp.indexOf("resolvedLabIds = display.labIds();");int second=jsp.indexOf("LabPatientAccess.requireLabs(",selected);int secondParser=jsp.indexOf("handler = Factory.getHandler(segmentID);",selected);
         assertThat(selected).isPositive();assertThat(second).isBetween(selected,secondParser-1);
-    }
-
-    private String print() throws Exception {
-        return PageRequests.call(newController(PrintLabsController.class), "print", request, response);
     }
 
     private void printableReport(String kind) {

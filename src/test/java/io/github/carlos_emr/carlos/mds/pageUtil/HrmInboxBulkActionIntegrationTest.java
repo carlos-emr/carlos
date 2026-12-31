@@ -254,7 +254,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
 
     private void file() {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
-        request.setParameter("flaggedLabs", selected());
+        request.setParameter("flaggedLabs", "{\"files\":[\"" + reportId + ":HRM\"]}");
         newController(FileLabsController.class).fileSelection(user, request, response);
     }
 
