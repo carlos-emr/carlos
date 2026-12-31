@@ -19,7 +19,7 @@ const { buildRemittance, uploadMohFile, raRow } = require('./billing-on-ra-impor
 const { adminFrame, navigates } = require('./billing-on-admin-config-playwright-checks');
 
 const NAME = 'billing-on-7154-remittance';
-const P_UPLOAD = '/servlet/io.github.carlos_emr.DocumentUploadServlet';
+const P_UPLOAD = '/billing/CA/ON/RaUpload';
 const REPORT_UPLOAD = '/oscarBilling/DocumentErrorReportUpload';
 const textOf = async locator => (await locator.innerText()).replace(/\s+/g, ' ').trim();
 const number = value => /^-?\d+(?:\.\d+)?$/.test(value || '') ? Number(value) : NaN;

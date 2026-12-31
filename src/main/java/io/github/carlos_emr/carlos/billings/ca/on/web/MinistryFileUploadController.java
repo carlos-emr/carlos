@@ -28,8 +28,8 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
- * The forms for a file of the Ministry of Health. The file itself goes to another address: to
- * {@code DocumentUploadServlet}, or an error report and an answer about eligibility to
+ * The forms for a file of the Ministry of Health. The file itself goes to another address: a remittance advice to
+ * {@link RaUploadController}, an error report and an answer about eligibility to
  * {@code /oscarBilling/DocumentErrorReportUpload}, which asks for less, because those who bill reconcile these files.
  *
  * @since 2026-12-29

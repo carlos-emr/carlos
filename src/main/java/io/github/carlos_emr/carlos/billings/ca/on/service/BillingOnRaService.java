@@ -92,6 +92,16 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 @org.springframework.stereotype.Service
 @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
 public class BillingOnRaService {
+
+    private static final String HEADER_NO = "raheader_no";
+    private static final String READ_DATE = "readdate";
+    private static final String PAYMENT_DATE = "paymentdate";
+    private static final String PAYABLE = "payable";
+    private static final String CLAIMS = "claims";
+    private static final String RECORDS = "records";
+    private static final String TOTAL_AMOUNT = "totalamount";
+    private static final String STATUS = "status";
+
     private static final Logger _logger = MiscUtils.getLogger();
     private static final String SOURCE_HASH_OPEN = "<xml_source_sha256>";
     private static final String SOURCE_HASH_CLOSE = "</xml_source_sha256>";
@@ -504,7 +514,7 @@ public class BillingOnRaService {
 
     /**
      * Refuses the file when it is a copy, under another name, of a remittance advice already
-     * imported (#7154 B4). The Ministry's file names repeat, and {@code DocumentUploadServlet}
+     * imported (#7154 B4). The Ministry's file names repeat, and {@link RaUploadImportService}
      * stores a second upload of the same RA as {@code name-2}, so the file-name-and-payment-date
      * key cannot see it. The saved source hash proves a copy even when a later report refresh
      * rewrites the header totals. A legacy header with the same payee, total, record and claim
@@ -639,50 +649,50 @@ public class BillingOnRaService {
         List<RaHeader> headers = raHeaderDao.findAllExcludeStatus(status);
         for (RaHeader h : headers) {
             Properties prop = new Properties();
-            prop.setProperty("raheader_no", h.getId().toString());
-            prop.setProperty("readdate", h.getReadDate());
-            prop.setProperty("paymentdate", h.getPaymentDate());
-            prop.setProperty("payable", h.getPayable());
-            prop.setProperty("claims", h.getClaims());
-            prop.setProperty("records", h.getRecords());
-            prop.setProperty("totalamount", h.getTotalAmount());
-            prop.setProperty("status", h.getStatus());
+            prop.setProperty(HEADER_NO, h.getId().toString());
+            prop.setProperty(READ_DATE, h.getReadDate());
+            prop.setProperty(PAYMENT_DATE, h.getPaymentDate());
+            prop.setProperty(PAYABLE, h.getPayable());
+            prop.setProperty(CLAIMS, h.getClaims());
+            prop.setProperty(RECORDS, h.getRecords());
+            prop.setProperty(TOTAL_AMOUNT, h.getTotalAmount());
+            prop.setProperty(STATUS, h.getStatus());
             ret.add(prop);
         }
 
         return ret;
     }
 
-    public List<Properties> getTeamRahd(String status, String provider_no) {
+    public List<Properties> getTeamRahd(String status, String providerNo) {
         List<Properties> ret = new ArrayList<Properties>();
-        for (RaHeader r : raHeaderDao.findByHeaderDetailsAndProviderMagic(status, provider_no)) {
+        for (RaHeader r : raHeaderDao.findByHeaderDetailsAndProviderMagic(status, providerNo)) {
             Properties prop = new Properties();
-            prop.setProperty("raheader_no", "" + r.getId());
-            prop.setProperty("readdate", r.getReadDate());
-            prop.setProperty("paymentdate", r.getPaymentDate());
-            prop.setProperty("payable", r.getPayable());
-            prop.setProperty("claims", r.getClaims());
-            prop.setProperty("records", r.getRecords());
-            prop.setProperty("totalamount", r.getTotalAmount());
-            prop.setProperty("status", r.getStatus());
+            prop.setProperty(HEADER_NO, "" + r.getId());
+            prop.setProperty(READ_DATE, r.getReadDate());
+            prop.setProperty(PAYMENT_DATE, r.getPaymentDate());
+            prop.setProperty(PAYABLE, r.getPayable());
+            prop.setProperty(CLAIMS, r.getClaims());
+            prop.setProperty(RECORDS, r.getRecords());
+            prop.setProperty(TOTAL_AMOUNT, r.getTotalAmount());
+            prop.setProperty(STATUS, r.getStatus());
             ret.add(prop);
         }
 
         return ret;
     }
 
-    public List<Properties> getSiteRahd(String status, String provider_no) {
+    public List<Properties> getSiteRahd(String status, String providerNo) {
         List<Properties> ret = new ArrayList<Properties>();
-        for (RaHeader r : raHeaderDao.findByStatusAndProviderMagic(status, provider_no)) {
+        for (RaHeader r : raHeaderDao.findByStatusAndProviderMagic(status, providerNo)) {
             Properties prop = new Properties();
-            prop.setProperty("raheader_no", "" + r.getId());
-            prop.setProperty("readdate", r.getReadDate());
-            prop.setProperty("paymentdate", r.getPaymentDate());
-            prop.setProperty("payable", r.getPayable());
-            prop.setProperty("claims", r.getClaims());
-            prop.setProperty("records", r.getRecords());
-            prop.setProperty("totalamount", r.getTotalAmount());
-            prop.setProperty("status", r.getStatus());
+            prop.setProperty(HEADER_NO, "" + r.getId());
+            prop.setProperty(READ_DATE, r.getReadDate());
+            prop.setProperty(PAYMENT_DATE, r.getPaymentDate());
+            prop.setProperty(PAYABLE, r.getPayable());
+            prop.setProperty(CLAIMS, r.getClaims());
+            prop.setProperty(RECORDS, r.getRecords());
+            prop.setProperty(TOTAL_AMOUNT, r.getTotalAmount());
+            prop.setProperty(STATUS, r.getStatus());
             ret.add(prop);
         }
         return ret;

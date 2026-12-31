@@ -85,7 +85,7 @@ claims for Ontario-resident patients. It implements:
   reconcile payments and rejects. The Ministry names an RA after the month,
   group and a sequence, so a later RA can arrive under the name of one already
   stored, and the RA views read a stored RA's file again by name.
-  `DocumentUploadServlet` therefore stores an upload under its own name only
+  `RaUploadImportService` therefore stores an upload under its own name only
   when that name is free or already holds the same bytes (a repeated upload,
   which the import treats as already imported); otherwise it stores it as
   `name-2`, `name-3`, … within the 30-character `raheader.filename`, claims
@@ -132,7 +132,7 @@ claims for Ontario-resident patients. It implements:
   an unverifiable original, a possible legacy duplicate, or a copy reused by
   another request on this server leaves the affected file in place.
   The billing report upload stores the same way (`MohFileStore`, shared with
-  `DocumentUploadServlet`): an unsupported prefix or a missing folder writes
+  `RaUploadImportService`): an unsupported prefix or a missing folder writes
   nothing, and an inbox name holding a different file is reported, never
   overwritten.
 - **MCEDT download** — a file downloaded into `ONEDT_INBOX` never replaces a
@@ -189,7 +189,7 @@ src/main/java/io/github/carlos_emr/carlos/billings/
 │       ├── FeeCodeSuffixExceptions.java     top-level SOB §4.11 list: fee codes whose B/C suffixes are flat
 │       │                                    fees of their own, priced from the fee schedule file (#7154 D2)
 │       ├── MohFileStore.java                top-level utility (stores MOH return files in DOCUMENT_DIR and the
-│       │                                    MOH inbox without overwriting; shared with DocumentUploadServlet)
+│       │                                    MOH inbox without overwriting; shared with RaUploadImportService)
 │       ├── OhipDateTokens.java              top-level OHIP date-token utility
 │       ├── OhipScheduleDates.java           top-level Schedule of Benefits date normalizer
 │       ├── assembler/                       *ViewModelAssembler classes + composers/loaders

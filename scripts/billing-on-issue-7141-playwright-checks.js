@@ -623,7 +623,7 @@ async function stepB3(s, administration) {
   bytes = Buffer.from(text, 'latin1');
 
   const admin = await administration();
-  const { frame, status } = await uploadMohFile(s, admin, raName, text, '/servlet/io.github.carlos_emr.DocumentUploadServlet');
+  const { frame, status } = await uploadMohFile(s, admin, raName, text, '/billing/CA/ON/RaUpload');
   check(status === 200, `The RA upload answered HTTP ${status}`);
   await raRow(frame, marker).first().waitFor({ state: 'visible', timeout: 30000 });
   const ids = raIds();

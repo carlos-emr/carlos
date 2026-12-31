@@ -40,7 +40,8 @@ Nothing, if the clinic uses the packages as they are. Otherwise:
   Security evaluates [the right a page asks for](web-pages.md#who-may-use-a-page), but it does not sign anybody in.
 - **REST and SOAP clients below `/ws`.** Preserve their methods, input names, response formats and error behavior
   except for [documented corrections](#differences), such as the eForm image list in difference 65.
-- **The database, `carlos.properties` and `carlos-ctl`.** There is no migration and no new setting.
+- **The database, `carlos.properties` and `carlos-ctl`.** There is no migration and no new setting. One setting is no longer read
+  (difference Dnew-on-billing-14).
 - **The way CARLOS is built and started.** It is one WAR on Tomcat 11, and services and data access objects are still
   defined in the XML files of the root context. Only the controllers have a context of their own, written in Java.
 
@@ -163,6 +164,7 @@ refer to the 1,284 of the old version.
 | Dnew-on-billing-10 | When an appointment had several bills of the older kind, taking them back took back only the last one | All of them are taken back |
 | Dnew-on-billing-11 | In Ontario billing a referral doctor whose name has `&`, `#` or `+` could not be found from the billing page and from the consultation form. A new specialty was missing in the suggestions until the next restart | Both are found |
 | Dnew-on-billing-12 | In the report of rejected claims the picture of a record had plus signs and codes such as `%20` instead of its text | It shows the record |
+| Dnew-on-billing-13 | A remittance advice whose file name has `%` or `+` could not be imported from the list of Ministry files | It is imported |
 
 ### Administrators and packagers
 
@@ -190,6 +192,7 @@ refer to the 1,284 of the old version.
 | 47 | An unknown address below `/mfa/` answered 404 without a session | The sign-in page comes, as for every other unknown address |
 | 64 | About 80 addresses answered a wrong HTTP method with a text of their own, with nothing, or without the header `Allow` | All answer alike: 405, the header `Allow` and the general error page |
 | 65 | The REST list of the images for eForms answered 500 when their directory could not be read | It is empty, and the log has a warning |
+| Dnew-on-billing-14 | The setting `RA_FORWORD` in `carlos.properties` named the page that came after the upload of a remittance advice and behind the entry "Billing Reconciliation" | CARLOS no longer reads it. The page is always `/billing/CA/ON/ViewGenRA`, which was the value in the packages |
 
 Every failure of a page has one line in the log, followed by the stack trace if it is a fault. The text of the exception is
 left out everywhere. The number after `incident` is also on the page that the user sees:

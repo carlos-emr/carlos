@@ -376,7 +376,7 @@
                     </security:oscarSec>
                     <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
                     <li><a href="#"
-                           onclick='popupPage(600,900, "${pageContext.request.contextPath}<%= oscarVariables.getProperty("RA_FORWORD", "/billing/CA/ON/ViewGenRA") %>");return false;'><fmt:message key="admin.admin.btnBillingReconciliation"/></a></li>
+                           onclick='popupPage(600,900, "${pageContext.request.contextPath}/billing/CA/ON/ViewGenRA");return false;'><fmt:message key="admin.admin.btnBillingReconciliation"/></a></li>
                     </security:oscarSec>
                     <!-- li><a href="#" onclick ='popupPage(600,1000,"${pageContext.request.contextPath}/billing/CA/ON/ViewBillingOBECEA");return false;'><fmt:message key="admin.admin.btnEDTBillingReportGenerator"/></a></li-->
                     <li>

@@ -7,7 +7,7 @@
  *
  * User path: Schedule ▸ Administration ▸ Billing ▸ Upload MOH files
  * (BillingONUpload in the #dynamic-content iframe) ▸ choose a synthetic RA file
- * (P…) ▸ Create Report (DocumentUploadServlet → ViewGenRA → ViewOnGenRA);
+ * (P…) ▸ Create Report (RaUpload, which shows the list of the advices);
  * Administration ▸ Billing ▸ Billing Reconciliation (ViewGenRA) ▸ Report
  * (ViewGenRADesc popup), Summary (ViewOnGenRASummary popup ▸ provider ▸ Generate),
  * Error (ViewOnGenRAError popup ▸ provider ▸ Generate), Settle (confirm ▸
@@ -220,7 +220,7 @@ async function workflow(s, { beforeImport, afterSettlement } = {}) {
 
   await s.step('Upload MOH files imports the synthetic RA into one raheader and a radetail per owned item', async () => {
     const { frame, status } = await uploadMohFile(s, admin, raName, remittance.text,
-      '/servlet/io.github.carlos_emr.DocumentUploadServlet');
+      '/billing/CA/ON/RaUpload');
     h.assert(status === 200, `The RA upload answered HTTP ${status}`);
     await raRow(frame, marker).first().waitFor({ state: 'visible', timeout: 30000 });
     h.assert(await frame.locator('.alert-danger', { hasText: 'RA import failed' }).count() === 0, 'The page reports a failed RA import');

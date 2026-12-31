@@ -131,8 +131,8 @@
                     }
                     const prefix = decoded.charAt(0).toUpperCase();
                     if (prefix === 'P' || prefix === 'S') {
-                        filenameInput.value = rawEncoded;
-                        viewForm.action = contextPath + '/servlet/io.github.carlos_emr.DocumentUploadServlet';
+                        filenameInput.value = decoded;
+                        viewForm.action = contextPath + '/billing/CA/ON/RaImportFromInbox';
                     } else if (prefix === 'L') {
                         filenameInput.value = decoded;
                         viewForm.action = contextPath + '/billing/CA/ON/billingLreport';
