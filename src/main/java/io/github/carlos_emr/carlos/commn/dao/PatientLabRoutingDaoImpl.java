@@ -243,10 +243,9 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
      * @param labType Type of the lab to get routings for
      * @return Returns the routings found.
      */
-    @SuppressWarnings("unchecked")
     @Override
     public List<PatientLabRouting> findByDemographicAndLabType(Integer demoNo, String labType) {
-        Query query = createQuery("r", "r.demographicNo = ?1 AND r.labType = ?2");
+        TypedQuery<PatientLabRouting> query = createQuery("r", "r.demographicNo = ?1 AND r.labType = ?2");
         query.setParameter(1, demoNo);
         query.setParameter(2, labType);
         return query.getResultList();

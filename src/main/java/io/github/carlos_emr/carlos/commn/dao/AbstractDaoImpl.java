@@ -596,11 +596,20 @@ public abstract class AbstractDaoImpl<T extends AbstractModel<?>> implements Abs
         return true;
     }
 
+    protected T getSingleResultOrNull(TypedQuery<T> query) {
+        query.setMaxResults(1);
+        return singleResultOrNull(query.getResultList());
+    }
+
     protected T getSingleResultOrNull(Query query) {
         query.setMaxResults(1);
 
         @SuppressWarnings("unchecked")
         List<T> results = query.getResultList();
+        return singleResultOrNull(results);
+    }
+
+    private T singleResultOrNull(List<T> results) {
         if (results.size() == 1)
             return (results.get(0));
         else if (results.size() == 0)
@@ -687,35 +696,24 @@ public abstract class AbstractDaoImpl<T extends AbstractModel<?>> implements Abs
         return modelClass;
     }
 
-    protected Query createQuery(String alias, String whereClause) {
-        return createQuery(null, alias, whereClause);
+    /** Creates an entity query using the DAO's mapped result type. */
+    protected TypedQuery<T> createQuery(String alias, String whereClause) {
+        return createQuery(null, alias, whereClause, modelClass);
     }
 
     /**
-     * Creates a query with the specified entity alias and where clause
-     * <p>
-     * <p/>
-     * <p>
-     * For example, invoking
+     * Creates a query with an explicit result type for scalar or multi-column projections.
      *
-     * <pre>
-     * 		createQuery("select entity.id" "entity", "entity.propertyName like :propertyValue");
-     * </pre>
-     * <p>
-     * would create query:
-     *
-     * <pre>
-     * 		SELECT entity.id FROM ModelClass AS entity WHERE entity.propertyName like :propertyValue
-     * </pre>
-     *
-     * @param select      Select clause to be included in the query
-     * @param alias       Alias to be included in the query
-     * @param whereClause Where clause to be included in the query
-     * @return Returns the query
+     * @param select select clause, or null to return the entity
+     * @param alias entity alias
+     * @param whereClause optional filter without the WHERE keyword
+     * @param resultClass expected result type, including {@code Object[].class} for multiple columns
+     * @param <R> type of each result
+     * @return typed query ready for parameter binding
      */
-    protected Query createQuery(String select, String alias, String whereClause) {
+    protected <R> TypedQuery<R> createQuery(String select, String alias, String whereClause, Class<R> resultClass) {
         StringBuilder buf = createQueryString(select, alias, whereClause);
-        return entityManager.createQuery(buf.toString()); // nosemgrep: hibernate-sqli, formatted-sql-string -- query construction utility; callers provide parameterized WHERE clauses
+        return entityManager.createQuery(buf.toString(), resultClass); // nosemgrep: hibernate-sqli, formatted-sql-string -- query construction utility; callers provide parameterized WHERE clauses
     }
 
     /**

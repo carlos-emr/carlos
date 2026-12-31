@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
 import java.util.List;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
@@ -54,7 +55,7 @@ public class WcbDao extends AbstractDaoImpl<Wcb> {
     }
 
     public List<Wcb> findByDemographic(Integer demoNo) {
-        Query q = createQuery("w", "w.demographicNo = :demoNo");
+        TypedQuery<Wcb> q = createQuery("w", "w.demographicNo = :demoNo");
         q.setParameter("demoNo", demoNo);
         return q.getResultList();
     }

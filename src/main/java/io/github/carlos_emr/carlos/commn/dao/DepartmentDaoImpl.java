@@ -34,7 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.commn.model.Department;
 import org.springframework.stereotype.Repository;
 
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 import java.util.List;
 
 @Repository
@@ -47,7 +47,7 @@ public class DepartmentDaoImpl extends AbstractDaoImpl<Department> implements De
     @Override
     public List<Department> findAll() {
         
-        Query query = createQuery("x", null);
+        TypedQuery<Department> query = createQuery("x", null);
         return query.getResultList();
     }
 }

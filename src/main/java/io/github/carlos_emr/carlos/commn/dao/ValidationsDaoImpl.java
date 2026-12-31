@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import org.springframework.stereotype.Repository;
@@ -49,9 +50,8 @@ public class ValidationsDaoImpl extends AbstractDaoImpl<Validations> implements 
         super(Validations.class);
     }
 
-    @SuppressWarnings("unchecked")
     public List<Validations> findAll() {
-        Query query = createQuery("x", null);
+        TypedQuery<Validations> query = createQuery("x", null);
         return query.getResultList();
     }
 
@@ -109,9 +109,8 @@ public class ValidationsDaoImpl extends AbstractDaoImpl<Validations> implements 
 
     }
 
-    @SuppressWarnings("unchecked")
     public List<Validations> findByName(String name) {
-        Query query = createQuery("v", "v.name = ?1");
+        TypedQuery<Validations> query = createQuery("v", "v.name = ?1");
         query.setParameter(1, name);
         return query.getResultList();
     }

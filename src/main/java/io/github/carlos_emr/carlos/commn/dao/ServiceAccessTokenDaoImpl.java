@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
 import org.springframework.stereotype.Repository;
@@ -63,9 +64,8 @@ public class ServiceAccessTokenDaoImpl extends AbstractDaoImpl<ServiceAccessToke
 //     return this.entityManager.merge(token);
 // }
     @Override
-    @SuppressWarnings("unchecked")
     public List<ServiceAccessToken> findAll() {
-        Query query = createQuery("x", null);
+        TypedQuery<ServiceAccessToken> query = createQuery("x", null);
         return query.getResultList();
     }
 

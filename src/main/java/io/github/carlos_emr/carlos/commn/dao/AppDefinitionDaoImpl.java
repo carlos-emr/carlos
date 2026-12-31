@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.AppDefinition;
 import org.springframework.stereotype.Repository;
@@ -45,10 +46,9 @@ public class AppDefinitionDaoImpl extends AbstractDaoImpl<AppDefinition> impleme
         super(AppDefinition.class);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<AppDefinition> findAll() {
-        Query query = createQuery("x", null);
+        TypedQuery<AppDefinition> query = createQuery("x", null);
         return query.getResultList();
     }
 

@@ -582,6 +582,8 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
             createAndPersistWithCreateDate(DEMO_NO, "BP", "120/80", today,
                     java.sql.Timestamp.valueOf("2026-03-04 14:30:12"));
 
+            createAndPersistWithCreateDate(DEMO_NO, "WT", "70", today, today);
+
             List<Integer> ids = measurementDao.findByCreateDate(
                     java.sql.Timestamp.valueOf("2026-03-01 00:00:00"),
                     java.sql.Timestamp.valueOf("2026-03-05 00:00:00"));
@@ -667,6 +669,27 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
     @DisplayName("findLastEntered")
     @Tag("read")
     class FindLastEntered {
+
+        @Test
+        @DisplayName("should group by patient and include both observation bounds before taking the latest entry")
+        void shouldGroupLatestEntryByPatient_whenFilteringByObservationDateAndInstruction() {
+            createAndPersistWithCreateDate(DEMO_NO, "BP", "110/70", yesterday, yesterday);
+            createAndPersistWithCreateDate(DEMO_NO, "BP", "120/80", today, today);
+            createAndPersistWithCreateDate(DEMO_NO_2, "BP", "130/80", yesterday, lastWeek);
+            createAndPersistWithCreateDate(DEMO_NO, "BP", "140/90", tomorrow, nextWeek);
+            createAndPersistWithCreateDate(DEMO_NO_2, "WT", "70", today, nextWeek);
+            Measurement standing = createMeasurement(DEMO_NO, "BP", "115/75", today);
+            standing.setMeasuringInstruction("Standing");
+            standing.setCreateDate(tomorrow);
+            entityManager.persist(standing);
+
+            assertThat(measurementDao.findLastEntered(yesterday, today, "BP"))
+                    .extracting(row -> row[0], row -> ((Date) row[1]).getTime())
+                    .containsExactlyInAnyOrder(tuple(DEMO_NO, tomorrow.getTime()), tuple(DEMO_NO_2, lastWeek.getTime()));
+            assertThat(measurementDao.findLastEntered(yesterday, today, "BP", ""))
+                    .extracting(row -> row[0], row -> ((Date) row[1]).getTime())
+                    .containsExactlyInAnyOrder(tuple(DEMO_NO, today.getTime()), tuple(DEMO_NO_2, lastWeek.getTime()));
+        }
 
         @Test
         @DisplayName("should return most recently entered measurement for demo and type")

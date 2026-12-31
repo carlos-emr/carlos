@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Locale;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.RaDetail;
@@ -300,7 +301,7 @@ public class RaDetailDaoImpl extends AbstractDaoImpl<RaDetail> implements RaDeta
 
     @Override
     public List<RaDetail> findByBillingNoServiceDateAndProviderNo(Integer billingNo, String serviceDate, String providerNo) {
-        Query query = createQuery("r", "r.billingNo = ?1 AND r.serviceDate = ?2 and r.providerOhipNo = ?3");
+        TypedQuery<RaDetail> query = createQuery("r", "r.billingNo = ?1 AND r.serviceDate = ?2 and r.providerOhipNo = ?3");
         query.setParameter(1, billingNo);
         query.setParameter(2, serviceDate);
         query.setParameter(3, providerNo);
@@ -310,7 +311,7 @@ public class RaDetailDaoImpl extends AbstractDaoImpl<RaDetail> implements RaDeta
 
     @Override
     public List<RaDetail> findByBillingNoAndErrorCode(Integer billingNo, String errorCode) {
-        Query query = createQuery("r", "r.billingNo = ?1 AND r.errorCode = ?2");
+        TypedQuery<RaDetail> query = createQuery("r", "r.billingNo = ?1 AND r.errorCode = ?2");
         query.setParameter(1, billingNo);
         query.setParameter(2, errorCode);
         return query.getResultList();
@@ -321,7 +322,7 @@ public class RaDetailDaoImpl extends AbstractDaoImpl<RaDetail> implements RaDeta
         if (billingNos == null || billingNos.isEmpty()) {
             return java.util.Collections.emptyList();
         }
-        Query query = createQuery("r", "r.billingNo in (?1) AND r.errorCode = ?2");
+        TypedQuery<RaDetail> query = createQuery("r", "r.billingNo in (?1) AND r.errorCode = ?2");
         query.setParameter(1, billingNos);
         query.setParameter(2, errorCode);
         return query.getResultList();
@@ -329,10 +330,10 @@ public class RaDetailDaoImpl extends AbstractDaoImpl<RaDetail> implements RaDeta
 
     @Override
     public List<Integer> findDistinctIdOhipWithError(Integer raHeaderNo, String providerOhipNo, List<String> codes) {
-        Query query = createQuery("select distinct r.billingNo", "r", "r.raHeaderNo = ?1 " +
+        TypedQuery<Integer> query = createQuery("select distinct r.billingNo", "r", "r.raHeaderNo = ?1 " +
                 "AND r.providerOhipNo = ?2 " +
                 "AND r.errorCode <> '' " +
-                "AND r.errorCode NOT IN ?3");
+                "AND r.errorCode NOT IN ?3", Integer.class);
 
         query.setParameter(1, raHeaderNo);
         query.setParameter(2, providerOhipNo);
@@ -343,7 +344,7 @@ public class RaDetailDaoImpl extends AbstractDaoImpl<RaDetail> implements RaDeta
 
     @Override
     public List<RaDetail> findByHeaderAndBillingNos(Integer raHeaderNo, Integer billingNo) {
-        Query query = createQuery("r", "r.raHeaderNo = ?1 AND r.billingNo = ?2");
+        TypedQuery<RaDetail> query = createQuery("r", "r.raHeaderNo = ?1 AND r.billingNo = ?2");
         query.setParameter(1, raHeaderNo);
         query.setParameter(2, billingNo);
         return query.getResultList();
@@ -351,7 +352,7 @@ public class RaDetailDaoImpl extends AbstractDaoImpl<RaDetail> implements RaDeta
 
     @Override
     public List<RaDetail> findByRaHeaderNoAndServiceCodes(Integer raHeaderNo, List<String> serviceCodes) {
-        Query query = createQuery("r", "r.raHeaderNo = ?1 AND r.serviceCode in ?2");
+        TypedQuery<RaDetail> query = createQuery("r", "r.raHeaderNo = ?1 AND r.serviceCode in ?2");
         query.setParameter(1, raHeaderNo);
         query.setParameter(2, serviceCodes);
         return query.getResultList();
@@ -359,7 +360,7 @@ public class RaDetailDaoImpl extends AbstractDaoImpl<RaDetail> implements RaDeta
 
     @Override
     public List<RaDetail> findByRaHeaderNoAndProviderOhipNo(Integer raHeaderNo, String providerOhipNo) {
-        Query query = createQuery("r", "r.raHeaderNo = ?1 AND r.providerOhipNo = ?2");
+        TypedQuery<RaDetail> query = createQuery("r", "r.raHeaderNo = ?1 AND r.providerOhipNo = ?2");
         query.setParameter(1, raHeaderNo);
         query.setParameter(2, providerOhipNo);
         return query.getResultList();

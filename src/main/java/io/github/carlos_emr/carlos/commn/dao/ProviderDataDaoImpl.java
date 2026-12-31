@@ -437,7 +437,7 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
 
     @Override
     public List<ProviderData> findAllBilling(String active) {
-        Query query = createQuery("p", "p.ohipNo is not null and p.ohipNo != '' and p.status = ?1 order by p.lastName");
+        TypedQuery<ProviderData> query = createQuery("p", "p.ohipNo is not null and p.ohipNo != '' and p.status = ?1 order by p.lastName");
         query.setParameter(1, active);
         return query.getResultList();
     }
@@ -450,10 +450,9 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
      * @param insuranceNo  Provider's insurance number
      * @return Returns all matching providers
      */
-    @SuppressWarnings("unchecked")
     @Override
     public List<ProviderData> findByTypeAndOhip(String providerType, String insuranceNo) {
-        Query query = createQuery("p", "p.providerType = ?1 and p.ohipNo like ?2 order by p.lastName");
+        TypedQuery<ProviderData> query = createQuery("p", "p.providerType = ?1 and p.ohipNo like ?2 order by p.lastName");
         query.setParameter(1, providerType);
         query.setParameter(2, insuranceNo);
         return query.getResultList();
@@ -465,10 +464,9 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
      * @param providerType Provider type to be found
      * @return Returns all the active matching providers.
      */
-    @SuppressWarnings("unchecked")
     @Override
     public List<ProviderData> findByType(String providerType) {
-        Query query = createQuery("p", "p.providerType = ?1 and p.status = '1' order by p.lastName, p.firstName");
+        TypedQuery<ProviderData> query = createQuery("p", "p.providerType = ?1 and p.status = '1' order by p.lastName, p.firstName");
         query.setParameter(1, providerType);
         return query.getResultList();
     }
@@ -523,11 +521,10 @@ public class ProviderDataDaoImpl extends AbstractDaoImpl<ProviderData> implement
         return query.getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<ProviderData> findAll(boolean inactive) {
         if (inactive) return findAll();
-        Query query = createQuery("p", ACTIVE_WHERE_CLAUSE);
+        TypedQuery<ProviderData> query = createQuery("p", ACTIVE_WHERE_CLAUSE);
         return query.getResultList();
     }
 

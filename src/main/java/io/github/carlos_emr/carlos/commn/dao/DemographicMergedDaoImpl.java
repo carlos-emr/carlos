@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
 import org.springframework.stereotype.Repository;
@@ -146,9 +147,8 @@ public class DemographicMergedDaoImpl extends AbstractDaoImpl<DemographicMerged>
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public List<DemographicMerged> findByParentAndChildIds(Integer parentId, Integer childId) {
-        Query q = createQuery("d", "d.demographicNo = ?1 AND d.mergedTo = ?2");
+        TypedQuery<DemographicMerged> q = createQuery("d", "d.demographicNo = ?1 AND d.mergedTo = ?2");
         q.setParameter(1, childId);
         q.setParameter(2, parentId);
         return q.getResultList();

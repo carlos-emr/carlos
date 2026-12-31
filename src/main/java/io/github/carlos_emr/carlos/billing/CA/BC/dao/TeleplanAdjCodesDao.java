@@ -30,7 +30,7 @@ package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
 import java.util.List;
 
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAdjCodes;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
@@ -43,9 +43,8 @@ public class TeleplanAdjCodesDao extends AbstractDaoImpl<TeleplanAdjCodes> {
         super(TeleplanAdjCodes.class);
     }
 
-    @SuppressWarnings("unchecked")
     public List<TeleplanAdjCodes> findByCode(String code) {
-        Query q = createQuery("t", "t.adjCode = ?1");
+        TypedQuery<TeleplanAdjCodes> q = createQuery("t", "t.adjCode = ?1");
         q.setParameter(1, code);
         return q.getResultList();
     }

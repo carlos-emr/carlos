@@ -37,6 +37,7 @@ import javax.sql.DataSource;
 import jakarta.annotation.Resource;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
@@ -281,9 +282,8 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
         return Arrays.stream(refusal.getExps()).map(String::stripTrailing).toList();
     }
 
-    @SuppressWarnings("unchecked")
     public List<TeleplanC12> findCurrent() {
-        Query query = createQuery("t", LOCAL_CLAIM + " and t.status <> 'E' order by t.id");
+        TypedQuery<TeleplanC12> query = createQuery("t", LOCAL_CLAIM + " and t.status <> 'E' order by t.id");
         return query.getResultList();
     }
 
@@ -305,9 +305,8 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
     }
 
     /** Raw refusal lookup, including unmatched records. */
-    @SuppressWarnings("unchecked")
     public List<TeleplanC12> findByOfficeClaimNo(String claimNo) {
-        Query query = createQuery("t", "t.officeFolioClaimNo = :claimNo");
+        TypedQuery<TeleplanC12> query = createQuery("t", "t.officeFolioClaimNo = :claimNo");
         query.setParameter(CLAIM_NO, claimNo);
         return query.getResultList();
     }
@@ -320,12 +319,11 @@ public class TeleplanC12Dao extends AbstractDaoImpl<TeleplanC12> {
         return query.getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     public List<TeleplanC12> select_c12_record(String status, String claimNo) {
         if (status == null || status.length() != 1) {
             throw new IllegalArgumentException("Teleplan status must be exactly one character");
         }
-        Query query = createQuery("t", LOCAL_CLAIM + " and t.status = :status and "
+        TypedQuery<TeleplanC12> query = createQuery("t", LOCAL_CLAIM + " and t.status = :status and "
                 + "trim(leading '0' from t.officeFolioClaimNo) = trim(leading '0' from :claimNo)");
         query.setParameter(CLAIM_NO, claimNo);
         // The mapped status is Character; Hibernate 7 rejects a String binding.

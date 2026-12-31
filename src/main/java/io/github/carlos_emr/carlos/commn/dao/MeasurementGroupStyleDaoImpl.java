@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import org.springframework.stereotype.Repository;
@@ -63,10 +64,9 @@ public class MeasurementGroupStyleDaoImpl extends AbstractDaoImpl<MeasurementGro
         return results;
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<MeasurementGroupStyle> findByCssId(Integer cssId) {
-        Query query = createQuery("m", "m.cssId = ?1");
+        TypedQuery<MeasurementGroupStyle> query = createQuery("m", "m.cssId = ?1");
         query.setParameter(1, cssId);
         return query.getResultList();
     }

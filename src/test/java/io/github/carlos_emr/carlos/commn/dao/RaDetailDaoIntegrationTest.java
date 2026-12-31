@@ -259,6 +259,32 @@ public class RaDetailDaoIntegrationTest extends CarlosTestBase {
         }
     }
 
+    @Test
+    @Tag("read")
+    @DisplayName("should return distinct billing numbers only for matching, non-excluded errors")
+    void shouldReturnDistinctBillingNumbers_whenErrorsRepeatOrAreExcluded() {
+        persistError(21, "123456", 101, "A1");
+        persistError(21, "123456", 101, "A2");
+        persistError(21, "123456", 102, "B1");
+        persistError(21, "123456", 103, "");
+        persistError(21, "123456", 104, null);
+        persistError(22, "123456", 105, "A1");
+        persistError(21, "654321", 106, "A1");
+        persistError(21, "123456", 107, "A1");
+
+        assertThat(dao.findDistinctIdOhipWithError(21, "123456", List.of("B1", "B2")))
+                .containsExactlyInAnyOrder(101, 107);
+    }
+
+    private void persistError(int header, String provider, int billing, String code) {
+        RaDetail detail = new RaDetail();
+        detail.setRaHeaderNo(header);
+        detail.setProviderOhipNo(provider);
+        detail.setBillingNo(billing);
+        detail.setErrorCode(code);
+        dao.persist(detail);
+    }
+
     // --- getRaDetailByDate(Date, Date, Locale) test ---
 
     @Test

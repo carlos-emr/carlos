@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.DHIRSubmissionLog;
 import org.springframework.stereotype.Repository;
@@ -53,10 +54,9 @@ public class DHIRSubmissionLogDaoImpl extends AbstractDaoImpl<DHIRSubmissionLog>
                 preventionId, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<DHIRSubmissionLog> findAll() {
-        Query query = createQuery("x", null);
+        TypedQuery<DHIRSubmissionLog> query = createQuery("x", null);
         return query.getResultList();
     }
 

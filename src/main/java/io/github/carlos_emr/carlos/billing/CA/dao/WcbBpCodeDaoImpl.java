@@ -33,7 +33,7 @@ package io.github.carlos_emr.carlos.billing.CA.dao;
 
 import java.util.List;
 
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.WcbBpCode;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
@@ -46,13 +46,12 @@ public class WcbBpCodeDaoImpl extends AbstractDaoImpl<WcbBpCode> implements WcbB
         super(WcbBpCode.class);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<WcbBpCode> findByCodeOrAnyLevel(String code) {
         String search = code == null || code.isBlank() ? "%" : code;
         String codeParamValue = search.startsWith("%") || search.endsWith("%")
                 ? search : search.substring(0, Math.min(search.length(), 5));
-        Query query = createQuery("c",
+        TypedQuery<WcbBpCode> query = createQuery("c",
                 "c.code like :codeParamValue OR c.level1 like :c OR c.level2 like :c OR c.level3 like :c ORDER BY c.level1, c.level2, c.level3");
         query.setParameter("codeParamValue", codeParamValue + "%");
         query.setParameter("c", search + "%");

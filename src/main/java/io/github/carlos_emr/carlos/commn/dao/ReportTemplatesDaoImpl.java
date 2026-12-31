@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import org.springframework.stereotype.Repository;
@@ -48,13 +49,13 @@ public class ReportTemplatesDaoImpl extends AbstractDaoImpl<ReportTemplates> imp
 
     @Override
     public List<ReportTemplates> findAll() {
-        Query q = createQuery("t", null);
+        TypedQuery<ReportTemplates> q = createQuery("t", null);
         return q.getResultList();
     }
 
     @Override
     public List<ReportTemplates> findActive() {
-        Query q = createQuery("t", "t.active = 1");
+        TypedQuery<ReportTemplates> q = createQuery("t", "t.active = 1");
         return q.getResultList();
     }
 

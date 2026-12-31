@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.MeasurementCSSLocation;
 import org.springframework.stereotype.Repository;
@@ -45,10 +46,9 @@ public class MeasurementCSSLocationDaoImpl extends AbstractDaoImpl<MeasurementCS
         super(MeasurementCSSLocation.class);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<MeasurementCSSLocation> findAll() {
-        Query query = createQuery("x", null);
+        TypedQuery<MeasurementCSSLocation> query = createQuery("x", null);
         return query.getResultList();
     }
 

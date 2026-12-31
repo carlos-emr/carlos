@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Obr;
 import io.github.carlos_emr.carlos.billing.CA.BC.util.PathNetLabResults;
@@ -46,7 +47,7 @@ public class Hl7ObrDao extends AbstractDaoImpl<Hl7Obr> {
     }
 
     public List<Hl7Obr> findByPid(int id) {
-        Query query = createQuery("h", "h.pidId = :id");
+        TypedQuery<Hl7Obr> query = createQuery("h", "h.pidId = :id");
         query.setParameter("id", id);
         return query.getResultList();
     }

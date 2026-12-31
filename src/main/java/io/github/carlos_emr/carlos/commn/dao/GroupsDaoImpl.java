@@ -34,7 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
 
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.Groups;
 import org.springframework.stereotype.Repository;
@@ -56,10 +56,9 @@ public class GroupsDaoImpl extends AbstractDaoImpl<Groups> implements GroupsDao 
         return rows.isEmpty() ? null : rows.getFirst();
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<Groups> findByParentId(int groupId) {
-        Query query = createQuery("g", "g.parentId = ?1");
+        TypedQuery<Groups> query = createQuery("g", "g.parentId = ?1");
         query.setParameter(1, groupId);
         return query.getResultList();
     }

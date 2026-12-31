@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.Ichppccode;
@@ -47,7 +48,7 @@ public class IchppccodeDaoImpl extends AbstractCodeSystemDaoImpl<Ichppccode> imp
 
     @Override
     public List<Ichppccode> findAll() {
-        Query query = createQuery("x", null);
+        TypedQuery<Ichppccode> query = createQuery("x", null);
         return query.getResultList();
     }
 

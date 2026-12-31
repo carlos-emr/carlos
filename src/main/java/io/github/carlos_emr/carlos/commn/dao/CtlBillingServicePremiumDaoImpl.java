@@ -37,6 +37,7 @@ import java.util.Collections;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingServicePremium;
@@ -147,7 +148,7 @@ public class CtlBillingServicePremiumDaoImpl extends AbstractDaoImpl<CtlBillingS
                 return copyList((List<CtlBillingServicePremium>) wrapper.get());
             }
         }
-        Query query = createQuery("p", "p.serviceCode in (?1)");
+        TypedQuery<CtlBillingServicePremium> query = createQuery("p", "p.serviceCode in (?1)");
         query.setParameter(1, serviceCodes);
         List<CtlBillingServicePremium> results = query.getResultList();
         if (cache != null && cacheKey != null) {

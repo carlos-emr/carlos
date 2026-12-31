@@ -33,13 +33,12 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.RemoteAttachments;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@SuppressWarnings("unchecked")
 public class RemoteAttachmentsDaoImpl extends AbstractDaoImpl<RemoteAttachments> implements RemoteAttachmentsDao {
 
     public RemoteAttachmentsDaoImpl() {
@@ -48,7 +47,7 @@ public class RemoteAttachmentsDaoImpl extends AbstractDaoImpl<RemoteAttachments>
 
     @Override
     public List<RemoteAttachments> findByDemoNo(Integer demoNo) {
-        Query query = createQuery("ra", "ra.demographicNo = ?1 ORDER BY ra.date");
+        TypedQuery<RemoteAttachments> query = createQuery("ra", "ra.demographicNo = ?1 ORDER BY ra.date");
         query.setParameter(1, demoNo);
         return query.getResultList();
     }

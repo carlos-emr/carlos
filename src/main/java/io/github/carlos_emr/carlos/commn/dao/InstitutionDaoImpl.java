@@ -32,7 +32,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.Institution;
 import org.springframework.stereotype.Repository;
@@ -44,10 +44,9 @@ public class InstitutionDaoImpl extends AbstractDaoImpl<Institution> implements 
         super(Institution.class);
     }
 
-    @SuppressWarnings("unchecked")
     public List<Institution> findAll() {
         
-        Query query = createQuery("x", null);
+        TypedQuery<Institution> query = createQuery("x", null);
         return query.getResultList();
     }
 }

@@ -35,6 +35,7 @@ import java.util.Date;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.BillingONItem;
@@ -74,7 +75,7 @@ public class BillingONItemDaoImpl extends AbstractDaoImpl<BillingONItem> impleme
     }
 
     public List<BillingONItem> findByCh1Id(Integer id) {
-        Query query = createQuery("bi", "bi.ch1Id = ?1 AND bi.status <> 'D' AND bi.status <> 'S'");
+        TypedQuery<BillingONItem> query = createQuery("bi", "bi.ch1Id = ?1 AND bi.status <> 'D' AND bi.status <> 'S'");
         query.setParameter(1, id);
         return query.getResultList();
     }
@@ -83,7 +84,7 @@ public class BillingONItemDaoImpl extends AbstractDaoImpl<BillingONItem> impleme
         if (ch1Ids == null || ch1Ids.isEmpty()) {
             return List.of();
         }
-        Query query = createQuery("bi", "bi.ch1Id IN (?1) AND bi.status <> 'D' AND bi.status <> 'S' ORDER BY bi.ch1Id, bi.id");
+        TypedQuery<BillingONItem> query = createQuery("bi", "bi.ch1Id IN (?1) AND bi.status <> 'D' AND bi.status <> 'S' ORDER BY bi.ch1Id, bi.id");
         query.setParameter(1, ch1Ids);
         return query.getResultList();
     }
@@ -93,13 +94,13 @@ public class BillingONItemDaoImpl extends AbstractDaoImpl<BillingONItem> impleme
         if (ch1Ids == null || ch1Ids.isEmpty()) {
             return List.of();
         }
-        Query query = createQuery("bi", "bi.ch1Id IN (?1) AND (bi.status IS NULL OR bi.status <> 'D') ORDER BY bi.ch1Id, bi.serviceCode, bi.id");
+        TypedQuery<BillingONItem> query = createQuery("bi", "bi.ch1Id IN (?1) AND (bi.status IS NULL OR bi.status <> 'D') ORDER BY bi.ch1Id, bi.serviceCode, bi.id");
         query.setParameter(1, ch1Ids);
         return query.getResultList();
     }
 
     public List<BillingONItem> findByCh1IdAndStatusNotEqual(Integer chId, String string) {
-        Query query = createQuery("i", "i.ch1Id= ?1 AND i.status != 'D'");
+        TypedQuery<BillingONItem> query = createQuery("i", "i.ch1Id= ?1 AND i.status != 'D'");
         query.setParameter(1, chId);
         return query.getResultList();
     }

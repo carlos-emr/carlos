@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Locale;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.CtlDocType;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -111,10 +112,10 @@ public class CtlDocTypeDaoImpl extends AbstractDaoImpl<CtlDocType> implements Ct
     }
 
     public List<String> findModules() {
-        Query query = createQuery("SELECT DISTINCT d.module", "d", "");
-        List<String> result = new ArrayList<String>();
-        for (Object o : query.getResultList()) {
-            result.add(String.valueOf(o));
+        TypedQuery<String> query = createQuery("SELECT DISTINCT d.module", "d", "", String.class);
+        List<String> result = new ArrayList<>();
+        for (String module : query.getResultList()) {
+            result.add(String.valueOf(module));
         }
         return result;
     }

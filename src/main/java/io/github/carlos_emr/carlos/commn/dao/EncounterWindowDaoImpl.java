@@ -31,7 +31,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.EncounterWindow;
 import org.springframework.stereotype.Repository;
@@ -45,7 +45,7 @@ public class EncounterWindowDaoImpl extends AbstractDaoImpl<EncounterWindow> imp
 
     @Override
     public EncounterWindow findByProvider(String providerNo) {
-        Query query = createQuery("ew", "ew.providerNo = ?1");
+        TypedQuery<EncounterWindow> query = createQuery("ew", "ew.providerNo = ?1");
         query.setParameter(1, providerNo);
         return getSingleResultOrNull(query);
     }

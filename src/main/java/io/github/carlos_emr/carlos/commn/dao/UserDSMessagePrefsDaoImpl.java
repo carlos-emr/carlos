@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.Hashtable;
 import java.util.List;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.UserDSMessagePrefs;
@@ -87,7 +88,7 @@ public class UserDSMessagePrefsDaoImpl extends AbstractDaoImpl<UserDSMessagePref
 
     @Override
     public List<UserDSMessagePrefs> findMessages(String providerNo, String resourceType, String resourceId, boolean archived) {
-        Query query = createQuery("p", "p.providerNo = ?1 AND p.resourceType = ?2 and p.resourceId = ?3 and p.archived = ?4");
+        TypedQuery<UserDSMessagePrefs> query = createQuery("p", "p.providerNo = ?1 AND p.resourceType = ?2 and p.resourceId = ?3 and p.archived = ?4");
         query.setParameter(1, providerNo);
         query.setParameter(2, resourceType);
         query.setParameter(3, resourceId);

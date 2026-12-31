@@ -96,9 +96,8 @@ public class WaitingListDaoImpl extends AbstractDaoImpl<WaitingList> implements 
         return query.getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     public List<WaitingList> findByWaitingListIdAndDemographicId(Integer waitingListId, Integer demographicId) {
-        Query query = createQuery("wl", "wl.demographicNo = ?1 AND wl.listId = ?2");
+        TypedQuery<WaitingList> query = createQuery("wl", "wl.demographicNo = ?1 AND wl.listId = ?2");
         query.setParameter(1, demographicId);
         query.setParameter(2, waitingListId);
         return query.getResultList();

@@ -22,8 +22,12 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ScratchPad;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -50,6 +54,51 @@ public class ScratchPadDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private ScratchPadDao dao;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
+    @Nested
+    @DisplayName("saveIfCurrent")
+    class SaveIfCurrent {
+        private static final String PROVIDER_NO = "976151";
+
+        @Test
+        @Tag("create")
+        @DisplayName("should save the first revision when the provider has no scratchpad")
+        void shouldSaveFirstRevision_whenNoRevisionExists() {
+            entityManager.persist(new Provider(PROVIDER_NO, "Test", "doctor", "F", "GP", "Owner"));
+            entityManager.flush();
+
+            assertThat(dao.findByProviderNo(PROVIDER_NO)).isNull();
+            ScratchPadDao.SaveResult saved = dao.saveIfCurrent(PROVIDER_NO, 0, "First");
+
+            assertThat(saved.conflict()).isFalse();
+            assertThat(saved.version().getId()).isPositive();
+            assertThat(dao.findByProviderNo(PROVIDER_NO).getText()).isEqualTo("First");
+        }
+
+        @Test
+        @Tag("update")
+        @DisplayName("should lock the latest active revision and reject a stale revision")
+        void shouldLockLatestActiveRevision_whenExpectedIdIsStale() {
+            entityManager.persist(new Provider(PROVIDER_NO, "Test", "doctor", "F", "GP", "Owner"));
+            entityManager.flush();
+            ScratchPad first = dao.saveIfCurrent(PROVIDER_NO, 0, "First").version();
+            ScratchPad latest = dao.saveIfCurrent(PROVIDER_NO, first.getId(), "Second").version();
+            ScratchPad inactive = dao.saveIfCurrent(PROVIDER_NO, latest.getId(), "Inactive").version();
+            inactive.setStatus(false);
+            entityManager.flush();
+            entityManager.clear();
+
+            ScratchPadDao.SaveResult stale = dao.saveIfCurrent(PROVIDER_NO, first.getId(), "Stale");
+
+            assertThat(stale.conflict()).isTrue();
+            assertThat(stale.version().getId()).isEqualTo(latest.getId());
+            assertThat(entityManager.getLockMode(stale.version())).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
+            assertThat(dao.findByProviderNo(PROVIDER_NO).getText()).isEqualTo("Second");
+        }
+    }
 
     @Nested
     @DisplayName("Create operations")

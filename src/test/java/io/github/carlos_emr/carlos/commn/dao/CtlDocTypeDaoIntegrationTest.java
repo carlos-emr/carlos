@@ -128,10 +128,11 @@ public class CtlDocTypeDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("query")
-        @DisplayName("should find all modules")
-        void shouldFindAllModules() {
-            List<String> modules = ctlDocTypeDao.findModules();
-            assertThat(modules).contains("consultation", "labs");
+        @DisplayName("should return each module once and stringify null modules")
+        void shouldReturnDistinctModuleStrings_whenModulesRepeatOrAreNull() {
+            createDocType("Unassigned", null, "A");
+
+            assertThat(ctlDocTypeDao.findModules()).containsExactlyInAnyOrder("consultation", "labs", "null");
         }
 
         @Test

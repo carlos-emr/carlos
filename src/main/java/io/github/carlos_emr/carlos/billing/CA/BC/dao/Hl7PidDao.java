@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 import java.sql.Timestamp;
 import java.util.List;
 
@@ -46,7 +47,7 @@ public class Hl7PidDao extends AbstractDaoImpl<Hl7Pid> {
     }
 
     public List<Hl7Pid> findByMessageId(int messageId) {
-        Query q = createQuery("h", "h.messageId = :msgId");
+        TypedQuery<Hl7Pid> q = createQuery("h", "h.messageId = :msgId");
         q.setParameter("msgId", messageId);
         return q.getResultList();
     }

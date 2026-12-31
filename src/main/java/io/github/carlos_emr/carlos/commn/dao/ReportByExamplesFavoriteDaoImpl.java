@@ -32,13 +32,12 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.ReportByExamplesFavorite;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@SuppressWarnings("unchecked")
 public class ReportByExamplesFavoriteDaoImpl extends AbstractDaoImpl<ReportByExamplesFavorite> implements ReportByExamplesFavoriteDao {
 
     public ReportByExamplesFavoriteDaoImpl() {
@@ -47,7 +46,7 @@ public class ReportByExamplesFavoriteDaoImpl extends AbstractDaoImpl<ReportByExa
 
     @Override
     public List<ReportByExamplesFavorite> findByProviderAndQuery(String providerNo, String queryString) {
-        Query query = createQuery("ex", "ex.providerNo = ?1 AND ex.query = ?2");
+        TypedQuery<ReportByExamplesFavorite> query = createQuery("ex", "ex.providerNo = ?1 AND ex.query = ?2");
         query.setParameter(1, providerNo);
         query.setParameter(2, queryString);
         return query.getResultList();
@@ -55,7 +54,7 @@ public class ReportByExamplesFavoriteDaoImpl extends AbstractDaoImpl<ReportByExa
 
     @Override
     public List<ReportByExamplesFavorite> findByEverything(String providerNo, String favoriteName, String queryString) {
-        Query query = createQuery("ex", "ex.providerNo = ?1 AND ex.name = ?2 AND ex.query = ?3");
+        TypedQuery<ReportByExamplesFavorite> query = createQuery("ex", "ex.providerNo = ?1 AND ex.name = ?2 AND ex.query = ?3");
         query.setParameter(1, providerNo);
         query.setParameter(2, favoriteName);
         query.setParameter(3, queryString);
@@ -64,7 +63,7 @@ public class ReportByExamplesFavoriteDaoImpl extends AbstractDaoImpl<ReportByExa
 
     @Override
     public List<ReportByExamplesFavorite> findByProvider(String providerNo) {
-        Query query = createQuery("ex", "ex.providerNo = ?1");
+        TypedQuery<ReportByExamplesFavorite> query = createQuery("ex", "ex.providerNo = ?1");
         query.setParameter(1, providerNo);
         return query.getResultList();
     }

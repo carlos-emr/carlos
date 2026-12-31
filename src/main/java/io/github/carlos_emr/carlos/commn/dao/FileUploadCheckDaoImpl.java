@@ -33,7 +33,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.FileUploadCheck;
 import org.springframework.stereotype.Repository;
@@ -45,9 +45,8 @@ public class FileUploadCheckDaoImpl extends AbstractDaoImpl<FileUploadCheck> imp
         super(FileUploadCheck.class);
     }
 
-    @SuppressWarnings("unchecked")
     public List<FileUploadCheck> findByMd5Sum(String md5sum) {
-        Query query = createQuery("c", "c.md5sum = ?1");
+        TypedQuery<FileUploadCheck> query = createQuery("c", "c.md5sum = ?1");
         query.setParameter(1, md5sum);
         return query.getResultList();
     }

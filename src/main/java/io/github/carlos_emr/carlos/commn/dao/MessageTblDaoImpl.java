@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
@@ -63,7 +64,7 @@ public class MessageTblDaoImpl extends AbstractDaoImpl<MessageTbl> implements Me
 
     @Override
     public List<MessageTbl> findByProviderAndSendBy(String providerNo, Integer sendBy) {
-        Query query = createQuery("m", "m.sentByNo = :providerNo and m.sentByLocation = :sendBy");
+        TypedQuery<MessageTbl> query = createQuery("m", "m.sentByNo = :providerNo and m.sentByLocation = :sendBy");
         query.setParameter("providerNo", providerNo);
         query.setParameter("sendBy", sendBy);
         return query.getResultList();
@@ -71,7 +72,7 @@ public class MessageTblDaoImpl extends AbstractDaoImpl<MessageTbl> implements Me
 
     @Override
     public List<MessageTbl> findByIds(List<Integer> ids) {
-        Query query = createQuery("m", "m.id in (:ids) order by m.date");
+        TypedQuery<MessageTbl> query = createQuery("m", "m.id in (:ids) order by m.date");
         query.setParameter("ids", ids);
         return query.getResultList();
     }

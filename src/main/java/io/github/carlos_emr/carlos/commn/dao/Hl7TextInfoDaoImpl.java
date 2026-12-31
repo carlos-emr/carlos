@@ -53,6 +53,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
@@ -122,11 +123,10 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                 .setParameter(1, status).setParameter(2, labNumber).executeUpdate();
     }
 
-    @SuppressWarnings("unchecked")
     @Deprecated
     @Override
     public List<Hl7TextInfo> findAll() {
-        Query query = createQuery("x", null);
+        TypedQuery<Hl7TextInfo> query = createQuery("x", null);
         return query.getResultList();
     }
 
@@ -371,10 +371,9 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                 .executeUpdate();
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<Hl7TextInfo> findByLabId(Integer labNo) {
-        Query query = createQuery("h", "h.labNumber = ?1 ORDER BY h.obrDate DESC");
+        TypedQuery<Hl7TextInfo> query = createQuery("h", "h.labNumber = ?1 ORDER BY h.obrDate DESC");
         query.setParameter(1, labNo);
         return query.getResultList();
     }

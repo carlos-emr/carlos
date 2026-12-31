@@ -656,7 +656,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
     @Override
     public List<Appointment> findByProviderAndDate(String providerNo, Date appointmentDate) {
-        Query query = createQuery("a", "a.providerNo = :pNo and a.appointmentDate= :aDate");
+        TypedQuery<Appointment> query = createQuery("a", "a.providerNo = :pNo and a.appointmentDate= :aDate");
         query.setParameter("pNo", providerNo);
         query.setParameter("aDate", appointmentDate);
         return query.getResultList();
@@ -789,7 +789,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
     @Override
     public List<Appointment> findByDateAndProvider(Date date, String provider_no) {
-        Query query = createQuery("a",
+        TypedQuery<Appointment> query = createQuery("a",
                 "a.providerNo = ?1 and a.appointmentDate = ?2 order by a.startTime asc");
         query.setParameter(1, provider_no);
         query.setParameter(2, date);
@@ -946,7 +946,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
     @Override
     public Appointment findByDate(Date appointmentDate) {
-        Query query = createQuery("a", "a.appointmentDate < ?1 ORDER BY a.appointmentDate DESC");
+        TypedQuery<Appointment> query = createQuery("a", "a.appointmentDate < ?1 ORDER BY a.appointmentDate DESC");
         query.setMaxResults(1);
         query.setParameter(1, appointmentDate);
         return getSingleResultOrNull(query);
@@ -983,7 +983,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                                                       String selectedSiteId) {
         boolean bySite = selectedSiteId != null && !"none".equalsIgnoreCase(selectedSiteId);
         boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
-        Query query = createQuery("appt",
+        TypedQuery<Appointment> query = createQuery("appt",
                 "appt.providerNo = :provider AND appt.appointmentDate = :day"
                 + DAY_SHEET_STATUS
                 + (byProgram ? DAY_SHEET_PROGRAM : "")
@@ -1041,14 +1041,13 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         List<Appointment> results = new ArrayList<>();
         for (int offset = 0; offset < providers.size(); offset += PROVIDER_BATCH_SIZE) {
             List<String> chunk = providers.subList(offset, Math.min(providers.size(), offset + PROVIDER_BATCH_SIZE));
-            Query query = createQuery("appt", where);
+            TypedQuery<Appointment> query = createQuery("appt", where);
             query.setParameter("providers", chunk);
             query.setParameter("previous", previousDay(startDate));
             query.setParameter("start", startDate);
             query.setParameter("end", endDate);
             if (byProgram) query.setParameter("program", programId == null ? 0 : programId);
             if (bySite) query.setParameter("site", selectedSite);
-            @SuppressWarnings("unchecked")
             List<Appointment> rows = query.getResultList();
             results.addAll(rows);
         }

@@ -28,6 +28,7 @@ import java.util.Collection;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
@@ -54,7 +55,7 @@ public class BillingDetailDaoImpl extends AbstractDaoImpl<BillingDetail> impleme
 
     @Override
     public List<BillingDetail> findByBillingNoAndStatus(Integer billingNo, String status) {
-        Query query = createQuery("bd", "bd.billingNo = :billingNo AND bd.status = :status");
+        TypedQuery<BillingDetail> query = createQuery("bd", "bd.billingNo = :billingNo AND bd.status = :status");
         query.setParameter("billingNo", billingNo);
         query.setParameter("status", status);
         return query.getResultList();
@@ -62,7 +63,7 @@ public class BillingDetailDaoImpl extends AbstractDaoImpl<BillingDetail> impleme
 
     @Override
     public List<BillingDetail> findByBillingNo(Integer billingNo) {
-        Query query = createQuery("bd", "bd.billingNo = :billingNo AND bd.status <> 'D' ORDER BY bd.serviceCode");
+        TypedQuery<BillingDetail> query = createQuery("bd", "bd.billingNo = :billingNo AND bd.status <> 'D' ORDER BY bd.serviceCode");
         query.setParameter("billingNo", billingNo);
         return query.getResultList();
     }

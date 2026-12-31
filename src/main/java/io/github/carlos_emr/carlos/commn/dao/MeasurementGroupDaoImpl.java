@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import org.springframework.stereotype.Repository;
@@ -49,7 +50,7 @@ public class MeasurementGroupDaoImpl extends AbstractDaoImpl<MeasurementGroup> i
 
     @Override
     public List<MeasurementGroup> findAll() {
-        Query query = createQuery("x", null);
+        TypedQuery<MeasurementGroup> query = createQuery("x", null);
         return query.getResultList();
     }
 

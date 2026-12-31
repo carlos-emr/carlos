@@ -35,6 +35,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.MessageList;
 import org.springframework.stereotype.Repository;
@@ -61,7 +62,7 @@ public class MessageListDaoImpl extends AbstractDaoImpl<MessageList> implements 
 
     @Override
     public List<MessageList> findByProviderNoAndMessageNo(String providerNo, Long messageNo) {
-        Query query = createQuery("msg", "msg.providerNo = ?1 AND msg.message = ?2");
+        TypedQuery<MessageList> query = createQuery("msg", "msg.providerNo = ?1 AND msg.message = ?2");
         query.setParameter(1, providerNo);
         query.setParameter(2, messageNo);
         return query.getResultList();
@@ -72,7 +73,7 @@ public class MessageListDaoImpl extends AbstractDaoImpl<MessageList> implements 
      */
     @Override
     public List<MessageList> findByProviderNoAndLocationNo(String providerNo, Integer locationNo) {
-        Query query = createQuery("ml",
+        TypedQuery<MessageList> query = createQuery("ml",
                 "ml.providerNo = ?1 and ml.status not like 'del' and ml.remoteLocation = ?2 AND "
                 + LOCAL_FACILITY + " order by ml.message");
         query.setParameter(1, providerNo);
@@ -89,7 +90,7 @@ public class MessageListDaoImpl extends AbstractDaoImpl<MessageList> implements 
      */
     @Override
     public List<MessageList> findAllByMessageNoAndLocationNo(Long messageNo, Integer locationNo) {
-        Query query = createQuery("ml",
+        TypedQuery<MessageList> query = createQuery("ml",
                 "ml.message = ?1 and ml.remoteLocation = ?2 order by ml.message");
         query.setParameter(1, messageNo);
         query.setParameter(2, locationNo);
@@ -98,14 +99,14 @@ public class MessageListDaoImpl extends AbstractDaoImpl<MessageList> implements 
 
     @Override
     public List<MessageList> findByMessage(Long messageNo) {
-        Query query = createQuery("ml", "ml.message = ?1");
+        TypedQuery<MessageList> query = createQuery("ml", "ml.message = ?1");
         query.setParameter(1, messageNo);
         return query.getResultList();
     }
 
     @Override
     public List<MessageList> findByProviderAndStatus(String providerNo, String status) {
-        Query query = createQuery("ml", "ml.providerNo = ?1 and ml.status = ?2 AND " + LOCAL_RECIPIENT);
+        TypedQuery<MessageList> query = createQuery("ml", "ml.providerNo = ?1 and ml.status = ?2 AND " + LOCAL_RECIPIENT);
         query.setParameter(1, providerNo);
         query.setParameter(2, status);
         return query.getResultList();
@@ -113,7 +114,7 @@ public class MessageListDaoImpl extends AbstractDaoImpl<MessageList> implements 
 
     @Override
     public List<MessageList> findUnreadByProvider(String providerNo) {
-        Query query = createQuery("ml", "ml.providerNo = ?1 and ml.status ='new' AND " + LOCAL_RECIPIENT);
+        TypedQuery<MessageList> query = createQuery("ml", "ml.providerNo = ?1 and ml.status ='new' AND " + LOCAL_RECIPIENT);
         query.setParameter(1, providerNo);
         return query.getResultList();
     }

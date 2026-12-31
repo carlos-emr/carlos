@@ -5,7 +5,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ScratchPad;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -26,16 +26,16 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 class ScratchPadSaveUnitTest {
     private ScratchPadDaoImpl dao;
-    private Query query;
+    private TypedQuery<ScratchPad> query;
 
     @BeforeEach
     void setup() {
         dao = new ScratchPadDaoImpl();
         dao.entityManager = mock(EntityManager.class);
-        query = mock(Query.class);
+        query = mock();
         when(dao.entityManager.find(Provider.class, "999998", LockModeType.PESSIMISTIC_WRITE))
                 .thenReturn(new Provider("999998"));
-        when(dao.entityManager.createQuery(anyString())).thenReturn(query);
+        when(dao.entityManager.createQuery(anyString(), eq(ScratchPad.class))).thenReturn(query);
         when(query.getResultList()).thenReturn(List.of());
     }
 
@@ -55,7 +55,7 @@ class ScratchPadSaveUnitTest {
         assertThat(result.conflict()).isFalse();
         var order = inOrder(dao.entityManager, query);
         order.verify(dao.entityManager).find(Provider.class, "999998", LockModeType.PESSIMISTIC_WRITE);
-        order.verify(dao.entityManager).createQuery(anyString());
+        order.verify(dao.entityManager).createQuery(anyString(), eq(ScratchPad.class));
         order.verify(query).setParameter("providerNo", "999998");
         order.verify(query).setLockMode(LockModeType.PESSIMISTIC_WRITE);
         order.verify(query).setMaxResults(1);

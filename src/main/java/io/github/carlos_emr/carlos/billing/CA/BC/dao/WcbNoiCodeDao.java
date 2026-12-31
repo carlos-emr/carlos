@@ -30,14 +30,13 @@ package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
 import java.util.List;
 
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.WcbNoiCode;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@SuppressWarnings("unchecked")
 public class WcbNoiCodeDao extends AbstractDaoImpl<WcbNoiCode> {
 
     public WcbNoiCodeDao() {
@@ -45,7 +44,7 @@ public class WcbNoiCodeDao extends AbstractDaoImpl<WcbNoiCode> {
     }
 
     public List<WcbNoiCode> findByCodeOrLevel(String search) {
-        Query q = createQuery("w", "w.code like :s OR w.level1 like :s OR w.level2 like :s OR w.level3 like :s ORDER BY w.level1, w.level2, w.level3");
+        TypedQuery<WcbNoiCode> q = createQuery("w", "w.code like :s OR w.level1 like :s OR w.level2 like :s OR w.level3 like :s ORDER BY w.level1, w.level2, w.level3");
         q.setParameter("s", search);
         return q.getResultList();
     }

@@ -31,7 +31,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
 import java.util.List;
 
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import org.springframework.stereotype.Repository;
@@ -49,9 +49,8 @@ public class BillingPreferencesDAO extends AbstractDaoImpl<BillingPreference> {
         super(BillingPreference.class);
     }
 
-    @SuppressWarnings("unchecked")
     public BillingPreference getUserBillingPreference(String providerNo) {
-        Query query = createQuery("bp", "bp.providerNo = ?1");
+        TypedQuery<BillingPreference> query = createQuery("bp", "bp.providerNo = ?1");
         query.setParameter(1, providerNo);
 
         List<BillingPreference> prefs = query.getResultList();

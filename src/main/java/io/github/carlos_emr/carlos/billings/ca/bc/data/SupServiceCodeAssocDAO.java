@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingTrayFee;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
@@ -128,16 +129,15 @@ public class SupServiceCodeAssocDAO extends AbstractDaoImpl<BillingTrayFee> {
      * @param primaryCode   String
      * @param secondaryCode String
      */
-    @SuppressWarnings("unchecked")
     public void saveOrUpdateServiceCodeAssociation(String primaryCode, String secondaryCode) {
         String primaryCodeId = getBillingServiceValue(primaryCode, SupServiceCodeAssocDAO.VALUE_BY_CODE);
         String secondaryCodeId = getBillingServiceValue(secondaryCode, SupServiceCodeAssocDAO.VALUE_BY_CODE);
 
-        Query query = createQuery("btf", "btf.billingServiceNo = ?1");
+        TypedQuery<BillingTrayFee> query = createQuery("btf", "btf.billingServiceNo = ?1");
         query.setParameter(1, primaryCodeId);
 
         BillingTrayFee btf = null;
-        for (BillingTrayFee b : (List<BillingTrayFee>) query.getResultList()) {
+        for (BillingTrayFee b : query.getResultList()) {
             btf = b;
             break;
         }

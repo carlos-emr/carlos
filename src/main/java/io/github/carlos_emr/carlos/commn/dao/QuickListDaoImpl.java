@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.QuickList;
@@ -53,10 +54,9 @@ public class QuickListDaoImpl extends AbstractDaoImpl<QuickList> implements Quic
         super(QuickList.class);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<QuickList> findAll() {
-        Query query = createQuery("x", null);
+        TypedQuery<QuickList> query = createQuery("x", null);
         return query.getResultList();
     }
 

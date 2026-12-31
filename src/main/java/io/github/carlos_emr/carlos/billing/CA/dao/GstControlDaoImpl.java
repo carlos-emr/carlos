@@ -34,7 +34,7 @@ package io.github.carlos_emr.carlos.billing.CA.dao;
 
 import java.util.List;
 
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.billing.CA.model.GstControl;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
@@ -50,10 +50,9 @@ public class GstControlDaoImpl extends AbstractDaoImpl<GstControl> implements Gs
         super(GstControl.class);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<GstControl> findAll() {
-        Query query = createQuery("x", null);
+        TypedQuery<GstControl> query = createQuery("x", null);
         return query.getResultList();
     }
 }

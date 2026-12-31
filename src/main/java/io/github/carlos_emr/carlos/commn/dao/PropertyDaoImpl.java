@@ -38,6 +38,7 @@ import java.util.Collections;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -180,7 +181,7 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
                 return copyList((List<Property>) wrapper.get());
             }
         }
-        Query query = createQuery("p", "p.name = ?1 AND p.providerNo = ?2");
+        TypedQuery<Property> query = createQuery("p", "p.name = ?1 AND p.providerNo = ?2");
         query.setParameter(1, propertyName);
         query.setParameter(2, providerNo);
         List<Property> results = query.getResultList();
@@ -203,7 +204,7 @@ public class PropertyDaoImpl extends AbstractDaoImpl<Property> implements Proper
                 return copyList((List<Property>) wrapper.get());
             }
         }
-        Query query = createQuery("p", "p.providerNo = ?1");
+        TypedQuery<Property> query = createQuery("p", "p.providerNo = ?1");
         query.setParameter(1, providerNo);
         List<Property> results = query.getResultList();
         if (cache != null && cacheKey != null) {

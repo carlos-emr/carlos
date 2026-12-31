@@ -50,7 +50,7 @@ public class MdsZMNDaoImpl extends AbstractDaoImpl<MdsZMN> implements MdsZMNDao 
 
     @Override
     public MdsZMN findBySegmentIdAndReportName(Integer id, String reportName) {
-        Query query = createQuery("z", "z.id = ?1 AND z.reportName = ?2");
+        TypedQuery<MdsZMN> query = createQuery("z", "z.id = ?1 AND z.reportName = ?2");
         query.setParameter(1, id);
         query.setParameter(2, reportName);
         return getSingleResultOrNull(query);
@@ -58,7 +58,7 @@ public class MdsZMNDaoImpl extends AbstractDaoImpl<MdsZMN> implements MdsZMNDao 
 
     @Override
     public MdsZMN findBySegmentIdAndResultMnemonic(Integer id, String rm) {
-        Query query = createQuery("z", "z.id = ?1 and z.resultMnemonic = ?2");
+        TypedQuery<MdsZMN> query = createQuery("z", "z.id = ?1 and z.resultMnemonic = ?2");
         query.setParameter(1, id);
         query.setParameter(2, rm);
         return getSingleResultOrNull(query);

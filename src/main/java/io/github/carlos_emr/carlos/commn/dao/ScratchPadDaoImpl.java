@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ScratchPad;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 import org.hibernate.Session;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,7 +80,7 @@ public class ScratchPadDaoImpl extends AbstractDaoImpl<ScratchPad> implements Sc
         if (owner == null) {
             throw new IllegalArgumentException("Scratchpad provider does not exist");
         }
-        Query latest = createQuery("sp", "sp.providerNo = :providerNo AND sp.status=true order by sp.id DESC");
+        TypedQuery<ScratchPad> latest = createQuery("sp", "sp.providerNo = :providerNo AND sp.status=true order by sp.id DESC");
         latest.setParameter(PROVIDER_NO_PARAMETER, providerNo);
         // A locking read observes the latest committed revision even when an
         // outer transaction has already established a repeatable-read snapshot.
@@ -116,7 +117,7 @@ public class ScratchPadDaoImpl extends AbstractDaoImpl<ScratchPad> implements Sc
 
     @Override
     public ScratchPad findByProviderNo(String providerNo) {
-        Query query = createQuery("sp", "sp.providerNo = :providerNo AND sp.status=true order by sp.id DESC");
+        TypedQuery<ScratchPad> query = createQuery("sp", "sp.providerNo = :providerNo AND sp.status=true order by sp.id DESC");
         query.setMaxResults(1);
         query.setParameter(PROVIDER_NO_PARAMETER, providerNo);
         return getSingleResultOrNull(query);

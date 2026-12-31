@@ -35,6 +35,7 @@ import java.util.List;
 import javax.sql.DataSource;
 import jakarta.annotation.Resource;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
@@ -87,15 +88,13 @@ public class TeleplanS00Dao extends AbstractDaoImpl<TeleplanS00> {
         private static final long serialVersionUID = 1L;
     }
 
-    @SuppressWarnings("unchecked")
     public List<TeleplanS00> findAll() {
-        Query query = createQuery("x", null);
+        TypedQuery<TeleplanS00> query = createQuery("x", null);
         return query.getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     public List<TeleplanS00> findByBillingNo(String mspCtlNo) {
-        Query q = createQuery("t", LOCAL_FOLIO + " AND t.mspCtlNo = :no");
+        TypedQuery<TeleplanS00> q = createQuery("t", LOCAL_FOLIO + " AND t.mspCtlNo = :no");
         q.setParameter("no", mspCtlNo);
         return q.getResultList();
     }
@@ -106,20 +105,18 @@ public class TeleplanS00Dao extends AbstractDaoImpl<TeleplanS00> {
         return findByOfficeNumbers(numbers);
     }
 
-    @SuppressWarnings("unchecked")
     public List<TeleplanS00> findByOfficeNumbers(List<String> officeNumbers) {
         if (officeNumbers.isEmpty()) {
             return new ArrayList<TeleplanS00>();
         }
 
-        Query q = createQuery("t", LOCAL_FOLIO + " AND t.officeNo IN (:no)");
+        TypedQuery<TeleplanS00> q = createQuery("t", LOCAL_FOLIO + " AND t.officeNo IN (:no)");
         q.setParameter("no", officeNumbers);
         return q.getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     public List<TeleplanS00> findBgs() {
-        Query q = createQuery("t", LOCAL_FOLIO + " AND (t.exp1 = :s OR t.exp2 = :s OR t.exp3 = :s OR t.exp4 = :s OR t.exp5 = :s OR t.exp6 = :s OR t.exp7 = :s)");
+        TypedQuery<TeleplanS00> q = createQuery("t", LOCAL_FOLIO + " AND (t.exp1 = :s OR t.exp2 = :s OR t.exp3 = :s OR t.exp4 = :s OR t.exp5 = :s OR t.exp6 = :s OR t.exp7 = :s)");
         q.setParameter("s", "BG");
         return q.getResultList();
     }

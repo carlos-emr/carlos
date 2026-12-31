@@ -30,6 +30,8 @@ package io.github.carlos_emr.carlos.billing.CA.BC.dao;
 
 import java.util.List;
 
+import jakarta.persistence.TypedQuery;
+
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanRefusalCode;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import org.springframework.stereotype.Repository;
@@ -41,9 +43,8 @@ public class TeleplanRefusalCodeDao extends AbstractDaoImpl<TeleplanRefusalCode>
         super(TeleplanRefusalCode.class);
     }
 
-    @SuppressWarnings("unchecked")
     public List<TeleplanRefusalCode> findByCode(String code) {
-        jakarta.persistence.Query q = createQuery("c", "c.code = ?1");
+        TypedQuery<TeleplanRefusalCode> q = createQuery("c", "c.code = ?1");
         q.setParameter(1, code);
         return q.getResultList();
     }

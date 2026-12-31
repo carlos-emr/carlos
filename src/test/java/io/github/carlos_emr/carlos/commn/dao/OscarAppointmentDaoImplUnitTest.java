@@ -12,6 +12,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PessimisticLockException;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -75,17 +76,19 @@ class OscarAppointmentDaoImplUnitTest {
         var properties = mock(CarlosProperties.class);
         when(properties.isProgramsEnabled()).thenReturn(true);
         var day = java.sql.Date.valueOf("2026-08-03");
-        when(entityManager.createQuery(contains("COALESCE(appt.programId, 0) = :program AND appt.location = :site")))
-                .thenReturn(query);
+        TypedQuery<Appointment> appointments = mock();
+        when(entityManager.createQuery(
+                contains("COALESCE(appt.programId, 0) = :program AND appt.location = :site"), eq(Appointment.class)))
+                .thenReturn(appointments);
         try (var settings = mockStatic(CarlosProperties.class)) {
             settings.when(CarlosProperties::getInstance).thenReturn(properties);
             dao.searchAppointmentDaySite("999001", day, 57, "SITE1");
         }
-        verify(query).setParameter("provider", "999001");
-        verify(query).setParameter("day", day);
-        verify(query).setParameter("program", 57);
-        verify(query).setParameter("site", "SITE1");
-        verify(query).getResultList();
+        verify(appointments).setParameter("provider", "999001");
+        verify(appointments).setParameter("day", day);
+        verify(appointments).setParameter("program", 57);
+        verify(appointments).setParameter("site", "SITE1");
+        verify(appointments).getResultList();
     }
 
     @Test

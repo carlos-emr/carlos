@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.NonUniqueResultException;
 
@@ -90,7 +91,7 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
 
     @Override
     public List<BillingONExt> find(String key, String value) {
-        Query q = createQuery("q", "q.keyVal = ?1 AND q.value = ?2");
+        TypedQuery<BillingONExt> q = createQuery("q", "q.keyVal = ?1 AND q.value = ?2");
         q.setParameter(1, key);
         q.setParameter(2, value);
         return q.getResultList();
@@ -300,7 +301,7 @@ public class BillingONExtDaoImpl extends AbstractDaoImpl<BillingONExt> implement
 
     @Override
     public List<BillingONExt> find(Integer billingNo, String key, Date start, Date end) {
-        Query q = createQuery("b",
+        TypedQuery<BillingONExt> q = createQuery("b",
                 "b.billingNo = ?1 AND b.keyVal = ?2 AND b.dateTime >= ?3 AND b.dateTime < ?4");
         q.setParameter(1, billingNo);
         q.setParameter(2, key);

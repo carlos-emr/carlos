@@ -35,6 +35,7 @@ import java.util.Date;
 import java.util.List;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
 import org.springframework.stereotype.Repository;
@@ -225,7 +226,7 @@ public class ScheduleDateDaoImpl extends AbstractDaoImpl<ScheduleDate> implement
         if (priority != null && priority.length() == 1) {
             priorityChar = priority.charAt(0);
         }
-        Query query = createQuery("sd", "sd.date = ?1 AND sd.providerNo = ?2 AND sd.priority = ?3");
+        TypedQuery<ScheduleDate> query = createQuery("sd", "sd.date = ?1 AND sd.providerNo = ?2 AND sd.priority = ?3");
         query.setParameter(1, apptDate);
         query.setParameter(2, providerNo);
         query.setParameter(3, priorityChar);

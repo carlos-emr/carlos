@@ -36,6 +36,7 @@ import java.util.Date;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.DemographicPharmacy;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -193,10 +194,9 @@ public class DemographicPharmacyDaoImpl extends AbstractDaoImpl<DemographicPharm
         return results;
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<DemographicPharmacy> findAllByDemographicId(Integer demographicNo) {
-        Query query = createQuery("dp", "dp.demographicNo = ?1 AND dp.status = '1'");
+        TypedQuery<DemographicPharmacy> query = createQuery("dp", "dp.demographicNo = ?1 AND dp.status = '1'");
         query.setParameter(1, demographicNo);
         return query.getResultList();
     }

@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Billing;
@@ -290,7 +291,7 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
 
     @Override
     public List<Billing> getMyMagicBillings() {
-        Query q = createQuery("b", "b.status <> 'B' AND b.billingtype IN ('ICBC', 'WCB', 'MSP')");
+        TypedQuery<Billing> q = createQuery("b", "b.status <> 'B' AND b.billingtype IN ('ICBC', 'WCB', 'MSP')");
         return q.getResultList();
     }
 
@@ -530,7 +531,7 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
 
     @Override
     public List<Billing> findByProviderStatusForTeleplanFileWriter(String hin) {
-        Query query = createQuery("bs", "bs.providerOhipNo = ?1 and (bs.status = 'O' or bs.status = 'W') and bs.billingtype != 'Pri'");
+        TypedQuery<Billing> query = createQuery("bs", "bs.providerOhipNo = ?1 and (bs.status = 'O' or bs.status = 'W') and bs.billingtype != 'Pri'");
         query.setParameter(1, hin);
         return query.getResultList();
     }

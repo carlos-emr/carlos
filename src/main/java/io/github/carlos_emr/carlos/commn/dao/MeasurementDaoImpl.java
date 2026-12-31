@@ -48,6 +48,7 @@ import java.util.stream.Collectors;
 
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -916,7 +917,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
 
     @Override
     public Measurement findLastEntered(Integer demo, String type) {
-        Query query = createQuery("ms", "ms.demographicId = ?1 AND ms.type = ?2 ORDER BY ms.createDate DESC");
+        TypedQuery<Measurement> query = createQuery("ms", "ms.demographicId = ?1 AND ms.type = ?2 ORDER BY ms.createDate DESC");
         query.setParameter(1, demo);
         query.setParameter(2, type);
         return getSingleResultOrNull(query);
@@ -1009,7 +1010,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     @Override
     public List<Measurement> findByDemoNoTypeDateAndMeasuringInstruction(Integer demoNo, Date from, Date to,
                                                                          String type, String instruction) {
-        Query query = createQuery("m", "m.dateObserved >= ?1 AND m.dateObserved <= ?2 AND m.type = ?3"
+        TypedQuery<Measurement> query = createQuery("m", "m.dateObserved >= ?1 AND m.dateObserved <= ?2 AND m.type = ?3"
                 + "AND m.measuringInstruction = ?4 AND m.demographicId = ?5");
         query.setParameter(1, from);
         query.setParameter(2, to);
@@ -1021,8 +1022,8 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
 
     @Override
     public List<Object[]> findLastEntered(Date from, Date to, String measurementType, String mInstrc) {
-        Query query = createQuery("SELECT m.demographicId, max(m.createDate)", "m",
-                "m.dateObserved >= ?1 AND m.dateObserved <= ?2 AND m.type = ?3 AND m.measuringInstruction = ?4 group by m.demographicId");
+        TypedQuery<Object[]> query = createQuery("SELECT m.demographicId, max(m.createDate)", "m",
+                "m.dateObserved >= ?1 AND m.dateObserved <= ?2 AND m.type = ?3 AND m.measuringInstruction = ?4 group by m.demographicId", Object[].class);
         query.setParameter(1, from);
         query.setParameter(2, to);
         query.setParameter(3, measurementType);
@@ -1063,8 +1064,8 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
 
     @Override
     public List<Object[]> findLastEntered(Date from, Date to, String measurementType) {
-        Query query = createQuery("SELECT m.demographicId, MAX(m.createDate)", "m",
-                "m.dateObserved >= ?1 AND m.dateObserved <= ?2 AND m.type = ?3 GROUP BY m.demographicId");
+        TypedQuery<Object[]> query = createQuery("SELECT m.demographicId, MAX(m.createDate)", "m",
+                "m.dateObserved >= ?1 AND m.dateObserved <= ?2 AND m.type = ?3 GROUP BY m.demographicId", Object[].class);
         query.setParameter(1, from);
         query.setParameter(2, to);
         query.setParameter(3, measurementType);
@@ -1073,7 +1074,7 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
 
     @Override
     public List<Measurement> findByDemoNoDateAndType(Integer demoNo, Date createDate, String type) {
-        Query query = createQuery("m", "m.createDate = ?1 AND m.demographicId = ?2 AND m.type = ?3");
+        TypedQuery<Measurement> query = createQuery("m", "m.createDate = ?1 AND m.demographicId = ?2 AND m.type = ?3");
         query.setParameter(1, createDate);
         query.setParameter(2, demoNo);
         query.setParameter(3, type);
@@ -1097,15 +1098,14 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public Map<String, List<String>> findDistinctMeasuringInstructionsByTypes(Collection<String> types) {
         Map<String, List<String>> byType = new HashMap<>();
         if (types == null || types.isEmpty()) {
             return byType;
         }
-        Query query = createQuery("SELECT DISTINCT m.type, m.measuringInstruction", "m", "m.type IN (?1)");
+        TypedQuery<Object[]> query = createQuery("SELECT DISTINCT m.type, m.measuringInstruction", "m", "m.type IN (?1)", Object[].class);
         query.setParameter(1, types);
-        for (Object[] row : (List<Object[]>) query.getResultList()) {
+        for (Object[] row : query.getResultList()) {
             byType.computeIfAbsent((String) row[0], k -> new ArrayList<>()).add((String) row[1]);
         }
         return byType;
@@ -1115,8 +1115,8 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     public List<Integer> findByCreateDate(Date from, Date toExclusive) {
         // Half-open [from, toExclusive): createDate is a timestamp, so an inclusive "<= end-date midnight"
         // bound dropped every measurement entered during the report's end date (#4549).
-        Query query = createQuery("SELECT DISTINCT m.demographicId", "m",
-                "m.createDate >= ?1 AND m.createDate < ?2");
+        TypedQuery<Integer> query = createQuery("SELECT DISTINCT m.demographicId", "m",
+                "m.createDate >= ?1 AND m.createDate < ?2", Integer.class);
         query.setParameter(1, from);
         query.setParameter(2, toExclusive);
         return query.getResultList();

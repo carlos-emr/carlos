@@ -36,6 +36,7 @@ import java.util.List;
 import io.github.carlos_emr.carlos.commn.model.ServiceClient;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import org.springframework.stereotype.Repository;
 
@@ -47,9 +48,8 @@ public class ServiceClientDaoImpl extends AbstractDaoImpl<ServiceClient> impleme
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public List<ServiceClient> findAll() {
-        Query query = createQuery("x", null);
+        TypedQuery<ServiceClient> query = createQuery("x", null);
         return query.getResultList();
     }
 

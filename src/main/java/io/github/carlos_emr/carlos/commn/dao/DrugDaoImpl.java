@@ -445,20 +445,18 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
         return query.getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<Drug> findByDemographicIdAndAtc(int demographicNo, String atc) {
-        Query query = createQuery("d",
+        TypedQuery<Drug> query = createQuery("d",
                 "d.demographicId = :demoId AND d.atc = :atc ORDER BY d.position, d.rxDate DESC, d.id DESC");
         query.setParameter("demoId", demographicNo);
         query.setParameter("atc", atc);
         return query.getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<Drug> findByDemographicIdAndRegion(int demographicNo, String regionalIdentifier) {
-        Query query = createQuery("d",
+        TypedQuery<Drug> query = createQuery("d",
                 "d.demographicId = :demoId AND d.regionalIdentifier = :regionalIdentifier ORDER BY d.position, d.rxDate DESC, d.id DESC");
         query.setParameter("demoId", demographicNo);
         query.setParameter("regionalIdentifier", regionalIdentifier);
@@ -478,9 +476,8 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public List<Drug> findByDemographicIdAndDrugId(int demographicNo, Integer drugId) {
-        Query query = createQuery("d",
+        TypedQuery<Drug> query = createQuery("d",
                 "d.demographicId = :demoId AND d.id = :drugId ORDER BY d.position, d.rxDate DESC, d.id DESC");
         query.setParameter("demoId", demographicNo);
         query.setParameter("drugId", drugId);
@@ -628,11 +625,10 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
         return query.getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<Drug> findByRegionBrandDemographicAndProvider(String regionalIdentifier, String brandName,
                                                               int demographicNo, String providerNo) {
-        Query query = createQuery("d",
+        TypedQuery<Drug> query = createQuery("d",
                 "d.regionalIdentifier = :ri and d.brandName = :bn and d.demographicId = :dn and d.providerNo = :pn"
                         + REUSABLE_ORDER + " order by d.id desc");
         query.setParameter("excludedReasons", EXCLUDED_REASONS);
@@ -653,7 +649,7 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
      */
     @Override
     public Drug findByBrandNameDemographicAndProvider(String brandName, int demographicNo, String providerNo) {
-        Query query = createQuery("d",
+        TypedQuery<Drug> query = createQuery("d",
                 "d.brandName = :bn AND d.demographicId = :dn AND d.providerNo = :pn"
                         + REUSABLE_ORDER + " order by d.id desc");
         query.setParameter("excludedReasons", EXCLUDED_REASONS);
@@ -675,7 +671,7 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
      */
     @Override
     public Drug findByCustomNameDemographicIdAndProviderNo(String customName, int demographicNo, String providerNo) {
-        Query query = createQuery("d",
+        TypedQuery<Drug> query = createQuery("d",
                 "d.customName = :cn AND d.demographicId = :dn AND d.providerNo = :pn"
                         + REUSABLE_ORDER + " order by d.id desc");
         query.setParameter("excludedReasons", EXCLUDED_REASONS);
@@ -704,7 +700,7 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
     @Override
     public Drug findByDemographicIdRegionalIdentifierAndAtcCode(String atcCode, String regionalIdentifier,
                                                                 int demographicNo) {
-        Query query = createQuery("d",
+        TypedQuery<Drug> query = createQuery("d",
                 "d.archived = true AND d.archivedReason != '' AND d.regionalIdentifier = :rid AND d.demographicId = :dn AND d.atc = :atc ORDER BY d.id DESC");
         query.setParameter("dn", demographicNo);
         query.setParameter("atc", atcCode);

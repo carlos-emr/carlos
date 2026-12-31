@@ -45,6 +45,7 @@ import org.springframework.stereotype.Repository;
 import io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -99,7 +100,7 @@ public class MyGroupDaoImpl extends AbstractDaoImpl<MyGroup> implements MyGroupD
                 return copyList((List<MyGroup>) wrapper.get());
             }
         }
-        Query query = createQuery("x", null);
+        TypedQuery<MyGroup> query = createQuery("x", null);
         List<MyGroup> results = query.getResultList();
         if (cache != null) {
             cache.put(ALL_KEY, Collections.unmodifiableList(copyList(results)));

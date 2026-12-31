@@ -32,13 +32,12 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
-import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.CtlBillingServiceSexRules;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@SuppressWarnings("unchecked")
 public class CtlBillingServiceSexRulesDaoImpl extends AbstractDaoImpl<CtlBillingServiceSexRules> implements CtlBillingServiceSexRulesDao {
 
     public CtlBillingServiceSexRulesDaoImpl() {
@@ -47,7 +46,7 @@ public class CtlBillingServiceSexRulesDaoImpl extends AbstractDaoImpl<CtlBilling
 
     @Override
     public List<CtlBillingServiceSexRules> findByServiceCode(String serviceCode) {
-        Query query = createQuery("r", "r.serviceCode = ?1");
+        TypedQuery<CtlBillingServiceSexRules> query = createQuery("r", "r.serviceCode = ?1");
         query.setParameter(1, serviceCode);
         return query.getResultList();
     }

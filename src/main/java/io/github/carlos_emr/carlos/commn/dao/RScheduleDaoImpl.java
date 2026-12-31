@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.Date;
 import java.util.List;
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.RSchedule;
 import org.springframework.stereotype.Repository;
@@ -126,7 +127,7 @@ public class RScheduleDaoImpl extends AbstractDaoImpl<RSchedule> implements RSch
 
     @Override
     public List<RSchedule> findByProviderNoAndDates(String providerNo, Date apptDate) {
-        Query query = createQuery("r", "r.providerNo = ?1 AND r.sDate <= ?2 AND r.eDate >= ?2");
+        TypedQuery<RSchedule> query = createQuery("r", "r.providerNo = ?1 AND r.sDate <= ?2 AND r.eDate >= ?2");
         query.setParameter(1, providerNo);
         query.setParameter(2, apptDate);
         return query.getResultList();

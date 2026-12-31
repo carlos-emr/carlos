@@ -38,6 +38,7 @@ import java.util.Date;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 import jakarta.persistence.LockModeType;
 
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
@@ -520,7 +521,7 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
     }
 
     public List<BillingService> findByServiceCodeOrDescription(String serviceCode) {
-        Query query = createQuery("bs", "bs.serviceCode like ?1 or bs.description like ?2");
+        TypedQuery<BillingService> query = createQuery("bs", "bs.serviceCode like ?1 or bs.description like ?2");
         query.setParameter(1, serviceCode);
         query.setParameter(2, "%" + serviceCode + "%");
         return query.getResultList();

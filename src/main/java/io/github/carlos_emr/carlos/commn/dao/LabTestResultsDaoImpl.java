@@ -35,6 +35,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.LabTestResults;
 import org.springframework.stereotype.Repository;
@@ -49,21 +50,21 @@ public class LabTestResultsDaoImpl extends AbstractDaoImpl<LabTestResults> imple
 
     @Override
     public List<LabTestResults> findByTitleAndLabInfoId(Integer labId) {
-        Query query = createQuery("r", "r.title IS NOT NULL AND r.title <> '' and r.labPatientPhysicianInfoId = :labId");
+        TypedQuery<LabTestResults> query = createQuery("r", "r.title IS NOT NULL AND r.title <> '' and r.labPatientPhysicianInfoId = :labId");
         query.setParameter("labId", labId);
         return query.getResultList();
     }
 
     @Override
     public List<LabTestResults> findByLabInfoId(Integer labId) {
-        Query query = createQuery("r", "r.labPatientPhysicianInfoId = :labId");
+        TypedQuery<LabTestResults> query = createQuery("r", "r.labPatientPhysicianInfoId = :labId");
         query.setParameter("labId", labId);
         return query.getResultList();
     }
 
     @Override
     public List<LabTestResults> findByAbnAndLabInfoId(String abn, Integer labId) {
-        Query query = createQuery("r", "r.abn = :abn and r.labPatientPhysicianInfoId = :labId");
+        TypedQuery<LabTestResults> query = createQuery("r", "r.abn = :abn and r.labPatientPhysicianInfoId = :labId");
         query.setParameter("labId", labId);
         query.setParameter("abn", abn);
         return query.getResultList();
@@ -99,7 +100,7 @@ public class LabTestResultsDaoImpl extends AbstractDaoImpl<LabTestResults> imple
 
     @Override
     public List<LabTestResults> findByAbnAndPhysicianId(String abn, Integer lppii) {
-        Query q = createQuery("ltr", "ltr.abn = :abn and ltr.labPatientPhysicianInfoId = :lppii");
+        TypedQuery<LabTestResults> q = createQuery("ltr", "ltr.abn = :abn and ltr.labPatientPhysicianInfoId = :lppii");
         q.setParameter("abn", abn);
         q.setParameter("lppii", lppii);
         return q.getResultList();
@@ -107,7 +108,7 @@ public class LabTestResultsDaoImpl extends AbstractDaoImpl<LabTestResults> imple
 
     @Override
     public List<LabTestResults> findByLabPatientPhysicialInfoId(Integer labid) {
-        Query query = createQuery("r", "r.labPatientPhysicianInfoId = :labid");
+        TypedQuery<LabTestResults> query = createQuery("r", "r.labPatientPhysicianInfoId = :labid");
         query.setParameter("labid", labid);
         return query.getResultList();
     }

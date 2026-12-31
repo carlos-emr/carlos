@@ -36,6 +36,7 @@ import java.util.Date;
 import java.util.List;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.TypedQuery;
 
 import io.github.carlos_emr.carlos.commn.model.ScheduleHoliday;
 import org.springframework.stereotype.Repository;
@@ -47,10 +48,9 @@ public class ScheduleHolidayDaoImpl extends AbstractDaoImpl<ScheduleHoliday> imp
         super(ScheduleHoliday.class);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<ScheduleHoliday> findAll() {
-        Query query = createQuery("x", null);
+        TypedQuery<ScheduleHoliday> query = createQuery("x", null);
         return query.getResultList();
     }
 
