@@ -4449,8 +4449,8 @@
     "Reviewed the favourites of a prescriber. RxPrescriptionData loses deleteFavorite: its only caller now deletes through FavoriteDao, in RxFavoriteService, after the row is locked and its owner is checked. Reading, staging and storing a favourite are the same, and the CDS mappings are unchanged."
   ],
   "reviewedImplementationSha256": {
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "4b2828c1a38d1eb9fcda236f7bc533977a1390d4d5b860a7abd82d8136121295",
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": "6003a95a621894b03c3d221dcca5f15b406751924355cde3ed9a82f870f569d7",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "23b4a30073ee0e40c705ca8ac4bcffe514f8ab35de5f4e4d6510d0596703f6eb",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": "6da43d4be08f15b9d6855df87c8114141670950814c6b3accd04141abf909fdc",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "5a3bf7b44aa1b0d45d61f4941ed7c0bbec4696b15615bfa596e3d48e90c94420",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "ba309e94cfcca1859ac9fbea539f91b4b0517ce67fd5de87427e5cfb4ec5cc18",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNoteExt.java": "a1fa6312b7ad88d02e86f05a8818463af47a45219fee0f17d411c4ea67fa43b4",
