@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.catalog.SampleGeneration;
 import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
 import io.github.carlos_emr.carlos.form.engine.contract.DeclaredContracts;
@@ -52,6 +53,8 @@ public final class F40Rehearsal {
             List.of("r_rps", "r_rpi", "r_rmpi", "r_ir", "r_arm"),
             List.of("a_aps", "a_api", "a_ampi", "a_tp"),
             List.of("o_sp", "o_pe", "o_d", "o_pns"));
+
+    private static final String REFERRED_BY = "Dr \"Sam\" O'Neil & <Co>";
 
     private F40Rehearsal() { }
 
@@ -84,39 +87,28 @@ public final class F40Rehearsal {
                     database.drafts(), database.deliveries(), database.transactions(), List::of));
             site.patient = PATIENT;
             site.forms.province = province;
-            site.forms.register("Mental Health", "../form/formmentalhealth.jsp?demographic_no=", SOURCE, 1);
+            // Enable the province's actual menu registration in the synthetic clinic only.
+            String address = database.one("SELECT form_value FROM encounterForm WHERE form_table = ?", SOURCE);
+            site.forms.register("Mental Health", address, SOURCE, 1);
             site.forms.inventory.add(database.directory().source(SOURCE).orElseThrow());
             site.install(plan);
             site.forms.granted.put(MANIFEST, catalog.grantedSources(MANIFEST));
             site.facts.putAll(Map.of("provider.lastName", "FAKE-Doc", "provider.firstName", "Ada", "patient.rosterStatus", "RO",
                     "patient.phone", "1".repeat(41), "patient.firstName", "FAKE-Test", "patient.lastName", "FAKE-Store"));
-            var router = new NativeFormRouter(catalog, site.forms.registry);
-            var query = Map.of("demographic_no", new String[]{String.valueOf(PATIENT)}, "formId", new String[]{"latest"});
-            assertThat(router.claim("/form/formmentalhealth.jsp", query).orElseThrow().url()).contains("form=" + ID, "formId=latest");
-            var history = new ChartHistory(catalog, new FormAvailability(catalog, database.backends()), database.directory(),
-                    site.forms.access(), site.forms.registry, site.forms.merges);
-            assertThat(history.chart(site.user, PATIENT).offered()).anyMatch(offer -> ID.equals(offer.formId()) && offer.writable());
-            site.forms.privileges.add(new PrivilegeRow("_formMentalHealth", "101", "o", 0));
-            assertThat(history.chart(site.user, PATIENT).offered()).noneMatch(offer -> ID.equals(offer.formId()));
-            assertThatThrownBy(() -> site.open(ID, "new")).isInstanceOf(FormRefusal.class);
-            site.forms.privileges.clear();
-            site.forms.locked.add(PATIENT);
-            assertThatThrownBy(() -> site.open(ID, "new")).isInstanceOf(SecurityException.class);
-            site.forms.locked.clear();
+            var history = history(site, catalog, database);
+            checkAccess(site, history);
+            checkAddresses(new NativeFormRouter(catalog, site.forms.registry));
 
             var renderer = new PdfReportRenderer(HtmlPdfTestServices.newService());
             site.day("2026-03-10");
             var opened = site.open(ID, "latestOrNew");
             if (mode.equals("mapped")) {
                 assertThat(opened.page()).isEqualTo("page-2");
-                assertThat(opened.record().answers().values().get("r_rps1").isRecorded()).isFalse();
-                assertThat(print(site, renderer, opened, 1)).contains("communication problem (30)", "communication problem (31)",
-                        "99 (this number is not in the list)", "49 (this number is not in the list)", "ab", "FAKE prior");
+                checkHistoricalReferral(site, renderer, opened);
                 site.save(FakeClinic.edit(opened.token()).page("page-3").set("o_outComments", "FAKE outcome only"));
                 opened = site.open(ID, "latest");
                 assertThat(opened.page()).isEqualTo("page-3");
-                assertThat(print(site, renderer, opened, 1)).contains("communication problem (30)", "communication problem (31)",
-                        "99 (this number is not in the list)", "49 (this number is not in the list)", "ab", "FAKE prior");
+                checkHistoricalReferral(site, renderer, opened);
             } else {
                 assertThat(opened.initial().get("c_referredBy").text()).isEqualTo("FAKE-Doc, Ada");
                 assertThat(opened.initial().getOrDefault("c_homePhone", Answer.NULL).isRecorded()).isFalse();
@@ -125,22 +117,9 @@ public final class F40Rehearsal {
             var revisions = new LinkedHashMap<Integer, String>();
             for (int stage = 1; stage <= 3; stage++) {
                 String name = STAGES.get(stage - 1);
-                String path = "/form/formmh" + name;
                 String page = "page-" + stage;
-                assertThat(router.claim(path, query).orElseThrow().url()).contains("page=" + page);
-                assertThat(router.claim(path + "print.jsp", query).orElseThrow().url()).contains("page=" + page, "view=print");
                 var edit = FakeClinic.edit(opened.token()).page(page);
-                for (String list : LISTS.get(stage - 1)) {
-                    for (int slot = 1; slot <= 3; slot++) {
-                        String value = Integer.toString(slot);
-                        edit.set(list + slot, value);
-                        expected.put(list + slot, Answer.of(value));
-                    }
-                    edit.set(list + "Other", "FAKE " + list);
-                    expected.put(list + "Other", Answer.of("FAKE " + list));
-                }
-                if (stage == 2) edit.set("a_formDate", "2026-03-12").set("a_specialist", "FAKE assessor");
-                if (stage == 3) edit.set("o_formDate", "2026-03-13").set("o_specialist", "FAKE closer").set("o_numVisits", "123");
+                fill(edit, stage, expected);
                 site.day("2026-03-1" + stage);
                 var saved = site.save(edit).record();
                 assertThat(saved.author()).isEqualTo("101");
@@ -153,29 +132,93 @@ public final class F40Rehearsal {
                 if (mode.equals("mapped")) assertThat(opened.page()).isEqualTo(page);
                 assertThat(opened.record().answers().values()).containsAllEntriesOf(expected);
                 String paper = print(site, renderer, opened, stage);
+                assertThat(paper).contains(REFERRED_BY);
                 for (String list : LISTS.get(stage - 1)) assertThat(paper).contains("FAKE " + list);
                 if (stage == 2) assertThat(paper).contains("2026/03/12", "FAKE assessor");
                 if (stage == 3) assertThat(paper).contains("2026/03/13", "FAKE closer", "123", "Disposition");
                 System.out.println(province + " " + mode + " " + name + " saved, reopened and printed " + saved.ref());
             }
+            site.forms.active.clear();
+            site.forms.releases.clear();
+            assertThatThrownBy(() -> site.open(ID, "latest")).isInstanceOf(FormRefusal.class);
             for (String state : List.of("absent", "removed", "unreadable", "unapproved")) {
                 var missing = SampleGeneration.open(sites.resolve(state), compiler, database.inventory(), province);
                 assertThat(missing.active(ID)).isEmpty();
-                var unavailable = new ChartHistory(missing, new FormAvailability(missing, database.backends()), database.directory(),
-                        site.forms.access(), site.forms.registry, site.forms.merges).chart(site.user, PATIENT);
+                var unavailable = history(site, missing, database).chart(site.user, PATIENT);
                 assertThat(unavailable.offered()).noneMatch(offer -> offer.label().equals("Mental Health"));
-                assertThat(unavailable.records()).hasSizeGreaterThanOrEqualTo(3).allMatch(entry -> entry.problem() != null);
+                assertThat(unavailable.records()).hasSize(mode.equals("mapped") ? 5 : 3).allMatch(entry -> entry.problem() != null);
             }
             var restored = SampleGeneration.open(sites.resolve("active"), compiler, database.inventory(), province);
             site.install(restored.release(MANIFEST).orElseThrow());
             assertThat(site.open(ID, "latest").record().answers().values()).containsAllEntriesOf(expected);
             for (var entry : revisions.entrySet()) {
                 var prior = site.open(ID, entry.getValue());
-                assertThat(print(site, renderer, prior, entry.getKey())).contains("FAKE " + LISTS.get(entry.getKey() - 1).getFirst());
+                assertThat(print(site, renderer, prior, entry.getKey())).contains(REFERRED_BY, "FAKE " + LISTS.get(entry.getKey() - 1).getFirst());
             }
             if (mode.equals("generic")) assertThat(database.one("SELECT COUNT(*) FROM formMentalHealth")).isEqualTo("0");
             System.out.println(province + " " + mode + " unavailable, restored and reprinted all three revisions");
         }
+    }
+
+    private static ChartHistory history(FakeClinic site, FormCatalog catalog, StoreDatabase database) {
+        return new ChartHistory(catalog, new FormAvailability(catalog, database.backends()), database.directory(),
+                site.forms.access(), site.forms.registry, site.forms.merges);
+    }
+
+    private static void checkAccess(FakeClinic site, ChartHistory history) {
+        assertThat(history.chart(site.user, PATIENT).offered()).anyMatch(offer -> ID.equals(offer.formId()) && offer.writable());
+        site.forms.privileges.add(new PrivilegeRow("_formMentalHealth", "101", "o", 0));
+        assertThat(history.chart(site.user, PATIENT).offered()).noneMatch(offer -> ID.equals(offer.formId()));
+        assertThatThrownBy(() -> site.open(ID, "new")).isInstanceOf(FormRefusal.class);
+        site.forms.privileges.clear();
+        site.forms.locked.add(PATIENT);
+        assertThatThrownBy(() -> site.open(ID, "new")).isInstanceOf(SecurityException.class);
+        site.forms.locked.clear();
+    }
+
+    private static void checkAddresses(NativeFormRouter router) throws Exception {
+        var query = new LinkedHashMap<String, String[]>();
+        query.put("demographic_no", new String[]{String.valueOf(PATIENT)});
+        query.put("formId", new String[]{"latest"});
+        assertThat(router.claim("/form/formmentalhealth.jsp", query).orElseThrow().url()).contains("form=" + ID, "formId=latest");
+        query.put("formname", new String[]{"Mental Health"});
+        assertThat(router.claim("/form/forwardshortcutname", query).orElseThrow().url()).contains("form=" + ID, "formId=latestOrNew");
+        query.remove("formname");
+        query.put("formId", new String[]{"41"});
+        for (int stage = 1; stage <= STAGES.size(); stage++) {
+            String view = "formmh" + STAGES.get(stage - 1);
+            String path = "/form/" + view;
+            String page = "page=page-" + stage;
+            assertThat(router.claim(path, query).orElseThrow().url()).contains(page, "formId=41");
+            assertThat(router.claim(path + "print.jsp", query).orElseThrow().url()).contains(page, "formId=41", "view=print");
+            query.put("form_link", new String[]{view + ".jsp"});
+            assertThat(router.claim("/form/forwardname", query).orElseThrow().url()).contains(page, "formId=41");
+            query.remove("form_link");
+        }
+    }
+
+    private static void checkHistoricalReferral(FakeClinic site, PdfReportRenderer renderer, OpenedForm opened) throws Exception {
+        var values = opened.record().answers().values();
+        assertThat(values.get("r_rps1").isRecorded()).isFalse();
+        assertThat(values).containsEntry("r_rps2", Answer.of("49")).containsEntry("r_rps3", Answer.of("ab"))
+                .containsEntry("r_rpi1", Answer.of("30")).containsEntry("r_rpi2", Answer.of("31")).containsEntry("r_rpi3", Answer.of("99"));
+        assertThat(print(site, renderer, opened, 1)).contains("communication problem (30)", "communication problem (31)",
+                "99 (this number is not in the list)", "49 (this number is not in the list)", "ab", "FAKE prior");
+    }
+
+    private static void fill(FakeClinic.Edit edit, int stage, Map<String, Answer> expected) {
+        for (String list : LISTS.get(stage - 1)) {
+            for (int slot = 1; slot <= 3; slot++) {
+                String value = Integer.toString(slot);
+                edit.set(list + slot, value);
+                expected.put(list + slot, Answer.of(value));
+            }
+            edit.set(list + "Other", "FAKE " + list);
+            expected.put(list + "Other", Answer.of("FAKE " + list));
+        }
+        if (stage == 1) edit.set("c_referredBy", REFERRED_BY);
+        if (stage == 2) edit.set("a_formDate", "2026-03-12").set("a_specialist", "FAKE assessor");
+        if (stage == 3) edit.set("o_formDate", "2026-03-13").set("o_specialist", "FAKE closer").set("o_numVisits", "123");
     }
 
     private static String print(FakeClinic site, PdfReportRenderer renderer, OpenedForm opened, int stage) throws Exception {

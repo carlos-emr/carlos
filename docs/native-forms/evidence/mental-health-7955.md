@@ -25,17 +25,19 @@ The test reads each rendered PDF with PDFBox and repeats the print after restori
 | BC | Generic revisions | 1 | 2 | 3 |
 
 * The Java rehearsal uses the installed catalog, router, storage, lifecycle, history and PDF renderer with
-  a simulated user, registry and chart facts. It checks patient lockout, role exclusion, the referring provider
-  and saving author. The first mapped record opens Assessment from `assessment/ /`. A change on Outcome
+  a simulated user and chart facts. It enables the provincial seed address in the test registry and checks
+  the shortcut, saved links, patient lockout, role exclusion, referring provider and saving author. The first mapped record opens Assessment from `assessment/ /`. A change on Outcome
   keeps the blank, 30, 31, 49, 99, nonnumeric answer and Other text on Referral. Generic storage leaves
   the original table empty and has no last-page column. Stage addresses explicitly select their page.
 * Each subsequent save supplies only the current stage's fields. All 39 slots and 13 Other texts survive.
-  The reports include the assessment and termination dates, specialists and visit count (COR-50).
+  The referring provider retains punctuation in all three PDFs and their reprints. The reports include the assessment and termination dates, specialists and visit count (COR-50).
   The two duplicate labels print with different numbers. Unknown numbers including 99 print with an
   explanation and the rest of the page (COR-215).
 * With the folder absent, package removed, invalid CURRENT, or a package present without policy approval,
   the chart retains history with unavailable actions and offers no original writer. A stale original POST
   is covered separately by `Frm2ActionMethodGuardUnitTest` and `RemovedFormsUnitTest`. See also #7947.
+  `LegacyPageRedirectFilterUnitTest` checks that all seven original JSP bookmarks carry the patient
+  and revision to the extensionless action even when the site has no usable package.
 * Headless Chromium uses the real browser runtime with the synthetic HTTP harness. ON and BC each showed
   the warning for TE and cleared it for RO. Mouse and keyboard selected 30 and 31. Three confirmed saves
   retained the comments and provider punctuation on reopen. The print links requested `page1`, `page2`
