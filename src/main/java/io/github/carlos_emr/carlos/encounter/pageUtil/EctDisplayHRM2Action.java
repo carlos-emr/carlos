@@ -36,9 +36,11 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Populates the eChart left navigation bar with Hospital Report Manager (HRM) documents
@@ -124,17 +126,14 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
             return true;
         }
 
-        OscarLogDao oscarLogDao = resolveOptionalOscarLogDao();
         String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
+        Set<String> readIds = findReadReportIds(providerNo, documents);
 
         List<QuickOpenEntry> quickOpenEntries = new ArrayList<>();
         Map<String, Integer> reportsPerKey = new HashMap<>();
         for (HashMap<String, ? extends Object> doc : documents) {
-            if (doc == null || doc.get("id") == null) {
-                continue;
-            }
-            String reportId = String.valueOf(doc.get("id")).trim();
-            if (!isPositiveAsciiDigits(reportId)) {
+            String reportId = validReportId(doc);
+            if (reportId == null) {
                 continue;
             }
 
@@ -168,18 +167,9 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
                     + (shownDate.isEmpty() ? "" : "(" + shownDate + ")");
 
             // The chart's style sheet paints over the row colour, so the mark is text, as for unread labs.
-            String unreadMark = "";
-            String bgColour = DEFAULT_BG_COLOUR;
-            if (oscarLogDao != null && providerNo != null && !providerNo.isEmpty()) {
-                try {
-                    if (!oscarLogDao.hasRead(providerNo, "hrm", reportId)) {
-                        unreadMark = "*";
-                        bgColour = UNREAD_BG_COLOUR;
-                    }
-                } catch (RuntimeException ignored) {
-                    bgColour = DEFAULT_BG_COLOUR;
-                }
-            }
+            boolean unread = readIds != null && !readIds.contains(reportId);
+            String unreadMark = unread ? "*" : "";
+            String bgColour = unread ? UNREAD_BG_COLOUR : DEFAULT_BG_COLOUR;
             item.setTitle(unreadMark + SafeEncode.forHtmlContent(truncatedTitle) + unreadMark);
             item.setBgColour(bgColour);
 
@@ -200,9 +190,29 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
     private record QuickOpenEntry(String key, String reportId, String popupInvocation, String bgColour) {
     }
 
-    private static OscarLogDao resolveOptionalOscarLogDao() {
+    private static String validReportId(Map<String, ?> document) {
+        String id = document == null ? "" : Objects.toString(document.get("id"), "").trim();
+        return isPositiveAsciiDigits(id) ? id : null;
+    }
+
+    /** An empty set means no reports were read. A null result keeps the display neutral. */
+    private static Set<String> findReadReportIds(String providerNo, List<? extends Map<String, ?>> documents) {
+        if (providerNo == null || providerNo.isBlank()) {
+            return null;
+        }
+        Set<String> reportIds = new LinkedHashSet<>();
+        for (Map<String, ?> document : documents) {
+            String id = validReportId(document);
+            if (id != null) {
+                reportIds.add(id);
+            }
+        }
+        if (reportIds.isEmpty()) {
+            return null;
+        }
         try {
-            return SpringUtils.getBean(OscarLogDao.class);
+            OscarLogDao logDao = SpringUtils.getBean(OscarLogDao.class);
+            return logDao == null ? null : logDao.findReadContentIds(providerNo, "hrm", reportIds);
         } catch (RuntimeException ignored) {
             return null;
         }
