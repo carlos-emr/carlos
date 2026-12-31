@@ -50,9 +50,22 @@ class SigInterpretationUnitTest {
                 .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
         assertThat(SigParser.parse("2 tablets at once BID x 1 day", ProductContext.EMPTY)
                 .suggestedQuantity()).isEqualTo(4);
-        SigTokens tokens = SigLexer.tokenize("Max 2 tablets ONCE");
-        var limit = new SigPhraseScan(tokens, ProductForm.of("TABLET")).supplies.maximum(0);
-        assertThat(tokens.at(limit.next()).word()).isEqualTo("once");
+    }
+
+    @Test
+    void shouldLeaveOnceWithTheSchedule_whenItIsBareOrHyphenated() {
+        for (String frequency : List.of("ONCE", "once-daily", "once-a-day")) {
+            SigTokens tokens = SigLexer.tokenize("Max 2 tablets " + frequency);
+            var limit = new SigPhraseScan(tokens, ProductForm.of("TABLET")).supplies.maximum(0);
+            assertThat(tokens.at(limit.next()).word()).as(frequency).isEqualTo("once");
+            assertThat(limit.phrase().days()).as(frequency).isNotEqualTo(SigPhrase.Maximum.ONE_DOSE);
+        }
+        for (String frequency : List.of("once daily", "once-daily", "once-a-day")) {
+            String daily = "1 tablet BID x 1 day. Max 1 tablet " + frequency;
+            ParsedSig answer = SigParser.parse(daily, ProductContext.ofForm("TABLET"));
+            assertThat(answer.noQuantityReason()).as(frequency).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+            assertThat(answer.suggestedQuantityText()).isEmpty();
+        }
     }
 
     @Test

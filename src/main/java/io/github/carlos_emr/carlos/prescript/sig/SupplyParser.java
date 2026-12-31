@@ -220,10 +220,8 @@ final class SupplyParser {
         if (tokens.is(i, "per", "each", "/") && tokens.is(i + 1, "dose", "administration", "application", "time")) {
             return i + 2;
         }
-        // The lexer emits "once" for both a bare schedule and joined "(all) at once".
-        // Let the lexer decide what separates the words, including nonbreaking spaces.
-        if (tokens.is(i, "once")) {
-            return SigText.sameAscii(tokens.at(i).text(), "once") ? -1 : i + 1;
+        if (SigLexer.isAtOnce(tokens.at(i))) {
+            return i + 1;
         }
         if (!tokens.is(i, "at")) {
             return -1;
