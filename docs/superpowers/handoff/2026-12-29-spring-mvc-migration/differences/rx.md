@@ -92,6 +92,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - A course whose end lies after the year 9999 (more than about 2.9 million days) is refused at the card with the message for a wrong duration or a wrong number of repeats; before, the drug was stored without an end date and nothing said so.
     A course that comes from the text of the directions is stored as before. Test: `RxWriteScriptControllerCardCorrectionUnitTest`.
   - `/rx/WriteScript`, `/carlosrx/WriteScript` with an unknown `parameterValue`: 400, before an empty 200. Test: `RxWriteScriptControllerWriteIsolationUnitTest`.
+  - The two pages that search for a drug (`rx/SearchDrug3.jsp`, `carlosrx/SearchDrug.jsp`) end after they have sent the user away: to `acctLocked.html` when the prescriptions of the patient are locked, to `error.html` when they are not open.
+    Before, the page was still put together, with all its queries, and thrown away. Test: `RxPageOutputEncodingJspIntegrationTest`.
 
 ## Nothing reaches it
 

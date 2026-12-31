@@ -115,14 +115,20 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
      dereferences the bean (#3908). --%>
 <% { RxSessionBean rxResolvedBean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r"); if (rxResolvedBean != null) { pageContext.setAttribute("RxSessionBean", rxResolvedBean); } else { response.sendRedirect("error.html"); return; } } %>
 <c:if test="${empty pageScope.RxSessionBean}">
-  <% response.sendRedirect("error.html"); %>
+  <% authed = false; %>
 </c:if>
 <c:if test="${not empty pageScope.RxSessionBean}">
   <c:set var="bean" value="${pageScope.RxSessionBean}" scope="page" />
   <c:if test="${not bean.valid}">
-    <% response.sendRedirect("error.html"); %>
+    <% authed = false; %>
   </c:if>
 </c:if>
+<%
+    if (!authed) {
+        response.sendRedirect("error.html");
+        return;
+    }
+%>
 <c:set var="ctx" value="${pageContext.request.contextPath}" />
 <c:set var="rxActionPath" value="carlosrx"/>
 <%
@@ -141,9 +147,14 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
 <security:oscarSec roleName="<%=roleName2$%>"
     objectName='<%="_rx$"+demoNo%>' rights="o"
     reverse="<%=false%>">
-    <fmt:message key="demographic.demographiceditdemographic.accessDenied"/>
-    <% response.sendRedirect(request.getContextPath() + "/acctLocked.html"); %>
+    <% authed = false; %>
 </security:oscarSec>
+<%
+    if (!authed) {
+        response.sendRedirect(request.getContextPath() + "/acctLocked.html");
+        return;
+    }
+%>
 
 <%
     LoggedInInfo loggedInInfo=LoggedInInfo.getLoggedInInfoFromSession(request);
