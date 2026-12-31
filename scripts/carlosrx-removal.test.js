@@ -38,7 +38,7 @@ function fixture(action) {
     fields.quantity_42.value = '10';
     context.updateQty(fields.quantity_42, {id: action});
     const calculation = requests.shift();
-    assert.equal(calculation.url, '/carlosrx/WriteScript');
+    assert.equal(calculation.url, '/carlosrx/writeScriptUpdateQuantity');
     assert.equal(calculation.synchronous, false);
     if (action === 'reset') context.resetStash();
     else context.deletePrescribe('42', 'original');

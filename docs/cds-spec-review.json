@@ -3657,7 +3657,9 @@
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java",
-        "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java"
+        "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java",
+        "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java",
+        "src/main/java/io/github/carlos_emr/carlos/prescript/service/RxSavedDrugService.java"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
       "tests": [
@@ -4433,7 +4435,8 @@
     "Reviewed CaseManagementIssueDAO and its implementation for the issue list of the note editor. Of an issue that is stored already, the editor's save writes only the status that it changed; the new findForUpdate reads one row under a lock. The methods that the CDS import and export call, and the columns they read and write, are unchanged.",
     "Reviewed CdsExportImmunizationFieldReconciler after a comment got the name of the class that stores the preventions of the prevention window (PreventionRecordController). The reconciler and its mappings are unchanged. PreventionForm stores the same details under the same names as before.",
     "Reviewed RxPrescriptionData and RxWriteScriptController after two changes. A length or a number of repeats typed at a card is refused when the end of the course lies after the year 9999, which no end date can hold; stored and imported courses are read as before. The unused method that replaced the notes of a printed prescription without comparing them is gone. The fields that the CDS medication readers take and their mappings are unchanged.",
-    "Reviewed RxWriteScriptController and RxStashSaveService after the code of the retired full-page form left them: the second way to change and save a single staged prescription, which no request reached. The cards change and save prescriptions as before; dates, course, amount, unit and repeats of the stored row come from the same code. Two tests named as evidence for the course of a favourite now drive the cards."
+    "Reviewed RxWriteScriptController and RxStashSaveService after the code of the retired full-page form left them: the second way to change and save a single staged prescription, which no request reached. The cards change and save prescriptions as before; dates, course, amount, unit and repeats of the stored row come from the same code. Two tests named as evidence for the course of a favourite now drive the cards.",
+    "Reviewed RxWriteScriptController after it was divided by operation. The change of a card stays in it; the check of the submitted cards, the end date of a favourite course included, is in RxSubmittedCardsValidator, and the copy of a drug whose mark for long-term medication changes is in RxSavedDrugService; both are named as readers. What is read from and written to a drug row is unchanged. CdsExportNativeMedicationMapper, UniqueMedicationList and RxStashSaveService changed in a comment, and RxStashSaveService holds the token of a submitted draft that the controller computed."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "4b2828c1a38d1eb9fcda236f7bc533977a1390d4d5b860a7abd82d8136121295",
@@ -4488,7 +4491,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergedChartMapper.java": "62ee0fc40010db12a6a0d09585bba4bbf04fbe84ef8ac082492823b3fe1ff47e",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergedChartReadMe.java": "4e53e548c1ba130765e4ff1b49c6803bbd96cd2f70aac95022169dc89551a954",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeFieldAssessments.java": "c88b47a6e8333105a8fa4751bc16e0c985c2764adc6c255e87354d1b35f91f4e",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapper.java": "52642220a2fb2b84476cbbccec758123bc8095a47121cdd338ba564514e9df2b",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeMedicationMapper.java": "3981a5eb7c8795754e9c2b1a63339163d69c23013e93fa62b75abe9d7faa4be1",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPersonalContactMapper.java": "cf527d1dd97f8e2ee15e5a6027054cb870586953ea6ea75ca86999394fd5e7b1",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPharmacyMapper.java": "66437e9ef35c18198184b5e1d1defc2e4ba6733387fc7a987a0892d0e2c4d0eb",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPreparedMedicationMapper.java": "abf51ca1f7eec99c3b50262afe43acf8258dd83e5383636635736939fa6cef3c",
@@ -4573,9 +4576,11 @@
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationActivity.java": "5d55dc78920be91c18804bd0f19307836fdc51c8941e3a9894a2b68efd0ca371",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java": "3ff2bfb59ff0ac3340fe48fc57890ac46bcc6c76d28e3a6029c00890d857e7ac",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "e4430d7e82cce76316f081d21aefd9f4d4dac70973955a81a556bb49e0990a0d",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": "152afcce29bd54caeadaa2675bbf620fcc561f7beec01934eae43e4805a3fc1c",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java": "6e261d66c2ee2fac2fd0b4f128eeac393fdf42c0da2bb23229bdf92af7abf26b",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java": "43f5a8ae7c6638a6d88056169963ce431f321711670c6caa03cf4ad83d457827",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": "f45961aef8d37aeb7d0b48c7d2c72a260fed5f6e0f9c3976f37ded1b29470836",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java": "6b651f1cf045c2d538d6227a94d5fdf000511774c4700b3c7f17ca7a2c457082",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java": "890bb93a51f9b2ea7bbc9c83a593c04cce21af9d0d5574526ae42c217e65410a",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java": "286133e86ec1a9566bf022ca25f0b7761743d8f8319d12538116a32a56ba1c4b",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/service/RxSavedDrugService.java": "72657204db3409f6ab17da7bfcb8d756c387de173299b119fc8f11e3652e5228",
     "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "4dc93785133ddc72d2099995c6484ee5403c68ef1f06074563e2296465f36784",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionCatalogue.java": "c215c86cee6e3a8eb37a963e8852b651465919d58f2b59d144789bea8f8a4c6c",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "b40545bc54d01abe41e08a19e2f4e1c1f996d2aab59f7c8d99d502a0dcd0b857",

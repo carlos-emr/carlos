@@ -52,8 +52,7 @@ async function prepareRx(s) {
 
 async function saveOnly(rx) {
   const [response] = await Promise.all([
-    rx.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname.endsWith('/rx/WriteScript')
-      && new URL(r.url()).searchParams.get('parameterValue')==='updateSaveAllDrugs'),
+    rx.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname.endsWith('/rx/writeScriptSaveAllDrugs')),
     rx.locator('#saveOnlyButton').click(),
   ]);
   h.assert(response.status()===200, `Save Only answered HTTP ${response.status()}`);

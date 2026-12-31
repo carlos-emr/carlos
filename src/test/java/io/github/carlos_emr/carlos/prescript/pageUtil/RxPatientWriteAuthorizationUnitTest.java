@@ -144,18 +144,16 @@ class RxPatientWriteAuthorizationUnitTest {
 
     static Stream<Arguments> writePaths() {
         List<String> paths = List.of(
-                "clearPending",
+                "page.clearCards", "page.deleteCard", "page.addDrug", "page.addCustomDrug", "page.addNote",
+                "page.add", "page.remove", "page.parseInstructions", "page.updateQuantity",
+                "page.updateSpecialInstruction", "page.updateProperty", "page.saveCustomName",
+                "page.changeToCustomDrug", "page.saveCards", "page.updateLongTermStatus",
+                "page.answerForm", "page.previewQuantity",
                 "deleteRx.Delete2", "deleteRx.clearStash", "deleteRx.clearReRxDrugList", "deleteRx.Discontinue",
-                "stash.deletePrescribe",
                 "addFavorite.execute", "addFavorite.addFav2",
                 "addFavorite.savedDrug", "addFavorite.savedDrugAjax",
                 "useFavorite.execute", "useFavorite.useFav2",
                 "chooseDrug",
-                "writeScript.updateAndPrint", "writeScript.updateSaveAllDrugs", "writeScript.updateLongTermStatus",
-                "writeScript.updateReRxDrug", "writeScript.saveCustomName", "writeScript.newCustomNote",
-                "writeScript.newCustomDrug", "writeScript.normalDrugSetCustom", "writeScript.createNewRx",
-                "writeScript.updateDrug", "writeScript.updateSpecialInstruction", "writeScript.updateProperty",
-                "writeScript.previewLegacyQuantity",
                 "rePrescribe.represcribe", "rePrescribe.represcribe2", "rePrescribe.represcribeMultiple",
                 "rePrescribe.saveReRxDrugIdToStash", "rePrescribe.repcbAllLongTerm",
                 "rePrescribe.saveDigitalSignature", "rePrescribe.reprint", "rePrescribe.reprint2",
@@ -479,9 +477,8 @@ class RxPatientWriteAuthorizationUnitTest {
 
     static Stream<Arguments> readPaths() {
         List<String> reads = List.of("viewScript.preview",
-                "writeScript.listPreviousInstructions", "writeScript.getInstructionsAutocomplete",
-                "writeScript.iterateStash", "writeScript.page",
-                "stash.setStashIndex", "stash.edit");
+                "page.listPreviousInstructions", "page.suggestInstructions",
+                "page.showCards", "page.showPrescribingPage", "page.editCard");
         return reads.stream().flatMap(read -> Stream.of(
                 Arguments.of(read, "patient read"), Arguments.of(read, "record access")));
     }
@@ -505,18 +502,12 @@ class RxPatientWriteAuthorizationUnitTest {
                 request.setMethod("GET");
                 newController(RxViewScriptController.class, mock(io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService.class)).execute(request, response);
             };
-            case "writeScript.listPreviousInstructions" -> () -> newController(RxWriteScriptController.class).listPreviousInstructions(request, response);
-            case "writeScript.getInstructionsAutocomplete" -> () -> newController(RxWriteScriptController.class).getInstructionsAutocomplete(request, response);
-            case "writeScript.iterateStash" -> () -> newController(RxWriteScriptController.class).iterateStash(request);
-            case "writeScript.page" -> () -> newController(RxWriteScriptController.class).execute(request, response);
-            case "stash.setStashIndex" -> () -> newController(RxStashController.class).setStashIndex(request, response);
-            case "stash.edit" -> () -> {
-                RxStashController action = newController(RxStashController.class);
-                RxStashForm form = new RxStashForm();
-                form.setAction("edit");
-                action.execute(request, response, form);
+            default -> () -> {
+                if ("page.showPrescribingPage".equals(path)) {
+                    request.setMethod("GET");
+                }
+                new PrescribingPage().send(path.substring("page.".length()), request, response);
             };
-            default -> throw new IllegalArgumentException("unknown read path " + path);
         };
 
         assertThatThrownBy(read)
@@ -550,11 +541,6 @@ class RxPatientWriteAuthorizationUnitTest {
     private ThrowingCallable call(String path) {
         long cardKey = bean.getStashItem(0).getRandomId();
         switch (path) {
-            case "clearPending":
-                return () -> {
-                    RxClearPendingController action = newController(RxClearPendingController.class);
-                    action.execute(request, response, "");
-                };
             case "deleteRx.Delete2":
                 request.setParameter("deleteRxId", "prefix_77");
                 return () -> newController(RxDeleteRxController.class).Delete2(request, response);
@@ -566,10 +552,6 @@ class RxPatientWriteAuthorizationUnitTest {
                 request.setParameter("drugId", "77");
                 request.setParameter("reason", "other");
                 return () -> newController(RxDeleteRxController.class).Discontinue(request, response);
-            case "stash.deletePrescribe":
-                request.setParameter("randomId", String.valueOf(cardKey));
-                request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
-                return () -> newController(RxStashController.class).deletePrescribe(request, response);
             case "addFavorite.execute":
                 return () -> {
                     RxAddFavoriteController action = newController(RxAddFavoriteController.class);
@@ -604,10 +586,6 @@ class RxPatientWriteAuthorizationUnitTest {
                 return () -> newController(RxUseFavoriteController.class).useFav2(request, response);
             case "chooseDrug":
                 return () -> newController(RxChooseDrugController.class).execute(request, response);
-            case "writeScript.updateAndPrint":
-                request.setParameter("action", "updateAndPrint");
-                request.setParameter("draftRevision_" + cardKey, bean.getStashItem(0).getDraftRevision());
-                return () -> newController(RxWriteScriptController.class).execute(request, response);
             case "rePrescribe.represcribe":
                 return () -> {
                     RxRePrescribeController action = newController(RxRePrescribeController.class);
@@ -665,29 +643,25 @@ class RxPatientWriteAuthorizationUnitTest {
                 request.setParameter("method", "archiveReason");
                 return () -> newController(RxReasonController.class).execute(request, response, PageRequests.messages());
             default:
-                return writeScript(path.substring("writeScript.".length()), cardKey);
+                return onPrescribingPage(path.substring("page.".length()), cardKey);
         }
     }
 
-    private ThrowingCallable writeScript(String dispatch, long cardKey) {
-        request.setParameter("parameterValue", dispatch);
+    private ThrowingCallable onPrescribingPage(String operation, long cardKey) {
         request.setParameter("randomId", String.valueOf(cardKey));
         request.setParameter("ltDrugId", "77");
         request.setParameter("isLongTerm", "true");
         request.setParameter("reRxDrugId", "55");
-        // Use each real card request so the test reaches its patient-level check.
-        // An unrelated action would be refused as a stale form before dispatch.
-        if ("updateReRxDrug".equals(dispatch)) {
-            request.setParameter("action", "removeFromReRxDrugIdList");
-        } else if ("updateDrug".equals(dispatch)) {
-            request.setParameter("action", "parseInstructions");
-        }
+        request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
+        request.setParameter("draftRevision_" + cardKey, bean.getStashItem(0).getDraftRevision());
+        // What the form of the retired full-page editor sends.
+        request.setParameter("action", "updateAndPrint");
         request.setParameter("customName", "custom");
         request.setParameter("name", "custom");
         request.setParameter("drugId", "5");
         request.setParameter("specialInstruction", "take with food");
         request.setParameter("elementId", "repeats_" + cardKey);
         request.setParameter("propertyValue", "1");
-        return () -> newController(RxWriteScriptController.class).execute(request, response);
+        return () -> new PrescribingPage().send(operation, request, response);
     }
 }

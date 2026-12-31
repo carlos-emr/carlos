@@ -80,7 +80,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
  * Checks the cards staged in a prescribing window against the page that asks to save them, and saves them
- * as one prescription. {@link RxWriteScriptController} and {@link RxViewScriptController} both save with it.
+ * as one prescription. {@link RxSavePrescriptionController} and {@link RxViewScriptController} both save with it.
  */
 @Service
 class RxStashSaveService {
@@ -120,6 +120,24 @@ class RxStashSaveService {
         this.drugDao = drugDao;
         this.partialDateDao = partialDateDao;
         this.drugReasonDao = drugReasonDao;
+    }
+
+    /**
+     * What identifies the draft that a request saves: its cards and the revisions they were drawn with.
+     *
+     * @return {@code null} if a card is named twice or there are too many
+     */
+    static String submittedDraftToken(HttpServletRequest request) {
+        Map<String, String> versions = new TreeMap<>();
+        Enumeration<String> names = request.getParameterNames();
+        while (names.hasMoreElements()) {
+            String name = names.nextElement();
+            if (!name.startsWith("draftRevision_")) continue;
+            String[] values = request.getParameterValues(name);
+            if (values == null || values.length != 1 || versions.size() >= 1000) return null;
+            versions.put(name.substring("draftRevision_".length()), values[0]);
+        }
+        return RxSubmissionReceiptService.fingerprint(versions);
     }
 
     /**

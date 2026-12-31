@@ -203,7 +203,7 @@ public final class CdsExportNativeMedicationMapper {
         var fields = new LinkedHashMap<>(candidate.assessments());
         var source = row.fields();
         // A native row can hold the import's provenance columns: the Rx page's long-term toggle
-        // (RxWriteScriptController.updateLongTermStatus) saves a copy of an imported prescription
+        // (RxSavedDrugService.changeLongTerm) saves a copy of an imported prescription
         // with them (Prescription.syncDrug) and archives the imported row. The copy is a
         // prescription of this chart. A surviving dispense unit on such a row still needs evidence.
         // cds_dose_text is the dose the Rx page shows (Prescription.getDosageDisplay) and is

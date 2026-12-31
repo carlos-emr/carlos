@@ -24,16 +24,14 @@ const products = [
 
 async function stagePreviewDrug(rx, product) {
   const staging = rx.waitForRequest(request => request.method() === 'POST'
-    && h.pathOnly(request.url()).endsWith('/rx/WriteScript')
-    && new URLSearchParams(request.postData()).get('parameterValue') === 'createNewRx');
+    && h.pathOnly(request.url()).endsWith('/rx/writeScriptNewDrug'));
   // The card is visible before its initial quantity calculation returns. Wait for that card's
   // response and rendered acknowledgement before replacing the directions for this preview.
   const quantity = rx.waitForResponse(async response => {
     const request = response.request();
-    if (request.method() !== 'POST' || !h.pathOnly(request.url()).endsWith('/rx/WriteScript')) return false;
+    if (request.method() !== 'POST' || !h.pathOnly(request.url()).endsWith('/rx/writeScriptUpdateQuantity')) return false;
     const fields = new URLSearchParams(request.postData());
-    return fields.get('parameterValue') === 'updateDrug' && fields.get('action') === 'updateQty'
-      && fields.get('randomId') === new URLSearchParams((await staging).postData()).get('randomId');
+    return fields.get('randomId') === new URLSearchParams((await staging).postData()).get('randomId');
   });
   const [stageRequest, initialQuantity, card] = await Promise.all([
     staging, quantity, stageFromSearch(rx, product.term, product.selection),

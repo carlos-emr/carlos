@@ -128,7 +128,7 @@ public class RxDrugData {
             // programming error: RxDrugRef.getDrug2 and getDrugByDIN both return
             // null for an empty XML-RPC result, and both feed this constructor
             // directly. Dereferencing it threw NullPointerException out of
-            // RxWriteScriptController.createNewRx, which reaches the browser as a 500
+            // RxStashController.addDrug, which reaches the browser as a 500
             // on the staging XHR — so the drug the clinician picked silently
             // failed to stage, with nothing on screen to say why.
             //

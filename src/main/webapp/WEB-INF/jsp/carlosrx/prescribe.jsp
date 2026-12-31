@@ -719,7 +719,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
             jQuery("#siInput_${rxRowId}").autocomplete({
                 source: function(request, response) {
                     jQuery.ajax({
-                        url: "<%= request.getContextPath() %>/carlosrx/search?parameterValue=searchSpecialInstructions",
+                        url: "<%= request.getContextPath() %>/carlosrx/searchSpecialInstructions",
                         type: "POST",
                         data: { query: request.term },
                         dataType: "json",
@@ -793,7 +793,7 @@ jQuery(document).ready(function() {
         source: function(request, response) {
             var randId = this.element[0].id.split("_")[1];
             jQuery.ajax({
-                url: "${ctx}/carlosrx/WriteScript?parameterValue=getInstructionsAutocomplete",
+                url: "${ctx}/carlosrx/writeScriptSuggestInstructions",
                 type: "POST",
                 data: "randomId=" + randId + "&term=" + encodeURIComponent(request.term),
                 dataType: "json",

@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import org.junit.jupiter.params.provider.CsvSource;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -47,7 +46,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,14 +66,13 @@ import static org.mockito.Mockito.when;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
- * Per-patient write isolation for {@link RxWriteScriptController}'s legacy default path and
- * {@code updateLongTermStatus} (#3875): an {@code update*} action or a long-term toggle that names
- * no patient must not change the session's last-opened Rx patient, while a request that names
- * its patient, and the non-update re-render, keep working.
+ * Per-patient write isolation of the prescribing page (#3875): a save, a change of a card or a long-term toggle that
+ * names no patient must not change the session's last-opened Rx patient, while a request that names its patient, and
+ * the page itself, keep working.
  *
  * @since 2026-09-24
  */
-@DisplayName("RxWriteScriptController write isolation")
+@DisplayName("Write isolation of the prescribing page")
 @Tag("unit")
 @Tag("prescript")
 @Tag("security")
@@ -103,7 +100,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private RxSessionBean bean;
     private RxPrescriptionData.Prescription stagedCard;
-    private RxWriteScriptController action;
+    private PrescribingPage page;
     @Mock
     private RxSubmissionReceiptService receipts;
 
@@ -141,7 +138,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         bean.setStashIndex(0);
         RxSessionBeanResolver.register(request.getSession(), bean);
 
-        action = newController(RxWriteScriptController.class);
+        page = new PrescribingPage();
     }
 
     @AfterEach
@@ -163,20 +160,19 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("drugName_1", "First medication");
         submitDraftRevision("1");
         request.addHeader("Accept", "application/json");
-        action = spy(action);
         doAnswer(invocation -> {
             // A stash-derived identity is deliberately different from the persistence result.
             bean.getStashItem(0).setScript_no("8002");
             return "9001";
-        }).when(action).persistStash(request, mockLoggedInInfo, bean);
+        }).when(page.saves).persistStash(request, mockLoggedInInfo, bean);
 
-        assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(page.saveCards(request, response)).isNull();
 
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString())
                 .get("scriptId").asText()).isEqualTo("9001");
         assertThat(request.getAttribute("scriptId")).isEqualTo("9001");
-        verify(action).persistStash(request, mockLoggedInInfo, bean);
+        verify(page.saves).persistStash(request, mockLoggedInInfo, bean);
     }
 
     @Test
@@ -192,14 +188,13 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         submitDraftRevision("1");
         request.setParameter("drugName_12", "Second medication");
         submitDraftRevision("12");
-        action = spy(action);
-        doReturn("9001").when(action).persistStash(request, mockLoggedInInfo, bean);
+        doReturn("9001").when(page.saves).persistStash(request, mockLoggedInInfo, bean);
 
-        assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo("refresh");
+        assertThat(page.saveCards(request, response)).isEqualTo("rx/SearchDrug3");
 
         assertThat(first.getBrandName()).isEqualTo("First medication");
         assertThat(second.getBrandName()).isEqualTo("Second medication");
-        verify(action).persistStash(request, mockLoggedInInfo, bean);
+        verify(page.saves).persistStash(request, mockLoggedInInfo, bean);
     }
 
     @ParameterizedTest
@@ -225,14 +220,13 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter((firstPrefix.equals("rxComment_") ? "comment_" : "rxComment_") + "1",
                     firstPrefix.equals("rxComment_") ? "Old comment" : clinical);
         }
-        action = spy(action);
-        doReturn("9001").when(action).persistStash(request, mockLoggedInInfo, bean);
+        doReturn("9001").when(page.saves).persistStash(request, mockLoggedInInfo, bean);
 
-        assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo("refresh");
+        assertThat(page.saveCards(request, response)).isEqualTo("rx/SearchDrug3");
 
         assertThat(card.getComment()).isEqualTo(clinical);
         assertThat(other.getComment()).isEqualTo("Keep the other card");
-        verify(action).persistStash(request, mockLoggedInInfo, bean);
+        verify(page.saves).persistStash(request, mockLoggedInInfo, bean);
     }
 
     @Test
@@ -247,13 +241,12 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         submitDraftRevision("1");
         request.setParameter("rxComment_1", "");
         request.setParameter("comment_1", "Old comment");
-        action = spy(action);
-        doReturn("9001").when(action).persistStash(request, mockLoggedInInfo, bean);
+        doReturn("9001").when(page.saves).persistStash(request, mockLoggedInInfo, bean);
 
-        assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo("refresh");
+        assertThat(page.saveCards(request, response)).isEqualTo("rx/SearchDrug3");
 
         assertThat(card.getComment()).isEmpty();
-        verify(action).persistStash(request, mockLoggedInInfo, bean);
+        verify(page.saves).persistStash(request, mockLoggedInInfo, bean);
     }
 
     @Test
@@ -276,19 +269,18 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         submitDraftRevision("222222");
             request.setParameter("drugName_333333", "Third medication");
         submitDraftRevision("333333");
-            action = spy(action);
             doAnswer(invocation -> {
                 assertThat(concurrentBean.getStash()).containsExactly(first, second, third);
                 assertThat(second.getBrandName()).isEqualTo("Second medication");
                 assertThat(third.getBrandName()).isEqualTo("Third medication");
                 return "9001";
-            }).when(action).persistStash(request, mockLoggedInInfo, concurrentBean);
+            }).when(page.saves).persistStash(request, mockLoggedInInfo, concurrentBean);
 
-            assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo("refresh");
+            assertThat(page.saveCards(request, response)).isEqualTo("rx/SearchDrug3");
             concurrentBean.awaitCompletion();
 
             assertThat(concurrentBean.getStash()).containsExactly(second, third);
-            verify(action).persistStash(request, mockLoggedInInfo, concurrentBean);
+            verify(page.saves).persistStash(request, mockLoggedInInfo, concurrentBean);
         }
     }
 
@@ -320,9 +312,8 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         RxSessionBean reprint = new RxSessionBean();
         reprint.setDemographicNo(DEMOGRAPHIC_NO);
         RxReprintWorkspace.Entry previous = RxReprintWorkspace.store(request.getSession(), reprint, "saved note");
-        action = spy(action);
 
-        assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(page.saveCards(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentType()).isEqualTo("application/json");
@@ -335,7 +326,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(bean.getReRxDrugIdList()).containsExactly("55");
         assertThat(otherPatient.getStashList()).containsExactly(otherDraft);
         assertThat(RxReprintWorkspace.find(request.getSession(), DEMOGRAPHIC_NO)).isSameAs(previous);
-        verify(action, never()).persistStash(any(), any(), any());
+        verify(page.saves, never()).persistStash(any(), any(), any());
         verifyNoInteractions(mockRxManager);
         logActionMock.verifyNoInteractions();
     }
@@ -358,20 +349,19 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
 
         // A close in a second window does not change the surviving card's revision.
         bean.removeStashItem(1);
-        action = spy(action);
-        doReturn("9001").when(action).persistStash(request, mockLoggedInInfo, bean);
+        doReturn("9001").when(page.saves).persistStash(request, mockLoggedInInfo, bean);
         if ("legacy".equals(mode)) {
             assertThat(
                     newController(RxStashSaveService.class).validateRenderedStash(request, response, bean)).isFalse();
         } else {
-            assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(page.saveCards(request, response)).isNull();
         }
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
         assertThat(bean.getStashList()).containsExactly(retained);
         assertThat(retained.getBrandName()).isEqualTo("first");
-        verify(action, never()).persistStash(any(), any(), any());
+        verify(page.saves, never()).persistStash(any(), any(), any());
         verifyNoInteractions(mockRxManager);
     }
 
@@ -390,14 +380,13 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         submitDraftRevision("1");
         request.setParameter("drugName_0002", "current remaining");
         submitDraftRevision("0002");
-        action = spy(action);
-        doReturn("9001").when(action).persistStash(request, mockLoggedInInfo, bean);
+        doReturn("9001").when(page.saves).persistStash(request, mockLoggedInInfo, bean);
 
-        assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo("refresh");
+        assertThat(page.saveCards(request, response)).isEqualTo("rx/SearchDrug3");
 
         assertThat(bean.getStashList()).containsExactly(remaining);
         assertThat(remaining.getBrandName()).isEqualTo("current remaining");
-        verify(action).persistStash(request, mockLoggedInInfo, bean);
+        verify(page.saves).persistStash(request, mockLoggedInInfo, bean);
     }
 
     @Test
@@ -417,10 +406,9 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         bean.addReRxDrugIdList("55");
         bean.addReRxDrugIdList("66");
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
-        request.setParameter("action", "removeFromReRxDrugIdList");
         request.setParameter("reRxDrugId", "55");
 
-        action.updateReRxDrug(request, response);
+        page.removeRenewal(request, response);
 
         assertThat(bean.getStash()).containsExactly(other);
         assertThat(bean.getCurrentStashItem()).isSameAs(other);
@@ -439,16 +427,15 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         submitDraftRevision("1");
         String displayedRevision = card.getDraftRevision();
         long displayedSequence = card.getCalculationSequence();
-        action = spy(action);
-        action.updateSaveAllDrugs(request, response);
+        page.saveCards(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
-        verify(action, never()).persistStash(any(), any(), any());
+        verify(page.saves, never()).persistStash(any(), any(), any());
         response.reset();
         request.setParameter("randomId", "1");
         request.setParameter("draftRevision", displayedRevision + "-older");
         request.setParameter("calculationAck", Long.toString(displayedSequence));
         request.setParameter("customName", "other product");
-        action.saveCustomName(request, response);
+        page.saveCustomName(request, response);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(card.getBrandName()).isEqualTo("Recorded brand");
         assertThat(card.getMedicationComponents()).contains("recorded ingredient");
@@ -473,7 +460,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("calculationAck", String.valueOf(edited.getCalculationSequence()));
             request.setParameter("customName", "Updated medication");
 
-            action.saveCustomName(request, response);
+            page.saveCustomName(request, response);
             concurrentBean.awaitCompletion();
 
             assertThat(concurrentBean.getStash()).containsExactly(edited, other);
@@ -496,13 +483,12 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         request.setParameter("drugName_1", "First medication");
         submitDraftRevision("1");
-        action = spy(action);
         doAnswer(invocation -> {
             RxReprintWorkspace.store(request.getSession(), newer, "newer");
             return "9001";
-        }).when(action).persistStash(request, mockLoggedInInfo, bean);
+        }).when(page.saves).persistStash(request, mockLoggedInInfo, bean);
 
-        assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo("refresh");
+        assertThat(page.saveCards(request, response)).isEqualTo("rx/SearchDrug3");
 
         assertThat(RxReprintWorkspace.find(request.getSession(), DEMOGRAPHIC_NO).bean()).isSameAs(newer);
     }
@@ -516,7 +502,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("propertyValue", "oral");
         request.removeParameter(missing);
 
-        assertThat(action.updateProperty(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        page.updateProperty(request, response);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(stagedCard);
     }
@@ -530,21 +516,19 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         return card;
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"updateProperty", "updateDrug", "updateReRxDrug"})
-    void shouldRejectRetiredEditorBeforeDispatch_whenAnOperationIsAlsoNamed(String operation) throws Exception {
+    @Test
+    void shouldLeaveTheCard_whenTheRetiredEditorSendsItsForm() throws Exception {
         var card = draft(1, "First medication");
         bean.clearStash();
         bean.getStashList().add(card);
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         request.setParameter("action", "updateAndPrint");
-        request.setParameter("parameterValue", operation);
         request.setParameter("elementId", "method_1");
         request.setParameter("propertyValue", "Changed");
         request.setParameter("draftRevision", card.getDraftRevision());
         request.setParameter("calculationAck", "0");
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(page.answerForm(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("NOT saved");
         assertThat(card.getMethod()).isNotEqualTo("Changed");
@@ -572,7 +556,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         when(receipts.find("999998", DEMOGRAPHIC_NO, token)).thenReturn(receipt);
         when(receipts.storedContent(eq("999998"), eq(DEMOGRAPHIC_NO), eq(receipt), anyString())).thenReturn(exact);
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(page.answerForm(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains(message);
         if ("SAVED".equals(outcome)) {
@@ -591,7 +575,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "updateAndPrint");
         if (withPatient) request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         else request.setParameter("draftRevision_1", java.util.UUID.randomUUID().toString());
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(page.answerForm(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("could not confirm");
         if (withPatient) assertThat(response.getContentAsString()).contains("/rx/choosePatient?demographicNo=" + DEMOGRAPHIC_NO);
@@ -600,10 +584,9 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectRetiredEditorSelector_whenMixedWithCardAction() throws Exception {
-        request.setParameter("parameterValue", "updateDrug");
+    void shouldRefuseTheRetiredForm_whenItNamesTwoActions() throws Exception {
         request.setParameter("action", "updateQty", "updateAndPrint");
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(page.answerForm(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("NOT saved");
         verifyNoInteractions(stagedCard, mockRxManager);
@@ -614,42 +597,20 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     void shouldRejectRetiredEditorBeforeRecovery_whenMethodIsNotPost(String method) throws Exception {
         request.setMethod(method);
         request.setParameter("action", "update");
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(page.answerForm(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(stagedCard, mockRxManager);
     }
 
-    /** An empty answer would look like a change that was made. */
     @Test
-    void shouldRefuseTheRequest_forAnUnknownOperation() throws Exception {
-        request.setParameter("parameterValue", "FAKE");
-
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(stagedCard);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"updateQty", "parseInstructions"})
-    void shouldDispatchCalculations_forCurrentCardActions(String operation) throws Exception {
-        request.setParameter("parameterValue", "updateDrug");
-        request.setParameter("action", operation);
-        action = spy(action);
-        doReturn(null).when(action).updateDrug(any(), any());
-
-        assertThat(action.execute(request, response)).isNull();
-        verify(action).updateDrug(any(), any());
-    }
-
-    @Test
-    void shouldRedirectRender_whenNamedWorkspaceIsMissing() throws Exception {
+    void shouldLeadToTheErrorPage_whenNamedWorkspaceIsMissing() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+        request.setMethod("GET");
         request.setParameter("demographicNo", "9999");
 
-        assertThat(action.execute(request, response)).isNull();
+        assertThat(page.showPrescribingPage(request, response)).isEqualTo("redirect:/rx/error.html");
 
-        assertThat(response.getRedirectedUrl()).isEqualTo("error.html");
         verifyNoInteractions(stagedCard, mockRxManager);
     }
 
@@ -657,26 +618,25 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should skip a malformed card key in a save instead of failing")
     void shouldSkipMalformedCardKey_whenSaving() throws Exception {
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
-        request.setParameter("parameterValue", "updateSaveAllDrugs");
         request.setParameter("drugName_abc", "MALFORMED");
         submitDraftRevision("abc");
 
-        String result = action.execute(request, response);
+        String result = page.saveCards(request, response);
 
         // Only a malformed key: nothing names a staged card, so it is an empty save (400).
-        assertThat(result).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(bean.getStashList()).containsExactly(stagedCard);
     }
 
     @Test
-    @DisplayName("should refuse a render that does not name its patient")
-    void shouldRefuseRefresh_whenNonUpdateActionNamesNoPatient() throws Exception {
+    @DisplayName("should refuse the page when the address does not name its patient")
+    void shouldRefusePage_whenTheAddressNamesNoPatient() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+        request.setMethod("GET");
 
-        String result = action.execute(request, response);
+        assertThat(page.showPrescribingPage(request, response)).isEqualTo("redirect:/rx/error.html");
 
-        assertThat(result).isNull();
-        assertThat(response.getRedirectedUrl()).isEqualTo("error.html");
         verifyNoInteractions(stagedCard);
     }
 
@@ -686,12 +646,11 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     void shouldRejectSave_whenMethodIsNotPost(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
-        request.setParameter("parameterValue", "updateSaveAllDrugs");
         request.setParameter("drugName_111111", "CARD");
 
-        String result = action.execute(request, response);
+        String result = page.saveCards(request, response);
 
-        assertThat(result).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(bean.getStashList()).containsExactly(stagedCard);
@@ -701,26 +660,25 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0} {1}")
     @org.junit.jupiter.params.provider.CsvSource({
-            "GET,updateLongTermStatus", "HEAD,updateLongTermStatus", "GET,saveCustomName", "GET,newCustomNote",
-            "GET,newCustomDrug", "GET,normalDrugSetCustom", "GET,createNewRx", "GET,updateDrug",
-            "GET,previewLegacyQuantity", "HEAD,previewLegacyQuantity",
-            "GET,updateReRxDrug", "HEAD,updateReRxDrug",
+            "GET,updateLongTermStatus", "HEAD,updateLongTermStatus", "GET,saveCustomName", "GET,addNote",
+            "GET,addCustomDrug", "GET,changeToCustomDrug", "GET,addDrug", "GET,parseInstructions", "GET,updateQuantity",
+            "GET,previewQuantity", "HEAD,previewQuantity",
+            "GET,add", "HEAD,add", "GET,remove", "HEAD,remove", "GET,deleteCard", "GET,clearCards",
             "GET,listPreviousInstructions", "HEAD,listPreviousInstructions",
             "GET,updateSpecialInstruction", "HEAD,updateProperty"})
-    @DisplayName("should reject a non-POST stash or chart write dispatch before touching anything")
-    void shouldRejectWriteDispatch_whenMethodIsNotPost(String httpMethod, String dispatch) throws Exception {
+    @DisplayName("should reject a non-POST change of the cards or the chart before touching anything")
+    void shouldRejectChange_whenMethodIsNotPost(String httpMethod, String operation) throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(true);
         request.setMethod(httpMethod);
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
-        request.setParameter("parameterValue", dispatch);
         request.setParameter("ltDrugId", "77");
         request.setParameter("isLongTerm", "true");
         request.setParameter("randomId", "111111");
 
-        String result = action.execute(request, response);
+        String result = page.send(operation, request, response);
 
-        assertThat(result).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(bean.getStashList()).containsExactly(stagedCard);
@@ -729,28 +687,26 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should end Struts processing after writing the special-instruction JSON")
-    void shouldReturnNone_afterWritingSpecialInstructionJson() throws Exception {
-        // A named result forwarded prescribe.jsp over the JSON the autocomplete reads.
+    @DisplayName("should write the matching special instructions as JSON")
+    void shouldWriteJson_whenSpecialInstructionsAreSearched() throws Exception {
         request.setParameter("query", "take");
-        // Dispatched before execute(): the read requires global _rx read (#3908).
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
         when(mockRxManager.getStoredInstructionsMatching("take")).thenReturn(java.util.Set.of("take one daily"));
 
-        String result = action.searchSpecialInstructions(request, response);
+        page.searchSpecialInstructions(request, response);
 
-        assertThat(result).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getContentAsString()).contains("take one daily");
     }
 
     @Test
-    @DisplayName("should still allow a GET re-render that is not an update")
-    void shouldAllowGet_whenNonUpdateRenderNamesPatient() throws Exception {
+    @DisplayName("should show the prescribing page of the patient that the address names")
+    void shouldShowPrescribingPage_whenTheAddressNamesPatient() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         request.setMethod("GET");
 
-        assertThat(action.execute(request, response)).isEqualTo("refresh");
+        assertThat(page.showPrescribingPage(request, response)).isEqualTo("rx/SearchDrug3");
         verifyNoInteractions(stagedCard);
     }
 
@@ -758,13 +714,12 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse an empty save without pruning the staged medications")
     void shouldKeepStash_whenSaveSubmitsNoStagedMedication() throws Exception {
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
-        request.setParameter("parameterValue", "updateSaveAllDrugs");
         RxPrescriptionData.Prescription second = mock(RxPrescriptionData.Prescription.class);
         bean.getStashList().add(second);
 
-        String result = action.execute(request, response);
+        String result = page.saveCards(request, response);
 
-        assertThat(result).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(bean.getStashList()).containsExactly(stagedCard, second);
         for (Object card : java.util.List.of(stagedCard, second)) {
@@ -779,14 +734,13 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse a save whose cards are all stale without pruning the staged medications")
     void shouldKeepStash_whenSaveNamesOnlyStaleCards() throws Exception {
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
-        request.setParameter("parameterValue", "updateSaveAllDrugs");
         request.setParameter("drugName_999999", "STALE CARD");
         submitDraftRevision("999999");
         when(stagedCard.getRandomId()).thenReturn(111111L);
 
-        String result = action.execute(request, response);
+        String result = page.saveCards(request, response);
 
-        assertThat(result).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(bean.getStashList()).containsExactly(stagedCard);
         verifyNoInteractions(mockRxManager);
@@ -794,19 +748,17 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"updateReRxDrug", "saveCustomName", "newCustomNote", "newCustomDrug",
-            "normalDrugSetCustom", "createNewRx", "updateDrug", "previewLegacyQuantity",
-            "updateLongTermStatus", "updateSpecialInstruction", "updateProperty", "updateSaveAllDrugs"})
+    @ValueSource(strings = {"add", "remove", "saveCustomName", "addNote", "addCustomDrug",
+            "changeToCustomDrug", "addDrug", "parseInstructions", "updateQuantity", "previewQuantity",
+            "updateLongTermStatus", "updateSpecialInstruction", "updateProperty", "saveCards"})
     @DisplayName("should return an AJAX failure when the named patient has no workspace")
-    void shouldRejectAjaxMutation_whenPatientWorkspaceIsMissing(String method) throws Exception {
-        request.setParameter("parameterValue", method);
+    void shouldRejectAjaxMutation_whenPatientWorkspaceIsMissing(String operation) throws Exception {
         request.setParameter("demographicNo", "9999");
         request.setParameter("ltDrugId", "77");
-        request.setParameter("action", "removeFromReRxDrugIdList");
         request.setParameter("reRxDrugId", "77");
         bean.addReRxDrugIdList("77");
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(page.send(operation, request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -821,13 +773,11 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"malformed", "9999"})
     @DisplayName("should reject renewal removal without falsely acknowledging an unresolved patient")
     void shouldRejectReRxRemoval_whenPatientCannotBeResolved(String patient) throws Exception {
-        request.setParameter("parameterValue", "updateReRxDrug");
         if (patient != null) request.setParameter("demographicNo", patient);
-        request.setParameter("action", "removeFromReRxDrugIdList");
         request.setParameter("reRxDrugId", "77");
         bean.addReRxDrugIdList("77");
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(page.removeRenewal(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -839,13 +789,12 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should not change a drug's long-term status when the request names no patient")
     void shouldNotArchive_whenLongTermToggleNamesNoPatient() throws Exception {
-        request.setParameter("parameterValue", "updateLongTermStatus");
         request.setParameter("ltDrugId", "77");
         request.setParameter("isLongTerm", "true");
 
-        String result = action.execute(request, response);
+        String result = page.updateLongTermStatus(request, response);
 
-        assertThat(result).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
         verifyNoInteractions(mockRxManager);
@@ -872,9 +821,9 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         doReturn(true).when(card).Save("9001");
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
-            assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo("refresh");
+            assertThat(page.saveCards(request, response)).isEqualTo("rx/SearchDrug3");
             response.reset();
-            assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(page.saveCards(request, response)).isNull();
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
             assertThat(data.constructed()).hasSize(1);
@@ -894,12 +843,11 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         bean.removeStashItem(0);
         RxPrescriptionData.Prescription replacement = draft(1, "replacement");
         bean.getStashList().add(replacement);
-        action = spy(action);
 
-        assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(page.saveCards(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(replacement.getBrandName()).isEqualTo("replacement");
-        verify(action, never()).persistStash(any(), any(), any());
+        verify(page.saves, never()).persistStash(any(), any(), any());
     }
 
     @Test
@@ -909,7 +857,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("ltDrugId", "77");
         var dao = mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, dao);
-        assertThat(action.updateLongTermStatus(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        page.updateLongTermStatus(request, response);
         assertThat(response.getStatus()).isEqualTo(404);
         verify(dao).find(77);
         verifyNoInteractions(mockRxManager);
@@ -925,14 +873,13 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("drugName_1", "changed");
         request.setParameter("repeats_1", "invalid-repeat");
         submitDraftRevision("1");
-        action = spy(action);
 
-        assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(page.saveCards(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("INVALID_RX_DRAFT");
         assertThat(card.getBrandName()).isEqualTo("original");
-        verify(action, never()).persistStash(any(), any(), any());
+        verify(page.saves, never()).persistStash(any(), any(), any());
     }
 
     @ParameterizedTest
@@ -962,7 +909,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         }
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
-            assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(page.saveCards(request, response)).isNull();
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getContentAsString()).contains("INCOMPLETE_RX_SAVE");
             assertThat(bean.getStash()).containsExactly(card);
@@ -972,7 +919,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
             verify(mockRxManager, "archive".equals(failure) ? times(1) : never())
                     .archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), anyString(), any());
             response.reset();
-            assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(page.saveCards(request, response)).isNull();
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getContentAsString()).contains("INCOMPLETE_RX_SAVE");
             verify(card, times(2)).Save("9001");
@@ -1004,7 +951,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new IllegalStateException("archive observed"));
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
-            action.updateSaveAllDrugs(request, response);
+            page.saveCards(request, response);
         }
         verify(mockRxManager).archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), eq(created));
     }
@@ -1040,7 +987,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new IllegalStateException("archive observed"));
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
-            action.updateSaveAllDrugs(request, response);
+            page.saveCards(request, response);
         }
         verify(mockRxManager).archiveDrug(any(), eq(55), eq(DEMOGRAPHIC_NO), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), eq(firstCreated));
         verify(mockRxManager).archiveDrug(any(), eq(56), eq(DEMOGRAPHIC_NO), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), eq(secondCreated));
@@ -1074,7 +1021,6 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("clearSaved", "true");
         request.addHeader("Accept", "application/json");
         submitDraftRevision("1");
-        action = spy(action);
         java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
         Thread otherWindow = new Thread(() -> {
             ready.countDown();
@@ -1087,9 +1033,9 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
             otherWindow.start();
             assertThat(ready.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             return "9001";
-        }).when(action).persistStash(request, mockLoggedInInfo, bean);
+        }).when(page.saves).persistStash(request, mockLoggedInInfo, bean);
 
-        assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(page.saveCards(request, response)).isNull();
         otherWindow.join(5000);
 
         assertThat(otherWindow.isAlive()).isFalse();
@@ -1110,7 +1056,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         submitDraftRevision("1");
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn(scriptId))) {
-            assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(page.saveCards(request, response)).isNull();
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getContentAsString()).contains("INCOMPLETE_RX_SAVE");
             verify(card, never()).Save(any());
@@ -1142,7 +1088,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
                 .when(second).Save("9001");
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
-            assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(page.saveCards(request, response)).isNull();
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getContentAsString()).contains("INCOMPLETE_RX_SAVE");
             assertThat(first.getScript_no()).isNull();
@@ -1152,7 +1098,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
             verify(second).Save("9001");
             verifyNoInteractions(mockRxManager);
             response.reset();
-            assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(page.saveCards(request, response)).isNull();
             assertThat(response.getStatus()).isEqualTo(500);
             verify(first, times(2)).Save("9001");
             verify(second, times(2)).Save("9001");
@@ -1173,16 +1119,15 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("reasonCode_1", "invalid-code");
         request.setParameter("codingSystem_1", "icd9");
         submitDraftRevision("1");
-        action = spy(action);
         try (var coding = org.mockito.Mockito.mockConstruction(
                 io.github.carlos_emr.carlos.managers.CodingSystemManager.class)) {
-            assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(page.saveCards(request, response)).isNull();
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentAsString()).contains("INVALID_RX_DRAFT");
             assertThat(card.getBrandName()).isEqualTo("original");
             assertThat(card.getDrugReasonCode()).isNull();
             verify(coding.constructed().getFirst()).isCodeAvailable("icd9", "invalid-code");
-            verify(action, never()).persistStash(any(), any(), any());
+            verify(page.saves, never()).persistStash(any(), any(), any());
         }
     }
 
@@ -1222,7 +1167,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         }).when(dao).persist(any());
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
-            assertThat(action.updateSaveAllDrugs(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(page.saveCards(request, response)).isNull();
             verify(dao).persist(any());
             assertThat(bean.getStash()).isEmpty();
         }

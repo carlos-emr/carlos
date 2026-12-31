@@ -71,7 +71,8 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 LETTER = "/carlos/eform/addEForm"
-RX = "/carlos/rx/WriteScript"
+RX = "/carlos/rx/writeScriptSaveAllDrugs"
+RX_NAME = "/carlos/rx/writeScriptSaveCustomName"
 TICKLERS = "/carlos/tickler/ListTicklers"
 ENCOUNTER = "/carlos/encounter/IncomingEncounter"
 VITALS = "/carlos/encounter/Measurements"
@@ -962,8 +963,12 @@ def build_cases(phrases, corpus, repo=ROOT):
     # the combined case proves the complete corpus survives in one field.
     fields = [
         ("letter", 4571, LETTER, "Letter", "POST", ()),
-        ("custom-name", 4572, RX, "customName", "POST", (("parameterValue", "saveCustomName"), ("randomId", "522730"))),
-        *[(f"rx-{name}", 4573, RX + "?parameterValue=updateSaveAllDrugs", field + "_522730", "POST", ())
+        ("custom-name", 4572, RX_NAME, "customName", "POST", (("randomId", "522730"),)),
+        ("custom-name-carlosrx", 4572, "/carlos/carlosrx/writeScriptSaveCustomName", "customName", "POST",
+         (("randomId", "522730"),)),
+        ("sig-carlosrx", 4573, "/carlos/carlosrx/writeScriptParseInstructions", "instruction", "POST",
+         (("randomId", "522730"),)),
+        *[(f"rx-{name}", 4573, RX, field + "_522730", "POST", ())
           for name, field in rx_fields.items()],
         ("tickler-search", 4575, TICKLERS, "search[value]", "GET", ()),
         ("encounter-reason", 4575, ENCOUNTER, "reason", "GET", ()),
@@ -981,18 +986,18 @@ def build_cases(phrases, corpus, repo=ROOT):
             cases.append(request_case(f"{name}-{variant}", issue, route, field, value, method, extra))
 
     inbound = {"expect": "inbound", "signatures": ("931100",)}
-    for name, issue, route, field in (("letter", 4571, LETTER, "Letter"), ("custom-name", 4572, RX, "customName")):
+    for name, issue, route, field in (("letter", 4571, LETTER, "Letter"), ("custom-name", 4572, RX_NAME, "customName")):
         for suffix in ("Evil", "/child"):
             cases.append(request_case(f"{name}-route-{suffix.replace('/', '-')}", issue, route + suffix, field, RFI, **inbound))
         for method in ("GET", "PUT"):
             cases.append(request_case(f"{name}-wrong-{method}", issue, route, field, RFI, method, **inbound))
         cases.append(request_case(f"{name}-other-argument", issue, route, "unrelatedField", RFI, **inbound))
-    cases.append(request_case("custom-name-xss", 4572, RX, "customName", XSS,
+    cases.append(request_case("custom-name-xss", 4572, RX_NAME, "customName", XSS,
                               expect="inbound", signatures=("941100", "941110")))
 
     for name, field in rx_fields.items():
         for number in ("0", "17", "987654321"):
-            cases.append(request_case(f"{name}-numeric-{number}", 4573, RX + "?parameterValue=updateSaveAllDrugs",
+            cases.append(request_case(f"{name}-numeric-{number}", 4573, RX,
                                       f"{field}_{number}", corpus))
         # Both anchoring edges, a missing suffix, signs, decimals and letters.
         for i, malformed in enumerate((f"{field}_", f"{field}_abc", f"{field}_1x", f"x{field}_12",
@@ -1004,7 +1009,7 @@ def build_cases(phrases, corpus, repo=ROOT):
                                       expect="inbound", signatures=("941100", "941110")))
         cases.append(request_case(f"{name}-sqli-still-inspected", 4573, RX, field + "_522730", "1' OR 1=1--",
                                   expect="inbound", signatures=("942100",)))
-    cases.append(Case("rx-all-three-names", 4573, "POST", RX + "?parameterValue=updateSaveAllDrugs",
+    cases.append(Case("rx-all-three-names", 4573, "POST", RX,
                       urlencode([(f"{field}_522730", corpus) for field in rx_fields.values()])))
     cases.append(request_case("rx-nonprose-random-id", 4573, RX, "randomId", RFI, **inbound))
     for field in ("quantity_522730", "repeats_522730"):
@@ -1017,7 +1022,7 @@ def build_cases(phrases, corpus, repo=ROOT):
          (("form_class", "Growth0_36"), ("form_link", "formGrowth0_36.jsp"), ("submit", "save"))),
         ("growth-chart-comment", "/carlos/form/formname", "comment_1",
          (("form_class", "GrowthChart"), ("form_link", "formGrowthChart.jsp"), ("submit", "save"))),
-        ("rx-legacy-comment", RX + "?parameterValue=updateSaveAllDrugs", "comment_522730", ()),
+        ("rx-legacy-comment", RX, "comment_522730", ()),
     ]
     for name, route, field, extra in legacy_comments:
         cases.append(request_case(f"{name}-plain", 4573, route, field, "Routine follow up.", extra=extra))

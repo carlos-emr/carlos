@@ -100,7 +100,7 @@ test('a limited use code updates the staged instructions before they can become 
         card._rxPendingPropertyEdits.instructions_42();
         assert.equal(requests.length, 1);
         const request = requests[0];
-        assert.ok(request.url.endsWith('/WriteScript?parameterValue=updateProperty'));
+        assert.ok(request.url.endsWith('/writeScriptUpdateProperty'));
         assert.equal(request.synchronous, true);
         const body = new URLSearchParams(request.parameters);
         assert.equal(body.get('elementId'), 'instructions_42');

@@ -72,38 +72,38 @@ const FACTS = {
   },
   'rx-special-instruction': {
     title: 'Rx special instruction (staged, then Save Only)',
-    corpusStep: 'Rx special instruction (staged, then Save Only): the clinical corpus saves through /rx/WriteScript and lands exactly',
-    rules: ['1108'], route: 'rx/WriteScript', method: 'POST', args: ['specialInstruction'],
+    corpusStep: 'Rx special instruction (staged, then Save Only): the clinical corpus saves through /rx/writeScriptUpdateSpecialInstruction and lands exactly',
+    rules: ['1108'], route: 'rx/writeScriptUpdateSpecialInstruction', method: 'POST', args: ['specialInstruction'],
   },
-  // Leaving the name field posts customName to rx/WriteScript?parameterValue=saveCustomName (the staged copy only, nothing is
-  // stored yet). Rule 1108 covers both the staging `name` and the uppercase route's `customName` post on leaving the field.
+  // Leaving the name field posts customName to rx/writeScriptSaveCustomName (the staged copy only, nothing is
+  // stored yet). Rule 1108 covers both the `name` that rx/writeScriptNewCustomDrug stages and this `customName`.
   'rx-custom-drug-name': {
     title: 'Rx custom drug name (renamed in its own box)',
-    corpusStep: 'Rx custom drug name (renamed in its own box): the clinical corpus is accepted by /rx/WriteScript',
+    corpusStep: 'Rx custom drug name (renamed in its own box): the clinical corpus is accepted by /rx/writeScriptSaveCustomName',
     outcome: 'accepted',
-    rules: ['1108'], route: 'rx/WriteScript', method: 'POST', args: ['name', 'customName'],
+    rules: ['1108'], route: 'rx/writeScriptSaveCustomName', method: 'POST', args: ['name', 'customName'],
   },
   // Save Only posts drugName_<n>, stored as drugs.customName; its numeric exclusion complements the staging rule.
   'rx-custom-drug-save': {
     title: 'Rx custom drug name (staged from the search box, then Save Only)',
-    corpusStep: 'Rx custom drug name (staged from the search box, then Save Only): the clinical corpus saves through /rx/WriteScript and lands exactly',
+    corpusStep: 'Rx custom drug name (staged from the search box, then Save Only): the clinical corpus saves through /rx/writeScriptSaveAllDrugs and lands exactly',
     rules: ['1108'], afterCrs: ['!ARGS:/^(?-i:drugName_[0-9]+)\\z/'],
     afterCrsTags: ['attack-lfi', 'attack-rfi', 'attack-rce', 'attack-injection-php'],
-    route: 'rx/WriteScript', method: 'POST', args: ['name'],
+    route: 'rx/writeScriptSaveAllDrugs', method: 'POST', args: ['name'],
   },
   'rx-update-script': {
     title: 'Rx sig (parsed on blur, then Save Only)',
-    corpusStep: 'Rx sig (parsed on blur, then Save Only): the clinical corpus saves through /rx/UpdateScript and lands exactly',
+    corpusStep: 'Rx sig (parsed on blur, then Save Only): the clinical corpus saves through /rx/writeScriptParseInstructions and lands exactly',
     rules: ['1109'], afterCrs: ['!ARGS:/^(?-i:instructions_[0-9]+)\\z/'],
     afterCrsTags: ['attack-lfi', 'attack-rfi', 'attack-rce', 'attack-injection-php'],
-    route: 'rx/UpdateScript', method: 'POST', args: ['instruction'],
+    route: 'rx/writeScriptParseInstructions', method: 'POST', args: ['instruction'],
   },
   'rx-comment-save': {
     title: 'Rx comment (More, then Save Only)',
-    corpusStep: 'Rx comment (More, then Save Only): the clinical corpus saves through /rx/WriteScript and lands exactly',
+    corpusStep: 'Rx comment (More, then Save Only): the clinical corpus saves through /rx/writeScriptSaveAllDrugs and lands exactly',
     rules: [], afterCrs: ['!ARGS:/^(?-i:rxComment_[0-9]+)\\z/'],
     afterCrsTags: ['attack-lfi', 'attack-rfi', 'attack-rce', 'attack-injection-php'],
-    route: 'rx/WriteScript', method: 'POST', args: ['rxComment_<n>'],
+    route: 'rx/writeScriptSaveAllDrugs', method: 'POST', args: ['rxComment_<n>'],
   },
   'incoming-encounter-reason': {
     title: 'encounter entry (reason in the query string)',

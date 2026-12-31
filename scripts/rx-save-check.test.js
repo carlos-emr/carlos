@@ -142,7 +142,7 @@ for (const responseText of ['<html>unexpected page</html>', '{"scriptI', '{}', '
         };
         vm.runInNewContext(refusedSave + slice('function openSavedPrescriptionPreview(', 'function popForm2('), context);
         context.openSavedPrescriptionPreview({status: 200, responseText,
-            responseURL: 'https://clinic.test/carlos/rx/WriteScript'});
+            responseURL: 'https://clinic.test/carlos/rx/writeScriptSaveAllDrugs'});
         assert.deepEqual(events, [['alert', refusedMessages.saveUncertain + ' (HTTP 200)'], ['refresh']]);
     });
 }
@@ -212,7 +212,7 @@ for (const [transport, expected] of [
     [{ status: 200, responseJSON: null, responseText: '<html>login</html>' }, ' (HTTP 200)'],
     [{ status: 200, responseJSON: { scriptId: 'x' }, responseText: '{"scriptId":"x"}' }, ' (HTTP 200)'],
     [{ status: 200, responseJSON: null, responseText: '{"scriptI',
-        responseURL: 'https://clinic.test/carlos/rx/WriteScript?parameterValue=updateSaveAllDrugs&rand=7' }, ' (HTTP 200)'],
+        responseURL: 'https://clinic.test/carlos/rx/writeScriptSaveAllDrugs?rand=7' }, ' (HTTP 200)'],
 ]) {
     test(`an unconfirmed save reports an uncertain outcome: ${JSON.stringify(transport)}`, () => {
         assert.deepEqual(reportRefused(transport),

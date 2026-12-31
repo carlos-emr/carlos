@@ -33,6 +33,4 @@ io/github/carlos_emr/carlos/integration/smart/web/SaveSmartClientController uses
 io/github/carlos_emr/carlos/login/LogoutController uses io/github/carlos_emr/carlos/integration/oneid/web/OneIdControllerSupport
 io/github/carlos_emr/carlos/login/gate/ViewForcePasswordResetController uses io/github/carlos_emr/carlos/login/Login2Action
 io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessageController uses io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachPDFController
-io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribeController uses io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController
-io/github/carlos_emr/carlos/prescript/pageUtil/RxUseFavoriteController uses io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController
 io/github/carlos_emr/carlos/report/pageUtil/GeneratePatientLettersController uses io/github/carlos_emr/carlos/report/pageUtil/GenerateEnvelopesController

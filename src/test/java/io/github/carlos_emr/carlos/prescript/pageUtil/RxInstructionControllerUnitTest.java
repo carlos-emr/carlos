@@ -31,19 +31,20 @@ import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -56,16 +57,12 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
-@DisplayName("RxWriteScriptController listPreviousInstructions")
+@DisplayName("RxInstructionController: the directions of earlier prescriptions")
 @Tag("unit")
 @Tag("prescript")
-class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnitTestBase {
+class RxInstructionControllerUnitTest extends CarlosUnitTestBase {
 
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mocks;
@@ -82,15 +79,11 @@ class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnit
     private RxManager mockRxManager;
     @Mock
     private LoggedInInfo mockLoggedInInfo;
-    @Mock
-    private HttpServletRequest mockRequest;
-    @Mock
-    private HttpServletResponse mockResponse;
-    @Mock
-    private HttpSession mockSession;
 
+    private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/");
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
     private RxSessionBean bean;
-    private RxWriteScriptController action;
+    private PrescribingPage page;
 
     @BeforeEach
     void setUp() {
@@ -110,24 +103,15 @@ class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnit
         // The read is also authorised for the patient whose stash it reads (#3908).
         when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
-        when(mockRequest.getMethod()).thenReturn("POST");
-        when(mockRequest.getSession()).thenReturn(mockSession);
 
         bean = new RxSessionBean();
         bean.setDemographicNo(123);
         bean.setListMedHistory(new ArrayList<>(List.of(historyEntry("take once daily"))));
         // Every history read explicitly names its patient (#4811).
-        when(mockRequest.getParameterValues("demographicNo")).thenReturn(new String[]{"123"});
-        RxSessionBeanResolver.PatientBeans beans = new RxSessionBeanResolver.PatientBeans();
-        beans.put(123, bean);
-        when(mockRequest.getSession(false)).thenReturn(mockSession);
-        when(mockSession.getAttribute(RxSessionBeanResolver.BEANS_ATTRIBUTE)).thenReturn(beans);
+        request.setParameter("demographicNo", "123");
+        RxSessionBeanResolver.register(request.getSession(), bean);
 
-
-        // The package-private constructor, not the Struts no-arg one: the latter resolves the
-        // signature-stamp service from the Spring context, which a unit test has no business
-        // standing up for a read-only history lookup.
-        action = newController(RxWriteScriptController.class);
+        page = new PrescribingPage();
     }
 
     @AfterEach
@@ -143,14 +127,14 @@ class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnit
     @Test
     @DisplayName("should reject GET requests with 405 and Allow POST without mutating session history")
     void shouldRejectNonPostMethod_whenListingPreviousInstructions() throws Exception {
-        when(mockRequest.getMethod()).thenReturn("GET");
-        when(mockRequest.getParameter("randomId")).thenReturn("42");
+        request.setMethod("GET");
+        request.setParameter("randomId", "42");
 
-        String result = action.listPreviousInstructions(mockRequest, mockResponse);
+        String result = page.listPreviousInstructions(request, response);
 
-        assertThat(result).isEqualTo(RxWriteScriptController.NONE);
-        verify(mockResponse).setHeader("Allow", "POST");
-        verify(mockResponse).sendError(eq(HttpServletResponse.SC_METHOD_NOT_ALLOWED), anyString());
+        assertThat(result).isNull();
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        assertThat(response.getStatus()).isEqualTo(405);
         assertThat(bean.getListMedHistory()).hasSize(1);
     }
 
@@ -161,13 +145,15 @@ class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnit
     @ValueSource(strings = {"12\r\ninvalid", "999999999999999999999", "42"})
     @DisplayName("should clear history without sending an error for an invalid or missing randomId")
     void shouldClearHistory_whenRandomIdIsInvalidOrMissing(String randomId) throws Exception {
-        when(mockRequest.getParameter("randomId")).thenReturn(randomId);
+        if (randomId != null) {
+            request.setParameter("randomId", randomId);
+        }
 
-        String result = action.listPreviousInstructions(mockRequest, mockResponse);
+        String result = page.listPreviousInstructions(request, response);
 
         assertThat(result).isNull();
         assertThat(bean.getListMedHistory()).isEmpty();
-        verify(mockResponse, never()).sendError(anyInt(), any(String.class));
+        assertThat(response.getStatus()).isEqualTo(200);
     }
 
     @Test
@@ -177,17 +163,58 @@ class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnit
         prescription.setRandomId(42);
         bean.getStashList().add(prescription);
         List<HashMap<String, String>> history = new ArrayList<>(List.of(historyEntry("take twice daily")));
-        when(mockRequest.getParameter("randomId")).thenReturn(" 42 ");
+        request.setParameter("randomId", " 42 ");
 
         try (MockedStatic<RxUtil> rxUtilMock = mockStatic(RxUtil.class)) {
             when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
             rxUtilMock.when(() -> RxUtil.getPreviousInstructions(prescription, 123, "999998")).thenReturn(history);
 
-            String result = action.listPreviousInstructions(mockRequest, mockResponse);
+            String result = page.listPreviousInstructions(request, response);
 
             assertThat(result).isNull();
             assertThat(bean.getListMedHistory()).containsExactlyElementsOf(history);
-            verify(mockResponse, never()).sendError(anyInt(), any(String.class));
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "42 | DAILY | {\"results\":[\"take once daily\",\"take twice daily\"]}",
+            "42 |       | {\"results\":[\"take once daily\",\"take twice daily\",\"apply at night\"]}",
+            "42 | knee  | {\"results\":[]}",
+            "7  | daily | {\"results\":[]}",
+            "x  | daily | {\"results\":[]}"})
+    @DisplayName("should suggest the earlier directions of the drug on the card that contain the typed text")
+    void shouldSuggestEarlierDirections_whenTextIsTyped(String randomId, String term, String answer) throws Exception {
+        suggest(randomId, term);
+
+        assertThat(response.getContentType()).startsWith("application/json");
+        assertThat(response.getContentAsString()).isEqualTo(answer);
+    }
+
+    @Test
+    void shouldSuggestNothing_whenTheTextIsTooLong() throws Exception {
+        suggest("42", "d".repeat(101));
+
+        assertThat(response.getContentAsString()).isEqualTo("{\"results\":[]}");
+    }
+
+    private void suggest(String randomId, String term) throws Exception {
+        RxPrescriptionData.Prescription prescription = new RxPrescriptionData.Prescription(0, "999998", 123);
+        prescription.setRandomId(42);
+        bean.getStashList().add(prescription);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        request.setMethod("GET");
+        request.setParameter("randomId", randomId);
+        if (term != null) {
+            request.setParameter("term", term);
+        }
+        try (MockedStatic<RxUtil> rxUtilMock = mockStatic(RxUtil.class)) {
+            rxUtilMock.when(() -> RxUtil.getPreviousInstructions(prescription, 123, "999998")).thenReturn(new ArrayList<>(List.of(
+                    historyEntry("take once daily"), historyEntry("null"), historyEntry(" take twice daily "),
+                    historyEntry("apply at night"), historyEntry("take once daily"), historyEntry(""))));
+
+            page.suggestInstructions(request, response);
         }
     }
 

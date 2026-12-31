@@ -104,7 +104,7 @@ async function workflow(session) {
     let intercepted;
     const hold = new Promise(resolve => { release = resolve; });
     const received = new Promise(resolve => { intercepted = resolve; });
-    const routePattern = /\/rx\/rxStashDelete(?:\?|$)/;
+    const routePattern = /\/rx\/deleteStashCard(?:\?|$)/;
     const handler = async route => {
       intercepted(route.request());
       await hold;
@@ -150,7 +150,7 @@ async function workflow(session) {
     let intercepted;
     const hold = new Promise(resolve => { release = resolve; });
     const received = new Promise(resolve => { intercepted = resolve; });
-    const routePattern = /\/rx\/rxStashDelete(?:\?|$)/;
+    const routePattern = /\/rx\/deleteStashCard(?:\?|$)/;
     const handler = async route => {
       intercepted(route.request());
       await hold;
@@ -202,7 +202,7 @@ async function workflow(session) {
       });
       h.assert(dialogs.length === 1 && dialogs[0].text === await original.evaluate(() => jsMsg.removeRefused),
         'the stale deletion did not visibly report its refusal');
-      consumeExpectedConflict(session.recorder, refusal, since, session.config.baseUrl, '/rx/rxStashDelete');
+      consumeExpectedConflict(session.recorder, refusal, since, session.config.baseUrl, '/rx/deleteStashCard');
       h.assert(await oldCard.isVisible(), 'the refused old deletion hid its card');
       h.assert(await current.locator(`#drugName_${key}`).inputValue() === replacementName,
         'the refused old deletion changed the replacement display');
@@ -233,7 +233,7 @@ async function workflow(session) {
     let committed;
     const hold = new Promise(resolve => { release = resolve; });
     const received = new Promise(resolve => { committed = resolve; });
-    const routePattern = /\/rx\/rxStashDelete(?:\?|$)/;
+    const routePattern = /\/rx\/deleteStashCard(?:\?|$)/;
     const handler = async route => {
       const response = await route.fetch();
       committed(response.status());
@@ -298,7 +298,7 @@ async function workflow(session) {
     const original = await openRx(session, patient);
     await stageCustomDrug(original, name);
     const saved = original.waitForResponse(response => response.request().method() === 'POST'
-      && /\/rx\/WriteScript\?[^#]*parameterValue=updateSaveAllDrugs/.test(response.url()));
+      && /\/rx\/writeScriptSaveAllDrugs(?:\?|$)/.test(response.url()));
     await original.locator('#saveOnlyButton').click();
     h.assert((await saved).ok(), 'the discontinued-drug fixture could not be saved');
     await expectValue(sql, `SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}
@@ -317,7 +317,7 @@ async function workflow(session) {
     let intercepted;
     const hold = new Promise(resolve => { release = resolve; });
     const received = new Promise(resolve => { intercepted = resolve; });
-    const routePattern = /\/rx\/rxStashDelete(?:\?|$)/;
+    const routePattern = /\/rx\/deleteStashCard(?:\?|$)/;
     const handler = async route => {
       intercepted(route.request());
       await hold;

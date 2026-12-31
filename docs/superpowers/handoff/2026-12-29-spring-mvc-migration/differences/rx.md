@@ -94,6 +94,15 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - `/rx/WriteScript`, `/carlosrx/WriteScript` with an unknown `parameterValue`: 400, before an empty 200. Test: `RxWriteScriptControllerWriteIsolationUnitTest`.
   - The two pages that search for a drug (`rx/SearchDrug3.jsp`, `carlosrx/SearchDrug.jsp`) end after they have sent the user away: to `acctLocked.html` when the prescriptions of the patient are locked, to `error.html` when they are not open.
     Before, the page was still put together, with all its queries, and thrown away. Test: `RxPageOutputEncodingJspIntegrationTest`.
+- rx-10 The prescribing page (`RxStashController`, `RxWriteScriptController`, `RxSavePrescriptionController`, `RxInstructionController`, `RxRenewalListController`, `RxSavedDrugController`, `RxRetiredEditorController`).
+  - Each operation that `parameterValue` and `action` chose at `/rx/WriteScript`, `/rx/UpdateScript`, `/rx/search`, `/rx/stash`, `/rx/rxStashDelete` and the same below `/carlosrx/` has an address of its own; `moved-operations.tsv` lists them.
+    Rights, HTTP methods, checks of the patient and of the version of a card, refusals and what is stored are the same.
+  - A custom drug or a note that cannot become a card shows the notice that a drug shows in this case ("could not be loaded"); before, the place of the card stayed empty without a word.
+  - Taking a card away in the retired editor (`rx/WriteScript.jsp`) goes to `/rx/deleteStashCard` like the X of a card. A patient without an open page: 409, before `error.html`.
+  - A changed mark for long-term medication is one transaction of `RxSavedDrugService`, as before of the controller: the copy is written, then the original is archived, and a failure leaves only the original.
+  Tests: `RxStashControllerUnitTest`, `RxStashControllerNewCardUnitTest`, `RxWriteScriptControllerCardCorrectionUnitTest`, `RxWriteScriptControllerWriteIsolationUnitTest`, `RxWriteScriptControllerIntegrationTest`, `RxInstructionControllerUnitTest`,
+  `RxSubmittedCardsValidatorCustomNoteUnitTest`, `RxSavedDrugServiceIntegrationTest`, `RxPatientWriteAuthorizationUnitTest`, `RxRepeatedPatientBindingIntegrationTest`, the script tests named `rx-*` and `carlosrx-*`.
+  Recordings: the stories that prescribe send the old forms, which find no address.
 
 ## Nothing reaches it
 
@@ -119,3 +128,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 | `submit_form=Erase Completely` of both | did the same as Delete | no page | nothing | none known |
 | `/cvc` | searched the vaccine catalogue, chosen by `method` | the page of the preventions and the window of a prevention | `/prevention/FindVaccines`, `/prevention/FindVaccineLots` | a page left open during the update finds no vaccines until it is loaded again |
 | `method=view` of `/admin/phoneReview` | showed the lists, as without it | the menu of the administration | `/admin/phoneReview` | none, it is not read |
+| `/rx/WriteScript`, `/carlosrx/WriteScript`, `/rx/UpdateScript`, `/carlosrx/UpdateScript`, `/rx/search`, `/carlosrx/search` | the operations of a card, chosen by `parameterValue` | the prescribing pages | an address for each operation (`moved-operations.tsv`) | a page left open during the update stages and saves nothing until it is loaded again: its requests get "not found" and the page says so |
+| `/carlosrx/writeScript` | second spelling of the prescribing page | no page | `/carlosrx/prescribe` | none known |
+| `/rx/stash`, `/carlosrx/stash`, `/rx/rxStashDelete`, `/carlosrx/rxStashDelete` | took a card away, or chose the card of the retired editor | the prescribing pages (`rxStashDelete`), the retired editor (`stash`) | `deleteStashCard`, `/rx/editStashCard` | a page left open during the update keeps its card and says that it could not be removed |
+| `/carlosrx/clearPending`, `action` of `/rx/clearPending` | the page `/rx/ViewScript2` closes its window; without `action=close`, the prescribing page | the form always sent `close` | `/rx/clearPending` | none known |
+| `parameterValue=checkNoStashItem`, `setStashIndex` and `action=clearReRxDrugIdList` | counted the cards, chose a card, emptied the list of renewals | no page | nothing | none known |

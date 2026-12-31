@@ -9510,7 +9510,7 @@
       "timeoutSec": 420,
       "env": [],
       "fixtures": "Owns the synthetic patient; deletes its drugs, prescription, drugReason, partial_date, DigitalSignature and chart-note rows between modes and in cleanup and asserts none remain. Needs DrugRef (RX_EDIT_DRUG_TERM/RX_EDIT_DRUG_NAME).",
-      "notes": "Passes on 2026.08: Rx Save yields one drugs row and one prescription row (RxWriteScriptController consumes each staged card once)."
+      "notes": "Passes on 2026.08: Rx Save yields one drugs row and one prescription row (RxSavePrescriptionController consumes each staged card once)."
     },
     {
       "name": "double-submit-eform",
@@ -13839,7 +13839,7 @@
         "WAF_CORPUS_SKIP",
         "WAF_AUDIT_LOG"
       ],
-      "notes": "Stages a custom drug and types each length-bounded corpus chunk into its name box. Requires the uppercase WriteScript saveCustomName key-up request to succeed; regression for #4572 (finding 210). The plain-text control is separate and must pass. EXPECT_FRONT_DOOR=true verifies the real nginx response header; WAF refusals include correlated audit-rule diagnostics."
+      "notes": "Stages a custom drug and types each length-bounded corpus chunk into its name box. Requires the key-up request to rx/writeScriptSaveCustomName to succeed; regression for #4572 (finding 210). The plain-text control is separate and must pass. EXPECT_FRONT_DOOR=true verifies the real nginx response header; WAF refusals include correlated audit-rule diagnostics."
     },
     {
       "name": "waf-clinical-text-corpus-rx-custom-drug-save",
@@ -15637,7 +15637,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "The owned FAKE- patient only; the note is written through the Rx page (Note \u25b8 Save Only). Cleanup removes the patient's drugs, prescriptions, drugReason and DigitalSignature rows, and asserts none remain. No clinic-wide state is changed.",
-      "notes": "The Rx page's Note button (rx/WriteScript parameterValue=newCustomNote) stages a free-text card with no drug; Save Only stores it as a drugs row with custom_note=1 under its own prescription. Steps: Note warns, then stages one card with quantity and repeats disabled at 0; Save Only stores exactly one current, not long-term note row with no drug code or brand, carrying the typed text, under one prescription holding only that row; the profile lists the note's text; LAST, the note is stored and listed without a stray \"null\" before its text. Fails at the last step before the fix: a note whose Name box is left empty is stored as \"null\" + newline + its text, pending #4873 (fixed on release/2026.08 by #4874). The check turns green on develop when that release fix reaches it in the forward merge; drop this note then."
+      "notes": "The Rx page's Note button (rx/writeScriptNewCustomNote) stages a free-text card with no drug; Save Only stores it as a drugs row with custom_note=1 under its own prescription. Steps: Note warns, then stages one card with quantity and repeats disabled at 0; Save Only stores exactly one current, not long-term note row with no drug code or brand, carrying the typed text, under one prescription holding only that row; the profile lists the note's text; LAST, the note is stored and listed without a stray \"null\" before its text. Fails at the last step before the fix: a note whose Name box is left empty is stored as \"null\" + newline + its text, pending #4873 (fixed on release/2026.08 by #4874). The check turns green on develop when that release fix reaches it in the forward merge; drop this note then."
     },
     {
       "name": "rx-profile-reorder",
@@ -15667,7 +15667,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "The owned FAKE- patient and three marker-named current custom drugs inserted for it (A, B, C). Cleanup removes the patient's drugs, prescriptions, drugReason and DigitalSignature rows, and asserts none remain. No clinic-wide state is changed.",
-      "notes": "The Rx page's ReRx confirmation box: Cancel takes every ticked drug off the session's ReRx list (rx/WriteScript updateReRxDrug removeFromReRxDrugIdList), and Save Only does the same, after a warning, for ticks left unstaged. Steps: ticking A and B adds each to the list and shows the box with 2 selected; Cancel takes both off the list, unticks them, hides the box and stages nothing, and the reloaded profile ticks neither; ticking only C, Stage medication and Save Only re-prescribe C alone; with A staged and B ticked but unstaged, Save Only warns, saves A's copy and leaves B current and off the list."
+      "notes": "The Rx page's ReRx confirmation box: Cancel takes every ticked drug off the session's ReRx list (rx/writeScriptRemoveFromReRxList), and Save Only does the same, after a warning, for ticks left unstaged. Steps: ticking A and B adds each to the list and shows the box with 2 selected; Cancel takes both off the list, unticks them, hides the box and stages nothing, and the reloaded profile ticks neither; ticking only C, Stage medication and Save Only re-prescribe C alone; with A staged and B ticked but unstaged, Save Only warns, saves A's copy and leaves B current and off the list."
     },
     {
       "name": "rx-search-keyboard",
@@ -15682,7 +15682,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "The owned FAKE- patient only. Staging is session-only; cleanup removes the patient's drugs and prescriptions by key in case a regression saved one, and asserts none remain. No clinic-wide state is changed.",
-      "notes": "The Rx page's drug search box from the keyboard (SearchDrug3.jsp, jQuery UI autocomplete). Steps: typing a product name lists its products, and Enter with nothing highlighted picks nothing and submits nothing; ArrowDown highlights the first row without filling the box, and Enter stages it (one rx/WriteScript createNewRx naming that row's drug id and name, one new card); ArrowDown twice then Enter stages the second row; Escape closes the list and Enter then picks nothing; staging wrote no drugs row; LAST, a search with no match offers no row that can be picked. Optional RX_SEARCH_TERM (default LIPITOR) must list two or more DrugRef products; needs carlos-emr-drugref. The last step pins the fix for DrugRef's \"None found\" row (id 0): with no match, ArrowDown and Enter stage nothing, add no card and show no notice."
+      "notes": "The Rx page's drug search box from the keyboard (SearchDrug3.jsp, jQuery UI autocomplete). Steps: typing a product name lists its products, and Enter with nothing highlighted picks nothing and submits nothing; ArrowDown highlights the first row without filling the box, and Enter stages it (one rx/writeScriptNewDrug naming that row's drug id and name, one new card); ArrowDown twice then Enter stages the second row; Escape closes the list and Enter then picks nothing; staging wrote no drugs row; LAST, a search with no match offers no row that can be picked. Optional RX_SEARCH_TERM (default LIPITOR) must list two or more DrugRef products; needs carlos-emr-drugref. The last step pins the fix for DrugRef's \"None found\" row (id 0): with no match, ArrowDown and Enter stage nothing, add no card and show no notice."
     },
     {
       "name": "rx-favourite-card-handoff",

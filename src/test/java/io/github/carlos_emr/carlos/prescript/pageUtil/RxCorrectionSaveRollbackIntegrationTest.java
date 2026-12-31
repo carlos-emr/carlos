@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 
@@ -61,8 +60,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** Uses real prescription, drug and partial-date writes to verify late save failures roll back together. */
 @ExtendWith(SpringExtension.class)
@@ -154,14 +151,14 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                          return header.getId().toString();
                      }))) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            newController(RxWriteScriptController.class).saveCustomName(request, new MockHttpServletResponse());
+            new PrescribingPage().saveCustomName(request, new MockHttpServletResponse());
             assertThat(card.getQuantity()).isEqualTo("14");
             request.setParameter("drugName_1", "Metformin 1000 mg");
             request.setParameter("draftRevision_1", card.getDraftRevision());
             request.setParameter("calculationAck_1", "1");
             request.setParameter("instructions_1", directions);
             request.setParameter("quantity_1", "14");
-            assertThat(newController(RxWriteScriptController.class).updateSaveAllDrugs(request, new MockHttpServletResponse())).isEqualTo("refresh");
+            assertThat(new PrescribingPage().saveCards(request, new MockHttpServletResponse())).isEqualTo("rx/SearchDrug3");
 
             template.executeWithoutResult(status -> {
                 Drug row = entityManager.createQuery("from Drug", Drug.class).getSingleResult();
@@ -242,9 +239,9 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                          entityManager.persist(header);
                          return header.getId().toString();
                      }))) {
-            var action = newController(RxWriteScriptController.class);
+            var page = new PrescribingPage();
 
-            var failure = assertThatThrownBy(() -> action.persistStash(request, info, bean))
+            var failure = assertThatThrownBy(() -> page.saves.persistStash(request, info, bean))
                     .isInstanceOf(RxStashSaveService.PrescriptionSaveException.class)
                     .hasRootCauseInstanceOf(java.sql.SQLException.class);
             if (insertFaultInstalled) failure.rootCause().hasMessageContaining("Synthetic second insert failure");
@@ -263,7 +260,7 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
             logActionMock.verifyNoInteractions();
 
             second.setBrandName("Synthetic second drug");
-            assertThat(action.persistStash(request, info, bean)).isNotBlank();
+            assertThat(page.saves.persistStash(request, info, bean)).isNotBlank();
             template.executeWithoutResult(status -> {
                 assertThat(count("Drug")).isEqualTo(2);
                 assertThat(count("Prescription")).isEqualTo(1);
@@ -332,11 +329,11 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                          entityManager.persist(header);
                          return header.getId().toString();
                      }))) {
-            var action = newController(RxWriteScriptController.class);
+            var page = new PrescribingPage();
             String firstRevision = firstCard.getDraftRevision();
             String secondRevision = secondCard.getDraftRevision();
 
-            assertThatThrownBy(() -> action.persistStash(request, info, bean))
+            assertThatThrownBy(() -> page.saves.persistStash(request, info, bean))
                     .isInstanceOf(RxStashSaveService.PrescriptionSaveException.class);
 
             template.executeWithoutResult(status -> {
@@ -361,7 +358,7 @@ class RxCorrectionSaveRollbackIntegrationTest extends CarlosUnitTestBase {
                     org.mockito.ArgumentMatchers.anyString()), org.mockito.Mockito.atLeastOnce());
 
             refuseSecond.set(false);
-            assertThat(action.persistStash(request, info, bean)).isNotBlank();
+            assertThat(page.saves.persistStash(request, info, bean)).isNotBlank();
             template.executeWithoutResult(status -> {
                 assertThat(count("Drug")).isEqualTo(4);
                 assertThat(count("Prescription")).isEqualTo(1);

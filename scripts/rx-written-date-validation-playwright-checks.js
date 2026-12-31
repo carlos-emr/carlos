@@ -11,7 +11,7 @@ const name=future?'rx-written-date-future-correction':'rx-written-date-impossibl
 async function workflow(s){
   const {sql,patient,marker}=s,f=await prepareRx(s),rx=await f.open(),key=await stageCustomDrugSettled(rx,marker+' dated');
   await rx.locator(`#instructions_${key}`).fill('1 tab PO OD x 30 days');
-  await Promise.all([rx.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/UpdateScript')),rx.locator(`label[for="jsonDxSearch_${key}"]`).click()]);
+  await Promise.all([rx.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/writeScriptParseInstructions')),rx.locator(`label[for="jsonDxSearch_${key}"]`).click()]);
   await rx.locator(`#moreLessWord_${key}`).click();
   const bad=future?sql.value("SELECT DATE_FORMAT(DATE_ADD(CURDATE(),INTERVAL 10 DAY),'%Y-%m-%d')"):'2026-02-31';
   await s.step('an invalid written date is refused visibly and retains the unsaved medication',async()=>{

@@ -140,7 +140,8 @@ test('unticking ReRx waits for success before removing every card for the source
     const duplicate = card('set_333', '4242');
     const { requests } = run('removeDrugFromReRxList(4242);', [other, target, duplicate]);
     assert.equal(target.removed, false);
-    assert.match(requests[0].options.parameters, /^reRxDrugId=4242&action=removeFromReRxDrugIdList/);
+    assert.match(requests[0].url, /\/rx\/writeScriptRemoveFromReRxList$/);
+    assert.match(requests[0].options.parameters, /^reRxDrugId=4242(?:&|$)/);
     requests[0].options.onSuccess();
     assert.equal(target.removed, true);
     assert.equal(duplicate.removed, true);

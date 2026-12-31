@@ -105,14 +105,6 @@ function load() {
     window.scrollTo(0, 0);
 }
 
-function submitPending(stashId, action) {
-    var frm = document.forms.RxStashForm;
-    frm.stashId.value = stashId;
-    frm.action.value = action;
-    frm.submit();
-}
-
-
 function ShowDrugInfo(GN) {
     window.open("drugInfo?GN=" + encodeURIComponent(GN), "_blank",
         "location=no, menubar=no, toolbar=no, scrollbars=yes, status=yes, resizable=yes");

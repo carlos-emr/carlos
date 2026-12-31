@@ -8,9 +8,9 @@
  * name ▸ Search button (popupRxSearchWindow -> rx/searchDrug?rx2=true, ChooseDrug.jsp)
  * ▸ click the product. ChooseDrug.jsp's setDrugRx2() calls
  * window.opener.setSearchedDrug(), which stages the product on the Rx pad through
- * rx/WriteScript (parameterValue=createNewRx), then closes the popup.
+ * rx/writeScriptNewDrug, then closes the popup.
  * Asserts the popup lists the product, the pick closes it, the opener POSTs
- * createNewRx for that product and renders exactly one new card naming it. Staging is
+ * rx/writeScriptNewDrug for that product and renders exactly one new card naming it. Staging is
  * session-only (no drugs row until Save); the check asserts no drugs row appears and
  * leaves nothing behind beyond the owned FAKE- patient runWorkflow removes.
  * Repeat via a generic name and a second search, checking the existing card survives.
@@ -47,14 +47,13 @@ async function workflow(s) {
 
   async function pickProduct(name) {
     const before = await rx.locator('[id^="drugName_"]').count();
-    const staged = rx.waitForResponse(r => h.pathOnly(r.url()).endsWith('/rx/WriteScript') && r.request().method() === 'POST'
-      && new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'createNewRx', { timeout: 20000 })
+    const staged = rx.waitForResponse(r => h.pathOnly(r.url()).endsWith('/rx/writeScriptNewDrug') && r.request().method() === 'POST', { timeout: 20000 })
       .catch(() => null);
     const interaction = rx.waitForResponse(r => h.pathOnly(r.url()).endsWith('/rx/interactionWarnings')
       && new URL(r.url()).searchParams.get('demographicNo') === patient).catch(() => null);
     const closed = await pickInPopup(chooser, chooser.locator('a[onclick^="setDrugRx2("]').filter({ hasText: name }).first());
     const response = await staged;
-    h.assert(response, closed ? 'The chooser closed but the Rx pad never staged the product (no createNewRx POST)'
+    h.assert(response, closed ? 'The chooser closed but the Rx pad never staged the product (no writeScriptNewDrug POST)'
       : await lostOpenerMessage('Rx drug chooser (rx/searchDrug)', chooser, chain));
     h.assert(response.ok(), `Staging the picked product answered HTTP ${response.status()}`);
     h.assert(closed, 'The product was staged but the chooser did not close');

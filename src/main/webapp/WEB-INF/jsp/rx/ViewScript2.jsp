@@ -1577,18 +1577,16 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                                 </td>
 
                                 <td valign=top><form name="RxClearPendingForm" action="${pageContext.request.contextPath}/rx/clearPending" method="post">
-                                    <input type="hidden" name="action" id="action" value=""/>
                                     <input type="hidden" name="demographicNo" value="<%= viewScriptDemographicNo %>"/>
                                     <div class="warning-note" id="faxWarningNote">
                                         <strong><fmt:message key="ViewScript.msgWarning"/></strong> <fmt:message key="ViewScript.msgFaxWarning"/><br/><br/><fmt:message key="ViewScript.msgFaxWarningHelp"/>
                                     </div>
                                 </form>
                                     <script type="text/javascript">
-                                        function clearPending(actionValue) {
+                                        function clearPending() {
                                             cancelPendingFax();
                                             var form = document.forms["RxClearPendingForm"];
-                                            if (form && form.elements["action"]) {
-                                                form.elements["action"].value = actionValue;
+                                            if (form) {
                                                 form.submit();
                                             } else {
                                                 console.warn("RxClearPendingForm not found, skipping clearPending()");
@@ -1830,7 +1828,7 @@ function setDigitalSignatureToRx(digitalSignatureId, scriptId) {
                                             <td><span><input type=button
                                                              value="<fmt:message key="ViewScript.msgBackToOscar"/>"
                                                              class="btn btn-outline-secondary" style="width: 210px"
-                                                             onClick="javascript:clearPending('close');parent.window.close();"/></span>
+                                                             onClick="javascript:clearPending();parent.window.close();"/></span>
                                             </td>
                                         </tr>
                                         <%

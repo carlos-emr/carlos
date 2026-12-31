@@ -537,7 +537,7 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
     // Hold the answer while Save is pressed. A failed check must never write
     // a prescription just to demonstrate that the warning arrived too late.
     const savePosts = [];
-    await rxPage.route('**/rx/WriteScript?parameterValue=updateSaveAllDrugs*', route => {
+    await rxPage.route('**/rx/writeScriptSaveAllDrugs*', route => {
       savePosts.push(route.request().method());
       return route.abort();
     });

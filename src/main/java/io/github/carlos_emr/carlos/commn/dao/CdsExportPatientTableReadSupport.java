@@ -1663,7 +1663,7 @@ public final class CdsExportPatientTableReadSupport {
     /**
      * A drug reason belongs to a chart only when its {@code demographicNo} and the owner of its
      * {@code drugId} are both that chart ({@link Plan#DRUG_REASONS}). CARLOS writes a reason only
-     * on the patient's own drug ({@code RxReasonController}, {@code RxWriteScriptController}), so a
+     * on the patient's own drug ({@code RxReasonController}, {@code RxStashSaveService}), so a
      * reason on which the two disagree, or whose drug no longer exists, is shown in two charts
      * (the drug's prescription list and the named patient's flowsheet) or in none: it holds the
      * drug's owner and the named patient alike instead of being left out of both captures.

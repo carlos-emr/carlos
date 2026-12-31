@@ -107,7 +107,7 @@ async function workflow(s) {
     h.assert(/^[1-9]\d*$/.test(id), 'Owned acute medication was not found');
     // This is the visible label for the application's hidden checkbox.
     const [response, dialogs] = await Promise.all([
-      rx.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('parameterValue=updateLongTermStatus')),
+      rx.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/rx/updateLongTermStatus')),
       h.withExpectedDialogs(rx,
         () => profile.locator(`label[id="drugMaintenanceSwitchLbl_${id}"]`).first().click()),
     ]);

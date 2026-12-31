@@ -51,9 +51,6 @@ class ReturnedOutcomesUnitTest {
             encounter.oscarMeasurements.pageUtil.EctRemoveMeasurementMapController#removeMeasurementMap failedcheck
             fax.admin.ManageFaxesController#execute eFormError, eFormMissingContent, error, faxUncertain, preview, renderBusy
             integration.mcedt.mailbox.DownloadController#mcedtDownload cancel
-            prescript.pageUtil.RxWriteScriptController#carlosrxWriteScript newRx
-            prescript.pageUtil.RxWriteScriptController#rxWriteScriptPage newRx
-            prescript.pageUtil.RxWriteScriptController#updateScript newRx, refresh
             provider.web.ProviderPropertyController#setProviderStaleDate complete, error, genHideOldEchartLinkInAppt
             provider.web.ProviderPropertyController#setTicklerPreferences gen, genAckCommentLab, genAppointmentCardPrefs, \
             genCppSingleLine, genDashboardPrefs, genDefaultDocQueue, genDisplayDocumentAs, genEDocBrowserInDocumentReport, \

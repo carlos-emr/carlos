@@ -47,6 +47,7 @@ import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -75,9 +76,8 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 
 /**
  * Per-patient write isolation for the Rx actions that change a patient's staged prescriptions or
- * chart (#3875): {@link RxClearPendingController}, {@link RxDeleteRxController},
- * {@link RxAddFavoriteController} (staged-card path) and the legacy {@code action=delete} branch of
- * {@link RxStashController}. A request that names no patient must not fall back to the session's
+ * chart (#3875): {@link RxStashController}, {@link RxDeleteRxController} and
+ * {@link RxAddFavoriteController} (staged-card path). A request that names no patient must not fall back to the session's
  * last-opened Rx patient; a request that names its patient keeps working.
  * The deletion ownership and trusted discontinuation-note scenarios also verify the security
  * findings contributed by Simran Panda in PR #3304 (issue #2463), adapted to per-patient workspaces.
@@ -160,7 +160,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("RxClearPendingController")
+    @DisplayName("RxStashController clears the cards")
     class ClearPending {
 
         @ParameterizedTest(name = "{0}")
@@ -171,11 +171,9 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setMethod(httpMethod);
             namePatient();
             RxReprintWorkspace.Entry reprint = RxReprintWorkspace.store(request.getSession(), bean, "previous");
-            RxClearPendingController action = newController(RxClearPendingController.class);
 
-            String result = PageRequests.answer(action, mockSecurityInfoManager, request, response, "");
+            assertThat(new PrescribingPage().clearCards(request, response)).isNull();
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(bean.getStashSize()).isEqualTo(2);
@@ -188,21 +186,17 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should keep the stash when the request names no patient")
         void shouldKeepStash_whenRequestNamesNoPatient() throws Exception {
-            RxClearPendingController action = newController(RxClearPendingController.class);
+            assertThat(new PrescribingPage().clearCards(request, response)).isNull();
 
-            String result = action.execute(request, response, "");
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getRedirectedUrl()).isNull();
             assertThat(bean.getStashSize()).isEqualTo(2);
             assertThat(bean.getReRxDrugIdList()).containsExactly("55");
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"", "close"})
+        @Test
         @DisplayName("should discard only the named patient's pending work without writing chart drugs")
-        void shouldClearPendingState_whenRequestNamesPatient(String resultAction) throws Exception {
+        void shouldClearPendingState_whenRequestNamesPatient() throws Exception {
             namePatient();
             RxSessionBean other = new RxSessionBean();
             other.setDemographicNo(DEMOGRAPHIC_NO + 1);
@@ -211,11 +205,9 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             RxSessionBeanResolver.register(request.getSession(), other);
             RxReprintWorkspace.store(request.getSession(), bean, "discarded reprint");
             RxReprintWorkspace.Entry otherReprint = RxReprintWorkspace.store(request.getSession(), other, "other reprint");
-            RxClearPendingController action = newController(RxClearPendingController.class);
 
-            String result = action.execute(request, response, resultAction);
+            assertThat(new PrescribingPage().clearCards(request, response)).isEqualTo("forward:/rx/close.html");
 
-            assertThat(result).isEqualTo("close".equals(resultAction) ? "close" : PageSupport.SUCCESS);
             assertThat(bean.getStashSize()).isZero();
             assertThat(bean.getStashIndex()).isEqualTo(-1);
             assertThat(bean.getReRxDrugIdList()).isEmpty();
@@ -243,7 +235,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 return null;
             }).when(resetBean).clearStash();
 
-            assertThat(newController(RxClearPendingController.class).execute(request, response, null)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new PrescribingPage().clearCards(request, response)).isEqualTo("forward:/rx/close.html");
 
             assertThat(resetBean.getStashSize()).isZero();
             assertThat(resetBean.getReRxDrugIdList()).isEmpty();
@@ -280,7 +272,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             RxSessionBeanResolver.register(request.getSession(), racingBean);
 
             try {
-                assertThat(newController(RxClearPendingController.class).execute(request, response, null)).isEqualTo(PageSupport.SUCCESS);
+                assertThat(new PrescribingPage().clearCards(request, response)).isEqualTo("forward:/rx/close.html");
             } finally {
                 if (staging.get() != null) {
                     staging.get().join(TimeUnit.SECONDS.toMillis(5));
@@ -1006,11 +998,12 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             other.setStashIndex(1);
             // Registering the second bean makes 2002 the active (fallback) patient.
             RxSessionBeanResolver.register(request.getSession(), other);
+            when(stagedCard.getDraftRevision()).thenReturn("rendered-revision");
             namePatient();
-            request.setParameter("parameterValue", "setStashIndex");
             request.setParameter("randomId", "111111");
+            request.setParameter("draftRevision", "rendered-revision");
 
-            newController(RxStashController.class).execute(request, response, new RxStashForm());
+            new PrescribingPage().editCard(request, response);
 
             assertThat(bean.getStashIndex()).isZero();
             assertThat(other.getStashIndex()).isEqualTo(1);
@@ -1018,32 +1011,17 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest(name = "randomId={0}")
         @ValueSource(strings = {"999999", "abc", "-5", ""})
-        @DisplayName("should leave the cursor alone for a stale or malformed card key")
-        void shouldKeepCursor_whenCardKeyStaleOrMalformed(String randomId) throws Exception {
+        @DisplayName("should leave the cursor and the cards alone for a stale or malformed card key")
+        void shouldKeepCursorAndCards_whenCardKeyStaleOrMalformed(String randomId) throws Exception {
             namePatient();
-            request.setParameter("parameterValue", "setStashIndex");
             request.setParameter("randomId", randomId);
 
-            String result = newController(RxStashController.class).execute(request, response, new RxStashForm());
+            for (String operation : List.of("editCard", "deleteCard")) {
+                response = new MockHttpServletResponse();
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            assertThat(bean.getStashIndex()).isEqualTo(1);
-            assertThat(bean.getStashSize()).isEqualTo(2);
-        }
+                assertThat(new PrescribingPage().send(operation, request, response)).isNull();
 
-        @ParameterizedTest(name = "stashId={0}")
-        @ValueSource(ints = {2, 99, -1, -7})
-        @DisplayName("should leave the stash alone for an out-of-range legacy edit or delete")
-        void shouldKeepStash_whenLegacyIndexOutOfRange(int stashId) throws Exception {
-            namePatient();
-            for (String legacyAction : new String[]{"edit", "delete"}) {
-                RxStashController action = newController(RxStashController.class);
-                RxStashForm form = new RxStashForm();
-                form.setAction(legacyAction);
-                form.setStashId(stashId);
-
-                assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
-                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(response.getStatus()).isIn(400, 409);
                 assertThat(bean.getStashIndex()).isEqualTo(1);
                 assertThat(bean.getStashSize()).isEqualTo(2);
             }
@@ -1081,57 +1059,42 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("RxStashController legacy action parameter")
-    class StashLegacyAction {
+    @DisplayName("One card of the page")
+    class OneCard {
+
+        @BeforeEach
+        void nameTheCard() {
+            when(stagedCard.getDraftRevision()).thenReturn("rendered-revision");
+            request.setParameter("randomId", "111111");
+            request.setParameter("draftRevision", "rendered-revision");
+        }
 
         @Test
-        @DisplayName("should keep the card when action=delete names no patient")
-        void shouldKeepCard_whenLegacyDeleteNamesNoPatient() throws Exception {
-            RxStashController action = newController(RxStashController.class);
-            RxStashForm form = new RxStashForm();
-            form.setAction("delete");
-            form.setStashId(0);
+        @DisplayName("should keep the card when a deletion names no patient")
+        void shouldKeepCard_whenDeletionNamesNoPatient() throws Exception {
+            assertThat(new PrescribingPage().deleteCard(request, response)).isNull();
 
-            action.execute(request, response, form);
-
-            assertThat(response.getRedirectedUrl()).isEqualTo("error.html");
+            assertThat(response.getStatus()).isEqualTo(409);
             assertThat(bean.getStashSize()).isEqualTo(2);
         }
 
         @Test
-        @DisplayName("should remove the card when action=delete names its patient")
-        void shouldRemoveCard_whenLegacyDeleteNamesPatient() throws Exception {
-            when(stagedCard.getDraftRevision()).thenReturn("rendered-revision");
-            request.setParameter("randomId", "111111");
-            request.setParameter("draftRevision", "rendered-revision");
+        @DisplayName("should remove the card when the deletion names its patient")
+        void shouldRemoveCard_whenDeletionNamesPatient() throws Exception {
             namePatient();
-            RxStashController action = newController(RxStashController.class);
-            RxStashForm form = new RxStashForm();
-            form.setAction("delete");
-            form.setStashId(0);
 
-            String result = action.execute(request, response, form);
+            assertThat(new PrescribingPage().deleteCard(request, response)).isEqualTo("rx/SearchDrug3");
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(bean.getStashSize()).isEqualTo(1);
         }
 
         @Test
-        @DisplayName("should refuse action=edit when its request names no patient")
-        void shouldRefuseCursorMove_whenLegacyEditNamesNoPatient() throws Exception {
-            when(stagedCard.getDraftRevision()).thenReturn("rendered-revision");
-            request.setParameter("randomId", "111111");
-            request.setParameter("draftRevision", "rendered-revision");
-            RxStashController action = newController(RxStashController.class);
-            RxStashForm form = new RxStashForm();
-            form.setAction("edit");
-            form.setStashId(0);
-
+        @DisplayName("should refuse to move the cursor when the request names no patient")
+        void shouldRefuseCursorMove_whenRequestNamesNoPatient() throws Exception {
             int originalIndex = bean.getStashIndex();
-            String result = action.execute(request, response, form);
 
-            assertThat(result).isNull();
-            assertThat(response.getRedirectedUrl()).isEqualTo("error.html");
+            assertThat(new PrescribingPage().editCard(request, response)).isEqualTo("redirect:/rx/error.html");
+
             assertThat(bean.getStashIndex()).isEqualTo(originalIndex);
         }
     }

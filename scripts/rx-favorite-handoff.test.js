@@ -123,14 +123,14 @@ test('the installed medication check observes the restore request actually issue
   const f = fixture();
   f.context.iterateStash();
   const sent = f.requests[0];
-  const response = (body, method = sent.options.method) => ({
-    url: () => sent.url,
-    request: () => ({ method: () => method, postData: () => body }),
+  const response = (url, method = sent.options.method) => ({
+    url: () => new URL(url, 'https://emr.example').href,
+    request: () => ({ method: () => method, postData: () => sent.options.parameters }),
   });
-  assert.equal(isStashRestore(response(sent.options.parameters)), true);
-  assert.equal(isStashRestore(response('action=iterateStash')), false);
-  assert.equal(isStashRestore(response('parameterValue=updateDrug&action=updateQty')), false);
-  assert.equal(isStashRestore(response(sent.options.parameters, 'GET')), false);
+  assert.equal(isStashRestore(response(sent.url)), true);
+  assert.equal(isStashRestore(response('/carlos/rx/writeScript')), false);
+  assert.equal(isStashRestore(response('/carlos/rx/writeScriptUpdateQuantity')), false);
+  assert.equal(isStashRestore(response(sent.url, 'GET')), false);
 });
 
 test('favorite handoff waits until the initial stash response has been inserted', () => {

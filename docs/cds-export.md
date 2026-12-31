@@ -6313,7 +6313,7 @@ A value of one prescription that the medication writer refuses is a patient hold
 (`CDS_EXPORT_NATIVE_MEDICATION_REQUIRES_REVIEW`); it used to fail the whole job as an I/O error.
 
 **A long-term copy of an imported prescription.** The Rx page's long-term toggle
-(`RxWriteScriptController.updateLongTermStatus`) saves a copy of the prescription and archives the
+(`RxSavedDrugService.changeLongTerm`) saves a copy of the prescription and archives the
 original; the copy keeps the import's provenance columns (`cds_dose_text`, `cds_currentness`,
 `cds_projection_incomplete`) and no import unit claims it. It is exported by the native rules:
 `cds_dose_text` is Dosage (the dose the Rx page shows), a `cds_currentness` that agrees with the
@@ -6417,7 +6417,7 @@ MedicationsAndTreatments scope, read by `CdsExportMedicationReasonSourceReader` 
 `DrugReasonDao` and `Plan.DRUG_REASONS`: every reason, archived ones included, whose
 `demographicNo` is the patient and whose `drugId` is one of the patient's `drugs` rows.
 CARLOS writes a reason only on the patient's own drug (`RxReasonController` checks the drug's owner,
-`RxWriteScriptController` files the prescription's own reason), so
+`RxStashSaveService` files the prescription's own reason), so
 `CdsExportPatientTableReadSupport.requireLocalDrugReasonAssociations` refuses, before any row is
 read, a reason whose two owners disagree (it would show on the drug owner's Rx profile and on the
 named patient's flowsheet) or whose drug is missing: both the drug's owner and the named patient

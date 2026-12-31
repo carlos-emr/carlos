@@ -138,7 +138,7 @@ async function workflow(s) {
     const key = await stageCustomDrug(rx, drugName);
     await rx.locator(`#instructions_${key}`).fill(instructions);
     await rx.locator(`#instructions_${key}`).blur();
-    const saved = rx.waitForResponse(r => r.request().method() === 'POST' && /\/rx\/WriteScript\?[^#]*parameterValue=updateSaveAllDrugs/.test(r.url()), { timeout: 30000 });
+    const saved = rx.waitForResponse(r => r.request().method() === 'POST' && /\/rx\/writeScriptSaveAllDrugs(?:\?|$)/.test(r.url()), { timeout: 30000 });
     await rx.locator('#saveOnlyButton').click();
     h.assert((await saved).status() === 200, 'Save Only was refused');
     await expectValue(sql, `SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient} AND customName=${h.sqlString(drugName)}`, '1', 'The drug was not saved');

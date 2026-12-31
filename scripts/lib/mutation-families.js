@@ -510,13 +510,13 @@ function chartNoteSave(s) {
 }
 
 /**
- * Rx Save Only (rx/WriteScript?parameterValue=updateSaveAllDrugs). The save posts the drug form,
+ * Rx Save Only (rx/writeScriptSaveAllDrugs). The save posts the drug form,
  * but WHAT it saves is the session's stash of staged cards, so a replay that is meant to write
  * stages a fresh custom drug in the same Rx window first and points the captured form at that
  * card (its random id renamed in every field, and the card's name set to the tag). A replay
  * that is meant to be refused is sent as captured with only the card's name set to the tag: the
- * privilege check runs before the stash is read (RxWriteScriptController.execute, checkPrivilege then
- * resolveForWrite), and the owned count covers every drug the family's window could save.
+ * privilege check runs before the stash is read (@RequiresPrivilege of
+ * RxSavePrescriptionController), and the owned count covers every drug the family's window could save.
  */
 function rxSave(s) {
   const prefix = `${s.marker}-RX-`;
@@ -532,13 +532,13 @@ function rxSave(s) {
     h.assert(added.length === 1, `Staging a custom drug added ${added.length} cards`);
     const card = added[0].slice('drugName_'.length);
     await rx.locator(`#instructions_${card}`).fill('1 tab PO BID x 14 days');
-    // Leaving the instructions box posts them to the stash (rx/UpdateScript), which moves the card's
+    // Leaving the instructions box posts them to the stash (rx/writeScriptParseInstructions), which moves the card's
     // revision; the save is sent only once that answer is in, as when a prescriber clicks on. The
     // click lands on the Indication label (as double-submit-rx does), not Tab into Quantity: a
     // quantity box that still has focus posts updateQty when the window later loses focus, and for
     // a card a replayed save has already taken from the stash that request ends in a logged NPE.
     const [updated] = await Promise.all([
-      rx.waitForResponse((response) => response.request().method() === 'POST' && /\/rx\/UpdateScript$/.test(new URL(response.url()).pathname),
+      rx.waitForResponse((response) => response.request().method() === 'POST' && /\/rx\/writeScriptParseInstructions$/.test(new URL(response.url()).pathname),
         { timeout: TIMEOUT }),
       rx.locator(`label[for="jsonDxSearch_${card}"]`).click(),
     ]);
@@ -546,7 +546,7 @@ function rxSave(s) {
     return card;
   }
   return {
-    key: 'rx-save', label: 'Rx Save Only (rx/WriteScript updateSaveAllDrugs)', route: /\/rx\/WriteScript$/, kind: 'create',
+    key: 'rx-save', label: 'Rx Save Only (rx/writeScriptSaveAllDrugs)', route: /\/rx\/writeScriptSaveAllDrugs$/, kind: 'create',
     // Every drug the family's Rx window can save carries the prefix (each card is named for its
     // tag), so a replay that wrote ANY of them -- the tagged one, or a card still in a stash --
     // moves this count; `tag` only names the replay in messages.
@@ -575,7 +575,7 @@ function rxSave(s) {
       await rx.waitForLoadState('networkidle', { timeout: TIMEOUT }).catch(() => {});
       this.card = await stage(prefix + tag);
       return captureInContext(s.context,
-        (url) => this.route.test(url.pathname) && url.searchParams.get('parameterValue') === 'updateSaveAllDrugs',
+        (url) => this.route.test(url.pathname),
         () => rx.locator('#saveOnlyButton').click());
     },
     async aim(captured, tag, { write } = {}) {

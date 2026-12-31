@@ -25,9 +25,9 @@ async function workflow(s){
       await field.fill(changed);
       const [r]=await Promise.all([
         rx.waitForResponse(r=>{
-          if(r.request().method()!=='POST'||!new URL(r.url()).pathname.endsWith('/rx/WriteScript'))return false;
+          if(r.request().method()!=='POST'||!new URL(r.url()).pathname.endsWith('/rx/writeScriptSaveCustomName'))return false;
           const data=new URLSearchParams(r.request().postData()||'');
-          return data.get('parameterValue')==='saveCustomName'&&data.get('randomId')===String(key)&&data.get('customName')===changed;
+          return data.get('randomId')===String(key)&&data.get('customName')===changed;
         }),
         field.blur(),
       ]);
@@ -42,7 +42,7 @@ async function workflow(s){
       const field=rx.locator(`#drugName_${key}`);
       await h.withExpectedDialogs(rx,async()=>{
         const [r]=await Promise.all([
-          rx.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/WriteScript')&&new URLSearchParams(r.request().postData()||'').get('parameterValue')==='normalDrugSetCustom'),
+          rx.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/writeScriptChangeToCustomDrug')),
           field.fill(changed).then(()=>field.blur()),
         ]);
         h.assert(r.status()===200,'Accepted product conversion was refused');
@@ -51,7 +51,7 @@ async function workflow(s){
       key=(await rx.locator('[id^="drugName_"]').evaluateAll((nodes,value)=>nodes.filter(x=>x.value===value).map(x=>x.id.split('_')[1]),changed))[0];
     }
     await rx.locator(`#instructions_${key}`).fill('1 tab PO OD x 30 days');
-    await Promise.all([rx.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/UpdateScript')),rx.locator(`label[for="jsonDxSearch_${key}"]`).click()]);
+    await Promise.all([rx.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/writeScriptParseInstructions')),rx.locator(`label[for="jsonDxSearch_${key}"]`).click()]);
     await saveOnly(rx);
     await expectValue(sql,`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient} AND customName=${q(changed)}`,'1','Accepted medication name was not saved exactly');
     h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`)==='1','Renaming saved a duplicate medication');

@@ -2,7 +2,7 @@
 /*
  * Input checks for the prescribing card (SearchDrug3.jsp / prescribe.jsp).
  *
- * The server repeats the date and dose checks (RxWriteScriptController); these give the prescriber
+ * The server repeats the date and dose checks (RxWriteScriptController, RxSubmittedCardsValidator); these give the prescriber
  * the answer on the field they just left, before anything is sent.
  *
  *  - pickupDate / pickupTime: the pick-up fields are optional, so a blank value is valid and

@@ -41,7 +41,7 @@ test('prescribing actions resolve to their own pages, with a separate PDF endpoi
     assert.match(webXml, /<url-pattern>\/carlosrx\/createcustomedpdf<\/url-pattern>/);
     const mapped = new Set(routes.map(route => route.address));
     assert.ok(mapped.size >= 72, mapped.size + ' addresses');
-    for (const route of ['prescribe', 'allergies', 'WriteScript', 'rePrescribe2', 'favoriteGroups',
+    for (const route of ['prescribe', 'allergies', 'writeScriptSaveAllDrugs', 'rePrescribe2', 'favoriteGroups',
         'ViewListDrugs', 'viewScript', 'saveDigitalSignature', 'managePharmacy']) {
         assert.ok(mapped.has('/carlosrx/' + route), route);
     }
@@ -109,11 +109,11 @@ test('both prescribing pages open OntarioMD under the application context with o
 
 test('module popups and requests carry just their own patient and originating chart', () => {
     const rx = context.create('42', 'chart-A');
-    assert.equal(rx.withPatient('/clinic/carlosrx/WriteScript'),
-        '/clinic/carlosrx/WriteScript?demographicNo=42&chartContext=chart-A');
+    assert.equal(rx.withPatient('/clinic/carlosrx/writeScriptShowStash'),
+        '/clinic/carlosrx/writeScriptShowStash?demographicNo=42&chartContext=chart-A');
     assert.equal(rx.withPatient('/clinic/carlosrx/allergies?demographicNo=42'),
         '/clinic/carlosrx/allergies?demographicNo=42&chartContext=chart-A');
-    for (const target of ['/clinic/rx/WriteScript', '/clinic/carlosrx/prescribe?demographicNo=99',
+    for (const target of ['/clinic/rx/writeScriptShowStash', '/clinic/carlosrx/prescribe?demographicNo=99',
         '/clinic/rx/showAllergy', 'https://other.example/carlosrx/prescribe']) {
         assert.equal(rx.withPatient(target), target);
     }

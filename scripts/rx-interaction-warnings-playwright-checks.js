@@ -197,7 +197,7 @@ async function workflow(s) {
   await s.step('staging ciprofloxacin marks it with the major interaction against the current theophylline and both cards with their moderate one', async () => {
     // Hold the real response until Save is pressed. Refuse any unexpected write, even on regression.
     let saves = 0;
-    await rx.route('**/rx/WriteScript?parameterValue=updateSaveAllDrugs*', route => {
+    await rx.route('**/rx/writeScriptSaveAllDrugs*', route => {
       saves++;
       return route.abort();
     });

@@ -41,6 +41,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
@@ -116,6 +117,11 @@ final class RxSaveRefusals {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
         response.getWriter().write("{\"error\":\"INVALID_RX_DOSE_RANGE\"}");
+    }
+
+    /** Refuses a value of a card. The page knows the code and shows its own text for it. */
+    static void reportInvalid(HttpServletResponse response, String error) throws IOException {
+        JsonResponseWriter.write(response, HttpServletResponse.SC_BAD_REQUEST, Map.of("error", error));
     }
 
     static void reportDispensingConflict(HttpServletResponse response,

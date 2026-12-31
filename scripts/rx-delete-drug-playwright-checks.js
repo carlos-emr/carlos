@@ -52,13 +52,13 @@ async function workflow(s) {
     const card = await stageCustomDrug(rx, name);
     await rx.locator(`#instructions_${card}`).fill('1 tab PO OD x 30 days');
     const [parsed] = await Promise.all([
-      rx.waitForResponse(isPost('/rx/UpdateScript')),
+      rx.waitForResponse(isPost('/rx/writeScriptParseInstructions')),
       rx.locator(`label[for="jsonDxSearch_${card}"]`).click(),
     ]);
-    h.assert(parsed.status() === 200, `rx/UpdateScript answered HTTP ${parsed.status()}`);
+    h.assert(parsed.status() === 200, `rx/writeScriptParseInstructions answered HTTP ${parsed.status()}`);
   }
   const [saved] = await Promise.all([
-    rx.waitForResponse(r => isPost('/rx/WriteScript')(r) && new URL(r.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs'),
+    rx.waitForResponse(r => isPost('/rx/writeScriptSaveAllDrugs')(r)),
     rx.locator('#saveOnlyButton').click(),
   ]);
   h.assert(saved.status() === 200, `Save Only answered HTTP ${saved.status()}`);

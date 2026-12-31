@@ -69,7 +69,7 @@ class ClinicalProseWafExclusionRegressionTest {
             Path.of("debian", "assets", "modsecurity", "REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf"));
     /**
      * The routes that post the per-row prose fields of {@link #PER_ROW_PROSE_PATTERNS} (the Rx card
-     * fields post to rx/WriteScript, which has its own survey row). Their names carry a row counter,
+     * fields post to rx/writeScriptSaveAllDrugs, which has its own survey row). Their names carry a row counter,
      * so they have no route rule of their own, but their bodies carry prose all the same.
      */
     private static final List<String> PER_ROW_PROSE_ROUTES = List.of(
@@ -155,8 +155,13 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1106", "/carlos/web/dashboard/display/AssignTickler", "POST",
                         List.of("messageAppend", "comments")),
                 Arguments.of("1107", "/carlos/rx/writeScript", "POST", List.of("special", "customName")),
-                Arguments.of("1108", "/carlos/rx/WriteScript", "POST", List.of("specialInstruction", "customDrugName", "name", "customName")),
-                Arguments.of("1109", "/carlos/rx/UpdateScript", "POST", List.of("instruction")),
+                Arguments.of("1108", "/carlos/(?:rx/writeScriptNewCustomDrug|rx/writeScriptChangeToCustomDrug|rx/writeScriptSaveCustomName"
+                                + "|rx/writeScriptUpdateSpecialInstruction|rx/writeScriptSaveAllDrugs"
+                                + "|carlosrx/writeScriptNewCustomDrug|carlosrx/writeScriptChangeToCustomDrug|carlosrx/writeScriptSaveCustomName"
+                                + "|carlosrx/writeScriptUpdateSpecialInstruction|carlosrx/writeScriptSaveAllDrugs)", "POST",
+                        List.of("specialInstruction", "customDrugName", "name", "customName")),
+                Arguments.of("1109", "/carlos/(?:rx/writeScriptParseInstructions|carlosrx/writeScriptParseInstructions)", "POST",
+                        List.of("instruction")),
                 Arguments.of("1110", "/carlos/rx/deleteRx", "POST", List.of("comment", "reason", "drugSpecial")),
                 Arguments.of("1111", "/carlos/rx/ViewAddRxComment", "POST", List.of("comment")),
                 Arguments.of("1146", "/carlos/formBPMH", "POST",

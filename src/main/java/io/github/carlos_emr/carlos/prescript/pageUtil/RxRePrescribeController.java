@@ -714,7 +714,7 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
             auditStr.append(rx.getAuditString() + "\n");
 
             // RxUtil.printStashContent(beanRX);
-            RxWriteScriptController.setRenderedCards(request, beanRX, listReRx);
+            RxStagedCards.setRenderedCards(request, beanRX, listReRx);
         } catch (CdsMedicationCompatibilityException | ConflictingInstructionsException | Drug.InvalidDoseRangeException review) {
             return refuseRenewalForReview(response, review);
         } catch (Exception e) {
@@ -806,7 +806,7 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
 
         }
         // RxUtil.printStashContent(beanRX);
-        RxWriteScriptController.setRenderedCards(request, beanRX, listLongTerm);
+        RxStagedCards.setRenderedCards(request, beanRX, listLongTerm);
 
         return "repcbLongTerm";
     }
@@ -908,7 +908,7 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
         }
         // Counts only: drug ids and prescriptions correlate to the patient's chart.
         logger.debug("represcribeMultiple: {} requested, {} staged", reRxDrugList.size(), staged);
-        RxWriteScriptController.setRenderedCards(request, bean, listReRxDrug);
+        RxStagedCards.setRenderedCards(request, bean, listReRxDrug);
         return "represcribe";
     }
 

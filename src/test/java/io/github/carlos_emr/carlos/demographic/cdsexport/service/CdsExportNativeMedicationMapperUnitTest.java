@@ -656,7 +656,7 @@ class CdsExportNativeMedicationMapperUnitTest {
 
     @Test
     void shouldNeverExportTheProductStrengthUnit_asTheUnitOfACountedDose() throws Exception {
-        // RxWriteScriptController.createNewRx: Amoxicillin 500 mg, "Take 1 tab TID".
+        // RxCardComposer.composeDrug: Amoxicillin 500 mg, "Take 1 tab TID".
         var fields = source();
         fields.put("dosage", "500.0mg");
         fields.put("unit", "mg");
@@ -1121,7 +1121,7 @@ class CdsExportNativeMedicationMapperUnitTest {
     @Test
     void shouldExportTheLongTermCopyOfAnImportedPrescription_withItsImportColumnsInsteadOfHolding()
             throws Exception {
-        // The Rx page's long-term toggle (RxWriteScriptController.updateLongTermStatus) saves a copy
+        // The Rx page's long-term toggle (RxSavedDrugService.changeLongTerm) saves a copy
         // of an imported prescription with the import's provenance columns (Prescription.syncDrug)
         // and archives the imported row. No import unit claims the copy: it held the patient as
         // CDS_EXPORT_NATIVE_MEDICATION_REQUIRES_REVIEW.

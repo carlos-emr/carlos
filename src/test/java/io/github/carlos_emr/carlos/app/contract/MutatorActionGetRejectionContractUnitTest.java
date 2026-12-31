@@ -785,13 +785,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRiskController", "_form", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklistController", "_form", "w"),
                 // --- prescription ---
-                // Clears the named patient's staged prescriptions. Unconditional: it rejects
-                // non-POST
-                // before resolving any bean; ViewScript2's form POSTs (#3908).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxClearPendingController",
-                        "_rx",
-                        "w"),
                 // Every dispatch (Delete, Delete2, Discontinue, clearStash, clearReRxDrugList)
                 // archives
                 // drugs or clears staged state; all reject non-POST before anything else (#3908).
@@ -1116,17 +1109,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // changes the
                     // drug and rejects GET/HEAD (#3908). Covered by ViewUpdateFormControllerUnitTest.
                     "io.github.carlos_emr.carlos.prescript.gate.ViewUpdateFormController",
-                    // Prescription stash: deletePrescribe and the legacy action=delete remove a
-                    // staged card and
-                    // are POST-only; setStashIndex / action=edit cursor moves stay verb-open. Issue
-                    // #3871.
-                    // Covered by RxStashControllerUnitTest.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController",
-                    // Prescription write: updateSaveAllDrugs, the action=update* stash rewrite/save,
-                    // updateReRxDrug and listPreviousInstructions are POST-only; read-only dispatches
-                    // (getInstructionsAutocomplete, searchSpecialInstructions, ...) stay verb-open.
-                    // Covered by RxWriteScriptControllerWriteIsolationUnitTest.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController",
                     // Drug reasons: the popup view (GET, no method) stays verb-open;
                     // method=addDrugReason /
                     // archiveReason write the chart and reject GET/HEAD. Covered by
@@ -1495,19 +1477,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
                     "io.github.carlos_emr.carlos.email.action.EmailSendController",
-                    // prescript slice: RxStashController's stash removal is POST-only; the prescript
-                    // package is not
-                    // in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly (conditional
-                    // mutator). Issue #3871.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController",
-                    // prescript slice: RxWriteScriptController's save and update dispatches are
-                    // POST-only
-                    // (conditional mutator, #3908).
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController",
-                    // prescript slice: RxClearPendingController clears the named patient's stash and
-                    // is POST-only
-                    // (unconditional mutator, #3908).
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxClearPendingController",
                     // prescript slice: RxReasonController's add/archive drug-reason writes are
                     // POST-only; the popup
                     // view stays GET (conditional mutator, #3908).

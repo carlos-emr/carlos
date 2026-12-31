@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -51,8 +50,6 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
  * Focused GET-rejection and stash-key coverage for {@link RxStashController} (issue #3871). This is
  * the conditional-mutator test the GET-rejection contract manifest requires: removing a staged
@@ -79,6 +76,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private RxSessionBean bean;
+    private PrescribingPage page;
 
     @BeforeEach
     void setUp() {
@@ -106,6 +104,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         bean.getStashList().add(staged(222222L, 0));
         bean.setStashIndex(1);
         putBeanInSession(bean);
+        page = new PrescribingPage();
     }
 
     @AfterEach
@@ -132,68 +131,26 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("should reject a non-POST deletePrescribe without touching the stash")
+    @DisplayName("should reject a deletion that is not a POST without touching the stash")
     void shouldRejectDeletePrescribe_whenMethodIsNotPost(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
 
-        String result = newController(RxStashController.class).execute(request, response, new RxStashForm());
+        String result = page.deleteCard(request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(bean.getStashSize()).isEqualTo(2);
     }
 
     @Test
-    @DisplayName("should reject a GET legacy action=delete without touching the stash")
-    void shouldRejectLegacyDelete_whenMethodIsGet() throws Exception {
-        request.setMethod("GET");
-        request.setParameter("action", "delete");
-        request.setParameter("stashId", "0");
-
-        String result = newController(RxStashController.class).execute(request, response, new RxStashForm());
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(bean.getStashSize()).isEqualTo(2);
-    }
-
-    @ParameterizedTest(name = "parameterValue=\"{0}\"")
-    @ValueSource(strings = {"", "unrelated", "iterateStash"})
-    @DisplayName("should reject a GET legacy action=delete whatever non-dispatch parameterValue it carries")
-    void shouldRejectLegacyDelete_whenGetCarriesOtherParameterValue(String parameterValue) throws Exception {
-        request.setMethod("GET");
-        request.setParameter("parameterValue", parameterValue);
-        request.setParameter("action", "delete");
-        request.setParameter("stashId", "0");
-        RxStashController action = newController(RxStashController.class);
-        RxStashForm form = new RxStashForm();
-        form.setAction("delete");
-        form.setStashId(0);
-
-        String result = action.execute(request, response, form);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(bean.getStashSize()).isEqualTo(2);
-    }
-
-    @Test
-    @DisplayName("should still allow GET for the legacy action=edit cursor move")
-    void shouldAllowGet_forLegacyEdit() throws Exception {
-        request.setMethod("GET");
-        request.setParameter("action", "edit");
+    @DisplayName("should put the cursor of the retired editor on the card that was drawn")
+    void shouldMoveCursor_whenTheRetiredEditorNamesACard() throws Exception {
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
-        RxStashController action = newController(RxStashController.class);
-        RxStashForm form = new RxStashForm();
-        form.setAction("edit");
-        form.setStashId(0);
 
-        String result = action.execute(request, response, form);
+        assertThat(page.editCard(request, response)).isEqualTo("rx/SearchDrug3");
 
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(bean.getStashIndex()).isZero();
         assertThat(bean.getStashSize()).isEqualTo(2);
     }
@@ -202,15 +159,14 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"0", "1"})
     void shouldRequireCurrentCalculation_onWorkspaceClose(String acknowledgement) throws Exception {
         request.setAttribute(io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter.class.getName(), Boolean.TRUE);
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
         request.setParameter("calculationAck", acknowledgement);
         bean.getStashItem(0).advanceCalculationSequence();
 
-        String result = newController(RxStashController.class).execute(request, response, new RxStashForm());
+        String result = page.send("deleteCardInCarlosRx", request, response);
         boolean current = "1".equals(acknowledgement);
-        assertThat(result).isEqualTo(current ? PageSupport.SUCCESS : PageSupport.NONE);
+        assertThat(result).isEqualTo(current ? "carlosrx/SearchDrug" : null);
         assertThat(response.getStatus()).isEqualTo(current ? 200 : 409);
         assertThat(bean.getStashSize()).isEqualTo(current ? 1 : 2);
     }
@@ -218,11 +174,10 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should remove exactly the card whose random id was posted")
     void shouldRemoveCard_byStashRandomId() throws Exception {
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
 
-        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(page.deleteCard(request, response)).isEqualTo("rx/SearchDrug3");
         assertThat(response.getStatus()).isEqualTo(200);
 
         assertThat(bean.getStashSize()).isEqualTo(1);
@@ -240,11 +195,10 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
             concurrentBean.getStashList().add(staged(333333L, 0));
             concurrentBean.addReRxDrugIdList("55");
             putBeanInSession(concurrentBean);
-            request.setParameter("parameterValue", "deletePrescribe");
-            request.setParameter("randomId", "222222");
+                request.setParameter("randomId", "222222");
             request.setParameter("draftRevision", concurrentBean.getStashItem(1).getDraftRevision());
 
-            newController(RxStashController.class).execute(request, response, new RxStashForm());
+            page.deleteCard(request, response);
             concurrentBean.awaitCompletion();
 
             assertThat(concurrentBean.getStash()).extracting(RxPrescriptionData.Prescription::getRandomId)
@@ -257,13 +211,12 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should un-tick the ReRx source when its re-prescribed card is closed")
     void shouldDropReRxSource_whenReprescribedCardRemoved() throws Exception {
         // The card X button's only server call (#3908): removing the re-prescribed card also takes
-        // its source off the ReRx list, so no second removeFromReRxDrugIdList request is needed.
+        // its source off the ReRx list, so no second request to that list is needed.
         bean.addReRxDrugIdList("55");
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
 
-        newController(RxStashController.class).execute(request, response, new RxStashForm());
+        page.deleteCard(request, response);
 
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashItem(0).getRandomId()).isEqualTo(222222L);
@@ -275,11 +228,10 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     void shouldKeepReRxSource_whenAnotherCardStillStagesIt() throws Exception {
         bean.getStashList().add(staged(333333L, 55));
         bean.addReRxDrugIdList("55");
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
 
-        newController(RxStashController.class).execute(request, response, new RxStashForm());
+        page.deleteCard(request, response);
 
         assertThat(bean.getStashSize()).isEqualTo(2);
         assertThat(bean.getReRxDrugIdList()).containsExactly("55");
@@ -290,11 +242,10 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     void shouldKeepStash_whenDrugIdPostedInsteadOfRandomId() throws Exception {
         // The pre-#3871 X button sent the ReRx source drug id (55) here. It never matches a stash
         // key, which is why the "closed" card was still saved; the fix sends the random id.
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "55");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
 
-        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
+        assertThat(page.deleteCard(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(bean.getStashSize()).isEqualTo(2);
@@ -307,11 +258,10 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectModernClose_whenRevisionIsMissingOrStale(String revision) throws Exception {
         bean.addReRxDrugIdList("55");
         RxPrescriptionData.Prescription[] cards = bean.getStash();
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
         if (revision != null) request.setParameter("draftRevision", revision);
 
-        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
+        assertThat(page.deleteCard(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
@@ -326,13 +276,12 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectModernClose_whenIdentityParameterIsRepeated(String repeatedParameter) throws Exception {
         bean.addReRxDrugIdList("55");
         RxPrescriptionData.Prescription[] cards = bean.getStash();
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", cards[0].getDraftRevision());
         String value = request.getParameter(repeatedParameter);
         request.setParameter(repeatedParameter, new String[]{value, value});
 
-        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
+        assertThat(page.deleteCard(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(bean.getStash()).containsExactly(cards);
@@ -345,11 +294,10 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectModernClose_whenRevisionBelongsToAnotherCard() throws Exception {
         bean.addReRxDrugIdList("55");
         RxPrescriptionData.Prescription[] cards = bean.getStash();
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", cards[1].getDraftRevision());
 
-        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
+        assertThat(page.deleteCard(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(bean.getStash()).containsExactly(cards);
@@ -361,10 +309,9 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse a delayed duplicate modern close even after its numeric key is reused")
     void shouldPreserveNewDrafts_whenModernCloseIsReplayed(boolean reuseKey) throws Exception {
         bean.addReRxDrugIdList("55");
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
-        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(page.deleteCard(request, response)).isEqualTo("rx/SearchDrug3");
         assertThat(bean.getReRxDrugIdList()).isEmpty();
         RxPrescriptionData.Prescription remaining = bean.getStashItem(0);
         RxPrescriptionData.Prescription replacement = staged(reuseKey ? 111111L : 333333L, 77);
@@ -372,7 +319,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         bean.addReRxDrugIdList("77");
         int cursor = bean.getStashIndex();
 
-        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
+        assertThat(page.deleteCard(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
@@ -386,12 +333,11 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     void shouldPreserveConsumedDraft_whenModernCloseUsesRenderedOldRevision() throws Exception {
         bean.addReRxDrugIdList("55");
         RxPrescriptionData.Prescription[] cards = bean.getStash();
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", cards[0].getDraftRevision());
         cards[0].advanceDraftRevision();
 
-        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
+        assertThat(page.deleteCard(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(bean.getStash()).containsExactly(cards);
@@ -402,10 +348,9 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should not remove a card through the fallback patient when the request names none")
     void shouldKeepStash_whenRequestNamesNoPatient() throws Exception {
         request.removeParameter("demographicNo");
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
 
-        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
+        assertThat(page.deleteCard(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -416,10 +361,9 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should answer conflict when the named patient's workspace has expired")
     void shouldRejectDelete_whenNamedPatientWorkspaceMissing() throws Exception {
         request.getSession().removeAttribute(RxSessionBeanResolver.BEANS_ATTRIBUTE);
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
 
-        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
+        assertThat(page.deleteCard(request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -429,30 +373,17 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should answer 400 when randomId is not a number")
     void shouldRejectRequest_whenRandomIdMalformed() throws Exception {
-        request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "not-a-number");
 
-        String result = newController(RxStashController.class).execute(request, response, new RxStashForm());
+        String result = page.deleteCard(request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(bean.getStashSize()).isEqualTo(2);
     }
 
-    @Test
-    @DisplayName("should still allow GET for the setStashIndex cursor move")
-    void shouldAllowGet_forSetStashIndex() throws Exception {
-        request.setMethod("GET");
-        request.setParameter("parameterValue", "setStashIndex");
-        request.setParameter("randomId", "111111");
-
-        String result = newController(RxStashController.class).execute(request, response, new RxStashForm());
-
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(bean.getStashIndex()).isZero();
-    }
     @ParameterizedTest
-    @ValueSource(strings = {"edit", "delete"})
+    @ValueSource(strings = {"editCard", "deleteCard"})
     @DisplayName("should target the rendered legacy card after another window removes a preceding card")
     void shouldUseStableCardIdentity_whenLegacyIndexShifts(String operation) throws Exception {
         RxPrescriptionData.Prescription selected = bean.getStashItem(1);
@@ -460,14 +391,10 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         bean.getStashList().add(third);
         request.setParameter("randomId", "222222");
         request.setParameter("draftRevision", selected.getDraftRevision());
-        bean.removeStashItem(0);
-        RxStashController action = newController(RxStashController.class);
-        RxStashForm form = new RxStashForm();
-        form.setAction(operation);
-        form.setStashId(1); // Stale position now points at the third card and must be ignored.
+        bean.removeStashItem(0); // Another card stands at the place that the page showed.
 
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
-        if ("edit".equals(operation)) {
+        assertThat(page.send(operation, request, response)).isEqualTo("rx/SearchDrug3");
+        if ("editCard".equals(operation)) {
             assertThat(bean.getCurrentStashItem()).isSameAs(selected);
             assertThat(bean.getStash()).containsExactly(selected, third);
         } else {
@@ -476,7 +403,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"edit", "delete"})
+    @ValueSource(strings = {"editCard", "deleteCard"})
     @DisplayName("should refuse a legacy card identity after its numeric key is reused")
     void shouldRefuseReusedKey_whenLegacyCardWasRemoved(String operation) throws Exception {
         String previousRevision = bean.getStashItem(0).getDraftRevision();
@@ -485,13 +412,9 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         bean.getStashList().add(replacement);
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", previousRevision);
-        RxStashController action = newController(RxStashController.class);
-        RxStashForm form = new RxStashForm();
-        form.setAction(operation);
-        form.setStashId(1);
         int cursor = bean.getStashIndex();
 
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+        assertThat(page.send(operation, request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
         assertThat(bean.getStashIndex()).isEqualTo(cursor);
@@ -499,16 +422,12 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"edit", "delete"})
+    @ValueSource(strings = {"editCard", "deleteCard"})
     @DisplayName("should refuse positional-only legacy forms instead of acting on an unknown card")
     void shouldRefuseUnidentifiedCard_whenLegacyFormOnlySuppliesIndex(String operation) throws Exception {
-        RxStashController action = newController(RxStashController.class);
-        RxStashForm form = new RxStashForm();
-        form.setAction(operation);
-        form.setStashId(0);
 
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(page.send(operation, request, response)).isNull();
+        assertThat(response.getStatus()).isEqualTo("editCard".equals(operation) ? 409 : 400);
         assertThat(bean.getStashIndex()).isEqualTo(1);
         assertThat(bean.getStashSize()).isEqualTo(2);
     }
@@ -521,11 +440,8 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         if (anotherSourceCard) bean.getStashList().add(staged(333333L, 55));
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
-        RxStashController action = newController(RxStashController.class);
-        RxStashForm form = new RxStashForm();
-        form.setAction("delete");
 
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(page.deleteCard(request, response)).isEqualTo("rx/SearchDrug3");
         assertThat(bean.getStash()).extracting(RxPrescriptionData.Prescription::getRandomId)
                 .doesNotContain(111111L);
         assertThat(bean.getReRxDrugIdList().contains("55")).isEqualTo(anotherSourceCard);

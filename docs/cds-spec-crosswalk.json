@@ -39713,7 +39713,9 @@
           "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java",
           "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java",
-          "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java"
+          "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java",
+          "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java",
+          "src/main/java/io/github/carlos_emr/carlos/prescript/service/RxSavedDrugService.java"
         ],
         "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
         "tests": [

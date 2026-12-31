@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxInteractionData;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -71,21 +72,19 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
  * Staging a catalogue drug keeps the name the prescriber picked exactly as it was chosen (#3952).
  *
- * <p>{@code createNewRx} used to run the picked name through {@code Encode.forJava} before storing
- * it, so {@code CHILDREN'S ...} was staged, saved and printed as {@code CHILDREN\'S ...}. The name
+ * <p>A name that is encoded before it is stored, {@code CHILDREN\'S ...} for {@code CHILDREN'S ...}, is staged,
+ * saved and printed that way. The name
  * is clinical text: it is stored raw and every view encodes it for its own output context.
  *
  * @since 2026-10-08
  */
-@DisplayName("RxWriteScriptController createNewRx drug name storage")
+@DisplayName("RxStashController: a new card for a drug, a custom drug or a note")
 @Tag("unit")
 @Tag("prescript")
-class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
+class RxStashControllerNewCardUnitTest extends CarlosUnitTestBase {
 
     private static final int DEMOGRAPHIC_NO = 1001;
     private static final String DRUG_ID = "17210";
@@ -114,7 +113,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
     private RxSessionBean bean;
-    private RxWriteScriptController action;
+    private PrescribingPage page;
     private MockHttpServletResponse response;
 
     @BeforeEach
@@ -161,7 +160,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "4242");
         request.setParameter("drugId", DRUG_ID);
 
-        action = newController(RxWriteScriptController.class);
+        page = new PrescribingPage();
     }
 
     @AfterEach
@@ -271,7 +270,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         assertThat(stage(monograph("SYNTHETIC SINGLE")).getQuantity()).as("catalogue drug").isEqualTo(expected);
 
         request.setParameter("randomId", "4243");
-        assertThat(action.newCustomDrug(request, response)).isEqualTo("newRx");
+        assertThat(page.addCustomDrug(request, response)).isEqualTo("rx/prescribe");
         assertThat(bean.getStashItem(1).getCustomName()).isEqualTo("FAKE CUSTOM DRUG");
         assertThat(bean.getStashItem(1).getQuantity()).as("custom drug").isEqualTo(expected);
     }
@@ -293,15 +292,14 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         otherRequest.setParameter("randomId", "5151");
         otherRequest.setParameter("name", "FAKE CUSTOM DRUG");
         storeDefaultQuantity(otherRequest, "999997", null);
-        RxWriteScriptController other = newController(RxWriteScriptController.class);
 
         // The first card waits for DrugRef; the second one is staged completely in that gap.
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenAnswer(lookup -> {
-                    assertThat(other.newCustomDrug(otherRequest, response)).isEqualTo("newRx");
+                    assertThat(page.addCustomDrug(otherRequest, response)).isEqualTo("rx/prescribe");
                     return monograph("SYNTHETIC SINGLE");
                 }))) {
-            assertThat(action.createNewRx(request, response)).isEqualTo("newRx");
+            assertThat(page.addDrug(request, response)).isEqualTo("rx/prescribe");
         }
 
         assertThat(otherBean.getStashItem(0).getQuantity()).isEqualTo("30");
@@ -338,18 +336,19 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         assertThat(staged.getDispenseQuantityText()).isEmpty();
 
         // The card parses its initial directions before the prescriber enters a course.
-        request.setParameter("action", "parseInstructions");
         request.setParameter("draftRevision", staged.getDraftRevision());
         request.setParameter("calculationAck", "0");
         request.setParameter("calculationSequence", "1");
         request.setParameter("instruction", staged.getSpecial());
-        assertThat(action.updateDrug(request, response)).isNull();
+        page.parseInstructions(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
         assertThat(staged.getRecordedQuantity()).isNull();
 
         request.setParameter("calculationAck", "1");
         request.setParameter("calculationSequence", "2");
         request.setParameter("instruction", "Take 1 tab BID x 7 days");
-        assertThat(action.updateDrug(request, response)).isNull();
+        page.parseInstructions(request, response);
+        assertThat(response.getStatus()).isEqualTo(200);
         assertThat(staged.getDispenseQuantityText()).isEqualTo("14");
         assertThat(staged.isQuantityTyped()).isFalse();
     }
@@ -400,14 +399,14 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
     })
     @DisplayName("should treat a strength as stated only when the name holds it as a whole number")
     void shouldFindStrengthInName_onlyAtANumberBoundary(String name, String strength, boolean stated) {
-        assertThat(RxWriteScriptController.namesStrength(name, strength)).isEqualTo(stated);
+        assertThat(RxCardComposer.namesStrength(name, strength)).isEqualTo(stated);
     }
 
     @Test
     @DisplayName("should treat a missing name as stating no strength")
     void shouldNotFindStrength_whenNameIsMissing() {
-        assertThat(RxWriteScriptController.namesStrength(null, "250mg")).isFalse();
-        assertThat(RxWriteScriptController.namesStrength(null, "")).isTrue();
+        assertThat(RxCardComposer.namesStrength(null, "250mg")).isFalse();
+        assertThat(RxCardComposer.namesStrength(null, "")).isTrue();
     }
 
     @Test
@@ -451,7 +450,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(new RxDrugData().new DrugMonograph()))) {
-            action.createNewRx(request, response);
+            page.addDrug(request, response);
         }
 
         assertThat(request.getAttribute(STAGE_ERROR_KEY))
@@ -468,11 +467,28 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenThrow(new ClassCastException()))) {
-            action.createNewRx(request, response);
+            page.addDrug(request, response);
         }
 
         assertThat(request.getAttribute(STAGE_ERROR_KEY))
                 .isEqualTo("SearchDrug.msgStageLoadFailed");
+        assertThat(bean.getStashSize()).as("nothing is staged").isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"addCustomDrug", "addNote"})
+    @DisplayName("should leave the load-failed notice's bundle key when a custom drug or a note cannot be staged")
+    void shouldLeaveLoadFailedKey_whenACustomCardCannotBeStaged(String operation) throws Exception {
+        request.setParameter("name", "FAKE compounded cream");
+
+        try (MockedStatic<RxUtil> cards = mockStatic(RxUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            cards.when(() -> RxUtil.setDefaultSpecialQuantityRepeat(any(), anyString()))
+                    .thenThrow(new IllegalStateException("FAKE failure"));
+
+            assertThat(page.send(operation, request, response)).isEqualTo("rx/prescribe");
+        }
+
+        assertThat(request.getAttribute(STAGE_ERROR_KEY)).isEqualTo("SearchDrug.msgStageLoadFailed");
         assertThat(bean.getStashSize()).as("nothing is staged").isZero();
     }
 
@@ -485,7 +501,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph("CHILDREN'S BENADRYL ALLERGY LIQUID")))) {
-            action.createNewRx(request, response);
+            page.addDrug(request, response);
         }
 
         assertThat(request.getAttribute(STAGE_ERROR_KEY))
@@ -504,7 +520,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph(product)))) {
-            assertThat(action.createNewRx(request, response)).isEqualTo("newRx");
+            assertThat(page.addDrug(request, response)).isEqualTo("rx/prescribe");
         }
 
         assertStagedAndDrawn(2);
@@ -516,7 +532,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         renewalOf(77).setCustomName("FAKE compounded cream");
         request.setParameter("name", "FAKE compounded cream");
 
-        assertThat(action.newCustomDrug(request, response)).isEqualTo("newRx");
+        assertThat(page.addCustomDrug(request, response)).isEqualTo("rx/prescribe");
 
         assertStagedAndDrawn(2);
     }
@@ -525,10 +541,10 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
     @DisplayName("should say that a custom drug is already staged when its name is entered twice")
     void shouldLeaveAlreadyStagedKey_whenCustomNameEnteredTwice() throws Exception {
         request.setParameter("name", "FAKE compounded cream");
-        action.newCustomDrug(request, response);
+        page.addCustomDrug(request, response);
         assertStagedAndDrawn(1);
 
-        assertThat(action.newCustomDrug(request, response)).isEqualTo("newRx");
+        assertThat(page.addCustomDrug(request, response)).isEqualTo("rx/prescribe");
 
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat((List<?>) request.getAttribute("listRxDrugs")).isEmpty();
@@ -543,7 +559,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph("SYNTHETIC SINGLE")))) {
-            action.createNewRx(request, response);
+            page.addDrug(request, response);
         }
 
         // Save compares the page's cards with the draft: a card the page never drew would block it.
@@ -587,7 +603,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph("CHILDREN'S BENADRYL ALLERGY LIQUID")))) {
-            action.createNewRx(request, response);
+            page.addDrug(request, response);
         }
 
         // prescribe.jsp shows the notice with <fmt:message key="${requestScope.rxStageErrorKey}"/> from the
@@ -612,7 +628,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
     private RxPrescriptionData.Prescription stage(RxDrugData.DrugMonograph monograph) throws Exception {
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,
                 (mock, context) -> when(mock.getDrug2(anyString())).thenReturn(monograph))) {
-            assertThat(action.createNewRx(request, response)).isEqualTo("newRx");
+            assertThat(page.addDrug(request, response)).isEqualTo("rx/prescribe");
             verify(drugData.constructed().get(0)).getDrug2(DRUG_ID);
         }
         assertThat(bean.getStashSize()).as("the card is staged").isEqualTo(1);

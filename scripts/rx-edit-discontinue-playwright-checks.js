@@ -4,7 +4,7 @@
  * rx-edit-discontinue — coverage plan §3.2 (Rx edit, indication and discontinue).
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions (Rx module) ▸ drug search ▸
- * staged card Instructions (rx/UpdateScript parses dose/frequency/duration) ▸ Save ▸ "Timeline
+ * staged card Instructions (rx/writeScriptParseInstructions parses dose/frequency/duration) ▸ Save ▸ "Timeline
  * Drug Profile" (rx/ViewChartDrugProfile) ▸ drug row indication link (rx/RxReason popup) ▸
  * "Discon" (rx/deleteRx Discontinue) ▸ drug row ▸ static script ▸ prescription details
  * (rx/ViewDisplayRxRecord) ▸ Form "Update" (rx/ViewUpdateForm) ▸ reopen Rx ▸ search the
@@ -16,7 +16,7 @@
  * when the popup is reopened; the discontinue writes archived=1, the chosen archived_reason and
  * today's archived_date, keeps end_date, and links a chart note; the record popup shows the saved
  * fields and the form update round-trips through `drugs`; GET is refused (405) by RxReason,
- * clearPending, ViewUpdateForm, UpdateScript and Discontinue; re-choosing the discontinued product
+ * clearPending, ViewUpdateForm, writeScriptParseInstructions and Discontinue; re-choosing the discontinued product
  * warns with its reason and declining unstages it without saving.
  *
  * Fixtures: the owned synthetic patient; prescription, drugs, drugReason, partial_date,
@@ -48,8 +48,7 @@ async function stageFromSearch(rx, term, name) {
   const option = rx.locator('ul.ui-autocomplete li.ui-menu-item').filter({ hasText: name }).first();
   await option.waitFor({ state: 'visible' });
   const [staged] = await Promise.all([
-    rx.waitForResponse(r => h.pathOnly(r.url()).endsWith('/rx/WriteScript') && r.request().method() === 'POST'
-      && new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'createNewRx'),
+    rx.waitForResponse(r => h.pathOnly(r.url()).endsWith('/rx/writeScriptNewDrug') && r.request().method() === 'POST'),
     option.click(),
   ]);
   h.assert(staged.ok(), `Staging the drug answered HTTP ${staged.status()}`);
@@ -92,10 +91,10 @@ async function workflow(s) {
   let rx = await openRx('rx-module');
   let card;
 
-  await s.step('a DrugRef product found by search stages a card and its instructions parse through rx/UpdateScript', async () => {
+  await s.step('a DrugRef product found by search stages a card and its instructions parse through rx/writeScriptParseInstructions', async () => {
     // Let the staging quantity request reach the server, but deliver its response after the
     // clinician edits Directions. A slow response used to erase the parsed card values (#5183).
-    const quantityRoute = /\/rx\/WriteScript(?:\?|$)/;
+    const quantityRoute = /\/rx\/writeScriptUpdateQuantity(?:\?|$)/;
     let releaseQuantity;
     const held = new Promise(resolve => { releaseQuantity = resolve; });
     let capturedResolve, capturedReject;
@@ -104,8 +103,7 @@ async function workflow(s) {
     let routingError;
     const delayQuantity = async route => {
       const request = route.request();
-      const params = new URLSearchParams(request.postData() || '');
-      if (request.method() !== 'POST' || params.get('action') !== 'updateQty') return route.continue();
+      if (request.method() !== 'POST') return route.continue();
       try {
         const response = await route.fetch({ timeout: 20000 });
         h.assert(response.ok(), `The staging quantity calculation answered HTTP ${response.status()}`);
@@ -130,11 +128,11 @@ async function workflow(s) {
       const instructions = rx.locator(`#instructions_${card}`);
       await instructions.fill(INSTRUCTIONS);
       const [parsed] = await Promise.all([
-        rx.waitForResponse(isPost('/rx/UpdateScript')),
+        rx.waitForResponse(isPost('/rx/writeScriptParseInstructions')),
         // Leave for the indication label so parsing does not also trigger Qty/price updates.
         rx.locator(`label[for="jsonDxSearch_${card}"]`).click(),
       ]);
-      h.assert(parsed.status() === 200, `rx/UpdateScript answered HTTP ${parsed.status()}`);
+      h.assert(parsed.status() === 200, `rx/writeScriptParseInstructions answered HTTP ${parsed.status()}`);
       const body = await parsed.json();
       h.assert(String(body.takeMin) === '1' && String(body.takeMax) === '1' && body.frequency === 'BID'
         && String(body.duration) === '14' && body.durationUnit === 'D', `The instructions parsed to ${JSON.stringify(body)}`);
@@ -162,7 +160,7 @@ async function workflow(s) {
   await s.step('Save persists the parsed dose, frequency, duration, quantity and end date on the drugs row', async () => {
     h.assert(drugCount() === '0', 'A drug existed before the save');
     const [saved] = await Promise.all([
-      rx.waitForResponse(r => isPost('/rx/WriteScript')(r) && new URL(r.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs'),
+      rx.waitForResponse(r => isPost('/rx/writeScriptSaveAllDrugs')(r)),
       rx.locator('#saveOnlyButton').click(),
     ]);
     h.assert(saved.status() === 200 && /^[1-9]\d*$/.test(String((await saved.json()).scriptId)), `Save answered HTTP ${saved.status()} without a script id`);
@@ -292,7 +290,7 @@ async function workflow(s) {
       `/rx/RxReason?method=addDrugReason&demographicNo=${patient}&drugId=${drug}&codingSystem=icd9&jsonDxSearch=250`,
       `/rx/clearPending?demographicNo=${patient}&action=close`,
       `/rx/ViewUpdateForm?id=${drug}&action=update&drugForm=Gel`,
-      `/rx/UpdateScript?parameterValue=updateDrug&action=parseInstructions&randomId=1&instruction=x&demographicNo=${patient}`,
+      `/rx/writeScriptParseInstructions?randomId=1&instruction=x&demographicNo=${patient}`,
       `/rx/deleteRx?parameterValue=Discontinue&drugId=${drug}&reason=other&demoNo=${patient}`,
     ]) {
       const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, path), { maxRedirects: 0 });
@@ -315,10 +313,8 @@ async function workflow(s) {
     await option.waitFor({ state: 'visible' });
     const warned = await h.withExpectedDialogs(rx, async () => {
       const [, removed] = await Promise.all([
-        rx.waitForResponse(r => isPost('/rx/WriteScript')(r)
-          && new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'createNewRx'),
-        rx.waitForResponse(r => isPost('/rx/rxStashDelete')(r)
-          && new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'deletePrescribe'),
+        rx.waitForResponse(r => isPost('/rx/writeScriptNewDrug')(r)),
+        rx.waitForResponse(r => isPost('/rx/deleteStashCard')(r)),
         option.click(),
       ]);
       h.assert(removed.ok(), `Removing the declined card answered HTTP ${removed.status()}`);
