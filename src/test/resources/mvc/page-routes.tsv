@@ -1079,7 +1079,7 @@
 /oscarMDS/ViewPatientSearch	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewPatientSearchController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/PatientSearch.jsp
 /oscarMDS/ViewSearch	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSearchController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/Search.jsp
 /oscarMDS/ViewSegmentDisplay	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSegmentDisplayController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp
-/oscarMDS/ViewSelectProvider	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSelectProviderController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/SelectProvider.jsp
+/oscarMDS/ViewSelectProvider	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSelectProviderController#show	right:_lab:r	view:/WEB-INF/jsp/oscarMDS/SelectProvider.jsp view:/WEB-INF/jsp/oscarMDS/forwardRecipients.jsp
 /oscarMDS/ViewSelectProviderAltView	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSelectProviderAltViewController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/SelectProviderAltView.jsp
 /oscarMDS/ViewSplit	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSplitController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/Split.jsp
 /oscarMeasurement/AddShortMeasurement	POST	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddShortMeasurementController#execute	right:_measurement:w	-

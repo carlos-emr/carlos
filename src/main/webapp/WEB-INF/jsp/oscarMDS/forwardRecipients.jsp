@@ -47,12 +47,12 @@
 <carlos:script src="/js/mds/forwardRecipients.js" defer="defer"/>
 <input type="hidden" id="forwardList" value="${carlos:forHtmlAttribute(param.forwardList)}"/>
 <form name="providerSelectForm" class="mx-1" data-start="mds.recipients" data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}">
-    <p style="font-weight:bold;">
+    <p id="forwardInstruction" style="font-weight:bold;">
         <fmt:message key="oscarMDS.forward.msgInstruction1"/>
     </p>
 
     <div>
-		<input id="autocompleteprov" data-start="focus" class="form-control" type="text" style="width:100%;" placeholder="lastname, firstname">
+		<input id="autocompleteprov" aria-labelledby="forwardInstruction" data-start="focus" class="form-control" type="text" style="width:100%;" placeholder="lastname, firstname">
         <div id="autocomplete_choicesprov" class="autocomplete"></div>
     </div>
 
