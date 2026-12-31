@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Coverage plan §3.3 consultation-edit-status. User path: Schedule ▸ Consultations ▸ the owned
 // request's row (ViewRequest popup) ▸ status / urgency / appointment date+time / notes ▸ Update;
-// then Current Medications ▸ Import ▸ Active Medications (consultationClinicalData) ▸ "Update
+// then Current Medications ▸ Import ▸ Active Medications (consultationClinicalDataMedications) ▸ "Update
 // And Print Preview"; then "Update And Fax" ▸ fax cover page ▸ Send (ConsultationFormFaxQueue).
 // Asserts: the consultationRequests row carries the new status, urgency, appointment and notes
 // and each update archived the previous version in consultationRequestsArchive; the list shows
@@ -141,7 +141,7 @@ async function workflow(s) {
       .locator('.dropdown-toggle').click();
     const [response] = await Promise.all([
       form.waitForResponse(r => r.request().method() === 'POST'
-        && new URL(r.url()).pathname.endsWith('/oscarConsultationRequest/consultationClinicalData')),
+        && new URL(r.url()).pathname.endsWith('/oscarConsultationRequest/consultationClinicalDataMedications')),
       form.locator('#fetchMedications_currentMedications').click(),
     ]);
     h.assert(response.status() === 200, 'The clinical data import was refused');

@@ -297,6 +297,11 @@ Dnew-chart-11. Each button of the consultation request sends to an address of it
 - An hour that is not a number, together with PM, is refused with 400 like an impossible date. Before, it ended in an error with status 500.
 - `ConsultationRequestControllerUnitTest`, `ConsultationFormRequestJspIntegrationTest`, `consultation-appointment-date-only.test.js`.
 
+Dnew-chart-12. The chart text that is copied into a consultation request or into the attachments of the BC antenatal record has an address for each kind: `/oscarConsultationRequest/consultationClinicalDataMedications`, `…LongTermMedications`, `…Allergies`, `…IssueNote` and `…RiskFactors`. They answer POST only. The common address `consultationClinicalData` with `method=fetch…` is gone (404).
+- A missing or unknown `method` answered the active medications. A missing or unknown `issueType` answered an empty page with status 200; now it is refused with 400.
+- A patient number that cannot be read is still a 400, now with the error page instead of an empty answer.
+- `InheritedHandlerLogPrivacyUnitTest`, `ConsultationMedicationImportIntegrationTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

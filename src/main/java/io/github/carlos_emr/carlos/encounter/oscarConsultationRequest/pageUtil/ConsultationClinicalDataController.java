@@ -28,19 +28,8 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.io.IOException;
-import java.util.List;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import org.apache.commons.text.WordUtils;
-import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -52,18 +41,35 @@ import io.github.carlos_emr.carlos.managers.AllergyManager;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
-import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.lang3.EnumUtils;
+import org.apache.commons.text.WordUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
+import java.util.List;
 
+/**
+ * Text from the chart that a user copies into a consultation request or into the attachments of the BC antenatal
+ * record: medications, allergies and the notes of one section.
+ *
+ * <p>Each answer is JSON with the kind of text ({@code noteType}) and the text ({@code note}), one line for each entry.
+ * A missing right is refused. An empty text always means that the chart has nothing to copy, because a specialist reads
+ * the request and not the chart.</p>
+ */
+@Controller
+@RequiresSignIn("checks _con and the right for the section for the patient, and the program of the patient")
+public class ConsultationClinicalDataController {
+    private static final String RISK_FACTORS = "RiskFactors";
 
-@PageController
-public class ConsultationClinicalDataController extends PageSupport {
-    private static Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
     private final PrescriptionManager prescriptionManager;
     private final CaseManagementManager caseManagementManager;
@@ -72,318 +78,161 @@ public class ConsultationClinicalDataController extends PageSupport {
     public ConsultationClinicalDataController(SecurityInfoManager securityInfoManager,
             PrescriptionManager prescriptionManager, CaseManagementManager caseManagementManager,
             AllergyManager allergyManager) {
-        // Default
         this.securityInfoManager = securityInfoManager;
         this.prescriptionManager = prescriptionManager;
         this.caseManagementManager = caseManagementManager;
         this.allergyManager = allergyManager;
     }
 
-    
-    private void requireChart(LoggedInInfo login, String patient) {
-        PatientRecordAccess.require(securityInfoManager, login, patient, "_eChart", "r");
-        PatientRecordAccess.require(securityInfoManager, login, patient, "_casemgmt.notes", "r");
-        requireProgram(login, patient);
+    /**
+     * The medications that the patient takes now. The chart shows one line for each regimen; here every active row keeps
+     * its written directions, which can name different places on the body.
+     */
+    @PostMapping("/oscarConsultationRequest/consultationClinicalDataMedications")
+    public void medications(@RequestParam(required = false) String demographicNo, LoggedInInfo user,
+            HttpServletResponse response) throws IOException {
+        String patient = patientOfConsultation(demographicNo, user);
+        requireMedicationList(user, patient);
+        write(response, "Medications", medicationText(prescriptionManager.getActiveMedications(user, patient)));
     }
 
-    private void requireProgram(LoggedInInfo login, String patient) {
-        String provider = login.getLoggedInProviderNo();
-        if (!caseManagementManager.isClientInProgramDomain(provider, patient)) {
+    /**
+     * The long-term medications. They are chosen among the long-term rows only: a drug that was prescribed again leaves
+     * its earlier row in place, and a newer row without the mark must not hide it.
+     */
+    @PostMapping("/oscarConsultationRequest/consultationClinicalDataLongTermMedications")
+    public void longTermMedications(@RequestParam(required = false) String demographicNo, LoggedInInfo user,
+            HttpServletResponse response) throws IOException {
+        String patient = patientOfConsultation(demographicNo, user);
+        requireMedicationList(user, patient);
+        write(response, "LongTermMedications",
+                medicationText(prescriptionManager.getLongTermDrugs(user, Integer.valueOf(patient))));
+    }
+
+    @PostMapping("/oscarConsultationRequest/consultationClinicalDataAllergies")
+    public void allergies(@RequestParam(required = false) String demographicNo, LoggedInInfo user,
+            HttpServletResponse response) throws IOException {
+        String patient = patientOfConsultation(demographicNo, user);
+        PatientRecordAccess.require(securityInfoManager, user, patient, "_allergy", "r");
+        requireProgram(user, patient);
+
+        StringBuilder text = new StringBuilder();
+        for (Allergy allergy : allergyManager.getActiveAllergies(user, Integer.valueOf(patient))) {
+            if (allergy.getDescription() != null) {
+                text.append(WordUtils.capitalizeFully(allergy.getDescription()));
+            }
+            if (allergy.getReaction() != null) {
+                text.append(" Reaction: ").append(allergy.getReaction().replace('\n', ' ').replace('\r', ' '));
+            }
+            text.append('\n');
+        }
+        write(response, "Allergies", text.toString());
+    }
+
+    /** The risk factors of the patient. Unlike {@link #issueNote}, the name in the answer is the code of the issue. */
+    @PostMapping("/oscarConsultationRequest/consultationClinicalDataRiskFactors")
+    public void riskFactors(@RequestParam(required = false) String demographicNo, LoggedInInfo user,
+            HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String patient = patientOfConsultation(demographicNo, user);
+        requireChart(user, patient);
+        write(response, RISK_FACTORS,
+                notesOf(caseManagementManager.getIssueByCode(RISK_FACTORS), patient, user, request));
+    }
+
+    /** The notes of one section of the chart, for example the social history. */
+    @PostMapping("/oscarConsultationRequest/consultationClinicalDataIssueNote")
+    public void issueNote(@RequestParam(required = false) String demographicNo,
+            @RequestParam(required = false) String issueType, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        String patient = patientOfConsultation(demographicNo, user);
+        IssueType section = EnumUtils.getEnumIgnoreCase(IssueType.class, issueType);
+        if (section == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        requireChart(user, patient);
+        write(response, section.name(), notesOf(caseManagementManager.getIssueByCode(section), patient, user, request));
+    }
+
+    /** A user without any right for consultations is refused before an unreadable number is. */
+    private String patientOfConsultation(String demographicNo, LoggedInInfo user) {
+        String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo);
+        if (patient == null) {
+            if (!securityInfoManager.hasPrivilege(user, "_con", SecurityInfoManager.READ, (String) null)) {
+                throw new SecurityException("missing required sec object (_con)");
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        PatientRecordAccess.require(securityInfoManager, user, patient, "_con", "r");
+        return patient;
+    }
+
+    private void requireMedicationList(LoggedInInfo user, String patient) {
+        PatientRecordAccess.require(securityInfoManager, user, patient, "_rx", "r");
+        requireProgram(user, patient);
+        PatientRecordAccess.require(securityInfoManager, user, patient, "_demographic", "r");
+        if (!securityInfoManager.hasPrivilege(user, "_demographic", SecurityInfoManager.READ, (String) null)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+    }
+
+    private void requireChart(LoggedInInfo user, String patient) {
+        PatientRecordAccess.require(securityInfoManager, user, patient, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager, user, patient, "_casemgmt.notes", "r");
+        requireProgram(user, patient);
+    }
+
+    private void requireProgram(LoggedInInfo user, String patient) {
+        if (!caseManagementManager.isClientInProgramDomain(user.getLoggedInProviderNo(), patient)) {
             throw new SecurityException("Patient program domain access denied");
         }
     }
 
-    private List<CaseManagementNote> visibleNotes(HttpServletRequest request,
-            LoggedInInfo login, String patient, Issue issue) {
+    /**
+     * The visible notes of a section. A note that the chart shows can still be locked, and then it may not be copied.
+     *
+     * @param issue {@code null} if this database has no such section, as in one without the CAISI data
+     */
+    private String notesOf(Issue issue, String patient, LoggedInInfo user, HttpServletRequest request) {
+        if (issue == null) {
+            return "";
+        }
         if (issue.getCode() == null
-                || !ChartIssueAccess.canReadIssueCode(securityInfoManager, login, patient, issue.getCode())) {
+                || !ChartIssueAccess.canReadIssueCode(securityInfoManager, user, patient, issue.getCode())) {
             throw new SecurityException("Clinical section access denied");
         }
-        String program = ChartProgramContext.resolveForPatient(request, Integer.parseInt(patient));
-        List<CaseManagementNote> notes = caseManagementManager.getActiveNotes(login, patient,
-                new String[]{String.valueOf(issue.getId())});
-        // A chart-visible note may still be locked against copying into another clinical document.
-        return caseManagementManager.filterNotes(login, login.getLoggedInProviderNo(), notes, program).stream()
-                .filter(note -> !note.isLocked() && !note.isArchived())
-                .toList();
-    }
-
-    private static final ObjectMapper objectMapper = new ObjectMapper();
-
-    @GetOrPostMapping("/oscarConsultationRequest/consultationClinicalData")
-    @RequiresSignIn("checks _con, _rx, _demographic, _allergy, _eChart and _casemgmt.notes, for the patient when the request names one")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographicNo"));
-        if (patient == null) {
-            if (!securityInfoManager.hasPrivilege(login, "_con", "r", (String) null)) {
-                throw new SecurityException("missing required sec object (_con)");
-            }
-            logger.warn("Invalid consultation patient identifier");
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return null;
-        }
-        PatientRecordAccess.require(securityInfoManager, login, patient, "_con", "r");
-        String method = request.getParameter("method");
-        if ("fetchLongTermMedications".equals(method)) {
-            return fetchLongTermMedications(request, response);
-        } else if ("fetchAllergies".equals(method)) {
-            return fetchAllergies(request, response);
-        } else if ("fetchRiskFactors".equals(method)) {
-            return fetchRiskFactors(request, response);
-        } else if ("fetchIssueNote".equals(method)) {
-            return fetchIssueNote(request, response);
-        }
-        return fetchMedications(request, response);
-    }
-
-    @SuppressWarnings("unused")
-    private String fetchMedications(HttpServletRequest request, HttpServletResponse response) {
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String demographicNo = request.getParameter("demographicNo");
-
-        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_rx", "r");
-        requireProgram(loggedInInfo, demographicNo);
-        requireMedicationList(loggedInInfo, demographicNo);
-        // The chart summary groups by structured regimen. An explicit import also needs the
-        // written directions of each active row, which can specify different application sites.
-        medicationToJson(response, prescriptionManager.getActiveMedications(loggedInInfo, demographicNo), "Medications");
-
-        return null;
-    }
-
-    @SuppressWarnings("unused")
-    private String fetchLongTermMedications(HttpServletRequest request, HttpServletResponse response) {
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String demographicNo = request.getParameter("demographicNo");
-        if (demographicNo == null || demographicNo.isBlank()) {
-            logger.warn("fetchLongTermMedications called without demographicNo");
-            return null;
-        }
-        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_rx", "r");
-        requireProgram(loggedInInfo, demographicNo);
-        requireMedicationList(loggedInInfo, demographicNo);
-        // Chosen among the long-term rows only: a drug prescribed again by searching for it leaves the
-        // earlier row in place, and a newer row without the flag must not hide it.
-        List<Drug> longTerm = prescriptionManager.getLongTermDrugs(loggedInInfo, Integer.valueOf(demographicNo));
-        medicationToJson(response, longTerm, "LongTermMedications");
-
-        return null;
-    }
-
-    /** Both imports must refuse a missing read privilege instead of showing an empty medication list. */
-    private void requireMedicationList(LoggedInInfo login, String patient) {
-        PatientRecordAccess.require(securityInfoManager, login, patient, "_demographic", "r");
-        if (!securityInfoManager.hasPrivilege(login, "_demographic", "r", (String) null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-    }
-
-    // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    @SuppressWarnings("unused")
-    private String fetchAllergies(HttpServletRequest request, HttpServletResponse response) {
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String demographicNo = request.getParameter("demographicNo");
-        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_allergy", "r");
-        requireProgram(loggedInInfo, demographicNo);
-
-        if (demographicNo == null || demographicNo.isBlank()) {
-            logger.warn("fetchAllergies called without demographicNo");
-            return null;
-        }
-        int demoId;
-        try {
-            demoId = Integer.parseInt(demographicNo);
-        } catch (NumberFormatException e) {
-            logger.warn("fetchAllergies: invalid demographicNo");
-            return null;
-        }
-        List<Allergy> allergies = allergyManager.getActiveAllergies(loggedInInfo, demoId);
-
-        ObjectNode json = objectMapper.createObjectNode();
-        json.put("noteType", "Allergies");
-        StringBuilder stringBuilder = new StringBuilder();
-        String allergin = null;
-        String reaction = null;
-
-        for (Allergy allergy : allergies) {
-
-            allergin = allergy.getDescription();
-            reaction = allergy.getReaction();
-
-            if (allergin != null) {
-                stringBuilder.append(WordUtils.capitalizeFully(allergin));
-            }
-
-            if (reaction != null) {
-                reaction = reaction.replace("\n", " ").replace("\r", " ");
-                stringBuilder.append(" Reaction: ");
-                stringBuilder.append(reaction);
-            }
-
-            stringBuilder.append("\n");
-        }
-
-        json.put("note", stringBuilder.toString());
-
-        response.setContentType("application/json");
-
-        try {
-            response.getWriter().write(json.toString());
-        } catch (IOException e) {
-            logger.error("Authentication error: ", e);
-        }
-
-        return null;
-    }
-
-    @Deprecated
-    @SuppressWarnings("unused")
-    /**
-     * @Deprecated Use the FetchIssueNote method with a RiskFactor issueType parameter
-     * @param mapping
-     * @param form
-     * @param request
-     * @param response
-     * @return
-     */
-    // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    private String fetchRiskFactors(HttpServletRequest request, HttpServletResponse response) {
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String demographicNo = request.getParameter("demographicNo");
-        String noteType = "RiskFactors";
-
-        requireChart(loggedInInfo, demographicNo);
-        Issue issue = caseManagementManager.getIssueByCode(noteType);
-        if (issue == null) {
-            ObjectNode emptyJson = objectMapper.createObjectNode();
-            emptyJson.put("noteType", noteType);
-            emptyJson.put("note", "");
-            response.setContentType("application/json");
-            try {
-                response.getWriter().write(emptyJson.toString());
-            } catch (IOException e) {
-                logger.error("Error writing empty response for missing issue code: ", e);
-            }
-            return null;
-        }
-        List<CaseManagementNote> riskFactors = visibleNotes(request, loggedInInfo, demographicNo, issue);
-
-        ObjectNode json = objectMapper.createObjectNode();
-        json.put("noteType", noteType);
-        StringBuilder stringBuilder = new StringBuilder();
-
-        if (riskFactors != null) {
-            for (CaseManagementNote riskFactor : riskFactors) {
-                stringBuilder.append(riskFactor.getNote());
-                stringBuilder.append("\n");
-            }
-        }
-
-        json.put("note", stringBuilder.toString());
-
-        response.setContentType("application/json");
-        try {
-            response.getWriter().write(json.toString());
-        } catch (IOException e) {
-            logger.error("Authentication error: ", e);
-        }
-
-        return null;
-    }
-
-    // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    @SuppressWarnings("unused")
-    private String fetchIssueNote(HttpServletRequest request, HttpServletResponse response) {
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String issueType = request.getParameter("issueType");
-        String demographicNo = request.getParameter("demographicNo");
-        if (issueType == null || issueType.isBlank()) {
-            logger.warn("fetchIssueNote called without issueType");
-            return null;
-        }
-        IssueType issueTypeEnum;
-        try {
-            issueTypeEnum = IssueType.valueOf(issueType.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            logger.warn("fetchIssueNote: unrecognised issueType");
-            return null;
-        }
-        requireChart(loggedInInfo, demographicNo);
-        Issue issue = caseManagementManager.getIssueByCode(issueTypeEnum);
-
-        if (issue == null) {
-            // Issue code not seeded in this database (e.g. FamHistory requires CAISI data).
-            // Return empty note so the client doesn't receive a 500 error.
-            ObjectNode emptyJson = objectMapper.createObjectNode();
-            emptyJson.put("noteType", issueTypeEnum.name());
-            emptyJson.put("note", "");
-            response.setContentType("application/json");
-            try {
-                response.getWriter().write(emptyJson.toString());
-            } catch (IOException e) {
-                logger.error("Error writing empty response for missing issue code: ", e);
-            }
-            return null;
-        }
-
-        List<CaseManagementNote> issueNoteList = visibleNotes(request, loggedInInfo, demographicNo, issue);
-
-        ObjectNode json = objectMapper.createObjectNode();
-        json.put("noteType", issueTypeEnum.name());
-        StringBuilder stringBuilder = new StringBuilder();
-
-        if (issueNoteList != null) {
-            for (CaseManagementNote issueNote : issueNoteList) {
-                stringBuilder.append(issueNote.getNote());
-                stringBuilder.append("\n");
-            }
-        }
-
-        json.put("note", stringBuilder.toString());
-
-        response.setContentType("application/json");
-        try {
-            response.getWriter().write(json.toString());
-        } catch (IOException e) {
-            logger.error("Authentication error: ", e);
-        }
-
-        return null;
-    }
-
-    /** Preserve distinct written directions (including application sites) on explicit chart imports. */
-    static String currentMedicationText(List<Drug> medications) {
+        List<CaseManagementNote> notes = caseManagementManager.filterNotes(user, user.getLoggedInProviderNo(),
+                caseManagementManager.getActiveNotes(user, patient, new String[]{String.valueOf(issue.getId())}),
+                ChartProgramContext.resolveForPatient(request, Integer.parseInt(patient)));
         StringBuilder text = new StringBuilder();
-        for (String line : UniqueMedicationList.currentImportLines(medications)) text.append(line).append('\n');
+        for (CaseManagementNote note : notes) {
+            if (!note.isLocked() && !note.isArchived()) {
+                text.append(note.getNote()).append('\n');
+            }
+        }
         return text.toString();
     }
 
-    // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    private void medicationToJson(HttpServletResponse response, List<Drug> medications, String notetype) {
-
-        ObjectNode json = objectMapper.createObjectNode();
+    /** @param medications {@code null} if the patient may not be read */
+    private static String medicationText(List<Drug> medications) {
         if (medications == null) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
-        json.put("noteType", notetype);
-        json.put("note", currentMedicationText(medications));
-
-        response.setContentType("application/json");
-        try {
-            response.getWriter().write(json.toString());
-        } catch (IOException e) {
-            logger.error("Authentication error: ", e);
-        }
+        return currentMedicationText(medications);
     }
 
+    /** Different written directions of one drug stay apart. */
+    static String currentMedicationText(List<Drug> medications) {
+        StringBuilder text = new StringBuilder();
+        for (String line : UniqueMedicationList.currentImportLines(medications)) {
+            text.append(line).append('\n');
+        }
+        return text.toString();
+    }
+
+    private static void write(HttpServletResponse response, String noteType, String note) throws IOException {
+        JsonResponseWriter.write(response, new ClinicalText(noteType, note));
+    }
+
+    private record ClinicalText(String noteType, String note) {
+    }
 }

@@ -1232,10 +1232,10 @@
 
     <script type="text/javascript">
 
-        function getClinicalData(data, target) {
+        function getClinicalData(kind, data, target) {
             jQuery.ajax({
                 method: "POST",
-                url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalData",
+                url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalData" + kind,
                 data: data,
                 dataType: 'JSON',
                 success: function (data) {
@@ -1293,8 +1293,8 @@
                 idx++;
                 jQuery.ajax({
                     method: "POST",
-                    url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalData",
-                    data: { method: "fetchIssueNote", issueType: section.issueType, demographicNo: demographicNo },
+                    url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataIssueNote",
+                    data: { issueType: section.issueType, demographicNo: demographicNo },
                     dataType: 'JSON',
                     success: function (data) {
                         appendAutoImportedClinicalSection(target, section.label, data.note);
@@ -1394,9 +1394,9 @@
                 }
                 var data = new Object();
                 var target = "#" + this.id.split("_")[1];
-                data.method = this.id.split("_")[0];
                 data.demographicNo = <carlos:encode value='<%= demo %>' context="javaScript"/>;
-                getClinicalData(data, target)
+                // The id is "fetch", the kind of data and the field: fetchAllergies_allergies
+                getClinicalData(this.id.split("_")[0].slice("fetch".length), data, target)
             });
 
             jQuery(document).on('click', '.clinicalData', function () {
@@ -1405,10 +1405,9 @@
                 }
                 var data = new Object();
                 var target = "#" + this.id.split("_")[1];
-                data.method = "fetchIssueNote";
                 data.issueType = this.id.split("_")[0];
                 data.demographicNo = <carlos:encode value='<%= demo %>' context="javaScript"/>;
-                getClinicalData(data, target)
+                getClinicalData("IssueNote", data, target)
             });
 
             // Auto-import configured CPP history sections for new consultations

@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -52,6 +53,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletConfig;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
@@ -102,6 +104,10 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(ClientImageDAO.class);
     }
 
+    private void clinicalData(String handler) throws Exception {
+        PageRequests.call(newController(ConsultationClinicalDataController.class), handler, request, response, login);
+    }
+
     private static void assertPrivateValuesAbsent(LogCapture capture) {
         assertThat(capture.events()).isNotEmpty();
         PatternLayout layout = PatternLayout.newBuilder().withPattern("%m%n%throwable").build();
@@ -111,32 +117,41 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"fetchLongTermMedications", "fetchAllergies", "fetchIssueNote"})
-    void shouldRefuseMalformedClinicalSelection_beforeManagerReadsAndWithoutLoggingIt(String method) {
-        request.setParameter("method", method);
-        request.setParameter("demographicNo", method.equals("fetchIssueNote") ? "101" : ATTACK);
+    @ValueSource(strings = {"longTermMedications", "allergies", "issueNote"})
+    void shouldRefuseMalformedClinicalSelection_beforeManagerReadsAndWithoutLoggingIt(String handler) {
+        request.setParameter("demographicNo", handler.equals("issueNote") ? "101" : ATTACK);
         request.setParameter("issueType", ATTACK);
         try (var capture = LogCapture.forLogger(ConsultationClinicalDataController.class)) {
-            assertThat(newController(ConsultationClinicalDataController.class).execute(request, response)).isNull();
+            assertThatThrownBy(() -> clinicalData(handler)).isInstanceOfSatisfying(ResponseStatusException.class,
+                    refusal -> {
+                        assertThat(refusal.getStatusCode().value()).isEqualTo(400);
+                        assertThat(refusal.getMessage()).doesNotContain(PRIVATE, FORGED);
+                    });
             verifyNoInteractions(prescriptions, allergies, notes);
             assertThat(response.getContentAsByteArray()).isEmpty();
-            assertPrivateValuesAbsent(capture);
+            assertThat(capture.events()).isEmpty();
         }
     }
 
     @Test
+    void shouldRefuseAClinicalSelection_whenItNamesNoSection() {
+        request.setParameter("demographicNo", "101");
+        assertThatThrownBy(() -> clinicalData("issueNote")).isInstanceOfSatisfying(ResponseStatusException.class,
+                refusal -> assertThat(refusal.getStatusCode().value()).isEqualTo(400));
+        verifyNoInteractions(notes);
+    }
+
+    @Test
     void shouldRejectConsultationData_whenPatientRecordIsRestricted() {
-        request.setParameter("method", "fetchLongTermMedications");
         request.setParameter("demographicNo", "101");
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
         org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,
-                () -> newController(ConsultationClinicalDataController.class).execute(request, response));
+                () -> clinicalData("longTermMedications"));
         verifyNoInteractions(prescriptions, allergies, notes);
     }
 
     @Test
-    void shouldFilterActiveConsultationNotes_whenNoProgramIsSelected() {
-        request.setParameter("method", "fetchRiskFactors");
+    void shouldFilterActiveConsultationNotes_whenNoProgramIsSelected() throws Exception {
         request.setParameter("demographicNo", "101");
         when(notes.isClientInProgramDomain("999998", "101")).thenReturn(true);
         var issue = new io.github.carlos_emr.carlos.casemgmt.model.Issue();
@@ -148,7 +163,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         when(notes.getActiveNotes(login, "101", new String[]{"18"})).thenReturn(List.of(note));
         try (var gate = org.mockito.Mockito.mockStatic(ChartIssueAccess.class)) {
             gate.when(() -> ChartIssueAccess.canReadIssueCode(security, login, "101", "RiskFactors")).thenReturn(true);
-            newController(ConsultationClinicalDataController.class).execute(request, response);
+            clinicalData("riskFactors");
         }
         verify(notes).filterNotes(eq(login), eq("999998"), eq(List.of(note)), any());
         assertThat(new String(response.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8))
@@ -156,15 +171,14 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"fetchRiskFactors", "fetchIssueNote"})
-    void shouldExcludeLockedAndArchivedNotes_whenCopyingVisibleClinicalSections(String method) {
-        request.setParameter("method", method);
+    @ValueSource(strings = {"riskFactors", "issueNote"})
+    void shouldExcludeLockedAndArchivedNotes_whenCopyingVisibleClinicalSections(String handler) throws Exception {
         request.setParameter("demographicNo", "101");
         request.setParameter("issueType", "MEDHISTORY");
         when(notes.isClientInProgramDomain("999998", "101")).thenReturn(true);
         var issue = new Issue();
         issue.setId(18L);
-        issue.setCode("fetchRiskFactors".equals(method) ? "RiskFactors" : "MedHistory");
+        issue.setCode("riskFactors".equals(handler) ? "RiskFactors" : "MedHistory");
         when(notes.getIssueByCode("RiskFactors")).thenReturn(issue);
         when(notes.getIssueByCode(CaseManagementManager.IssueType.MEDHISTORY)).thenReturn(issue);
         var locked = new CaseManagementNote();
@@ -181,7 +195,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         try (var gate = mockStatic(ChartIssueAccess.class)) {
             gate.when(() -> ChartIssueAccess.canReadIssueCode(security, login, "101", issue.getCode()))
                     .thenReturn(true);
-            newController(ConsultationClinicalDataController.class).execute(request, response);
+            clinicalData(handler);
         }
         assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8))
                 .contains("current note").doesNotContain("locked note", "archived note");
@@ -189,7 +203,6 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldDenyTheClinicalCopy_whenTheIssueSectionIsUnavailable() {
-        request.setParameter("method", "fetchIssueNote");
         request.setParameter("demographicNo", "101");
         request.setParameter("issueType", "MEDHISTORY");
         when(notes.isClientInProgramDomain("999998", "101")).thenReturn(true);
@@ -200,20 +213,18 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         try (var gate = mockStatic(ChartIssueAccess.class)) {
             gate.when(() -> ChartIssueAccess.canReadIssueCode(security, login, "101", "MedHistory"))
                     .thenReturn(false);
-            var action = newController(ConsultationClinicalDataController.class);
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> clinicalData("issueNote")).isInstanceOf(SecurityException.class);
         }
         verify(notes, never()).getActiveNotes(any(), anyString(), any(String[].class));
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
     @Test
-    void shouldStillServeValidLongTermMedicationRequests_whenPatientIsAuthorized() {
-        request.setParameter("method", "fetchLongTermMedications");
+    void shouldStillServeValidLongTermMedicationRequests_whenPatientIsAuthorized() throws Exception {
         request.setParameter("demographicNo", "101");
         when(notes.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(prescriptions.getLongTermDrugs(login, 101)).thenReturn(List.of());
-        assertThat(newController(ConsultationClinicalDataController.class).execute(request, response)).isNull();
+        clinicalData("longTermMedications");
         verify(prescriptions).getLongTermDrugs(login, 101);
         assertThat(response.getContentType()).startsWith("application/json");
     }
@@ -413,12 +424,11 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"fetchLongTermMedications", "fetchMedications", "fetchAllergies"})
-    void shouldDenyClinicalSectionsOutsideTheProvidersProgramDomain(String method) {
-        request.setParameter("method", method);
+    @ValueSource(strings = {"longTermMedications", "medications", "allergies"})
+    void shouldDenyClinicalSectionsOutsideTheProvidersProgramDomain(String handler) {
         request.setParameter("demographicNo", "101");
         org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,
-                () -> newController(ConsultationClinicalDataController.class).execute(request, response));
+                () -> clinicalData(handler));
         verifyNoInteractions(prescriptions, allergies);
     }
 
@@ -427,7 +437,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "invalid");
         when(security.hasPrivilege(login, "_con", "r", (String) null)).thenReturn(false);
         org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,
-                () -> newController(ConsultationClinicalDataController.class).execute(request, response));
+                () -> clinicalData("medications"));
         verifyNoInteractions(prescriptions, allergies, notes);
     }
 }
