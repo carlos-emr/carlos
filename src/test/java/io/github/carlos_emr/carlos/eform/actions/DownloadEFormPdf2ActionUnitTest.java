@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -49,6 +50,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -265,13 +267,31 @@ class DownloadEFormPdf2ActionUnitTest {
         assertThat(request.getAttribute("renderApproval")).isNull();
     }
 
-    @Test
-    void shouldRefusePdf_whenPatientIsLocked() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefusePdf_whenPatientIsLocked(boolean formForNoPatient) {
+        eFormDataDao.find(42).setPatientIndependent(formForNoPatient);
         request.setParameter("fdid", "42");
         request.setParameter("demographicNo", "123");
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(false);
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         org.mockito.Mockito.verifyNoInteractions(renderApprovalService, documentAttachmentManager);
+    }
+
+    @Test
+    void shouldDownload_forACopyWithoutPatient() throws Exception {
+        EFormData saved = eFormDataDao.find(42);
+        saved.setPatientIndependent(true);
+        saved.setDemographicId(0);
+        request.setParameter("fdid", "42");
+        request.setParameter("demographicNo", "0");
+        when(documentAttachmentManager.renderEFormPacketWithCompleteness(eq(request), any(), any()))
+                .thenReturn(new EformDataManager.EformPdfRender(
+                        Path.of("eform-browser-render-1.pdf"),
+                        io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport.complete()));
+
+        assertThat(action.execute()).isEqualTo("download");
+        verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), any());
     }
 
     @Test
