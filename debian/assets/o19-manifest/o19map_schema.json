@@ -26875,7 +26875,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-14+5549302c",
+   "SCHEMA_MAP_VERSION": "o19map-14+84a82f11",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -61121,8 +61121,7 @@
     ],
     "billing_history": [
      "billingmaster_no",
-     "payee_practitioner_no",
-     "payment_type_id"
+     "payee_practitioner_no"
     ],
     "billing_on_item_payment": [
      "billing_on_item_id",

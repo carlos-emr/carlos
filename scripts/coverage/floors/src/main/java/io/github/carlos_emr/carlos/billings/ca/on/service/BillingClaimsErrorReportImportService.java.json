@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingClaimsErrorReportImportService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 153,
-    "lines": 98.69,
-    "instructions": 98.98,
-    "branches": 97.62,
-    "sourceBlob": "fdbe53e76ffabcb905b58271ba6f362a59bcea1d"
+    "executableLines": 169,
+    "lines": 98.81656804733728,
+    "instructions": 99.05325443786982,
+    "branches": 97.91666666666667,
+    "sourceBlob": "eeb3b8f79b2a11fbe0bd2a30942c248218bd3afc"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a44db331271741d30f1d192a0ed85e3ffe19c68ee02d4192e097f57830d853f9"
 }
