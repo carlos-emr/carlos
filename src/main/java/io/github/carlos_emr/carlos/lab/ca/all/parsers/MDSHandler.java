@@ -104,8 +104,9 @@ public class MDSHandler implements MessageHandler {
             msg = parser.parse(hl7Body.replace("\n", "\r\n"));
             terser = new Terser(msg);
 
-            int obrCount = getOBRCount();
+            int obrCount = countParsedOrders();
             obrGroups = new ArrayList();
+            headerMaps.clear();
 
             /*
              *  Fill the OBX array list for use by future methods
@@ -258,8 +259,10 @@ public class MDSHandler implements MessageHandler {
      * Methods to get information about the Observation Request
      */
     public int getOBRCount() {
-        if (obrGroups != null) return obrGroups.size();
-        if (msg == null) return 0;
+        return obrGroups == null ? 0 : obrGroups.size();
+    }
+
+    private int countParsedOrders() {
         // Count actual groups, never optional OBR-2. Probing successive paths with
         // Terser can also create a phantom order at the end of the message.
         try {

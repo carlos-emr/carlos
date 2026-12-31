@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -181,6 +182,9 @@ class UndatedCdlReportDaoIntegrationTest extends CarlosTestBase {
         String report = report("20260309081500", "20260301073000", "\r");
         String first = String.valueOf(store("CDL", encoded(report), null));
         String corrected = String.valueOf(store("CDL", encoded(report.replace("4.1", "3.9")), null));
+        // Both lab IDs are filed to the same chart. Only their missing collection dates prevent linking.
+        em.persist(new PatientLabRouting(Integer.parseInt(first), "HL7", 111));
+        em.persist(new PatientLabRouting(Integer.parseInt(corrected), "HL7", 111));
         assertThat(Hl7textResultsData.getMatchingLabs(corrected)).as("as the reports are stored").isEqualTo(corrected);
 
         migrate();
