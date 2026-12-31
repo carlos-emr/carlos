@@ -184,15 +184,15 @@
     <!-- Help Link - Website -->
     <div class="row card card-body bg-body-tertiary" id="websiteDiv" style="background-color:">
         <div class="col-md-1" style="background-color:">
-            <input type="radio" name="helpOption" class="helpOption" value="website" <%=checkedWebsite%>>
+            <input type="radio" name="helpOption" class="helpOption" value="website" aria-labelledby="websiteHeading" <%=checkedWebsite%>>
         </div><!-- col-md-2 -->
 
         <div class="col-md-8" style="background-color:">
             <form method="post" name="baseurl" id="websiteForm" action="${pageContext.request.contextPath}/admin/ResourceBaseUrl" class="d-flex flex-wrap align-items-center gap-2">
 
-                <h4><fmt:message key="admin.resourcebaseurl.headingWebsite"/></h4>
+                <h4 id="websiteHeading"><fmt:message key="admin.resourcebaseurl.headingWebsite"/></h4>
                 <!--<fmt:message key="admin.resourcebaseurl.formBaseUrl"/><br>-->
-                <input type="text" name="resource_baseurl" style="width:100%;margin-bottom:10px"
+                <input type="text" name="resource_baseurl" aria-labelledby="websiteHeading" style="width:100%;margin-bottom:10px"
                        placeholder="<fmt:message key="admin.resourcebaseurl.formBaseUrlExample"/>"
                        value="<%if(resource_baseurl_value!=null){ out.print(SafeEncode.forHtmlAttribute(resource_baseurl_value));}%>">
                 <div class="col-md-8">
@@ -209,12 +209,12 @@
     <!-- Help Link - Details -->
     <div class="row card card-body bg-body-tertiary" id="detailsDiv">
         <div class="col-md-1" style="background-color:">
-            <input type="radio" name="helpOption" class="helpOption" value="details" <%=checkedDetails%>>
+            <input type="radio" name="helpOption" class="helpOption" value="details" aria-labelledby="detailsHeading" <%=checkedDetails%>>
         </div><!-- col-md-2 -->
 
         <div class="col-md-8" style="background-color:">
             <form method="post" name="baseurl" id="detailsForm" action="${pageContext.request.contextPath}/admin/ResourceBaseUrl">
-                <h4><fmt:message key="admin.resourcebaseurl.headingDetails"/></h4>
+                <h4 id="detailsHeading"><fmt:message key="admin.resourcebaseurl.headingDetails"/></h4>
                 <input type="hidden" name="resource_helpHtml" id="resource_helpHtml_hidden"/>
                 <div id="resource_helpHtml_editor" style="width:100%;min-height:160px"></div>
                 <div class="col-md-8" style="padding-left:0px;padding-right:0px;">

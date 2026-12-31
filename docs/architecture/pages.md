@@ -666,6 +666,7 @@ finished, only linked anew, waits until its own page is finished.
 | A field whose text stands beside it | `aria-labelledby="days-text"` with the id of the element that has the text. Two ids for a field in a table: row and column |
 | A field without a text | `aria-label` with a text of the language bundles. `title` and `placeholder` are no names |
 | A field on a new page | `<label for="…">`. On an old page a click on the text would now do something |
+| A `<label>` that belongs to no field | `for` with the id of the field |
 | A link or picture that is a button | A `<button>`, see [Events](#events) |
 | `<img>` and `<input type="image">` without `alt` | `alt` with what it does, or `alt=""` if the text beside it says the same |
 | An `<iframe>` without `title`, an empty heading, an id that is there twice | A `title`, no heading, two ids. Look first who uses the id. If the page draws only one of the two, the finding is wrong |
