@@ -31,7 +31,7 @@ function page(rows) {
   }));
   const context = { document: { getElementsByName: (name) => (name === 'bill' ? boxes : []) } };
   vm.createContext(context);
-  vm.runInContext(slice('        var selected = false;', '        function jumpMenu('), context);
+  vm.runInContext(slice('        var selected = false;', '        function showProvider('), context);
   return { context, boxes, ticked: () => boxes.map((box) => box.checked) };
 }
 

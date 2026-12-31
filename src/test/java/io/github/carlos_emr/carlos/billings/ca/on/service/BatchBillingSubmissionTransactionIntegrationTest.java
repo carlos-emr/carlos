@@ -25,6 +25,9 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.GstControlDao;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BatchBillingRow;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BatchBillingSubmissionService.BatchRefusedException;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BatchBillingSubmissionService.Reason;
 import io.github.carlos_emr.carlos.commn.dao.BatchBillingDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
@@ -53,10 +56,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Runs the batch submission through real transactional proxies and the real transaction manager. A row
- * failure must come back as data: a {@code BillingValidationException} thrown through the header service's
- * proxy would mark the shared transaction rollback-only and the commit would fail with
- * {@code UnexpectedRollbackException}.
+ * Runs the batch submission through real transactional proxies and the real transaction manager. The caller must get
+ * the refusal itself, which names the rows, and never an {@code UnexpectedRollbackException}: that is what comes out
+ * when a service inside the batch marks the shared transaction and the batch tries to commit.
  */
 @Tag("integration")
 @Tag("billing")
@@ -73,7 +75,7 @@ class BatchBillingSubmissionTransactionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldReturnRowFailures_whenPatientRecordIsMissingUnderRealTransaction() {
+    void shouldNameTheRow_whenItsPatientRecordIsGone() {
         DemographicDao demographics = mock(DemographicDao.class); // getDemographicById(43) -> null
         BillingOnHeaderCreationService headers = proxy(new BillingOnHeaderCreationService(
                 mock(BillingONCHeader1Dao.class), mock(ProviderDao.class), demographics,
@@ -83,18 +85,17 @@ class BatchBillingSubmissionTransactionIntegrationTest extends CarlosTestBase {
         BatchBillingSubmissionService service = proxy(
                 new BatchBillingSubmissionService(headers, batch, mock(BillingONItemDao.class)));
 
-        BatchBillingSubmissionService.SubmitResult result = service.submitAll(
-                List.of(new BatchBillingSubmissionService.Row("K005A", "401", 43, "999999")),
-                "clinic-a", new Date(), "999998");
-
-        assertThat(result.submittedCount()).isZero();
-        assertThat(result.failures()).extracting(BatchBillingSubmissionService.RowFailure::rowIndex)
-                .containsExactly(0);
+        assertThatThrownBy(() -> service.submitAll(List.of(new BatchBillingRow("K005A", "401", 43, "999999")),
+                "clinic-a", new Date(), "999998"))
+                .isInstanceOfSatisfying(BatchRefusedException.class, refused -> {
+                    assertThat(refused.reason()).isEqualTo(Reason.PATIENT_NOT_FOUND);
+                    assertThat(refused.rowNumbers()).containsExactly(1);
+                });
         verify(batch, never()).merge(any());
     }
 
     @Test
-    void shouldReturnRemovedRowFailure_whenBatchRowIsGoneUnderRealTransaction() {
+    void shouldNameTheRow_whenItsEntryIsGone() {
         BillingOnHeaderCreationService headers = proxy(new BillingOnHeaderCreationService(
                 mock(BillingONCHeader1Dao.class), mock(ProviderDao.class), mock(DemographicDao.class),
                 mock(BillingServiceDao.class), mock(GstControlDao.class), mock(BillingPercLimitDao.class)));
@@ -103,19 +104,17 @@ class BatchBillingSubmissionTransactionIntegrationTest extends CarlosTestBase {
         BatchBillingSubmissionService service = proxy(
                 new BatchBillingSubmissionService(headers, batch, mock(BillingONItemDao.class)));
 
-        BatchBillingSubmissionService.SubmitResult result = service.submitAll(
-                List.of(new BatchBillingSubmissionService.Row("K005A", "401", 43, "999999")),
-                "clinic-a", new Date(), "999998");
-
-        assertThat(result.submittedCount()).isZero();
-        assertThat(result.failures()).hasSize(1);
-        assertThat(result.failures().get(0).rowIndex()).isZero();
-        assertThat(result.failures().get(0).kind()).isEqualTo(BatchBillingSubmissionService.Kind.REMOVED);
+        assertThatThrownBy(() -> service.submitAll(List.of(new BatchBillingRow("K005A", "401", 43, "999999")),
+                "clinic-a", new Date(), "999998"))
+                .isInstanceOfSatisfying(BatchRefusedException.class, refused -> {
+                    assertThat(refused.reason()).isEqualTo(Reason.REMOVED);
+                    assertThat(refused.rowNumbers()).containsExactly(1);
+                });
         verify(batch, never()).merge(any());
     }
 
     @Test
-    void shouldRollBackAndNameTheRow_whenCreatingABillFailsUnderRealTransaction() {
+    void shouldNameTheRow_whenCreatingItsBillFails() {
         DemographicDao demographics = mock(DemographicDao.class);
         when(demographics.getDemographicById(43)).thenReturn(new Demographic());
         // The mocked DAOs cannot build a bill, so createBill throws inside the proxied header service.
@@ -127,11 +126,12 @@ class BatchBillingSubmissionTransactionIntegrationTest extends CarlosTestBase {
         BatchBillingSubmissionService service = proxy(
                 new BatchBillingSubmissionService(headers, batch, mock(BillingONItemDao.class)));
 
-        assertThatThrownBy(() -> service.submitAll(
-                List.of(new BatchBillingSubmissionService.Row("K005A", "401", 43, "999999")),
+        assertThatThrownBy(() -> service.submitAll(List.of(new BatchBillingRow("K005A", "401", 43, "999999")),
                 "clinic-a", new Date(), "999998"))
-                .isInstanceOfSatisfying(BatchBillingSubmissionService.RowNotBilledException.class,
-                        failed -> assertThat(failed.failure().rowIndex()).isZero());
+                .isInstanceOfSatisfying(BatchRefusedException.class, refused -> {
+                    assertThat(refused.reason()).isEqualTo(Reason.NOT_BILLED);
+                    assertThat(refused.rowNumbers()).containsExactly(1);
+                });
         verify(batch, never()).merge(any());
     }
 }

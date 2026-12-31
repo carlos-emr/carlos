@@ -156,6 +156,7 @@ refer to the 1,284 of the old version.
 | Dnew-on-billing-3 | In a new billing favourite the share `100` was stored as `1000`, diagnoses were lost if the first box was empty, and two users could add two favourites with one name | The share is stored as typed and every diagnosis is kept. A name that somebody else has added since the search is refused; only two users who save at the same moment can still add it twice |
 | Dnew-on-billing-4 | In the window that finds the bill-to address of a third-party invoice, "Previous Page" and "Next Page" did not lead to the other results | They do |
 | Dnew-on-billing-5 | When one service of a third-party invoice had a fee that is no number, the payments window was a failure page. A payment for a service that somebody had removed in the meantime was dropped, and the rest was recorded without a word | The window opens and marks that row with "Amount unreadable". The payment is refused, says why, and nothing is recorded |
+| Dnew-on-billing-6 | In batch billing a service date that could not be read led to a failure page, and the ticks were lost. The date `2026-02-30` was billed as 2 March | The page comes back with the reason and with the ticks. A date that does not exist is refused |
 
 ### Administrators and packagers
 

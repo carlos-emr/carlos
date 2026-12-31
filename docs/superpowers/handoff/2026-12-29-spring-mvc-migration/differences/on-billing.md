@@ -30,9 +30,19 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   that does not exist: before the same, now 404. A deletion ends with a redirect to the window, so a reload does not send it again. The list answers only GET.
   Addresses: `/billing/CA/ON/billingON3rdPayments{Save,View,Delete}`. Test: `BillingOnPaymentsControllerUnitTest`, `BillingPaymentSaveServiceUnitTest`, `BillingOnThirdPartyPaymentsViewModelAssemblerUnitTest`,
   `BillingOnThirdPartyPaymentDetailsViewModelAssemblerUnitTest`, `BillingOnPaymentsPagesJspIntegrationTest`. Recordings: the window (names of the fields), the window of one payment.
+- on-billing-7 `/billing/CA/ON/BatchBill` (batch billing: the list of patients who are billed for the same service again and again). The service date is filled in as `2026-04-09`, before `2026-4-9`. A service date that cannot be
+  read, or none, brings the page back with "The service date is not valid" and the rows still ticked; before, the failure page of Ontario billing. A date that does not exist (`2026-02-30`) is refused; before, it was billed as 2 March.
+  The messages are in the language of the page, before always English. When the list cannot be shown again, the page with the reason has the title "Batch Billing" and stays open; before, it was called "Batch Saved" and closed itself
+  after five seconds. A refused row whose entry was changed in the meantime (another diagnosis) is still named by its number, whatever the reason. A ticked row that cannot be read (no page sends one): the failure page of Ontario
+  billing, before the same with another sentence when billing, and a 500 when removing. Generate and Remove are buttons that send the form to their own address, so they work without a script (Remove then does not ask); Enter in
+  the date field bills, as before. A POST to `BatchBill` itself, or with an unknown `method`, billed the ticked rows; now 405.
+  `BatchBillAdd`, which no page offers: a missing or unreadable patient number or time answers 400, before a sentence with status 200; a time that does not exist is refused, before it was moved to the next day.
+  Addresses: `/billing/CA/ON/BatchBill{Generate,Remove,Add}`. Test: `BatchBillingControllerUnitTest`, `BatchBillingSubmissionServiceUnitTest`, `BatchBillingRemovalServiceUnitTest`, `BatchBillingEntryPersisterUnitTest`,
+  `BatchBillingRowUnitTest`, `BatchBillingViewModelAssemblerUnitTest`, `BatchBillingPageJspIntegrationTest`. Recordings: the page (script, date, form, buttons).
 
 ## Nothing reaches it
 
+- `/billing/CA/ON/BatchBillAdd`: no page offers it, so nobody can put a patient on the list.
 - `/billing/CA/ON/billingON3rdPaymentsDelete`: the payments window has no button for it.
 
 ## Addresses that go

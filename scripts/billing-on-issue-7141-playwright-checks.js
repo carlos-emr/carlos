@@ -521,7 +521,7 @@ async function stepA12(s, administration) {
   // The patient record of one ticked row is deleted while the page is open.
   sql.execute('DELETE FROM demographic WHERE demographic_no=? AND last_name=?', [gone, `${s.marker}-A12b`]);
   check(sql.value('SELECT COUNT(*) FROM demographic WHERE demographic_no=?', [gone]) === '0', 'The patient record was not deleted');
-  await frameNavigation(admin, batch, () => batch.locator('input[type="button"].btn-primary').click());
+  await frameNavigation(admin, batch, () => batch.locator('input[type="submit"].btn-primary').click());
   const expected = format(ROWS_NOT_FOUND, '1', '2');
   const shown = await refusalText(batch);
   check(shown.includes(expected), 'Generate did not explain the missing patient record (billing.batchbilling.rowsNotFound); '
@@ -552,14 +552,14 @@ async function stepA13(s, administration) {
     }
     await batchBox(batch, removed).check();
     const first = await h.withExpectedDialogs(admin, () => frameNavigation(admin, batch,
-      () => batch.locator('input[type="button"].btn-secondary').click()));
+      () => batch.locator('input[type="submit"].btn-secondary').click()));
     check(first.length === 1 && first[0].text === REMOVE_CONFIRM, 'Remove did not ask once before removing');
     await expectValue(sql, countQueued, '0', 'The first window did not remove the row (precondition)', [removed, p]);
 
     // The second window still shows that row: post the same removal again, with the other row.
     for (const demo of fixture.demos) await batchBox(stale, demo).check();
     const second = await h.withExpectedDialogs(stale, () => navigation(stale,
-      () => stale.locator('input[type="button"].btn-secondary').click()));
+      () => stale.locator('input[type="submit"].btn-secondary').click()));
     check(second.length === 1 && second[0].text === REMOVE_CONFIRM, 'Remove in the second window did not ask once');
     const shown = await refusalText(stale);
     if (!shown.includes(ROW_NOT_IN_BATCH)) {

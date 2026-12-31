@@ -1093,7 +1093,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // intent.
                     // Ontario billing: dual-purpose pages reject GET only when mutation-intent
                     // params exist.
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBillController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFilesController",
                     // BC Teleplan: default page view permits GET; method dispatches are POST-only.
@@ -1471,7 +1470,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCodeController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCodeController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBillController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFilesController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUploadController",

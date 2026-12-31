@@ -843,6 +843,7 @@ known operation.
 
 | Class | Role | What it does |
 |---|---|---|
+| `BatchBillingEntryPersister` | Persister | Puts a patient on the batch billing list, or updates the entry that the patient has for the service code |
 | `BatchBillingRemovalService` | Service | Transactional removal of selected batch-billing rows |
 | `BatchBillingSubmissionService` | Service | Transactional batch-billing submission |
 | `BillingAdmissionDateLoader` | Loader | Admission-date lookup for inpatient billing defaults |
