@@ -28,7 +28,6 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt;
 
-import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResponseResult;
 import ca.ontario.health.edt.TypeListResult;
@@ -55,11 +54,11 @@ public class ActionUtils {
     /** An EDT resource id as the selection forms post it: ASCII digits and nothing else. */
     private static final Pattern RESOURCE_ID = Pattern.compile("\\d+");
 
-    static Detail getDetails(HttpServletRequest request) {
-        return (Detail) request.getSession().getAttribute(SESSION_KEY_RESOURCE_LIST);
+    static ResourcePage getDetails(HttpServletRequest request) {
+        return (ResourcePage) request.getSession().getAttribute(SESSION_KEY_RESOURCE_LIST);
     }
 
-    static void setDetails(HttpServletRequest request, Detail detail) {
+    static void setDetails(HttpServletRequest request, ResourcePage detail) {
         request.getSession().setAttribute(SESSION_KEY_RESOURCE_LIST, detail); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
     }
 

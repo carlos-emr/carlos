@@ -72,12 +72,13 @@ public class ResourceController {
     @GetOrPostMapping(value = "/mcedt/mcedt", params = "!method")
     public String show(HttpServletRequest request, @ModelAttribute ResourceFilterForm filter, Model model,
             PageMessages messages) {
-        Detail list = getDetails(request);
+        ResourcePage list = getDetails(request);
         try {
             EDTDelegate service = DelegateFactory.getEDTDelegateInstance();
             getTypeList(request, service, messages);
             if (list == null) {
-                list = service.list(filter.resourceType(), filter.status(), BigInteger.valueOf(filter.pageNo()));
+                Detail answer = service.list(filter.resourceType(), filter.status(), BigInteger.valueOf(filter.pageNo()));
+                list = answer == null ? null : ResourcePage.of(answer);
                 setDetails(request, list);
             }
         } catch (Exception e) {

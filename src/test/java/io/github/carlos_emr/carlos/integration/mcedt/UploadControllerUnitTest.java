@@ -1,12 +1,12 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.integration.mcedt;
 
-import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceResult;
 import ca.ontario.health.edt.UploadData;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,7 +24,7 @@ import static org.mockito.Mockito.when;
 /** The files that wait in the older MCEDT interface, with a stand-in for the Ministry's service. */
 @Tag("unit")
 @Tag("mcedt")
-class UploadControllerUnitTest {
+class UploadControllerUnitTest extends CarlosUnitTestBase {
 
     private final UploadController controller = new UploadController();
     private final EDTDelegate service = mock(EDTDelegate.class);
@@ -41,7 +41,7 @@ class UploadControllerUnitTest {
             file.setDescription(description);
             ActionUtils.getUploadList(request.getSession()).add(file);
         }
-        ActionUtils.setDetails(request, new Detail());
+        ActionUtils.setDetails(request, new ResourcePage(null, List.of()));
     }
 
     @AfterEach

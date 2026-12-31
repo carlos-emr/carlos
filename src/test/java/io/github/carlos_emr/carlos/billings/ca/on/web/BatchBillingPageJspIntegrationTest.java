@@ -118,6 +118,15 @@ class BatchBillingPageJspIntegrationTest {
         assertThat(sent.select("[name=method]")).isEmpty();
     }
 
+    /** What the handler does is checked by scripts/enter-key-sends-no-claims.test.js. */
+    @Test
+    void shouldCatchTheEnterKeyInEveryField_beforeItPressesGenerate() throws Exception {
+        Document page = page(server.open(PAGE).parameter("provider_no", "all").parameter("service_code", "all"));
+
+        assertThat(page.select("[type=checkbox], [name=BillDate]")).hasSize(4)
+                .allMatch(field -> field.closest("[onkeydown]") != null);
+    }
+
     @Test
     void shouldSayWhyAndMarkTheRow_whenTheBatchIsRefused() throws Exception {
         doThrow(new BatchRefusedException(Reason.ALREADY_BILLED, List.of(2), 2, null))

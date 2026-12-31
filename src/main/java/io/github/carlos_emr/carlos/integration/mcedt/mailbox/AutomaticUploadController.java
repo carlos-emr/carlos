@@ -71,17 +71,14 @@ public class AutomaticUploadController {
         AutomaticUpload upload = shown(request);
         // A page that is reloaded while its step runs asks for the step again, and a file must not be sent twice.
         synchronized (upload) {
-            if (upload.isDue(State.WAITING)) {
-                uploadCurrent(upload, messages);
-            }
+            upload.due(State.WAITING).ifPresent(file -> uploadFile(file, upload, messages));
         }
         return page(upload, messages);
     }
 
-    private static void uploadCurrent(AutomaticUpload upload, PageMessages messages) {
-        AutomaticUpload.Entry current = upload.getCurrent();
+    private static void uploadFile(AutomaticUpload.Entry file, AutomaticUpload upload, PageMessages messages) {
         try {
-            current.uploaded(new OutboxFile(current.getName()).upload(resourceType(current.getName())));
+            file.uploaded(new OutboxFile(file.getName()).upload(resourceType(file.getName())));
         } catch (Exception e) {
             upload.stop();
             McedtMessageCreator.addFailure(messages, "uploadAction.upload.failure", e);
@@ -93,19 +90,16 @@ public class AutomaticUploadController {
     public String submitUploaded(HttpServletRequest request, PageMessages messages) {
         AutomaticUpload upload = shown(request);
         synchronized (upload) {
-            if (upload.isDue(State.UPLOADED)) {
-                submitCurrent(upload, messages);
-            }
+            upload.due(State.UPLOADED).ifPresent(file -> submitFile(file, upload, messages));
         }
         return page(upload, messages);
     }
 
-    private static void submitCurrent(AutomaticUpload upload, PageMessages messages) {
-        AutomaticUpload.Entry current = upload.getCurrent();
+    private static void submitFile(AutomaticUpload.Entry file, AutomaticUpload upload, PageMessages messages) {
         try {
-            OutboxFile file = new OutboxFile(current.getName());
-            current.submitted(file.submit(current.uploadId()));
-            if (current.getState() == State.SUBMITTED && !file.archive(messages)) {
+            OutboxFile outboxFile = new OutboxFile(file.getName());
+            file.submitted(outboxFile.submit(file.uploadId()));
+            if (file.getState() == State.SUBMITTED && !outboxFile.archive(messages)) {
                 upload.stop();
             }
         } catch (Exception e) {

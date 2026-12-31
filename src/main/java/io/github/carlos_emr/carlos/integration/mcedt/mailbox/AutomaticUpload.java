@@ -33,6 +33,7 @@ import java.io.Serializable;
 import java.math.BigInteger;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 
 import ca.ontario.health.edt.ResponseResult;
 
@@ -66,10 +67,9 @@ public final class AutomaticUpload implements Serializable {
         return stopped ? null : files.stream().filter(Entry::isOpen).findFirst().orElse(null);
     }
 
-    /** Whether the file whose turn it is, is that far. */
-    boolean isDue(State state) {
-        Entry current = getCurrent();
-        return current != null && current.state == state;
+    /** The file whose turn it is, if it is that far. */
+    Optional<Entry> due(State state) {
+        return Optional.ofNullable(getCurrent()).filter(file -> file.state == state);
     }
 
     boolean isComplete() {

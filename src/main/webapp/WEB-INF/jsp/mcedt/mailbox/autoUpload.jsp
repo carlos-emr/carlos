@@ -53,10 +53,10 @@
         </c:if>
         <table class="whiteBox" width="100%" border="0" cellspacing="0" cellpadding="5" style="margin:5px 0 15px;">
             <tr class="greenBox">
-                <td width="20%">File Name</td>
-                <td>Created on</td>
-                <td>Progress</td>
-                <td>Status</td>
+                <th scope="col" width="20%">File Name</th>
+                <th scope="col">Created on</th>
+                <th scope="col">Progress</th>
+                <th scope="col">Status</th>
             </tr>
             <c:forEach var="file" items="${upload.files}">
                 <tr>
