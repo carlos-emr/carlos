@@ -34,6 +34,8 @@ The following sections preserve the 29 December plan and open owner decisions. T
 - "Unless used by eforms or is an external api, paths can change for best practice." Every `?method=` operation gets its own address, method and right in this pull request: "Get the method work etc done", "Keep finishing the method stuff too".
 - "If you find something clearly a defect, don't replicate, fix it"; "Please fix bad code smells encountered while doing this where possible".
 - ChartSpace, CARLOS Rx and the new schedule stay beside their old counterparts "pending opt in and migration". Of `name` and `name2` the plain name stays.
+- "if you find real defects unrelated to the conversation, fix them anyways", and "if that is something to fix on release make an issue for it" (both 31 December).
+- Browser checks run on a server from now on, not only at the end: baseline, before the first push, with every portion, complete at the end ([SCOPE.md](SCOPE.md)).
 - Standard Spring controllers, rights checked by Spring Security, filters by Spring practice: "Yes please fix in this pr". "Can you drop the 2 in the name unless an contract needs it?" Only `Login2Action` is left (carlos-ctl names it).
 - New files AGPL-3.0-or-later, derived ones GPL-3.0-or-later. `.github` may be changed for this work; `database/`, `CLAUDE.md`, `GEMINI.md` and `.claude/` only when the owner says so.
 - "Remember to drive ci green." "Be sure to review this work when done is well organized and designed, not ai slop."
@@ -78,7 +80,7 @@ Each applies alone to e9dbbbf60b, numbered ones in their order. After each: writ
 
 1. **CI of the last push green.** Read CodeQL, SonarCloud and GitGuardian first. Then take in `release/2026.08` at 75114ad4de: move `release/xray` forward, merge, `make lock`, checksums. *Done when all checks but GitGuardian are green.*
 2. **Compare the branch with the Struts version** (`notes/golden.md`): both provinces, then Ontario with one right missing. The recordings are gone, the tools are here. *Done when every difference is in the register or repaired.*
-3. **Put the finished patches in**: frame, std-1, std-2, rx-1, rx-2, group-2, on-billing-1, the firewall tests. Push, CI.
+3. **Put the finished patches in**: frame, std-1, std-2, rx-1, rx-2, group-2, on-billing-1, the firewall tests. Their browser checks run on a server before the push. Push, CI.
 4. **Finish the others**, one module at a time or several in work trees of their own: admin, demographic, integration, bc-commn, rx, on-billing, documents, chart. Order where they meet: chart before documents at the fax cover page; `addappointment.jsp` and `editappointment.jsp` last; everything that saves a chart note in ONE commit, at the end; the saving of forms and its autosave in a commit of its own. Firewall lines for every address: `tools/waf/<module>.md`. *Done when no parameter chooses an operation any more, but for `frozen.tsv`.*
    **4a. Together with step 4, for each feature:** writes and business rules into services with a transaction, the checks of a form declared, no write through a DAO in a controller (SCOPE.md, rows 4 and 5). First the common parts: validation, tracing (row 8) and the tests that enforce the rows.
 5. **Bring all controllers to the finished form** and join 262 one-page classes to about 69 controllers (`drafts/group/controller-table.tsv`). Then remove `PageSupport`, `@Outcome`, `@PageController` and the rest of the older form; two duties of `FormInterceptor` stay (`rules.md`, section 1). Renames in `app/mvc` as one last commit (`notes/frame.md`).
@@ -101,11 +103,11 @@ Each applies alone to e9dbbbf60b, numbered ones in their order. After each: writ
 8. About 40 repaired translations need a native speaker; 85 Portuguese keys carry a neighbour's text. `?request_locale=fr` works but no page offers it.
 9. Spring 7.0.12 and Tomcat 11.0.30 are out and not taken here. A fix to the older inbox on `main` (c413227920) is missing from `release/2026.08`.
 10. The proposed text for `CLAUDE.md` without the old filter is in `drafts/filter-out/`.
-11. Which of the open points in [security-findings.md](security-findings.md) are repaired here, and which in `release/2026.08` at once?
+11. Answered on 31 December: the open points in [security-findings.md](security-findings.md) that are defects are repaired here. Open: which of them does `release/2026.08` need at once?
 
 ## Working rules
 
-Push only to `claude/fervent-wozniak-c3t9dk`; `release/xray` only moves forward to newer `release/2026.08` commits. No force push, no rewriting of history, no merge of the pull request. Never skip or weaken a test. Conventional Commits with sign-off. What you find about access is told to the owner; what is known so far is in [security-findings.md](security-findings.md). FAKE data only.
+Push only to `claude/fervent-wozniak-c3t9dk`; `release/xray` only moves forward to newer `release/2026.08` commits. No force push, no rewriting of history, no merge of the pull request. Never skip or weaken a test. Conventional Commits with sign-off. What you find about access is repaired and told to the owner; what is known so far is in [security-findings.md](security-findings.md). FAKE data only.
 
 ## Prompt for the next agent
 
@@ -114,5 +116,5 @@ Continue CARLOS EMR’s Struts-to-Spring MVC migration to verified completion on
 
 Follow the checkpoint in order. Finish CI, track and integrate the latest release/2026.08 via a fast-forward-only release/xray, complete the Struts comparisons, integrate and finish the operation patches, convert whole features to stateless Spring controllers with services and declared validation, rewrite every page without Java and inline scripts, add request tracing, remove the transitional framework and guessed-write filter, and prove the final design. Preserve the clinical UI and published eForm and API contracts. One canonical handler per verb and path. SCOPE.md is the complete scope and all of it belongs to this PR; nothing is left for a follow-up. External contracts stay whole: put the right implementation beside and keep each proven contract with a thin compatibility adapter. No business endpoints in JSPs. Validate both provinces, the complete browser suite, package lifecycles, concurrency, rights, failures, load and all differences. Get independent non-author reviews, repair and rerun, update the PR and enduring docs, then remove the handover folder. Leave draft only when all gates are verified. Do not merge the PR.
 
-Use multiple agents and detached worktrees. FAKE data only. Never skip or weaken tests. Fix defects with tests and registered differences. Leave database/, CLAUDE.md, GEMINI.md and .claude/ untouched. No develop, new branches or PRs, force push or history rewriting. Sign off commits. Push only to the specified PR branch after checks. Keep going without routine questions. Report exact revisions, actual results, blockers and anything unchecked.
+Use multiple agents and detached worktrees. FAKE data only. Never skip or weaken tests. Fix every proven defect you find, also unrelated ones, with tests and registered differences. Run the Playwright checks of each changed page against a server; a syntax check proves nothing. Leave database/, CLAUDE.md, GEMINI.md and .claude/ untouched. No develop, new branches or PRs, force push or history rewriting. Sign off commits. Push only to the specified PR branch after checks. Keep going without routine questions. Report exact revisions, actual results, blockers and anything unchecked.
 ```
