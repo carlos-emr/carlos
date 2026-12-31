@@ -27,22 +27,27 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
+import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportFactory;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObject;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.report.reportByTemplate.Reporter;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
 
 import org.apache.catalina.connector.ClientAbortException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -51,34 +56,44 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.ui.ExtendedModelMap;
 
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
+import jakarta.servlet.http.HttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
- * Report by Template CSV and XLSX downloads, built on the server from the result the report kept for the
- * session ({@link ReportCsvDownloads}); the request carries only the result's token.
+ * Running a report template derives its reporter from the stored active {@link ReportTemplates} record and keeps the CSV on
+ * the server (issues #6628, #6882). Its CSV and XLSX files are built from what was kept for the session
+ * ({@link ReportCsvDownloads}); the request carries only the result's token.
  */
-@DisplayName("GenerateOutFilesController")
 @Tag("unit")
 @Tag("report")
-class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
+class ReportTemplateRunControllerUnitTest {
+
+    private static final String BASE = "/oscarReport/reportByTemplate/";
+    private static final String CSV = BASE + "ReportResultExportCsv";
+    private static final String SPREADSHEET = BASE + "ReportResultExportSpreadsheet";
+    private static final String PAGES = "/WEB-INF/jsp/oscarReport/reportByTemplate/";
 
     private static java.util.stream.Stream<String> rawTextCells() {
         return java.util.stream.Stream.of("+1 555-0123", "- see note", "@FAKE", "=1+1",
@@ -100,8 +115,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @org.junit.jupiter.params.provider.MethodSource("rawTextCells")
     void shouldRestoreRawTextInXlsx_withoutTurningItIntoAFormula(String raw) throws Exception {
-        requestDownload("getXLS", runReport(guardedCsv("value", raw)), "0");
-        assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        export(SPREADSHEET, runReport(guardedCsv("value", raw)), "0");
         try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                 new ByteArrayInputStream(response.getContentAsByteArray()))) {
             var cell = workbook.getSheetAt(0).getRow(1).getCell(0);
@@ -113,8 +127,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {" 12.50", "42 ", "\t-12.50\r\n", " 0 "})
     void shouldRetainLegacyNumericDetection_forWhitespacePaddedCanonicalNumbers(String raw) throws Exception {
-        requestDownload("getXLS", runReport(guardedCsv(" 2026 ", raw)), "0");
-        assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        export(SPREADSHEET, runReport(guardedCsv(" 2026 ", raw)), "0");
         try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                 new ByteArrayInputStream(response.getContentAsByteArray()))) {
             var sheet = workbook.getSheetAt(0);
@@ -127,8 +140,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRestoreRawHeaderTextInXlsx_whileKeepingItAStringCell() throws Exception {
-        requestDownload("getXLS", runReport(guardedCsv("=FAKE header", "FAKE body")), "0");
-        assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        export(SPREADSHEET, runReport(guardedCsv("=FAKE header", "FAKE body")), "0");
         try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                 new ByteArrayInputStream(response.getContentAsByteArray()))) {
             var cell = workbook.getSheetAt(0).getRow(0).getCell(0);
@@ -140,8 +152,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
     @Test
     void shouldRetainTheCsvGuardExactly_whenTheRequestedDownloadIsCsv() throws Exception {
         String guarded = guardedCsv("=FAKE header", "+1 555-0123");
-        requestDownload("getCSV", runReport(guarded), "0");
-        assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        export(CSV, runReport(guarded), "0");
         assertThat(response.getContentAsByteArray()).isEqualTo(guarded.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -171,34 +182,39 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             "57c4ee0621ea63f1c8eebbeece3694581edb192c737788cfd4e1764d0a94b090"},
     };
 
-    private SecurityInfoManager securityInfoManager;
-    private LoggedInInfo loggedInInfo;
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final ReportTemplatesDao templates = mock(ReportTemplatesDao.class);
+    private final ReportTemplateRunController controller = new ReportTemplateRunController(templates);
+    private final LoggedInInfo user = mock(LoggedInInfo.class);
+    private final MockHttpSession session = new MockHttpSession();
 
-    private MockHttpSession session;
+    private PageServletFixture pages;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() {
-        securityInfoManager = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-        loggedInInfo = mock(LoggedInInfo.class);
-        when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER);
-
-        session = new MockHttpSession();
-        request = new MockHttpServletRequest("POST", "/oscarReport/reportByTemplate/generateOutFilesAction");
-        request.setSession(session);
-        response = new MockHttpServletResponse();
-        LoggedInInfo.setLoggedInInfoIntoSession(session, loggedInInfo);
-
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)).thenReturn(false);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
+        pages = PageServletFixture.with(rights, ReportTemplateRunController.class, () -> controller);
+        when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        LoggedInInfo.setLoggedInInfoIntoSession(session, user);
+        when(rights.hasPrivilege(user, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
+        request = request("POST", CSV);
     }
 
-    /** Runs a report as GenerateReportController does: the reporter's CSVs are kept for this session. */
+    @AfterEach
+    void tearDown() {
+        pages.close();
+    }
+
+    private MockHttpServletRequest request(String method, String address) {
+        MockHttpServletRequest sent = pages.request(method, address);
+        sent.setSession(session);
+        return sent;
+    }
+
+    /** Leaves what a run leaves: the reporter's CSVs, kept for this session. */
     private String runReport(String... csvs) {
-        MockHttpServletRequest run = new MockHttpServletRequest("POST", "/oscarReport/reportByTemplate/GenerateReportAction");
-        run.setSession(session);
+        MockHttpServletRequest run = request("POST", BASE + "GenerateReportAction");
         ReportObject report = mock(ReportObject.class);
         when(report.isSequence()).thenReturn(csvs.length > 1);
         run.setAttribute("reportobject", report);
@@ -214,14 +230,20 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         return (String) run.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE);
     }
 
-    private void requestDownload(String format, String token, String index) {
-        request.setParameter(format, "Export");
-        if (token != null) {
-            request.setParameter("resultToken", token);
-        }
-        if (index != null) {
-            request.setParameter("resultIndex", index);
-        }
+    /** Sends the form of the page with the result. */
+    private void export(String address, String token, String index) throws Exception {
+        request = request("POST", address);
+        request.setParameter("resultToken", token);
+        request.setParameter("resultIndex", index);
+        response = pages.send(request);
+    }
+
+    /** The handler alone, with a response that fails. */
+    private String exportInto(String address, String token, HttpServletResponse target) throws IOException {
+        ReportResultForm form = new ReportResultForm(token, "0", null);
+        ExtendedModelMap model = new ExtendedModelMap();
+        return CSV.equals(address) ? controller.exportCsv(form, user, request, target, model)
+                : controller.exportSpreadsheet(form, user, request, target, model);
     }
 
     private static String sha256(byte[] bytes) throws Exception {
@@ -240,12 +262,170 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         return sha256(entries.toString().getBytes(StandardCharsets.UTF_8));
     }
 
-    private void assertRunAgainMessage(String result) {
-        assertThat(result).isEqualTo(GenerateOutFilesController.UNAVAILABLE);
+    private void assertRunAgainMessage() {
+        assertThat(response.getForwardedUrl()).isEqualTo(PAGES + "resultUnavailable.jsp");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_GONE);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Nested
+    @DisplayName("running a template")
+    class Running {
+
+        private final Reporter reporter = mock(Reporter.class);
+        private final ReportTemplates stored = new ReportTemplates();
+        private MockedStatic<ReportFactory> reporters;
+
+        @BeforeEach
+        void setUp() {
+            stored.setId(42);
+            stored.setActive(1);
+            stored.setType("sql");
+            when(templates.find(42)).thenReturn(stored);
+            reporters = mockStatic(ReportFactory.class);
+            reporters.when(() -> ReportFactory.getReporter("sql")).thenReturn(reporter);
+            request = request("POST", BASE + "GenerateReportAction");
+            request.setParameter("templateId", "42");
+        }
+
+        @AfterEach
+        void tearDown() {
+            reporters.close();
+        }
+
+        /** What a reporter leaves on the request. */
+        private void reporterLeaves(String csv) {
+            when(reporter.generateReport(any())).thenAnswer(invocation -> {
+                HttpServletRequest sent = invocation.getArgument(0);
+                sent.setAttribute("reportobject", mock(ReportObject.class));
+                sent.setAttribute("csv", csv);
+                return true;
+            });
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"GET", "POST"})
+        void shouldKeepTheCsvAndPublishItsToken_whenTheReportSucceeds(String method) throws Exception {
+            request.setMethod(method);
+            reporterLeaves("name\r\nFAKE-synthetic\r\n");
+
+            assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + "resultReport.jsp");
+
+            String token = (String) request.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE);
+            assertThat(token).isNotBlank();
+            assertThat(request.getAttribute("csv")).isNull();
+            ByteArrayOutputStream kept = new ByteArrayOutputStream();
+            ReportCsvDownloads.find(session, PROVIDER, token, "0").orElseThrow().writeTo(kept);
+            assertThat(kept.toString(StandardCharsets.UTF_8)).isEqualTo("name\r\nFAKE-synthetic\r\n");
+        }
+
+        @Test
+        void shouldDispatchTheStoredType_whateverTheRequestNames() throws Exception {
+            request.setParameter("type", "thirdAppt");
+            Reporter named = mock(Reporter.class);
+            reporters.when(() -> ReportFactory.getReporter("thirdAppt")).thenReturn(named);
+            when(reporter.generateReport(any())).thenReturn(true);
+
+            assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + "resultReport.jsp");
+
+            verify(reporter).generateReport(any());
+            verifyNoInteractions(named);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", "   ", "abc", "-1", "0", "41", "7"})
+        void shouldRunNothing_withoutAnActiveTemplate(String templateId) throws Exception {
+            ReportTemplates inactive = new ReportTemplates();
+            inactive.setId(7);
+            inactive.setActive(0);
+            inactive.setType("sql");
+            when(templates.find(7)).thenReturn(inactive);
+            request.setParameter("templateId", templateId);
+
+            assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + "resultUnavailable.jsp");
+
+            assertThat(request.getAttribute("errormsg")).isEqualTo("Report template not found or inactive.");
+            verifyNoInteractions(reporter);
+        }
+
+        @Test
+        void shouldShowTheConfiguration_whenNoReporterKnowsTheType() throws Exception {
+            stored.setType("unknown");
+
+            assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + "reportConfiguration.jsp");
+
+            assertThat(request.getAttribute("errormsg")).isEqualTo("Unsupported report template type.");
+            assertThat(request.getAttribute("templateid")).isEqualTo("42");
+            verifyNoInteractions(reporter);
+        }
+
+        @Test
+        void shouldKeepNothing_whenTheReporterRefuses() throws Exception {
+            when(reporter.generateReport(any())).thenAnswer(invocation -> {
+                HttpServletRequest sent = invocation.getArgument(0);
+                sent.setAttribute("csv", "");
+                sent.setAttribute("errormsg", "FAKE refusal");
+                return false;
+            });
+
+            assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + "reportConfiguration.jsp");
+
+            assertThat(request.getAttribute("errormsg")).isEqualTo("FAKE refusal");
+            assertThat(request.getAttribute("templateid")).isEqualTo("42");
+            assertThat(request.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE)).isNull();
+            assertThat(request.getAttribute(ReportCsvDownloads.DOWNLOADS_ATTRIBUTE)).isNull();
+        }
+
+        @Test
+        void shouldRunNothing_withoutASession() throws Exception {
+            MockHttpServletRequest sent = pages.request("POST", BASE + "GenerateReportAction");
+            sent.setParameter("templateId", "42");
+
+            assertThat(pages.send(sent).getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+
+            assertThat(sent.getSession(false)).isNull();
+            verifyNoInteractions(reporter);
+        }
+
+        @Test
+        void shouldRefuseTheRun_whenTheSessionEndsBeforeTheUserIsRead() {
+            session.invalidate();
+            HttpServletRequest sent = mock(HttpServletRequest.class);
+            when(sent.getSession(false)).thenReturn(session);
+
+            assertThatThrownBy(() -> controller.run("42", sent, new ExtendedModelMap()))
+                    .isInstanceOf(SecurityException.class).hasCauseInstanceOf(IllegalStateException.class);
+            verifyNoInteractions(reporter);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void shouldDiscardTheCsv_whenTheSessionEndsDuringTheRun(boolean signInAgain) {
+            when(reporter.generateReport(any())).thenAnswer(invocation -> {
+                session.invalidate();
+                if (signInAgain) {
+                    request.getSession(true);
+                }
+                request.setAttribute("csv", "synthetic\r\n");
+                return true;
+            });
+
+            assertThat(controller.run("42", request, new ExtendedModelMap()))
+                    .isEqualTo("oscarReport/reportByTemplate/resultReport");
+
+            assertThat(request.getAttribute("csv")).isNull();
+            assertThat(request.getAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE)).isNull();
+            assertThat(request.getAttribute(ReportCsvDownloads.DOWNLOADS_ATTRIBUTE)).isEqualTo(List.of(false));
+            HttpSession now = request.getSession(false);
+            if (signInAgain) {
+                assertThat(now).isNotNull().isNotSameAs(session);
+                assertThat(now.getAttributeNames().hasMoreElements()).isFalse();
+            } else {
+                assertThat(now).isNull();
+            }
+        }
     }
 
     @Nested
@@ -256,9 +436,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         @ValueSource(ints = {0, 1, 2, 3})
         @DisplayName("should send the same CSV bytes the posted-CSV export produced for the same data")
         void shouldSendTheSameCsvBytes_asThePreviousGeneration(int corpus) throws Exception {
-            requestDownload("getCSV", runReport(PREVIOUS_GENERATION[corpus][0]), "0");
-
-            assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            export(CSV, runReport(PREVIOUS_GENERATION[corpus][0]), "0");
 
             assertThat(response.getContentLength()).isEqualTo(response.getContentAsByteArray().length);
             assertThat(sha256(response.getContentAsByteArray())).isEqualTo(PREVIOUS_GENERATION[corpus][1]);
@@ -268,9 +446,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         @ValueSource(ints = {0, 1, 2, 3})
         @DisplayName("should match reviewed XLSX fixtures, including restored raw guarded cells")
         void shouldMatchReviewedXlsxWorkbooks_forUnchangedAndCorrectedRawCellFixtures(int corpus) throws Exception {
-            requestDownload("getXLS", runReport(PREVIOUS_GENERATION[corpus][0]), "0");
-
-            assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            export(SPREADSHEET, runReport(PREVIOUS_GENERATION[corpus][0]), "0");
 
             assertThat(xlsxContentDigest(response.getContentAsByteArray())).isEqualTo(PREVIOUS_GENERATION[corpus][2]);
         }
@@ -278,9 +454,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should send a UTF-8 CSV attachment with nosniff")
         void shouldSendCsvAttachmentHeaders_forCsvDownload() throws Exception {
-            requestDownload("getCSV", runReport("name\r\nsynthetic\r\n"), "0");
-
-            assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            export(CSV, runReport("name\r\nsynthetic\r\n"), "0");
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString(StandardCharsets.UTF_8)).isEqualTo("name\r\nsynthetic\r\n");
@@ -294,11 +468,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should send an XLSX attachment with nosniff when exporting a spreadsheet")
         void shouldSendXlsxAttachmentHeaders_whenExportingSpreadsheet() throws Exception {
-            requestDownload("getXLS", runReport("name,amount\nsynthetic,12.50\n"), "0");
-
-            String result = newController(GenerateOutFilesController.class).execute(request, response);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            export(SPREADSHEET, runReport("name,amount\nsynthetic,12.50\n"), "0");
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentType())
                     .isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -317,28 +487,14 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should send the CSV of the query the request names in a sequence")
         void shouldSendTheNamedQuery_forSequencedReport() throws Exception {
-            requestDownload("getCSV", runReport("first\r\n", "second\r\n"), "1");
-
-            assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            export(CSV, runReport("first\r\n", "second\r\n"), "1");
 
             assertThat(response.getContentAsString(StandardCharsets.UTF_8)).isEqualTo("second\r\n");
         }
 
         @Test
-        @DisplayName("should send the CSV rather than the XLSX when a request names both")
-        void shouldPreferCsv_whenBothFormatsAreNamed() throws Exception {
-            requestDownload("getCSV", runReport("name\r\n"), "0");
-            request.setParameter("getXLS", "Export");
-
-            assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-
-            assertThat(response.getContentType()).isEqualTo("text/csv;charset=UTF-8");
-        }
-
-        @Test
         void shouldPreserveTextExactly_whenExportingNumericLookingIdentifiers() throws Exception {
-            requestDownload("getXLS", runReport("chart,reference,precision,formula,negativeId,exponent,negativeZero,sixteenDigits\n00123,12345678901234567,1.23456789012345678,=1+1,-001,1e20,-0,1234567890123456\n"), "0");
-            assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            export(SPREADSHEET, runReport("chart,reference,precision,formula,negativeId,exponent,negativeZero,sixteenDigits\n00123,12345678901234567,1.23456789012345678,=1+1,-001,1e20,-0,1234567890123456\n"), "0");
             try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                     new ByteArrayInputStream(response.getContentAsByteArray()))) {
                 var row = workbook.getSheetAt(0).getRow(1);
@@ -352,8 +508,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
 
         @Test
         void shouldKeepNonAsciiDigitsAsText_whenExportingNumericLookingValues() throws Exception {
-            requestDownload("getXLS", runReport("arabic,fullwidth,mixed,decimal\n\u0661\u0662,\uff11\uff12,1\u0661,1.\u0661\n"), "0");
-            assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            export(SPREADSHEET, runReport("arabic,fullwidth,mixed,decimal\n\u0661\u0662,\uff11\uff12,1\u0661,1.\u0661\n"), "0");
             try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                     new ByteArrayInputStream(response.getContentAsByteArray()))) {
                 var row = workbook.getSheetAt(0).getRow(1);
@@ -367,8 +522,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
 
         @Test
         void shouldKeepSafeNumbersNumeric_whenExportingCountsAndAmounts() throws Exception {
-            requestDownload("getXLS", runReport("2026,amount,zero,maximum\n42,-12.50,0,999999999999999\n"), "0");
-            assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            export(SPREADSHEET, runReport("2026,amount,zero,maximum\n42,-12.50,0,999999999999999\n"), "0");
             try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                     new ByteArrayInputStream(response.getContentAsByteArray()))) {
                 assertThat(workbook.getSheetAt(0).getRow(0).getCell(0).getStringCellValue()).isEqualTo("2026");
@@ -387,62 +541,67 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
     class Unavailable {
 
         @Test
-        @DisplayName("should ignore a posted CSV and ask to run the report again, as an open pre-upgrade page posts")
-        void shouldIgnorePostedCsv_fromAnOldResultPage() throws Exception {
-            request.setParameter("getCSV", "Export to CSV");
+        @DisplayName("should ignore a posted CSV and ask to run the report again")
+        void shouldIgnorePostedCsv_withoutAToken() throws Exception {
             request.setParameter("csv", "FAKE-posted,=HYPERLINK(\"x\")\r\n");
 
-            assertRunAgainMessage(newController(GenerateOutFilesController.class).execute(request, response));
+            response = pages.send(request);
+
+            assertRunAgainMessage();
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"getCSV", "getXLS"})
+        @ValueSource(strings = {CSV, SPREADSHEET})
         @DisplayName("should ask to run the report again for a token this session does not hold")
-        void shouldAskToRunAgain_forUnknownToken(String format) throws Exception {
+        void shouldAskToRunAgain_forUnknownToken(String address) throws Exception {
             runReport("name\r\n");
-            requestDownload(format, "0".repeat(64), "0");
 
-            assertRunAgainMessage(newController(GenerateOutFilesController.class).execute(request, response));
+            export(address, "0".repeat(64), "0");
+
+            assertRunAgainMessage();
         }
 
         @Test
         @DisplayName("should ask to run the report again when another session's token is posted")
         void shouldAskToRunAgain_forAnotherSessionsToken() throws Exception {
-            String token = runReport("name\r\n");
+            request.setParameter("resultToken", runReport("name\r\n"));
             MockHttpSession other = new MockHttpSession();
-            LoggedInInfo.setLoggedInInfoIntoSession(other, loggedInInfo);
+            LoggedInInfo.setLoggedInInfoIntoSession(other, user);
             request.setSession(other);
-            requestDownload("getCSV", token, "0");
 
-            assertRunAgainMessage(newController(GenerateOutFilesController.class).execute(request, response));
+            response = pages.send(request);
+
+            assertRunAgainMessage();
         }
 
         @Test
         @DisplayName("should ask to run the report again when another provider is signed in to the session")
         void shouldAskToRunAgain_forAnotherProvider() throws Exception {
             String token = runReport("name\r\n");
-            when(loggedInInfo.getLoggedInProviderNo()).thenReturn("100");
-            requestDownload("getCSV", token, "0");
+            when(user.getLoggedInProviderNo()).thenReturn("100");
 
-            assertRunAgainMessage(newController(GenerateOutFilesController.class).execute(request, response));
+            export(CSV, token, "0");
+
+            assertRunAgainMessage();
         }
 
         @Test
         @DisplayName("should ask to run the report again for a query that offers no download")
         void shouldAskToRunAgain_forQueryWithoutCsv() throws Exception {
-            requestDownload("getCSV", runReport("first\r\n", ""), "1");
+            export(CSV, runReport("first\r\n", ""), "1");
 
-            assertRunAgainMessage(newController(GenerateOutFilesController.class).execute(request, response));
+            assertRunAgainMessage();
         }
 
         @ParameterizedTest(name = "templateid={0}")
         @CsvSource(value = {"42,42", "0,", "-3,", "abc,", "'',"})
         @DisplayName("should pass only a positive template id to the message, for its run-again link")
         void shouldPassOnlyPositiveTemplateId_toTheMessage(String templateId, Integer expected) throws Exception {
-            request.setParameter("getCSV", "Export to CSV");
             request.setParameter("templateid", templateId);
 
-            assertRunAgainMessage(newController(GenerateOutFilesController.class).execute(request, response));
+            response = pages.send(request);
+
+            assertRunAgainMessage();
             assertThat(request.getAttribute("templateid")).isEqualTo(expected);
         }
     }
@@ -451,63 +610,74 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
     @DisplayName("request checks")
     class RequestChecks {
 
-        @Test
-        @DisplayName("should allow a GET: a download reads a kept result and changes nothing")
-        void shouldSendDownload_forGetRequest() throws Exception {
-            request.setMethod("GET");
-            requestDownload("getCSV", runReport("name\r\n"), "0");
-
-            assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-
-            assertThat(response.getContentAsString(StandardCharsets.UTF_8)).isEqualTo("name\r\n");
-        }
-
+        /** The token would stand in the address of a GET, and so in histories and logs. */
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"PUT", "DELETE", "PATCH", "OPTIONS"})
-        @DisplayName("should answer 405 to any method but GET and POST, without a download")
-        void shouldRefuseOtherMethods_withoutDownload(String method) throws Exception {
-            request.setMethod(method);
-            requestDownload("getCSV", runReport("name\r\n"), "0");
+        @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "PATCH"})
+        void shouldRefuseEachMethodButPost_withoutDownload(String method) throws Exception {
+            for (String address : new String[]{CSV, SPREADSHEET}) {
+                MockHttpServletRequest sent = request(method, address);
+                sent.setParameter("resultToken", runReport("name\r\n"));
 
-            DeclaredMethods.refuse(newController(GenerateOutFilesController.class), "execute", request, response);
+                response = pages.send(sent);
 
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
-            assertThat(response.getHeader("Content-Disposition")).isNull();
+                assertThat(response.getStatus()).as(address).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+                assertThat(response.getHeader("Allow")).isEqualTo("POST");
+                assertThat(response.getHeader("Content-Disposition")).isNull();
+            }
         }
 
-        @Test
-        @DisplayName("should answer 400 to a request that names no format")
-        void shouldAnswerBadRequest_whenNoFormatIsNamed() throws Exception {
-            request.setParameter("resultToken", runReport("name\r\n"));
+        /** The former address took the format in the name of a button. */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"getCSV", "getXLS"})
+        void shouldNotAnswer_onTheFormerAddress(String button) throws Exception {
+            MockHttpServletRequest sent = request("POST", BASE + "generateOutFilesAction");
+            sent.setParameter("resultToken", runReport("name\r\n"));
+            sent.setParameter(button, "Export");
 
-            assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            response = pages.send(sent);
 
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             assertThat(response.getHeader("Content-Disposition")).isNull();
         }
 
         @Test
         @DisplayName("should refuse a provider without admin or report read, before reading the result")
-        void shouldRefuse_whenProviderLacksReportRead() {
-            requestDownload("getCSV", runReport("name\r\n"), "0");
-            when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(false);
+        void shouldRefuse_whenProviderLacksReportRead() throws Exception {
+            when(rights.hasPrivilege(user, "_report", SecurityInfoManager.READ, null)).thenReturn(false);
 
-            assertThatThrownBy(() -> DeclaredRights.check(newController(GenerateOutFilesController.class), "execute", securityInfoManager, request))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin)");
-            assertThat(response.getContentAsByteArray()).isEmpty();
+            export(CSV, runReport("name\r\n"), "0");
+
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+            assertThat(response.getHeader("Content-Disposition")).isNull();
+            assertThat(response.getContentAsString()).doesNotContain("name");
         }
 
         @Test
         @DisplayName("should refuse a request without a signed-in provider")
-        void shouldRefuse_whenNoProviderIsSignedIn() {
+        void shouldRefuse_whenNoProviderIsSignedIn() throws Exception {
             request.setSession(new MockHttpSession());
-            requestDownload("getCSV", "0".repeat(64), "0");
+            request.setParameter("resultToken", "0".repeat(64));
 
-            assertThatThrownBy(() -> DeclaredRights.check(newController(GenerateOutFilesController.class), "execute", securityInfoManager, request))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin)");
+            assertThat(pages.send(request).getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"run", "exportCsv", "exportSpreadsheet", "resultLeft"})
+        void shouldAskForReportRead_forEachOperation(String handler) {
+            DeclaredRights.assertNeeds(controller, handler, "r", "_admin", "_report");
+        }
+
+        /** The browser tells this while it leaves the page; another tab may still offer the files. */
+        @Test
+        void shouldKeepTheResult_whenItsPageIsLeft() throws Exception {
+            String token = runReport("name\r\n");
+
+            MockHttpServletResponse left = pages.send(request("POST", BASE + "ViewClearSession"));
+            assertThat(left.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
+            assertThat(left.getForwardedUrl()).isNull();
+
+            export(CSV, token, "0");
+            assertThat(response.getContentAsString(StandardCharsets.UTF_8)).isEqualTo("name\r\n");
         }
     }
 
@@ -515,52 +685,47 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
     @DisplayName("generation failures")
     class Failures {
 
+        private void assertFailureMessage() throws Exception {
+            assertThat(response.getHeader("Content-Disposition")).isNull();
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
+            assertThat(response.getContentAsString()).startsWith("The report download failed.");
+        }
+
         @Test
         void shouldRefuseBeforeWriting_whenKeptCsvExceedsTheWorksheetRowLimit() throws Exception {
             // Two MiB of real CSV reaches the preflight guard without constructing a workbook.
             String rows = "a\n".repeat(io.github.carlos_emr.carlos.report.SpreadsheetExport.MAX_ROWS + 1);
-            requestDownload("getXLS", runReport(rows), "0");
-
-            assertThat(newController(GenerateOutFilesController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            export(SPREADSHEET, runReport(rows), "0");
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            assertThat(response.getHeader("Content-Disposition")).isNull();
-            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertFailureMessage();
         }
 
         @Test
         @DisplayName("should answer 400 with no attachment when a kept CSV cannot be parsed for the XLSX")
         void shouldRejectMalformedCsv_whenGeneratingXlsx() throws Exception {
-            requestDownload("getXLS", runReport("\"unterminated"), "0");
-
-            String result = newController(GenerateOutFilesController.class).execute(request, response);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            export(SPREADSHEET, runReport("\"unterminated"), "0");
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-            assertThat(response.getHeader("Content-Disposition")).isNull();
-            assertThat(response.getContentAsString()).isEmpty();
+            assertFailureMessage();
         }
 
         @Test
         @DisplayName("should answer 500 before writing anything when a cell is too long for a workbook")
         void shouldRefuseBeforeWriting_whenACellIsTooLongForAWorkbook() throws Exception {
-            requestDownload("getXLS", runReport("name,note\nsynthetic," + "x".repeat(32_768) + "\n"), "0");
-
-            String result = newController(GenerateOutFilesController.class).execute(request, response);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            export(SPREADSHEET, runReport("name,note\nsynthetic," + "x".repeat(32_768) + "\n"), "0");
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            assertThat(response.getHeader("Content-Disposition")).isNull();
-            assertThat(response.getContentAsByteArray()).isEmpty();
+            assertFailureMessage();
         }
 
         @Test
         void shouldReturnAVisibleErrorAndAllowRetry_whenACsvWriteFailsBeforeCommit() throws Exception {
             String csv = "name\r\nZoë\r\n";
-            requestDownload("getCSV", runReport(csv), "0");
+            String token = runReport(csv);
+            response = new MockHttpServletResponse();
             HttpServletResponse failingResponse = mock(HttpServletResponse.class, delegatesTo(response));
             when(failingResponse.getOutputStream()).thenThrow(new IOException("synthetic server write failure"));
 
-            assertThat(newController(GenerateOutFilesController.class).execute(request, failingResponse)).isEqualTo(PageSupport.NONE);
+            assertThat(exportInto(CSV, token, failingResponse)).isNull();
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getHeader("Content-Disposition")).isNull();
             assertThat(response.getHeader("Content-Length")).isNull();
@@ -568,16 +733,16 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             assertThat(response.getContentType()).startsWith("text/plain");
             assertThat(response.getContentAsString()).contains("report download failed").doesNotContain("Zoë");
 
-            MockHttpServletResponse retry = new MockHttpServletResponse();
-            assertThat(newController(GenerateOutFilesController.class).execute(request, retry)).isEqualTo(PageSupport.NONE);
-            assertThat(retry.getStatus()).isEqualTo(200);
-            assertThat(retry.getContentAsByteArray()).containsExactly(csv.getBytes(StandardCharsets.UTF_8));
+            export(CSV, token, "0");
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentAsByteArray()).containsExactly(csv.getBytes(StandardCharsets.UTF_8));
         }
 
         @Test
         void shouldReturnALocalizedErrorAndAllowRetry_whenTheAcquiredStreamFailsOnItsFirstWrite() throws Exception {
             String csv = "name\r\nZoë\r\n";
-            requestDownload("getCSV", runReport(csv), "0");
+            String token = runReport(csv);
+            response = new MockHttpServletResponse();
             request.addHeader("Accept-Language", "fr-CA");
             request.addPreferredLocale(Locale.CANADA_FRENCH);
             FailingServletOutputStream stream = new FailingServletOutputStream(0);
@@ -592,7 +757,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
                         return stream;
                     }
                 };
-                assertThat(newController(GenerateOutFilesController.class).execute(request, failingResponse)).isEqualTo(PageSupport.NONE);
+                assertThat(exportInto(CSV, token, failingResponse)).isNull();
             });
             assertThat(stream.failed).isTrue();
             assertThat(stream.transferred.size()).isZero();
@@ -605,21 +770,20 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             assertThat(response.getContentAsString()).startsWith("Le téléchargement du rapport a échoué.")
                     .doesNotContain("Zoë", "synthetic client disconnect");
 
-            MockHttpServletResponse retry = new MockHttpServletResponse();
-            assertThat(newController(GenerateOutFilesController.class).execute(request, retry)).isEqualTo(PageSupport.NONE);
-            assertThat(retry.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-            assertThat(retry.getContentAsByteArray()).isEqualTo(csv.getBytes(StandardCharsets.UTF_8));
+            export(CSV, token, "0");
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(response.getContentAsByteArray()).isEqualTo(csv.getBytes(StandardCharsets.UTF_8));
         }
 
         @Test
         void shouldAbortTheTransferWithoutAppendingAnErrorBody_whenTheCsvIsAlreadyCommitted() throws Exception {
-            requestDownload("getCSV", runReport("name\r\nFAKE row\r\n"), "0");
+            String token = runReport("name\r\nFAKE row\r\n");
             HttpServletResponse partial = mock(HttpServletResponse.class);
             when(partial.isCommitted()).thenReturn(true);
             FailingServletOutputStream stream = new FailingServletOutputStream(2);
             when(partial.getOutputStream()).thenReturn(stream);
 
-            assertThatThrownBy(() -> newController(GenerateOutFilesController.class).execute(request, partial))
+            assertThatThrownBy(() -> exportInto(CSV, token, partial))
                     .isInstanceOf(IOException.class).hasMessage("synthetic client disconnect");
             assertThat(stream.transferred.toString(StandardCharsets.UTF_8)).isEqualTo("na");
             verify(partial, never()).reset();
@@ -628,51 +792,81 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
 
         @Test
         void shouldPropagateATomcatClientAbort_withoutWritingAnErrorPage() throws Exception {
-            requestDownload("getCSV", runReport("name\r\nFAKE row\r\n"), "0");
+            String token = runReport("name\r\nFAKE row\r\n");
             HttpServletResponse disconnected = mock(HttpServletResponse.class);
             ClientAbortException abort = new ClientAbortException("synthetic browser cancellation");
             when(disconnected.getOutputStream()).thenThrow(abort);
 
-            assertThatThrownBy(() -> newController(GenerateOutFilesController.class).execute(request, disconnected)).isSameAs(abort);
+            assertThatThrownBy(() -> exportInto(CSV, token, disconnected)).isSameAs(abort);
             verify(disconnected, never()).reset();
             verify(disconnected, never()).getWriter();
         }
 
         @Test
-        @DisplayName("should set server error status when XLSX output stream is unavailable")
-        void shouldSetServerErrorStatus_whenXlsxOutputStreamIsUnavailable() throws Exception {
-            requestDownload("getXLS", runReport("alpha,beta\n1,2"), "0");
-            HttpServletResponse failingResponse = mock(HttpServletResponse.class);
-            when(failingResponse.isCommitted()).thenReturn(false);
+        void shouldSayThatTheDownloadFailed_whenTheXlsxStreamIsUnavailable() throws Exception {
+            String token = runReport("alpha,beta\n1,2");
+            response = new MockHttpServletResponse();
+            HttpServletResponse failingResponse = mock(HttpServletResponse.class, delegatesTo(response));
             when(failingResponse.getOutputStream()).thenThrow(new IOException("write failed"));
 
-            String result = newController(GenerateOutFilesController.class).execute(request, failingResponse);
+            assertThat(exportInto(SPREADSHEET, token, failingResponse)).isNull();
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             verify(failingResponse).reset();
-            verify(failingResponse).setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            assertFailureMessage();
         }
 
         @Test
         @DisplayName("should leave the response uncommitted and report a server error when XLSX output fails mid-write")
         void shouldReportServerError_whenXlsxOutputFailsMidWrite() throws Exception {
-            StringBuilder csv = new StringBuilder("name,amount\n");
-            for (int i = 0; i < 2_000; i++) csv.append("synthetic row ").append(i).append(',').append(i).append(".25\n");
-            requestDownload("getXLS", runReport(csv.toString()), "0");
-            HttpServletResponse failingResponse = mock(HttpServletResponse.class);
+            String token = runReport(manyRows());
+            response = new MockHttpServletResponse();
+            HttpServletResponse failingResponse = mock(HttpServletResponse.class, delegatesTo(response));
             FailingServletOutputStream output = new FailingServletOutputStream(4_096);
             when(failingResponse.isCommitted()).thenAnswer(invocation -> output.flushes > 0);
             when(failingResponse.getOutputStream()).thenReturn(output);
 
-            String result = newController(GenerateOutFilesController.class).execute(request, failingResponse);
+            assertThat(exportInto(SPREADSHEET, token, failingResponse)).isNull();
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(output.failed).isTrue();
             // A flush would commit a real response and turn the 500 into a 200 with a truncated sheet.
             assertThat(output.flushes).isZero();
             assertThat(output.closes).isZero();
             verify(failingResponse).reset();
-            verify(failingResponse).setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            assertFailureMessage();
+        }
+
+        /** The servlet cuts the connection, so the browser does not take half a workbook for a whole one. */
+        @Test
+        void shouldAbortTheTransfer_whenTheWorkbookIsAlreadyCommitted() throws Exception {
+            String token = runReport(manyRows());
+            HttpServletResponse partial = mock(HttpServletResponse.class);
+            when(partial.isCommitted()).thenReturn(true);
+            when(partial.getOutputStream()).thenReturn(new FailingServletOutputStream(4_096));
+
+            assertThatThrownBy(() -> exportInto(SPREADSHEET, token, partial))
+                    .isInstanceOf(IOException.class).hasMessage("synthetic client disconnect");
+            verify(partial, never()).reset();
+            verify(partial, never()).getWriter();
+        }
+
+        @Test
+        void shouldLogTheFailure_withoutAnyValueOfTheReport() throws Exception {
+            try (LogCapture log = LogCapture.forLogger(ReportTemplateRunController.class)) {
+                export(SPREADSHEET, runReport("name\nFAKE-patient,\"unterminated"), "0");
+
+                assertThat(log.messages()).singleElement().asString().startsWith("Report by Template download failed: ")
+                        .doesNotContain("FAKE-patient", "unterminated");
+            }
+        }
+
+        private static String manyRows() {
+            StringBuilder csv = new StringBuilder("name,amount\n");
+            for (int i = 0; i < 2_000; i++) {
+                csv.append("synthetic row ").append(i).append(',').append(i).append(".25\n");
+            }
+            return csv.toString();
         }
     }
 

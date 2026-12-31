@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesFavoriteDao;
-import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportByExamples;
 import io.github.carlos_emr.carlos.commn.model.ReportByExamplesFavorite;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -47,12 +46,6 @@ import io.github.carlos_emr.carlos.report.pageUtil.RptByExamplesFavoriteControll
 import io.github.carlos_emr.carlos.report.pageUtil.RptByExamplesFavoriteForm;
 import io.github.carlos_emr.carlos.report.pageUtil.RptViewAllQueryByExamplesController;
 import io.github.carlos_emr.carlos.report.pageUtil.RptViewAllQueryByExamplesForm;
-import io.github.carlos_emr.carlos.report.reportByTemplate.ReportFactory;
-import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
-import io.github.carlos_emr.carlos.report.reportByTemplate.Reporter;
-import io.github.carlos_emr.carlos.report.reportByTemplate.actions.ExportTemplateController;
-import io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateOutFilesController;
-import io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateReportController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -63,7 +56,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
@@ -105,14 +97,6 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         registerMock(ReportByExamplesDao.class, reportByExamplesDao);
         favoritesDao = mock(ReportByExamplesFavoriteDao.class);
         registerMock(ReportByExamplesFavoriteDao.class, favoritesDao);
-        ReportTemplatesDao reportTemplatesDao = mock(ReportTemplatesDao.class);
-        io.github.carlos_emr.carlos.commn.model.ReportTemplates storedTemplate =
-                new io.github.carlos_emr.carlos.commn.model.ReportTemplates();
-        storedTemplate.setId(42);
-        storedTemplate.setActive(1);
-        storedTemplate.setType("mock");
-        when(reportTemplatesDao.find(42)).thenReturn(storedTemplate);
-        registerMock(ReportTemplatesDao.class, reportTemplatesDao);
 
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
@@ -142,14 +126,6 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("report-template actions fail closed when LoggedInInfo is missing")
-    void shouldFailClosed_whenReportTemplateActionsHaveNoLoggedInInfo() {
-        assertMissingLoggedInInfoFails(newController(ExportTemplateController.class));
-        assertMissingLoggedInInfoFails(newController(GenerateOutFilesController.class));
-        assertMissingLoggedInInfoFails(newController(GenerateReportController.class));
-    }
-
-    @Test
     @DisplayName("migrated actions require admin or report read privilege (and QBE requires _admin.reporting)")
     void shouldRequireAdminOrReportReadPrivilege_forMigratedActions() {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
@@ -158,19 +134,18 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(false);
 
         for (Class<?> page : List.of(RptByExampleController.class, RptViewAllQueryByExamplesController.class,
-                RptByExamplesAllFavoritesController.class, RptByExamplesFavoriteController.class,
-                ExportTemplateController.class, GenerateOutFilesController.class, GenerateReportController.class)) {
+                RptByExamplesAllFavoritesController.class, RptByExamplesFavoriteController.class)) {
             assertThatThrownBy(() -> DeclaredRights.check(newController(page), "execute", securityInfoManager, request))
                     .as(page.getSimpleName())
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(MISSING_ADMIN);
         }
 
-        verify(securityInfoManager, times(7))
+        verify(securityInfoManager, times(4))
                 .hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null);
         verify(securityInfoManager, times(1))
                 .hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null);
-        verify(securityInfoManager, times(6))
+        verify(securityInfoManager, times(3))
                 .hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null);
     }
 
@@ -182,7 +157,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
 
         assertAuthorizedMigrationGateAllowsActionBody();
 
-        verify(securityInfoManager, times(6))
+        verify(securityInfoManager, times(3))
                 .hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null);
         verify(securityInfoManager, never())
                 .hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null);
@@ -198,11 +173,11 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
 
         assertAuthorizedMigrationGateAllowsActionBody();
 
-        verify(securityInfoManager, times(6))
+        verify(securityInfoManager, times(3))
                 .hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null);
         verify(securityInfoManager, times(1))
                 .hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null);
-        verify(securityInfoManager, times(5))
+        verify(securityInfoManager, times(2))
                 .hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null);
     }
 
@@ -598,27 +573,5 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         assertThat(PageRequests.answer(newController(RptByExampleController.class), "execute", securityInfoManager, request, response, new RptByExampleForm())).isEqualTo(PageSupport.SUCCESS);
         assertThat(PageRequests.answer(newController(RptViewAllQueryByExamplesController.class), "execute", securityInfoManager, request, response, new RptViewAllQueryByExamplesForm())).isEqualTo(PageSupport.SUCCESS);
         assertThat(PageRequests.answer(newController(RptByExamplesAllFavoritesController.class), "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.SUCCESS);
-
-        request.setParameter("templateid", "template-1");
-        assertThat(PageRequests.answer(newController(ExportTemplateController.class), "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute("message"))
-                .isEqualTo("The K2A export service has been discontinued and is no longer available");
-
-        // No kept result named: the export asks the user to run the report again instead of downloading.
-        request.setMethod("POST");
-        request.setParameter("getCSV", "Export to CSV");
-        assertThat(PageRequests.answer(newController(GenerateOutFilesController.class), "execute", securityInfoManager, request, response)).isEqualTo("unavailable");
-        assertThat(response.getStatus()).isEqualTo(410);
-
-        request.setParameter("templateId", "42");
-        request.setParameter("type", "ignored");
-        Reporter reporter = mock(Reporter.class);
-        when(reporter.generateReport(request)).thenReturn(false);
-        try (MockedStatic<ReportFactory> reportFactoryMock = org.mockito.Mockito.mockStatic(ReportFactory.class)) {
-            reportFactoryMock.when(() -> ReportFactory.getReporter("mock")).thenReturn(reporter);
-
-            assertThat(PageRequests.answer(newController(GenerateReportController.class), "execute", securityInfoManager, request, response)).isEqualTo("fail");
-        }
-        verify(reporter).generateReport(request);
     }
 }

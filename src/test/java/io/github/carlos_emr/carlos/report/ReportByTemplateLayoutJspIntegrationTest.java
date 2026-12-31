@@ -20,6 +20,7 @@ import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.managers.RBTGroupManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGeneric;
 import io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateGroupsController;
@@ -243,6 +244,37 @@ class ReportByTemplateLayoutJspIntegrationTest {
         // Keep the export result while the page is cached for back/forward navigation.
         assertThat(html.body().attr("onpagehide")).isEqualTo("if (!event.persisted) clearSession()");
         assertThat(html.body().hasAttr("onunload")).isFalse();
+    }
+
+    /** One form for a query, with an address for each kind of file. */
+    @Test
+    void shouldNameTheAddressOfEachFile_onTheResultPage() throws Exception {
+        Document html = server.render(DIRECTORY + "resultReport.jsp", request -> {
+            signIn(request);
+            request.setAttribute("reportobject", new ReportObjectGeneric(TEMPLATE_ID, TITLE, DESCRIPTION));
+            request.setAttribute("sql", "SELECT 1");
+            request.setAttribute("resultsethtml", RESULT_TABLE);
+            request.setAttribute(ReportCsvDownloads.TOKEN_ATTRIBUTE, "FAKE-token");
+            request.setAttribute(ReportCsvDownloads.DOWNLOADS_ATTRIBUTE, List.of(true));
+        }).assertOk().document();
+
+        Element form = html.select("form:has(input[name=resultToken])").first();
+        assertThat(form.attr("method")).isEqualTo("post");
+        assertThat(form.attr("action")).isEqualTo(CONTEXT + "/oscarReport/reportByTemplate/ReportResultExportCsv");
+        assertThat(form.select("input[value='Export to CSV']").hasAttr("formaction")).isFalse();
+        assertThat(form.select("input[value='Export to XLSX']").attr("formaction"))
+                .isEqualTo(CONTEXT + "/oscarReport/reportByTemplate/ReportResultExportSpreadsheet");
+        assertThat(form.select("input[type=hidden]").eachAttr("name")).contains("resultToken", "resultIndex", "templateid");
+    }
+
+    @Test
+    void shouldTellThatTheServiceIsGone_onTheAddressOfTheExport() throws Exception {
+        Document html = server.open("/oscarReport/reportByTemplate/exportTemplateAction").parameter("templateid", TEMPLATE_ID)
+                .render(ReportByTemplateLayoutJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(html.select(".alert").text())
+                .contains("The K2A export service has been discontinued and is no longer available");
+        assertThat(html.select("h3").text()).contains(TITLE);
     }
 
     @Test

@@ -1302,10 +1302,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Returns word bounding boxes for snap-to-text highlighting. Read-only.
                     "io.github.carlos_emr.carlos.documentManager.actions.DocumentTextBoxesController",
                     "io.github.carlos_emr.carlos.report.gate.ViewReportController",
-                    // Report by Template CSV/XLSX download: reads the result kept for the session by
-                    // its token and changes nothing, so GET and POST are served (the page posts);
-                    // other methods get 405.
-                    "io.github.carlos_emr.carlos.report.reportByTemplate.actions.GenerateOutFilesController",
                     // CDS 4 report results: the shared report gate plus a functional centre in use.
                     // Read-only.
                     // ECHART HISTORY: the shared report gate plus the patient's record

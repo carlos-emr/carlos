@@ -66,6 +66,7 @@ class ReportTemplateLibraryControllerUnitTest {
     private static final String REFUSED_XML = XML.replace("SELECT 1", "DELETE FROM demographic");
     private static final String REFUSAL = "Error: The <query> was refused: Only SELECT statements are allowed";
     private static final String EDITOR = "/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp";
+    private static final String CONFIGURATION = "/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp";
     private static final String LIBRARY = "/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp";
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
@@ -130,6 +131,36 @@ class ReportTemplateLibraryControllerUnitTest {
     }
 
     @Test
+    void shouldOpenTheConfiguration_forWhoeverReadsReports() throws Exception {
+        assertThat(send("GET", "ViewReportConfiguration", "templateid", "7").getStatus()).isEqualTo(403);
+
+        grant("_report", "r");
+
+        assertThat(send("GET", "ViewReportConfiguration", "templateid", "7").getForwardedUrl()).isEqualTo(CONFIGURATION);
+        assertThat(send("POST", "ViewReportConfiguration", "templateid", "7").getStatus()).isEqualTo(405);
+    }
+
+    /** The page shows what stands in {@code errormsg}. */
+    @Test
+    void shouldSayThatTheServiceIsGone_onTheAddressOfTheExport() throws Exception {
+        grant("_report", "r");
+
+        assertThat(send("GET", "exportTemplateAction", "templateid", "7").getForwardedUrl()).isEqualTo(CONFIGURATION);
+
+        assertThat(request.getAttribute("errormsg"))
+                .isEqualTo("The K2A export service has been discontinued and is no longer available");
+        DeclaredRights.assertNeeds(controller, "exportToService", "r", "_admin", "_report");
+    }
+
+    /** It showed a result without a run. */
+    @Test
+    void shouldNotAnswer_onTheAddressOfTheResultPage() throws Exception {
+        grantReaderAndAuthor();
+
+        assertThat(send("GET", "ViewResultReport").getStatus()).isEqualTo(404);
+    }
+
+    @Test
     void shouldOpenTheConfiguration_whenEditSavedWithDone() throws Exception {
         grantReaderAndAuthor();
         when(templates.updateTemplate(eq("u-1"), eq("7"), eq(XML), any())).thenReturn("Saved Successfully");
@@ -137,7 +168,7 @@ class ReportTemplateLibraryControllerUnitTest {
         MockHttpServletResponse response = send("POST", "updateTemplate", "templateid", "7", "uuid", "u-1", "xmltext", XML,
                 "opentext", "1", "done", "Done");
 
-        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp");
+        assertThat(response.getForwardedUrl()).isEqualTo(CONFIGURATION);
         assertThat(request.getAttribute("templateid")).isEqualTo("7");
     }
 

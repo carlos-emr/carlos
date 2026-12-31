@@ -92,25 +92,24 @@ message; keep `timeout_seconds` a little lower, or raise the proxy timeout too.
 ## CSV and XLSX downloads
 
 The downloads are built on the server, never from data the browser sends. When a report
-runs, `GenerateReportController` hands each query's CSV to `ReportCsvDownloads`, which keeps
+runs, `ReportTemplateRunController` hands each query's CSV to `ReportCsvDownloads`, which keeps
 it in the user's HTTP session under a random 256-bit token and takes it off the request;
 the result page carries only that token, the query's index and the template id. **Export
 to CSV** and **Export to XLSX** post those (with the page's CSRF token) to
-`oscarReport/reportByTemplate/generateOutFilesAction`. `GenerateOutFilesController` checks
-the same `_admin`/`_report` read privilege as running the report, looks the result up for
-this session and the signed-in provider, and streams the file: the CSV bytes and the XLSX
-workbook are the same as the previous posted-CSV export produced for the same data
-(`GenerateOutFilesControllerTest` pins them by digest). Neither copies the kept CSV: the CSV
-download writes its bytes as they are, and the XLSX export reads them one row at a time,
-twice (once to check every row, so a cell a workbook cannot hold is a 500 before anything
-is sent, once to write), so an export holds one row however large the result and however
-many run at once. Both downloads, and the 410 page, are `Cache-Control: no-store`. The
-route is a read: GET and POST are served, other methods get 405 (registered in
-`MutatorActionGetRejectionContractUnitTest` as a read gate; `HttpMethodGuardFilter` passes
-it). A `csv` parameter is ignored.
+`oscarReport/reportByTemplate/ReportResultExportCsv` and `ReportResultExportSpreadsheet`.
+`ReportTemplateRunController` checks the same `_admin`/`_report` read privilege as running
+the report, looks the result up for this session and the signed-in provider, and streams the
+file (`ReportTemplateRunControllerUnitTest` pins the CSV bytes and the XLSX workbook by
+digest). Neither copies the kept CSV: the CSV download writes its bytes as they are, and the
+XLSX export (`ReportCsvSpreadsheet`) reads them one row at a time, twice (once to check every
+row, so a cell a workbook cannot hold is a 500 before anything is sent, once to write), so an
+export holds one row however large the result and however many run at once. Both downloads,
+and the 410 page, are `Cache-Control: no-store`. Both addresses answer POST only, which keeps
+the token out of addresses. A `csv` parameter is ignored. A download that fails before its
+first byte shows a sentence in the user's language; one that fails later is cut off.
 
-A token the session no longer holds (expired, dropped for a newer result, from another
-session or provider, or a result page opened before this change, which posts its CSV) gets
+A token the session no longer holds (expired, dropped for a newer result, or from another
+session or provider) gets
 HTTP 410 and a page, in the user's language, saying the result is no longer available,
 with a **Run the report again** button that opens the template's configuration (or the
 Template Library when the request named no template). No download, error page or

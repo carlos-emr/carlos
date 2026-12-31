@@ -98,6 +98,21 @@ public class ReportTemplateLibraryController {
         return "oscarReport/reportByTemplate/viewTemplate";
     }
 
+    /** The page that asks for the parameters of a template and runs it. */
+    @GetMapping("/oscarReport/reportByTemplate/ViewReportConfiguration")
+    @RequiresPrivilege("_report")
+    public String configure() {
+        return CONFIGURATION;
+    }
+
+    /** Templates went to an outside service from here. No page leads here; whoever still has the address is told. */
+    @GetMapping("/oscarReport/reportByTemplate/exportTemplateAction")
+    @RequiresPrivilege({"_admin", "_report"})
+    public String exportToService(Model model) {
+        model.addAttribute("errormsg", "The K2A export service has been discontinued and is no longer available");
+        return CONFIGURATION;
+    }
+
     /** @param opentext {@code 1} for the text of the template, otherwise the page asks for a file */
     @GetMapping("/oscarReport/reportByTemplate/ViewAddEditTemplate")
     @RequiresSignIn(READER_OR_AUTHOR)
