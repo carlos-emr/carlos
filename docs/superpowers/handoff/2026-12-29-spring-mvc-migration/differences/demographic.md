@@ -32,3 +32,5 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   saved for all patients or for none: before, a patient who was refused left the ticklers of those before. A patient who is left out of an indicator gets an entry in the audit log; before, only the server log named patient and
   indicator. A changed status and a new diagnosis are stored together with their audit entry, one patient after the other. Test: `DrilldownPatientsServiceIntegrationTest`, `DrilldownPatientsControllerUnitTest`,
   `DxRegistryAdditionIntegrationTest`, `ExcludeDemographicHandlerIntegrationTest`.
+- demographic-32 `/demographic/ViewContactSearch`, `/demographic/ViewProContactSearch` and the search of the health care team. A search for a comma without a name finds nobody; before, the error page with 500.
+  Test: `ContactDaoIntegrationTest`.
