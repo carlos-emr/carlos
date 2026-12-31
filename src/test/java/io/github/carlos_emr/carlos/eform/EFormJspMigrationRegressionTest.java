@@ -328,10 +328,10 @@ class EFormJspMigrationRegressionTest {
     @DisplayName("the rendering servlets should answer their own addresses")
     void shouldLetRenderingServletsAnswer_forTheirAddresses(@TempDir Path directory) throws Exception {
         try (ShippedServlets servlets = ShippedServlets.start(directory)) {
-            assertThat(servlets.answering("/imageRenderingServlet")).isEqualTo("ImageRenderingServlet");
+            assertThat(servlets.answering("/imageRenderingServlet")).isEqualTo(PageDispatcherServlet.NAME);
             assertThat(servlets.answering("/EFormSignatureViewForPdfGenerationServlet"))
                     .isEqualTo("EFormSignatureViewForPdfGenerationServlet");
-            assertThat(servlets.answering("/contentRenderingServlet/document/1")).isEqualTo("ContentRenderingServlet");
+            assertThat(servlets.answering("/contentRenderingServlet/prescription_qr_code_1.png")).isEqualTo(PageDispatcherServlet.NAME);
 
             // The signature-control library page must reach the page servlet (its compatibility alias),
             // not be drawn as a public .jsp — otherwise legacy eForms 404 loading the signature pad.

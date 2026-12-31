@@ -82,8 +82,6 @@ async function checkLockedRecordMeasurements(s, { fixture }) {
     ['/encounter/oscarMeasurements/SetupHistoryIndex', {}, 'html'],
     ['/encounter/oscarMeasurements/SetupDisplayHistory', { type: 'WT' }, 'html'],
     ['/encounter/GraphMeasurements', { type: 'WT' }, 'image/png'],
-    ['/servlet/io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.ScatterPlotChartServlet',
-      { type: 'WT', mInstrc: 'in kg' }, 'image/jpeg'],
     ['/encounter/displayMeasurements', { cmd: 'measurements' }, 'navbar'],
   ];
   await s.step('measurement read and navbar routes enforce record access despite module rights', async () => {

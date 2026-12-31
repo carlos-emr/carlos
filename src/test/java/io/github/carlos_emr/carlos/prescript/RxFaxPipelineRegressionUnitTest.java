@@ -34,16 +34,12 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins the three configuration/view preconditions the prescription fax flow depends on,
+ * Pins the two view preconditions the prescription fax flow depends on,
  * each of which regressed silently at some point because nothing asserted them:
  *
  * <ul>
- *   <li>Routing — {@code /form/createcustomedpdf} is a plain servlet declared in
- *       {@code web.xml} ({@code FrmCustomedPDFServlet}); the Rx print and fax flows POST
- *       to it. Without its mapping the page servlet would answer 404 — prescription faxing
- *       dies with "CARLOS Error: 404".</li>
  *   <li>Rx body newlines — {@code Preview2.jsp} posts the prescription text in the
- *       {@code rx} parameter, which the servlet splits on the platform line separator.
+ *       {@code rx} parameter, which the PDF splits on the platform line separator.
  *       Writing the {@code replaceAll} with a {@code "\\\n"} literal inline in a JSP tag
  *       attribute goes through tag-attribute unquoting and degrades the newline to a
  *       literal {@code "n"}, so the generated PDF faxes with an empty prescription body.
@@ -62,29 +58,15 @@ import org.junit.jupiter.api.Test;
 @Tag("prescription")
 class RxFaxPipelineRegressionUnitTest {
 
-    private static final Path WEB_XML =
-            resolveProjectPath(Path.of("src/main/webapp/WEB-INF/web.xml"));
     private static final Path PREVIEW2_JSP =
             resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp/rx/Preview2.jsp"));
     private static final Path VIEW_SCRIPT2_JSP =
             resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp"));
 
-    private static final Pattern CUSTOMED_PDF_SERVLET_MAPPING = Pattern.compile(
-            "<servlet-mapping>\\s*<servlet-name>pdfCustomedCreator</servlet-name>\\s*"
-                    + "<url-pattern>/form/createcustomedpdf</url-pattern>\\s*"
-                    + "<url-pattern>/carlosrx/createcustomedpdf</url-pattern>\\s*</servlet-mapping>",
-            Pattern.DOTALL);
     private static final Pattern FAX_DISABLED_PREDICATE = Pattern.compile(
             "function\\s+shouldDisableFaxControls\\(\\)\\s*\\{(.*?)\\}", Pattern.DOTALL);
     private static final Pattern FAILED_FAX_RESET = Pattern.compile(
             "function\\s+resetFailedFaxSubmission\\([^)]*\\)\\s*\\{(.*?)\\}", Pattern.DOTALL);
-
-    @Test
-    @DisplayName("should keep the prescription PDF servlet mapping in web.xml")
-    void shouldKeepCustomedPdfServletMapping_inWebXml() throws IOException {
-        String webXml = Files.readString(WEB_XML);
-        assertThat(CUSTOMED_PDF_SERVLET_MAPPING.matcher(webXml).find()).isTrue();
-    }
 
     @Test
     @DisplayName("should build the rx parameter with real line separators in a scriptlet")

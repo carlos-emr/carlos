@@ -144,7 +144,6 @@ io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportExportMeasure
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation
-io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.ScatterPlotChartServlet
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.EctFindMeasurementTypeUtil
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.WriteNewMeasurements
 io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean
@@ -163,8 +162,6 @@ io.github.carlos_emr.carlos.form.LegacyRourkeRevision
 io.github.carlos_emr.carlos.form.RehabStudyForm
 io.github.carlos_emr.carlos.form.Rourke2009ChoiceHistory
 io.github.carlos_emr.carlos.form.data.FrmData
-io.github.carlos_emr.carlos.form.pdfservlet.FrmCustomedPDFServlet
-io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServlet
 io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler
 io.github.carlos_emr.carlos.hospitalReportManager.HRMFixMissingReportHelper
 io.github.carlos_emr.carlos.hospitalReportManager.HRMPDFCreator
@@ -308,12 +305,9 @@ io.github.carlos_emr.carlos.report.reportByTemplate.UnusedMinutesReporter
 io.github.carlos_emr.carlos.rx.StaticScriptBean
 io.github.carlos_emr.carlos.tickler.TicklerCreator
 io.github.carlos_emr.carlos.tickler.tld.TicklerTag
-io.github.carlos_emr.carlos.ui.servlet.ContentRenderingServlet
-io.github.carlos_emr.carlos.ui.servlet.ImageRenderingServlet
 io.github.carlos_emr.carlos.util.AlertTimer
 io.github.carlos_emr.carlos.util.Doc2PDF
 io.github.carlos_emr.carlos.util.JDBCUtil
-io.github.carlos_emr.carlos.util.OscarDownload
 io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege
 io.github.carlos_emr.carlos.utility.AppointmentUtil
 io.github.carlos_emr.carlos.utility.ClinicFacilityFallback

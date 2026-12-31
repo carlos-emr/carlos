@@ -576,6 +576,7 @@
 /carlosrx/copyFavorite	GET,POST	io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController#copyFavorite	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/CopyFavorites2.jsp
 /carlosrx/copyFavorite2	GET,POST	io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController#copyFavorite	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/CopyFavorites2.jsp
 /carlosrx/countPharmacyPatients	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#countPharmacyPatients	right:_rx:r	-
+/carlosrx/createcustomedpdf	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPrescriptionPdfController#createReviewed	right:_rx:r	-
 /carlosrx/deleteDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#deleteDrug	right:_rx:u	-
 /carlosrx/deleteFavorite	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController#deleteFavorite2	right:_rx:u	success=view:/WEB-INF/jsp/carlosrx/EditFavorites2.jsp
 /carlosrx/deleteFavorite2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController#deleteFavorite2	right:_rx:u	success=view:/WEB-INF/jsp/carlosrx/EditFavorites2.jsp
@@ -638,6 +639,7 @@
 /casemgmt/ViewUploadimage	GET	io.github.carlos_emr.carlos.casemgmt.web.ChartWindowController#patientPhoto	right:_eChart:r	view:/WEB-INF/jsp/casemgmt/uploadimage.jsp
 /common/OntarioMDRedirect	GET	io.github.carlos_emr.carlos.common.OntarioMdController#openGuideline	right:_admin:r	view:/WEB-INF/jsp/common/OntarioMDRedirect.jsp
 /common/omdDiseaseList	GET	io.github.carlos_emr.carlos.common.OntarioMdController#diseases	right:_eChart:r	view:/WEB-INF/jsp/common/omdDiseaseList.jsp
+/contentRenderingServlet/**	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxPrescriptionQrController#show	right:_rx:r	-
 /createDefaultDocumentQueue	POST	io.github.carlos_emr.carlos.provider.web.PreferenceWindowsController#createDefaultDocumentQueue	right:_pref:w	view:/WEB-INF/jsp/provider/setDocDefaultQueue.jsp
 /decision/annualreview/SaveAnnualReviewChecklist	POST	io.github.carlos_emr.carlos.decision.AnnualReviewController#saveChecklist	right:_form:w	redirect:/decision/annualreview/checklistedit view:/WEB-INF/jsp/decision/annualreview/checklistedit.jsp
 /decision/annualreview/SaveAnnualReviewRisk	POST	io.github.carlos_emr.carlos.decision.AnnualReviewController#saveRisks	right:_form:w	redirect:/decision/annualreview/riskedit view:/WEB-INF/jsp/decision/annualreview/riskedit.jsp
@@ -1073,6 +1075,8 @@
 /form/cdsUploadList	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController#list	right:_demographic:w	-
 /form/cdsUploadListChunks	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController#listChunks	right:_demographic:w	-
 /form/cdsUploadStatus	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController#showStatus	right:_demographic:w	-
+/form/createcustomedpdf	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPrescriptionPdfController#create	right:_rx:r	-
+/form/createpdf	GET,POST	io.github.carlos_emr.carlos.form.FormPrintController#refuse	sign-in	-
 /form/exportForms	GET	io.github.carlos_emr.carlos.form.engine.web.ExportFormsController#selection	sign-in no-head	view:/WEB-INF/jsp/form/engine/export-forms.jsp
 /form/exportForms	POST	io.github.carlos_emr.carlos.form.engine.web.ExportFormsController#download	sign-in	-
 /form/formXmlUpload	GET	io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController#show	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/form/formXmlUpload.jsp
@@ -1118,6 +1122,7 @@
 /hospitalReportManager/hrm	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#list	right:_hrm:r	-
 /hospitalReportManager/hrmSaveCategory	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#saveCategory	right:_hrm:w	-
 /hospitalReportManager/hrmSearchCategory	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#searchCategory	right:_hrm:r	-
+/imageRenderingServlet	GET	io.github.carlos_emr.carlos.ui.ImageController#show	sign-in	-
 /index	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showSignIn	public	view:/WEB-INF/jsp/login/index.jsp
 /issueAdmin	GET	io.github.carlos_emr.carlos.www.IssueAdminController#list	right:_admin,_admin.issueEditor:r	view:/WEB-INF/jsp/admin/issues/issueAdminList.jsp
 /issueAdminEdit	GET	io.github.carlos_emr.carlos.www.IssueAdminController#edit	right:_admin,_admin.issueEditor:w	view:/WEB-INF/jsp/admin/issues/issueAdminForm.jsp view:/WEB-INF/jsp/admin/issues/issueAdminList.jsp

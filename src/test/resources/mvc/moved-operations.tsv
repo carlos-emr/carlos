@@ -555,6 +555,7 @@ old address	parameter=value	new address	old address	firewall
 /schedule/TemplateCodeSetting	dboperation=Edit	/schedule/TemplateCodeSettingEdit	-	sends no text
 /schedule/TemplateCodeSetting	dboperation=Save	/schedule/TemplateCodeSettingSave	-	rule 1179
 /securityRecord/mfa	method=resetMfa	/securityRecord/mfaReset	-	-
+/servlet/OscarDownload	homepath=homepath	/billing/CA/BC/DownloadBilling	-	-
 /servlet/OscarDownload	homepath=obecdownload	/oscarReport/ObecDownload	-	-
 /setProviderStaleDate	method=saveDefaultDocQueue	/saveDefaultDocumentQueue	-	sends the name of a queue only, no rule names its field
 /setProviderStaleDate	method=saveDefaultDocQueue&chooseMode=new	/createDefaultDocumentQueue	-	sends the name of a queue only, no rule names its field

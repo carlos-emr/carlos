@@ -77,8 +77,9 @@ Before adding a library, identify the task it improves and compare it with the e
 | Everything that no other row takes | `pages` at `/`, the class `PageDispatcherServlet` | A page, or 404 if no controller has the address |
 | `*.css`, `*.js`, `*.json`, `*.map`, `*.wasm`, `*.html`, `*.htm`, the usual image and font types, and a few single files | `default`, the file servlet of Tomcat | The file |
 | `/eform/efmformrtl_templates.jsp`, `/library/eforms/signatureControl.jsp` | `pages` | Installed eForms use these exact addresses. Their servlet mappings take precedence over `*.jsp`. |
+| `/loginResource/*`, `/contentRenderingServlet/*` | `pages` | Pictures that are no files of the application, although their names end like one |
 | Other `*.jsp`, `*.jspf` | `jsp` | The container draws pages with it. No browser can open a JSP below `WEB-INF` |
-| `/ws/…`, `/servlet/…`, `/form/createpdf`, `/csrfguard` and others | One servlet each | Web services, PDFs, images, scripts |
+| `/ws/…`, `/eform/createpdf`, `/csrfguard` and others | One servlet each | Web services, PDFs of eForms, scripts |
 
 A file of any other type is not sent to browsers. `WebXmlServletMappingUnitTest` fails for such a new file until its type is added to the servlet `default`, or its name to `src/test/resources/mvc/files-not-served.txt` if nobody should read it over the network.
 

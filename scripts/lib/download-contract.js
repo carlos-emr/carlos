@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 /*
- * Plumbing for direct-response-contract: the file downloads (BackupDownload, OscarDownload, OhipFileDownload) and the
+ * Plumbing for direct-response-contract: the file downloads (BackupDownload, OhipFileDownload) and the
  * admin pages that front server directories (backup download, server log viewer).
  *
  * Three things live here so the check reads as a list of claims and the claims are testable without a

@@ -163,8 +163,8 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
     void shouldReachThePdfServlets_atTheirAddresses(@TempDir Path directory) throws Exception {
         try (ShippedServlets servlets = ShippedServlets.start(directory)) {
             assertThat(servlets.answering("/form/createpdf"))
-                    .as("the refusal endpoint for the original print actions").isEqualTo("pdfCreator");
-            assertThat(servlets.answering("/form/createcustomedpdf")).isEqualTo("pdfCustomedCreator");
+                    .as("the refusal endpoint for the original print actions").isEqualTo(PageDispatcherServlet.NAME);
+            assertThat(servlets.answering("/form/createcustomedpdf")).isEqualTo(PageDispatcherServlet.NAME);
             assertThat(servlets.answering("/eform/createpdf"))
                     .as("the independent eForm print endpoint").isEqualTo("pdfCreatorEform");
             assertThat(servlets.answering("/form/createpdfs")).isEqualTo(PageDispatcherServlet.NAME);

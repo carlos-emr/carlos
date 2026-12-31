@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.security;
 
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
@@ -34,7 +35,7 @@ import io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardServic
 import io.github.carlos_emr.carlos.managers.*;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.ui.servlet.ImageRenderingServlet;
+import io.github.carlos_emr.carlos.ui.ImageController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import org.apache.logging.log4j.core.layout.PatternLayout;
@@ -243,12 +244,18 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         Provider provider = new Provider();
         provider.setProviderNo("999998");
         request.getSession().setAttribute(SessionConstants.LOGGED_IN_PROVIDER, provider);
-        try (var capture = LogCapture.forLogger(ImageRenderingServlet.class)) {
-            new ImageRenderingServlet().doGet(request, response);
-            assertThat(response.getStatus()).isEqualTo(source.equals("unknown-source") ? 500 : 404);
-            assertPrivateValuesAbsent(capture);
+        request.setRequestURI(PageServletFixture.CONTEXT_PATH + "/imageRenderingServlet");
+        request.setContextPath(PageServletFixture.CONTEXT_PATH);
+        request.setServletPath("/imageRenderingServlet");
+        try (var capture = LogCapture.forLogger(ImageController.class);
+             var pages = PageServletFixture.with(security, ImageController.class,
+                     () -> new ImageController(security, null, null))) {
+            pages.send(request, response);
+            assertThat(response.getStatus()).isEqualTo(source.equals("unknown-source") ? 400 : 404);
+            assertThat(capture.events()).isEmpty();
         }
     }
+
     @ParameterizedTest
     @ValueSource(strings = {"longTermMedications", "medications", "allergies"})
     void shouldDenyClinicalSectionsOutsideTheProvidersProgramDomain(String handler) {

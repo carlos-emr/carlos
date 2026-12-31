@@ -19,7 +19,7 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.ui.servlet;
+package io.github.carlos_emr.carlos.ui;
 
 import io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
@@ -41,21 +41,23 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /**
- * Drives actual photo bytes through the public servlet with the real privilege/record policy.
+ * Drives actual photo bytes through the address with the real privilege/record policy.
  * Only role/privilege and image persistence boundaries are replaced with isolated test fixtures.
  *
  * @since 2026-10-25
  */
 @Tag("unit")
-class ImageRenderingPatientAccessUnitTest extends CarlosUnitTestBase {
+class ImagePatientAccessUnitTest extends CarlosUnitTestBase {
     private final Map<String, String> grants = new HashMap<>();
     private ClientImageDAO images;
-    private Object originalImageDao;
+    private PageServletFixture pages;
     private SecurityInfoManagerImpl policy;
     private LoggedInInfo login;
     private MockHttpServletRequest request;
@@ -96,19 +98,17 @@ class ImageRenderingPatientAccessUnitTest extends CarlosUnitTestBase {
         when(login.getLoggedInProviderNo()).thenReturn("999998");
         when(login.getSession()).thenReturn(request.getSession());
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        response = new MockHttpServletResponse();
         privatePhoto = Base64.getDecoder().decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==");
         readablePhoto = privatePhoto.clone(); readablePhoto[13] = (byte) 0xff;
         when(images.getClientImage(101)).thenReturn(photo(101, privatePhoto));
         when(images.getClientImage(202)).thenReturn(photo(202, readablePhoto));
-        // The legacy servlet caches its DAO statically. Own and restore only that fixture reference.
-        originalImageDao = ReflectionTestUtils.getField(ImageRenderingServlet.class, "clientImageDAO");
-        ReflectionTestUtils.setField(ImageRenderingServlet.class, "clientImageDAO", images);
+        pages = PageServletFixture.with(policy, ImageController.class,
+                () -> new ImageController(policy, images, mock(DigitalSignatureManager.class)));
     }
 
     @AfterEach
-    void restoreServletDao() {
-        if (originalImageDao != null) ReflectionTestUtils.setField(ImageRenderingServlet.class, "clientImageDAO", originalImageDao);
+    void close() {
+        pages.close();
     }
 
     private static ClientImage photo(int patient, byte[] bytes) {
@@ -124,10 +124,10 @@ class ImageRenderingPatientAccessUnitTest extends CarlosUnitTestBase {
         assertThat(policy.hasPrivilege(login, "_eChart", "r", "101")).isTrue();
         assertThat(policy.isAllowedAccessToPatientRecord(login, 101)).isTrue();
 
-        new ImageRenderingServlet().doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentType()).isEqualTo("image/gif");
+        assertThat(response.getContentType()).isEqualTo("image/gif;charset=UTF-8");
         assertThat(response.getContentAsByteArray()).containsExactly(privatePhoto);
         verify(images).getClientImage(101);
     }
@@ -138,15 +138,14 @@ class ImageRenderingPatientAccessUnitTest extends CarlosUnitTestBase {
         grants.put(record, "o");
         assertThat(policy.isAllowedAccessToPatientRecord(login, 101)).isFalse();
         if (record.startsWith("_demographic")) assertThat(policy.hasPrivilege(login, "_eChart", "r", "101")).isTrue();
-        new ImageRenderingServlet().doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsByteArray()).isEmpty();
         verifyNoInteractions(images);
         request.setParameter("clientId", "202");
-        response = new MockHttpServletResponse();
         assertThat(policy.isAllowedAccessToPatientRecord(login, 202)).isTrue();
-        new ImageRenderingServlet().doGet(request, response);
+        response = pages.send(request);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsByteArray()).containsExactly(readablePhoto);
         verify(images).getClientImage(202);
@@ -157,7 +156,7 @@ class ImageRenderingPatientAccessUnitTest extends CarlosUnitTestBase {
         grants.remove("_eChart");
         assertThat(policy.hasPrivilege(login, "_eChart", "r", "101")).isFalse();
         assertThat(policy.isAllowedAccessToPatientRecord(login, 101)).isTrue();
-        new ImageRenderingServlet().doGet(request, response);
+        response = pages.send(request);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsByteArray()).isEmpty();
         verifyNoInteractions(images);
@@ -166,7 +165,7 @@ class ImageRenderingPatientAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseAStaleProviderSession_withoutAnAuthenticatedLogin() throws Exception {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), null);
-        new ImageRenderingServlet().doGet(request, response);
+        response = pages.send(request);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsByteArray()).isEmpty();
         verifyNoInteractions(images);
@@ -176,7 +175,7 @@ class ImageRenderingPatientAccessUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"0", "-1", "not-a-patient", "2147483648", ""})
     void shouldRetainImageNotFoundSemantics_withoutLookingUpMalformedPatients(String raw) throws Exception {
         request.setParameter("clientId", raw);
-        new ImageRenderingServlet().doGet(request, response);
+        response = pages.send(request);
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getContentAsByteArray()).isEmpty();
         verifyNoInteractions(images);
@@ -185,7 +184,7 @@ class ImageRenderingPatientAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNotSelectTheFirstPatient_whenRawPhotoIdentitiesConflict() throws Exception {
         request.setParameter("clientId", new String[]{"101", "202"});
-        new ImageRenderingServlet().doGet(request, response);
+        response = pages.send(request);
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getContentAsByteArray()).isEmpty();
         verifyNoInteractions(images);
@@ -195,7 +194,7 @@ class ImageRenderingPatientAccessUnitTest extends CarlosUnitTestBase {
     void shouldAcceptEquivalentCanonicalPatientValues_withoutUsingAnyRememberedPatient() throws Exception {
         request.setParameter("clientId", new String[]{"00101", "101"});
         request.getSession().setAttribute("clientId", "202");
-        new ImageRenderingServlet().doGet(request, response);
+        response = pages.send(request);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsByteArray()).containsExactly(privatePhoto);
         verify(images).getClientImage(101);

@@ -62,7 +62,7 @@ class RxPrescriptionSignatureFlowIntegrationTest {
 
         assertThat(preview)
                 .contains("id=\"signature\"")
-                .contains("ImageRenderingServlet.Source.signature_stored")
+                .contains("imageRenderingServlet?source=signature_stored")
                 .contains("bean.getStashItem(0).getDigitalSignatureId()")
                 .contains("digitalSignatureId=\" + bean.getStashItem(0).getDigitalSignatureId()");
     }

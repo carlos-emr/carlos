@@ -10,18 +10,26 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.ui.servlet;
+package io.github.carlos_emr.carlos.ui;
 
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
+import java.util.HexFormat;
+import org.springframework.core.io.FileSystemResourceLoader;
+import org.springframework.mock.web.MockServletContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.params.provider.CsvSource;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAO;
 import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
-import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
 import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SessionConstants;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.awt.image.BufferedImage;
@@ -51,38 +59,44 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-@DisplayName("ImageRenderingServlet Unit Tests")
+@DisplayName("Pictures that are no files")
 @Tag("unit")
-@Tag("servlet")
-class ImageRenderingServletTest extends CarlosUnitTestBase {
+class ImageControllerUnitTest extends CarlosUnitTestBase {
 
     private DigitalSignatureManager digitalSignatureManager;
     private SecurityInfoManager securityInfoManager;
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private ImageRenderingServlet servlet;
+    private PageServletFixture pages;
+
+    private ClientImageDAO photos;
 
     @BeforeEach
     void setUp() {
+        photos = mock(ClientImageDAO.class);
         digitalSignatureManager = mock(DigitalSignatureManager.class);
         securityInfoManager = mock(SecurityInfoManager.class);
         loggedInInfo = mock(LoggedInInfo.class);
         // These module-mapping fixtures allow the separate record boundary unless a case says otherwise.
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
 
-        registerMock(ClientImageDAO.class, mock(ClientImageDAO.class));
-        registerMock(DigitalSignatureManager.class, digitalSignatureManager);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
+        pages = PageServletFixture.with(securityInfoManager, ImageController.class,
+                () -> new ImageController(securityInfoManager, photos, digitalSignatureManager));
 
-        request = new MockHttpServletRequest("GET", "/imageRenderingServlet");
-        response = new MockHttpServletResponse();
-        request.getSession().setAttribute(SessionConstants.LOGGED_IN_PROVIDER, new Provider("999998"));
+        // The pictures that stand for a missing one are files of the application.
+        var application = new MockServletContext("src/main/webapp", new FileSystemResourceLoader());
+        request = new MockHttpServletRequest(application, "GET", "/carlos/imageRenderingServlet");
+        request.setContextPath(PageServletFixture.CONTEXT_PATH);
+        request.setServletPath("/imageRenderingServlet");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        request.setParameter("source", ImageRenderingServlet.Source.signature_stored.name());
+        request.setParameter("source", "signature_stored");
         request.setParameter("digitalSignatureId", "42");
+    }
 
-        servlet = new ImageRenderingServlet();
+    @AfterEach
+    void close() {
+        pages.close();
     }
 
     @ParameterizedTest
@@ -94,7 +108,7 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
         requestClinicLogo(logo.toString());
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        assertThat(response.getContentType()).isEqualTo("image/" + format);
+        assertThat(response.getContentType()).isEqualTo("image/" + format + ";charset=UTF-8");
         assertThat(response.getContentAsByteArray()).containsExactly(Files.readAllBytes(logo));
     }
 
@@ -117,19 +131,19 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRequireASignedInProviderForTheClinicLogo() throws Exception {
-        request.getSession().removeAttribute(SessionConstants.LOGGED_IN_PROVIDER);
+        request.getSession().removeAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY);
         requestClinicLogo(null);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
     }
 
     private void requestClinicLogo(String setting) throws Exception {
-        request.setParameter("source", ImageRenderingServlet.Source.clinic_logo.name());
+        request.setParameter("source", "clinic_logo");
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("CLINIC_LOGO_FILE")).thenReturn(setting);
         try (var configuration = mockStatic(CarlosProperties.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
-            servlet.doGet(request, response);
+            response = pages.send(request);
         }
     }
 
@@ -143,10 +157,10 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, "123"))
                 .thenReturn(true);
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        assertThat(response.getContentType()).isEqualTo("image/jpeg");
+        assertThat(response.getContentType()).isEqualTo("image/jpeg;charset=UTF-8");
         assertThat(response.getContentAsByteArray()).isEqualTo(signature.getSignatureImage());
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, "123");
     }
@@ -158,7 +172,7 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, "123"))
                 .thenReturn(false);
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -171,7 +185,7 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
     void shouldForbidConsultSignature_whenDemographicContextMissing() throws Exception {
         when(digitalSignatureManager.getDigitalSignatureMetadata(42)).thenReturn(metadata(ModuleType.CONSULTATION, null));
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verifyNoInteractions(securityInfoManager);
@@ -187,7 +201,7 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.READ, "123"))
                 .thenReturn(true);
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentAsByteArray()).isEqualTo(signature.getSignatureImage());
@@ -201,7 +215,7 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, "123"))
                 .thenReturn(false);
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, "123");
@@ -213,22 +227,10 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
     void shouldForbidStoredSignature_whenModuleTypeMissing() throws Exception {
         when(digitalSignatureManager.getDigitalSignatureMetadata(42)).thenReturn(metadata(null, 123));
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verifyNoInteractions(securityInfoManager);
-        verify(digitalSignatureManager, never()).getDigitalSignature(42);
-    }
-
-    @Test
-    @DisplayName("should not load stored signature when provider session is missing")
-    void shouldForbidStoredSignature_whenProviderSessionMissing() throws Exception {
-        request.getSession().removeAttribute(SessionConstants.LOGGED_IN_PROVIDER);
-
-        servlet.doGet(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        verify(digitalSignatureManager, never()).getDigitalSignatureMetadata(42);
         verify(digitalSignatureManager, never()).getDigitalSignature(42);
     }
 
@@ -239,7 +241,7 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
         when(digitalSignatureManager.getDigitalSignatureMetadata(42))
                 .thenReturn(metadata(ModuleType.CONSULTATION, 123));
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verifyNoInteractions(securityInfoManager);
@@ -251,7 +253,7 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
     void shouldReturnNotFound_whenDigitalSignatureIdMissing() throws Exception {
         request.removeParameter("digitalSignatureId");
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verifyNoInteractions(digitalSignatureManager, securityInfoManager);
@@ -262,7 +264,7 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
     void shouldReturnNotFound_whenDigitalSignatureIdEmpty() throws Exception {
         request.setParameter("digitalSignatureId", "");
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verifyNoInteractions(digitalSignatureManager, securityInfoManager);
@@ -273,7 +275,7 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
     void shouldReturnNotFound_whenDigitalSignatureIdNonNumeric() throws Exception {
         request.setParameter("digitalSignatureId", "not-a-number");
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verifyNoInteractions(digitalSignatureManager, securityInfoManager);
@@ -284,7 +286,7 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
     void shouldReturnNotFound_whenSignatureMetadataMissing() throws Exception {
         when(digitalSignatureManager.getDigitalSignatureMetadata(42)).thenReturn(null);
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verifyNoInteractions(securityInfoManager);
@@ -300,7 +302,7 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(digitalSignatureManager.getDigitalSignature(42)).thenReturn(null);
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, "123");
@@ -315,10 +317,125 @@ class ImageRenderingServletTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(digitalSignatureManager.getDigitalSignature(42)).thenReturn(new DigitalSignature());
 
-        servlet.doGet(request, response);
+        response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, "123");
+    }
+
+    @Test
+    @DisplayName("should send the picture that stands for a missing photo when the patient has none")
+    void shouldSendTheStandIn_whenThePatientHasNoPhoto() throws Exception {
+        allowChart();
+        photo("local_client", null);
+
+        assertThat(response.getContentType()).isEqualTo("image/jpeg;charset=UTF-8");
+        assertThat(response.getContentAsByteArray()).isEqualTo(Files.readAllBytes(Path.of("src/main/webapp/images/defaultG_img.jpg")));
+        assertThat(response.getContentLength()).isEqualTo(response.getContentAsByteArray().length);
+    }
+
+    @ParameterizedTest
+    @DisplayName("should send the stand-in when a stored photo cannot be shown")
+    @CsvSource(nullValues = "none", value = {"none, photo", "bmp, photo", "jpg, ''", "jpg, none"})
+    void shouldSendTheStandIn_whenTheStoredPhotoCannotBeShown(String type, String data) throws Exception {
+        allowChart();
+        ClientImage stored = new ClientImage();
+        stored.setImage_type(type);
+        stored.setImage_data(data == null ? null : data.getBytes(StandardCharsets.UTF_8));
+        photo("local_client", stored);
+
+        assertThat(response.getContentAsByteArray()).isEqualTo(Files.readAllBytes(Path.of("src/main/webapp/images/defaultG_img.jpg")));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"unknown", "LOCAL_CLIENT", "<script>"})
+    @DisplayName("should refuse a request for a kind of picture that does not exist")
+    void shouldRefuseTheRequest_forAnUnknownKindOfPicture(String kind) throws Exception {
+        photo(kind, null);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(photos, digitalSignatureManager);
+    }
+
+    private void allowChart() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", SecurityInfoManager.READ, "123")).thenReturn(true);
+    }
+
+    private void photo(String source, ClientImage stored) throws Exception {
+        when(photos.getClientImage(123)).thenReturn(stored);
+        if (source == null) {
+            request.removeParameter("source");
+        } else {
+            request.setParameter("source", source);
+        }
+        request.setParameter("clientId", "123");
+        response = pages.send(request);
+    }
+
+    @Nested
+    @DisplayName("A signature that is not saved yet")
+    class Drawn {
+
+        private static final byte[] PNG_BYTES = {(byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3};
+
+        private String pad;
+
+        @BeforeEach
+        void openPad() {
+            when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", (String) null)).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", "w", "42")).thenReturn(true);
+            pad = DigitalSignatureUtils.issue(request.getSession(), "999998", ModuleType.CONSULTATION, 42);
+            request.setParameter("source", "signature_preview");
+            request.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, pad);
+        }
+
+        @Test
+        @DisplayName("should send exactly what was drawn, and only in the session it was drawn in")
+        void shouldReturnExactPngBytes_forTheSessionThatDrewThem() throws Exception {
+            DigitalSignatureUtils.find(request.getSession(), "999998", pad).write(PNG_BYTES);
+
+            response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentType()).isEqualTo("image/png;charset=UTF-8");
+            assertThat(response.getContentAsByteArray()).containsExactly(PNG_BYTES);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("private, no-store");
+            request.getSession().invalidate();
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+            assertThat(pages.send(request).getStatus()).isEqualTo(404);
+        }
+
+        @Test
+        @DisplayName("should send an empty picture as long as nothing is drawn")
+        void shouldSendAnEmptyPicture_whenNothingIsDrawn() throws Exception {
+            response = pages.send(request);
+
+            assertThat(response.getContentType()).isEqualTo("image/gif;charset=UTF-8");
+            assertThat(response.getContentAsByteArray()).isEqualTo(Files.readAllBytes(Path.of("src/main/webapp/images/1x1.gif")));
+        }
+
+        @Test
+        @DisplayName("should not log the name of an unknown signature")
+        void shouldRejectPrivateSignatureTraversal_withoutLoggingItsValue() throws Exception {
+            request.setParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY, "../FAKE-PRIVATE-PATIENT");
+            try (var logs = LogCapture.forLogger(ImageController.class)) {
+                response = pages.send(request);
+                assertThat(response.getStatus()).isEqualTo(404);
+                assertThat(logs.events()).isNotEmpty();
+                assertThat(String.join("\n", logs.messages())).doesNotContain("FAKE-PRIVATE-PATIENT");
+                assertThat(logs.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @DisplayName("should tell the format by the first bytes")
+    @CsvSource({"89504e470d0a1a0a010203, png", "ffd8ff, jpeg", "474946383961, gif", "474946383761, gif", "474946383861, jpeg",
+            "010203, jpeg", "'', jpeg"})
+    void shouldDetectTheFormat_byTheFirstBytes(String bytes, String format) {
+        assertThat(ImageController.format(HexFormat.of().parseHex(bytes))).isEqualTo(format);
     }
 
     private static DigitalSignature metadata(ModuleType moduleType, Integer demographicId) {

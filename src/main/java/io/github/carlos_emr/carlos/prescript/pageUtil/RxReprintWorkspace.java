@@ -49,7 +49,7 @@ import org.springframework.web.util.WebUtils;
  * Writers are {@code RxRePrescribeController.reprint} / {@code reprint2}; the save paths of
  * {@code RxSavePrescriptionController} and {@code RxViewScriptController} clear the patient's entry; readers
  * are {@code RxViewScriptController}, ViewScript2.jsp, Preview2.jsp and the fax header binding in
- * {@code FrmCustomedPDFServlet}.
+ * {@link RxFaxContentLoader}.
  *
  * @since 2026-09-24
  */

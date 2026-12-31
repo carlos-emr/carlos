@@ -77,7 +77,6 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@page import="io.github.carlos_emr.carlos.commn.ISO36612" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.ui.servlet.ImageRenderingServlet" %>
 <!-- end -->
 <%
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -680,7 +679,7 @@
                                     }
 
                                     if (bean.getStashSize() > 0 && Objects.nonNull(bean.getStashItem(0).getDigitalSignatureId())) {
-                                        startimageUrl = request.getContextPath() + "/imageRenderingServlet?source=" + ImageRenderingServlet.Source.signature_stored.name() + "&digitalSignatureId=" + bean.getStashItem(0).getDigitalSignatureId();
+                                        startimageUrl = request.getContextPath() + "/imageRenderingServlet?source=signature_stored&digitalSignatureId=" + bean.getStashItem(0).getDigitalSignatureId();
                                     } else if (previewSnapshot == null && !"true".equalsIgnoreCase(rePrint) && hasRxStampSignature) {
                                         // Persisted previews always use the saved signature, regardless of caller-supplied rePrint.
                                         // When the signing provider differs from the session user, request the actual signing provider's stamp.

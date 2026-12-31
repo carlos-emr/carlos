@@ -6,10 +6,10 @@
  * Rx stamp-signed fax: the document is the RECORD, not the request.
  *
  * Browser regression check for the three record-binding guarantees of the
- * signed prescription fax (FrmCustomedPDFServlet.bindFaxContentToRecord and
+ * signed prescription fax (RxFaxContentLoader and
  * rx/ViewScript2.jsp, PR #3606). It drives the real UI to write and stamp-sign
  * a prescription, faxes it the way a clinician does, and then reads the PDF the
- * servlet wrote to DOCUMENT_DIR and asserts on the text actually rendered:
+ * page wrote to DOCUMENT_DIR and asserts on the text actually rendered:
  *
  *   A. identity — an oscarRxFax POST carrying a FORGED patientName/HIN/DOB/
  *      address/phone/chartNo for a signed script must fax the prescription's

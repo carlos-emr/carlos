@@ -512,8 +512,8 @@ false positive.
 
 For reference, before this change SonarCloud reported no `S2083`, `S6549` or `S6096` issue anywhere
 in the project. That includes 17 files outside the excluded packages that pass request parameters
-through `PathValidationUtils` to file reads (for example `GenericDownload`, `OscarDownload`,
-`DocumentUploadServlet`), which suggests the scanner already accepts the canonical-path checks in
+through `PathValidationUtils` to file reads (for example
+`StoredFileDownload`), which suggests the scanner already accepts the canonical-path checks in
 `validatePath`.
 
 ---

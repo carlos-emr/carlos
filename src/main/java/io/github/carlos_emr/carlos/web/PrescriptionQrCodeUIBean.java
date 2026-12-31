@@ -140,7 +140,7 @@ public final class PrescriptionQrCodeUIBean {
     }
 
     public static boolean isPrescriptionQrCodeEnabledForProvider(String providerNo) {
-        ProviderPreference providerPreference = ProviderPreferencesUIBean.getProviderPreference(providerNo);
+        ProviderPreference providerPreference = ProviderPreferencesUIBean.getProviderPreferenceByProviderNo(providerNo);
         if (providerPreference == null) providerPreference = new ProviderPreference();
 
         return (providerPreference.isPrintQrCodeOnPrescriptions());

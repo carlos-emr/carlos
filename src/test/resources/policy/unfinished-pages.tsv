@@ -151,7 +151,7 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 20	0	0	1	0	0	0	0	WEB-INF/jsp/billing/CA/BC/billingReport_unsettled.jspf
 9	2	1	5	0	0	2	1	WEB-INF/jsp/billing/CA/BC/billingSVCTrayAssoc.jsp
 2	0	2	1	0	0	1	1	WEB-INF/jsp/billing/CA/BC/billingSaved.jsp
-11	1	0	0	0	0	1	1	WEB-INF/jsp/billing/CA/BC/billingTA.jsp
+9	1	0	0	0	0	1	1	WEB-INF/jsp/billing/CA/BC/billingTA.jsp
 139	1	2	8	0	0	8	1	WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp
 54	1	2	4	0	0	3	1	WEB-INF/jsp/billing/CA/BC/billingView.jsp
 13	0	0	0	0	0	0	0	WEB-INF/jsp/billing/CA/BC/checkEligibility.jsp
@@ -280,7 +280,7 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 13	0	0	1	0	0	0	0	WEB-INF/jsp/carlosrx/LimitedUseCode.jsp
 172	1	2	9	0	0	0	0	WEB-INF/jsp/carlosrx/ListDrugs.jsp
 26	1	1	1	0	0	6	1	WEB-INF/jsp/carlosrx/ManagePharmacy2.jsp
-139	4	0	1	0	0	1	1	WEB-INF/jsp/carlosrx/Preview2.jsp
+138	4	0	1	0	0	1	1	WEB-INF/jsp/carlosrx/Preview2.jsp
 9	1	0	0	0	0	2	1	WEB-INF/jsp/carlosrx/Print.jsp
 78	3	0	3	0	0	3	1	WEB-INF/jsp/carlosrx/PrintDrugProfile2.jsp
 44	1	0	3	0	0	0	0	WEB-INF/jsp/carlosrx/RenalDosing.jsp
@@ -502,7 +502,7 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 5	0	0	2	6	0	0	0	WEB-INF/jsp/encounter/includes/encounter-rx-allergies.jspf
 0	0	0	2	0	0	0	0	WEB-INF/jsp/encounter/includes/encounter-split-chart.jspf
 22	1	1	0	0	0	1	1	WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp
-415	11	21	18	9	0	6	1	WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp
+414	11	21	18	9	0	6	1	WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp
 50	1	1	5	0	0	3	1	WEB-INF/jsp/encounter/oscarConsultationRequest/DisplayDemographicConsultationRequests.jsp
 0	0	0	0	0	0	0	1	WEB-INF/jsp/encounter/oscarConsultationRequest/FaxSubmissionUncertain.jsp
 145	3	1	16	1	0	1	1	WEB-INF/jsp/encounter/oscarConsultationRequest/ViewConsultationRequests.jsp
@@ -614,7 +614,7 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 0	0	1	0	0	0	1	1	WEB-INF/jsp/form/formSaved.jsp
 117	1	1	4	0	0	0	1	WEB-INF/jsp/form/formSelfAssessment.jsp
 12	1	1	13	29	0	4	1	WEB-INF/jsp/form/formVTForm.jsp
-12	1	0	0	0	0	2	1	WEB-INF/jsp/form/formXmlUpload.jsp
+10	1	0	0	0	0	2	1	WEB-INF/jsp/form/formXmlUpload.jsp
 0	0	1	0	0	0	1	1	WEB-INF/jsp/form/formXmlUploadSuccess.jsp
 99	1	1	10	2	0	2	1	WEB-INF/jsp/form/formadfv2.jsp
 64	1	1	8	0	0	2	1	WEB-INF/jsp/form/formalpha.jsp
@@ -917,7 +917,7 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 155	1	2	7	3	0	0	0	WEB-INF/jsp/rx/ListDrugs.jsp
 27	1	1	1	0	0	5	1	WEB-INF/jsp/rx/ManagePharmacy2.jsp
 0	0	0	0	0	0	1	1	WEB-INF/jsp/rx/PatientUnavailable.jsp
-120	4	1	1	0	0	0	1	WEB-INF/jsp/rx/Preview2.jsp
+119	4	1	1	0	0	0	1	WEB-INF/jsp/rx/Preview2.jsp
 9	1	0	0	0	0	2	1	WEB-INF/jsp/rx/Print.jsp
 65	1	0	0	2	0	3	1	WEB-INF/jsp/rx/PrintDrugProfile2.jsp
 56	1	0	3	2	0	0	0	WEB-INF/jsp/rx/RenalDosing.jsp

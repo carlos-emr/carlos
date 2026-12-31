@@ -19,7 +19,7 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.ui.servlet;
+package io.github.carlos_emr.carlos.ui;
 
 import io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAO;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
@@ -37,8 +37,9 @@ import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import org.junit.jupiter.api.AfterEach;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -46,10 +47,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
-import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -68,7 +67,7 @@ import static org.mockito.Mockito.*;
  */
 @Tag("unit")
 @Tag("security")
-class ImageRenderingStoredSignatureAccessUnitTest extends CarlosUnitTestBase {
+class ImageStoredSignatureAccessUnitTest extends CarlosUnitTestBase {
     private final Map<String, String> grants = new HashMap<>();
     private SecurityInfoManagerImpl policy;
     private DigitalSignatureManager signatures;
@@ -77,10 +76,10 @@ class ImageRenderingStoredSignatureAccessUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private byte[] privateBytes;
     private byte[] otherBytes;
+    private PageServletFixture pages;
 
     @BeforeEach
-    void prepareActualServletAndRecordPolicy() {
-        createAndRegisterMock(ClientImageDAO.class);
+    void prepareRecordPolicy() {
         signatures = createAndRegisterMock(DigitalSignatureManager.class);
         policy = new SecurityInfoManagerImpl();
         SecuserroleDao roles = mock(SecuserroleDao.class);
@@ -109,9 +108,15 @@ class ImageRenderingStoredSignatureAccessUnitTest extends CarlosUnitTestBase {
         when(login.getLoggedInProviderNo()).thenReturn("999998");
         when(login.getSession()).thenReturn(request.getSession());
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        response = new MockHttpServletResponse();
+        pages = PageServletFixture.with(policy, ImageController.class,
+                () -> new ImageController(policy, mock(ClientImageDAO.class), signatures));
         privateBytes = Base64.getDecoder().decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==");
         otherBytes = privateBytes.clone(); otherBytes[13] = (byte) 0xff;
+    }
+
+    @AfterEach
+    void close() {
+        pages.close();
     }
 
     static Stream<Arguments> signaturePolicyCases() {
@@ -159,11 +164,11 @@ class ImageRenderingStoredSignatureAccessUnitTest extends CarlosUnitTestBase {
             sessionBefore.put(name, request.getSession().getAttribute(name));
         }
 
-        new ImageRenderingServlet().doGet(request, response);
+        response = pages.send(request);
 
         if (allowed) {
             assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getContentType()).isEqualTo("image/gif");
+            assertThat(response.getContentType()).isEqualTo("image/gif;charset=UTF-8");
             assertThat(response.getContentAsByteArray()).containsExactly(expected);
             verify(signatures).getDigitalSignature(41);
         } else {
@@ -172,7 +177,7 @@ class ImageRenderingStoredSignatureAccessUnitTest extends CarlosUnitTestBase {
                     () -> assertThat(response.getStatus()).isEqualTo(403),
                     () -> verify(signatures, never()).getDigitalSignature(41));
         }
-        verify(signatures).getDigitalSignatureMetadata(41);
+        verify(signatures, times("stale-login".equals(boundary) ? 0 : 1)).getDigitalSignatureMetadata(41);
         assertThat(metadata.getSignatureImage()).isNull();
         assertThat(stored.getSignatureImage()).containsExactly(expected);
         assertThat(java.util.Collections.list(request.getSession().getAttributeNames())).containsExactlyInAnyOrderElementsOf(sessionBefore.keySet());
@@ -182,9 +187,8 @@ class ImageRenderingStoredSignatureAccessUnitTest extends CarlosUnitTestBase {
             when(signatures.getDigitalSignatureMetadata(42)).thenReturn(artifact(module, 202, null));
             when(signatures.getDigitalSignature(42)).thenReturn(other);
             request.setParameter("digitalSignatureId", "42");
-            response = new MockHttpServletResponse();
             assertThat(policy.isAllowedAccessToPatientRecord(login, 202)).isTrue();
-            new ImageRenderingServlet().doGet(request, response);
+            response = pages.send(request);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsByteArray()).containsExactly(otherBytes);
             verify(signatures).getDigitalSignatureMetadata(42);
@@ -192,33 +196,17 @@ class ImageRenderingStoredSignatureAccessUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldRefuseUnauthenticatedProviderContext_beforeAnyMetadataOrImageLookup() throws Exception {
-        request.getSession().removeAttribute(SessionConstants.LOGGED_IN_PROVIDER);
-        new ImageRenderingServlet().doGet(request, response);
-        assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(response.getContentAsByteArray()).isEmpty();
-        verifyNoInteractions(signatures);
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"FAKE_PRIVATE_SIGNATURE_NOTE", "FAKE_患者秘密", "FAKE_PRIVATE_SIGNATURE_NOTE\r\nFORGED_ENTRY"})
-    void shouldOmitMalformedSignatureInput_fromRenderedWarningsAndReturnNotFound(String privateInput) throws Exception {
+    void shouldReturnNotFound_withoutLoggingAMalformedSignatureId(String privateInput) throws Exception {
         request.setParameter("digitalSignatureId", privateInput);
-        try (LogCapture capture = LogCapture.forLogger(ImageRenderingServlet.class)) {
-            new ImageRenderingServlet().doGet(request, response);
+        try (LogCapture capture = LogCapture.forLogger(ImageController.class)) {
+            response = pages.send(request);
 
             assertThat(response.getStatus()).isEqualTo(404);
             assertThat(response.getContentAsByteArray()).isEmpty();
             verifyNoInteractions(signatures);
-            assertThat(capture.events()).hasSize(1);
-            PatternLayout layout = PatternLayout.newBuilder().withPattern("%p %m%n%throwable").build();
-            String rendered = capture.events().stream().map(layout::toSerializable).reduce("", String::concat);
-            org.junit.jupiter.api.Assertions.assertAll(
-                    () -> assertThat(capture.messages()).containsExactly("Invalid digital signature id"),
-                    () -> assertThat(rendered).doesNotContain("FAKE_PRIVATE_SIGNATURE_NOTE", "患者秘密", "FORGED_ENTRY",
-                            LogSafe.sanitize(privateInput)),
-                    () -> assertThat(capture.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull()));
+            assertThat(capture.events()).isEmpty();
         }
     }
 

@@ -282,7 +282,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"/carlos/ws/rs/notes/deleteNote", "/carlos/servlet/addReport", "/carlos/images/deleteIcon.png"})
+        @ValueSource(strings = {"/carlos/ws/rs/notes/deleteNote", "/carlos/monitoring/addReport", "/carlos/images/deleteIcon.png"})
         @DisplayName("should pass through GET to a path Struts does not serve, whatever its last segment is called")
         void shouldPassThrough_forGetToPathStrutsDoesNotServe(String uri) throws Exception {
             when(request.getMethod()).thenReturn("GET");

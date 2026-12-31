@@ -1,20 +1,18 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * Direct-response contract of the download servlets, the hidden-but-live admin download pages and the MOH
+ * Direct-response contract of the file downloads, the hidden-but-live admin download pages and the MOH
  * files download (coverage-plan area: direct responses outside the measurement of page addresses).
  *
- * WHY. /servlet/BackupDownload, /servlet/OscarDownload, billing/CA/ON/OhipFileDownload,
+ * WHY. /servlet/BackupDownload, billing/CA/ON/OhipFileDownload,
  * admin/ViewAdminBackupDownload and admin/ViewOscarLogging stream files from server directories (database and document backups, the OHIP
- * claim disk, the OBEC eligibility batch, server logs). Nothing proved them end to end: BackupDownloadUnitTest
- * and OscarDownloadUnitTest drive the servlets with mocks, so a wrong directory, a missing Content-Disposition,
+ * claim disk, the OBEC eligibility batch, server logs). Nothing proved them end to end: the unit tests
+ * work with mocks, so a wrong directory, a missing Content-Disposition,
  * a refusal that is really the front door's page, or a role the privilege check lets through are invisible.
  * The check seeds FAKE marker files where the application serves from and asserts what a recipient receives.
  *
  * THE GATES (read from the source, pinned here). BackupDownload checks the privilege itself (_admin r or
- * _admin.backup r) on every request. OscarDownload requires both a server-armed session directory attribute
- * and per-request authorization. Its one key, `homepath`, stands for `HOME_DIR` with the Teleplan files of a clinic in
- * BC, which `BcTeleplanAccessValidator` gives to those who may see them. The OHIP claim files of `HOME_DIR`
+ * _admin.backup r) on every request. The OHIP claim files of `HOME_DIR`
  * have an address of their own, billing/CA/ON/OhipFileDownload: it asks for `_billing` r on every request, whether or
  * not the session has opened a page, and `BillingOnFileAccessService` then asks whose bills are in the file. Since #7271 BackupDownload serves only the configured `backup_path`
  * (503 when it is not set); it no longer reads a session directory, so the MOH files page cannot point it at an
@@ -31,18 +29,18 @@
  *     serves that MOH file (the application's 404, or 503 when backup_path is unset); the backup page and the
  *     log viewer are asserted the same way where the installed configuration lets the service read the directory;
  *   - doctor, nurse and receptionist are refused by every route their role may not use with the application's own 403 (h.assertRefused:
- *     its response header or error page, never the front door's page) and nothing is served; OscarDownload
- *     refuses a session that no page has given its key, ObecDownload an eligibility file that the session did not
+ *     its response header or error page, never the front door's page) and nothing is served;
+ *     ObecDownload refuses an eligibility file that the session did not
  *     make, and the OHIP download serves the roles that may see bills (doctor and receptionist) and refuses the
  *     nurse, with or without its page (the pages refuse too: nurse and receptionist on the OBEC page, nurse on the
  *     OHIP page);
- *   - a request without a session gets the application's 401 from both servlets and the OHIP download, and its
+ *   - a request without a session gets the application's 401 from BackupDownload and the OHIP download, and its
  *     redirect to the login from every page address, and nothing is served;
- *   - a traversal filename or homepath gets the application's 400 and no bytes. The front door blocks the
+ *   - a traversal filename gets the application's 400 and no bytes. The front door blocks the
  *     literal `../x` forms before the application sees them: each is classified (isWafPage) and reported as
  *     "application not reached", never counted as the application's refusal, and the path-component shapes the
  *     front door lets through (a nested marker file reached by `/`, `%2f` and `%5c`, a drive prefix, an absolute
- *     prefix, a hidden or script file name, an unknown homepath key) must reach the application and be refused
+ *     prefix, a hidden or script file name) must reach the application and be refused
  *     there with a nested marker file in place to prove nothing is read below the served directory;
  *   - the log viewer's gate is the intended OR: a login holding `_admin.reporting` r alone is served the viewer
  *     (HTTP 200, #logForm) and neither backup route admits it, while a login holding neither `_admin` nor
@@ -97,9 +95,9 @@ const STEP = {
   leastPrivilege: 'two least-privilege logins, holding exactly _report r and exactly _admin.reporting r, sign in',
   logGate: 'admin/ViewOscarLogging admits a login holding only _admin.reporting (the intended OR gate) and refuses one holding neither _admin nor _admin.reporting',
   reportingOnlyBackup: 'a login holding only _admin.reporting is refused by BackupDownload, the backup page and the MOH files download',
-  oscarArming: 'OscarDownload serves no login before it opened the page that arms the key, and the OHIP file download asks for the right alone: served to a role that may see bills, refused to one that may not',
+  claimFiles: 'the OHIP file download asks for the right alone: served to a role that may see bills, refused to one that may not',
   anonymous: 'a request without a session gets the application\'s 401 from every download and nothing is served from any page',
-  traversal: 'a traversal filename or homepath gets the application\'s 400 (or the front door\'s block, reported as application not reached) and no file bytes',
+  traversal: 'a traversal filename gets the application\'s 400 (or the front door\'s block, reported as application not reached) and no file bytes',
   neverHtml: 'every download body is the file and never an HTML page, and no error is sent as an attachment',
   frontDoor: 'the run went through the front door when one is expected',
   documentControls: 'ObecDownload: a login holding only _report r opens the OBEC page, is refused an OBEC file it did not make, and the document manager refuses it a stored document',
@@ -133,10 +131,8 @@ const FILES = {
 
 // Shapes the front door's rules block before the application sees them (path traversal, restricted files, NUL).
 const FILENAME_LITERAL = ['../x', '..%2fx', '%2e%2e%2fx', '..%5cx', '/etc/passwd', 'x%00.txt'];
-const KEY_LITERAL = ['../etc', 'homepath/../x', '..', '%2e%2e', 'homepath%00'];
 // Shapes that carry no traversal text the front door matches: they must reach the application and be refused there.
 const FILENAME_PLAIN = ['C:x.txt', '/x.txt', 'x.txt/', '....//x', '~root', '.hidden', 'x.jsp', 'x.war'];
-const KEY_PLAIN = ['user', 'userrole', 'obecdownload', 'ohipdownload', 'HOMEPATH', 'homepath/', 'homepath%20', '', 'homepath,user'];
 
 async function workflow(s) {
   const { sql, marker, provider, config } = s;
@@ -174,7 +170,6 @@ async function workflow(s) {
   const skip = (row, reason) => { skipped.push(`${row}: ${reason}`); console.log(`  SKIP ${NAME}: ${row} -- ${reason}`); };
   const R = {
     backup: name => `servlet/BackupDownload?filename=${name}`,
-    oscar: (key, name) => `servlet/OscarDownload?homepath=${key}&filename=${name}`,
     log: (date, type) => `admin/ViewOscarLogging?reportDate=${date}&reportType=${type}`,
     moh: 'billing/CA/ON/moveMOHFiles?folder=INBOX',
     mohDownload: name => `billing/CA/ON/MOHFilesDownload?folder=INBOX&download=${name}`,
@@ -365,7 +360,7 @@ async function workflow(s) {
     }
   });
 
-  await s.step(STEP.oscarArming, async () => {
+  await s.step(STEP.claimFiles, async () => {
     // Before the page: the OHIP download decides by the right alone, so it gives the same answer before and after it.
     for (const spec of Object.values(FILES)) {
       const seed = seeds[spec.seed];
@@ -395,14 +390,10 @@ async function workflow(s) {
         }
       }
     }
-    // An allowed key whose page this session never opened stays refused for the administrator too.
-    const unarmed = await get('admin', R.oscar('homepath', seeds.obec.name), 'OscarDownload homepath');
-    h.assert(unarmed.status === 403 && unarmed.fromApp, `The homepath key answered HTTP ${unarmed.status}, not the application's 403, for a session that never armed it`);
-    D.assertNothingServed(unarmed, { label: 'OscarDownload homepath', forbidden: allPayloads() });
   });
 
   await s.step(STEP.anonymous, async () => {
-    for (const route of [R.backup(`${marker}-moh.txt`), R.oscar('homepath', names.ohip), FILES.ohip.url(names.ohip)]) {
+    for (const route of [R.backup(`${marker}-moh.txt`), FILES.ohip.url(names.ohip)]) {
       const res = await get('anon', route, 'download without a session');
       h.assert(res.status === 401 && res.fromApp && res.type === 'text/plain',
         `A request without a session answered HTTP ${res.status} (${res.type || 'no type'}), not the application's 401 text/plain`);
@@ -443,7 +434,7 @@ async function workflow(s) {
     }
     const outcomes = { 'app-400': 0, 'app-403': 0, 'app-404': 0, waf: 0 };
     const notReached = [];
-    // The application owes a rejected name or key its 400 (the MOH download also its 404, the OBEC download its 403)
+    // The application owes a rejected name its 400 (the MOH download also its 404, the OBEC download its 403)
     // and nothing else: another status would be a different gate answering.
     const probe = async (target, route, label, { mustReach }) => {
       const res = await get('admin', route, label);
@@ -476,12 +467,6 @@ async function workflow(s) {
       await probe(target, target.bare, 'no filename', { mustReach: true });
       assertAllReached(target);
     }
-    // OscarDownload refuses a key that it does not know, whatever file the request names.
-    const keys = { name: 'OscarDownload', sent: 0, reached: 0 };
-    for (const key of KEY_LITERAL) await probe(keys, R.oscar(key, seeds.obec.name), `homepath=${key}`, { mustReach: false });
-    for (const key of KEY_PLAIN) await probe(keys, R.oscar(key, seeds.obec.name), `homepath=${key || '(empty)'}`, { mustReach: true });
-    await probe(keys, `servlet/OscarDownload?filename=${seeds.obec.name}`, 'no homepath', { mustReach: true });
-    assertAllReached(keys);
     console.log(`  NOTE ${NAME}: traversal probes -- application 400: ${outcomes['app-400']}, application 403 (OBEC download, a name the session did not make): ${outcomes['app-403']}, application 404 (MOH download, a plain name it does not hold): ${outcomes['app-404']}, front door blocked: ${outcomes.waf}`);
     if (notReached.length) {
       console.log(`  NOTE ${NAME}: application not reached for ${notReached.length} literal traversal shape(s) -- the front door's rules blocked them first, `

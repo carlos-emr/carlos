@@ -151,11 +151,12 @@ class WebXmlServletMappingUnitTest {
             /library/eforms/signatureControl.jsp,          pages
             /tickler/ticklerAdd.jsp,                       jsp
             /WEB-INF/jsp/tickler/ticklerAdd.jsp,           jsp
-            /form/createpdf,                               pdfCreator
-            /form/createcustomedpdf,                       pdfCustomedCreator
-            /carlosrx/createcustomedpdf,                   pdfCustomedCreator
+            /form/createpdf,                               pages
+            /form/createcustomedpdf,                       pages
+            /carlosrx/createcustomedpdf,                   pages
             /eform/createpdf,                              pdfCreatorEform
-            /servlet/OscarDownload,                        OscarDownload
+            /imageRenderingServlet,                        pages
+            /contentRenderingServlet/prescription_qr_code_5.png, pages
             /servlet/BackupDownload,                       pages
             /servlet/unknown,                              pages
             /ws/rs/consults,                               jaxrServer
