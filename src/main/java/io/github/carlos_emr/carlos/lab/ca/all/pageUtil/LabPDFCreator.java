@@ -589,8 +589,9 @@ public class LabPDFCreator extends PdfPageEventHelper {
 							obrFlag = true;
 						}
 
-                        // Rows of one test show its name once; without a code only the name tells two tests apart.
-                        boolean anotherName = k > 0 && StringUtils.isBlank(handler.getOBXCode(j, k))
+                        // Epsilon uses the section as its identifier, even for different tests (FOB1, FOB2, FOB3).
+                        boolean anotherName = k > 0 && ("EPSILON".equals(handler.getMsgType())
+                                || StringUtils.isBlank(handler.getOBXCode(j, k)))
                                 && !obxName.equals(MessageHandler.displayName(handler, j, k - 1, "Unnamed test"));
 
                         // add the obx results and info

@@ -963,4 +963,27 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
                     .contains("9.7").doesNotContain("Version:", "5.1");
         }
     }
+
+    @Test
+    void shouldCombineOnlyEarlierBioTestPartsForThisPatient_whenAnotherChartSharesTheAccession() {
+        secondPatient = tx.execute(status -> createPatient("Second"));
+        int selected = tx.execute(status -> {
+            storeBioTestPart(patient, "4.1");
+            storeBioTestPart(secondPatient, "8.2");
+            int id = storeBioTestPart(patient, "6.3");
+            storeBioTestPart(patient, "7.4");
+            return id;
+        });
+        var report = Factory.getHandler(Integer.toString(selected));
+        assertThat(report.getOBRCount()).isEqualTo(2);
+        assertThat(report.getOBXResult(0, 0)).isEqualTo("4.1");
+        assertThat(report.getOBXResult(1, 0)).isEqualTo("6.3");
+    }
+
+    private int storeBioTestPart(int chart, String result) {
+        String body = body("7010=" + result + ":F").replace("ORU^Z01", "ORU^R01").replace("\r\n", "\r");
+        int id = store("BIOTEST", body, Factory.getHandler("BIOTEST", body), accession);
+        patients.persist(new PatientLabRouting(id, "HL7", chart));
+        return id;
+    }
 }

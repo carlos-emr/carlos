@@ -665,4 +665,25 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         assertThat(versions.ordinaryIds(lone)).containsExactly(lone);
         assertThat(versions.specializedTypes()).containsOnlyKeys(shared, duplicate);
     }
+
+    @Test
+    void shouldSeparateFeedsAndFacilities_whenAnAccessionAndHealthNumberAreReused() {
+        String date = "2026-12-01 09:00:00";
+        String accession = "FAKE-FEEDS";
+        int first = persistReport("MDS", accession, date, 1, "FAKE");
+        int correction = persistReport("MDS", accession, date, 2, "FAKE");
+        int otherSite = persistReport("MDS", accession, date, 3, "OTHER");
+        int otherFeed = persistReport("CDL", accession, date, 4, "FAKE");
+        hl7TextInfoDao.findLabId(otherFeed).setHealthNumber("9999999999");
+        entityManager.flush();
+        entityManager.clear();
+
+        var inbox = Hl7textResultsData.preloadInboxVersions(Set.of(first, otherSite, otherFeed));
+        for (int id : List.of(first, otherSite, otherFeed)) {
+            String lab = Integer.toString(id);
+            String expected = id == first ? first + "," + correction : lab;
+            assertThat(Hl7textResultsData.getMatchingLabs(lab)).isEqualTo(expected);
+            assertThat(inbox.history(lab)).isEqualTo(expected);
+        }
+    }
 }

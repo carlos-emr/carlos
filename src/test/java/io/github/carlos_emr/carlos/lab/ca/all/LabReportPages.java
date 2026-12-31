@@ -291,4 +291,14 @@ public final class LabReportPages implements AutoCloseable {
     public void close() throws Exception {
         server.close();
     }
+
+    /** Epsilon reports all three discrete test names under one shared section code. */
+    public static String epsilonFlaps() {
+        String hl7 = unnamedResults("EPSILON");
+        return hl7.substring(0, hl7.indexOf("OBX|"))
+                + "OBX|1|FT|FOBT^FOB3||Negative||||||F\r"
+                + "OBX|2|FT|FOBT^FOB2||Positive|units|Negative|A|||F\r"
+                + "OBX|3|FT|FOBT^FOB1||Negative||||||F\r"
+                + "OBX|4|FT|FOBT^COMMENT||FAKE follow up||||||F\r";
+    }
 }

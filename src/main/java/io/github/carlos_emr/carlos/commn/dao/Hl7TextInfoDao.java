@@ -126,6 +126,9 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
 
     public List<Object[]> findByLabIdViaMagic(Integer labNo);
 
+    /** Earlier BioTest parts in observation order, restricted to the patient-checked chain. */
+    List<String> findEarlierBioTestMessages(int selected, List<Integer> versionIds);
+
     /** A lightweight history row. The group key uses the database's accession collation. */
     record VersionCandidate(int labNumber, String obrDate, Long accessionGroup,
                             String healthNumber, String sendingFacility) {

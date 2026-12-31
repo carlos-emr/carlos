@@ -668,11 +668,11 @@ public class Hl7textResultsData {
             var fillerMatches = matches.and(patientFilter(siblings.stream()
                     .map(info -> new Object[]{info, selected}).toList()));
             for (Hl7TextInfo info : siblings) {
-                // A copy delivered by OLIS has its own corrections, even with the same filler number.
+                // Copies from another feed have their own corrections, even with the same filler number.
                 if (!fillerMatches.test(info, self)) continue;
                 if (info.getLabNumber() != self.getLabNumber()) {
                     Hl7TextMessage message = currentMessageDao().find(info.getLabNumber());
-                    if (message != null && OlisHl7DisplayHandler.MSG_TYPE.equals(message.getType())) continue;
+                    if (message != null && !"CLS".equals(message.getType())) continue;
                 }
                 idList.add(info.getLabNumber());
             }
@@ -750,6 +750,11 @@ public class Hl7textResultsData {
     public record OrdinaryHistory(VersionCandidate selected, List<VersionCandidate> candidates,
                                   Map<Integer, Set<Integer>> routes) {
         private static final OrdinaryHistory SINGLE = new OrdinaryHistory(null, List.of(), Map.of());
+
+        @Override
+        public String toString() {
+            return "OrdinaryHistory[selected=" + selected + ", candidates=" + candidates.size() + "]";
+        }
 
         List<Integer> ids(int id) {
             if (selected == null) return List.of(id);

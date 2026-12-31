@@ -389,8 +389,9 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
                 where b.labNumber = ?1 and a.accessionNumber <> '' and
                       (a.labNumber = b.labNumber or
                        (ma.type = 'OLIS_HL7' and mb.type = 'OLIS_HL7') or
-                       (coalesce(ma.type, '') not in ('ExcellerisON', 'GDML', 'OLIS_HL7') and
+                       (coalesce(ma.type, '') = coalesce(mb.type, '') and
                         coalesce(mb.type, '') not in ('ExcellerisON', 'GDML', 'OLIS_HL7')) or
+                       (mb.type = 'CML' and ma.id is null) or
                        (ma.type = mb.type and ma.type in ('ExcellerisON', 'GDML') and
                         a.sendingFacility <> '' and a.sendingFacility = b.sendingFacility))
                 order by a.finalResultCount, a.obrDate, a.labNumber
@@ -401,13 +402,27 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
     }
 
     @Override
+    public List<String> findEarlierBioTestMessages(int selected, List<Integer> versionIds) {
+        if (versionIds.isEmpty()) return List.of();
+        return entityManager.createQuery("""
+                select m.base64EncodedeMessage from Hl7TextInfo a
+                join Hl7TextMessage m on m.id = a.labNumber
+                join Hl7TextInfo b on b.labNumber = :selected and a.accessionNumber = b.accessionNumber
+                where m.type = 'BIOTEST' and a.labNumber in :versionIds and a.labNumber <> :selected
+                  and (a.obrDate < b.obrDate or (a.obrDate = b.obrDate and a.labNumber < b.labNumber))
+                order by a.obrDate, a.labNumber
+                """, String.class).setParameter("selected", selected).setParameter("versionIds", versionIds)
+                .getResultList();
+    }
+
+    @Override
     public List<VersionCandidate> findVersionCandidatesByLabIds(Collection<Integer> labNos) {
         if (labNos.isEmpty()) return List.of();
         // An accession can have many visible revisions. A self-join of every selected
         // report against all its siblings would return N squared pairs. The semi-join
         // keeps one row per candidate. The window groups equal accessions in SQL.
         return entityManager.createQuery("""
-                select a.labNumber, a.obrDate, cast(min(a.id) over (partition by a.accessionNumber) as Long),
+                select a.labNumber, a.obrDate, cast(min(a.id) over (partition by a.accessionNumber, ma.type) as Long),
                        a.healthNumber, a.sendingFacility
                   from Hl7TextInfo a left join Hl7TextMessage ma on ma.id = a.labNumber
                  where coalesce(ma.type, '') not in ('ExcellerisON', 'GDML', 'OLIS_HL7')
