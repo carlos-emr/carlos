@@ -40,6 +40,7 @@ class SigInterpretationUnitTest {
         ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
         String course = "1 drop per eye BID x 1 day";
         for (String cap : List.of("Maximum 2 drops at once", "Max 2 drops all at once",
+                "Max 2 drops at\u00a0once", "Max 2 drops ALL\u202fAT\u00a0ONCE",
                 "Max 1 drop per eye AT\tONCE", "Max 2 drops per eye per day, 2 at once")) {
             assertCompatible(course, cap, drops);
         }
@@ -49,6 +50,38 @@ class SigInterpretationUnitTest {
                 .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
         assertThat(SigParser.parse("2 tablets at once BID x 1 day", ProductContext.EMPTY)
                 .suggestedQuantity()).isEqualTo(4);
+    }
+
+    @Test
+    void shouldLeaveOnceWithTheSchedule_whenItIsBareOrHyphenated() {
+        for (String frequency : List.of("ONCE", "once-daily", "once-a-day")) {
+            SigTokens tokens = SigLexer.tokenize("Max 2 tablets " + frequency);
+            var limit = new SigPhraseScan(tokens, ProductForm.of("TABLET")).supplies.maximum(0);
+            assertThat(tokens.at(limit.next()).word()).as(frequency).isEqualTo("once");
+            assertThat(limit.phrase().days()).as(frequency).isNotEqualTo(SigPhrase.Maximum.ONE_DOSE);
+        }
+        for (String frequency : List.of("once daily", "once-daily", "once-a-day")) {
+            String daily = "1 tablet BID x 1 day. Max 1 tablet " + frequency;
+            ParsedSig answer = SigParser.parse(daily, ProductContext.ofForm("TABLET"));
+            assertThat(answer.noQuantityReason()).as(frequency).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+            assertThat(answer.suggestedQuantityText()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldKeepAMeasuredDurationOrVolume_whenOnlyAnUnqualifiedMultiplierCanBeARefill() {
+        ProductForm form = ProductForm.of("TABLET");
+        for (String suffix : List.of(" days", " mL", "")) {
+            SigTokens tokens = SigLexer.tokenize("#60 x 3" + suffix);
+            var fill = new SigPhraseScan(tokens, form).supplies.dispensed(0);
+            assertThat(fill.phrase().amount()).isEqualTo(ExactAmount.of(60));
+            if (suffix.isEmpty()) {
+                assertThat(tokens.isEnd(fill.next())).isTrue();
+            } else {
+                assertThat(tokens.at(fill.next()).word()).as(suffix).isEqualTo("x");
+            }
+        }
+        assertThat(SigParser.parse("#60 x 3 days", ProductContext.EMPTY).duration()).isEqualTo("3");
     }
 
     @Test
