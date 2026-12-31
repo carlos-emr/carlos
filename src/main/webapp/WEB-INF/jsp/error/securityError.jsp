@@ -44,6 +44,8 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
 
 <html>
 <head>
@@ -70,6 +72,12 @@ You tried to access a resource with insufficient privileges.
         }
     }
 %>
+<%-- Without an incident id a page led here, such as the sheet of the day. These pages ask the roles that the session got
+     at login, so a right that an administrator added since then counts only after the next login. --%>
+<c:if test="${not empty param.type and empty carlosIncidentId}">
+    <p id="changed-rights"><fmt:message key="securityError.changedRights"/>
+        <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/logoutPage"><fmt:message key="global.btnLogout"/></a></p>
+</c:if>
 <c:if test="${not empty actionErrors}">
     <div class="action-errors">
         <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
