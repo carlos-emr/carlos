@@ -8,24 +8,24 @@ SPDX-License-Identifier: CC-BY-4.0
 
 **Keep this PR in draft.** The Struts runtime has been removed. The comparison and application redesign are unfinished. The 29 December [README](README.md) is the original plan. This checkpoint supersedes its old counts, release position and prompt. Read the PR body, README, [rules](rules.md), [decisions](answers.md), [recorded access findings](security-findings.md), then [Web pages](../../../web-pages.md). Use this file with [validation](VALIDATION.md), [design acceptance](DESIGN.md), [the architecture guide](../../../architecture/mvc.md) and [the differences register](differences.md).
 
-## Where the work stands, 31 December, 05:20 UTC
+## Where the work stands, 31 December 2026, 16:59 UTC
 
-Only documents were pushed after b49488e50f0. The rest is in detached worktrees of the running session and is **not** on the branch, so nothing here may be counted as done.
+1e3d7883e6e is the last pushed state of the code. The text of the pull request has the exact numbers, what was checked and what is open; it is brought up to date with every push. This section names what a newcomer cannot see there.
+
+**Order of the owner since 31 December, 15:05 UTC:** finished work is pushed first, and reviews and browser checks go on beside ("might be good to push and then keep checking"). A line goes up when it compiles, its own tests and the tests over all pages pass, and the local gates are green. Findings are repaired on top.
 
 | Part | State |
 | --- | --- |
-| `release/2026.08` at 4fd5efbe2b8 | Merged in a worktree. Clean build with all pages passed, and 21 local gates. The whole Java suite, the Node suite and the MariaDB jobs have not run on it |
-| Prepared patches | on-billing-1, group-2 and the two std patches approved by independent reviews, small corrections open. rx-1 and rx-2 in their first round of repairs |
-| Open review threads, four groups | Parsing and uploads approved. Declarations and rights approved, one test run outstanding. Documents and chart in repair. Dispatcher and errors not finished |
-| Modules | Admin, demographic, integration, bc-commn, rx, on-billing and chart in work, about 190 classes converted. Documents not begun |
-| Common parts | Validation, tracing, the test for writes, page standard with tools and examples: begun |
-| Struts recordings | Rights in both provinces and the BC quick selection recorded. Ontario quick selection: five phases failed because of the recorder and one group was sent wrongly; they are repeated. No group of differences is decided |
-| Browser | No Playwright check had run against a server. Baseline begun |
-| Local copies of the CI jobs | 16 jobs ran without a failure on the merge; the others wait |
+| Release | `release/2026.08` up to 3baad377503 is merged, `release/xray` stands there too |
+| Prepared patches of the table in [README](README.md) | All but `filter-out`, the last step, are on the branch or worked into the line of their module. Do not apply them again |
+| Review threads of the first round | Answered in the threads; the owner closes them |
+| Modules on the branch | MCEDT (both interfaces) and Ontario billing |
+| Modules converted, not on the branch yet | Chart, prescriptions with messenger and ticklers, administration, British Columbia billing with the common pages, demographics with the reports, and the other integrations. Chart, prescriptions, administration, demographics and the integrations are reviewed; their repairs are written or on the way. Of British Columbia billing the repairs of the review are in work |
+| Common parts | Validation, tracing and the test for writes are finished and reviewed, and wait for their join. The page standard with tools and three examples is in its last repairs |
+| Not begun | The complete comparison on the converted controllers, the other pages and scripts, the old servlets and most helper classes, the steps of Spring Security, coverage records of renamed classes |
+| Access repairs for the release | A pull request of their own, #7945. What it changes comes here with the next merge of the release |
 
-The recorder took the last word of a scene's title for its user ("… marked as read"), and the new `<form method="dialog">` in front of the note editor for the form of the chart. Both are repaired in the tools; `work.tar.xz` still has the old versions.
-
-The owner does not count on the hosted CI ("don't count on ci"): every job that applies to this pull request is run here, and one that cannot run here is named.
+What is not on the branch exists only in the worktrees of the running session. The owner gets a copy of it as a Git bundle after larger steps. Do not count it as done.
 
 ## Where to start
 

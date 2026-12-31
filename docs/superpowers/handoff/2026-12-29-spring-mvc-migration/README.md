@@ -52,7 +52,9 @@ The following sections preserve the 29 December plan and open owner decisions. T
 | `work.tar.xz` | `wip/` (the patches), `drafts/`, `tools/` (comparison with the old version, firewall engine, local checks, conversion program, package test). Unpack outside the clone: `tar -xJf work.tar.xz -C <directory>` |
 | [apply-order.txt](apply-order.txt) | all patches applied one after the other: which files need a hand |
 
-## Unfinished work: the patches
+## The patches of 29 December
+
+**Outdated:** all but `filter-out`, the last step, are on the branch or worked into the line of their module, see [CONTINUE](CONTINUE.md). The table stays as a record until this folder goes.
 
 Each applies alone to e9dbbbf60b, numbered ones in their order. After each: write the generated tables again (`rules.md`, section 6), run the tests of the portion and the list tests (`rules.md`, section 8), one commit per portion.
 
