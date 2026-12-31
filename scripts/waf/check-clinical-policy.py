@@ -907,10 +907,14 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/rx/addFavorite2", ("favoriteName",)),
         ("/carlos/rx/addFavoriteWriteScript", ("favoriteName",)),
         ("/carlos/rx/updateFavorite2", ("favoriteName",)),
+        ("/carlos/carlosrx/addFavorite2", ("favoriteName",)),
+        ("/carlos/carlosrx/addFavoriteWriteScript", ("favoriteName",)),
+        ("/carlos/carlosrx/updateFavorite2", ("favoriteName",)),
     ):
+        name = route.removeprefix("/carlos/").removeprefix("rx/").replace("/", "-")
         for field in fields:
             for variant, value in variants:
-                cases.append(request_case(f"medication-prose-{route.split('/')[-1]}-{field}-{variant}", 6424, route, field, value))
+                cases.append(request_case(f"medication-prose-{name}-{field}-{variant}", 6424, route, field, value))
     # The favourite editor accepts pack and supply descriptions with full quantity inspection.
     for name, quantity in (
         ("plain", "30 tablets"),
@@ -1215,7 +1219,11 @@ def build_cases(phrases, corpus, repo=ROOT):
     # still refused, and so is script markup in the named field.
     second_pass = (
         ("/carlos/form/createcustomedpdf", ("rx", "rx_no_newlines", "additNotes"), ()),
+        ("/carlos/carlosrx/createcustomedpdf", ("rx", "rx_no_newlines", "additNotes"), ()),
         ("/carlos/rx/WriteToEncounter", ("body",), ()),
+        ("/carlos/carlosrx/WriteToEncounter", ("body",), ()),
+        *[(f"/carlos/{route}/deleteRx", ("comment", "reason", "drugSpecial"), ()) for route in ("rx", "carlosrx")],
+        *[(f"/carlos/{route}/ViewAddRxComment", ("comment",), ()) for route in ("rx", "carlosrx")],
         ("/carlos/Scratch", ("scratchpad",), ()),
         ("/carlos/documentManager/addEditDocument", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
         ("/carlos/documentManager/addEditHtml", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
@@ -1258,6 +1266,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         # Fields added to existing rules.
         ("/carlos/encounter/RequestConsultation", ("address",), ()),
         ("/carlos/rx/RxReason", ("archiveReason",), ()),
+        ("/carlos/carlosrx/RxReason", ("comments", "archiveReason"), ()),
         *[(f"/carlos/{route}", ("pharmacyName", "pharmacyAddress"), ())
           for route in ("rx/addPharmacy", "rx/savePharmacy", "carlosrx/addPharmacy", "carlosrx/savePharmacy")],
         ("/carlos/email/emailSendAction", ("subjectEmail", "encryptedMessage", "emailPDFPasswordClue"), ()),
@@ -2511,8 +2520,8 @@ class MechanicsTests(unittest.TestCase):
         common = {"attack-sqli", "attack-rce", "attack-injection-php", "attack-protocol", "attack-lfi", "attack-rfi"}
         routes = [
             ("1146", "/carlos/formBPMH", {"form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction"}),
-            ("1147", "/carlos/rx/(?:addFavorite2|addFavoriteWriteScript)", {"favoriteName"}),
-            ("1112", "/carlos/rx/updateFavorite2", {"special", "customName", "favoriteName"}),
+            ("1147", "/carlos/(?:rx/addFavorite2|rx/addFavoriteWriteScript|carlosrx/addFavorite2|carlosrx/addFavoriteWriteScript)", {"favoriteName"}),
+            ("1112", "/carlos/(?:rx/updateFavorite2|carlosrx/updateFavorite2)", {"special", "customName", "favoriteName"}),
         ]
         for rule, route, approved_fields in routes:
             with self.subTest(rule=rule):

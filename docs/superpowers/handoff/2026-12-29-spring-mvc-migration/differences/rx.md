@@ -103,6 +103,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Tests: `RxStashControllerUnitTest`, `RxStashControllerNewCardUnitTest`, `RxWriteScriptControllerCardCorrectionUnitTest`, `RxWriteScriptControllerWriteIsolationUnitTest`, `RxWriteScriptControllerIntegrationTest`, `RxInstructionControllerUnitTest`,
   `RxSubmittedCardsValidatorCustomNoteUnitTest`, `RxSavedDrugServiceIntegrationTest`, `RxPatientWriteAuthorizationUnitTest`, `RxRepeatedPatientBindingIntegrationTest`, the script tests named `rx-*` and `carlosrx-*`.
   Recordings: the stories that prescribe send the old forms, which find no address.
+- Defect that is older than the migration, CARLOS Rx: the firewall lets clinical text through below `/carlosrx/` as well: the notes of a prescription, the text for the chart, the reason for discontinuing a drug, favourites, reasons for a
+  prescription, and the text of a printed or faxed prescription (rules 1099, 1110-1112, 1114, 1147-1149). Before, ordinary wording was refused with 403 there. Tests: `ClinicalProseWafExclusionRegressionTest`, `scripts/waf/check-clinical-policy.py`.
 
 ## Nothing reaches it
 
