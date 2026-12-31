@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "816d895b78cf49881375a6676cbe5ba3361f4e8e",
+  "comparisonSha256": "08778e6b41bb7cbf9f4207ad8ac5a4638715d6700ccfe0b7725f558fcb9e30ff",
+  "baselineCommit": "267053a7f007c7fc584c41732ae618d4933f2082",
+  "baselineSourceTree": "816d895b78cf49881375a6676cbe5ba3361f4e8e",
+  "baselineReportSha256": "6f558870e8494d8c9cd8811e2cfecdcfc64c6be7aeba539c4be77010c18b5e22",
+  "baselineLane": "Focused HRM and hospital report tests including Batch3b and Batch9b characterization, 516 passed with no skips, JDK 25 and JaCoCo 0.8.16, local Maven run excluding unavailable OpenSAML transitives",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/ReadHRMFile.java": {
+      "executableLines": 375,
+      "lines": 88.0,
+      "instructions": 90.52631578947368,
+      "branches": 82.3529411764706,
+      "sourceBlob": "02217a44b23cb87ec935ead1fb4660f16e849a77"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmTokenFilter.java": {
+      "executableLines": 42,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "427f06e9ed2df1af31e2a861d4eda6732c4d9107"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmXmlReader.java": {
+      "executableLines": 121,
+      "lines": 92.56198347107438,
+      "instructions": 94.16498993963782,
+      "branches": 80.55555555555556,
+      "sourceBlob": "f456039775741601f898dacd25b01f2c9b4305ff"
+    }
+  }
+}

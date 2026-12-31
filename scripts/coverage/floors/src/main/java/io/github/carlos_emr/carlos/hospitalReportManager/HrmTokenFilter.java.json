@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmTokenFilter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 42,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "427f06e9ed2df1af31e2a861d4eda6732c4d9107"
+  },
+  "evidenceSha256": "8e100d63e0def217783b84a22c3863e5a833ae8330a5d634dfccfb27f170b0c7"
+}
