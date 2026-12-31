@@ -1,4 +1,4 @@
-/**
+/*
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -21,34 +21,33 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-package io.github.carlos_emr.carlos.library.eforms.gate;
+package io.github.carlos_emr.carlos.library.eforms;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 
-import org.springframework.web.bind.annotation.GetMapping;
-
 /**
- * View gate for library/eforms/signatureControl.jsp — JS library (JSP-rendered) for eForm signature pad integration. Requires _eform w. GET/HEAD only.
+ * The script that puts a signature pad into an eForm.
+ *
+ * @since 2026-04-14
  */
-@PageController
-public final class ViewSignatureControlController extends PageSupport {
+@Controller
+public class SignatureControlController {
 
-    // Installed eForms contain the .jsp address.
+    /** Installed eForms contain the address that ends in {@code .jsp}. */
     @GetMapping({"/library/eforms/signatureControl", "/library/eforms/signatureControl.jsp"})
     @RequiresPrivilege(value = "_eform", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/library/eforms/signatureControl.jsp")
-    public String execute(HttpServletRequest request) throws Exception {
-        request.setAttribute("eformSignatureEnabled",
-                CarlosProperties.getInstance().isEFormSignatureEnabled());
-        request.setAttribute("bundleLocale", LocaleUtils.resolveBundleLocale(request));
-        return SUCCESS;
+    public String show(HttpServletRequest request, Model model) {
+        model.addAttribute("page", new SignatureControlViewModel(
+                CarlosProperties.getInstance().isEFormSignatureEnabled(), LocaleUtils.resolveBundleLocale(request)));
+        return "library/eforms/signatureControl";
     }
 }

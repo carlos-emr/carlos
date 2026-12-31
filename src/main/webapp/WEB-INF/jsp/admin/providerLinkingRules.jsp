@@ -33,10 +33,8 @@
     delivered-to provider: at HL7 upload, at manual lab Patient Match, and at HRM patient
     assignment. eDocuments are not affected. See docs/provider-linking-rules.md.
 
-    Reached only through ProviderLinkingRulesController (_admin read), which publishes:
-      providerLinkingRulesEnabled  - current state
-      providerLinkingRulesCanWrite - whether the viewer holds _admin write
-      providerLinkingRulesSaved    - true right after a save (post/redirect/get)
+    Reached only through ProviderLinkingRulesController (_admin read), which gives it a
+    ProviderLinkingRulesViewModel under the name "page".
 
     The form is a real POST form with an action URL, so CSRFGuard injects its token into it.
     It posts to admin/saveProviderLinkingRules (POST only, _admin write, audited). An unchecked
@@ -74,8 +72,8 @@
                 <div class="form-check form-switch mb-2">
                     <input class="form-check-input" type="checkbox" role="switch"
                            id="providerLinkingRulesEnabled" name="enabled" value="true"
-                           ${providerLinkingRulesEnabled ? 'checked' : ''}
-                           ${providerLinkingRulesCanWrite ? '' : 'disabled'}/>
+                           ${page.enabled ? 'checked' : ''}
+                           ${page.mayChange ? '' : 'disabled'}/>
                     <label class="form-check-label fw-bold" for="providerLinkingRulesEnabled">
                         <fmt:message key="admin.providerLinkingRules.switchLabel"/>
                     </label>
@@ -88,7 +86,7 @@
 
         <div class="mt-3">
             <c:choose>
-                <c:when test="${providerLinkingRulesCanWrite}">
+                <c:when test="${page.mayChange}">
                     <button type="submit" id="saveProviderLinkingRules" class="btn btn-primary btn-sm">
                         <fmt:message key="global.save"/>
                     </button>
@@ -99,7 +97,7 @@
                     </span>
                 </c:otherwise>
             </c:choose>
-            <c:if test="${providerLinkingRulesSaved}">
+            <c:if test="${page.saved}">
                 <span id="providerLinkingRulesSaved" class="text-success ms-2" role="status">
                     <fmt:message key="admin.providerLinkingRules.saved"/>
                 </span>

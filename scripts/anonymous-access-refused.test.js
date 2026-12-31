@@ -62,7 +62,7 @@ test('a protected route whose last segment is "index" is still probed', () => {
   // The exemption was /\/(logoutPage|logout|login|index|...)(\?|$)/ over the
   // whole url, which matched ANY path ending in /index -- including
   // /carlos/administration/index, which belongs to
-  // ViewAdministrationIndexController, the privileged Administration gate. That
+  // AdministrationController, the privileged Administration gate. That
   // route was dropped from the probe entirely: a clinician-reachable protected
   // page excluded from the check that exists to prove it refuses a session-less
   // request. Every address of the sign-in is a single context-root segment

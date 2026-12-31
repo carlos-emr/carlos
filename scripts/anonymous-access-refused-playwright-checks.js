@@ -96,7 +96,7 @@ const contextPathOf = (baseUrl) => new URL(baseUrl).pathname.replace(/\/+$/, '')
  *
  * `/(logoutPage|login|index)(\?|$)/` over the whole url matched ANY path whose
  * last segment was one of those -- including /carlos/administration/index,
- * which belongs to ViewAdministrationIndexController, the privileged
+ * which belongs to AdministrationController, the privileged
  * Administration gate. That route was therefore dropped from the anonymous
  * probe entirely: a clinician-reachable protected page excluded from the very
  * check that exists to prove it refuses a session-less request.

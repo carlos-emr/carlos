@@ -1,4 +1,4 @@
-/**
+/*
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -25,51 +25,50 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.lab.service.ProviderLinkingRulesService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.GetMapping;
-
 /**
- * View gate for Administration &rarr; Labs/Inbox &rarr; Provider Linking Rules.
+ * Administration &gt; Labs/Inbox &gt; Provider Linking Rules: the switch that sends results to the most responsible provider
+ * of a patient as well.
  *
- * <p>Requires {@code _admin} read, publishes the current switch state and whether the viewer may
- * change it, and forwards to {@code WEB-INF/jsp/admin/providerLinkingRules.jsp}. Changes are
- * posted to {@link SaveProviderLinkingRulesController}; this route never writes, so it answers only
- * GET and HEAD.</p>
+ * <p>The switch decides who gets laboratory and hospital reports in the whole clinic. Whoever may read the administration sees
+ * it, and only {@code _admin} write turns it. The service checks that again and records each change.
  *
  * @since 2026-09-26
  */
-@PageController
-public class ProviderLinkingRulesController extends PageSupport {
+@Controller
+public class ProviderLinkingRulesController {
 
-    // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient ProviderLinkingRulesService providerLinkingRulesService;
+    private final SecurityInfoManager rights;
+    private final ProviderLinkingRulesService rules;
 
-    public ProviderLinkingRulesController(SecurityInfoManager securityInfoManager,
-                                       ProviderLinkingRulesService providerLinkingRulesService) {
-        this.securityInfoManager = securityInfoManager;
-        this.providerLinkingRulesService = providerLinkingRulesService;
+    public ProviderLinkingRulesController(SecurityInfoManager rights, ProviderLinkingRulesService rules) {
+        this.rights = rights;
+        this.rules = rules;
     }
 
     @GetMapping("/admin/providerLinkingRules")
     @RequiresPrivilege("_admin")
-    @Outcome(view = "/WEB-INF/jsp/admin/providerLinkingRules.jsp")
-    public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    public String show(@RequestParam(required = false) String saved, LoggedInInfo user, Model model) {
+        model.addAttribute("page", new ProviderLinkingRulesViewModel(rules.isEnabled(),
+                rights.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null), "true".equals(saved)));
+        return "admin/providerLinkingRules";
+    }
 
-        request.setAttribute("providerLinkingRulesEnabled", providerLinkingRulesService.isEnabled());
-        request.setAttribute("providerLinkingRulesCanWrite",
-                securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.WRITE, null));
-        request.setAttribute("providerLinkingRulesSaved", "true".equals(request.getParameter("saved")));
-        return SUCCESS;
+    /** @param enabled {@code true} when the box is ticked; a browser sends nothing for an empty one, and that turns it off */
+    @PostMapping("/admin/saveProviderLinkingRules")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
+    public String save(@RequestParam(required = false) String enabled, LoggedInInfo user) {
+        rules.setEnabled(user, "true".equals(enabled));
+        return "redirect:/admin/providerLinkingRules?saved=true";
     }
 }

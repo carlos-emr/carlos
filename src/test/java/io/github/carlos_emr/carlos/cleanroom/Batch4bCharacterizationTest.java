@@ -41,20 +41,22 @@ import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.eform.ApCacheLookupParameterResolver;
-import io.github.carlos_emr.carlos.library.eforms.gate.ViewSignatureControlController;
+import io.github.carlos_emr.carlos.library.eforms.SignatureControlController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.signature.gate.ViewTabletSignatureController;
+import io.github.carlos_emr.carlos.signature.action.SignatureCaptureViewModel;
+import io.github.carlos_emr.carlos.signature.action.TabletSignatureController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.web.server.ResponseStatusException;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
@@ -65,7 +67,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  * <p>Verifies external page addresses and black-box dispatch via
  * {@link PageRoutes}, the non-oracle parameter and patient authorization
  * contracts of {@link ApCacheLookupParameterResolver}, and the HTTP method/privilege/attribute
- * contracts of {@link ViewSignatureControlController} and {@link ViewTabletSignatureController}.</p>
+ * contracts of {@link SignatureControlController} and {@link TabletSignatureController}.</p>
  *
  * @since 2026-12-18
  */
@@ -210,8 +212,8 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         MockHttpServletRequest unauthRequest = new MockHttpServletRequest("GET", "/library/eforms/signatureControl");
 
         {
-            ViewSignatureControlController action = newController(ViewSignatureControlController.class);
-            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, unauthRequest)).isInstanceOf(SecurityException.class);
+            SignatureControlController action = newController(SignatureControlController.class);
+            assertThatThrownBy(() -> DeclaredRights.check(action, "show", securityInfoManager, unauthRequest)).isInstanceOf(SecurityException.class);
         }
 
         MockHttpServletRequest readOnlyRequest = authenticatedRequest("GET", "/library/eforms/signatureControl");
@@ -219,8 +221,8 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         {
-            ViewSignatureControlController action = newController(ViewSignatureControlController.class);
-            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, readOnlyRequest)).isInstanceOf(SecurityException.class);
+            SignatureControlController action = newController(SignatureControlController.class);
+            assertThatThrownBy(() -> DeclaredRights.check(action, "show", securityInfoManager, readOnlyRequest)).isInstanceOf(SecurityException.class);
         }
     }
 
@@ -231,7 +233,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        DeclaredMethods.refuse(newController(ViewSignatureControlController.class), "execute", request, response);
+        DeclaredMethods.refuse(newController(SignatureControlController.class), "show", request, response);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
     }
@@ -242,8 +244,9 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = newController(ViewSignatureControlController.class).execute(request);
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
+        String result = PageRequests.answer(newController(SignatureControlController.class), "show", securityInfoManager,
+                request, new MockHttpServletResponse());
+        assertThat(result).isEqualTo("library/eforms/signatureControl");
     }
 
     @Test
@@ -253,7 +256,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         MockHttpServletResponse postResponse = new MockHttpServletResponse();
 
         {
-            DeclaredMethods.refuse(newController(ViewTabletSignatureController.class), "execute", postRequest, postResponse);
+            DeclaredMethods.refuse(newController(TabletSignatureController.class), "show", postRequest, postResponse);
             assertThat(postResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(postResponse.getHeader("Allow")).isEqualTo("GET, HEAD");
         }
@@ -265,9 +268,10 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
                 .thenReturn(true);
 
         {
-            String result = newController(ViewTabletSignatureController.class).execute(badDemoReq, badDemoResp);
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(badDemoResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            TabletSignatureController pad = newController(TabletSignatureController.class);
+            assertThatThrownBy(() -> PageRequests.call(pad, "show", badDemoReq, badDemoResp))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         }
     }
 
@@ -283,14 +287,12 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(42)))
                 .thenReturn(true);
 
-        String result = newController(ViewTabletSignatureController.class).execute(request, response);
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY))
-                .isInstanceOf(String.class)
-                .asString()
-                .isNotBlank();
-        assertThat(request.getAttribute("captureModule")).isEqualTo("E_FORM");
-        assertThat(request.getAttribute("capturePatient")).isEqualTo("42");
+        String result = PageRequests.call(newController(TabletSignatureController.class), "show", request, response);
+        assertThat(result).isEqualTo("signature_pad/tabletSignature");
+        SignatureCaptureViewModel page = (SignatureCaptureViewModel) request.getAttribute("page");
+        assertThat(page.requestId()).isNotBlank();
+        assertThat(page.module()).isEqualTo("E_FORM");
+        assertThat(page.patient()).isEqualTo(42);
     }
 
     private static LoggedInInfo buildLoggedInInfo(String providerNo) {

@@ -1,4 +1,4 @@
-/**
+/*
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -19,25 +19,24 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.oscarWorkflow.gate;
+package io.github.carlos_emr.carlos.oscarWorkflow;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+
 /**
- * View gate for oscarWorkflow/WorkFlowList.jsp — Rh pregnancy workflow list (Rx-adjacent feature). Requires _rx r. GET/HEAD only.
+ * The Rh negative pregnancies that are being followed, with the week of each and what is due.
+ *
+ * @since 2026-04-14
  */
-@PageController
-public final class ViewWorkFlowListController extends PageSupport {
+@Controller
+public class WorkFlowListController {
 
     @GetMapping("/oscarWorkflow/WorkFlowList")
     @RequiresPrivilege("_rx")
-    @Outcome(view = "/WEB-INF/jsp/oscarWorkflow/WorkFlowList.jsp")
-    public String execute() throws Exception {
-        return SUCCESS;
+    public String show() {
+        return "oscarWorkflow/WorkFlowList";
     }
 }

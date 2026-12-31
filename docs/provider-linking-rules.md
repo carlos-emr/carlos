@@ -74,7 +74,7 @@ Rules shared by every path:
   `provider_no = ''` counts as global, the same as one saved from the page (`NULL`).
 - **Page:** `admin/providerLinkingRules` (`ProviderLinkingRulesController`) accepts GET and HEAD
   only and needs `_admin` read. A user without `_admin` write sees the switch disabled.
-- **Save:** `admin/saveProviderLinkingRules` (`SaveProviderLinkingRulesController`) is POST only. GET
+- **Save:** `admin/saveProviderLinkingRules` (`ProviderLinkingRulesController`) is POST only. GET
   and HEAD get 405 before anything else runs. It needs `_admin` write and is protected by
   CSRFGuard through the page's real `<form method="post">`. It redirects back to the page, so a
   reload cannot resubmit. It is registered in `MutatorActionGetRejectionContractUnitTest`.
@@ -115,7 +115,7 @@ Rules shared by every path:
 | HL7 upload hook | `MessageUploader.routeToProviders` |
 | Lab Patient Match hook (now POST only) | `mds.pageUtil.PatientMatchController` |
 | HRM assign-patient hook and provider-list update | `HrmReportMutationService.assignDemographic`, `hospitalReportManager/hrmActions.js` |
-| Admin page | `admin.web.ProviderLinkingRulesController`, `admin.web.SaveProviderLinkingRulesController`, `WEB-INF/jsp/admin/providerLinkingRules.jsp` |
+| Admin page | `admin.web.ProviderLinkingRulesController`, `WEB-INF/jsp/admin/providerLinkingRules.jsp` |
 
 **Related HRM fix.** HRM changes run under a report lock (`HRMDocumentDao.findForUpdate`). That
 lock loads the eager `matchedProviders` and `matchedDemographics` collections. Removing one of

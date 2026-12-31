@@ -559,7 +559,7 @@ bills. Pass them the `Locale` of the handler only for a text that the user just 
 ### Addresses of sections
 
 Some sections are known by the address of their directory, for example `/administration/`. This is an ordinary address:
-`ViewAdministrationIndexController` declares it together with `/administration` and `/administration/index`. When you
+`AdministrationController` declares it together with `/administration` and `/administration/index`. When you
 move such a page, look for links to the directory in menus, pop-up windows and relative links, and keep the address. Do
 not make `/section/index` the new public address, and do not add a general rule for all directories.
 

@@ -21,7 +21,7 @@
 
   SPDX-License-Identifier: GPL-3.0-or-later
 
-  Purpose: HTML5 canvas signature capture view rendered by ViewTabletSignatureController.
+  Purpose: HTML5 canvas signature capture view rendered by TabletSignatureController.
   @since 2026-12-19
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
@@ -42,8 +42,8 @@
     <script>
         var _in_window = "${carlos:forJavaScriptBlock(param.inWindow)}" === "true";
         var contextPath = "${carlos:forJavaScriptBlock(pageContext.request.contextPath)}";
-        var previewImageUrl = "${carlos:forJavaScriptBlock(pageContext.request.contextPath)}/imageRenderingServlet?source=signature_preview&signatureRequestId=${carlos:forJavaScriptBlock(carlos:forUriComponent(requestScope.signatureRequestId))}";
-        var requestIdKey = "${carlos:forJavaScriptBlock(requestScope.signatureRequestId)}";
+        var previewImageUrl = "${carlos:forJavaScriptBlock(pageContext.request.contextPath)}/imageRenderingServlet?source=signature_preview&signatureRequestId=${carlos:forJavaScriptBlock(carlos:forUriComponent(page.requestId))}";
+        var requestIdKey = "${carlos:forJavaScriptBlock(page.requestId)}";
         var storedImageUrl = "${carlos:forJavaScriptBlock(pageContext.request.contextPath)}/imageRenderingServlet?source=signature_stored&digitalSignatureId=";
     </script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/TabletSignature.js"></script>
@@ -57,11 +57,11 @@
     </div>
     <form id="signatureForm" method="POST" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/signature_pad/SaveSignatureUpload">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-        <input type="hidden" name="ModuleType" value="${carlos:forHtmlAttribute(requestScope.captureModule)}"/>
-        <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(requestScope.capturePatient)}"/>
+        <input type="hidden" name="ModuleType" value="${carlos:forHtmlAttribute(page.module)}"/>
+        <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(page.patient)}"/>
         <input type="hidden" name="saveToDB" value="${carlos:forHtmlAttribute(param.saveToDB eq 'true' ? 'true' : 'false')}"/>
         <input type="hidden" id="signatureImage" name="signatureImage" value=""/>
-        <input type="hidden" name="signatureRequestId" value="${carlos:forHtmlAttribute(requestScope.signatureRequestId)}"/>
+        <input type="hidden" name="signatureRequestId" value="${carlos:forHtmlAttribute(page.requestId)}"/>
         <input type="hidden" name="source" value="IPAD"/>
     </form>
 </body>
