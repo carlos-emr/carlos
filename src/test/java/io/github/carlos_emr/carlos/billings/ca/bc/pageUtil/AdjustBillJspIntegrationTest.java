@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.adjust.AdjustBillViewModel;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
@@ -31,10 +32,13 @@ import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -154,9 +158,43 @@ class AdjustBillJspIntegrationTest {
         assertThat(adjustBill().select("#valueDisplay").text()).isEqualTo(amount);
     }
 
+    /** Which buttons a claim has, and where each of them sends the page. */
+    @ParameterizedTest(name = "claim with status [{0}]")
+    @CsvSource({"O,saveBill Save resubmitBill Resubmit reprocessAndReSubmitBill ResubmitAndClose settleBill Settle",
+            "S,submitButton ResubmitAndClose revertToPwe RevertToPaidWithExplanation"})
+    void shouldSendThePage_toTheAddressOfTheButton(String status, String expected) throws Exception {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(101);
+        when(PATIENTS.getDemographic("101")).thenReturn(patient);
+        BILL.setBillingtype("MSP");
+        CLAIM.setBillingstatus(status);
+
+        Document page = adjustBill();
+
+        String save = JspRenderServer.CONTEXT_PATH + "/billing/CA/BC/reprocessBill";
+        Element form = page.selectFirst("form:has(input[name=correctionVersion])");
+        assertThat(form.attr("method")).isEqualToIgnoringCase("post");
+        assertThat(form.attr("action")).isEqualTo(save + "Save");
+        assertThat(form.select("button[type=submit]").stream().map(button -> button.id() + " "
+                + (button.hasAttr("formaction") ? button.attr("formaction") : form.attr("action")).substring(save.length()))
+                .collect(Collectors.joining(" "))).isEqualTo(expected);
+        assertThat(page.select("[name=submit], input[type=submit]")).isEmpty();
+    }
+
+    /** Enter in a field presses the first button of the form, also a hidden one. A disabled one does nothing. */
+    @Test
+    void shouldNotSendASettledClaim_withoutADebitRequest() throws Exception {
+        when(PATIENTS.getDemographic("101")).thenReturn(new Demographic(101));
+        BILL.setBillingtype("MSP");
+        CLAIM.setBillingstatus("S");
+
+        assertThat(adjustBill().select("#submitButton").hasAttr("disabled")).isTrue();
+    }
+
     private static Document adjustBill() throws Exception {
         return server.request(PAGE).parameter("billingmaster_no", "99").render(request -> {
-            request.setAttribute("billingmaster_no", "41");
+            request.setAttribute("adjust", new AdjustBillViewModel(CLAIM, BILL, "", ""));
+            request.setAttribute("close", false);
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
         }).assertOk().document();

@@ -570,11 +570,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // and its security object and must be a POST with _edoc write. Covered by
                     // DmsInboxManageControllerUnitTest (shouldReturn405_whenAddNewQueueIsNotPost).
                     "io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController",
-                    // BC invoice list / adjust bill (#4343): GET opens Bill Status or a bill's
-                    // adjust page;
-                    // billCheck or billingmasterNo is save intent and needs POST.
-                    // Covered by BillingReProcessBillControllerUnitTest.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
                     // BPMH form: method=save and method=print store the form and must be POST;
@@ -686,7 +681,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController",
                     "io.github.carlos_emr.carlos.admin.web.ProviderLinkingRulesController",
                     "io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
                     "io.github.carlos_emr.carlos.eform.web.PatientEFormController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",

@@ -108,9 +108,9 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 9	1	0	1	0	0	0	0	WEB-INF/jsp/billing/CA/BC/DxReference.jsp
 19	1	1	2	0	0	2	1	WEB-INF/jsp/billing/CA/BC/TeleplanSimulation.jsp
 39	1	2	5	0	0	3	1	WEB-INF/jsp/billing/CA/BC/TeleplanSubmission.jsp
-245	5	4	17	5	0	7	1	WEB-INF/jsp/billing/CA/BC/adjustBill.jsp
+233	5	4	17	5	0	7	1	WEB-INF/jsp/billing/CA/BC/adjustBill.jsp
 84	1	1	6	0	0	2	1	WEB-INF/jsp/billing/CA/BC/billReceipt.jsp
-149	2	2	12	8	0	5	1	WEB-INF/jsp/billing/CA/BC/billStatus.jsp
+149	2	2	10	8	0	5	1	WEB-INF/jsp/billing/CA/BC/billStatus.jsp
 25	1	0	0	0	0	2	0	WEB-INF/jsp/billing/CA/BC/billTransactions.jsp
 6	0	1	1	0	0	0	0	WEB-INF/jsp/billing/CA/BC/billType_frag.jsp
 43	1	2	3	5	0	6	1	WEB-INF/jsp/billing/CA/BC/billingAccountReports.jsp

@@ -114,10 +114,6 @@ public class HttpMethodGuardFilter implements Filter {
     private static final Set<String> MUTATOR_ACTION_NAMES = Set.of(
             "editform",               // Saves a form of the eForm library; the page that edits it is efmformmanageredit.
             "billingaddcode",         // FeeScheduleController (starts with "billing", not "add")
-            // reprocessBill (BC) is dual-purpose too: GET opens Bill Status or a bill's adjust page,
-            // which is how every menu, list and Edit link reaches them. BillingReProcessBillController
-            // answers 405 to any non-POST request that carries a save parameter (billCheck or billingmasterNo),
-            // so a filter-level block would only break those links (#4343).
             "documenterrorreportupload", // MOH report upload/import/apply endpoint; action also gates mutating prefixes
             "newmeasurementmap",      // MeasurementMapController
             "remapmeasurementmap",

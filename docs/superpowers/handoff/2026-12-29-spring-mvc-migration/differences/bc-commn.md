@@ -51,6 +51,14 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - A column without a value is an empty box. Before, the word "null" stood for it in the class of the page, and the page hid that word, so a patient of that name had no name on it.
   - Stored claims, reports, history and amounts are the same.
   - Tests: `WcbCorrectionControllerUnitTest`, `WcbCorrectionPageJspIntegrationTest`.
+- bc-commn-8 Adjust Bill and the list Bill Status (`/billing/CA/BC/reprocessBill`; new: `reprocessBillSave`, `reprocessBillResubmit`, `reprocessBillResubmitAndClose`, `reprocessBillSettle`, `reprocessBillRevertToPaidWithExplanation`, `reprocessBillResubmitSelected`, `reprocessBillSettleSelected`).
+  - The address of the page answers GET only and stays to the letter: reports of Teleplan that a clinic has stored link to it. With the parameters of a save it only opens the page. Each button has an address of its own.
+  - Every save ends with a redirect to the page, so a reload repeats nothing. The buttons are told apart by their address, not by their English text.
+  - Enter in a field of a settled claim does nothing. Before, it pressed the hidden button "Reprocess and Resubmit Bill" and sent the claim again.
+  - A refusal always says why, in the language of the user: a physician without payee or practitioner number (400), a bill that is gone (404), a number, day or place that cannot be read (400). Before, some of these ended with 500 or a page without a text. An amount with an exponent or `NaN` is no amount.
+  - Bill Status: a stored claim with an unreadable amount or debit request stops the save and is named with its invoice (before: 500). As before, one refused claim keeps all of them unsaved.
+  - The right is checked before the form is read. Stored claims, invoices, history, notes and amounts are the same.
+  - Tests: `AdjustBillControllerUnitTest`, `LineAmountUnitTest`, `AdjustBillJspIntegrationTest`, `BillStatusJspIntegrationTest`, `BcBillingDaoTransactionIntegrationTest`, `BcTeleplanOutgoingSyntheticIntegrationTest`, `scripts/bc-adjust-bill-date.test.js`.
 
 ## Found, not changed
 

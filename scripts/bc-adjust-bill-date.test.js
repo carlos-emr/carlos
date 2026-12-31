@@ -52,3 +52,29 @@ test('an old bill keeps a date nobody changed', () => {
   }
   assert.deepEqual(submit('260105', '260106'), REFUSED);
 });
+
+test('the button for a settled claim works only while a debit request is chosen', () => {
+  const start = PAGE.indexOf('        function checkDebitRequest() {');
+  const end = PAGE.indexOf('        function showRecord()', start);
+  assert.ok(start > 0 && end > start, 'the choice of a debit request is on the page');
+  const elements = { submitButton: { style: {}, disabled: true }, DEBITREQUEST: { style: {} } };
+  const submissionCode = { value: '0' };
+  const context = vm.createContext({
+    document: { getElementById: (id) => elements[id], forms: { reprocessBilling: { submissionCode } } },
+    ShowElementById: (id) => { elements[id].style.display = ''; },
+    HideElementById: (id) => { elements[id].style.display = 'none'; },
+  });
+  vm.runInContext(PAGE.slice(start, end), context);
+  // Enter in a field presses the first button of a form, also a hidden one, and would send the settled claim again.
+  for (const [code, works] of [['0', false], ['E', true], ['C', false]]) {
+    submissionCode.value = code;
+    context.checkDebitRequest();
+    assert.equal(!elements.submitButton.disabled, works, code);
+    assert.equal(elements.submitButton.style.display === '', works, code);
+  }
+  // An open claim has no such button.
+  delete elements.submitButton;
+  context.ShowElementById = context.HideElementById = () => {};
+  submissionCode.value = 'E';
+  assert.doesNotThrow(() => context.checkDebitRequest());
+});

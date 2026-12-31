@@ -231,11 +231,6 @@
                 });
             }
         })
-
-        function setOperation(value) {
-            let submitOperation = document.getElementById("submitOperation");
-            submitOperation.value = value;
-        }
     </script>
 
     <style>
@@ -507,8 +502,8 @@
     </div><!-- row well-->
 
 
-    <%-- Absolute: this page sets <base href> to the context root, so a relative action posted to /reprocessBill (404). --%>
-    <form name="ReProcessBillingForm" method="post" action="${pageContext.request.contextPath}/billing/CA/BC/reprocessBill">
+    <%-- Absolute: this page sets <base href> to the context root, so a relative one would miss the module. --%>
+    <form name="ReProcessBillingForm" method="post" action="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillResubmitSelected">
 
         <input type="hidden" id="hiddenFilterType" name="hiddenFilterType"
                value="<carlos:encode value='<%= request.getParameter("billTypes") != null ? request.getParameter("billTypes") : "" %>' context="htmlAttribute"/>"><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
@@ -712,12 +707,11 @@
         </table>
 
 
-        <input type="hidden" id="submitOperation" name="submitOperation" value="">
         <div class="row">
-            <button id="resubmitButton" type="submit" class="btn btn-primary"
-                    onclick="setOperation('Reprocess and Resubmit Bill')">Reprocess And Resubmit
+            <button id="resubmitButton" type="submit" class="btn btn-primary">Reprocess And Resubmit
             </button>
-            <button id="settleButton" type="submit" class="btn btn-primary" onclick="setOperation('Settle Bill')">
+            <button id="settleButton" type="submit" class="btn btn-primary"
+                    formaction="${pageContext.request.contextPath}/billing/CA/BC/reprocessBillSettleSelected">
                 Settle
             </button>
             <input class="btn d-print-none" type='button' name='print' value='Print' onClick='window.print()'>

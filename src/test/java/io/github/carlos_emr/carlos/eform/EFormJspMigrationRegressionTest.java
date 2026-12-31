@@ -118,7 +118,8 @@ class EFormJspMigrationRegressionTest {
                 .contains("fax.eformMissingContent.btnPreparingFax")
                 .contains("aria-live=\"polite\"")
                 .contains("id=\"cancel-incomplete-eform-fax\"")
-                .contains("name=\"method\" value=\"cancelStagedEFormFax\"")
+                .contains("/fax/CancelStagedEFormFax\">")
+                .doesNotContain("name=\"method\"")
                 .doesNotContainPattern("(?s)\\b(?:window\\s*\\.\\s*)?history\\s*\\.\\s*back\\s*\\(");
     }
 
