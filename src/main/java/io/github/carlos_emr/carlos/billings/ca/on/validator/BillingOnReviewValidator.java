@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
 import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.DateUtils;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -68,6 +69,10 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  */
 @org.springframework.stereotype.Component
 public class BillingOnReviewValidator {
+
+    private static final String BILL_TYPE_PARAMETER = "xml_billtype";
+    private static final String SERVICE_CODE_PARAMETER = "serviceCode";
+    private static final String GENERAL_ASSESSMENT = "A003A";
 
     /**
      * One validation message produced by the validator. Severity drives the
@@ -116,10 +121,10 @@ public class BillingOnReviewValidator {
 
         // Service-code validity.
         Date filterDate = resolveFilterDate(billReferenceDate);
-        boolean ministryBill = BillingReviewServiceParam.isMinistryBillType(request.getParameter("xml_billtype"));
+        boolean ministryBill = BillingReviewServiceParam.isMinistryBillType(request.getParameter(BILL_TYPE_PARAMETER));
         boolean ministryUnitReported = false;
         for (int i = 0; i < BillingOnConstants.FIELD_SERVICE_NUM; i++) {
-            String serviceCode = nullToEmpty(request.getParameter("serviceCode" + i));
+            String serviceCode = nullToEmpty(request.getParameter(SERVICE_CODE_PARAMETER + i));
             if (serviceCode.isEmpty()) {
                 continue;
             }
@@ -193,19 +198,19 @@ public class BillingOnReviewValidator {
             return true;
         }
         for (int i = 0; i < BillingOnConstants.FIELD_SERVICE_NUM; i++) {
-            String serviceCode = request.getParameter("serviceCode" + i);
-            String billType = request.getParameter("xml_billtype");
-            if (!"A003A".equals(serviceCode) || billType == null || !billType.matches("ODP.*")) {
+            String serviceCode = request.getParameter(SERVICE_CODE_PARAMETER + i);
+            String billType = request.getParameter(BILL_TYPE_PARAMETER);
+            if (!GENERAL_ASSESSMENT.equals(serviceCode) || billType == null || !billType.matches("ODP.*")) {
                 continue;
             }
-            BillingONCHeader1 bCh1 = bCh1Dao.getLastOHIPBillingDateForServiceCode(demoNoInt, "A003A");
+            BillingONCHeader1 bCh1 = bCh1Dao.getLastOHIPBillingDateForServiceCode(demoNoInt, GENERAL_ASSESSMENT);
             if (bCh1 == null) {
                 continue;
             }
 
             Date serviceDate;
             try {
-                serviceDate = DateUtils.parseDate(request.getParameter("service_date"), request.getLocale());
+                serviceDate = DateUtils.parseDate(request.getParameter("service_date"), LocaleUtils.resolveBundleLocale(request));
             } catch (java.text.ParseException e) {
                 MiscUtils.getLogger().warn( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         "BillingOnReviewValidator: A003A guard failed — unparseable service_date '{}'",
@@ -235,12 +240,12 @@ public class BillingOnReviewValidator {
     }
 
     private boolean hasA003AAnnualGuardCandidate(HttpServletRequest request) {
-        String billType = request.getParameter("xml_billtype");
+        String billType = request.getParameter(BILL_TYPE_PARAMETER);
         if (billType == null || !billType.matches("ODP.*")) {
             return false;
         }
         for (int i = 0; i < BillingOnConstants.FIELD_SERVICE_NUM; i++) {
-            if ("A003A".equals(request.getParameter("serviceCode" + i))) {
+            if (GENERAL_ASSESSMENT.equals(request.getParameter(SERVICE_CODE_PARAMETER + i))) {
                 return true;
             }
         }

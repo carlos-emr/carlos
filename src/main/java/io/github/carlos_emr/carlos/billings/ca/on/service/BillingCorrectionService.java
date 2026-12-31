@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.util.DateUtils;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -96,10 +97,20 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 @org.springframework.transaction.annotation.Transactional
 public class BillingCorrectionService {
 
+    private static final String VERSION_PARAMETER = "correctionVersion";
+    private static final Set<String> MINISTRY_PROGRAMS = Set.of("HCP", "RMB", "WCB");
+    private static final String BILL_TO_PARAMETER = "billTo";
+    private static final String DUE_DATE_PARAMETER = "invoiceDueDate";
+    private static final String USE_DEMOGRAPHIC_CONTACT_PARAMETER = "overrideUseDemoContact";
+    private static final String STATUS_PARAMETER = "status";
+    private static final String PAY_PROGRAM_PARAMETER = "payProgram";
+    private static final String BILLING_DATE_PARAMETER = "xml_appointment_date";
+    private static final String VISIT_DATE_PARAMETER = "xml_vdate";
+    private static final String SERVICE_CODE_PARAMETER = "servicecode";
     private static final String PROVIDER_NO_PARAMETER = "provider_no";
 
     /** A posted service code that may be shown on the refusal page; anything else is not named. */
-    private static final Pattern REFUSABLE_CODE = Pattern.compile("[A-Za-z0-9_]{1,10}");
+    private static final Pattern REFUSABLE_CODE = Pattern.compile("\\w{1,10}");
 
     // Number of editable slots follows billingONCorrection.jsp: all active items, padded to six.
     private static final int MIN_CORRECTION_ROWS = 6;
@@ -213,7 +224,7 @@ public class BillingCorrectionService {
                     + LogSafe.sanitizeForDisplay(payType) + "] must be P (payment) or R (refund)");
         }
 
-        createPaymentAndMergeHeader(bCh1, request.getLocale(), payType, paidAmt, payMethod, providerNo);
+        createPaymentAndMergeHeader(bCh1, LocaleUtils.resolveBundleLocale(request), payType, paidAmt, payMethod, providerNo);
     }
 
     /**
@@ -255,7 +266,7 @@ public class BillingCorrectionService {
                     + LogSafe.sanitizeForDisplay(rawBillingNo) + ") not found");
         }
         // Only a form rendered from this version may update the locked invoice.
-        String postedVersion = request.getParameter("correctionVersion");
+        String postedVersion = request.getParameter(VERSION_PARAMETER);
         if (postedVersion == null || postedVersion.isBlank()
                 || !postedVersion.equals(BillingOnCorrectionVersion.of(bCh1, billExtDao.getBillTo(bCh1),
                         billExtDao.getDueDate(bCh1), billExtDao.getUseBillTo(bCh1)))) {
@@ -274,7 +285,7 @@ public class BillingCorrectionService {
         }
 
         if (lines != null) {
-            applyLineCorrection(bCh1, lines, request.getLocale());
+            applyLineCorrection(bCh1, lines, LocaleUtils.resolveBundleLocale(request));
             // Recompute the header total from its own active items; refuse
             // the save if any fee fails to parse. The arithmetic lives on
             // the entity (rich-domain query) since it reads only the
@@ -303,73 +314,58 @@ public class BillingCorrectionService {
         // A bill settled by this save is settled for its corrected total, so both settlements run
         // after the items are repriced and the total recomputed above: a Ministry invoice records
         // its own payment row, any other invoice collects its outstanding third-party balance.
-        String payProgram = bCh1.getPayProgram();
-        if (bCh1.isSettled() && !BillingONCHeader1.SETTLED.equals(oldStatus)
-                && ("HCP".equals(payProgram) || "RMB".equals(payProgram) || "WCB".equals(payProgram))) {
-            recordMinistrySettlement(bCh1, loggedInInfo.getLoggedInProviderNo());
-        } else if (bCh1.isSettled() && !BillingONCHeader1.SETTLED.equals(oldStatus)) {
-            settleThirdPartyBalance(bCh1, request.getLocale(), loggedInInfo.getLoggedInProviderNo());
-        }
-
-        // Update Bill To if changed.
-        if (request.getParameter("billTo") != null) {
-            BillingONExt billExt = billExtDao.getBillTo(bCh1);
-            if (billExt != null) {
-                billExt.setValue(request.getParameter("billTo"));
-                billExtDao.merge(billExt);
+        if (bCh1.isSettled() && !BillingONCHeader1.SETTLED.equals(oldStatus)) {
+            if (MINISTRY_PROGRAMS.contains(Objects.toString(bCh1.getPayProgram(), ""))) {
+                recordMinistrySettlement(bCh1, loggedInInfo.getLoggedInProviderNo());
             } else {
-                billExt = new BillingONExt();
-                billExt.setBillingNo(bCh1.getId());
-                billExt.setDateTime(new Date());
-                billExt.setDemographicNo(bCh1.getDemographicNo());
-                billExt.setKeyVal("billTo");
-                billExt.setPaymentId(Integer.valueOf(0));
-                billExt.setStatus('1');
-                billExt.setValue(request.getParameter("billTo"));
-                billExtDao.persist(billExt);
+                settleThirdPartyBalance(bCh1, LocaleUtils.resolveBundleLocale(request), loggedInInfo.getLoggedInProviderNo());
             }
         }
 
-        // Update Due Date if changed.
-        if (request.getParameter("invoiceDueDate") != null) {
-            BillingONExt billExt = billExtDao.getDueDate(bCh1);
-            if (billExt != null) {
-                billExt.setValue(request.getParameter("invoiceDueDate"));
-                billExtDao.merge(billExt);
-            } else {
-                billExt = new BillingONExt();
-                billExt.setBillingNo(bCh1.getId());
-                billExt.setDateTime(new Date());
-                billExt.setDemographicNo(bCh1.getDemographicNo());
-                billExt.setKeyVal("dueDate");
-                billExt.setPaymentId(Integer.valueOf(0));
-                billExt.setStatus('1');
-                billExt.setValue(request.getParameter("invoiceDueDate"));
-                billExtDao.persist(billExt);
-            }
+        String billTo = request.getParameter(BILL_TO_PARAMETER);
+        if (billTo != null) {
+            saveExtension(billExtDao.getBillTo(bCh1), bCh1, BILL_TO_PARAMETER, billTo);
         }
+        String dueDate = request.getParameter(DUE_DATE_PARAMETER);
+        if (dueDate != null) {
+            saveExtension(billExtDao.getDueDate(bCh1), bCh1, "dueDate", dueDate);
+        }
+        saveUseOfBillTo(bCh1, request.getParameter(USE_DEMOGRAPHIC_CONTACT_PARAMETER));
+    }
 
-        // Update Use Bill To for Reprint if changed
-        BillingONExt billExt = billExtDao.getUseBillTo(bCh1);
-        if (billExt != null) {
-            if (request.getParameter("overrideUseDemoContact") != null) {
-                billExt.setValue(request.getParameter("overrideUseDemoContact"));
-                billExt.setStatus('1');
-                billExtDao.merge(billExt);
-            } else {
-                billExt.setStatus('0');
-                billExtDao.merge(billExt);
+    /** Changes the value of a row that is there, or adds the row. */
+    private void saveExtension(BillingONExt stored, BillingONCHeader1 invoice, String key, String value) {
+        if (stored == null) {
+            addExtension(invoice, key, value);
+        } else {
+            stored.setValue(value);
+            billExtDao.merge(stored);
+        }
+    }
+
+    private void addExtension(BillingONCHeader1 invoice, String key, String value) {
+        BillingONExt extension = new BillingONExt();
+        extension.setBillingNo(invoice.getId());
+        extension.setDateTime(new Date());
+        extension.setDemographicNo(invoice.getDemographicNo());
+        extension.setKeyVal(key);
+        extension.setPaymentId(Integer.valueOf(0));
+        extension.setStatus('1');
+        extension.setValue(value);
+        billExtDao.persist(extension);
+    }
+
+    /** Whether a reprint shows the address of the field Bill To. A box that is not ticked sends nothing and switches it off. */
+    private void saveUseOfBillTo(BillingONCHeader1 invoice, String ticked) {
+        BillingONExt stored = billExtDao.getUseBillTo(invoice);
+        if (stored != null) {
+            if (ticked != null) {
+                stored.setValue(ticked);
             }
-        } else if (request.getParameter("overrideUseDemoContact") != null) {
-            billExt = new BillingONExt();
-            billExt.setBillingNo(bCh1.getId());
-            billExt.setDateTime(new Date());
-            billExt.setDemographicNo(bCh1.getDemographicNo());
-            billExt.setKeyVal("useBillTo");
-            billExt.setPaymentId(Integer.valueOf(0));
-            billExt.setValue(request.getParameter("overrideUseDemoContact"));
-            billExt.setStatus('1');
-            billExtDao.persist(billExt);
+            stored.setStatus(ticked != null ? '1' : '0');
+            billExtDao.merge(stored);
+        } else if (ticked != null) {
+            addExtension(invoice, "useBillTo", ticked);
         }
     }
 
@@ -390,15 +386,15 @@ public class BillingCorrectionService {
 
     private boolean updateBillingONCHeader1(BillingONCHeader1 bCh1, LoggedInInfo loggedInInfo, HttpServletRequest request) {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        Locale locale = request.getLocale();
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
 
-        String status = requireParam(request, "status").substring(0, 1);
+        String status = requireParam(request, STATUS_PARAMETER).substring(0, 1);
 
         String payProgram = "";
         if (status.equals("N"))
             payProgram = "NOT";
         else
-            payProgram = request.getParameter("payProgram");
+            payProgram = request.getParameter(PAY_PROGRAM_PARAMETER);
 
         boolean nowMohPayProgram = ("HCP".equals(payProgram) || "RMB".equals(payProgram) || "WCB".equals(payProgram));
         boolean was3rdPartyPayProgram = "thirdParty".equals(request.getParameter("oldStatus"));
@@ -408,9 +404,9 @@ public class BillingCorrectionService {
             // on bad input leaves no orphan repo entry.
             Date billingDate;
             try {
-                billingDate = DateUtils.parseDate(request.getParameter("xml_appointment_date"), locale);
+                billingDate = DateUtils.parseDate(request.getParameter(BILLING_DATE_PARAMETER), locale);
             } catch (java.text.ParseException e) {
-                String rawAppt = request.getParameter("xml_appointment_date");
+                String rawAppt = request.getParameter(BILLING_DATE_PARAMETER);
                 MiscUtils.getLogger().error("Invalid billing date: {}: {}", LogSafe.sanitize(rawAppt), LogSafe.exceptionTrace(e)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                 throw new BillingValidationException(
                         "Bill correction rejected: appointment date ["
@@ -425,9 +421,9 @@ public class BillingCorrectionService {
 
             Date visitDate;
             try {
-                visitDate = DateUtils.parseDate(request.getParameter("xml_vdate"), locale);
+                visitDate = DateUtils.parseDate(request.getParameter(VISIT_DATE_PARAMETER), locale);
             } catch (java.text.ParseException e) {
-                String rawVisit = request.getParameter("xml_vdate");
+                String rawVisit = request.getParameter(VISIT_DATE_PARAMETER);
                 MiscUtils.getLogger().error("Invalid visit date: {}: {}", LogSafe.sanitize(rawVisit), LogSafe.exceptionTrace(e)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                 throw new BillingValidationException(
                         "Bill correction rejected: visit date ["
@@ -675,12 +671,12 @@ public class BillingCorrectionService {
         }
         boolean diagnosisChanged = !dx.equals(displayedDx.trim());
 
-        String serviceDateStr = request.getParameter("xml_appointment_date");
+        String serviceDateStr = request.getParameter(BILLING_DATE_PARAMETER);
         // A blank date parses to null: a bill with no billing date (an OSCAR 19 row) posts one.
         // Typed amounts are saved without a date; a blank amount needs one to be priced.
         Date serviceDate;
         try {
-            serviceDate = DateUtils.parseDate(serviceDateStr, request.getLocale());
+            serviceDate = DateUtils.parseDate(serviceDateStr, LocaleUtils.resolveBundleLocale(request));
         } catch (java.text.ParseException e) {
             MiscUtils.getLogger().error( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     "Bill item save: unparseable xml_appointment_date={}; aborting: {}",
@@ -690,16 +686,16 @@ public class BillingCorrectionService {
                     + LogSafe.sanitizeForDisplay(serviceDateStr) + "]", e);
         }
 
-        boolean ministry = !"N".equals(requireParam(request, "status").substring(0, 1))
-                && request.getParameter("payProgram") != null
-                && request.getParameter("payProgram").matches("HCP|RMB|WCB");
+        boolean ministry = !"N".equals(requireParam(request, STATUS_PARAMETER).substring(0, 1))
+                && request.getParameter(PAY_PROGRAM_PARAMETER) != null
+                && request.getParameter(PAY_PROGRAM_PARAMETER).matches("HCP|RMB|WCB");
         Set<BillingONItem> paired = Collections.newSetFromMap(new IdentityHashMap<>());
         Set<BillingONItem> kept = Collections.newSetFromMap(new IdentityHashMap<>());
         List<PostedRow> rows = new ArrayList<>();
         for (int i = 0; i < slots; i++) {
             // Pair every rendered row, cleared ones included, so pairing follows the page's order.
             BillingONItem stored = renderedLine(request, i, active, paired);
-            String serviceCodeId = request.getParameter("servicecode" + i);
+            String serviceCodeId = request.getParameter(SERVICE_CODE_PARAMETER + i);
             String unit = request.getParameter("billingunit" + i);
             String fee = request.getParameter("billingamount" + i);
             boolean hasEdits = serviceCodeId != null || unit != null || fee != null
@@ -870,8 +866,8 @@ public class BillingCorrectionService {
             // A legacy item already missing its code can be explicitly replaced. Its unchanged
             // blank code does not express an intent to remove the item.
             BillingONItem candidate = active.get(slot);
-            String editedCode = request.getParameter("servicecode" + slot);
-            String version = request.getParameter("correctionVersion");
+            String editedCode = request.getParameter(SERVICE_CODE_PARAMETER + slot);
+            String version = request.getParameter(VERSION_PARAMETER);
             if (nullToEmpty(candidate.getServiceCode()).isEmpty() && editedCode != null && !editedCode.isBlank()
                     && version != null && !version.isBlank()
                     && Objects.equals(renderedUnits, nullToEmpty(candidate.getServiceCount()))
@@ -885,13 +881,13 @@ public class BillingCorrectionService {
         if (renderedUnits == null || renderedFee == null) {
             // A narrow legacy caller omits both NULL originals. Only a current version, unique code
             // and complete edit identify that exact stored row without treating a missing value as blank.
-            String version = request.getParameter("correctionVersion");
+            String version = request.getParameter(VERSION_PARAMETER);
             BillingONItem candidate = active.get(slot);
             String editedUnits = request.getParameter("billingunit" + slot);
             if (renderedUnits == null && renderedFee == null && version != null && !version.isBlank()
                     && renderedCode.equals(candidate.getServiceCode())
                     && candidate.getServiceCount() == null && candidate.getFee() == null
-                    && renderedCode.equals(request.getParameter("servicecode" + slot))
+                    && renderedCode.equals(request.getParameter(SERVICE_CODE_PARAMETER + slot))
                     && editedUnits != null && editedUnits.matches("\\d+") && request.getParameter("billingamount" + slot) != null
                     && active.stream().filter(item -> renderedCode.equals(item.getServiceCode())).count() == 1
                     && paired.add(candidate)) {
@@ -1014,7 +1010,7 @@ public class BillingCorrectionService {
      * entry from sentinel-string mismatches).
      */
     private boolean hasInvoiceChanged(BillingONCHeader1 bCh1, HttpServletRequest request) {
-        Locale locale = request.getLocale();
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
 
         String admissionDateStr;
         String billingDateStr;
@@ -1031,17 +1027,17 @@ public class BillingCorrectionService {
         }
 
         String manualReview = request.getParameter("m_review") != null ? "Y" : "";
-        String status = requireParam(request, "status").substring(0, 1);
+        String status = requireParam(request, STATUS_PARAMETER).substring(0, 1);
 
         // Legacy rows can hold NULL where the page posts "": both read as blank.
         return differs(bCh1.getStatus(), status)
-                || differs(bCh1.getPayProgram(), request.getParameter("payProgram"))
+                || differs(bCh1.getPayProgram(), request.getParameter(PAY_PROGRAM_PARAMETER))
                 || differs(bCh1.getRefNum(), request.getParameter("rdohip"))
                 || differs(bCh1.getVisitType(), request.getParameter("visittype"))
-                || differs(admissionDateStr, request.getParameter("xml_vdate"))
+                || differs(admissionDateStr, request.getParameter(VISIT_DATE_PARAMETER))
                 || differs(bCh1.getFaciltyNum(), request.getParameter("clinic_ref_code"))
                 || differs(bCh1.getManReview(), manualReview)
-                || differs(billingDateStr, request.getParameter("xml_appointment_date"))
+                || differs(billingDateStr, request.getParameter(BILLING_DATE_PARAMETER))
                 || differs(bCh1.getComment(), request.getParameter("comment"))
                 || differs(bCh1.getProviderNo(), request.getParameter(PROVIDER_NO_PARAMETER))
                 || differs(bCh1.getLocation(), request.getParameter("xml_slicode"))

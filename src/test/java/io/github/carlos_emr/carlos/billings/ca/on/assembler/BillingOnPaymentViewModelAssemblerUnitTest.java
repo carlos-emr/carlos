@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.model.RaDetail;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
+import jakarta.servlet.jsp.jstl.core.Config;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -53,6 +54,7 @@ import java.math.BigDecimal;
 import java.util.Date;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -188,6 +190,33 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         BillingOnPaymentViewModel vm = assembleInToronto(req);
 
         assertThat(vm.getErrorMsg()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @DisplayName("should refuse the dates in the language of the page, not in that of the browser")
+    @CsvSource(delimiter = '|', textBlock = """
+            yesterday  | 2026-03-09 | Date non valide
+            2026-03-09 | 2026-03-08 | La date de fin précède la date de début
+            """)
+    void shouldRefuseTheDates_inTheLanguageThatTheUserHasChosen(String from, String to, String refusal) {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader("Accept-Language", "en-CA");
+        Config.set(req.getSession(), Config.FMT_LOCALE, Locale.CANADA_FRENCH);
+        req.setParameter("startDateText", from);
+        req.setParameter("endDateText", to);
+
+        assertThat(assembler.assemble(req, loggedInInfo, false, false).getErrorMsg()).isEqualTo(refusal);
+    }
+
+    @Test
+    @DisplayName("should suggest dates that can be sent back if CARLOS does not have the language of the browser")
+    void shouldSuggestDatesInDigits_whenTheBrowserIsPersian() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader("Accept-Language", "fa-IR");
+
+        BillingOnPaymentViewModel vm = assembler.assemble(req, loggedInInfo, false, false);
+
+        assertThat(List.of(vm.getStartDateStr(), vm.getEndDateStr())).allMatch(date -> date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"));
     }
 
     @Test

@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
+import jakarta.servlet.jsp.jstl.core.Config;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -46,6 +47,7 @@ import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.math.BigDecimal;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doReturn;
@@ -286,6 +288,9 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
     @Test
     void shouldMergeHeader_afterCreatingThirdPartyPayment() {
         BillingCorrectionService service = newService();
+        // The digits of the dates are those of the page, not of the browser.
+        mockRequest.addHeader("Accept-Language", "fa-IR");
+        Config.set(mockRequest.getSession(), Config.FMT_LOCALE, Locale.CANADA_FRENCH);
         mockRequest.setParameter("billing_no", "12345");
         mockRequest.setParameter("amtPaid", "100.00");
         mockRequest.setParameter("payMethod", "CASH");
@@ -304,7 +309,7 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
         inOrder.verify(bCh1Dao).findForUpdate(12345);
         inOrder.verify(bPaymentDao).createPayment(
                 Mockito.same(bCh1),
-                Mockito.eq(mockRequest.getLocale()),
+                Mockito.eq(Locale.CANADA_FRENCH),
                 Mockito.eq("P"),
                 Mockito.eq(new BigDecimal("100.00")),
                 Mockito.eq("CASH"),
@@ -312,6 +317,8 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
         inOrder.verify(bCh1Dao).merge(Mockito.same(bCh1));
         verify(billExtDao).setExtItem(Mockito.eq(12345), Mockito.eq(700052),
                 Mockito.eq(BillingONExtDao.KEY_PAYMENT), Mockito.eq("100.00"), Mockito.any(), Mockito.eq('1'));
+        verify(billExtDao).setExtItem(Mockito.eq(12345), Mockito.eq(700052), Mockito.eq(BillingONExtDao.KEY_PAY_DATE),
+                Mockito.matches("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(:[0-9]{2})?"), Mockito.any(), Mockito.eq('1'));
     }
 
     @Test

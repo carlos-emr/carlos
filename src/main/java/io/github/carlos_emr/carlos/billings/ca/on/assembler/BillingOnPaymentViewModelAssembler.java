@@ -82,6 +82,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 @org.springframework.stereotype.Service
 public class BillingOnPaymentViewModelAssembler {
 
+    private static final String WHITE_ROW = "myWhite";
+    private static final String PURPLE_ROW = "myPurple";
     private static final BigDecimal ZERO = new BigDecimal("0.00");
 
     private final SecurityInfoManager security;
@@ -134,7 +136,7 @@ public class BillingOnPaymentViewModelAssembler {
                                               boolean isTeamBillingOnly) {
         String curProviderNo = loggedInInfo == null ? null : loggedInInfo.getLoggedInProviderNo();
         if (curProviderNo == null || curProviderNo.isBlank()) throw new SecurityException("Missing provider");
-        Locale locale = request.getLocale();
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
         Calendar cal = Calendar.getInstance();
         String today = DateUtils.formatDate(cal, locale);
 
@@ -301,7 +303,7 @@ public class BillingOnPaymentViewModelAssembler {
             return;
         }
 
-        String rowColor = "myWhite";
+        String rowColor = WHITE_ROW;
         int curBillingNo = 0;
         BillingONItem prevItem = null;
 
@@ -369,7 +371,7 @@ public class BillingOnPaymentViewModelAssembler {
                 serviceDate = nullToEmpty(rad.getServiceDate());
                 demographicName = d == null ? "" : d.getFormattedName();
                 billStatus = nullToEmpty(bCh1.getStatus());
-                rowColor = "myWhite".equals(rowColor) ? "myPurple" : "myWhite";
+                rowColor = WHITE_ROW.equals(rowColor) ? PURPLE_ROW : WHITE_ROW;
             }
 
             BigDecimal feeAmt = ZERO;
@@ -441,10 +443,10 @@ public class BillingOnPaymentViewModelAssembler {
             return false;
         }
 
-        String rowColor = "myWhite";
+        String rowColor = WHITE_ROW;
         for (BillingONPremium bPremium : premiumList) {
             numItems++;
-            rowColor = "myWhite".equals(rowColor) ? "myPurple" : "myWhite";
+            rowColor = WHITE_ROW.equals(rowColor) ? PURPLE_ROW : WHITE_ROW;
 
             // Read-side default — neither nullToEmpty nor isEmpty() can
             // throw, so the legacy NumberFormatException catch here was
@@ -530,7 +532,7 @@ public class BillingOnPaymentViewModelAssembler {
 
         Map<Integer, BillingPaymentLedger> fullLedgers = fullLedgers(ptList, paymentsByBillingNo);
 
-        String rowColor = "myWhite";
+        String rowColor = WHITE_ROW;
         for (BillingONCHeader1 bCh1 : ptList) {
             BillingPaymentLedger fullLedger = fullLedgers.get(bCh1.getId());
             if (fullLedger == null) {
@@ -548,7 +550,7 @@ public class BillingOnPaymentViewModelAssembler {
                 continue;
             }
             num3rdItems++;
-            rowColor = "myWhite".equals(rowColor) ? "myPurple" : "myWhite";
+            rowColor = WHITE_ROW.equals(rowColor) ? PURPLE_ROW : WHITE_ROW;
 
             String billingDateStr = DateUtils.formatDate(bCh1.getBillingDate(), locale);
             Integer demoNo = bCh1.getDemographicNo();

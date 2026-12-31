@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.commn.model.RaDetail;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.util.DateUtils;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -332,7 +333,7 @@ public class BillingOnCorrectionViewModelAssembler {
                     bCh1.getPayProgram() == null ? "" : bCh1.getPayProgram(), clinicSite);
         }
 
-        Locale locale = request.getLocale();
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
         b.createTimestamp(DateUtils.formatDateTime(bCh1.getTimestamp(), locale));
         b.demoNo(bCh1.getDemographicNo() == null ? "" : bCh1.getDemographicNo().toString())
                 .demoName(bCh1.getDemographicName() == null ? "" : bCh1.getDemographicName())

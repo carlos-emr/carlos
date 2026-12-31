@@ -117,7 +117,7 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
      *         the JSP renders a stub header + "N/A" placeholders in that case.
      */
     public BillingOnThirdPartyInvoiceViewModel assemble(HttpServletRequest request, LoggedInInfo loggedInInfo) {
-        Locale locale = request.getLocale();
+        Locale locale = LocaleUtils.resolveBundleLocale(request);
         String invoiceNoStr = request.getParameter("billingNo");
         Integer invoiceNo = null;
         boolean invoiceParseError = false;
