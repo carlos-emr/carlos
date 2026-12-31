@@ -330,7 +330,7 @@
       "sources": [
         "src/test/java/io/github/carlos_emr/carlos/documentManager/DocumentAttachUnavailableConsultUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationAttachmentsNotIncludedUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPrintPacketControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPacketAssemblerServiceUnitTest.java"
       ],
       "implementation": "Add persisted attachment/permission interleavings under the consultation lock and real preview/print/fax packet assertions, using capture-only fax fixtures.",
       "cases": "Unavailable FORM/HRM rows retained on unrelated saves; deliberate visible removal works; new hidden/foreign attachment refused; regional restrictions; permissions change between picker and submit; missing reports; localized omission notice in every output; no hidden ID/title/type/count disclosure.",

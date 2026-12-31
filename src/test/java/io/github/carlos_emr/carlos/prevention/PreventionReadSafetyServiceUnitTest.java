@@ -24,8 +24,6 @@ package io.github.carlos_emr.carlos.prevention;
 
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
-import io.github.carlos_emr.carlos.utility.XmlUtils;
-import java.io.InputStream;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.util.TablesNamesFinder;
@@ -33,7 +31,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.w3c.dom.Element;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -46,9 +43,14 @@ import static org.mockito.Mockito.*;
  */
 @Tag("unit")
 class PreventionReadSafetyServiceUnitTest {
-    private static final String FLU_TEMPLATE = "/indicatorXMLTemplates/flu_immunization_bonus.xml";
-    private static final String INDICATOR_QUERY = "indicatorQuery";
-    private static final String DRILL_DOWN_QUERY = "drillDownQuery";
+    private static final String DASHBOARD_FILTER = " FROM demographic d JOIN preventions p ON p.demographic_no = d.demographic_no"
+            + " WHERE d.provider_no LIKE '${provider}'"
+            + " AND p.prevention_date BETWEEN DATE_SUB(NOW(), INTERVAL 1 YEAR)"
+            + " AND STR_TO_DATE(CONCAT(YEAR(NOW()), '-12-31'), '%Y-%m-%d')";
+    private static final String INDICATOR_QUERY = "SELECT COUNT(*)" + DASHBOARD_FILTER;
+    private static final String DRILL_DOWN_QUERY = "SELECT d.demographic_no" + DASHBOARD_FILTER
+            + " AND EXISTS (SELECT 1 FROM billing_on_cheader1 h JOIN billing_on_item i ON h.id = i.ch1_id"
+            + " WHERE h.demographic_no = d.demographic_no)";
     private static final Integer PATIENT = 7;
 
     // MariaDB 11.8 accepts infix MOD. JSqlParser 5.4 accepts MOD(...) but rejects this spelling.
@@ -68,17 +70,15 @@ class PreventionReadSafetyServiceUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {INDICATOR_QUERY, DRILL_DOWN_QUERY})
-    void shouldRecognizePreventionsTable_inShippedFluDashboardQuery(String definition) throws Exception {
-        assertThat(PreventionReadSafetyService.readsPreventions(shippedFluQuery(definition))).isTrue();
+    void shouldRecognizePreventionsTable_inDashboardQuery(String sql) {
+        assertThat(PreventionReadSafetyService.readsPreventions(sql)).isTrue();
     }
 
     @Test
-    void shouldReadSameBaseTablesAsMariaDb_forShippedFluDashboardQueries() throws Exception {
-        // MariaDB 11.8 EXPLAIN EXTENDED of both definitions, with representative template parameters,
-        // resolved exactly these base tables (issue #6344).
-        assertThat(SqlTableReferences.tableNames(shippedFluQuery(INDICATOR_QUERY)))
+    void shouldIdentifyJoinedAndNestedTables_inDashboardQueries() {
+        assertThat(SqlTableReferences.tableNames(INDICATOR_QUERY))
                 .containsExactlyInAnyOrder("demographic", "preventions");
-        assertThat(SqlTableReferences.tableNames(shippedFluQuery(DRILL_DOWN_QUERY)))
+        assertThat(SqlTableReferences.tableNames(DRILL_DOWN_QUERY))
                 .containsExactlyInAnyOrder("demographic", "preventions", "billing_on_cheader1", "billing_on_item");
     }
 
@@ -165,11 +165,10 @@ class PreventionReadSafetyServiceUnitTest {
     }
 
     @Test
-    void shouldPermitShippedFluDashboards_withoutInspectingPatientCharts() throws Exception {
+    void shouldPermitDashboardQueries_withoutInspectingPatientCharts() {
         PreventionDao dao = mock(PreventionDao.class);
         var safety = new PreventionReadSafetyService(dao);
-        for (String definition : new String[] {INDICATOR_QUERY, DRILL_DOWN_QUERY}) {
-            String sql = shippedFluQuery(definition);
+        for (String sql : new String[] {INDICATOR_QUERY, DRILL_DOWN_QUERY}) {
             assertThatCode(() -> safety.requireSafeSql(sql, null)).doesNotThrowAnyException();
         }
         verifyNoInteractions(dao);
@@ -255,17 +254,5 @@ class PreventionReadSafetyServiceUnitTest {
         PreventionDao dao = mock(PreventionDao.class);
         new PreventionReadSafetyService(dao).requireSafeSql("select * from allergies", null);
         verifyNoInteractions(dao);
-    }
-
-    /**
-     * Reads a shipped influenza definition from the packaged template, as the dashboard does: the DOM
-     * text content, which drops the XML comments and unescapes {@code &lt;}.
-     */
-    private static String shippedFluQuery(String definition) throws Exception {
-        try (InputStream source = PreventionReadSafetyServiceUnitTest.class.getResourceAsStream(FLU_TEMPLATE)) {
-            assertThat(source).as(FLU_TEMPLATE).isNotNull();
-            Element section = (Element) XmlUtils.toDocument(source).getElementsByTagName(definition).item(0);
-            return section.getElementsByTagName("query").item(0).getTextContent();
-        }
     }
 }

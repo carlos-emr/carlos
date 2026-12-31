@@ -43,6 +43,8 @@ class EmailComposeSendResultJspIntegrationTest {
     static Path directory;
     private static final String FORM_MESSAGES = "/WEB-INF/jsp/test/emailFormMessages.jsp";
     private static final String CONSENT = "/WEB-INF/jsp/test/emailConsent.jsp";
+    private static final String BUTTONS = "/WEB-INF/jsp/test/emailButtons.jsp";
+    private static final String ENCRYPTION = "/WEB-INF/jsp/test/emailEncryption.jsp";
     private static JspRenderServer server;
 
     @BeforeAll
@@ -50,8 +52,7 @@ class EmailComposeSendResultJspIntegrationTest {
         String source = Files.readString(COMPOSE);
         String panel = between(source, "<%-- the confirmation tags. --%>", "<script type=\"text/javascript\">");
         String closing = between(source, "// After sending email", "// Convert attachment size into kb/mb");
-        String passwordNote = between(source, "<div class=\"error-message\" id=\"emailPDFPasswordError\">",
-                "<label class=\"col-form-label\" for=\"emailPDFPasswordClue\">");
+        String passwordNote = between(source, "<div class=\"error-message\" id=\"emailPDFPasswordError\">", "</c:otherwise>");
         String consent = "<form>" + between(source, "<div class=\"card-footer\">", "</div>");
         server = JspRenderServer.builder(directory)
                 .file(FORM_MESSAGES, HEADER + between(source, "<c:if test=\"${requestScope.recipientCheckUnavailable}\">",
@@ -60,8 +61,16 @@ class EmailComposeSendResultJspIntegrationTest {
                 .file(PAGE, HEADER + """
                         <fmt:message key="email.compose.msg.windowClosing" var="emailComposeWindowClosing"/>
                         <div><div>""" + panel + "<script>" + closing + "</script>")
-                .file(PASSWORD_PAGE, HEADER + "<form><div><div>" + passwordNote + "</div></div></form>")
-                .jsp(PAGE, FORM_MESSAGES, PASSWORD_PAGE, CONSENT)
+                .file(PASSWORD_PAGE, HEADER + "<form><div><div>" + passwordNote + "</form>")
+                .file(BUTTONS, HEADER + """
+                        <fmt:message key="email.compose.btn.close" var="emailComposeClose"/>
+                        <fmt:message key="email.compose.btn.cancel" var="emailComposeCancel"/>
+                        <fmt:message key="email.compose.btn.send" var="emailComposeSend"/>
+                        <form>""" + between(source, "<div class=\"container mt-4\" id=\"form-control-buttons\">", "</form>") + "</form>")
+                .file(ENCRYPTION, HEADER + "<form>" + between(source,
+                        "<div class=\"card-body ${ isEmailEncrypted ? '' : 'd-none' }\" id=\"encryptionOptions\">",
+                        "<div class=\"card mt-4\">") + "</form>")
+                .jsp(PAGE, FORM_MESSAGES, PASSWORD_PAGE, CONSENT, BUTTONS, ENCRYPTION)
                 .start();
     }
 
@@ -168,6 +177,14 @@ class EmailComposeSendResultJspIntegrationTest {
     }
 
     @Test
+    @DisplayName("should say that an attachment of the sent email is left out")
+    void shouldSayThatAnAttachmentIsMissing_whenItIsNoLongerThePatients() throws Exception {
+        assertThat(server.render(FORM_MESSAGES, request -> request.setAttribute("emailAttachmentsLeftOut", true))
+                .assertOk().document().select("#emailAttachmentsLeftOutMessage[role=alert]").text())
+                .contains("no longer in this patient's chart", "left out");
+    }
+
+    @Test
     @DisplayName("should say nothing above the form before the first send")
     void shouldSayNothingAboveTheForm_beforeTheFirstSend() throws Exception {
         assertThat(server.render(FORM_MESSAGES, _ -> { }).assertOk().document().select("[role=alert]")).isEmpty();
@@ -197,5 +214,37 @@ class EmailComposeSendResultJspIntegrationTest {
         var chosen = server.render(PASSWORD_PAGE, request -> request.setAttribute("emailPasswordProposed", false))
                 .assertOk().document();
         assertThat(chosen.select("#emailPDFPasswordProposed, input[name=emailPasswordProposed]")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should show the encrypted message and the password only to those who may write email")
+    void shouldSayWhoSeesTheEncryptedPart_whenTheEmailIsOnlyViewed() throws Exception {
+        var composed = server.render(ENCRYPTION, request -> {
+            request.setAttribute("isEmailEncrypted", true);
+            request.setAttribute("encryptedMessageEmail", "FAKE-encrypted message");
+            request.setAttribute("emailPDFPassword", "FAKE-own password");
+        }).assertOk().document();
+        assertThat(composed.select("#encryptedMessage").val()).isEqualTo("FAKE-encrypted message");
+        assertThat(composed.select("#emailPDFPassword").val()).isEqualTo("FAKE-own password");
+        assertThat(composed.select("#encryptedPartNotShownMessage")).isEmpty();
+
+        var viewed = server.render(ENCRYPTION, request -> {
+            request.setAttribute("isEmailEncrypted", true);
+            request.setAttribute("emailViewOnly", true);
+            request.setAttribute("emailPDFPasswordClue", "FAKE-own clue");
+        }).assertOk().document();
+        assertThat(viewed.select("#encryptedPartNotShownMessage").text())
+                .isEqualTo("This window shows the encrypted message and the password only to users who may write email.");
+        assertThat(viewed.select("#encryptedMessage, #emailPDFPassword")).isEmpty();
+        assertThat(viewed.select("#emailPDFPasswordClue").val()).isEqualTo("FAKE-own clue");
+    }
+
+    @Test
+    @DisplayName("should offer Send while composing, and only Close when a sent email is viewed from the chart")
+    void shouldOfferOnlyClose_whenTheEmailIsOnlyViewed() throws Exception {
+        assertThat(server.render(BUTTONS, _ -> { }).assertOk().document().select("button").eachText())
+                .containsExactly("Send", "Cancel");
+        assertThat(server.render(BUTTONS, request -> request.setAttribute("emailViewOnly", true))
+                .assertOk().document().select("button").eachText()).containsExactly("Close");
     }
 }

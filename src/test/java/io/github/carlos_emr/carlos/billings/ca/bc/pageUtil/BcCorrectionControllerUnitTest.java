@@ -204,11 +204,21 @@ class BcCorrectionControllerUnitTest {
 
     @Test
     void shouldNotShowTheBill_whenItsPatientIsLocked() throws Exception {
+        when(corrections.rowState(101)).thenReturn(STATE);
         lockPatient();
 
         assertThat(send("GET", OPEN, Map.of("billing_no", "101")).getStatus()).isEqualTo(403);
         assertThat(shown("correctionInvoiceNumber")).isNull();
-        verify(corrections, never()).rowState(anyInt());
+        assertThat(shown("correctionRowState")).isNull();
+    }
+
+    @Test
+    void shouldNotShowTheBill_whenItNamesNoPatient() throws Exception {
+        when(corrections.rowState(4711)).thenReturn(STATE);
+        when(corrections.invoicePatient(4711)).thenReturn(null);
+
+        assertThat(send("GET", OPEN, Map.of("billing_no", "4711")).getStatus()).isEqualTo(403);
+        assertThat(shown("correctionRowState")).isNull();
     }
 
     // The check of what was entered

@@ -2746,7 +2746,8 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         note.setDemographic_no(demographicNo);
 
         note.setNote("");
-        if (StringUtils.isNotBlank(appointmentNo)) {
+        // The chart and stored notes write 0 for "no appointment".
+        if (StringUtils.isNotBlank(appointmentNo) && !"0".equals(appointmentNo)) {
             int id = Integer.parseInt(appointmentNo);
             if (id <= 0) throw new IllegalArgumentException("Invalid appointment");
             Appointment appointment = SpringUtils.getBean(OscarAppointmentDao.class).find(id);

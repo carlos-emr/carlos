@@ -69,7 +69,11 @@ class PackageStorageMatrixIntegrationTest {
         Path site = root == null ? sample : Path.of(root);
         if (root == null) {
             var generation = new SampleGeneration(site, 1);
-            generation.add(SamplePackage.of("visit-check").edit("assets/storage.json", storage -> storage.remove("backend")), "active", _ -> { });
+            // Bindings outlive the test patients. Other fixtures use visit-check with a continued writer.
+            generation.add(SamplePackage.of("visit-check")
+                    .edit("manifest.json", manifest -> manifest.put("id", "matrix-visit"))
+                    .edit(SamplePackage.QUESTIONNAIRE, form -> form.put("url", "https://carlos-emr.github.io/native-forms/Questionnaire/matrix-visit"))
+                    .edit("assets/storage.json", storage -> storage.remove("backend")), "active", _ -> { });
             generation.useWithoutInventory();
         }
         var failures = new ArrayList<String>();

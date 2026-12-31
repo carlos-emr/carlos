@@ -145,6 +145,8 @@ import.
 - For 19 tables (16 in both provinces, three more in BC) the `*` is always written out, and the
   report stops if one of the table's own CARLOS columns is missing. When a template is checked
   without a database, the packaged column list stands in.
+- On `provider` and `providerArchive`, which most reports join, `*` is written out as every column but
+  the hidden `comments`.
 - On `casemgmt_note` and `DigitalSignature`, which hide a column of CARLOS itself, `*` is refused.
   Name the columns.
 - `*` over a `USING` or `NATURAL` join shows a shared column once, so it cannot be written out as a
@@ -386,6 +388,8 @@ What users notice:
   or `OscarJob` are now refused, in addition to the tables PR #3339 already refused.
 - `SELECT *` on `casemgmt_note` or `DigitalSignature` is refused by the database. Name the columns
   instead, for example `SELECT note_id, demographic_no, observation_date, note FROM casemgmt_note`.
+- `SELECT *` on `provider` or `providerArchive` shows every column but `comments`. A query that names
+  `comments` is refused.
 - A column that an OSCAR 19 import left behind (`import_archived_...`) can no longer be read on any
   table. `*` leaves it out, and a saved query or template that names one is refused. A database
   administrator can still read it.

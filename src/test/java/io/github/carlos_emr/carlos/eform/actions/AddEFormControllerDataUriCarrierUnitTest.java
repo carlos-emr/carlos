@@ -470,7 +470,47 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepVerifiedStamp_whenStaffResaveAnotherAuthorsRevision() {
+    void shouldKeepVerifiedStamp_whenStaffResaveAnotherAuthorsRevision() throws Exception {
+        openCopyWithStampOf900003("900003");
+        mockRequest.setParameter("current_user_id", "900003");
+
+        newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages());
+
+        assertThat(savedForm().getStampSigner()).isEqualTo("900003");
+        assertThat(storedValue("current_user_id")).isEqualTo("900003");
+    }
+
+    @Test
+    void shouldSaveWithoutSigner_whenTheCopyPredatesRecordedSigners() throws Exception {
+        openCopyWithStampOf900003(null);
+        // A form may show the field twice.
+        mockRequest.setParameter("current_user_id", "900003", "900003");
+
+        newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages());
+
+        assertThat(savedForm().getStampSigner()).isNull();
+        assertThat(storedValue("current_user_id")).isEqualTo("900003");
+    }
+
+    @Test
+    void shouldRefuseTheStamp_whenItsFieldsNameTwoProviders() {
+        openCopyWithStampOf900003("900003");
+        mockRequest.setParameter("current_user_id", "900003", "900004");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(AddEFormController.class)
+                .execute(mockRequest, mockResponse, PageRequests.messages()))
+                .isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(mockEformDataManager);
+    }
+
+    private EForm savedForm() {
+        var saved = ArgumentCaptor.forClass(EForm.class);
+        verify(mockEformDataManager).saveEformData(eq(mockLoggedInInfo), saved.capture());
+        return saved.getValue();
+    }
+
+    /** The page was opened from a copy that staff saved last and that carries the stamp of provider 900003. */
+    private void openCopyWithStampOf900003(String recordedSigner) {
         var data = mock(EFormDataDao.class);
         var values = mock(EFormValueDao.class);
         registerMock(EFormDataDao.class, data);
@@ -479,7 +519,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
         prior.setFormId(1);
         prior.setDemographicId(123);
         prior.setProviderNo("staff2");
-        prior.setStampSigner("900003");
+        prior.setStampSigner(recordedSigner);
         when(data.find(41)).thenReturn(prior);
         EFormValue field = new EFormValue();
         field.setVarName("current_user_id");
@@ -487,13 +527,5 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
         when(values.findByFormDataIdAndKey(41, "current_user_id")).thenReturn(field);
         mockRequest.setParameter(EFormSubmissionGuard.PARAMETER, EFormSubmissionGuard.issue(
                 mockRequest.getSession(), "1", "123", new EFormSubmissionGuard.CopySource(41, Set.of())));
-        mockRequest.setParameter("current_user_id", "900003");
-
-        newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages());
-
-        var saved = ArgumentCaptor.forClass(EForm.class);
-        verify(mockEformDataManager).saveEformData(eq(mockLoggedInInfo), saved.capture());
-        assertThat(saved.getValue().getStampSigner()).isEqualTo("900003");
-        assertThat(storedValue("current_user_id")).isEqualTo("900003");
     }
 }

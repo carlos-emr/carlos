@@ -8217,8 +8217,8 @@
       "mutates": [
         "gstControl"
       ],
-      "notes": "Eleven Ontario billing regression steps: GST report, All Providers EA, Visit Report and Larry Kain, private code GST, Manage Billing Form, GST rates, service fee editing, premium codes, shipped bonus indicators, disease registry refusal and shared favourites.",
-      "fixtures": "Runs against a disposable installed ON instance with FAKE patients, providers, billing rows, settings, dashboard and favourites. Snapshots and restores clinic-wide GST rates. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). No Ministry transmission. Cleans up and verifies owned fixture rows. Uses the installed WAR's indicator template bytes."
+      "notes": "Eleven Ontario billing regression steps: GST report, All Providers EA, Visit Report and Larry Kain, private code GST, Manage Billing Form, GST rates, service fee editing, premium codes, synthetic billing indicators, disease registry refusal and shared favourites.",
+      "fixtures": "Runs against a disposable installed ON instance with FAKE patients, providers, billing rows, settings, dashboard and favourites. Seeds three synthetic indicator definitions scoped to the test patients. Snapshots and restores clinic-wide GST rates. The check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). No Ministry transmission. Cleans up and verifies owned fixture rows."
     },
     {
       "name": "billing-on-issue-7141",

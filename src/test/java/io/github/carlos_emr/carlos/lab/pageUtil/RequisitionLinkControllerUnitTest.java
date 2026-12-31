@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.lab.pageUtil;
 
+import java.util.List;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +33,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.LabRequestReportLinkDao;
 import io.github.carlos_emr.carlos.lab.service.RequisitionLinkService;
+import io.github.carlos_emr.carlos.lab.service.RequisitionLinkService.Requisition;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -83,6 +86,8 @@ class RequisitionLinkControllerUnitTest {
 
     @Test
     void shouldTakeTheLinkAway_whenTheEmptyEntryIsChosen() throws Exception {
+        when(requisitions.unlink("hl7TextMessage", 42)).thenReturn(true);
+
         assertThat(pages.send(choose("-1")).getForwardedUrl()).isEqualTo(CLOSE);
 
         verify(requisitions).unlink("hl7TextMessage", 42);
@@ -96,6 +101,21 @@ class RequisitionLinkControllerUnitTest {
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/lab/LinkReq.jsp");
 
         assertThat(request.getAttribute("requisitionGone")).isEqualTo(true);
+    }
+
+    @Test
+    void shouldOfferTheRequisitions_ofTheReport() throws Exception {
+        List<Requisition> offered = List.of(new Requisition("eform_data", 7, "FAKE blood tests", "2026-03-04", "FAKE"));
+        when(requisitions.findRequisitionsFor("hl7TextMessage", 42, "4410")).thenReturn(offered);
+        MockHttpServletRequest request = pages.signedIn("GET", "/lab/ViewLinkReq");
+        request.setParameter("table", "hl7TextMessage");
+        request.setParameter("rptid", "42");
+        request.setParameter("demographicNo", "4410");
+        request.setParameter("reqid", "");
+
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/lab/LinkReq.jsp");
+
+        assertThat(request.getAttribute("requisitions")).isEqualTo(offered);
     }
 
     @Test

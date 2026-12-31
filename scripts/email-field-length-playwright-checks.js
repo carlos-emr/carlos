@@ -88,6 +88,13 @@ async function workflow(session) {
 
   const compose = await context.newPage();
   h.wireStrictPage(compose, 'email-compose', session.recorder);
+  await session.step('the link "View" of the chart opens the logged email', async () => {
+    await h.gotoApp(compose, config.baseUrl, `/email/ViewSentEmail?logId=${logId}`);
+    await h.assertNotErrorPage(compose, 'sent email page');
+    const subject = compose.locator('#subjectEmail');
+    h.assert(await subject.inputValue() === marker, 'the sent email did not open with its subject');
+    h.assert(await compose.locator('#btnSend').isVisible(), 'the sent email cannot be sent again from the chart');
+  });
   await openResend(compose, config.baseUrl, logId);
   await h.assertNotErrorPage(compose, 'email compose page');
   h.assert(await compose.locator('#subjectEmail').inputValue() === marker,

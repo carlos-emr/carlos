@@ -868,6 +868,7 @@
 /eform/visualEformEditor	GET	io.github.carlos_emr.carlos.eform.gate.ViewVisualEFormEditorController#visualEformEditor	sign-in	-
 /eforms/delGroup	POST	io.github.carlos_emr.carlos.eform.actions.DeleteGroupController#execute	right:_admin.eform,_admin:w	-
 /eforms/removeFromGroup	POST	io.github.carlos_emr.carlos.eform.actions.RemoveFromGroupController#execute	right:_admin.eform,_admin:w	-
+/email/ViewSentEmail	GET	io.github.carlos_emr.carlos.email.admin.ManageEmailsController#viewEmail	right:_email:r	compose=view:/WEB-INF/jsp/email/emailCompose.jsp
 /email/emailComposeAction	GET,POST	io.github.carlos_emr.carlos.email.action.EmailComposeController#execute	right:_email:w	compose=view:/WEB-INF/jsp/email/emailCompose.jsp draftExpired=view:/WEB-INF/jsp/email/emailComposeDraftExpired.jsp eFormError=view:/WEB-INF/jsp/email/emailComposeError.jsp
 /email/emailSendAction	POST	io.github.carlos_emr.carlos.email.action.EmailSendController#execute	right:_email:w	cancelled=view:/WEB-INF/jsp/email/emailCancelled.jsp success=view:/WEB-INF/jsp/email/emailCompose.jsp
 /encounter/AddDepartment	POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationInstitutionController#addDepartment	right:_admin,_admin.consult:w	view:/WEB-INF/jsp/common/formSubmissionRefused.jsp view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddDepartment.jsp
@@ -1861,6 +1862,7 @@
 /smart/launch	POST	io.github.carlos_emr.carlos.integration.smart.web.SmartLaunchController#launch	right:_demographic:r	-
 /status/SessionHeartbeat	GET	io.github.carlos_emr.carlos.status.action.SessionHeartbeatController#answer	public	-
 /tickler/AddTickler	POST	io.github.carlos_emr.carlos.tickler.pageUtil.AddTicklerController#saveForPatients	right:_tickler:w	forward:/close.html
+/tickler/AddTickler	POST	io.github.carlos_emr.carlos.tickler.pageUtil.AddTicklerController#execute	right:_tickler:w	close=view:/close.html
 /tickler/CompletePatientTicklers	POST	io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController#completePatientTicklers	right:_tickler:u	redirect:/tickler/ViewTicklerMain
 /tickler/CompleteTicklers	POST	io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController#completeTicklers	right:_tickler:u	redirect:/tickler/ViewTicklerMain
 /tickler/DbTicklerAdd	POST	io.github.carlos_emr.carlos.tickler.pageUtil.AddTicklerController#save	right:_tickler:w	view:/WEB-INF/jsp/tickler/dbTicklerAdd.jsp view:/WEB-INF/jsp/tickler/ticklerRecipientRefused.jsp

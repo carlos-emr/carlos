@@ -86,13 +86,13 @@ public class BcCorrectionController {
             Model model) {
         Integer invoice = BcCorrectionStaging.invoiceNumber(entered);
         if (invoice != null) {
-            Integer patient = corrections.invoicePatient(invoice);
+            String rowState = corrections.rowState(invoice);
             // Without a bill there is nothing to protect: the page stays empty and the number can be mended.
-            if (patient != null) {
-                requireAccess(user, patient);
+            if (rowState != null) {
+                requireAccess(user, corrections.invoicePatient(invoice));
             }
             model.addAttribute(BcCorrectionStaging.INVOICE_NUMBER_ATTRIBUTE, invoice);
-            model.addAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, corrections.rowState(invoice));
+            model.addAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, rowState);
         }
         return "billing/CA/BC/billingCorrection";
     }

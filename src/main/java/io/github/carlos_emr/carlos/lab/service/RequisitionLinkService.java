@@ -41,11 +41,13 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormGroupDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.EFormGroup;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -53,6 +55,9 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 /**
  * Links a laboratory report with the requisition that ordered it: one of the Ontario forms of 2007 and 2010, or an
  * eForm of the group that the clinic names in {@code lab_req_eform_group}.
+ *
+ * <p>A report that is filed under a patient is linked only with a requisition of that patient. A report without a
+ * patient has nothing to compare with, so it can be linked with every requisition.</p>
  */
 @Service
 public class RequisitionLinkService {
@@ -73,14 +78,54 @@ public class RequisitionLinkService {
     private final EFormDao eforms;
     private final EFormDataDao filledEForms;
     private final DemographicDao demographics;
+    private final PatientLabRoutingDao filings;
 
     public RequisitionLinkService(FormsDao forms, EFormGroupDao eformGroups, EFormDao eforms, EFormDataDao filledEForms,
-            DemographicDao demographics) {
+            DemographicDao demographics, PatientLabRoutingDao filings) {
         this.forms = forms;
         this.eformGroups = eformGroups;
         this.eforms = eforms;
         this.filledEForms = filledEForms;
         this.demographics = demographics;
+        this.filings = filings;
+    }
+
+    /**
+     * The requisitions that a report can be linked with.
+     *
+     * @param named the patient that the request names. It counts for a report that has no patient yet, and it chooses
+     *         among the patients of a report that is filed under several.
+     */
+    public List<Requisition> findRequisitionsFor(String reportTable, Integer report, String named) {
+        List<Integer> patients = findPatients(reportTable, report);
+        if (patients.isEmpty()) {
+            return findRequisitions(named);
+        }
+        Integer chosen = ConversionUtils.fromIntString(named);
+        return findRequisitions(String.valueOf(patients.contains(chosen) ? chosen : patients.getFirst()));
+    }
+
+    /** The patients that a report is filed under, none while nobody has matched it. */
+    private List<Integer> findPatients(String reportTable, Integer report) {
+        String type = typeOf(reportTable);
+        if (type == null || report == null) {
+            return List.of();
+        }
+        return filings.findByLabNoAndLabType(report, type).stream().map(PatientLabRouting::getDemographicNo)
+                .filter(patient -> patient != null && patient > 0).distinct().toList();
+    }
+
+    /** The type under which the reports of a table are filed; {@code null} for a table without reports. */
+    private static String typeOf(String reportTable) {
+        return switch (reportTable) {
+            case "hl7TextMessage" -> "HL7";
+            case "labPatientPhysicianInfo" -> "CML";
+            case null, default -> null;
+        };
+    }
+
+    private static boolean isReport(String reportTable, int report) {
+        return typeOf(reportTable) != null && report > 0;
     }
 
     /** @param patient the number of the patient, or {@code null} for the requisitions of everybody */
@@ -119,28 +164,48 @@ public class RequisitionLinkService {
 
     /**
      * @param reference {@link Requisition#reference()}
-     * @return {@code false} if there is no such requisition any more. The report then keeps the link that it has.
+     * @return {@code false} if there is no such requisition any more, if it is one of another patient, or if there
+     *         can be no such report. The report then keeps the link that it has.
      */
     @Transactional
-    public boolean link(String reportTable, long report, String reference) {
+    public boolean link(String reportTable, int report, String reference) {
         String table = StringUtils.substringBefore(reference, ":");
         Integer number = LabPatientAccess.positiveIdentity(StringUtils.substringAfter(reference, ":"));
         String created = number == null ? null : findDay(table, number);
-        if (created == null) {
+        if (created == null || !isReport(reportTable, report)) {
             return false;
         }
-        Long link = LabRequestReportLink.getIdByReport(reportTable, report);
+        List<Integer> patients = findPatients(reportTable, report);
+        if (!patients.isEmpty() && patients.stream().noneMatch(patient -> isRequisitionOf(patient, table, number))) {
+            return false;
+        }
+        Long link = LabRequestReportLink.getIdByReport(reportTable, (long) report);
         if (link == null) {
-            LabRequestReportLink.save(table, number.longValue(), created, reportTable, report);
+            LabRequestReportLink.save(table, number.longValue(), created, reportTable, (long) report);
         } else {
             LabRequestReportLink.update(link, table, number.longValue(), created);
         }
         return true;
     }
 
+    /** @return {@code false} if there can be no such report. Nothing is changed then. */
     @Transactional
-    public void unlink(String reportTable, long report) {
-        LabRequestReportLink.delete(reportTable, report);
+    public boolean unlink(String reportTable, int report) {
+        if (!isReport(reportTable, report)) {
+            return false;
+        }
+        LabRequestReportLink.delete(reportTable, (long) report);
+        return true;
+    }
+
+    private boolean isRequisitionOf(Integer patient, String table, Integer number) {
+        if (EFORMS.equals(table)) {
+            return patient.equals(filledEForms.find(number).getDemographicId());
+        }
+        List<Object[]> filled = FORM_2007.equals(table)
+                ? forms.findIdFormCreatedAndPatientNameFromFormLabReq07(patient.toString())
+                : forms.findIdFormCreatedAndPatientNameFromFormLabReq10(patient.toString());
+        return filled.stream().anyMatch(form -> number.equals(form[0]));
     }
 
     /** The day of the requisition, empty if it bears none; {@code null} if there is no such requisition. */

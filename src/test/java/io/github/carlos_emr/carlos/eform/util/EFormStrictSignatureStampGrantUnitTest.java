@@ -75,8 +75,8 @@ class EFormStrictSignatureStampGrantUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class);
         EFormData prior = new EFormData();
         prior.setProviderNo(LAST_AUTHOR);
-        assertThatThrownBy(() -> EFormStampSigner.verify(SIGNER, LAST_AUTHOR, prior, SIGNER))
-                .isInstanceOf(SecurityException.class);
+        // A copy from before signers were recorded can be saved again, without a signer: its stamp stays off the PDF.
+        assertThat(EFormStampSigner.verify(SIGNER, LAST_AUTHOR, prior, SIGNER)).isNull();
         prior.setStampSigner(EFormStampSigner.verify(SIGNER, SIGNER, null, null));
         assertThat(EFormStampSigner.verify(SIGNER, LAST_AUTHOR, prior, SIGNER)).isEqualTo(SIGNER);
         assertThatThrownBy(() -> EFormStampSigner.verify("900003", LAST_AUTHOR, prior, SIGNER))

@@ -53,13 +53,13 @@ public class RequisitionLinkController {
     }
 
     @GetMapping("/lab/ViewLinkReq")
-    public String show(@RequestParam(required = false) Integer reqid,
-            @RequestParam(required = false) String demographicNo,
+    public String show(@RequestParam(required = false) String table, @RequestParam(required = false) Integer rptid,
+            @RequestParam(required = false) Integer reqid, @RequestParam(required = false) String demographicNo,
             Model model) {
         if (reqid != null) {
             model.addAttribute("link", links.find(reqid));
         }
-        model.addAttribute("requisitions", requisitions.findRequisitions(demographicNo));
+        model.addAttribute("requisitions", requisitions.findRequisitionsFor(table, rptid, demographicNo));
         return "lab/LinkReq";
     }
 
@@ -67,9 +67,9 @@ public class RequisitionLinkController {
     @PostMapping("/lab/SaveRequisitionLink")
     public String save(@RequestParam String table, @RequestParam Integer rptid, @RequestParam String linkReqId,
             Model model) {
-        if ("-1".equals(linkReqId)) {
-            requisitions.unlink(table, rptid);
-        } else if (!requisitions.link(table, rptid, linkReqId)) {
+        boolean saved = "-1".equals(linkReqId) ? requisitions.unlink(table, rptid)
+                : requisitions.link(table, rptid, linkReqId);
+        if (!saved) {
             model.addAttribute("requisitionGone", true);
             return "lab/LinkReq";
         }
