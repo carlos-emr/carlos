@@ -521,7 +521,7 @@
 /demographic/DemographicApptHistory	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicApptHistoryController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/demographicappthistory.jsp
 /demographic/DemographicCohortAddPatient	POST	io.github.carlos_emr.carlos.report.pageUtil.PatientSetController#addToSetOfPage	right:_demographic:w	view:/WEB-INF/jsp/demographic/demographicCohort.jsp
 /demographic/DemographicEdit	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditController#execute	right:_demographic:r	phonePostback=view:/WEB-INF/jsp/demographic/phonePostback.jsp success=view:/WEB-INF/jsp/demographic/edit.jsp
-/demographic/DemographicExtensionScript	GET	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExtensionScriptController#send	sign-in	-
+/demographic/DemographicExtensionScript	GET	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExtensionScriptController#send	right:_demographic:r	-
 /demographic/DemographicLinkMsg	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicLinkMsgController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/messenger/msgSearchDemo.jsp
 /demographic/DemographicPdfLabel	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicPdfLabelController#execute	sign-in	success=view:/WEB-INF/jsp/demographic/demographicpdflabel.jsp
 /demographic/DemographicSearch	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController#search	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicsearchresults.jsp
@@ -1102,7 +1102,7 @@
 /oscarReport/reportByTemplate/ReportResultExportCsv	POST	io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateRunController#exportCsv	right:_admin,_report:r	view:/WEB-INF/jsp/oscarReport/reportByTemplate/resultUnavailable.jsp
 /oscarReport/reportByTemplate/ReportResultExportSpreadsheet	POST	io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateRunController#exportSpreadsheet	right:_admin,_report:r	view:/WEB-INF/jsp/oscarReport/reportByTemplate/resultUnavailable.jsp
 /oscarReport/reportByTemplate/ViewAddEditTemplate	GET	io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateLibraryController#edit	sign-in	view:/WEB-INF/jsp/oscarReport/reportByTemplate/addEditTemplate.jsp
-/oscarReport/reportByTemplate/ViewClearSession	POST	io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateRunController#resultLeft	right:_admin,_report:r	-
+/oscarReport/reportByTemplate/ViewClearSession	POST	io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateRunController#resultLeft	right:_report:r	-
 /oscarReport/reportByTemplate/ViewHomePage	GET,POST	io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateLibraryController#library	sign-in	view:/WEB-INF/jsp/oscarReport/reportByTemplate/homePage.jsp
 /oscarReport/reportByTemplate/ViewListTemplates	GET	io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateLibraryController#list	right:_report:r	view:/WEB-INF/jsp/oscarReport/reportByTemplate/listTemplates.jsp
 /oscarReport/reportByTemplate/ViewReportConfiguration	GET	io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateLibraryController#configure	right:_report:r	view:/WEB-INF/jsp/oscarReport/reportByTemplate/reportConfiguration.jsp
@@ -1214,8 +1214,8 @@
 /report/DeleteLetter	POST	io.github.carlos_emr.carlos.report.pageUtil.PatientLetterTemplatesController#delete	right:_admin.reporting,_admin:w	view:/WEB-INF/jsp/report/ManageLetters.jsp
 /report/DemographicReportLoadQuery	GET	io.github.carlos_emr.carlos.report.pageUtil.DemographicReportController#loadQuery	right:_report:r	view:/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp
 /report/DemographicReportRun	GET,POST	io.github.carlos_emr.carlos.report.pageUtil.DemographicReportController#run	right:_report:r	view:/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp
-/report/DemographicReportSavePatientSet	POST	io.github.carlos_emr.carlos.report.pageUtil.DemographicReportController#savePatientSet	right:_report:w	view:/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp
-/report/DemographicReportSaveQuery	POST	io.github.carlos_emr.carlos.report.pageUtil.DemographicReportController#saveQuery	right:_report:w	view:/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp
+/report/DemographicReportSavePatientSet	POST	io.github.carlos_emr.carlos.report.pageUtil.DemographicReportController#savePatientSet	right:_report:r	view:/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp
+/report/DemographicReportSaveQuery	POST	io.github.carlos_emr.carlos.report.pageUtil.DemographicReportController#saveQuery	right:_report:r	view:/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp
 /report/DemographicSetEdit	GET,POST	io.github.carlos_emr.carlos.report.pageUtil.PatientSetController#showMembers	right:_report:r	view:/WEB-INF/jsp/oscarReport/demographicSetEdit.jsp
 /report/DemographicSetRemovePatients	POST	io.github.carlos_emr.carlos.report.pageUtil.PatientSetController#remove	right:_report:w	view:/WEB-INF/jsp/oscarReport/demographicSetEdit.jsp
 /report/DownloadLetter	GET	io.github.carlos_emr.carlos.report.pageUtil.PatientLetterTemplatesController#download	right:_admin.reporting,_admin:w	-

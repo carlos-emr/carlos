@@ -17,6 +17,8 @@ const {textPdf} = require('./lib/stored-pdf-documents');
 const {API_VERSION,API_VERSION_HEADER} = require('../src/main/webapp/js/demographic/cds-import');
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const SHA = /^[0-9a-f]{64}$/;
+// The installation of the older release has one address for its uploads and chooses the operation by a parameter.
+const OLD_INSTALLATION_BEGIN = {operation:'begin',fileName:'synthetic-contract.xml',expectedBytes:1};
 
 function privateJson(file,value) {
   const pending=file+'.'+randomUUID();
@@ -332,7 +334,7 @@ async function workflow(s) {
     try {
       newOnOld=await cachedPage(oldBrowser,oldConfig,newBundle,API_VERSION,'cdsUploadList',404,'UNKNOWN_ADDRESS');
       const refused=await request(newOnOld.context,h.appUrl(oldConfig.baseUrl,'/form/cdsUpload'),{method:'POST',token:newOnOld.token,
-        params:{apiVersion:API_VERSION,operation:'begin',fileName:'synthetic-contract.xml',expectedBytes:1}});
+        params:{apiVersion:API_VERSION,...OLD_INSTALLATION_BEGIN}});
       oldRefusal(refused);
       proof.newOnOld={initial:safeResult(newOnOld.observed),post:safeResult(refused),diagnostics:newOnOld.diagnostics};save();
     } finally {if(newOnOld)await newOnOld.context.close();await oldBrowser.close();}

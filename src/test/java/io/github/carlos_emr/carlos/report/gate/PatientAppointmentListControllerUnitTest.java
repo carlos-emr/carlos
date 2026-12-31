@@ -454,13 +454,13 @@ class PatientAppointmentListControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("export should reject a request without a session")
-    void shouldReturnUnauthorizedAndSkipQuery_whenSessionIsMissing() throws Exception {
+    void shouldRefuseAndSkipQuery_whenSessionIsMissing() throws Exception {
         MockHttpServletRequest request = pages.request("POST", "/patientlistbyappt");
         request.setParameter("provider_no", "all");
 
         MockHttpServletResponse response = pages.send(request);
 
-        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(appointmentDao);
         logActionMock.verifyNoInteractions();
     }
