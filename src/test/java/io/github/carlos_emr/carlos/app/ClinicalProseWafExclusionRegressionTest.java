@@ -152,7 +152,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1103", "/carlos/encounter/AddDepartment", "POST", List.of("annotation")),
                 Arguments.of("1104", "/carlos/tickler/DbTicklerAdd", "POST", List.of("ticklerMessage")),
                 Arguments.of("1105", "/carlos/tickler/EditTickler", "POST", List.of("newMessage")),
-                Arguments.of("1106", "/carlos/web/dashboard/display/AssignTickler", "POST",
+                Arguments.of("1106", "/carlos/web/dashboard/display/(?:AssignTickler|AssignTicklerSave)", "POST",
                         List.of("messageAppend", "comments")),
                 Arguments.of("1107", "/carlos/rx/writeScript", "POST", List.of("special", "customName")),
                 Arguments.of("1108", "/carlos/rx/WriteScript", "POST", List.of("specialInstruction", "customDrugName", "name", "customName")),

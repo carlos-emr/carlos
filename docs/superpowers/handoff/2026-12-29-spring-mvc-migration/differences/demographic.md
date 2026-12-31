@@ -14,3 +14,9 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   accepted when any code fitted the pattern, and stored as it was typed. Enter in a field for a code adds, before it did nothing. A name that is empty, longer than 100 characters or has a control character is 400; after a
   code that does not exist the page shows the list, before it came without its lines.
   Addresses: `/oscarResearch/oscarDxResearch/dxResearch{Add,Remove}QuickListItems`. Test: `DxQuickListControllerUnitTest`, `DxResearchQuickListInputUnitTest`, `Icd9DaoIntegrationTest`.
+- demographic-4 `/web/dashboard/**` (dashboards, drill-down, their administration). A number of an indicator or a list of patients that cannot be read is 400: before, the patient was left out, or an empty page with 200 came. A
+  change of the ticked patients answers 204, before an empty 200. The drill-down without `_dxresearch` write answers 403 with the page of every refusal, before `securityError.jsp` with 200; the drill-down of the shared outcomes
+  dashboard without the right to look an indicator up 403, before 500. A dashboard that does not exist is 404. A request to `BulkPatientAction` without a known `method` excluded the patients; the address is gone.
+  Addresses: `/web/dashboard/display/{AssignTicklerSave,BulkPatientExclude,BulkPatientAddToDiseaseRegistry,BulkPatientSetInactive,ICD9Description,DrilldownDisplayBySharedMetricSet}`,
+  `/web/dashboard/admin/DashboardManager{Save,SetActive}`. Test: `DrilldownPatientsControllerUnitTest`, `DashboardManagerControllerUnitTest`, `DashboardManagerJspIntegrationTest`, `SharedDashboardProviderContextUnitTest`,
+  `DashboardTemplateProviderDefaultUnitTest`.

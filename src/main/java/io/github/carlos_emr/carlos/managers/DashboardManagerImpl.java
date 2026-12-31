@@ -157,6 +157,23 @@ public class DashboardManagerImpl implements DashboardManager {
         return indicatorTemplates;
     }
 
+    @Override
+    public IndicatorTemplate findIndicatorOfMetricSet(LoggedInInfo loggedInInfo, String metricSetName, String metricLabel) {
+        boolean wholeChart = "null".equals(metricLabel);
+        List<IndicatorTemplate> library = getIndicatorLibrary(loggedInInfo, wholeChart);
+        if (library == null) {
+            throw new SecurityException("missing required sec object (_dashboardManager)");
+        }
+        for (IndicatorTemplate indicator : library) {
+            IndicatorTemplateHandler template = new IndicatorTemplateHandler(loggedInInfo, indicator.getTemplate().getBytes());
+            if (metricSetName.equals(template.getSharedMetricSetName())
+                    && (wholeChart || metricLabel.equals(template.getIndicatorTemplateXML().getMetricLabel()))) {
+                return indicator;
+            }
+        }
+        return null;
+    }
+
     /**
      * Returns ALL available Dashboards.
      */

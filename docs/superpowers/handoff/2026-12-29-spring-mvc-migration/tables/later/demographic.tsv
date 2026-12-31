@@ -11,3 +11,9 @@ oscarResearch/oscarDxResearch/dxResearch|oscarResearch/oscarDxResearch/dxResearc
 # demographic-3, quick lists
 oscarResearch/oscarDxResearch/dxResearchUpdateQuickList	*	*	. && ^new 404 	demographic-3	"Add" and "Remove" have an address each
 oscarResearch/oscarDxResearch/dxResearchEditQuickList|oscarResearch/oscarDxResearch/ViewDxResearchEditQuickList	*	body	.	demographic-3	two buttons with an address each instead of a hidden field and a script
+# demographic-4, dashboards
+web/dashboard/display/BulkPatientAction	*	*	. && ^new 404 	demographic-4	each operation has an address of its own
+web/dashboard/display/AssignTickler|web/dashboard/admin/DashboardManager	*	*	. && ^new 405 POST$	demographic-4	the page is opened by links; saving has an address of its own
+web/dashboard/display/DrilldownDisplay|web/dashboard/display/DisplayIndicator	*	*	. && ^status \d+->400$	demographic-4	a number of an indicator that cannot be read
+web/dashboard/display/DrilldownDisplay	*	*	. && ^status 200->403$	demographic-4	a missing right has the page and the status of every refusal
+web/dashboard/admin/DashboardManager|web/dashboard/display/AssignTickler|web/dashboard/display/DrilldownDisplay|web/dashboard/display/DashboardDisplay	*	body	.	demographic-4	the forms and the scripts name the address of each operation

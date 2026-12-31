@@ -1084,7 +1084,7 @@
                                                 <c:forEach items="${ dashboards }" var="dashboard">
                                                     <li>
                                                         <a href="javascript:void(0)"
-                                                           onclick="newWindow('<%=request.getContextPath()%>/web/dashboard/display/DashboardDisplay?method=getDashboard&dashboardId=${ dashboard.id }','dashboard')">
+                                                           onclick="newWindow('<%=request.getContextPath()%>/web/dashboard/display/DashboardDisplay?dashboardId=${ dashboard.id }','dashboard')">
                                                             ${carlos:forHtml(dashboard.name)}
                                                         </a>
                                                     </li>

@@ -7,16 +7,18 @@ package io.github.carlos_emr.carlos.dashboard.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Dashboard;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
@@ -29,24 +31,27 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 
-/** Exercises the action's refused form through the actual Jasper-rendered result page. */
+/** What the Dashboard Manager shows, and what its forms send, drawn by Jasper. */
 @Tag("integration")
 class DashboardManagerJspIntegrationTest {
-    private static final String PAGE = "/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp";
-    private static final String ROUTE = "/carlos/web/dashboard/admin/DashboardManager";
+    private static final String LIST = "/web/dashboard/admin/DashboardManager";
+    private static final String SAVE = "/web/dashboard/admin/DashboardManagerSave";
+    private static final DashboardManager MANAGER = mock(DashboardManager.class);
+    private static final SecurityInfoManager SECURITY = mock(SecurityInfoManager.class);
     @TempDir static Path directory;
     private static JspRenderServer server;
-    private DashboardManager manager;
-    private SecurityInfoManager security;
-    private LoggedInInfo info;
     private Dashboard current;
 
     @BeforeAll
     static void startServer() throws Exception {
-        server = JspRenderServer.builder(directory).jsp(PAGE).start();
+        server = JspRenderServer.builder(directory)
+                .jsp("/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp")
+                .controller(DashboardManagerController.class,
+                        () -> new DashboardManagerController(MANAGER, SECURITY, mock(PlatformTransactionManager.class)))
+                .grantRole("admin", "x", SECURITY)
+                .start();
     }
 
     @AfterAll
@@ -58,28 +63,32 @@ class DashboardManagerJspIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        manager = mock(DashboardManager.class);
-        security = mock(SecurityInfoManager.class);
-        info = mock(LoggedInInfo.class);
-        when(security.hasPrivilege(info, "_dashboardManager", "r", null)).thenReturn(true);
-        when(security.hasPrivilege(info, "_dashboardManager", "w", null)).thenReturn(true);
+        reset(MANAGER);
+        when(SECURITY.hasPrivilege(any(), eq("_dashboardManager"), any(), any())).thenReturn(true);
         current = new Dashboard();
         current.setId(17);
         current.setName("FAKE current name");
         current.setDescription("The other administrator's description");
         current.setEdited(new Date(2000));
-        when(manager.getDashboards(info)).thenReturn(List.of(current));
+        when(MANAGER.getDashboards(any())).thenReturn(List.of(current));
+    }
+
+    private static JspRenderServer.RenderedPage draw(JspRenderServer.Request request) throws Exception {
+        return request.render(prepared -> { });
+    }
+
+    private static JspRenderServer.RenderedPage save(String revision, String name) throws Exception {
+        return draw(server.open(SAVE).post().parameter("dashboardId", "17").parameter("dashboardRevision", revision)
+                .parameter("name", name).parameter("description", "FAKE older description"));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "FAKE submitted name"})
     void shouldKeepTheSubmittedRevision_whenRedisplayingAnInvalidOrStaleEdit(String name) throws Exception {
-        Document html = server.request(PAGE).post()
-                .parameter("operation", "save").parameter("dashboardId", "17")
-                .parameter("dashboardRevision", "1000").parameter("name", name)
-                .parameter("description", "FAKE older description")
-                .render(request -> runAction(request, name.isEmpty() ? 400 : 409)).assertOk().document();
+        JspRenderServer.RenderedPage refused = save("1000", name);
 
+        assertThat(refused.status()).isEqualTo(name.isEmpty() ? 400 : 409);
+        Document html = refused.document();
         var editor = html.getElementById("dashboard-editor");
         assertThat(editor.selectFirst("input[name=dashboardRevision]").val()).isEqualTo("1000");
         assertThat(editor.selectFirst("input[name=name]").val()).isEqualTo(name);
@@ -87,30 +96,27 @@ class DashboardManagerJspIntegrationTest {
         assertThat(html.selectFirst("#dashboards input[name=dashboardRevision]").val()).isEqualTo("2000");
         assertThat(html.selectFirst("[role=alert]").text()).isNotBlank();
         if (name.isEmpty()) {
-            verify(manager, never()).addDashboard(any(), any(), any());
+            verify(MANAGER, never()).addDashboard(any(), any(), any());
         } else {
-            verify(manager).addDashboard(eq(info), any(), eq("1000"));
+            verify(MANAGER).addDashboard(any(), any(), eq("1000"));
             assertThat(html.selectFirst("[role=alert]").text()).contains("not saved", "Reopen");
-            assertThat(editor.selectFirst("a#dashboard-reopen").attr("href").replaceFirst(";jsessionid=[^?]*", ""))
-                    .isEqualTo(ROUTE + "?dashboardId=17");
+            assertThat(address(editor.selectFirst("a#dashboard-reopen").attr("href"))).isEqualTo("/carlos" + LIST + "?dashboardId=17");
         }
 
         // Correcting validation or simply pressing Save again must still carry the old revision.
         String retryRevision = editor.selectFirst("input[name=dashboardRevision]").val();
-        server.request(PAGE).post().parameter("operation", "save").parameter("dashboardId", "17")
-                .parameter("dashboardRevision", retryRevision).parameter("name", "FAKE retry name")
-                .parameter("description", "FAKE older description")
-                .render(request -> runAction(request, 409)).assertOk();
-        verify(manager, atLeastOnce()).addDashboard(eq(info), any(), eq("1000"));
-        verify(manager, never()).addDashboard(eq(info), any(), eq("2000"));
+        assertThat(save(retryRevision, "FAKE retry name").status()).isEqualTo(409);
+        verify(MANAGER, atLeastOnce()).addDashboard(any(), any(), eq("1000"));
+        verify(MANAGER, never()).addDashboard(any(), any(), eq("2000"));
     }
 
     @Test
     void shouldLoadTheCurrentRevisionAndEscapeStoredFields_whenReopeningTheEdit() throws Exception {
         current.setName("FAKE <b>name</b> & \"quote\"");
         current.setDescription("</textarea><script>bad()</script>");
-        Document html = server.request(PAGE).parameter("dashboardId", "17")
-                .render(request -> runAction(request, 200)).assertOk().document();
+
+        Document html = draw(server.open(LIST).parameter("dashboardId", "17")).assertOk().document();
+
         var editor = html.getElementById("dashboard-editor");
         assertThat(editor.selectFirst("input[name=dashboardRevision]").val()).isEqualTo("2000");
         assertThat(editor.selectFirst("input[name=name]").val()).isEqualTo(current.getName());
@@ -121,31 +127,40 @@ class DashboardManagerJspIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldHideMutationControls_whenReadOnlyOrLocked(boolean readOnly) throws Exception {
-        when(security.hasPrivilege(info, "_dashboardManager", "w", null)).thenReturn(!readOnly);
+        when(SECURITY.hasPrivilege(any(), eq("_dashboardManager"), eq("w"), any())).thenReturn(!readOnly);
         current.setLocked(!readOnly);
-        Document html = server.request(PAGE).parameter("dashboardId", "17")
-                .render(request -> runAction(request, 200)).assertOk().document();
+
+        Document html = draw(server.open(LIST).parameter("dashboardId", "17")).assertOk().document();
+
         assertThat(html.select("form")).isEmpty();
         assertThat(html.selectFirst("#dashboards th[scope=row]").text()).isEqualTo(current.getName());
     }
 
     @Test
-    void shouldRenderACreateToken_whenOpeningTheList() throws Exception {
-        Document html = server.render(PAGE, request -> runAction(request, 200)).assertOk().document();
+    void shouldOfferAnEmptyFormWithAToken_whenOpeningTheList() throws Exception {
+        Document html = draw(server.open(LIST)).assertOk().document();
+
         var editor = html.getElementById("dashboard-editor");
-        assertThat(editor.attr("action").replaceFirst(";jsessionid=[^?]*", "")).isEqualTo(ROUTE);
+        assertThat(address(editor.attr("action"))).isEqualTo("/carlos" + SAVE);
         assertThat(editor.attr("method")).isEqualTo("post");
         assertThat(editor.selectFirst("input[name=" + FormSubmissionGuard.PARAMETER + "]").val()).hasSize(36);
         assertThat(editor.selectFirst("input[name=name]").val()).isEmpty();
         assertThat(editor.selectFirst("textarea[name=description]").val()).isEmpty();
     }
 
-    private void runAction(HttpServletRequest request, int expectedStatus) throws Exception {
-        var response = new MockHttpServletResponse();
-        try (var login = mockStatic(LoggedInInfo.class)) {
-            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            assertThat(new DashboardManagerController(manager, security, mock(PlatformTransactionManager.class)).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-        }
-        assertThat(response.getStatus()).isEqualTo(expectedStatus);
+    @Test
+    void shouldSendTheOppositeState_whenADashboardIsSwitchedInTheList() throws Exception {
+        current.setActive(true);
+
+        var form = draw(server.open(LIST)).assertOk().document().selectFirst("#dashboards form");
+
+        assertThat(address(form.attr("action"))).isEqualTo("/carlos/web/dashboard/admin/DashboardManagerSetActive");
+        assertThat(form.selectFirst("input[name=dashboardId]").val()).isEqualTo("17");
+        assertThat(form.selectFirst("input[name=dashboardRevision]").val()).isEqualTo("2000");
+        assertThat(form.selectFirst("[name=active]").val()).isEqualTo("false");
+    }
+
+    private static String address(String link) {
+        return link.replaceFirst(";jsessionid=[^?]*", "");
     }
 }

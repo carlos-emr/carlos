@@ -33,19 +33,19 @@ import org.junit.jupiter.params.provider.*;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.ui.ExtendedModelMap;
 import org.xml.sax.InputSource;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
-/** Actual shared action, request-local provider validation, form model and subsequent export action. */
+/** The drill-down behind the shared outcomes dashboard, and the export that is started from it. */
 @Tag("unit")
 class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     private static final String LOGIN_PROVIDER = "999998";
     private static final String SELECTED_PROVIDER = "999991";
-    private static final String OTHER_PROVIDER = "999992";
+    private static final String DRILLDOWN_PAGE = "web/dashboard/display/DrilldownDisplay";
 
     private DashboardManagerImpl manager;
     private SecurityInfoManager security;
@@ -53,7 +53,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     private ProviderManager2 providers;
     private Provider heading;
     private LoggedInInfo actor;
-    private IndicatorTemplate indicator;
+    private final ExtendedModelMap model = new ExtendedModelMap();
     @BeforeEach void prepare() {
         actor = mock(LoggedInInfo.class);
         when(actor.getLoggedInProviderNo()).thenReturn(LOGIN_PROVIDER);
@@ -67,9 +67,9 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
         providers = mock(ProviderManager2.class);
         heading = mock(Provider.class);
         when(providers.getProvider(eq(actor), anyString())).thenReturn(heading);
-        indicator = new IndicatorTemplate();
+        var indicator = new IndicatorTemplate();
         indicator.setId(17);
-        doReturn(List.of(indicator)).when(manager).getIndicatorLibrary(eq(actor), anyBoolean());
+        doReturn(indicator).when(manager).findIndicatorOfMetricSet(eq(actor), eq("FAKE-metric"), anyString());
         doReturn(new DrilldownBean()).when(manager).getDrilldownData(eq(actor), eq(17), anyString(), anyString());
         registerMock(DashboardManager.class, manager);
         registerMock(SecurityInfoManager.class, security);
@@ -78,20 +78,14 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicExtDao.class, mock(DemographicExtDao.class));
     }
     @AfterEach void leaveThePageRequest() { PageRequests.clear(); }
-    private MockHttpServletRequest request(String selected) {
+    private MockHttpServletRequest openRequest() {
         var request = new MockHttpServletRequest();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
-        if (selected != null) request.setParameter("providerNo", selected);
-        request.setParameter("method", "getDrilldownBySharedMetricSetName");
-        request.setParameter("sharedMetricSetName", "FAKE-metric");
         PageRequests.open(request, new MockHttpServletResponse());
         return request;
     }
-    private DisplayDrilldownController shared() {
-        return new DisplayDrilldownController(registered(SecurityInfoManager.class), registered(DashboardManager.class), registered(ProviderManager2.class), registered(ProviderDao.class)) {
-            @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(LoggedInInfo actor, List<IndicatorTemplate> templates, String name) { return indicator; }
-            @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetNameAndMatricLabel(LoggedInInfo actor, List<IndicatorTemplate> templates, String name, String label) { return indicator; }
-        };
+    private String showShared(String provider, String label) {
+        return newController(DashboardController.class).showDrilldownBySharedMetricSet("FAKE-metric", label, provider, actor, model);
     }
 
     private IndicatorTemplateXML template(String xml) throws Exception {
@@ -105,8 +99,8 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
         request.setSession(drilldown.getSession());
         request.setParameter("indicatorId", "17");
-        request.setParameter("dashboardProviderNo", (String) drilldown.getAttribute("dashboardProviderNo"));
-        request.setParameter("sharedMetricLabel", (String) drilldown.getAttribute("sharedMetricLabel"));
+        request.setParameter("dashboardProviderNo", (String) model.get("dashboardProviderNo"));
+        request.setParameter("sharedMetricLabel", (String) model.get("sharedMetricLabel"));
         return request;
     }
 
@@ -122,9 +116,9 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     }
     @ParameterizedTest @MethodSource("scopes")
     void shouldExportDisplayedProvider_fromSharedWholeMetricAndSlice(String alias, boolean slice) throws Exception {
-        var request = request(SELECTED_PROVIDER); if (slice) request.setParameter("sharedMetricSetLable", "FAKE-slice");
-        assertEquals("success", shared().execute(request, new MockHttpServletResponse()));
-        var selected = (String) request.getAttribute("dashboardProviderNo");
+        var request = openRequest();
+        assertEquals(DRILLDOWN_PAGE, showShared(SELECTED_PROVIDER, slice ? "FAKE-slice" : null));
+        var selected = (String) model.get("dashboardProviderNo");
         String xml = "<indicatorTemplateXML><heading/><indicatorQuery><params><parameter id='provider' name='Provider' value='" + alias + "'/></params></indicatorQuery><drillDownQuery><params><parameter id='provider' name='Provider' value='" + alias + "'/></params></drillDownQuery></indicatorTemplateXML>";
         var template = template(xml);
         template.setProviderNo(selected);
@@ -136,16 +130,15 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
                     .exportDrilldownQueryResultsToCSV(actor, SELECTED_PROVIDER, 17);
         }
         var response = export(exportRequest(request));
-        assertAll(() -> assertEquals(SELECTED_PROVIDER, selected), () -> assertSame(heading, request.getAttribute("preferredProvider")), () -> assertArrayEquals(new String[]{SELECTED_PROVIDER}, template.getDrilldownParameters(null).get(0).getValue()), () -> assertEquals("FAKE-selected-only\n", response.getContentAsString()));
+        assertAll(() -> assertEquals(SELECTED_PROVIDER, selected), () -> assertSame(heading, model.get("preferredProvider")), () -> assertArrayEquals(new String[]{SELECTED_PROVIDER}, template.getDrilldownParameters(null).get(0).getValue()), () -> assertEquals("FAKE-selected-only\n", response.getContentAsString()));
         verify(manager).getDrilldownData(actor, 17, SELECTED_PROVIDER, slice ? "FAKE-slice" : "null");
         verify(manager, never()).exportDrilldownQueryResultsToCSV(actor, 17);
     }
 
     @Test
     void shouldExportOnlyRowsForTheSelectedProviderAndMetricSlice() throws Exception {
-        var drilldown = request(SELECTED_PROVIDER);
-        drilldown.setParameter("sharedMetricSetLable", "FAKE-group-a");
-        assertEquals("success", shared().execute(drilldown, new MockHttpServletResponse()));
+        var drilldown = openRequest();
+        assertEquals(DRILLDOWN_PAGE, showShared(SELECTED_PROVIDER, "FAKE-group-a"));
 
         var template = template("""
                 <indicatorTemplateXML>
@@ -221,37 +214,36 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
 
     @Test void shouldRefuseSharedSelection_beforeQueryWhenSwitchPermissionIsMissing() {
         when(security.hasPrivilege(actor, "_dashboardChgUser", SecurityInfoManager.READ, null)).thenReturn(false);
-        var request = request(SELECTED_PROVIDER);
-        assertThrows(SecurityException.class, () -> shared().execute(request, new MockHttpServletResponse()));
-        verify(manager, never()).getIndicatorLibrary(any(), anyBoolean());
+        openRequest();
+        assertThrows(SecurityException.class, () -> showShared(SELECTED_PROVIDER, null));
+        verify(manager, never()).findIndicatorOfMetricSet(any(), any(), any());
     }
     @Test
     void shouldKeepOwnSharedSelectionOnReturnToDashboard_withoutSwitchPermission() throws Exception {
         when(security.hasPrivilege(actor, "_dashboardChgUser", SecurityInfoManager.READ, null)).thenReturn(false);
         when(actor.getLoggedInProvider()).thenReturn(heading);
-        var drilldown = request(LOGIN_PROVIDER);
-        assertEquals("success", shared().execute(drilldown, new MockHttpServletResponse()));
-        assertEquals(LOGIN_PROVIDER, drilldown.getAttribute("dashboardProviderNo"));
+        openRequest();
+        assertEquals(DRILLDOWN_PAGE, showShared(LOGIN_PROVIDER, null));
+        assertEquals(LOGIN_PROVIDER, model.get("dashboardProviderNo"));
 
-        var dashboard = new MockHttpServletRequest();
-        dashboard.setSession(drilldown.getSession());
-        dashboard.setParameter("providerNo", (String) drilldown.getAttribute("dashboardProviderNo"));
-        PageRequests.open(dashboard, new MockHttpServletResponse());
+        openRequest();
         doAnswer(invocation -> {
             assertEquals(LOGIN_PROVIDER, manager.getRequestedProviderNo(actor));
             return new DashboardBean();
         }).when(manager).getDashboard(actor, 0);
 
-        assertEquals("success", newController(DisplayDashboardController.class).execute(dashboard, new MockHttpServletResponse()));
-        assertEquals(LOGIN_PROVIDER, dashboard.getAttribute("dashboardProviderNo"));
-        assertSame(heading, dashboard.getAttribute("preferredProvider"));
+        var dashboard = new ExtendedModelMap();
+        assertEquals("web/dashboard/display/DashboardDisplay", newController(DashboardController.class)
+                .show(0, (String) model.get("dashboardProviderNo"), actor, dashboard));
+        assertEquals(LOGIN_PROVIDER, dashboard.get("dashboardProviderNo"));
+        assertSame(heading, dashboard.get("preferredProvider"));
         verify(providers, never()).getProviders(any(), anyBoolean());
     }
     @ParameterizedTest @NullAndEmptySource @ValueSource(strings = {" ", "777777", "999991' OR 1=1"})
     void shouldRefuseMissingSharedProvider_withoutAnExportModel(String selected) {
-        var request = request(selected);
-        assertEquals("error", shared().execute(request, new MockHttpServletResponse()));
-        assertNull(request.getAttribute("dashboardProviderNo"));
+        openRequest();
+        assertEquals("error/failure", showShared(selected, null));
+        assertNull(model.get("dashboardProviderNo"));
         verify(manager, never()).getDrilldownData(any(), anyInt(), anyString(), anyString());
     }
 }

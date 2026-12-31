@@ -504,7 +504,6 @@ $(document).ready(function () {
         var url = "/web/dashboard/display/DashboardDisplay";
         var data = new Object();
         data.dashboardId = (this.id).split("_")[1];
-        data.method = (this.id).split("_")[0];
 
         sendData(url, data, "reload");
     });
@@ -551,13 +550,7 @@ $(document).ready(function () {
     $("#saveTicklerBtn").on('click', function (event) {
         event.preventDefault();
         if (checkFields()) {
-            // DOMPurify removes name="method" to prevent form-property clobbering.
-            // Supply this fixed operation explicitly without relaxing sanitization.
-            var data = $("#ticklerAddForm").serializeArray().filter(function (field) {
-                return field.name !== 'method';
-            });
-            data.push({name: 'method', value: 'saveTickler'});
-            sendData("/web/dashboard/display/AssignTickler", data, "close", this);
+            sendData("/web/dashboard/display/AssignTicklerSave", $("#ticklerAddForm").serializeArray(), "close", this);
         }
     });
 
@@ -585,7 +578,7 @@ $(document).ready(function () {
         });
     });
 
-    /** Preserve each confirmation form's route, operation and CSRF fields in one POST path. */
+    /** Sends the form of a confirmation with the ticked patients. */
     function submitSelectedPatientForm(button, event, modalId) {
         event.preventDefault();
         if (button.disabled) return;

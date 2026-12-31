@@ -30,8 +30,6 @@
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<%-- DisplayDrilldownController checks the right (_dashboardDrilldown read) before it shows this page. --%>
-
 <!DOCTYPE html >
 <html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
@@ -203,7 +201,7 @@
 
                             <c:if test="${fn:contains(drilldown.actionIds, 'dxUpdate')}">
                                 <li>
-                                    <a href="${ pageContext.request.contextPath }/web/dashboard/display/BulkPatientAction?method=getICD9Description&amp;dxUpdateICD9Code=${carlos:forUriComponent(drilldown.dxUpdateICD9Code)}"
+                                    <a href="${ pageContext.request.contextPath }/web/dashboard/display/ICD9Description?dxUpdateICD9Code=${carlos:forUriComponent(drilldown.dxUpdateICD9Code)}"
                                        class="dropdown-item"
                                        title="Add Checked Patients to Disease Registry."
                                        id="addToDiseaseRegistryChecked">
@@ -414,8 +412,7 @@
                     <p>Description: <span id="icd9description"></span></p>
                 </div>
                 <div class="modal-footer">
-                    <form method="post" action="${ pageContext.request.contextPath }/web/dashboard/display/BulkPatientAction" style="display:inline">
-                        <input type="hidden" name="method" value="addToDiseaseRegistry"/>
+                    <form method="post" action="${ pageContext.request.contextPath }/web/dashboard/display/BulkPatientAddToDiseaseRegistry" style="display:inline">
                         <input type="hidden" name="dxUpdateICD9Code" value="${carlos:forHtmlAttribute(drilldown.dxUpdateICD9Code)}"/>
                         <button type="submit" id="confirmAddToDiseaseRegistry" class="btn btn-primary">Confirm</button>
                     </form>
@@ -445,8 +442,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <form method="post" action="${ pageContext.request.contextPath }/web/dashboard/display/BulkPatientAction" style="display:inline">
-                        <input type="hidden" name="method" value="excludePatients"/>
+                    <form method="post" action="${ pageContext.request.contextPath }/web/dashboard/display/BulkPatientExclude" style="display:inline">
                         <input type="hidden" name="indicatorId" value="${carlos:forHtmlAttribute(drilldown.id)}"/>
                         <button type="submit" id="confirmPatientExclusion" class="btn btn-primary">Confirm</button>
                     </form>
@@ -472,8 +468,7 @@
                     <p>Are you sure you want to update the status of the selected patients to inactive?</p>
                 </div>
                 <div class="modal-footer">
-                    <form method="post" action="${ pageContext.request.contextPath }/web/dashboard/display/BulkPatientAction" style="display:inline">
-                        <input type="hidden" name="method" value="setPatientsInactive"/>
+                    <form method="post" action="${ pageContext.request.contextPath }/web/dashboard/display/BulkPatientSetInactive" style="display:inline">
                         <button type="submit" id="confirmPatientStatusUpdate" class="btn btn-primary">Confirm</button>
                     </form>
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>

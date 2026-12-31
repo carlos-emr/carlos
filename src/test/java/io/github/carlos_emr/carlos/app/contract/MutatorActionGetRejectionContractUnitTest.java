@@ -995,8 +995,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNumController",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController",
                     "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
-                    // DashboardManagerControllerUnitTest covers its read-only route and guarded writes.
-                    "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                     // Demographic report favourites and patient sets (#4225) are POST-only;
@@ -1426,7 +1424,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevelController",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtServiceController",
                     "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
-                    "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetachController",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
@@ -1817,8 +1814,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_oneid.use", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController",
                             new String[] {"", ""}),
-                    Map.entry("io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
-                            new String[] {"_dashboardManager", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                             new String[] {"_rx", "u"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController",
