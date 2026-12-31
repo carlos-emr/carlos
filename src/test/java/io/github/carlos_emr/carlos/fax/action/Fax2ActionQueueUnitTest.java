@@ -308,6 +308,8 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
             "604-555-0101 or 778-555-0102,moreThanOneNumber", "QQQQQQQ,notANumber"})
     void shouldRefuseWithoutQueuing_forInvalidTypedFax(String typed, String reason) {
         setUpCommonMocks();
+        when(faxManager.persistAndLogFaxJobs(any(), anyMap(), any(), any()))
+                .thenReturn(java.util.List.of(queued(51, "Clinic", "16045550101")));
         String path = APP_TEMP_ROOT + "/fax.pdf";
         request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, boundClaims(path));
         EFormData form = new EFormData();
@@ -344,6 +346,8 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepClaimAndSender_whenSelectedAccountIsRetired() {
         setUpCommonMocks();
+        when(faxManager.persistAndLogFaxJobs(any(), anyMap(), any(), any()))
+                .thenReturn(java.util.List.of(queued(51, "Clinic", "16045550101")));
         String path = APP_TEMP_ROOT + "/fax.pdf";
         var claims = boundClaims(path);
         request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
@@ -390,6 +394,8 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
     @DisplayName("should ask for shorter comments when the cover page cannot show all of them")
     void shouldAskForShorterComments_whenTheCoverPageCannotShowThemAll() {
         setUpCommonMocks();
+        when(faxManager.persistAndLogFaxJobs(any(), anyMap(), any(), any()))
+                .thenReturn(java.util.List.of(queued(51, "Clinic", "16045550101")));
         String path = APP_TEMP_ROOT + "/fax.pdf";
         var claims = boundClaims(path);
         request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);

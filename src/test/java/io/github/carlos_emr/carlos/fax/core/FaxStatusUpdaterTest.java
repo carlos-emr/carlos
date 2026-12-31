@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.model.FaxClientLog;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxJobDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClient;
@@ -480,7 +481,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         var logs = mock(FaxClientLogDao.class);
         var forms = mock(EFormDataDao.class);
         var chart = mock(CaseManagementManager.class);
-        var writer = new FaxPollResultWriter(faxJobDao, logs, forms, chart, mock(EctProgramManager.class));
+        var writer = new FaxPollResultWriter(faxJobDao, logs, forms, chart, mock(EctProgramManager.class), mock(SecRoleDao.class));
         var updater = new FaxStatusUpdater(faxJobDao, faxConfigDao, faxProviderClientFactory, writer);
         var job = createFaxJob(51, FAX_LINE_A, FaxJob.STATUS.SENT, 100L);
         job.setDirection(FaxJob.Direction.OUT);
@@ -544,7 +545,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         var logs = mock(FaxClientLogDao.class);
         var forms = mock(EFormDataDao.class);
         var chart = mock(CaseManagementManager.class);
-        var writer = new FaxPollResultWriter(faxJobDao, logs, forms, chart, mock(EctProgramManager.class));
+        var writer = new FaxPollResultWriter(faxJobDao, logs, forms, chart, mock(EctProgramManager.class), mock(SecRoleDao.class));
         var job = createFaxJob(51, FAX_LINE_A, FaxJob.STATUS.SENT, 100L);
         job.setDirection(FaxJob.Direction.OUT);
         job.setDemographicNo(42);

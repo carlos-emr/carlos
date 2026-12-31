@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxJobDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.FaxClientLog;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
@@ -31,14 +32,16 @@ public class FaxPollResultWriter {
     private final EFormDataDao forms;
     private final CaseManagementManager chart;
     private final EctProgramManager programs;
+    private final SecRoleDao roles;
 
     public FaxPollResultWriter(FaxJobDao jobs, FaxClientLogDao logs, EFormDataDao forms,
-                               CaseManagementManager chart, EctProgramManager programs) {
+                               CaseManagementManager chart, EctProgramManager programs, SecRoleDao roles) {
         this.jobs = jobs;
         this.logs = logs;
         this.forms = forms;
         this.chart = chart;
         this.programs = programs;
+        this.roles = roles;
     }
 
     /**
@@ -92,7 +95,7 @@ public class FaxPollResultWriter {
         note.setSigning_provider_no(provider);
         note.setSigned(true);
         note.setProgram_no(EctProgram.programFor(programs, provider));
-        var role = chart.getSecRoleByRoleName("doctor");
+        var role = roles.findByName("doctor");
         note.setReporter_caisi_role(role == null ? "0" : Objects.toString(role.getId(), "0"));
         note.setReporter_program_team("0");
         note.setNote(text);

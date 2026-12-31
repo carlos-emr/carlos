@@ -479,10 +479,7 @@
         flowsheetPreventions.delete(source);
         if (!target || saved.patient !== String(demographicNo) || saved.provider !== String(providerNo)
                 || saved.type !== target.type || !saved.date || heldNoteReference() !== target.reference
-                || document.forms.caseManagementEntryForm !== target.form
-                || target.form.elements.demographicNo?.value !== target.patient
-                || target.form.elements.appointmentNo?.value !== target.visit
-                || target.form.elements.encounterDraftEditor?.value !== target.draftEditor) return;
+                || document.forms.caseManagementEntryForm.elements.encounterDraftEditor?.value !== target.draftEditor) return;
         var text = target.label + ' (' + saved.completed + ') ' + saved.date;
         pasteToEncounterNote(text, target.editor, function (editor) {
             editor.dispatchEvent(new Event('input', {bubbles: true}));
