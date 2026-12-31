@@ -256,7 +256,7 @@ class MessageComposeControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"show, r, _msg", "showForPatient, w, _msg", "clear, w, _msg", "send, w, _msg", "findPatient, r, _demographic"})
+    @CsvSource({"show, r, _msg", "showForPatient, w, _msg", "clear, w, _msg", "send, w, _msg"})
     void shouldNeedTheRight_forEachOperation(String handler, String level, String object) {
         DeclaredRights.assertNeeds(controller, handler, level, object);
     }
@@ -395,11 +395,6 @@ class MessageComposeControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(MsgAttachmentStaging.peek(session, thisWindow)).isNotNull();
             assertThat(MsgAttachmentStaging.peek(session, otherWindow)).isNotNull();
-        }
-
-        @Test
-        void shouldShowThePatientSearch_forALink() throws Exception {
-            assertThat(open("GET", "/demographic/DemographicLinkMsg")).isEqualTo("/WEB-INF/jsp/messenger/msgSearchDemo.jsp");
         }
     }
 

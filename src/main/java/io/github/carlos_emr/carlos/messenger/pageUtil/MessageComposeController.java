@@ -117,13 +117,6 @@ public class MessageComposeController {
         return COMPOSE_PAGE;
     }
 
-    /** The window that looks for the patient whom a message is about. */
-    @GetOrPostMapping("/demographic/DemographicLinkMsg")
-    @RequiresPrivilege("_demographic")
-    public String findPatient() {
-        return "messenger/msgSearchDemo";
-    }
-
     @PostMapping("/messenger/CreateMessage")
     @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     public String send(@ModelAttribute MessageComposeForm form,
