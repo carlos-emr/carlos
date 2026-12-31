@@ -107,16 +107,6 @@
             document.forms[0].action = "/<%=project_home%>/form/formname";
         }
 
-        function onPrint() {
-            document.forms[0].submit.value = "print";
-            var ret = checkAllDates();
-            if (ret == true) {
-                document.forms[0].action = "<%= request.getContextPath() %>/form/createpdf?__title=British+Columbia+Labour+and+Birth+Summary+Record&__cfgfile=bclbPrintCfgPg1&__template=bcbirthsummary";
-                document.forms[0].target = "_blank";
-            }
-            return ret;
-        }
-
 
         function onCheck(a, groupName) {
             if (a.checked) {
@@ -662,7 +652,6 @@
                     }
                 %> <input type="submit" value="<fmt:message key='global.btnExit'/>"
                           onclick="javascript:return onExit();"/>
-                    <!-- input type="submit" value="<fmt:message key="global.btnPrint"/>" onclick="javascript:return onPrint();return false()"/ -->
                     <input type="button" value="<fmt:message key='global.btnPrint'/>"
                            onclick="javascript:window.print();return false;"/></td>
             </tr>
