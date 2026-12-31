@@ -1,0 +1,269 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.flowsheet;
+
+import java.util.List;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet;
+import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Header.Item;
+import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Measurement.ValidationRule;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+@Tag("unit")
+@Tag("clinical")
+class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
+
+    private static final String WEIGHT = "<item measurement_type=\"WT\" display_name=\"Weight\" graphable=\"no\"/>";
+    private static final String FLU = "<item prevention_type=\"Flu\" display_name=\"Flu vaccine\" graphable=\"no\"/>";
+    private static final String WEIGHT_RULE = "<validationRule name=\"Numeric Value: 0 to 300\" maxValue=\"300.0\""
+            + " minValue=\"0.0\" isDate=\"\" isNumeric=\"1\" regularExp=\"\" maxLength=\"\" minLength=\"\"/>";
+
+    private final MeasurementTypeDao measurementTypes = mock(MeasurementTypeDao.class);
+    private final ValidationsDao validations = mock(ValidationsDao.class);
+
+    @BeforeEach
+    void setUp() {
+        open(FlowsheetItemController.class,
+                () -> new FlowsheetItemController(definitions, measurementTypes, validations));
+        Validations zeroToTen = zeroToTen();
+        when(validations.find(2)).thenReturn(zeroToTen);
+        when(validations.findByName("Numeric Value: 0 to 10")).thenReturn(List.of(zeroToTen));
+        MeasurementType weight = weight();
+        when(measurementTypes.find(31)).thenReturn(weight);
+        when(measurementTypes.findAll()).thenReturn(List.of(weight));
+        when(validations.findAll()).thenReturn(List.of(zeroToTen));
+    }
+
+    @Test
+    void shouldOfferWhatAFlowsheetCanShow_forTheLists() throws Exception {
+        assertThat(read("FlowsheetMeasurementTypes").at("/results/0/displayName").asText()).isEqualTo("Weight");
+        assertThat(read("FlowsheetValidations").at("/results/0/displayName").asText())
+                .isEqualTo("Numeric Value: 0 to 10");
+        assertThat(read("FlowsheetPreventionTypes").get("results").findValuesAsText("id")).contains("Flu");
+    }
+
+    @Test
+    void shouldShowTheItemWithItsMeasurement_forTheItemEditor() throws Exception {
+        define(WEIGHT, "<measurement type=\"WT\" measuringInstrc=\"in kg\">"
+                + WEIGHT_RULE.replace("0 to 300", "0 to 10") + "</measurement>");
+
+        JsonNode item = read("FlowsheetItemDetails", "flowsheetId", "7", "measurementType", "WT");
+
+        assertThat(item.get("displayName").asText()).isEqualTo("Weight");
+        assertThat(item.get("graphable").asText()).isEqualTo("no");
+        assertThat(item.get("measuringInstruction").asText()).isEqualTo("in kg");
+        assertThat(item.has("validationId")).isTrue();
+    }
+
+    @Test
+    void shouldShowAPrevention_whichHasNoMeasurement() throws Exception {
+        define(WEIGHT + FLU);
+
+        JsonNode item = read("FlowsheetItemDetails", "flowsheetId", "7", "measurementType", "Flu");
+
+        assertThat(item.get("displayName").asText()).isEqualTo("Flu vaccine");
+        assertThat(item.get("measuringInstruction").isNull()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"8,WT", "7,BP"})
+    void shouldAnswer404_whenTheFlowsheetOrTheItemIsUnknown(String flowsheetId, String type) throws Exception {
+        define(WEIGHT);
+
+        assertThat(send("GET", "FlowsheetItemDetails", "flowsheetId", flowsheetId, "measurementType", type)
+                .getStatus()).isEqualTo(404);
+        assertThat(send("POST", "FlowsheetItemSave", "flowsheetId", flowsheetId, "measurementType", type)
+                .getStatus()).isEqualTo(404);
+        verifyNothingStored();
+    }
+
+    @Test
+    void shouldAddAMeasurement_withItsDescriptionAndValidation() throws Exception {
+        define(FLU);
+
+        change("FlowsheetAddMeasurement", "flowsheetId", "7", "measurementTypeId", "31");
+
+        assertThat(types(stored())).containsExactly("Flu", "WT");
+        assertThat(stored().getMeasurementArray(0).getMeasuringInstrc()).isEqualTo("in kg");
+        assertZeroToTen(stored());
+    }
+
+    @Test
+    void shouldStartTheDefinition_whenTheFlowsheetHasNone() throws Exception {
+        flowsheet.setWarningColour("#112233");
+
+        change("FlowsheetAddMeasurement", "flowsheetId", "7", "measurementTypeId", "31");
+
+        assertThat(types(stored())).containsExactly("WT");
+        assertThat(stored().getIndicatorArray()).hasSize(3);
+        assertThat(stored().getWarningColour()).isEqualTo("#112233");
+        assertThat(stored().getRecommendationColour()).isEqualTo("yellow");
+    }
+
+    @Test
+    void shouldKeepOneDescription_whenAMeasurementIsRemovedAndAddedAgain() throws Exception {
+        define(FLU, "<measurement type=\"WT\" measuringInstrc=\"in lb\"/>");
+
+        change("FlowsheetAddMeasurement", "flowsheetId", "7", "measurementTypeId", "31");
+
+        assertThat(stored().getMeasurementArray()).hasSize(1);
+        assertThat(stored().getMeasurementArray(0).getMeasuringInstrc()).isEqualTo("in lb");
+    }
+
+    @Test
+    void shouldAddAPrevention_whichIsNotGraphable() throws Exception {
+        define(WEIGHT);
+
+        change("FlowsheetAddPrevention", "flowsheetId", "7", "preventionType", "Flu");
+
+        assertThat(types(stored())).containsExactly("WT", "Flu");
+        assertThat(stored().getHeaderArray(0).getItemArray(1).getGraphable()).isEqualTo("no");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FlowsheetAddMeasurement,measurementTypeId,31", "FlowsheetAddPrevention,preventionType,Flu"})
+    void shouldKeepOneItem_whenTheTypeIsThereAlready(String address, String field, String type) throws Exception {
+        define(WEIGHT + FLU);
+
+        change(address, "flowsheetId", "7", field, type);
+
+        assertThat(types(stored())).containsExactly("WT", "Flu");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FlowsheetAddMeasurement,measurementTypeId", "FlowsheetAddPrevention,preventionType"})
+    void shouldAnswer404_forATypeThatNoListOffers(String address, String field) throws Exception {
+        define(WEIGHT);
+
+        assertThat(send("POST", address, "flowsheetId", "7", field, "0").getStatus()).isEqualTo(404);
+        verifyNothingStored();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"WT", "Flu"})
+    void shouldRemoveEveryItemOfTheType_andKeepTheOthers(String type) throws Exception {
+        define(WEIGHT + FLU + WEIGHT + FLU + "<item measurement_type=\"BP\"/>");
+
+        change("FlowsheetItemRemove", "flowsheetId", "7", "id", type);
+
+        assertThat(types(stored())).hasSize(3).contains("BP").doesNotContain(type);
+    }
+
+    @Test
+    void shouldStoreTheWholeValidation_whenAnotherOneIsChosen() throws Exception {
+        define(WEIGHT, "<measurement type=\"WT\">" + WEIGHT_RULE + "</measurement>");
+
+        saveWeight("2");
+
+        assertZeroToTen(stored());
+    }
+
+    @Test
+    void shouldAddTheValidationRule_whenTheItemHasNone() throws Exception {
+        define(WEIGHT, "<measurement type=\"WT\"/>");
+
+        saveWeight("2");
+
+        assertZeroToTen(stored());
+    }
+
+    @Test
+    void shouldKeepTheValidation_whenNoneIsChosen() throws Exception {
+        define(WEIGHT, "<measurement type=\"WT\">" + WEIGHT_RULE + "</measurement>");
+
+        saveWeight("");
+
+        Item item = stored().getHeaderArray(0).getItemArray(0);
+        assertThat(item.getDisplayName()).isEqualTo("FAKE weight");
+        assertThat(item.getGraphable()).isEqualTo("yes");
+        assertThat(stored().getMeasurementArray(0).getMeasuringInstrc()).isEqualTo("in g");
+        assertThat(stored().getMeasurementArray(0).getValidationRule().getName()).isEqualTo("Numeric Value: 0 to 300");
+        assertThat(stored().getMeasurementArray(0).getValidationRule().getMaxValue()).isEqualTo("300.0");
+    }
+
+    @Test
+    void shouldSaveTheItem_whenItsMeasurementIsNotDescribed() throws Exception {
+        // A flowsheet copied from a template can name an item its measurement list leaves out.
+        define(WEIGHT);
+
+        saveWeight("2");
+
+        assertThat(stored().getHeaderArray(0).getItemArray(0).getDisplayName()).isEqualTo("FAKE weight");
+        assertThat(stored().getMeasurementArray()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2.5,", ",8.0"})
+    void shouldCopyEachIndependentBound_whenOnlyOneLimitIsConfigured(String limits) throws Exception {
+        String[] bounds = limits.split(",", 2);
+        Validations oneBound = new Validations();
+        oneBound.setMinValue(bounds[0].isEmpty() ? null : Double.valueOf(bounds[0]));
+        oneBound.setMaxValue(bounds[1].isEmpty() ? null : Double.valueOf(bounds[1]));
+        when(validations.find(3)).thenReturn(oneBound);
+        define(WEIGHT, "<measurement type=\"WT\">" + WEIGHT_RULE + "</measurement>");
+
+        saveWeight("3");
+
+        ValidationRule rule = stored().getMeasurementArray(0).getValidationRule();
+        assertThat(rule.getMinValue() + "," + rule.getMaxValue()).isEqualTo(limits);
+    }
+
+    private void saveWeight(String validation) throws Exception {
+        change("FlowsheetItemSave", "flowsheetId", "7", "measurementType", "WT", "displayName", "FAKE weight",
+                "guideline", "", "graphable", "yes", "measuringInstruction", "in g", "validations", validation);
+    }
+
+    private static List<String> types(Flowsheet flowsheet) {
+        return FlowsheetDefinitionService.items(flowsheet).map(FlowsheetDefinitionService::typeOf).toList();
+    }
+
+    private static MeasurementType weight() {
+        MeasurementType weight = new MeasurementType();
+        weight.setType("WT");
+        weight.setTypeDisplayName("Weight");
+        weight.setTypeDescription("Weight");
+        weight.setMeasuringInstruction("in kg");
+        weight.setValidation("2");
+        return weight;
+    }
+
+    private static Validations zeroToTen() {
+        Validations validation = new Validations();
+        validation.setName("Numeric Value: 0 to 10");
+        validation.setMinValue(0.0);
+        validation.setMaxValue(10.0);
+        // The table holds no length limit for it; a new object starts with 0.
+        validation.setMaxLength(null);
+        validation.setNumeric(true);
+        return validation;
+    }
+
+    private static void assertZeroToTen(Flowsheet flowsheet) {
+        ValidationRule rule = flowsheet.getMeasurementArray(0).getValidationRule();
+        assertThat(rule.getName()).isEqualTo("Numeric Value: 0 to 10");
+        assertThat(rule.getMinValue()).isEqualTo("0.0");
+        assertThat(rule.getMaxValue()).isEqualTo("10.0");
+        assertThat(rule.getIsNumeric()).isEqualTo("1");
+        assertThat(rule.getIsDate()).isEmpty();
+        assertThat(rule.getRegularExp()).isEmpty();
+        assertThat(rule.getMaxLength()).isEmpty();
+        assertThat(rule.getMinLength()).isEmpty();
+    }
+}

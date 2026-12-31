@@ -18,3 +18,5 @@ oscarMeasurement/AddShortMeasurement	*	*	. && ^status (?:200|403)->400$	Dnew-cha
 encounter/GraphMeasurements	*	*	. && ^status \d+->400$	Dnew-chart-4	a request with method, or without a type
 # Dnew-chart-5, measurement window
 encounter/MeasurementData	*	*	. && ^new 404 	Dnew-chart-5	the operations of the window have addresses of their own
+# Dnew-chart-6, editor for the flowsheets of a clinic
+admin/Flowsheet	*	*	. && ^new 404 	Dnew-chart-6	the operations of the editor have addresses of their own

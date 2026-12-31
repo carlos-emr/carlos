@@ -68,6 +68,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -83,6 +84,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -292,6 +294,17 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
 
         configuration.enableFlowsheet("fprv");
         assertThat(configuration.getFlowSheet("builtin", PROVIDER, PATIENT).getMeasurementList()).containsExactly("A1C");
+    }
+
+    @Test
+    void shouldStoreASetting_whenAFlowsheetWithoutOneIsEnabled() {
+        configuration.enableFlowsheet("builtin");
+
+        ArgumentCaptor<Flowsheet> stored = ArgumentCaptor.forClass(Flowsheet.class);
+        verify(settings).persist(stored.capture());
+        assertThat(stored.getValue().getName()).isEqualTo("builtin");
+        assertThat(stored.getValue().isEnabled()).isTrue();
+        assertThat(stored.getValue().isExternal()).isTrue();
     }
 
     @ParameterizedTest

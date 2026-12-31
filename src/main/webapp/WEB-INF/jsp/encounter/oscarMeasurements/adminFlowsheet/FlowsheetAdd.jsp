@@ -115,7 +115,7 @@
             });
 
             function getSystemFlowsheets() {
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=listSystem", {},
+                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetListSystem", {},
                     function (xml) {
                         var arr = [];
                         if (Array.isArray(xml.results)) {
@@ -141,7 +141,7 @@
             }
 
             function saveFlowsheet() {
-                jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=addNewFlowsheet',
+                jQuery.post('<%=request.getContextPath()%>/admin/FlowsheetAdd',
                     jQuery('#theForm').serialize(),
                     function (data) {
                         const pending = data.refreshPending ? '?refreshPending=1' : '';
@@ -155,7 +155,7 @@
                 var template = document.getElementById('template').value;
 
                 if (template != '') {
-                    jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getTemplateDetails&template=" + encodeURIComponent(template), {},
+                    jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetTemplateDetails?template=" + encodeURIComponent(template), {},
                         function (xml) {
                             document.getElementById('recommendationColour').value = xml.recommendationColour;
                             document.getElementById('warningColour').value = xml.warningColour;

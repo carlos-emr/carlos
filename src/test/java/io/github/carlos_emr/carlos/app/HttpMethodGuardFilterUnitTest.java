@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.app;
 
-import io.github.carlos_emr.carlos.flowsheet.FlowsheetOperations;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -30,7 +29,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -1362,26 +1360,6 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         void shouldAllowGet_whenOpeningTheClinicalReportForm() throws Exception {
             assertThat(doFilter("GET", "/RunClinicalReport").getStatus()).isEqualTo(200);
-            verify(chain).doFilter(any(), any());
-        }
-
-        static java.util.stream.Stream<String> flowsheetWrites() {
-            return FlowsheetOperations.MUTATING_METHODS.stream().sorted();
-        }
-
-        @ParameterizedTest
-        @MethodSource("flowsheetWrites")
-        void shouldRequirePost_forFlowsheetAdminWrites(String method) throws Exception {
-            var response = doFilter("GET", "/admin/Flowsheet", "method", method);
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"list", "getTemplateDetails", "getWarnings"})
-        void shouldAllowGet_forFlowsheetAdminReads(String method) throws Exception {
-            assertThat(doFilter("GET", "/admin/Flowsheet", "method", method).getStatus()).isEqualTo(200);
             verify(chain).doFilter(any(), any());
         }
 

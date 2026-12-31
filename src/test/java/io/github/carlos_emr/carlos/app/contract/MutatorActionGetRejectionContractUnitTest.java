@@ -969,7 +969,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // requires POST. Covered by CdsExportWebActionsUnitTest.
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportSettingsController",
                     "io.github.carlos_emr.carlos.form.engine.web.ExportFormsController",
-                    "io.github.carlos_emr.carlos.flowsheet.FlowsheetController",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddressController",
@@ -1389,7 +1388,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoiceController",
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoicePrintController",
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrintController",
-                    "io.github.carlos_emr.carlos.flowsheet.FlowsheetController",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddressController",

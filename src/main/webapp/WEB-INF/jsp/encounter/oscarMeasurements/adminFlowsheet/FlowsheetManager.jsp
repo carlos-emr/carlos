@@ -87,7 +87,7 @@
             }
 
             function listSystemFlowsheets() {
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=listSystem", {},
+                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetListSystem", {},
                     function (xml) {
                         var tbody = jQuery('#systemFsTable tbody');
                         tbody.empty();
@@ -120,7 +120,7 @@
             }
 
             function listFlowsheets(scope) {
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=list&scope=" + encodeURIComponent(scope), {},
+                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetList?scope=" + encodeURIComponent(scope), {},
                     function (xml) {
                         var tbody = jQuery('#' + scope + 'Table tbody');
                         tbody.empty();
@@ -177,8 +177,8 @@
 
             function deleteFlowsheet(id) {
                 if (confirm('Are you sure you would like to delete this flowhseet?')) {
-                    jQuery.post("<%=request.getContextPath()%>/admin/Flowsheet",
-                        {method: "deleteFlowsheet", id: id},
+                    jQuery.post("<%=request.getContextPath()%>/admin/FlowsheetDelete",
+                        {id: id},
                         function (xml) {
                             document.getElementById('refresh-pending').hidden = !xml.refreshPending;
                             listSystemFlowsheets();

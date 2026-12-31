@@ -263,6 +263,12 @@ Dnew-chart-4. `/encounter/GraphMeasurements` draws the readings of one or two ty
 
 Dnew-chart-5. The measurement window of a form asks `/encounter/MeasurementDataByType` for the readings of a type and saves at `/encounter/MeasurementDataSave`, both by POST. `/encounter/MeasurementData` is gone, with the latest values as a script, the save of several values and the readings of a day, which nothing asked for. A request without a valid patient answers 400 instead of 403, as does a save with a type that no catalogue can hold (it was 200 with `success` false) or with an appointment that is no number (it was filed without an appointment). The refusal of a date has the reason in `errors` and no longer `invalidKeys`. An empty appointment writes no error into the log. `MeasurementDataControllerUnitTest`.
 
+Dnew-chart-6. The editor for a clinic's own flowsheets asked one address, `/admin/Flowsheet`, for everything; its 22 operations have addresses of their own (`/admin/Flowsheet…`), reads by GET and changes by POST. The list of template names and the list without a scope, which no page used, are gone, and the answers no longer carry fields that no page reads.
+- Repaired: Remove and Edit of a prevention did nothing. Removing an item that was there twice stored an empty item. Removing a target skipped the one after it. A recommendation without a condition, a measurement type whose validation is missing and a flowsheet of a patient who is gone each broke a whole list. A measurement that was removed and added again was described twice.
+- A flowsheet or an item that does not exist answers 404, and an unreadable number, a rule that cannot be evaluated or a template that cannot be copied 400, where the error page, `success` with nothing changed or a JSON text came before. The forms show their general message in both cases. Removing what is gone already is a success, as before.
+- A flowsheet for one provider or one patient is refused with 400 when the form does not name them. It used to be stored and offered to nobody.
+- `FlowsheetControllerUnitTest`, `FlowsheetItemControllerUnitTest`, `FlowsheetRuleControllerUnitTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
