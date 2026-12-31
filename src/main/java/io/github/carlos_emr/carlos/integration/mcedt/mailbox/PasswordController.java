@@ -69,7 +69,7 @@ public class PasswordController {
             messages.addErrorText(messages.text("admin.securityrecord.formPassword") + " "
                     + messages.text("admin.securityrecord.msgIsRequired"));
         } else if (!password.equals(conPassword)) {
-            messages.addError("admin.securityrecord.msgPasswordNotConfirmed");
+            messages.addError("provider.providerchangepassword.errorConfirmPasswordMismatch");
         } else {
             passwords.replace(password);
             DelegateFactory.refreshDelegates();
