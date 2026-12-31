@@ -257,6 +257,7 @@ refer to the 1,284 of the old version.
 | Dnew-rx-1 | After "Reprint", the footer of a prescription with several drugs showed one print too few until it was opened again. Of two reprints at the same moment, one could be missing from the list of prints | The footer counts the new print, and both are in the list |
 | Dnew-rx-2 | When a quantity, a dose or a frequency gave a course that ends after the year 9999, the prescription was stored without an end date and nobody was told | The card says so, and it is not saved until that is corrected |
 | Dnew-rx-3 | Several drugs that were ticked and renewed together came without the question whether a drug that was discontinued, for example because of an adverse reaction, shall be prescribed again | Each of them asks, as when it is renewed alone |
+| Dnew-rx-4 | After a favourite was deleted or copied, a reload of the window offered to send the change again | The window shows the list |
 
 ### Administrators and packagers
 

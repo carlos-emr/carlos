@@ -45,7 +45,7 @@ import static org.mockito.Mockito.when;
 /**
  * {@link RxRequestedPatientAccess#activateAuthorised}: a JSP entry point opens a patient's Rx bean
  * only after the caller is authorised for that patient, so a forward that authorised a different
- * patient (rx/addFavoriteStaticScript) cannot expose or activate the requested one (#3908).
+ * patient cannot expose or activate the requested one (#3908).
  */
 @Tag("unit")
 @Tag("prescription")

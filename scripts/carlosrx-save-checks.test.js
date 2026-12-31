@@ -41,9 +41,9 @@ test('favourites use the displayed substitution choice and refresh only the list
         fields.nosubs_42.checked = checked;
         add();
         const save = requests.shift();
-        assert.equal(save.url, '/clinic/carlosrx/addFavorite2');
+        assert.equal(save.url, '/clinic/carlosrx/addFavorite');
         assert.deepEqual(Object.fromEntries(new URLSearchParams(save.parameters)), {
-            parameterValue: 'addFav2', randomId: '42', favoriteName: 'Daily',
+            randomId: '42', favoriteName: 'Daily',
             favoriteNoSubstitutions: String(checked), draftRevision: 'reviewed', calculationAck: '2'
         });
         save.onSuccess();

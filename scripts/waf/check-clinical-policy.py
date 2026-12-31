@@ -937,12 +937,10 @@ def build_cases(phrases, corpus, repo=ROOT):
     variants = [("full", corpus)] + [(f"phrase-{i + 1}", p["text"]) for i, p in enumerate(phrases)]
     for route, fields in (
         ("/carlos/formBPMH", ("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
-        ("/carlos/rx/addFavorite2", ("favoriteName",)),
-        ("/carlos/rx/addFavoriteWriteScript", ("favoriteName",)),
-        ("/carlos/rx/updateFavorite2", ("favoriteName",)),
-        ("/carlos/carlosrx/addFavorite2", ("favoriteName",)),
-        ("/carlos/carlosrx/addFavoriteWriteScript", ("favoriteName",)),
-        ("/carlos/carlosrx/updateFavorite2", ("favoriteName",)),
+        ("/carlos/rx/addFavorite", ("favoriteName",)),
+        ("/carlos/rx/saveFavorite", ("favoriteName",)),
+        ("/carlos/carlosrx/addFavorite", ("favoriteName",)),
+        ("/carlos/carlosrx/saveFavorite", ("favoriteName",)),
     ):
         name = route.removeprefix("/carlos/").removeprefix("rx/").replace("/", "-")
         for field in fields:
@@ -959,7 +957,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("device-pack", "1 box of 5 pens; keep refrigerated until use"),
         ("remaining-supply", "2 bottles of 100 mL; supply balance from original pack"),
     ):
-        cases.append(request_case(f"favourite-quantity-{name}", 6424, "/carlos/rx/updateFavorite2", "quantity", quantity))
+        cases.append(request_case(f"favourite-quantity-{name}", 6424, "/carlos/rx/saveFavorite", "quantity", quantity))
     form_save = "/carlos/form/formname"
     identity = (("form_class", "DischargeSummary"),)
     cases.append(request_case("form-prose", 5400, form_save, "admissionNotes", corpus, extra=identity))
@@ -2580,8 +2578,8 @@ class MechanicsTests(unittest.TestCase):
         common = {"attack-sqli", "attack-rce", "attack-injection-php", "attack-protocol", "attack-lfi", "attack-rfi"}
         routes = [
             ("1146", "/carlos/formBPMH", {"form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction"}),
-            ("1147", "/carlos/(?:rx/addFavorite2|rx/addFavoriteWriteScript|carlosrx/addFavorite2|carlosrx/addFavoriteWriteScript)", {"favoriteName"}),
-            ("1112", "/carlos/(?:rx/updateFavorite2|carlosrx/updateFavorite2)", {"special", "customName", "favoriteName"}),
+            ("1147", "/carlos/(?:rx/addFavorite|carlosrx/addFavorite)", {"favoriteName"}),
+            ("1112", "/carlos/(?:rx/saveFavorite|carlosrx/saveFavorite)", {"special", "customName", "favoriteName"}),
         ]
         for rule, route, approved_fields in routes:
             with self.subTest(rule=rule):

@@ -3,7 +3,7 @@
 // rx-favourite-card-handoff: choosing a saved Rx favourite stages a card that carries the favourite's
 // own clinical values (#4996).
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ the favourite's link in the left
-// sidebar (SideLinksEditFavorites2.jsp useFav2 ▸ POST rx/useFavorite parameterValue=useFav2) ▸ the
+// sidebar (SideLinksEditFavorites2.jsp useFav2 ▸ POST rx/stageFavorite) ▸ the
 // staged card ▸ Save Only. Two owned favourites:
 //   - multiline directions (two lines, the second with an apostrophe) with PRN and No Subs: the card
 //     used a single-line input, whose value drops the line break, so "daily." and "O'Neil" ran
@@ -39,10 +39,10 @@ async function stageFavourite(rx, favourite) {
   rx.on('request', watch);
   try {
     const [staged] = await Promise.all([
-      rx.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/rx/useFavorite')),
+      rx.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/rx/stageFavorite')),
       rx.locator(`button[onclick="useFav2('${favourite}');"]`).click(),
     ]);
-    h.assert(staged.status() === 200, `rx/useFavorite answered HTTP ${staged.status()}`);
+    h.assert(staged.status() === 200, `rx/stageFavorite answered HTTP ${staged.status()}`);
     await rx.waitForFunction(count => document.querySelectorAll("[id^='drugName_']").length > count, before);
     await rx.waitForLoadState('networkidle').catch(() => {});
   } finally {

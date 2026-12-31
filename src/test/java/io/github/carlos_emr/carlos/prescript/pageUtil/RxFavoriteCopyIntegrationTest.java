@@ -28,12 +28,12 @@ class RxFavoriteCopyIntegrationTest extends CarlosUnitTestBase {
     @AfterEach void reset() { fault.remaining.set(0); }
     @Test void shouldRollbackEveryCopy_whenTheSecondTemplateInsertFails() {
         var tx = new TransactionTemplate(transactions);
-        List<Favorites> selected = tx.execute(status -> {
+        List<Integer> selected = tx.execute(status -> {
             var share = new FavoritesPrivilege(); share.setProviderNo("997101"); share.setOpenToPublic(true); em.persist(share);
             var first = new Favorites(); first.setProviderNo("997101"); first.setFavoriteName("Synthetic first"); first.setSpecial("Keep directions");
             first.setMedicationComponents("[{\"name\":\"Amoxicillin\",\"strength\":\"250\",\"unit\":\"mg/5 mL\"}]");
             var second = new Favorites(); second.setProviderNo("997101"); second.setFavoriteName("Synthetic second"); second.setSpecial("Keep other directions");
-            em.persist(first); em.persist(second); return List.of(first, second);
+            em.persist(first); em.persist(second); em.flush(); return List.of(first.getId(), second.getId());
         });
         fault.remaining.set(2);
         assertThatThrownBy(() -> copies.copy("997101", "997102", selected)).isInstanceOf(IllegalStateException.class);

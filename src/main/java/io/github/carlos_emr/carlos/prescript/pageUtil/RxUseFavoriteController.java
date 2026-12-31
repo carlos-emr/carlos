@@ -30,186 +30,87 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
-
-import java.io.IOException;
-
-import jakarta.servlet.ServletException;
+import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
-import io.github.carlos_emr.carlos.commn.model.Drug;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
-import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
-import io.github.carlos_emr.carlos.prescript.util.RxUtil;
-
-
-
+import java.io.IOException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
-@PageController
-@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
-public final class RxUseFavoriteController extends PageSupport {
+/** Prescribes a favourite: it becomes a card of the prescribing page. */
+@Controller
+public class RxUseFavoriteController {
+
     private final SecurityInfoManager securityInfoManager;
+    private final RxFavoriteService favorites;
 
-    public RxUseFavoriteController(SecurityInfoManager securityInfoManager) {
+    public RxUseFavoriteController(SecurityInfoManager securityInfoManager, RxFavoriteService favorites) {
         this.securityInfoManager = securityInfoManager;
+        this.favorites = favorites;
     }
 
-    @PostMapping("/carlosrx/useFavorite")
-    @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
-    @Outcome(name = "useFav2", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
-    public String useFavorite(HttpServletRequest request, HttpServletResponse response,
-            @RequestParam(required = false) String favoriteId)
-            throws IOException, ServletException {
-        return execute(request, response, favoriteId);
+    /** @param randomId the number that the page gave the card */
+    @PostMapping("/rx/stageFavorite")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+    public String stage(@RequestParam int favoriteId, @RequestParam(required = false) String randomId,
+            LoggedInInfo user, HttpServletRequest request) {
+        addCard(favoriteId, randomId, user, request);
+        return "rx/prescribe";
     }
 
-    @PostMapping("/rx/useFavorite")
-    @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
-    @Outcome(name = "useFav2", view = "/WEB-INF/jsp/rx/prescribe.jsp")
-    public String rxUseFavorite(HttpServletRequest request, HttpServletResponse response,
-            @RequestParam(required = false) String favoriteId)
-            throws IOException, ServletException {
-        return execute(request, response, favoriteId);
+    /** The same for the pages of CARLOS Rx. */
+    @PostMapping("/carlosrx/stageFavorite")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+    public String stageInCarlosRx(@RequestParam int favoriteId, @RequestParam(required = false) String randomId,
+            LoggedInInfo user, HttpServletRequest request) {
+        addCard(favoriteId, randomId, user, request);
+        return "carlosrx/prescribe";
     }
 
-    /**
-     * Changes the staged Rx state of the patient the request names ({@code demographicNo}); never the
-     * most recently opened patient. Needs {@code _rx} write, and the same privilege for that patient plus record access
-     * ({@link io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess#resolveForWrite}).
-     *
-     * Stages a favourite as a new card.
-     *
-     * @return the staging view, or {@code NONE} after an error response
-     * @throws SecurityException when the caller may not write Rx for the patient
-     */
-    // Staging and cursor selection use the same monitor as edits and closes in other windows.
-    @SuppressWarnings("java:S2445")
-    public String execute(HttpServletRequest request, HttpServletResponse response, String favoriteId)
-            throws IOException, ServletException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if ("useFav2".equals(request.getParameter("parameterValue"))) {
-            return useFav2(request, response);
-        }
-
-
-
-        // Setup variables
-        // Changes staged Rx state: only the explicitly named patient's bean, never the fallback (#3875),
-        // staged only by a caller with _rx write, globally and for that patient: a staged card can
-        // only ever be saved by a writer (#3908).
-        RxSessionBean bean =
-                RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
+    @SuppressWarnings("java:S2445") // The workspace of the patient is the lock of all its windows.
+    private void addCard(int favoriteId, String randomId, LoggedInInfo user, HttpServletRequest request) {
+        RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx",
+                SecurityInfoManager.WRITE);
         if (bean == null) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return NONE;
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
-
-        // Favourites are provider-owned: only the caller's own may be staged (400/404/403 otherwise),
-        // so another provider's dosing and instruction text cannot be copied by guessing ids (#3908).
-        try {
-            RxPrescriptionData.Favorite fav = RxFavoriteAccess.loadOwned(request, response, favoriteId);
-            if (fav == null) {
-                return NONE;
-            }
-            synchronized (bean) {
-                RxPrescriptionData.Prescription rx = prescriptionForStaging(response, bean, fav);
-                if (rx == null) return NONE;
-
-                bean.setStashIndex(bean.addStashItem(loggedInInfo, rx));
-                request.setAttribute("BoxNoFillFirstLoad", "true");
-            }
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Favorite staging failed ({})", e.getClass().getSimpleName());
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            return NONE;
+        RxPrescriptionData.Favorite favorite = favorites.find(user.getLoggedInProviderNo(), favoriteId);
+        synchronized (bean) {
+            RxPrescriptionData.Prescription card = new RxPrescriptionData()
+                    .newPrescription(bean.getProviderNo(), bean.getDemographicNo(), favorite);
+            card.requireSafeImportedRenewal();
+            card.setSpecial(RxUtil.trimSpecial(card));
+            card.setRandomId(RxStashIds.acceptOrNext(bean, randomId, RxStashIds.DEFAULT_BOUND));
+            // The page draws the card, or says that the drug has one already.
+            RxStagedCards.setRenderedCards(request, bean, RxStagedCards.stageNewCard(request, user, bean, card));
+            request.setAttribute("BoxNoFillFirstLoad", "true");
         }
-
-        return SUCCESS;
     }
 
-    /**
-     * Changes the staged Rx state of the patient the request names ({@code demographicNo}); never the
-     * most recently opened patient. Needs {@code _rx} write, and the same privilege for that patient plus record access
-     * ({@link io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess#resolveForWrite}).
-     *
-     * The AJAX variant of {@link #execute}: stages the favourite and returns its card, or a notice
-     * when the draft already holds a card for the same product.
-     *
-     * @return {@code useFav2}, or {@code NONE} after an error response
-     * @throws SecurityException when the caller may not write Rx for the patient
-     */
-    // The uniqueness decision, insertion and rendered card must describe one atomic operation.
-    @SuppressWarnings("java:S2445")
-    public String useFav2(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Setup variables
-        // Changes staged Rx state: only the explicitly named patient's bean, never the fallback (#3875),
-        // staged only by a caller with _rx write, globally and for that patient: a staged card can
-        // only ever be saved by a writer (#3908).
-        RxSessionBean bean =
-                RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
-        if (bean == null) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return NONE;
-        }
-
-        // Only the caller's own favourite may be staged; see execute() (#3908).
-        try {
-            RxPrescriptionData.Favorite fav = RxFavoriteAccess.loadOwned(request, response, request.getParameter("favoriteId"));
-            if (fav == null) {
-                return NONE;
-            }
-            synchronized (bean) {
-                String randomId = request.getParameter("randomId");
-
-                RxPrescriptionData.Prescription rx = prescriptionForStaging(response, bean, fav);
-                if (rx == null) return NONE;
-                // The page names the card's key; it must be unused in this stash (#3908).
-                rx.setRandomId(RxStashIds.acceptOrNext(bean, randomId, RxStashIds.DEFAULT_BOUND));
-
-                // The page draws the card, or says that the prescription is already staged.
-                var cards = RxStagedCards.stageNewCard(request, loggedInInfo, bean, rx);
-                RxStagedCards.setRenderedCards(request, bean, cards);
-                request.setAttribute("BoxNoFillFirstLoad", "true");
-            }
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Favorite staging failed ({})", e.getClass().getSimpleName());
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            return NONE;
-        }
-
-        return "useFav2";
+    @ExceptionHandler
+    public void refuse(ConflictingInstructionsException refusal, HttpServletResponse response) throws IOException {
+        RxSaveRefusals.askForReview(response, "dispensing", refusal.getMessage());
     }
 
-    /** Checks the stored favourite before either editor can add its prescription to the patient's draft. */
-    private RxPrescriptionData.Prescription prescriptionForStaging(HttpServletResponse response,
-            RxSessionBean bean, RxPrescriptionData.Favorite favorite)
-            throws IOException {
-        try {
-            var prescription = new RxPrescriptionData().newPrescription(bean.getProviderNo(), bean.getDemographicNo(), favorite);
-            prescription.requireSafeImportedRenewal();
-            prescription.setSpecial(RxUtil.trimSpecial(prescription));
-            return prescription;
-        } catch (Drug.InvalidDoseRangeException invalid) {
-            response.setHeader("X-Carlos-Rx-Review", "dose-range");
-        } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
-            response.setHeader("X-Carlos-Rx-Review", "dispensing");
-        }
-        response.sendError(HttpServletResponse.SC_CONFLICT);
-        return null;
+    @ExceptionHandler
+    public void refuse(CdsMedicationCompatibilityException refusal, HttpServletResponse response) throws IOException {
+        RxSaveRefusals.askForReview(response, "cds-reconciliation", refusal.getMessage());
+    }
+
+    @ExceptionHandler
+    public void refuse(Drug.InvalidDoseRangeException refusal, HttpServletResponse response) throws IOException {
+        RxSaveRefusals.askForReview(response, "dose-range", refusal.getMessage());
     }
 }

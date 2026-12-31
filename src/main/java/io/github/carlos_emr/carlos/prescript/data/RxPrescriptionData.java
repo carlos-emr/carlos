@@ -785,11 +785,6 @@ public class RxPrescriptionData {
         return toFavorite(result);
     }
 
-    public boolean deleteFavorite(int favoriteId) {
-        FavoriteDao dao = SpringUtils.getBean(FavoriteDao.class);
-        return dao.remove(favoriteId);
-    }
-
     /**
      * This function is used to save a set of prescribed drugs to as one prescription. This is for historical purposes
      *

@@ -1674,8 +1674,7 @@ function renderRxStage() {
     function useFav2(favoriteId){
         var randomId=Math.round(Math.random()*1000000);
         var data="favoriteId="+favoriteId+"&randomId="+randomId;
-        var url= ctx + "/rx/useFavorite";
-        data += "&parameterValue=useFav2";
+        var url= ctx + "/rx/stageFavorite";
         CarlosAjax.updater({success: 'rxText'},url, {method:'post',parameters:data,evalScripts:true,insertion: 'bottom',
             onComplete: function(transport) {
                 if (transport.status >= 200 && transport.status < 300) {
@@ -2210,11 +2209,11 @@ function addFav(randomId, brandName) {
             return;
         }
         const acknowledgement = document.getElementById('calculationAck_' + randomId)?.value;
-        const data = new URLSearchParams({parameterValue: 'addFav2', randomId, favoriteName: name,
+        const data = new URLSearchParams({randomId, favoriteName: name,
             draftRevision: revision, calculationAck: acknowledgement ?? ''});
         if (noSubs) data.set('favoriteNoSubstitutions', String(favoriteNoSubstitutions));
         if (formChoice) data.set('favoriteDrugForm', favoriteDrugForm);
-        CarlosAjax.request(ctx + "/rx/addFavorite2", {method: 'post', parameters: data.toString(),
+        CarlosAjax.request(ctx + "/rx/addFavorite", {method: 'post', parameters: data.toString(),
             onFailure(transport) { card._rxSavingFavorite = false; reportRefusedRequest(transport); },
             onSuccess() { window.location.href = RxPatientContext.withPatient(ctx + "/rx/choosePatient"); }
         });

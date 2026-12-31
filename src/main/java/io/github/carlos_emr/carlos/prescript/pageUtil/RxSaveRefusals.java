@@ -51,9 +51,18 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
  */
 final class RxSaveRefusals {
 
+    /** Names the reason of a refusal. The page shows it in the language of the user. */
+    static final String REVIEW_HEADER = "X-Carlos-Rx-Review";
+
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private RxSaveRefusals() {
+    }
+
+    /** Answers 409: the prescriber has to look at something first. */
+    static void askForReview(HttpServletResponse response, String reason, String message) throws IOException {
+        response.setHeader(REVIEW_HEADER, reason);
+        response.sendError(HttpServletResponse.SC_CONFLICT, message);
     }
 
     /**

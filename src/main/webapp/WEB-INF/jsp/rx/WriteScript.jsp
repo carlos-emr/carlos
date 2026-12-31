@@ -1249,7 +1249,7 @@
     </head>
     <body topmargin="0" leftmargin="0" vlink="#0000FF"
           onload="javascript:pageLoad();">
-    <form id="addFavoriteWriteScriptForm" method="post" action="<%= request.getContextPath() %>/rx/addFavoriteWriteScript" style="display:none">
+    <form id="addFavoriteWriteScriptForm" method="post" action="<%= request.getContextPath() %>/rx/addFavorite" style="display:none">
         <input type="hidden" name="randomId" value=""/>
         <input type="hidden" name="favoriteName" value=""/>
         <%-- The staged card is looked up in this window's patient's stash only (#3875). --%>
@@ -2014,7 +2014,6 @@
                                     }
                                     const form = document.getElementById('addFavoriteWriteScriptForm');
                                     const values = new URLSearchParams(new FormData(form));
-                                    values.set('parameterValue', 'addFav2');
                                     values.set('randomId', randomId);
                                     values.set('favoriteName', favoriteName);
                                     const cards = document.getElementById('frm').elements;

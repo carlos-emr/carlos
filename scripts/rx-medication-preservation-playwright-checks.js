@@ -449,7 +449,7 @@ async function workflow(s) {
     const link = editor.locator('button[title="' + favName + '"][onclick*="useFav2"]').first();
     const existing = new Set(await editor.locator('#rxText input[id^="drugName_"]').evaluateAll(nodes => nodes.map(n => n.id)));
     const [staged] = await Promise.all([
-      editor.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/rx/useFavorite')),
+      editor.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/rx/stageFavorite')),
       link.click(),
     ]);
     h.assert(staged.status() === 200, 'Brand-name favorite could not be staged');

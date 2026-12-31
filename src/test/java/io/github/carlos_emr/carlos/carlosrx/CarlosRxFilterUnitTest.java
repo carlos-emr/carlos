@@ -161,9 +161,8 @@ class CarlosRxFilterUnitTest extends CarlosUnitTestBase {
     void shouldRequirePost_forFavouriteEdits() throws Exception {
         var guard = new HttpMethodGuardFilter();
         guard.init(new MockFilterConfig());
-        var editing = request("/carlosrx/favoriteGroups", 42);
+        var editing = request("/carlosrx/deleteFavoriteGroup", 42);
         editing.setMethod("GET");
-        editing.setParameter("command", "rename");
         var response = new MockHttpServletResponse();
         var chain = new MockFilterChain();
         guard.doFilter(editing, response, chain);

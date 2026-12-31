@@ -73,10 +73,6 @@ class RxPatientLinkJspRegressionUnitTest {
     void shouldRouteEveryFormerEditorResult_toThePrescribingPage() throws IOException {
         assertThat(PageRoutes.all()).flatExtracting(PageRoutes.Route::pages)
                 .doesNotContain("/WEB-INF/jsp/rx/WriteScript.jsp");
-        for (String route : new String[]{"useFavorite", "addFavoriteWriteScript"}) {
-            assertThat(PageRoutes.of("/rx/" + route).page("success")).as(route)
-                    .isEqualTo("/WEB-INF/jsp/rx/SearchDrug3.jsp");
-        }
         for (String route : new String[]{"prescribing", "chooseDrug", "writeScript", "writeScriptSaveAllDrugs", "deleteStashCard"}) {
             assertThat(PageRoutes.all()).filteredOn(row -> row.address().equals("/rx/" + route)).as(route)
                     .flatExtracting(PageRoutes.Route::pages).contains("/WEB-INF/jsp/rx/SearchDrug3.jsp");
@@ -121,11 +117,13 @@ class RxPatientLinkJspRegressionUnitTest {
     void shouldPreserveOriginatingChart_whenUsingCarlosRxFavorites() throws IOException {
         String groups = read("carlosrx/FavoriteGroups.jsp");
         assertThat(groups).contains("request.getAttribute(\"favoriteGroupChartContext\")",
-                "action += \"?\" + chartParam", "prescribe += \"&\" + chartParam");
+                "pageContext.setAttribute(\"favoriteGroupChart\", \"?\" + chartParam)", "prescribe += \"&\" + chartParam");
         assertThat(groups.lines().filter(line -> line.contains("<a href=")))
                 .hasSize(3).allMatch(line -> line.contains("SafeEncode.forHtmlAttribute(prescribe)"));
         assertThat(groups.lines().filter(line -> line.contains("<form action=")))
-                .hasSize(3).allMatch(line -> line.contains("<%= action %>"));
+                .hasSize(3).allMatch(line -> line.contains("Group${carlos:forHtmlAttribute(favoriteGroupChart)}\"") || line.contains("Groups${carlos:forHtmlAttribute(favoriteGroupChart)}\""));
+        assertThat(groups.lines().filter(line -> line.contains("formaction=")))
+                .hasSize(3).allMatch(line -> line.contains("${carlos:forHtmlAttribute(favoriteGroupChart)}\""));
         for (String name : new String[]{"EditFavorites2.jsp", "CopyFavorites2.jsp"}) {
             String page = read("carlosrx/" + name);
             assertThat(page).contains("/carlosrx/searchDrug?demographicNo=").doesNotContain("window.location.href=");
@@ -194,8 +192,8 @@ class RxPatientLinkJspRegressionUnitTest {
                 // Every Rx page authorises the patient it renders, whatever route forwarded to it:
                 // the plain resolver is never used to pick the page's bean (#3908).
                 assertThat(jsp).as(file.toString()).doesNotContain("RxSessionBeanResolver.resolve(request)");
-                // A page that opens a patient's bean itself authorises that patient first; the
-                // addFavoriteStaticScript result forwards here having checked only the drug's patient.
+                // A page that opens a patient's bean itself authorises that patient first: a handler can
+                // have checked another patient, for example that of the drug.
                 assertThat(jsp).as(file.toString()).doesNotContain("RxSessionBeanResolver.activate(request");
                 // Choosing a drug stages a card: no GET link may reach rx/chooseDrug.
                 assertThat(jsp).as(file.toString()).doesNotContain("/rx/chooseDrug?");
