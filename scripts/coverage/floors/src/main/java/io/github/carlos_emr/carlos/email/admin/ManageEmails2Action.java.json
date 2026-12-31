@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/email/admin/ManageEmails2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 167,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 95.83333333333333,
-    "sourceBlob": "37d8144797b96647d2439d577b1c461ae18b81ce"
+    "executableLines": 57,
+    "sourceBlob": "0ab5cb5dca347ce2a7145128160ff77ab84e51cc"
   },
-  "evidenceSha256": "9be684212b6abf20b126b708057f13c8387c97ba362e24bf2da53b0f9915a330"
+  "evidenceSha256": "08f4bbe0a2cddbba47e95100646ca95172c7f049b1d6177d1516172017b5afd8"
 }

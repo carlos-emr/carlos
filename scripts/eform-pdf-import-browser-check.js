@@ -529,7 +529,7 @@ async function run() {
                     return route.fulfill({ json: { status: 'SUCCESS', body } });
                 }
                 if (req.method() === 'POST') {
-                    assert.ok(p.endsWith('/pdf-pages'));
+                    assert.equal(p, '/ws/rs/eform/pdf-pages');
                     const payload = req.postDataJSON();
                     creates.push(payload);
                     if (creates.length === 1) {
@@ -701,6 +701,11 @@ async function run() {
         await page.evaluate(() => {
             window.custom_alert = () => {};
             eformName = 'Synthetic';
+            const token = document.createElement('input');
+            token.type = 'hidden';
+            token.name = 'CSRF-TOKEN';
+            token.value = 'synthetic-editor-token';
+            document.getElementById('inputForm').appendChild(token);
             saveToOscarEforms(false);
         });
         await page.waitForFunction(() => !eformSavePending);
@@ -730,6 +735,10 @@ async function run() {
         await page.waitForFunction(() => !eformSavePending);
         assert.equal(await page.locator('#saveToOscarButton').isDisabled(), false);
         assert.equal(await page.evaluate(() => eFormBaseName), 'Synthetic');
+        for (const attempt of creates) {
+            assert.doesNotMatch(attempt.formHtml, /CSRF-TOKEN|synthetic-editor-token/i);
+        }
+        assert.equal(await page.locator('#inputForm input[name="CSRF-TOKEN"]').inputValue(), 'synthetic-editor-token');
         assert.deepEqual(creates[0].pdfPages.names, creates[1].pdfPages.names);
         assert.equal(creates[0].pdfPages.pngs, creates[1].pdfPages.pngs);
         assert.deepEqual(Object.keys(saved.pdfPages).sort(), ['names', 'pngs']);

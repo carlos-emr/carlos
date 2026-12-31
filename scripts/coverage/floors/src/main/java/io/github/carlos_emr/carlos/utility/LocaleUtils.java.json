@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/LocaleUtils.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 55,
-    "lines": 75.0,
-    "instructions": 64.28571428571429,
+    "lines": 80.0,
+    "instructions": 82.97872340425532,
     "branches": 100.0,
-    "sourceBlob": "f089501a6793fa4f4a1daaf613359fcb404cdd60"
+    "executableLines": 20,
+    "sourceBlob": "34518cb3a592c83962c6de1174dcd3cc7d0c06d4"
   },
-  "evidenceSha256": "7e780ba30b1d5313dfba520bbc4475ef98720ad3981e121523285bb252c704d1"
+  "evidenceSha256": "08f4bbe0a2cddbba47e95100646ca95172c7f049b1d6177d1516172017b5afd8"
 }

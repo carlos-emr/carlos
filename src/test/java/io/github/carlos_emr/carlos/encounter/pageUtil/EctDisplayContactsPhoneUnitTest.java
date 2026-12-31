@@ -23,7 +23,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 class EctDisplayContactsPhoneUnitTest extends CarlosUnitTestBase {
     @Test
-    void shouldShowTheFullSpecialistPhoneInThePanelAndTooltipEvenWithLongHeadings() {
+    void shouldShowTheFullSpecialistPhone_whenAnEarlierContactIsMissingAndHeadingsAreLong() {
         createAndRegisterMock(SecurityInfoManager.class);
         createAndRegisterMock(ContactDao.class);
         createAndRegisterMock(ProviderDao.class);
@@ -34,7 +34,12 @@ class EctDisplayContactsPhoneUnitTest extends CarlosUnitTestBase {
         link.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
         link.setContactId("7");
         link.setConsentToContact(true);
-        when(links.findActiveByDemographicNo(42)).thenReturn(List.of(link));
+        var orphan = new DemographicContact();
+        orphan.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        orphan.setType(DemographicContact.TYPE_CONTACT);
+        orphan.setContactId("8");
+        orphan.setConsentToContact(false);
+        when(links.findActiveByDemographicNo(42)).thenReturn(List.of(orphan, link));
 
         var specialist = mock(ProfessionalSpecialist.class);
         String display = "604-555-0123 ext. 0123456789";
@@ -52,7 +57,8 @@ class EctDisplayContactsPhoneUnitTest extends CarlosUnitTestBase {
             var action = new EctDisplayContacts2Action();
             assertThat(action.getInfo(bean, request, panel)).isTrue();
         }
-        assertThat(panel.getItem(0).getTitle()).endsWith(display);
-        assertThat(panel.getItem(0).getLinkTitle()).contains(display + " Ok to contact");
+        assertThat(panel.getItem(0).getTitle()).contains("N/A");
+        assertThat(panel.getItem(1).getTitle()).endsWith(display);
+        assertThat(panel.getItem(1).getLinkTitle()).contains(display + " Ok to contact");
     }
 }
