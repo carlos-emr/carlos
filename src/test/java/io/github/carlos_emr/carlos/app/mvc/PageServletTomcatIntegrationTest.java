@@ -299,11 +299,19 @@ class PageServletTomcatIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({"GET, /nowhere, 404", "POST, /standard/panel, 405", "GET, /standard/refused, 403",
-            "GET, /standard/refusedByPage, 409", "GET, /moved, 302", "GET, /standard/signedOut, 302"})
+            "GET, /standard/refusedByPage, 409", "GET, /moved, 302"})
     @DisplayName("should keep the page around an address that refuses or sends the user on")
     void shouldKeepOuterPage_whenIncludeAnswersOtherwise(String method, String included, int status) throws Exception {
         assertThat(send(method, included)).startsWith("HTTP/1.1 " + status);
         assertThat(send(method, "/around?include=" + included))
+                .startsWith("HTTP/1.1 200").endsWith("before outer value  after outer value");
+    }
+
+    @Test
+    @DisplayName("should keep the page around an address that sends a user without a session to the sign-in page")
+    void shouldKeepOuterPage_whenTheSessionOfAnIncludeHasEnded() throws Exception {
+        assertThat(get("/standard/signedOut", "JSESSIONID=FAKE")).startsWith("HTTP/1.1 302");
+        assertThat(get("/around?include=/standard/signedOut", "JSESSIONID=FAKE"))
                 .startsWith("HTTP/1.1 200").endsWith("before outer value  after outer value");
     }
 
