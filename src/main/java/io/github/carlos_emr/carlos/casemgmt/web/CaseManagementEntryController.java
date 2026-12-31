@@ -1671,6 +1671,16 @@ public class CaseManagementEntryController extends PageSupport {
             return NONE;
         }
 
+        // The query of the list the item belongs to, already encoded. The answer leads there again, unless the
+        // caller asks for the number of the note only.
+        String reloadUrl = request.getParameter("reloadUrl");
+        boolean leadsToList = !"none".equals(request.getParameter("forward"));
+        if (reloadUrl == null
+                || leadsToList && !reloadUrl.chars().allMatch(c -> c > ' ' && c < 0x7F && c != '#')) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+
         String noteId = request.getParameter("noteId");
         logger.debug("SAVING NOTE {}", LogSafe.sanitize(noteId));
         String issueChange = request.getParameter("issueChange");
@@ -1821,8 +1831,7 @@ public class CaseManagementEntryController extends PageSupport {
         int j;
 
         // we need the defining issue as originally passed in
-        String reloadQuery = request.getParameter("reloadUrl");
-        String[] params = reloadQuery.split("&");
+        String[] params = reloadUrl.split("&");
         String cppStrIssue = new String();
         for (int p = 0; p < params.length; ++p) {
             String[] keyVal = params[p].split("=");
@@ -2014,15 +2023,13 @@ public class CaseManagementEntryController extends PageSupport {
 
         LogAction.addLog(providerNo, logAction, LogConst.CON_CME_NOTE, String.valueOf(note.getId()), request.getRemoteAddr(), demo, NoteAuditData.describe(note));
 
-        String f = request.getParameter("forward");
-        if (f != null && f.equals("none")) {
+        if (!leadsToList) {
             response.setContentType("text/plain");
             response.setCharacterEncoding("UTF-8");
             response.getWriter().println(note.getId()); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- text/plain response writing numeric note id
             return null;
         }
 
-        // The page sends the whole query it wants to see again, already encoded.
         return REDIRECT + "/CaseManagementView?" + reloadUrl;
     }
 
@@ -5080,9 +5087,6 @@ public class CaseManagementEntryController extends PageSupport {
     private Integer hourOfEncTransportationTime;
     private Integer minuteOfEncTransportationTime;
 
-    @FormField
-    private String reloadUrl;
-
     public String getObservation_date() {
         return this.observation_date;
     }
@@ -5389,14 +5393,6 @@ public class CaseManagementEntryController extends PageSupport {
 
     public void setMinuteOfEncTransportationTime(Integer minuteOfEncTransportationTime) {
         this.minuteOfEncTransportationTime = minuteOfEncTransportationTime;
-    }
-
-    public String getReloadUrl() {
-        return reloadUrl;
-    }
-
-    public void setReloadUrl(String reloadUrl) {
-        this.reloadUrl = reloadUrl;
     }
 
     static boolean isAllowedInternalRedirectChain(String chain) {

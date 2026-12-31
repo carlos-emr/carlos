@@ -5,7 +5,6 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
-import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
@@ -41,6 +40,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
@@ -53,7 +53,6 @@ import org.springframework.web.context.WebApplicationContext;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import java.util.Map;
 import java.util.Set;
@@ -1036,6 +1035,25 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertCppStateUnchanged(sibling, oldIssueList);
     }
 
+    /** The answer to the save names this list, so nothing is stored when no address can hold it. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"issue_code=SocHistory&title=Social\tHistory", "issue_code=SocHistory&title=Social History",
+            "issue_code=SocHistory#notes", "issue_code=SocHistory&title=Ant\u00e9c\u00e9dents",
+            "issue_code=SocHistory\r\nFAKE: 1"})
+    void shouldRefuseTheCppItem_whenItsListIsNoQuery(String list) throws Exception {
+        CaseManagementNote sibling = prepareCppSave();
+        var oldIssueList = form.getIssueCheckList();
+        request.removeParameter("reloadUrl");
+        if (list != null) request.setParameter("reloadUrl", list);
+
+        assertThat(action.issueNoteSave(request, response)).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+        assertCppStateUnchanged(sibling, oldIssueList);
+    }
+
     @ParameterizedTest
     @CsvSource({
             "2020,YYYY,2020-01-01", "2020-02,YYYY-MM,2020-02-01", "2024-02-29,'',2024-02-29",
@@ -1152,13 +1170,30 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
     }
 
+    /** The bare note number leads to no list, so it does not matter whether an address could hold this one. */
+    @Test
+    void shouldAnswerWithTheNoteNumber_whenTheListIsNoQuery() throws Exception {
+        prepareCppSave();
+        request.setParameter("reloadUrl", "issue_code=SocHistory&title=Social\tHistory");
+        request.setParameter("forward", "none");
+        when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenAnswer(call -> {
+            CaseManagementNote saved = call.<CaseManagementNote>getArgument(0).copyForRevision();
+            saved.setId(600L);
+            return new CaseManagementNoteSaveResult(saved, "Committed chart text");
+        });
+
+        assertThat(action.issueNoteSave(request, response)).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString().strip()).isEqualTo("600");
+    }
+
     /** A caller that does not ask for the bare note number (forward=none) sees the list it came from again. */
     @Test
     void shouldReopenTheList_afterACppSaveWithoutForwardNone() throws Exception {
         prepareCppSave();
         String list = "method=listNotes&demographicNo=101&issue_code=SocHistory&title=Social+History%2C+FAKE";
         request.setParameter("reloadUrl", list);
-        assertThat(FormBinder.bind(action, request, Locale.CANADA)).isEmpty();
         when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenAnswer(call ->
                 new CaseManagementNoteSaveResult(call.getArgument(0), "Committed chart text"));
 
