@@ -5519,57 +5519,37 @@ function autoSave() {
     }
 
     function doStudentParticipationCheck(demographicNo) {
-        var checked = jQuery("#studentParticipationConsentCheck").is(':checked');
-        if (checked) {
-            var forSure = window.confirm("Confirm that student participation consent has been granted.");
-            if (forSure) {
-                jQuery.post(ctx + "/DemographicExtService",
-                    {method: "saveNewValue", demographicNo: demographicNo, key: "informedConsent", value: "yes"},
-                    function (data, textStatus) {
-                        if (Number.parseInt(data?.value) > 0) {
-                            jQuery("#informedConsentDiv").remove();
-                        }
-                    }, 'json');
-
-            } else {
-                jQuery("#studentParticipationConsentCheck").attr("checked", false);
-            }
-        }
+        recordConsent(demographicNo, "#studentParticipationConsentCheck",
+            "Confirm that student participation consent has been granted.",
+            "Student participation consent save could not be confirmed. Reopen the chart and retry only if consent is still absent.");
     }
-
 
     function doInformedConsent(demographicNo) {
-        var checkbox = jQuery("#informedConsentCheck");
-        var checked = checkbox.is(':checked');
-        if (checked && !checkbox.prop("disabled")) {
-            var forSure = window.confirm("Are you sure you would like to indicate that Informed Consent has been collected?");
-            if (forSure) {
-                // Keep further saves disabled until the chart reloads after an unconfirmed write.
-                checkbox.prop("checked", false).prop("disabled", true);
-                var unconfirmed = function () {
-                    checkbox.prop("checked", false);
-                    window.alert("Informed consent save could not be confirmed. Reopen the chart and retry only if consent is still absent.");
-                };
-                jQuery.post(ctx + "/DemographicExtService",
-                    {method: "saveNewValue", demographicNo: demographicNo, key: "informedConsent", value: "yes"},
-                    function (data, textStatus) {
-                        var id = data?.value;
-                        var saved = (typeof id === "number" && Number.isSafeInteger(id) && id > 0)
-                            || (typeof id === "string" && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)));
-                        if (saved) {
-                            jQuery("#informedConsentDiv").remove();
-                        } else {
-                            unconfirmed();
-                        }
-                    }, 'json').fail(unconfirmed);
-
-            } else {
-                checkbox.prop("checked", false);
-            }
-        }
+        recordConsent(demographicNo, "#informedConsentCheck",
+            "Are you sure you would like to indicate that Informed Consent has been collected?",
+            "Informed consent save could not be confirmed. Reopen the chart and retry only if consent is still absent.");
     }
 
-
+    function recordConsent(demographicNo, box, question, unconfirmedText) {
+        var checkbox = jQuery(box);
+        if (!checkbox.is(':checked') || checkbox.prop("disabled")) return;
+        checkbox.prop("checked", false);
+        if (!window.confirm(question)) return;
+        // Keep further saves disabled until the chart reloads after an unconfirmed write.
+        checkbox.prop("disabled", true);
+        jQuery.post(ctx + "/DemographicExtService",
+            {method: "saveNewValue", demographicNo: demographicNo, key: "informedConsent", value: "yes"},
+            function (data) {
+                var id = data?.value;
+                var saved = (typeof id === "number" && Number.isSafeInteger(id) && id > 0)
+                    || (typeof id === "string" && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)));
+                if (saved) {
+                    jQuery("#informedConsentDiv").remove();
+                } else {
+                    window.alert(unconfirmedText);
+                }
+            }, 'json').fail(function () { window.alert(unconfirmedText); });
+    }
 
     window.addEventListener("message", receiveMessage, false);
 

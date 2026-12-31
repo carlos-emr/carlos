@@ -365,6 +365,8 @@ Dnew-chart-33. Printing the whole chart sends nothing before the PDF is complete
 
 Dnew-chart-34. Closing a note without a change showed the image that folds it twice, both with the same id. It is there once. `echart-note-save-order.test.js` closes one. release/2026.08 has the same fault.
 
+Dnew-chart-35. The question whether the patient agrees to students (setting STUDENT_PARTICIPATION_CONSENT) behaves like the one about informed consent, whose record it writes. Cancel left the box ticked. After a lost answer the box could be used again, which stored the consent a second time; now it stays closed until the chart is opened again, and a message says so. `chart-informed-consent.test.js`. release/2026.08 has the same faults.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
