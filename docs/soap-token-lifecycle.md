@@ -88,13 +88,20 @@ use. With the default IP-based lockout (`login_lock` unset) the whole address
 is locked, as for the web login. SOAP counts the attempts the web login counts:
 an unknown account, a wrong password, an account the web login treats as expired
 (`b_ExpireSet = 1`) and an account whose network needs a PIN count whatever was
-presented. An account with a pending reset, an inactive provider or an MFA
-enrolment is refused even with the right password or a live token, but, as at
-the web login, only a wrong credential counts. The same holds for an account
-with a past expiry date and `b_ExpireSet` off, which only SOAP refuses (the web
-login admits it). An integration that keeps retrying the right credential
-therefore cannot lock the other accounts at its address. A live token is not subject to the lockout, as an
-existing web session is not. The packaged nginx also limits every SOAP service
+presented. For accounts refused because of a pending reset, inactive provider,
+MFA enrolment, liveness check or past expiry with `b_ExpireSet` off, SOAP checks
+a decoy and counts retries in a separate SOAP refusal window. A retry cannot
+lock other web users at the clinic or reveal whether the supplied password
+was right.
+
+WS-Security password requests across data services share a budget of 30
+failures per minute per address (IPv6 /64). A password check reserves a slot
+and releases it on success. Bearer tokens bypass this password budget.
+Unknown numeric security IDs share the invalid-name bucket. With
+`login_lock=true`, one address may track up to 128 names. Attempts for
+additional names receive a busy refusal until a slot opens.
+
+The packaged nginx also limits every SOAP service
 per address. `LoginService` and the OAuth token legs share the `carlos_wsauth`
 request zone (10 requests a second, burst 20) and the `carlos_wsauth_conn`
 connection zone (12 connections). The other SOAP services share the

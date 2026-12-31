@@ -578,8 +578,8 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         try (var _ = mockConstruction(DemographicData.class,
                 (charts, _) -> when(charts.getDemographic(login, "710000")).thenReturn(patient))) {
             SecurityInfoManager security = mock(SecurityInfoManager.class);
-            when(security.hasPrivilege(eq(login), eq("_billing"), eq("w"), anyString())).thenReturn(true);
-            when(security.isAllowedAccessToPatientRecord(eq(login), anyInt())).thenReturn(true);
+            when(security.hasPrivilege(login, "_billing", "w", "710000")).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(login, 710000)).thenReturn(true);
             BillingReProcessBillController action = newController(BillingReProcessBillController.class, security);
             BillingReProcessBillForm form = new BillingReProcessBillForm();
             if (fromBillStatus) {

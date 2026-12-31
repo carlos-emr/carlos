@@ -34,14 +34,13 @@
 
 package io.github.carlos_emr.carlos.login;
 
-import java.util.Calendar;
 import java.util.GregorianCalendar;
 
 /**
  * Class LoginInfoBean : set login status when bWAN = true 2003-01-29
  */
 public final class LoginInfoBean {
-    private GregorianCalendar starttime = null;
+    private long startMillis;
     private int times = 1;
     private int pending = 0;
     private int status = 1; // 1 - normal, 0 - block out
@@ -53,7 +52,7 @@ public final class LoginInfoBean {
     }
 
     public LoginInfoBean(GregorianCalendar starttime1, int maxtimes1, int maxduration1) {
-        starttime = starttime1;
+        startMillis = starttime1.getTimeInMillis();
         maxtimes = maxtimes1 - 1;
         maxduration = maxduration1;
         if (times > maxtimes) {
@@ -72,7 +71,7 @@ public final class LoginInfoBean {
      */
     static LoginInfoBean forPendingReservation(GregorianCalendar starttime1, int maxtimes1, int maxduration1) {
         LoginInfoBean bean = new LoginInfoBean();
-        bean.starttime = starttime1;
+        bean.startMillis = starttime1.getTimeInMillis();
         bean.times = 0;
         bean.pending = 1;
         bean.status = 1;
@@ -93,7 +92,7 @@ public final class LoginInfoBean {
      * @param starttime1 start time of the new tracking window
      */
     public void initialLoginInfoBean(GregorianCalendar starttime1) {
-        starttime = starttime1;
+        startMillis = starttime1.getTimeInMillis();
         times = 0;
         status = 1; // 1 - normal, 0 - block out
     }
@@ -122,18 +121,15 @@ public final class LoginInfoBean {
     }
 
     public boolean getTimeOutStatus(GregorianCalendar now) {
-        boolean btemp = false;
-        //if time out and status is 1, return true
-        GregorianCalendar cal = (GregorianCalendar) starttime.clone();
-        cal.add(Calendar.MINUTE, maxduration);
-        if (cal.getTimeInMillis() < now.getTimeInMillis())
-            btemp = true; //starttime = starttime1;
+        return expired(now.getTimeInMillis());
+    }
 
-        return btemp;
+    boolean expired(long nowMillis) {
+        return nowMillis > startMillis + maxduration * 60_000L;
     }
 
     public void setStarttime(GregorianCalendar starttime1) {
-        starttime = starttime1;
+        startMillis = starttime1.getTimeInMillis();
     }
 
     public void setTimes(int times1) {
@@ -145,7 +141,9 @@ public final class LoginInfoBean {
     }
 
     public GregorianCalendar getStarttime() {
-        return (starttime);
+        GregorianCalendar start = new GregorianCalendar();
+        start.setTimeInMillis(startMillis);
+        return start;
     }
 
     public int getTimes() {

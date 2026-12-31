@@ -63,9 +63,12 @@ public final class BillingCorrectionSubmitController extends PageSupport {
     /** Request attribute telling the result page that the invoice changed after the correction started. */
     static final String STALE_ATTRIBUTE = "correctionStale";
 
+    private final SecurityInfoManager securityInfoManager;
     private final BillingCorrectionSubmitService submitService;
 
-    public BillingCorrectionSubmitController(BillingCorrectionSubmitService submitService) {
+    public BillingCorrectionSubmitController(SecurityInfoManager securityInfoManager,
+                                             BillingCorrectionSubmitService submitService) {
+        this.securityInfoManager = securityInfoManager;
         this.submitService = submitService;
     }
 
@@ -104,6 +107,8 @@ public final class BillingCorrectionSubmitController extends PageSupport {
                 request.setAttribute("correctionError", Boolean.TRUE);
                 return ERROR;
             }
+            BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager, loggedInInfo, submitService,
+                    ViewBillingCorrectionValidController.invoiceNumber(correction.data().getBilling_no()));
             try {
                 submitService.submit(loggedInInfo.getLoggedInProviderNo(), correction.data(), correction.billing(),
                         correction.rowState(), claim);

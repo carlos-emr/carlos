@@ -790,7 +790,7 @@ public class AddEFormController extends PageSupport {
 	
     private String verifiedSigner(String requested, String actor, EFormSubmissionGuard.CopySource source,
                                   int formId, int patientId) {
-        if (source == null || requested.isBlank() || requested.equals(actor)) {
+        if (source == null || requested == null || requested.isBlank() || requested.equals(actor)) {
             return EFormStampSigner.verify(requested, actor, null, null);
         }
         // Only the server-issued submission claim identifies the prior revision.
@@ -800,7 +800,8 @@ public class AddEFormController extends PageSupport {
             throw new SecurityException("Invalid eForm signature source");
         }
         var value = eFormValueDao.findByFormDataIdAndKey(source.fdid(), EFormStampSigner.FIELD);
-        return EFormStampSigner.verify(requested, actor, prior, value == null ? null : value.getVarValue());
+        String priorValue = value != null && EFormStampSigner.FIELD.equals(value.getVarName()) ? value.getVarValue() : null;
+        return EFormStampSigner.verify(requested, actor, prior, priorValue);
     }
 
     /**

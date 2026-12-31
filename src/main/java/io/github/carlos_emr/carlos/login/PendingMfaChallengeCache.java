@@ -145,7 +145,15 @@ public final class PendingMfaChallengeCache {
                                       String verifiedPasswordHash,
                                       String pendingUpgradeExpectedHash,
                                       String pendingUpgradeNewHash,
-                                      long authStartEpoch) {
+                                      long authStartEpoch,
+                                      LoginCredentialCache.LoginCredentials pendingReset) {
+
+        PendingMfaChallenge(Integer securityNo, String providerNo, String[] authResult,
+                            String registrationSecret, String verifiedPasswordHash,
+                            String pendingUpgradeExpectedHash, String pendingUpgradeNewHash, long authStartEpoch) {
+            this(securityNo, providerNo, authResult, registrationSecret, verifiedPasswordHash,
+                    pendingUpgradeExpectedHash, pendingUpgradeNewHash, authStartEpoch, null);
+        }
 
         PendingMfaChallenge(Integer securityNo, String providerNo, String[] authResult,
                             String registrationSecret) {

@@ -16,7 +16,6 @@ import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -111,12 +110,16 @@ class AlphaAndCdlUploadIntegrationTest extends LabUploadPageTestBase {
         assertStoredCollection(type, collected, local.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
     }
 
-    @Test
-    void shouldLinkTheCorrectedReportToTheFirstOne_whenAnAdmissionTimeIsSent() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLinkTheUnmatchedCorrectionOnlyWithAHealthNumber_whenAnAdmissionTimeIsSent(boolean hasHin) throws Exception {
         for (String potassium : List.of("6.5", "3.9")) {
-            assertThat(upload("CDL", report("2.3", "PV1|1|O" + "|".repeat(17) + fileName + "|".repeat(25) + "20260301073000",
+            String body = report("2.3", "PV1|1|O" + "|".repeat(17) + fileName + "|".repeat(25) + "20260301073000",
                     "OBR|1||FAKE1|CHEM^Synthetic panel^^CHEMISTRY|||20260309081500",
-                    "OBX|1|NM|K^Potassium||" + potassium + "|mmol/L|3.5-5.0||||F"))).isEqualTo("COMPLETED");
+                    "OBX|1|NM|K^Potassium||" + potassium + "|mmol/L|3.5-5.0||||F");
+            // CDL reads the health number from PID-19. The local identifier in PID-3 alone is insufficient.
+            if (hasHin) body = body.replace("|19800102|F", "|19800102|F" + "|".repeat(11) + "9999999999");
+            assertThat(upload("CDL", body)).isEqualTo("COMPLETED");
         }
 
         List<Integer> versions = storedMessages().stream().map(message -> message.getId()).sorted().toList();
@@ -127,7 +130,7 @@ class AlphaAndCdlUploadIntegrationTest extends LabUploadPageTestBase {
         assertThat(dates).as("the collection time, not the admission").hasSize(2).containsOnly("2026-03-09 08:15:00");
         for (Integer version : versions) {
             String linked = tx.execute(status -> Hl7textResultsData.getMatchingLabs(version.toString()));
-            assertThat(linked).isEqualTo(versions.get(0) + "," + versions.get(1));
+            assertThat(linked).isEqualTo(hasHin ? versions.get(0) + "," + versions.get(1) : version.toString());
         }
     }
 

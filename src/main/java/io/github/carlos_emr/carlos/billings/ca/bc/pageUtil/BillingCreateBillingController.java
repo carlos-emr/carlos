@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -147,7 +148,7 @@ public class BillingCreateBillingController extends PageSupport {
         bean.setPatientAddress2(demo.getCity());
         bean.setPatientPostal(demo.getPostal());
         bean.setPatientSex(demo.getSex());
-        bean.setPatientPHN(Objects.toString(demo.getHin(), "") + Objects.toString(demo.getVer(), ""));
+        bean.setPatientPHN(TeleplanClaimFields.patientNumber(demo, bean.getBillRegion()));
         bean.setPatientHCType(demo.getHcType());
         bean.setPatientAge(demo.getAge());
         bean.setBillingType(form.getXml_billtype());
@@ -182,7 +183,8 @@ public class BillingCreateBillingController extends PageSupport {
         bean.setBillItem(billItem);
         bean.setCorrespondenceCode(form.getCorrespondenceCode());
         bean.setNotes(form.getNotes());
-        bean.setDependent(form.getDependent());
+        bean.setDependent(StringUtils.isBlank(form.getDependent())
+                ? TeleplanClaimFields.defaultDependent(demo, bean.getBillRegion()) : form.getDependent());
         bean.setAfterHours(form.getAfterHours());
         bean.setTimeCall(form.getTimeCall());
         bean.setSubmissionCode(form.getSubmissionCode());

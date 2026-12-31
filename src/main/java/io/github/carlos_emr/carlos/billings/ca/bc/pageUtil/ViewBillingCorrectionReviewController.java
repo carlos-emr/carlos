@@ -21,6 +21,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * View gate for {@code billing/CA/BC/billingCorrectionReview.jsp}. Enforces
@@ -37,6 +38,15 @@ import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
  */
 @PageController
 public final class ViewBillingCorrectionReviewController extends PageSupport {
+
+    private final SecurityInfoManager securityInfoManager;
+    private final BillingCorrectionSubmitService submitService;
+
+    public ViewBillingCorrectionReviewController(SecurityInfoManager securityInfoManager,
+                                                 BillingCorrectionSubmitService submitService) {
+        this.securityInfoManager = securityInfoManager;
+        this.submitService = submitService;
+    }
 
     /**
      * Enforces the gate contract (privilege and POST-only where applicable) and
@@ -58,6 +68,8 @@ public final class ViewBillingCorrectionReviewController extends PageSupport {
             request.setAttribute("correctionError", Boolean.TRUE);
             return ERROR;
         }
+        BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                submitService, ViewBillingCorrectionValidController.invoiceNumber(correction.data().getBilling_no()));
         // The names the review page's jsp:useBean declarations look up, in request scope.
         request.setAttribute("billing", correction.billing());
         request.setAttribute("billingDataBean", correction.data());

@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnRequestParameters;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -70,5 +73,11 @@ class BillingShortcutPg2SliLabelUnitTest {
     @Test
     void shouldBeNotApplicable_whenSliIsBlank() {
         assertThat(BillingShortcutPg2Service.isSliNotApplicable("", "1234")).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"' OFF ',OFF", "HED,HED", "OTN,OTN", "1234,1234", "OFF|Office,Office"})
+    void shouldShowServiceLocation_whenSelectionIsBareOrLabelled(String posted, String expected) {
+        assertThat(BillingOnRequestParameters.sliLabel(posted)).isEqualTo(expected);
     }
 }

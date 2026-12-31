@@ -81,10 +81,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * <p>SOAP counts the attempts the web login counts. An account the web login treats as expired
  * ({@code b_ExpireSet = 1}) and a missing PIN are refused before the password is looked at, and
  * count whatever was presented. A pending reset, an inactive provider and an MFA enrolment are
- * refused only after a correct password at the web login, which does not count it; here the
- * presented password is checked against the account and counted uniformly in an isolated
- * SOAP-only refusal counter so retries cannot bypass lockout or expose password validity via
- * BCrypt skip timing, while only a wrong password increments the shared web lock list.</p>
+ * handled using a decoy password check and an isolated SOAP refusal counter. Neither a right
+ * nor a wrong password for those accounts changes the clinic's shared web lockout state.
  */
 public final class WsUtils {
     private static final Logger logger = MiscUtils.getLogger();
@@ -217,16 +215,10 @@ public final class WsUtils {
                 // Spend the same BCrypt work as a real check before refusing.
                 LoginCheckLoginBean.validateDummyPassword(passwords, securityToken);
             } else if (refusalAfterCredential != null) {
-                // Count SOAP-refused attempts uniformly in the isolated SOAP-only counter regardless
-                // of password validity so repeated retries cannot bypass lockout or expose password
-                // validity via BCrypt skip timing. Keep the shared web LoginList untouched on valid
-                // passwords so a misconfigured integration cannot lock clinic web logins.
+                LoginCheckLoginBean.validateDummyPassword(passwords, securityToken);
                 recordSoapRefusalFailure(ip, lockName);
-                if (passwordMatchesWithoutUpgrade(passwords, securityToken, security)) {
-                    logRefusal(refusalAfterCredential, security, ip);
-                    return false;
-                }
-                refusal = refusalAfterCredential + ", invalid credential";
+                logRefusal(refusalAfterCredential, security, ip);
+                return false;
             } else if (passwordAccepted(passwords, securityToken, security)) {
                 establish(request, security, provider);
                 return true;
@@ -234,7 +226,7 @@ public final class WsUtils {
                 refusal = "invalid credential";
             }
 
-            // Every password refusal counts, whatever the reason, committing the reserved attempt
+            // Other password refusals count, whatever the reason, committing the reserved attempt
             // slot atomically under the shared lock-list monitor (#6778).
             lockout.updateLoginList(ip, lockName);
             logRefusal(refusal, security, ip);
@@ -261,7 +253,7 @@ public final class WsUtils {
     private static String soapRefusalLockKey(String ip, String lockName) {
         boolean perUser = "true".equals(Objects.toString(
                 CarlosProperties.getInstance().getProperty("login_lock"), "").trim());
-        String addr = Objects.toString(ip, "");
+        String addr = LoginCheckLogin.normalizeLockoutIp(Objects.toString(ip, ""));
         return perUser ? addr + '\0' + lockName.toLowerCase(Locale.ROOT) : addr;
     }
 
@@ -355,7 +347,8 @@ public final class WsUtils {
         if (security != null && security.getUserName() != null) {
             return security.getUserName();
         }
-        if (claimedAccount == null || claimedAccount.isEmpty() || claimedAccount.length() > MAX_USER_NAME_LENGTH) {
+        if (claimedAccount == null || claimedAccount.isEmpty()
+                || claimedAccount.startsWith("securityId:") || claimedAccount.length() > MAX_USER_NAME_LENGTH) {
             return UNUSABLE_NAME_LOCK;
         }
         return claimedAccount;
@@ -384,20 +377,6 @@ public final class WsUtils {
      */
     private static boolean passwordAccepted(SecurityManager passwords, String password, Security security) {
         if (passwords.validatePassword(password, security)) {
-            return true;
-        }
-        if (LoginCheckLoginBean.isCheckedWithoutBcrypt(security.getPassword())) {
-            LoginCheckLoginBean.validateDummyPassword(passwords, password);
-        }
-        return false;
-    }
-
-    /**
-     * Verifies a password without upgrading or persisting the stored hash, keeping the same
-     * decoy-BCrypt timing equalization when a legacy SHA-1 hash refuses the password.
-     */
-    private static boolean passwordMatchesWithoutUpgrade(SecurityManager passwords, String password, Security security) {
-        if (passwords.matchesPassword(password, security.getPassword())) {
             return true;
         }
         if (LoginCheckLoginBean.isCheckedWithoutBcrypt(security.getPassword())) {

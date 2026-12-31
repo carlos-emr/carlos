@@ -63,7 +63,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
-import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
+import io.github.carlos_emr.carlos.commn.model.BillingONItem;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,6 +85,8 @@ public class DefaultNoteService implements NoteService {
 
     /** Says that saved forms could not be read. It passes every range of dates, because one of them could lie in it. */
     private static final String FORM_GAP = "form_gap";
+
+    private static final int INVOICE_BATCH_SIZE = 500;
 
     private static Logger logger = MiscUtils.getLogger();
 
@@ -320,7 +322,7 @@ public class DefaultNoteService implements NoteService {
             logger.debug("FETCHED " + localNotes.size() + " NOTES IN " + (System.currentTimeMillis() - intTime) + "ms");
             intTime = System.currentTimeMillis();
 
-            List<BillingONCHeader1> invoices = invoiceIds.isEmpty() ? List.of() : billingONCHeader1Dao.getInvoicesByIds(invoiceIds);
+            var invoices = loadInvoices(demographicId, invoiceIds);
 
             logger.debug(
                     "FETCHED " + invoices.size() + " INVOICES IN " + (System.currentTimeMillis() - intTime) + "ms");
@@ -348,7 +350,7 @@ public class DefaultNoteService implements NoteService {
                     notesToDisplay
                             .add(new NoteDisplayNonNote(findPatientForm((String[]) entry.getId(), allPatientForms)));
                 } else if (entry.getType().equals("invoice")) {
-                    notesToDisplay.add(new NoteDisplayNonNote(findInvoice((Integer) entry.getId(), invoices)));
+                    notesToDisplay.add(invoices.get((Integer) entry.getId()));
                 } else if (entry.getType().equals("group_note")) {
                     // Each selected link displays the same authorized body, including repeated links.
                     CaseManagementNote note = visibleGroups.get(((Integer) entry.getId()).longValue());
@@ -425,14 +427,29 @@ public class DefaultNoteService implements NoteService {
         return slice;
     }
 
-    private BillingONCHeader1 findInvoice(Integer id, List<BillingONCHeader1> invoices) {
-        for (BillingONCHeader1 invoice : invoices) {
-            if (id.equals(invoice.getId())) {
-                invoices.remove(invoice);
-                return invoice;
+    private Map<Integer, NoteDisplay> loadInvoices(int demographicId, List<Integer> invoiceIds) {
+        Map<Integer, NoteDisplay> displays = new HashMap<>();
+        List<Integer> ids = invoiceIds.stream().distinct().toList();
+        for (int start = 0; start < ids.size(); start += INVOICE_BATCH_SIZE) {
+            var batch = ids.subList(start, Math.min(start + INVOICE_BATCH_SIZE, ids.size()));
+            var invoices = billingONCHeader1Dao.getTimelineInvoices(demographicId, batch);
+            // A short page signals the end of history. Let the client retry a stale slice
+            // if a selected header was removed or reassigned since the metadata read.
+            if (invoices.size() != batch.size()) {
+                throw new IllegalStateException("Missing header for a selected invoice");
+            }
+            Map<Integer, List<BillingONItem>> items = new HashMap<>();
+            // The DAO orders by invoice and item ID. Keep that order within each display.
+            for (var item : billingONCHeader1Dao.findActiveItemsByInvoiceNos(batch)) {
+                items.computeIfAbsent(item.getCh1Id(), ignored -> new ArrayList<>()).add(item);
+            }
+            for (var invoice : invoices) {
+                Integer id = invoice.header().getId();
+                displays.put(id, new NoteDisplayNonNote(invoice.header(), items.getOrDefault(id, List.of()),
+                        invoice.biller(), invoice.creator()));
             }
         }
-        return null;
+        return displays;
     }
 
     private PatientForm findPatientForm(String[] id, List<PatientForm> forms) {

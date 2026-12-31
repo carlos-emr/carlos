@@ -24,10 +24,10 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -139,7 +139,7 @@ public final class BillingViewController
         bean.setPatientAddress2(demo.getCity());
         bean.setPatientPostal(demo.getPostal());
         bean.setPatientSex(demo.getSex());
-        bean.setPatientPHN(Objects.toString(demo.getHin(), "") + Objects.toString(demo.getVer(), ""));
+        bean.setPatientPHN(TeleplanClaimFields.patientNumber(demo, bean.getBillRegion()));
         bean.setPatientHCType(demo.getHcType());
         bean.setPatientAge(demo.getAge());
         form.setBillingNo(bean.getBillingNo());

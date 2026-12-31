@@ -35,7 +35,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
+import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 
@@ -67,11 +67,11 @@ public class EctConAddSpecialistController extends PageSupport {
     private static final Logger logger = MiscUtils.getLogger();
 
     private final ProfessionalSpecialistDao professionalSpecialistDao;
-    private final ProfessionalSpecialistsManager professionalSpecialistsManager;
+    private final ReferralSpecialistService referralSpecialistService;
 
-    public EctConAddSpecialistController(ProfessionalSpecialistDao professionalSpecialistDao, ProfessionalSpecialistsManager professionalSpecialistsManager) {
+    public EctConAddSpecialistController(ProfessionalSpecialistDao professionalSpecialistDao, ReferralSpecialistService referralSpecialistService) {
         this.professionalSpecialistDao = professionalSpecialistDao;
-        this.professionalSpecialistsManager = professionalSpecialistsManager;
+        this.referralSpecialistService = referralSpecialistService;
     }
 
     @PostMapping("/encounter/AddSpecialist")
@@ -219,7 +219,7 @@ public class EctConAddSpecialistController extends PageSupport {
     private boolean saveSpecialist(HttpServletRequest request, HttpServletResponse response,
             ProfessionalSpecialist specialist, PhoneColumnForm phones, PhoneFormResult checked) throws IOException {
         try {
-            phones.save(checked, () -> professionalSpecialistsManager.saveProfessionalSpecialist(
+            phones.save(checked, () -> referralSpecialistService.saveProfessionalSpecialist(
                     LoggedInInfo.getLoggedInInfoFromSession(request), specialist), specialist::getId);
             return true;
         } catch (IllegalArgumentException e) {

@@ -207,6 +207,14 @@ class EctDisplayMeasurementsControllerPreviewUnitTest extends CarlosUnitTestBase
                                     "ViewHealthTracker?demographic_no=101&template=tracker&appointmentNo=" + visit + "'");
                 }
             }
+
+            // The same clinician still has general access when switching to a restricted chart.
+            bean.demographicNo = "102";
+            org.mockito.Mockito.when(bean.getDemographicNo()).thenReturn("102");
+            var restricted = new NavBarDisplayDAO();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), restricted)).isTrue();
+            org.mockito.Mockito.verify(security).hasPrivilege(user, "_measurement", "r", "102");
+            assertThat(restricted.numItems()).isZero();
         }
 
         org.mockito.Mockito.verify(flowsheetDao, org.mockito.Mockito.never()).findAll();

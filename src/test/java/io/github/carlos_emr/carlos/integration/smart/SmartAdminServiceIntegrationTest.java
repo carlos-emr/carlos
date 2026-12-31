@@ -364,13 +364,12 @@ class SmartAdminServiceIntegrationTest {
         saveConnected("FAKE App", method, secret, keyAddress, address, scopes);
 
         session.clear();
-        assertThat(List.of(grant(code), grant(connected))).as(change)
+        assertThat(List.of(grant(code), grant(connected), grant(usedUp))).as(change)
                 .allSatisfy(ended -> {
                     assertThat(ended.getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
                     assertThat(ended.getRevocationReason()).isEqualTo("CLIENT_CONFIG_CHANGED");
                     assertThat(ended.getRevokedAt()).isEqualTo(START);
                 });
-        assertThat(grant(usedUp).getStatus()).isEqualTo(SmartAuthorization.STATUS_ROTATED);
         assertThat(grant(other).getStatus()).isEqualTo(SmartAuthorization.STATUS_ACTIVE);
         verify(audit).recordSuccess("999998", null, "SMART_CLIENT_GRANTS_REVOKED", "ADMIN", "FAKE-client", null, null);
     }

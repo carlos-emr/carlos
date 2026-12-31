@@ -130,12 +130,12 @@
                 </c:if>
 
                 <%-- HXH supplies a fixed-width HIN (spaces for an absent number) on the
-                     first HXT only. Later items have an empty string. Keep the header
+                     first HXT or on a standalone rejection. Later items have no HIN. Keep the header
                      across registration and explanation rows within this report. --%>
                 <c:if test="${not empty claimsError.hin}">
                     <c:set var="claimHeader" value="${claimsError}"/>
                 </c:if>
-                <c:if test="${not empty claimsError.servicecode}">
+                <c:if test="${not empty claimsError.hin or not empty claimsError.servicecode}">
                 <table width="100%" border="0" cellspacing="2" cellpadding="2" bgcolor="#F1E9FE">
                     <tr bgcolor="#F9F1FE">
                         <td width="10%">

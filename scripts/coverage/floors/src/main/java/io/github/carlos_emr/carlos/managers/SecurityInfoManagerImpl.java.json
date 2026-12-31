@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 179,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "f45de070c1160bf9dd15afb81e79c96e030df279"
+    "executableLines": 170,
+    "sourceBlob": "0e8971fa3da5c67dfcae78b4bd2df3ecea1c30dd"
   },
-  "evidenceSha256": "5fc42b6bebf215739afe3bfe759501c97f01aa931b627d43cfd3f31c6a70bd59"
+  "evidenceSha256": "02bb2079ba93b74c67313043054f454f993102237553ac9664849ed041857d54"
 }

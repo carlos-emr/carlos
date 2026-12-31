@@ -93,8 +93,11 @@ public class BillingClaimsErrorReportParser {
                             LogSafe.sanitize(sourceName), lineNumber, nextline.length());
                 }
 
-                if (headerCount.compareTo("1") == 0) {
+                if (pendingClaim != null && closesClaim(headerCount)) {
+                    claimsErrorReportRecords.add(pendingClaim);
                     pendingClaim = null;
+                }
+                if (headerCount.compareTo("1") == 0) {
                     record = new BillingClaimsErrorReportRecordDto();
                     record.setTechSpec(nextline.substring(3, 6));
                     record.setMOHoffice(nextline.substring(6, 7));
@@ -178,6 +181,9 @@ public class BillingClaimsErrorReportParser {
                 }
 
             }
+            if (pendingClaim != null) {
+                claimsErrorReportRecords.add(pendingClaim);
+            }
         } catch (IOException ioe) {
             // Flip verdict false so an unreadable-mid-parse file doesn't
             // surface to the caller as "import succeeded".
@@ -228,4 +234,9 @@ public class BillingClaimsErrorReportParser {
         this.verdict = verdict;
     }
 
+
+    /** A provider, claim or trailer closes any HXH still waiting for its first HXT. */
+    static boolean closesClaim(String recordType) {
+        return "1".equals(recordType) || "H".equals(recordType) || "9".equals(recordType);
+    }
 }

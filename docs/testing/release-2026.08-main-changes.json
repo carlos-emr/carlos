@@ -87,19 +87,26 @@
       "id": "chart-draft-retries",
       "source": "9fc3305e9a, 76619f7ba8",
       "behaviour": "A lost autosave answer leaves no old draft behind that fills a later note, and a failed measurement save leaves no false draft.",
-      "status": "missing",
+      "status": "restored",
       "paths": [
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntryController.java",
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementAutosaveContextUnitTest.java"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementAutosaveContextUnitTest.java",
+        "scripts/echart-autosave-status.test.js"
       ]
     },
     {
       "id": "cpp-save-under-lock",
       "source": "1d768aefe7",
       "behaviour": "A cumulative patient profile (CPP) item is saved while its note lock is held, not only after a check of the lock.",
-      "status": "missing",
+      "status": "restored",
       "paths": [
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntryController.java",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementNoteRevisionConflictUnitTest.java"
+      ],
+      "tests": [
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementNoteRevisionConflictUnitTest.java"
       ]
     },
@@ -107,9 +114,12 @@
       "id": "issue-refusal-names-the-right",
       "source": "#7415 (this part only)",
       "behaviour": "An issue change refused for one patient names the access right that is missing.",
-      "status": "missing",
+      "status": "restored",
       "paths": [
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntryController.java",
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementIssueWriteAuthorizationUnitTest.java"
+      ],
+      "tests": [
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementIssueWriteAuthorizationUnitTest.java"
       ]
     },
@@ -169,11 +179,14 @@
       "id": "fax-cancel-message",
       "source": "4e94c13191",
       "behaviour": "When a fax cannot be cancelled, the page shows the reason that the server gives.",
-      "status": "missing",
+      "status": "restored",
       "paths": [
         "scripts/fax-resend.test.js",
         "src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp",
         "src/main/webapp/js/manageFaxes.js"
+      ],
+      "tests": [
+        "scripts/fax-resend.test.js"
       ]
     },
     {

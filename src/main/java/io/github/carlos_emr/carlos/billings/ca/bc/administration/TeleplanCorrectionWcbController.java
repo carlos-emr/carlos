@@ -357,7 +357,7 @@ public class TeleplanCorrectionWcbController extends PageSupport {
         var phone = WcbContactPhone.read(d.getPhone2());
         w.setArea(phone.area());
         w.setPhone(phone.number());
-        w.setPhn(java.util.Objects.toString(d.getHin(), "") + java.util.Objects.toString(d.getVer(), ""));
+        w.setPhn(java.util.Objects.toString(d.getHin(), "").trim());
         w.setEmpName(form.getW_empname());
         w.setEmpArea(form.getW_emparea());
         w.setEmpPhone(form.getW_empphone());

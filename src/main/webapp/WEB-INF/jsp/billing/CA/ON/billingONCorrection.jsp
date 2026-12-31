@@ -460,6 +460,7 @@
                         <option value="BC" ${__hc eq 'BC' ? 'selected' : ''}>BC-British Columbia</option>
                         <option value="MB" ${__hc eq 'MB' ? 'selected' : ''}>MB-Manitoba</option>
                         <option value="NB" ${__hc eq 'NB' ? 'selected' : ''}>NB-New Brunswick</option>
+                        <option value="NL" ${__hc eq 'NL' ? 'selected' : ''}>NL-Newfoundland and Labrador</option>
                         <option value="NF" ${__hc eq 'NF' ? 'selected' : ''}>NF-Newfoundland &amp; Labrador
                         </option>
                         <option value="NT" ${__hc eq 'NT' ? 'selected' : ''}>NT-Northwest Territory</option>
@@ -814,9 +815,10 @@
                     </c:forEach>
                     <input type="hidden" name="xml_diagnostic_code" value="${carlos:forHtmlAttribute(__diagCode)}">
                     <input type="hidden" name="xml_dig_search1">
+                    <small id="diagnosisScope" class="form-text"><fmt:message key="billing.billingCorrection.diagnosisScope"/></small>
 
                     <div class="input-group">
-                        <input type="text" name="xml_diagnostic_detail" value="${carlos:forHtmlAttribute(__diagCode)}" class="col-md-8">
+                        <input type="text" name="xml_diagnostic_detail" maxlength="4" aria-describedby="diagnosisScope" value="${carlos:forHtmlAttribute(__diagCode)}" class="col-md-8">
                         <a href="javascript:ScriptAttach()" class="btn btn-secondary"><i class="fa-solid fa-magnifying-glass"></i></a>
                     </div>
 

@@ -417,7 +417,7 @@ public final class Login2Action extends PageSupport {
         String password = "";
         String pin = "";
         String nextPage = "";
-        boolean forcedpasswordchange = true;
+        LoginCredentialCache.LoginCredentials completedReset = null;
         boolean forcedPasswordChangeRequest = request.getParameter("forcedpasswordchange") != null
                 && request.getParameter("forcedpasswordchange").equalsIgnoreCase("true")
                 && (form.oldPassword() != null || form.newPassword() != null || form.confirmPassword() != null);
@@ -574,7 +574,7 @@ public final class Login2Action extends PageSupport {
             }
 
             // make sure this checking doesn't happen again
-            forcedpasswordchange = false;
+            completedReset = terminalCredentials;
             // Re-authentication below intentionally uses the cached username/PIN plus the new
             // password; the reset form never accepts fresh username/PIN request parameters.
 
@@ -629,7 +629,7 @@ public final class Login2Action extends PageSupport {
 
         try {
             return authenticateCredentials(request, response, cl, userName, password, pin, ip, nextPage,
-                    forcedpasswordchange, isMobileOptimized, submitType, ajaxResponse);
+                    completedReset, isMobileOptimized, submitType, ajaxResponse);
         } finally {
             cl.releaseReservedAttempt();
         }
@@ -641,7 +641,7 @@ public final class Login2Action extends PageSupport {
     @SuppressWarnings("java:S107")
     private String authenticateCredentials(HttpServletRequest request, HttpServletResponse response,
             LoginCheckLogin cl, String userName, String password, String pin,
-                                           String ip, String nextPage, boolean forcedpasswordchange,
+                                           String ip, String nextPage, LoginCredentialCache.LoginCredentials completedReset,
                                            boolean isMobileOptimized, String submitType,
                                            boolean ajaxResponse) throws ServletException, IOException {
         // Credential provider authentication boundary.
@@ -707,9 +707,15 @@ public final class Login2Action extends PageSupport {
             // not define the property still need server-side forced-reset handling when the
             // Security row is flagged, otherwise a missing config key silently bypasses a security
             // control.
-            if (NativeLocalAuthBridge.requiresForcedPasswordReset(security) && forcedpasswordchange) {
+            if (NativeLocalAuthBridge.requiresForcedPasswordReset(security) && completedReset == null) {
 
                 try {
+                    // First enrollment still follows the password change. An existing authenticator
+                    // must authorize the reset before the reset endpoint can redeem anything.
+                    if (MfaManager.isOscarMfaEnabled() && security.isUsingMfa() && !security.isMfaRegistrationNeeded()) {
+                        return beginPendingMfaChallenge(request, strAuth, security, ip, verifiedHash, null, null, authStartEpoch,
+                                resetCredentials(userName, password, pin, nextPage, security));
+                    }
                     setUserInfoToSession(request, userName, password, pin, nextPage, security);
                 } catch (Exception e) {
                     logger.error("Unable to stage forced password reset credentials", e);
@@ -723,7 +729,8 @@ public final class Login2Action extends PageSupport {
                 return NONE;
             }
 
-            if (MfaManager.isOscarMfaEnabled() && security.isUsingMfa()) {
+            boolean verifiedMfa = completedReset != null && completedReset.verifiedMfaFor(security);
+            if (MfaManager.isOscarMfaEnabled() && security.isUsingMfa() && !verifiedMfa) {
                 String pendingExpectedHash = null;
                 String pendingNewHash = null;
                 if (cl.isPasswordHashUpgradeNeeded() && verifiedHash != null) {
@@ -731,7 +738,7 @@ public final class Login2Action extends PageSupport {
                     pendingNewHash = securityManager.encodePassword(password);
                 }
                 return beginPendingMfaChallenge(request, strAuth, security, ip, verifiedHash,
-                        pendingExpectedHash, pendingNewHash, authStartEpoch);
+                        pendingExpectedHash, pendingNewHash, authStartEpoch, null);
             }
 
             // Upgrade legacy/lower-cost hashes only AFTER active provider, forced reset,
@@ -746,7 +753,7 @@ public final class Login2Action extends PageSupport {
             }
 
             return completeAuthenticatedLogin(request, response, security, strAuth, ip, isMobileOptimized, submitType,
-                    ajaxResponse, authStartEpoch, false);
+                    ajaxResponse, authStartEpoch, verifiedMfa);
 
         }
         // Authentication failure handling.
@@ -812,7 +819,7 @@ public final class Login2Action extends PageSupport {
     private String beginPendingMfaChallenge(HttpServletRequest request, String[] strAuth, Security security, String ip,
                                             String verifiedPasswordHash,
                                             String pendingUpgradeExpectedHash, String pendingUpgradeNewHash,
-                                            long authStartEpoch) {
+                                            long authStartEpoch, LoginCredentialCache.LoginCredentials pendingReset) {
         HttpSession session = rotateStaffSession(request);
         session.setMaxInactiveInterval(300);
         if (security.recentMfaFailures(System.currentTimeMillis()) >= MAX_PENDING_MFA_ATTEMPTS) {
@@ -821,7 +828,7 @@ public final class Login2Action extends PageSupport {
         }
         String registrationSecret = null;
         try {
-            if (this.mfaManager.isMfaRegistrationRequired(security.getId())) {
+            if (pendingReset == null && this.mfaManager.isMfaRegistrationRequired(security.getId())) {
                 registrationSecret = MfaManager.generateMfaSecret();
                 request.setAttribute("mfaRegistrationRequired", true);
                 request.setAttribute("qrData", this.mfaManager.getQRCodeImageData(security.getId(), registrationSecret));
@@ -840,7 +847,7 @@ public final class Login2Action extends PageSupport {
         PendingMfaChallengeCache.PendingMfaChallenge challenge =
                 new PendingMfaChallengeCache.PendingMfaChallenge(
                         security.getSecurityNo(), security.getProviderNo(), strAuth, registrationSecret,
-                        verifiedPasswordHash, pendingUpgradeExpectedHash, pendingUpgradeNewHash, authStartEpoch);
+                        verifiedPasswordHash, pendingUpgradeExpectedHash, pendingUpgradeNewHash, authStartEpoch, pendingReset);
         String challengeToken = PendingMfaChallengeCache.getInstance().store(challenge);
         if (challengeToken == null) {
             session.invalidate();
@@ -1010,7 +1017,9 @@ public final class Login2Action extends PageSupport {
                             "provider.providerchangepassword.errorSessionExpired"));
                     return NONE;
                 }
-                attempt = securityDao.recordMfaAttempt(security, step);
+                attempt = challenge.pendingReset() == null
+                        ? securityDao.recordMfaAttempt(security, step)
+                        : securityDao.recordMfaAttemptBeforeForcedReset(security, step);
                 terminalChallenge = attempt == SecurityDao.MfaAttempt.ACCEPTED ? cache.consume(challengeToken) : null;
             }
             if (!security.canUseTotpStep(step) || attempt == SecurityDao.MfaAttempt.INVALID) {
@@ -1065,6 +1074,12 @@ public final class Login2Action extends PageSupport {
             clearPendingMfaSession(session);
             response.sendRedirect(loginFailedRedirectUrl(request,
                     "provider.providerchangepassword.errorSessionExpired"));
+            return NONE;
+        }
+        if (terminalChallenge.pendingReset() != null) {
+            LogAction.addLog(security.getProviderNo(), "login", "mfa_success", "forced_reset", ip);
+            stageReset(request, terminalChallenge.pendingReset().afterMfa(security.getMfaSecret()));
+            response.sendRedirect(ContainerRequestPath.localPath(request, "/forcepasswordreset"));
             return NONE;
         }
         strAuth = terminalChallenge.authResult();
@@ -1140,7 +1155,13 @@ public final class Login2Action extends PageSupport {
      */
     private boolean isPendingMfaAccountEligible(Security security,
                                                 PendingMfaChallengeCache.PendingMfaChallenge challenge) {
-        if (!AccountLivenessResolver.isSecurityLive(security)) {
+        if (challenge.pendingReset() != null) {
+            if (!AccountLivenessResolver.isSecurityUnexpired(security) || security.isMfaRegistrationNeeded()
+                    || !challenge.pendingReset().getCredentialVersion().equals(
+                            io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(security))) {
+                return false;
+            }
+        } else if (!AccountLivenessResolver.isSecurityLive(security)) {
             return false;
         }
         if (!challenge.providerNo().equals(security.getProviderNo())) {
@@ -1648,6 +1669,11 @@ public final class Login2Action extends PageSupport {
      */
     private void setUserInfoToSession(HttpServletRequest request, String userName, String password, String pin,
                                       String nextPage, Security security) {
+        stageReset(request, resetCredentials(userName, password, pin, nextPage, security));
+    }
+
+    private LoginCredentialCache.LoginCredentials resetCredentials(String userName, String password, String pin,
+                                                                   String nextPage, Security security) {
         // Validate nextPage before caching to prevent open redirect (CWE-601 defense in depth)
         String validatedNextPage = nextPage;
         if (!RedirectValidationUtils.isValidRelativeRedirect(validatedNextPage)) {
@@ -1663,11 +1689,13 @@ public final class Login2Action extends PageSupport {
         // or read by any session-aware code. Instead, stash credentials in a short-lived
         // server-side cache keyed by a cryptographically random opaque token, and store
         // only the opaque token in the session. See LoginCredentialCache for details.
-        LoginCredentialCache.LoginCredentials credentials = new LoginCredentialCache.LoginCredentials(
+        return new LoginCredentialCache.LoginCredentials(
                 userName, securityManager.encodePassword(password), pin, validatedNextPage, security.getId(),
                 security.getProviderNo(),
                 io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(security));
+    }
 
+    private void stageReset(HttpServletRequest request, LoginCredentialCache.LoginCredentials credentials) {
         // Invalidate any previously issued token on this session before minting a new one,
         // so that stale cache entries do not outlive the current login attempt.
         HttpSession session = request.getSession(false);

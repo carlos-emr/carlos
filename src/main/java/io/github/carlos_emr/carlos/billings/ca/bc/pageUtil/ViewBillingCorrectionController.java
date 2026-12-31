@@ -20,6 +20,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * View gate for {@code billing/CA/BC/billingCorrection.jsp}. Enforces
@@ -37,12 +38,15 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 @PageController
 public final class ViewBillingCorrectionController extends PageSupport {
 
+    private final SecurityInfoManager securityInfoManager;
     private final BillingCorrectionSubmitService submitService;
 
     /**
      * @param submitService reads the state of the invoice the page shows
      */
-    public ViewBillingCorrectionController(BillingCorrectionSubmitService submitService) {
+    public ViewBillingCorrectionController(SecurityInfoManager securityInfoManager,
+                                           BillingCorrectionSubmitService submitService) {
+        this.securityInfoManager = securityInfoManager;
         this.submitService = submitService;
     }
 
@@ -63,6 +67,8 @@ public final class ViewBillingCorrectionController extends PageSupport {
         // did not record would be checked only from the validation step on.
         Integer billingNo = ViewBillingCorrectionValidController.invoiceNumber(request.getParameter("billing_no"));
         if (billingNo != null) {
+            BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager,
+                    LoggedInInfo.getLoggedInInfoFromSession(request), submitService, billingNo);
             request.setAttribute(BcCorrectionStaging.INVOICE_NUMBER_ATTRIBUTE, billingNo);
             request.setAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, submitService.rowState(billingNo));
         }

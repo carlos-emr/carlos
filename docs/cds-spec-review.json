@@ -4426,7 +4426,8 @@
     "Reviewed the Spring chart header documentation together with the provider lookup change in Demographic. The combined class differs from the reviewed release implementation only in the comment on the caller’s locale.",
     "Reviewed RxUtil for #7773 against Cds4SigInterpretationUnitTest. The CDS 4 writer retains the written directions and omits a dose per administration when a daily total is divided or the scope is unresolved. It keeps an explicit frequency such as TID without inferring one from the portion count. The supply and duration mappings are unchanged.",
     "Reviewed CaseManagementNoteDAOImpl for #7825. The issue-filtered chart print query orders the latest revisions by saved position, observation date and revision ID. Patient and issue selection, CDS clinical note and history observation dates and CPP extension values are unchanged.",
-    "#7672 retired the CDS 4 chart writer. Its archive descriptions above document earlier records that remain readable. The current CDS 5.2 medication mapper and restoration tests cover status, original directions, dispensing units and strength. DoseText tests cover decimal formatting. The schema pins, path dispositions, choice arms and synthetic fixtures are unchanged."
+    "#7672 retired the CDS 4 chart writer. Its archive descriptions above document earlier records that remain readable. The current CDS 5.2 medication mapper and restoration tests cover status, original directions, dispensing units and strength. DoseText tests cover decimal formatting. The schema pins, path dispositions, choice arms and synthetic fixtures are unchanged.",
+    "Reviewed BpmhForm2Handler for #7912. The change is confined to setFormBeanFamilyDoctor, which fills the family doctor heading of the form by the type of the contact. The medication rows, their archived import evidence, the decoded calendar values and the CDS projections are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
@@ -4559,7 +4560,7 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/ChartMedications.java": "ea25e896fd2543196e4a9d375c09691a100fdc3ab0f20e671646a449b71fdcc1",
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java": "38e932fb312252929f5de4cca612e148ec6bef773ce30813774a7f0df0b2b3ea",
     "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java": "a9f5965ea02b1ec567d8506a4e2314dada3e6391bcd2ca42b42cd779ca024a7f",
-    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "92f8df329004d9c11c468b4dc4c1003699360afc819bf6b301eb9428abf33888",
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "d0d176075c044b9cca6f0c12d099d3f07acce1d33749fb1d7858bf9344eabd9e",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "9b51947262b1021a9b2d46fed4e98b39f4037b4540dd22dc25cbd0b91cbe931b",
     "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": "697cf3a0ba12dd7cd8d316fa4ee06e1895a764c7ca4643086c4a85b58388d3c2",
     "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": "d85c5a895e010b869f08bb73590c4ebdccbb9a407ce07c7cc22f0caa53237768",

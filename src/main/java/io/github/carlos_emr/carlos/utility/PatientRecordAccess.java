@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
@@ -30,6 +34,28 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  */
 public final class PatientRecordAccess {
     private PatientRecordAccess() { }
+
+    /**
+     * Check both chart lockouts once per patient in a read-only listing. The caller must
+     * separately enforce the module and provider permissions for that listing.
+     */
+    public static Set<Integer> unlockedPatients(SecurityInfoManager security, LoggedInInfo login,
+                                                Collection<Integer> patients) {
+        Set<Integer> ids = new LinkedHashSet<>();
+        if (login == null) return ids;
+        for (Integer id : patients) {
+            if (id != null && id > 0) ids.add(id);
+        }
+        if (ids.isEmpty()) return ids;
+        var objects = new ArrayList<String>(ids.size() * 2);
+        for (Integer id : ids) {
+            objects.add("_demographic$" + id);
+            objects.add("_eChart$" + id);
+        }
+        var snapshot = security.readOnlySnapshot(login, objects);
+        ids.removeIf(id -> !snapshot.isAllowedAccessToPatientRecord(id));
+        return ids;
+    }
 
     /**
      * Validates that {@code demographicNo} is already a canonical positive base-10 ASCII integer

@@ -473,6 +473,18 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldStripSessionTokensAndPreserveOtherTemplateBytes() {
+            String markup = "<form><input type=hidden name=CSRF-TOKEN value=FAKE>"
+                    + "<INPUT value='FAKE' NAME='csrf&#45;token'><input name='keep'></form>";
+            String json = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode()
+                    .put("formName", "Safe").put("formHtml", markup).toString();
+            assertThat(service.saveEForm(json).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
+            var saved = org.mockito.ArgumentCaptor.forClass(EForm.class);
+            verify(mockEFormDao).persist(saved.capture());
+            assertThat(saved.getValue().getFormHtml()).isEqualTo("<form><input name='keep'></form>");
+        }
+
+        @Test
         @DisplayName("should persist and return success for valid JSON with required fields")
         void shouldPersistAndReturnSuccess_forValidJsonWithRequiredFields() {
             String json = "{\"formName\":\"JSON Form\",\"formHtml\":\"<html>ok</html>\"}";

@@ -1528,6 +1528,29 @@ class SmartAuthorizationServerUnitTest {
                 .containsOnly(org.assertj.core.groups.Tuple.tuple(SmartAuthorization.STATUS_REVOKED, "CLIENT_CONFIG_CHANGED"));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRejectRefresh_whenClientSettingsChangeAfterClaim(boolean redirectChanged) throws Exception {
+        Map<String, Object> tokens = authService.exchangeToken(codeRequest(approvedCode(
+                "openid fhirUser launch offline_access patient/Patient.rs"), "jti-first"), "corr");
+        SmartClient current = clientDao.findByClientId(CLIENT_ID).orElseThrow();
+        SmartClient changed = new SmartClient();
+        org.springframework.beans.BeanUtils.copyProperties(current, changed);
+        if (redirectChanged) {
+            changed.setRedirectUrisJson("[]");
+        } else {
+            changed.setAllowedScopes("launch");
+        }
+        when(clientDao.findByClientIdWithLock(CLIENT_ID, jakarta.persistence.LockModeType.PESSIMISTIC_READ))
+                .thenReturn(Optional.of(changed));
+
+        assertThatThrownBy(() -> refresh(tokens, null, "jti-second"))
+                .isInstanceOfSatisfying(SmartProtocolException.class,
+                        refused -> assertThat(refused.getErrorCode()).isEqualTo("invalid_client"));
+        assertThat(authsById.values()).singleElement()
+                .extracting(SmartAuthorization::getStatus).isEqualTo(SmartAuthorization.STATUS_REVOKED);
+    }
+
     @Test
     @DisplayName("should not connect an application whose scopes were reduced while the clinician was asked")
     void shouldRefuseCode_whenApplicationMayDoLess() throws Exception {

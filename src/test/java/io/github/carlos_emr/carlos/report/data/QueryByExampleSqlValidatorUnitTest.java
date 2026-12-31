@@ -112,6 +112,7 @@ class QueryByExampleSqlValidatorUnitTest {
             "dhdr_consent_override",
             "dhdr_transaction_log",
             "dhdr_viewlet_attempt",
+            "emailattachment",
             "emailconfig",
             "emaillog",
             "ereferral_audit_log",

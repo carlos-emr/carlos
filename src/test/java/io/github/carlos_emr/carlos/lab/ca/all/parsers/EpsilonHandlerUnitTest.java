@@ -348,4 +348,12 @@ class EpsilonHandlerUnitTest {
         assertThat(report.getOBRComment(0, 1)).startsWith("LDL-C mmol/L");
         assertThat(report.getOBRComment(0, report.getOBRCommentCount(0))).isEmpty();
     }
+
+    @Test
+    void shouldKeepSentencePunctuationAndLineBreaks_whenAnEpsilonCommentHasRepeatedText() throws Exception {
+        var report = handler(io.github.carlos_emr.carlos.lab.ca.all.LabReportPages.epsilonFlaps()
+                .replace("FAKE follow up", "First line.~Last line."));
+        assertThat(report.getOBRCommentCount(0)).isOne();
+        assertThat(report.getOBRComment(0, 0)).isEqualTo("First line.<br />Last line.");
+    }
 }

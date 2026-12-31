@@ -58,11 +58,13 @@ class BcBillingCorrectionJspIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource(value = {"9000000001,NULL,9000000001", "9000000001,AB,9000000001AB", "NULL,NULL,''"}, nullValues = "NULL")
-    void shouldFillInTheHealthNumberAlone_whenTheCardHasNoVersion(String hin, String version, String shown)
+    @CsvSource(value = {"BC,9000000001,NULL,9000000001", "BC,9000000001,66,9000000001",
+            "ON,9000000001,AB,9000000001AB", "NULL,NULL,NULL,''"}, nullValues = "NULL")
+    void shouldIncludeVersionOnlyForOtherInsurer_whenRenderingCard(String province, String hin, String version, String shown)
             throws Exception {
         Demographic patient = new Demographic();
         patient.setDemographicNo(101);
+        patient.setHcType(province);
         patient.setHin(hin);
         patient.setVer(version);
         when(PATIENTS.getDemographic("101")).thenReturn(patient);

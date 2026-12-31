@@ -106,6 +106,10 @@ class BillingCorrectionSubmitControllerUnitTest extends CarlosUnitTestBase {
 
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(BillingCorrectionSubmitService.class, mockSubmitService);
+        when(mockSubmitService.invoicePatient(101)).thenReturn(42);
+        when(mockSubmitService.invoicePatient(202)).thenReturn(42);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_billing", "w", "42")).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))

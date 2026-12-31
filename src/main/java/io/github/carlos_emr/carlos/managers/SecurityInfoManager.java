@@ -63,6 +63,9 @@ public interface SecurityInfoManager {
      * Use for discovery that may inspect records belonging to several patients. */
     public boolean hasPrivilegeReadOnly(LoggedInInfo loggedInInfo, String objectName, String privilege, String demographicNo);
 
+    /** Whether a patient override forbids this operation, independently of any global grant. */
+    boolean hasPatientDenial(LoggedInInfo info, String object, String privilege, int patient, boolean markLocked);
+
     /** Evaluate a privilege with the existing session effects and propagate policy lookup failures. */
     default boolean hasPrivilegeOrThrow(LoggedInInfo loggedInInfo, String objectName,
             String privilege, String demographicNo) {
@@ -126,6 +129,11 @@ public interface SecurityInfoManager {
             return hasPrivilege(objectName, privilege, demographicNo);
         }
 
+        /** Check the patient override independently of global grants. A failed lookup must abort the listing. */
+        default boolean hasPatientDenialOrThrow(String objectName, String privilege, int patient) {
+            throw new UnsupportedOperationException("Patient overrides are unavailable in this snapshot");
+        }
+
         /** {@link SecurityInfoManager#isAllowedAccessToPatientRecord} for this snapshot's identity. */
         boolean isAllowedAccessToPatientRecord(Integer demographicNo);
     }
@@ -151,6 +159,11 @@ public interface SecurityInfoManager {
             @Override
             public boolean hasPrivilegeOrThrow(String objectName, String privilege, String demographicNo) {
                 return hasPrivilegeReadOnlyOrThrow(loggedInInfo, objectName, privilege, demographicNo);
+            }
+
+            @Override
+            public boolean hasPatientDenialOrThrow(String objectName, String privilege, int patient) {
+                return SecurityInfoManager.this.hasPatientDenial(loggedInInfo, objectName, privilege, patient, false);
             }
 
             @Override

@@ -501,7 +501,8 @@ public class BillingOnFormViewModelAssembler {
         String refCodeParam = request.getParameter("referralCode");
         boolean refDefaultChecked = "checked".equals(
                 oscarVars.getProperty("billingRefBoxDefault", ""));
-        if (rfCheckParam != null) {
+        // The checkbox toggles the demographic default. Manual and cleared referrals post without it.
+        if (rfCheckParam != null || refCodeParam != null || refDocNameParam != null) {
             b.referralCheckedDefault("checked".equals(rfCheckParam) ? "checked" : "")
                     .referralNameDefault(nullToEmpty(refDocNameParam))
                     .referralNoDefault(nullToEmpty(refCodeParam));

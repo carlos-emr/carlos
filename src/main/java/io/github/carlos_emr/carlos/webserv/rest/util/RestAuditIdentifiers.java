@@ -53,7 +53,14 @@ public final class RestAuditIdentifiers {
 
     /** @return String the identifiers as {@code name=value} separated by spaces, or {@code null} without any */
     static String describe(HttpServletRequest request) {
-        Map<String, String[]> parameters = request.getParameterMap();
+        Map<String, String[]> parameters;
+        try {
+            parameters = request.getParameterMap();
+        } catch (RuntimeException failure) {
+            // The exception quotes raw input. Omit optional identifiers, never the audit row.
+            if (io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(failure) != null) return null;
+            throw failure;
+        }
         List<String> identifiers = new ArrayList<>();
         for (List<String> names : List.of(PATIENT, RECORD)) {
             for (String name : names) {

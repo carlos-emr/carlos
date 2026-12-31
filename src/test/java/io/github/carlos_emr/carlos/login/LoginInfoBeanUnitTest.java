@@ -76,7 +76,7 @@ class LoginInfoBeanUnitTest {
 
             bean.initialLoginInfoBean(startTime);
 
-            assertThat(bean.getStarttime()).isSameAs(startTime);
+            assertThat(bean.getStarttime()).isEqualTo(startTime);
             assertThat(bean.getTimes()).isZero();
             assertThat(bean.getStatus()).isEqualTo(STATUS_NORMAL);
         }
@@ -108,7 +108,7 @@ class LoginInfoBeanUnitTest {
 
             bean.updateLoginInfoBean(afterExpiry, 1);
 
-            assertThat(bean.getStarttime()).isSameAs(afterExpiry);
+            assertThat(bean.getStarttime()).isEqualTo(afterExpiry);
             assertThat(bean.getTimes()).isOne();
             assertThat(bean.getStatus()).isEqualTo(STATUS_NORMAL);
         }
@@ -189,7 +189,7 @@ class LoginInfoBeanUnitTest {
             LoginInfoBean rollover = LoginInfoBean.forPendingReservation(at(0), 1, MAX_DURATION_MINUTES);
             GregorianCalendar afterWindow = at(MAX_DURATION_MINUTES + 5);
             rollover.commitPendingFailure(afterWindow);
-            assertThat(rollover.getStarttime()).isSameAs(afterWindow);
+            assertThat(rollover.getStarttime()).isEqualTo(afterWindow);
             assertThat(rollover.getTimes()).isOne();
             assertThat(rollover.getStatus()).isEqualTo(STATUS_BLOCKED);
             assertThat(rollover.getTimeOutStatus(at(MAX_DURATION_MINUTES + 6))).isFalse();

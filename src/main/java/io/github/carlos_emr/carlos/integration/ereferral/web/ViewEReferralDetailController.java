@@ -188,15 +188,12 @@ public class ViewEReferralDetailController extends PageSupport {
                 .isPartnerNotTold(messageLogDao.getObject().findByServiceRequestRef(serviceRequestId), config));
         showForms(request, qrs, entity.getDemographicNo());
         request.setAttribute("ereferralQuestionnaires", qrs);
-        String demoStr = String.valueOf(entity.getDemographicNo());
         boolean canWrite = (securityInfoManager.hasPrivilegeReadOnly(
                         loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)
                     || securityInfoManager.hasPrivilegeReadOnly(
                         loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.WRITE, null))
-                && (securityInfoManager.hasPrivilegeReadOnly(
-                        loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, demoStr)
-                    || securityInfoManager.hasPrivilegeReadOnly(
-                        loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.WRITE, demoStr));
+                && SmartPrivileges.hasEReferralWriteAccessReadOnly(
+                        securityInfoManager, loggedInInfo, entity.getDemographicNo());
         request.setAttribute("ereferralCanWrite", Boolean.valueOf(canWrite));
         request.setAttribute("ereferralCanSend", canWrite && entity.allowsMessaging());
         boolean canTransition = canWrite && !entity.isRevoked() && entity.getStatus() != null;

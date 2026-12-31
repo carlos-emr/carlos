@@ -1941,6 +1941,14 @@ var EFORM_I18N = {
             return selected;
         }
 
+        function serializeTemplate(container, pdfPages) {
+            var template = container.cloneNode(true);
+            template.querySelectorAll('input[name="CSRF-TOKEN" i]').forEach(function (input) {
+                input.remove();
+            });
+            return pdfPages ? window.pdfEditor.serialize(template, pdfPages) : template.innerHTML;
+        }
+
         function generate_eform_source_html(escapeHtml, include_fax, pdfPages) {
             write_values_to_html();
 
@@ -2097,7 +2105,7 @@ var EFORM_I18N = {
 
             source += "<div id='eform_container' " + "style='max-width: " + eFormPageWidth + "px'>";
             // Substitute the final image filenames before calculating the visual fingerprint.
-            source += pdfPages ? window.pdfEditor.serialize(htmlElements, pdfPages) : htmlElements.innerHTML;
+            source += serializeTemplate(htmlElements, pdfPages);
 
             source += "</div></body></html>";
             source = addOscarImagePath(source);
@@ -5618,6 +5626,8 @@ var EFORM_I18N = {
     <% } %>
 </head>
 <body onload="if (!runStandaloneVersion) { init(); }">
+    <%-- Keep the AJAX token outside the template, including PDF exports. --%>
+    <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
     <!--Float bar Main Gen-->
     <div id="mySidenavGen" class="sidenav DoNotPrint">
     </div>
@@ -5625,7 +5635,7 @@ var EFORM_I18N = {
     <div id="main_container">
         <div id="eform_view_wrapper">
             <div id="eform_container" class="toSource">
-                <form id="inputForm" action="get">
+                <form id="inputForm" method="get" action="get">
                     <div id="BottomButtons" class="DoNotPrint">
                         <!-- Form Control Buttons -->
 						<label for="subject"><fmt:message key="eform.visual.editor.label.subject"/></label>

@@ -341,6 +341,8 @@ class OAuthInterceptorScopeEnforcementUnitTest {
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0} {1} with {2} -> allowed={3}")
     @org.junit.jupiter.params.provider.CsvSource({
+        "GET,/services/consults/getEReferAttachments,consultation.read,false",
+        "GET,/services/consults/getEReferAttachments,consultation.write,true",
         "POST,/services/measurements/123/456/correct,measurement.read,false",
         "POST,/services/measurements/123/456/correct,measurement.write,true",
         "PUT,/services/measurements/123,measurement.read,false",

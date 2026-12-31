@@ -12,7 +12,7 @@ import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.commn.model.Property;
-import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
+import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -66,7 +66,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     private ServiceSpecialistsDao serviceLinks;
     private InstitutitionDepartmentDao institutionLinks;
     private PropertyDao properties;
-    private ProfessionalSpecialistsManager specialistManager;
+    private ReferralSpecialistService specialistManager;
 
     @BeforeEach
     void prepare() {
@@ -77,7 +77,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         serviceLinks = createAndRegisterMock(ServiceSpecialistsDao.class);
         institutionLinks = createAndRegisterMock(InstitutitionDepartmentDao.class);
         properties = createAndRegisterMock(PropertyDao.class);
-        specialistManager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
+        specialistManager = createAndRegisterMock(ReferralSpecialistService.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
         info = mock(LoggedInInfo.class);
         when(security.hasPrivilege(info, "_admin.consult", "w", null)).thenReturn(true);

@@ -174,7 +174,7 @@ public class BillingReProcessBillController extends PageSupport {
             String opened = request.getParameter("billingmaster_no");
             if (opened == null || !BILL_NUMBER.matcher(opened).matches()) return LIST;
             Integer invoice = billingmasterDAO.invoiceNumberForClaim(Integer.parseInt(opened));
-            Billing bill = invoice == null ? null : billingDao.find(invoice);
+            Billing bill = invoice == null ? null : billingDao.find(invoice.intValue());
             if (bill == null) return LIST;
             PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
                     String.valueOf(bill.getDemographicNo()), "_billing", "w");
@@ -463,7 +463,7 @@ public class BillingReProcessBillController extends PageSupport {
     /** Keep the number the claim was billed with when the chart names the same insurer but has lost the number. */
     private static String otherInsurerRegistration(Demographic patient, String cardType, Billingmaster claim) {
         if (TeleplanClaimFields.holdsNumber(patient.getHin())) {
-            return patient.getHin() + Objects.toString(patient.getVer(), "");
+            return patient.getHin().trim() + Objects.toString(patient.getVer(), "").trim();
         }
         return cardType.equals(claim.getOinInsurerCode()) ? claim.getOinRegistrationNo() : "";
     }
@@ -478,10 +478,10 @@ public class BillingReProcessBillController extends PageSupport {
         boolean local = coverage.local();
         if (local) {
             String hin = patient.getHin();
-            claim.setPhn(hin == null ? "" : hin.trim() + Objects.toString(patient.getVer(), "").trim());
+            claim.setPhn(hin == null ? "" : hin.trim());
             claim.setNameVerify(patient.getFirstName(), patient.getLastName());
         } else {
-            claim.setPhn("000000000");
+            claim.setPhn("0000000000");
             claim.setNameVerify("0000");
         }
         claim.setOinRegistrationNo(coverage.registration());

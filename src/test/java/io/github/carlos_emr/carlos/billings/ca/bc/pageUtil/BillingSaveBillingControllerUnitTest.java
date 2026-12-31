@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -1255,10 +1257,13 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
 
     /** Stages a WCB bill with {@code lines} service lines and no appointment, and numbers its saves. */
     private void stageSavableBill(int lines) {
+        stageSavableBill(lines, populatedBillingSessionBean("0"));
+    }
+
+    private void stageSavableBill(int lines, BillingSessionBean bean) {
         request.setMethod("POST");
         request.setContextPath("/carlos");
         request.getSession().setAttribute("user", "100");
-        BillingSessionBean bean = populatedBillingSessionBean("0");
         for (int i = 0; i < lines; i++) {
             bean.getBillItem().add(new BillingBillingManager()
                     .new BillingItem("0010" + i, "Office visit", "100.00", "100", 1));
@@ -1427,5 +1432,28 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         opener.setSession(request.getSession());
         request.setParameter(BcBillStaging.KEY_PARAMETER, BcBillStaging.open(opener, bill));
         reviewToken();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"BC,66,9012372173,66,''", "'',66,9012372173,66,''", "ON,AB,0000000000,00,9012372173AB"})
+    void shouldSaveSeparatePatientFields_whenBillingNewbornOrOtherProvince(String province, String version,
+            String phn, String dependent, String registration) throws Exception {
+        Demographic patient = new Demographic();
+        patient.setHin("9012372173");
+        patient.setHcType(province);
+        patient.setVer(version);
+        BillingSessionBean bean = populatedBillingSessionBean("0");
+        bean.setPatientHCType(province);
+        bean.setPatientPHN(TeleplanClaimFields.patientNumber(patient, bean.getBillRegion()));
+        bean.setDependent(TeleplanClaimFields.defaultDependent(patient, bean.getBillRegion()));
+        stageSavableBill(1, bean);
+
+        assertThat(saveAs("Save Bill")).isEqualTo(PageSupport.SUCCESS);
+
+        var saved = ArgumentCaptor.forClass(Billingmaster.class);
+        verify(billingmasterDAO).save(saved.capture());
+        assertThat(saved.getValue().getPhn()).isEqualTo(phn);
+        assertThat(saved.getValue().getDependentNum()).isEqualTo(dependent);
+        assertThat(saved.getValue().getOinRegistrationNo()).isEqualTo(registration);
     }
 }

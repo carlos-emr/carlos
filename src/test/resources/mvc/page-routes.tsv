@@ -895,7 +895,7 @@
 /form/setupSelect	GET,POST	io.github.carlos_emr.carlos.form.pageUtil.FrmSetupSelectController#execute	right:_form:r	continue=view:/WEB-INF/jsp/form/formselect.jsp
 /form/xmlUpload	POST	io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController#execute	right:_admin.eform,_admin:w uploads	error=view:/WEB-INF/jsp/form/formXmlUpload.jsp input=view:/WEB-INF/jsp/form/formXmlUpload.jsp success=view:/WEB-INF/jsp/form/formXmlUploadSuccess.jsp
 /formBPMH	GET,POST	io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController#execute	sign-in	submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp
-/getProfessionalSpecialist	GET,POST	io.github.carlos_emr.carlos.contactRegistry.ProfessionalSpecialistController#get	right:_con:r	-
+/getProfessionalSpecialist	GET,POST	io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistController#get	right:_con:r	-
 /hospitalReportManager/Display	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayController#execute	sign-in	display=view:/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp
 /hospitalReportManager/FetchReports	POST	io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReportsController#execute	right:_hrm:r	-
 /hospitalReportManager/HRMDownloadFile	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownloadController#execute	right:_hrm:r	-
@@ -1282,7 +1282,7 @@
 /schedule/workspace/move	POST	io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceMoveController#execute	right:_appointment:w	-
 /schedule/workspace/poll	GET	io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceEventsController#execute	right:_appointment:r	-
 /schedule/workspace/status	POST	io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatusController#execute	right:_appointment:w	-
-/searchProfessionalSpecialist	GET,POST	io.github.carlos_emr.carlos.contactRegistry.ProfessionalSpecialistController#search	right:_admin:r	-
+/searchProfessionalSpecialist	GET,POST	io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistController#search	right:_admin:r	-
 /securityError	GET,POST	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#securityError	sign-in	success=view:/WEB-INF/jsp/error/securityError.jsp
 /securityRecord/mfa	GET,POST	io.github.carlos_emr.carlos.security.MfaController#execute	sign-in	-
 /setProviderColour	GET,POST	io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController#execute	right:_pref:w	error=view:/WEB-INF/jsp/provider/providerColourErr.jsp success=view:/WEB-INF/jsp/provider/providerColourPicker.jsp

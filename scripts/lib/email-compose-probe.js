@@ -98,4 +98,15 @@ function assertDeliveredComposeBody(raw, {message, clue, unifiedMessage}, {resou
   }
 }
 
-module.exports = {ENCRYPTED_BODY_NOTICE_KEY, encryptedBodyNotices, fillComposeMessage, prepareComposePassword, visibleMimeText, assertDeliveredComposeBody};
+// Exercise the production POST and CSRF handling in the already instrumented tab.
+async function openResend(page, baseUrl, logId) {
+  const {gotoApp} = require('./playwright-harness');
+  await gotoApp(page, baseUrl, '/admin/ManageEmails', 'load');
+  await page.locator('#resendEmailForm').evaluate((form, id) => {
+    form.target = '_self';
+    window.resend(id);
+  }, logId);
+  await page.locator('#emailComposeForm').waitFor({state: 'attached'});
+}
+
+module.exports = {openResend, ENCRYPTED_BODY_NOTICE_KEY, encryptedBodyNotices, fillComposeMessage, prepareComposePassword, visibleMimeText, assertDeliveredComposeBody};

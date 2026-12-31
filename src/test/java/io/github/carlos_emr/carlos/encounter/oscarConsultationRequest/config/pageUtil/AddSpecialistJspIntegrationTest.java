@@ -18,7 +18,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
+import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -62,7 +62,7 @@ class AddSpecialistJspIntegrationTest {
                 .controller(EctConAddSpecialistController.class, () -> newController(EctConAddSpecialistController.class))
                 .grantRole("admin", "x", security)
                 .bean(ProfessionalSpecialistDao.class, SPECIALISTS)
-                .bean(ProfessionalSpecialistsManager.class, mock(ProfessionalSpecialistsManager.class))
+                .bean(ReferralSpecialistService.class, mock(ReferralSpecialistService.class))
                 .bean(InstitutionDao.class, mock(InstitutionDao.class))
                 .bean(InstitutitionDepartmentDao.class, mock(InstitutitionDepartmentDao.class))
                 .bean(DepartmentDao.class, DEPARTMENTS)

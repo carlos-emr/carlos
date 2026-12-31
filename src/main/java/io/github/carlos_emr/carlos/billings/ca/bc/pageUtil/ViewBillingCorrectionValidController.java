@@ -23,7 +23,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import org.springframework.web.bind.annotation.PostMapping;
 
@@ -80,13 +79,8 @@ public final class ViewBillingCorrectionValidController extends PageSupport {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        Integer patient = submitService.invoicePatient(invoice);
-        if (patient == null || patient <= 0) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
-        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
-                patient.toString(), "_billing", "w");
+        BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                submitService, invoice);
         request.setAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, rowState);
         return SUCCESS;
     }

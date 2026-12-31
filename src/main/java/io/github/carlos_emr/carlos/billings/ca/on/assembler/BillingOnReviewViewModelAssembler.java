@@ -298,7 +298,7 @@ public class BillingOnReviewViewModelAssembler {
 
         b.visitTypeLabel(extractAfterPipe(request.getParameter("xml_visittype")));
         b.locationLabel(extractAfterPipe(request.getParameter("xml_location")));
-        b.sliCodeLabel(extractAfterPipe(request.getParameter("xml_slicode")));
+        b.sliCodeLabel(BillingOnRequestParameters.sliLabel(request.getParameter("xml_slicode")));
         String xmlBilltype = request.getParameter("xml_billtype");
         b.billTypeLabel(extractAfterPipe(xmlBilltype));
         b.billType(extractBeforePipe(xmlBilltype));

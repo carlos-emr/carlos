@@ -118,13 +118,13 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
     }
 
     /**
-     * Revokes what an application holds now: its authorization codes and the grants it can still use. The
-     * refresh tokens it has used up are left out, so that the number counts connections.
+     * Include rotated parents: rotation commits before the replacement grant is saved.
+     * Count only issued codes and active connections for the admin UI.
      *
      * @param clientId String registered client identifier
      * @param reason   String bounded reason code
      * @param now      Instant current UTC instant
-     * @return int number of revoked rows
+     * @return int number of live connections revoked
      */
     public int revokeByClientId(String clientId, String reason, Instant now) {
         if (clientId == null || clientId.isBlank()) {
@@ -134,12 +134,11 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
         // so concurrent refresh-token exchanges commit before the candidate set is finalized.
         List<SmartAuthorization> matched = entityManager.createQuery(
                 "SELECT a FROM SmartAuthorization a "
-                        + "WHERE a.clientId = :clientId AND a.status IN (:issued, :active) "
+                        + "WHERE a.clientId = :clientId AND a.status <> :revoked "
                         + "ORDER BY a.id ASC",
                 SmartAuthorization.class)
                 .setParameter("clientId", clientId)
-                .setParameter("issued", SmartAuthorization.STATUS_CODE_ISSUED)
-                .setParameter("active", SmartAuthorization.STATUS_ACTIVE)
+                .setParameter("revoked", SmartAuthorization.STATUS_REVOKED)
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE)
                 .getResultList()
                 .stream()
@@ -149,19 +148,19 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
             return 0;
         }
         List<Long> ids = matched.stream().map(SmartAuthorization::getId).toList();
-        int updated = entityManager.createQuery(
+        int connections = (int) matched.stream().filter(a -> SmartAuthorization.STATUS_ACTIVE.equals(a.getStatus())
+                || SmartAuthorization.STATUS_CODE_ISSUED.equals(a.getStatus())).count();
+        entityManager.createQuery(
                 "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "
                         + "a.revocationReason = :reason, a.lastUpdateDate = :now "
-                        + "WHERE a.id IN :ids AND a.status IN (:issued, :active)")
+                        + "WHERE a.id IN :ids AND a.status <> :revoked")
                 .setParameter("ids", ids)
-                .setParameter("issued", SmartAuthorization.STATUS_CODE_ISSUED)
-                .setParameter("active", SmartAuthorization.STATUS_ACTIVE)
                 .setParameter("revoked", SmartAuthorization.STATUS_REVOKED)
                 .setParameter("reason", reason)
                 .setParameter("now", now)
                 .executeUpdate();
         matched.forEach(entityManager::detach);
-        return updated;
+        return connections;
     }
 
     /**

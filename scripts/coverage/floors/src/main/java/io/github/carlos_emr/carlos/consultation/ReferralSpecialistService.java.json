@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/consultation/ReferralSpecialistService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 95.0,
+    "sourceBlob": "e41868eb9d4e805681e8d75e6eae287a37f9a240"
+  },
+  "evidenceSha256": "807390622c50f0e54fe86269cf3df283946ebacb4b1a0b7c3c4ae53bd2b47c44"
+}

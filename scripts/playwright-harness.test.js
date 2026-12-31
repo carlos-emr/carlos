@@ -671,13 +671,9 @@ test('a dialog can be dismissed rather than accepted when that is the user path'
 });
 
 test('login works through the authentication stages in whatever order they arrive', () => {
-  // Login2Action's forced-reset branch runs BEFORE its MFA branch, so an
-  // MFA-enrolled account with a flagged password sees the reset form first --
-  // and after a successful reset the server sets forcedpasswordchange = false
-  // and falls through to the shared path, which reaches
-  // beginPendingMfaChallenge (Login2Action:630) and serves the MFA page again.
-  // Handling each stage once, in a fixed order, left such an account sitting on
-  // the MFA page while login() returned as though it had succeeded.
+  // An enrolled authenticator must approve a forced reset before the reset
+  // form appears. First-time enrollment can still follow a password change.
+  // Recheck the page after each stage so neither sequence ends prematurely.
   const source = fs.readFileSync(require.resolve('./lib/playwright-harness'), 'utf8');
   const login = source.slice(source.indexOf('async function login'));
   const body = login.slice(0, login.indexOf('\nasync function screenshot'));

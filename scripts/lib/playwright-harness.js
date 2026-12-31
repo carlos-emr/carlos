@@ -1435,15 +1435,9 @@ async function login(context, config, recorder, options = {}) {
   ]);
   await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
 
-  // A LOOP, NOT A FIXED ORDER. Login2Action can present these stages more than
-  // once and in either order. Its forced-reset branch runs BEFORE the MFA
-  // branch, so an enrolled account with a flagged password sees the reset form
-  // first -- and after a successful reset the server sets forcedpasswordchange
-  // = false and falls through to the shared path, which reaches
-  // beginPendingMfaChallenge (Login2Action:630) and serves the MFA page a
-  // second time. Handling each stage once, in order, left such an account
-  // sitting on the MFA page with login() reporting success.
-  //
+  // An enrolled authenticator must approve a forced reset before the reset
+  // form appears. First-time enrollment can still follow a password change.
+  // Recheck the page after each stage so neither sequence ends prematurely.
   // Bounded so a stage that keeps re-serving itself (a wrong OTP, a reset the
   // server rejects) fails with a diagnosis instead of spinning.
   const STAGES = 4;

@@ -92,8 +92,8 @@ public class BillingHistoryDAO {
         result.setSeqNum(bh.getSeqNum());
         result.setAmountText(bh.getAmount());
         result.setAmountReceived(ConversionUtils.fromDoubleString(bh.getAmountReceived()));
-        result.setPaymentTypeId(bpt.getId().toString());
-        result.setPaymentTypeDesc(bpt.getPaymentType());
+        result.setPaymentTypeId(bpt == null ? java.util.Objects.toString(bh.getPaymentTypeId(), "") : bpt.getId().toString());
+        result.setPaymentTypeDesc(bpt == null ? "" : bpt.getPaymentType());
         return result;
     }
 
@@ -105,8 +105,7 @@ public class BillingHistoryDAO {
      */
     public List<BillHistory> getBillHistoryByBillNo(String billingNo) {
         List<BillHistory> result = new ArrayList<BillHistory>();
-        for (Object[] i : dao.findBillingHistoryByBillingMasterNo(ConversionUtils.fromIntString(billingNo))) {
-            // Billingmaster bm = (Billingmaster) i[0];
+        for (Object[] i : dao.findBillingHistoryByBillingNo(ConversionUtils.fromIntString(billingNo))) {
             BillingHistory bh = (BillingHistory) i[1];
             BillingPaymentType bpt = (BillingPaymentType) i[2];
 

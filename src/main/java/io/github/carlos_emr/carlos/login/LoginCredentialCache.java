@@ -234,6 +234,7 @@ public final class LoginCredentialCache {
         private final Integer securityNo;
         private final String providerNo;
         private final String credentialVersion;
+        private final String verifiedAuthenticator;
 
         /**
          * @param userName         validated alphanumeric username
@@ -256,6 +257,13 @@ public final class LoginCredentialCache {
          */
         public LoginCredentials(String userName, String encodedPassword, String pin, String nextPage,
                                 Integer securityNo, String providerNo, String credentialVersion) {
+            this(userName, encodedPassword, pin, nextPage, securityNo, providerNo, credentialVersion, null);
+        }
+
+        private LoginCredentials(String userName, String encodedPassword, String pin, String nextPage,
+                                 Integer securityNo, String providerNo, String credentialVersion,
+                                 String verifiedAuthenticator) {
+            this.verifiedAuthenticator = verifiedAuthenticator;
             this.userName = userName;
             this.encodedPassword = encodedPassword;
             this.pin = pin;
@@ -287,6 +295,18 @@ public final class LoginCredentialCache {
 
         public String getProviderNo() {
             return providerNo;
+        }
+
+        // Only the accepted, consumed challenge can mint this single-use reset continuation.
+        LoginCredentials afterMfa(String encryptedSecret) {
+            return new LoginCredentials(userName, encodedPassword, pin, nextPage, securityNo, providerNo,
+                    credentialVersion, encryptedSecret);
+        }
+
+        boolean verifiedMfaFor(io.github.carlos_emr.carlos.commn.model.Security security) {
+            return verifiedAuthenticator != null && !verifiedAuthenticator.isBlank()
+                    && verifiedAuthenticator.equals(security.getMfaSecret())
+                    && security.getId().equals(securityNo) && security.getProviderNo().equals(providerNo);
         }
 
         public String getCredentialVersion() {
