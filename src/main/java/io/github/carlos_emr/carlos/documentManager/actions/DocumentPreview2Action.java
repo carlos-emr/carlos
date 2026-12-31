@@ -1,6 +1,7 @@
 /**
  * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2023. Magenta Health. All Rights Reserved.
+ * Modified by CARLOS Contributors in 2026 for consultation document grouping.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -26,6 +27,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
@@ -70,8 +72,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -151,6 +155,7 @@ public class DocumentPreview2Action extends ActionSupport {
     private final transient EFormDataDao eFormDataDao;
     private final transient PatientLabRoutingDao patientLabRoutingDao;
     private final transient HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    private final transient EchartDisplayPreferenceResolver displayPreferences;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     /**
@@ -164,7 +169,8 @@ public class DocumentPreview2Action extends ActionSupport {
                 SpringUtils.getBean(FormsManager.class),
                 SpringUtils.getBean(EFormDataDao.class),
                 SpringUtils.getBean(PatientLabRoutingDao.class),
-                SpringUtils.getBean(HRMDocumentToDemographicDao.class));
+                SpringUtils.getBean(HRMDocumentToDemographicDao.class),
+                SpringUtils.getBean(EchartDisplayPreferenceResolver.class));
     }
 
     /**
@@ -178,6 +184,7 @@ public class DocumentPreview2Action extends ActionSupport {
      * @param eFormDataDao EFormDataDao eForm data DAO
      * @param patientLabRoutingDao PatientLabRoutingDao patient lab routing DAO
      * @param hrmDocumentToDemographicDao HRMDocumentToDemographicDao HRM-to-demographic DAO
+     * @param displayPreferences provider settings for the consultation picker
      */
     // Constructor injection of action collaborators (#3043)
     @SuppressWarnings("java:S107")
@@ -188,7 +195,8 @@ public class DocumentPreview2Action extends ActionSupport {
             FormsManager formsManager,
             EFormDataDao eFormDataDao,
             PatientLabRoutingDao patientLabRoutingDao,
-            HRMDocumentToDemographicDao hrmDocumentToDemographicDao) {
+            HRMDocumentToDemographicDao hrmDocumentToDemographicDao,
+            EchartDisplayPreferenceResolver displayPreferences) {
         this.securityInfoManager = securityInfoManager;
         this.documentAttachmentManager = documentAttachmentManager;
         this.renderApprovalService = renderApprovalService;
@@ -197,6 +205,7 @@ public class DocumentPreview2Action extends ActionSupport {
         this.eFormDataDao = eFormDataDao;
         this.patientLabRoutingDao = patientLabRoutingDao;
         this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+        this.displayPreferences = displayPreferences;
     }
 
     /**
@@ -581,8 +590,15 @@ public class DocumentPreview2Action extends ActionSupport {
         request.setAttribute(DEMOGRAPHIC_NO_PARAMETER, sanitizedDemographicNo);
         request.setAttribute("attachmentSecurityObject", "_con");
         request.setAttribute("canManageAttachments", hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, sanitizedDemographicNo));
-        populateCommonDocs(loggedInInfo, sanitizedDemographicNo, demographicId);
-		List<EFormData> allEForms = hasPrivilege(loggedInInfo, EFORM_SECURITY_OBJECT, SecurityInfoManager.READ, sanitizedDemographicNo)
+        List<EDoc> documents = populateCommonDocs(loggedInInfo, sanitizedDemographicNo, demographicId);
+        if (!documents.isEmpty() && displayPreferences.resolve(loggedInInfo.getLoggedInProviderNo()).groupDocumentsByType()) {
+            // Keep types in first-seen order and documents in their existing order within each type.
+            // The empty key is translated by the picker, independently of any real type with that label.
+            request.setAttribute("documentGroups", documents.stream().collect(Collectors.groupingBy(
+                    doc -> org.apache.commons.lang3.StringUtils.trimToEmpty(doc.getType()),
+                    LinkedHashMap::new, Collectors.toList())));
+        }
+        List<EFormData> allEForms = hasPrivilege(loggedInInfo, EFORM_SECURITY_OBJECT, SecurityInfoManager.READ, sanitizedDemographicNo)
                 ? EFormUtil.listPatientEformsCurrent(demographicId, true)
                 : new ArrayList<>();
         request.setAttribute("allEForms", allEForms);
@@ -795,8 +811,9 @@ public class DocumentPreview2Action extends ActionSupport {
      * Populate common documents like EDocs, Labs, Forms, HRM documents
      * @param loggedInInfo Information about the logged-in user
      * @param demographicNo Demographic number of the patient
+     * @return the documents remaining after access checks
      */
-    private void populateCommonDocs(LoggedInInfo loggedInInfo, String demographicNo, Integer demographicId) {
+    private List<EDoc> populateCommonDocs(LoggedInInfo loggedInInfo, String demographicNo, Integer demographicId) {
         List<EDoc> allDocuments = hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.READ, demographicNo)
                 && hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.READ, null)
                 ? io.github.carlos_emr.carlos.documentManager.DocumentListAccess.readableDocuments(
@@ -841,6 +858,7 @@ public class DocumentPreview2Action extends ActionSupport {
         if (formsUnavailableWarning != null && !formsUnavailableWarning.isBlank()) {
             request.setAttribute("formsUnavailableWarning", formsUnavailableWarning);
         }
+        return allDocuments;
     }
 
     private void requirePatientRecordAccess(LoggedInInfo info, Integer patient) {
