@@ -11,8 +11,7 @@
  *   - admin/ProviderRole        submit (Add/Delete), buttonUpdate and
  *                               buttonSetPrimaryRole changed a provider's role;
  *   - messenger/HandleMessages  delete deleted the message;
- *   - report/DxresearchReport   method=editDesc rewrote a shared code description (the value
- *                               names no verb the filter knew).
+ *   - report/DxresearchReportEditDescription rewrites a shared code description; its address is POST only.
  * Each controller refuses such a request itself and the filter lists the parameters per route.
  *
  * User path, per route: the real page performs the write by POST (captured), and the captured
@@ -278,17 +277,16 @@ async function workflow(s) {
     await page.locator('input[name="editingCodeType"]').evaluate((input) => { input.value = 'icd9'; });
     await page.locator('input[name="editingCodeCode"]').evaluate((input, value) => { input.value = value; }, code);
     await page.locator('input[name="editingCodeDesc"]').fill(`${marker} edited`);
-    descriptionSave = await captureRequest(page, (url) => url.pathname.endsWith('/report/DxresearchReport'),
+    descriptionSave = await captureRequest(page, (url) => url.pathname.endsWith('/report/DxresearchReportEditDescription'),
       () => clickAndAwaitReload(page, page.locator('input[type="submit"][name="submit"]'), { label: 'description Modify' }));
-    h.assert(descriptionSave.status === 200 && descriptionSave.params.get('method') === 'editDesc',
-      `Modify did not post method=editDesc (HTTP ${descriptionSave.status})`);
+    h.assert(descriptionSave.status === 302, `Modify was not answered with the report (HTTP ${descriptionSave.status})`);
     assertTokenPosted(descriptionSave, 'The description Modify');
     await h.assertNotErrorPage(page, 'Dx registry report after Modify');
     await expectValue(sql, `SELECT IFNULL(GROUP_CONCAT(description),'') FROM icd9 WHERE icd9=${q(code)}`,
       `${marker} edited`, 'Modify did not save the owned code\'s description');
     await page.close();
 
-    await ledger.probe(s, { label: 'report/DxresearchReport method=editDesc',
+    await ledger.probe(s, { label: 'report/DxresearchReportEditDescription',
       path: descriptionSave.path,
       params: replayParams(descriptionSave.params, { submit: null, editingCodeDesc: `${marker} GET` }),
       snapshot: codeDescription });

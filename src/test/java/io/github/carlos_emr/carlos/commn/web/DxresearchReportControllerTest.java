@@ -21,854 +21,571 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import org.assertj.core.groups.Tuple;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
+
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
+import io.github.carlos_emr.carlos.commn.model.DxRegistedPTInfo;
+import io.github.carlos_emr.carlos.commn.model.Icd9;
 import io.github.carlos_emr.carlos.commn.model.QuickList;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
-import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
+import io.github.carlos_emr.carlos.dxresearch.service.DiseaseRegistryReportService.Status;
 import io.github.carlos_emr.carlos.managers.CodingSystemManager;
-import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
-import io.github.carlos_emr.carlos.commn.model.DxRegistedPTInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import org.assertj.core.groups.Tuple;
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.*;
-import org.mockito.stubbing.Answer;
-
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-
-import java.util.*;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import io.github.carlos_emr.carlos.report.export.DxResearchExcel;
+import io.github.carlos_emr.carlos.report.export.ScopedExportDrafts;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
- * Unit tests for {@link DxresearchReportController} input validation.
- *
- * <p>Verifies that the {@code provider_no} request parameter is validated
- * before its value crosses the trust boundary into the HttpSession (CWE-501),
- * and that the {@code codesearch} parameter is validated in {@code addSearchCode}.</p>
+ * The report on the disease registry: the chosen codes, the search, the file and the description of a code.
  *
  * @since 2026-04-08
  */
-@DisplayName("DxresearchReportController Input Validation Tests")
+@DisplayName("DxresearchReportController")
 @Tag("unit")
 @Tag("web")
 @Tag("dxresearch")
-class DxresearchReportControllerTest extends CarlosWebTestBase {
+class DxresearchReportControllerTest extends CarlosUnitTestBase {
 
-    private static final String TEST_PROVIDER = "999998";
+    /** The user that {@link PageServletFixture} signs in. */
+    private static final String USER = "999998";
+    private static final String OPEN = "/report/DxresearchReport";
+    private static final String SEARCH = "/report/DxresearchReportSearch";
+    private static final String DOWNLOAD = "/report/DxresearchReportDownload";
+    private static final String ADD = "/report/DxresearchReportAddCode";
+    private static final String CLEAR = "/report/DxresearchReportClearCodes";
+    private static final String DESCRIBE = "/report/DxresearchReportEditDescription";
+    private static final Map<String, String> DESCRIPTION = Map.of("editingCodeType", "icd9", "editingCodeCode", "250",
+            "editingCodeDesc", "FAKE description");
 
-    @Mock
-    private DxresearchDAO mockDxresearchDAO;
-
-    @Mock
-    private MyGroupDao mockMyGroupDao;
-
-    private DxresearchReportController action;
-    private CodingSystemManager codingSystemManager;
+    private SecurityInfoManager rights;
+    private DxresearchDAO registry;
+    private MyGroupDao groups;
+    private CodingSystemManager codingSystems;
+    private QuickListDao quickLists;
+    private PageServletFixture pages;
+    private final MockHttpSession session = new MockHttpSession();
+    private MockHttpServletRequest request;
 
     @BeforeEach
-    void setUp() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
-                .thenReturn(true);
-
-        replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
-        replaceSpringUtilsBean(DxresearchDAO.class, mockDxresearchDAO);
-        replaceSpringUtilsBean(MyGroupDao.class, mockMyGroupDao);
-        codingSystemManager = mock(CodingSystemManager.class);
-        replaceSpringUtilsBean(CodingSystemManager.class, codingSystemManager);
-
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
-        String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
-        setSessionAttribute(key, mockLoggedInInfo);
-
-        action = newController(DxresearchReportController.class);
+    void prepare() {
+        rights = createAndRegisterMock(SecurityInfoManager.class);
+        registry = createAndRegisterMock(DxresearchDAO.class);
+        groups = createAndRegisterMock(MyGroupDao.class);
+        codingSystems = createAndRegisterMock(CodingSystemManager.class);
+        quickLists = createAndRegisterMock(QuickListDao.class);
+        allow("_report", "r", true);
+        allow("_admin", "w", true);
+        PageServletFixture.signIn(session);
+        pages = PageServletFixture.withRegisteredMocks(DxresearchReportController.class);
     }
 
-    // ── patientRegistedAll ──────────────────────────────────────────────
+    @AfterEach
+    void release() {
+        pages.close();
+    }
+
+    private void allow(String object, String level, boolean allowed) {
+        when(rights.hasPrivilege(any(), eq(object), eq(level), any())).thenReturn(allowed);
+    }
+
+    private MockHttpServletResponse send(String verb, String address, Map<String, String> values) throws Exception {
+        request = pages.request(verb, address);
+        request.setSession(session);
+        values.forEach(request::setParameter);
+        return pages.send(request);
+    }
+
+    private MockHttpServletResponse search(Status status, String provider) throws Exception {
+        return send("GET", SEARCH, Map.of("SearchBy", status.name(), "provider_no", provider));
+    }
+
+    private void assertPage(MockHttpServletResponse response) {
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp");
+    }
+
+    private void assertReportOpened(MockHttpServletResponse response) {
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/report/DxresearchReport");
+    }
+
+    private static DxRegistedPTInfo patient(String firstName) {
+        return new DxRegistedPTInfo(firstName, "FAKE-Last", "X", "2000-01-01", "555-0100", "FAKE-HIN",
+                "icd9", "250", "2026-01-01", "2026-08-06", "A");
+    }
+
+    private static dxCodeSearchBean code(String system, String value) {
+        dxCodeSearchBean code = new dxCodeSearchBean("Description " + value, value);
+        code.setType(system);
+        return code;
+    }
+
+    private List<Tuple> chosenCodes() {
+        return ((List<?>) session.getAttribute("codeSearch")).stream().map(dxCodeSearchBean.class::cast)
+                .map(code -> tuple(code.getType(), code.getDxSearchCode())).toList();
+    }
+
+    @Test
+    void shouldOpenWithoutPatients_untilTheUserSearches() throws Exception {
+        assertPage(send("GET", OPEN, Map.of()));
+
+        assertThat((List<?>) request.getAttribute("listview")).isEmpty();
+        assertThat(request.getAttribute("radiostatus")).isEqualTo(Status.ALL);
+        assertThat(session.getAttribute("listview")).isNull();
+        verifyNoInteractions(registry);
+    }
 
     @Nested
-    @DisplayName("patientRegistedAll provider_no Validation")
-    class PatientRegistedAllValidation {
+    @DisplayName("Search")
+    class Search {
+
+        /** Each status asks its own query, for the chosen codes. */
+        @ParameterizedTest
+        @EnumSource(Status.class)
+        void shouldListThePatients_ofEachStatus(Status status) throws Exception {
+            List<dxCodeSearchBean> codes = List.of(code("icd9", "250"));
+            session.setAttribute("codeSearch", codes);
+            List<String> doctors = List.of("999998");
+            when(registry.patientRegistedDistincted(codes, doctors)).thenReturn(List.of(patient("DISTINCT")));
+            when(registry.patientRegistedAll(codes, doctors)).thenReturn(List.of(patient("ALL")));
+            when(registry.patientRegistedActive(codes, doctors)).thenReturn(List.of(patient("ACTIVE")));
+            when(registry.patientRegistedDeleted(codes, doctors)).thenReturn(List.of(patient("DELETED")));
+            when(registry.patientRegistedResolve(codes, doctors)).thenReturn(List.of(patient("RESOLVED")));
+
+            assertPage(search(status, "999998"));
+
+            assertThat((List<?>) request.getAttribute("listview")).extracting("strFirstName").isEqualTo(List.of(status.name()));
+            assertThat(request.getAttribute("radiostatus")).isEqualTo(status);
+            assertThat(session.getAttribute("listview")).isNull();
+
+            assertPage(send("GET", OPEN, Map.of()));
+            assertThat(request.getAttribute("radiostatus")).as("the choice stays for the next visit").isEqualTo(status);
+        }
 
         @Test
-        @DisplayName("should return ERROR when provider_no is null")
-        void shouldReturnError_whenProviderNoIsNull() throws Exception {
-            addRequestParameter("method", "patientRegistedAll");
+        void shouldAskForEveryProvider_whenTheUserChoosesAll() throws Exception {
+            assertPage(search(Status.ALL, "*"));
 
-            String result = executeAction(action);
+            verify(registry).patientRegistedAll(List.of(), List.of("*"));
+        }
 
-            assertThat(result).isEqualTo(PageSupport.ERROR);
+        @Test
+        void shouldShowAnEmptyList_whenTheRegistryHasNobody() throws Exception {
+            when(registry.patientRegistedAll(any(), any())).thenReturn(null);
+
+            assertPage(search(Status.ALL, "999998"));
+
+            assertThat((List<?>) request.getAttribute("listview")).isEmpty();
+            assertThat(request.getAttribute("dxExportToken")).isNull();
+            assertThat(request.getAttribute("dxReportUnknownGroup")).isEqualTo(false);
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {
-                "",
-                "<script>alert(1)</script>",
-                "1' OR '1'='1",
-                "1234567"
-        })
-        @DisplayName("should return ERROR for an invalid provider identifier")
-        void shouldReturnError_whenProviderIsInvalid(String providerNo) throws Exception {
-            addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", providerNo);
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.ERROR);
-        }
-
-        @Test
-        @DisplayName("should accept valid alphanumeric provider_no")
-        void shouldAccept_whenProviderNoIsValid() throws Exception {
-            addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", "999998");
-            when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn(new ArrayList<>());
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo("success");
-        }
-
-        @Test
-        @DisplayName("should accept valid _grp_ prefixed provider_no")
-        void shouldAccept_whenProviderNoHasGroupPrefix() throws Exception {
-            addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", "_grp_team1");
-            when(mockMyGroupDao.getGroupDoctors("team1")).thenReturn(List.of("doc1"));
-            when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn(new ArrayList<>());
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo("success");
-        }
-
-        @Test
-        @DisplayName("should accept * (All Providers) sentinel value")
-        void shouldAccept_whenProviderNoIsAllProvidersSentinel() throws Exception {
-            addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", "*");
-            when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn(new ArrayList<>());
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo("success");
-        }
-    }
-
-    // ── patientExcelReport ──────────────────────────────────────────────
-
-    @Nested
-    @DisplayName("patientExcelReport provider_no Validation")
-    class PatientExcelReportValidation {
-
-        @Test
-        @DisplayName("should return ERROR when provider_no is null")
-        void shouldReturnError_whenProviderNoIsNull() throws Exception {
-            addRequestParameter("method", "patientExcelReport");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(getMockResponse().getStatus()).isEqualTo(400);
-        }
-
-        @Test
-        @DisplayName("should return ERROR when provider_no contains path traversal")
-        void shouldReturnError_whenProviderNoContainsPathTraversal() throws Exception {
-            addRequestParameter("method", "patientExcelReport");
-            addRequestParameter("provider_no", "../etc/passwd");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(getMockResponse().getStatus()).isEqualTo(400);
-        }
-
-        @Test
-        @DisplayName("should accept valid provider_no and export token-bound cohort")
-        void shouldAccept_whenProviderNoIsValid() throws Exception {
-            addRequestParameter("method", "patientExcelReport");
-            addRequestParameter("provider_no", "doc1");
-            String token = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.putDxRegistry(
-                    getMockSession(), TEST_PROVIDER, List.of(new DxRegistedPTInfo(
-                            "Test", "Patient", "X", "2000-01-01", "555-0100", "TEST-HIN",
-                            "icd9", "250", "2026-01-01", "2026-08-06", "A"))).orElseThrow();
-            addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
-
-            // patientExcelReport returns NONE after writing directly to the output stream
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(getMockResponse().getContentType())
-                    .isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-            assertThat(getMockResponse().getHeader("Content-Disposition"))
-                    .isEqualTo("attachment; filename=\"dxResearchReport.xlsx\"");
-            assertThat(getMockResponse().getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-            assertThat(getMockResponse().getHeader("Cache-Control")).isEqualTo("no-store");
-            assertThat(getMockResponse().getContentAsByteArray())
-                    .startsWith((byte) 0x50, (byte) 0x4B, (byte) 0x03, (byte) 0x04);
-        }
-    }
-
-    @Test
-    void shouldReturnBadRequest_whenExportTokenIsMissing() throws Exception {
-        addRequestParameter("method", "patientExcelReport");
-        addRequestParameter("provider_no", "doc1");
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
-        assertThat(getMockResponse().getStatus()).isEqualTo(400);
-        assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
-    }
-
-    @Test
-    void shouldReturnGone_whenExportTokenIsUnknownOrExpired() throws Exception {
-        addRequestParameter("method", "patientExcelReport");
-        addRequestParameter("provider_no", "doc1");
-        addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, "0".repeat(64));
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
-        assertThat(getMockResponse().getStatus()).isEqualTo(410);
-        assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
-        assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
-    }
-
-    @Test
-    void shouldIsolateConcurrentCohortsAcrossTwoTabs_withoutStoringListviewInSession() throws Exception {
-        DxRegistedPTInfo cohortA = new DxRegistedPTInfo(
-                "CohortAlpha", "Synthetic", "F", "1990-01-01", "555-0100", "9000000001",
-                "icd9", "250", "2026-01-01", "2026-08-06", "A");
-        DxRegistedPTInfo cohortB = new DxRegistedPTInfo(
-                "CohortBeta", "Synthetic", "M", "1985-05-05", "555-0101", "9000000002",
-                "icd9", "401", "2026-02-01", "2026-08-06", "A");
-
-        // Tab 1 runs Cohort A
-        addRequestParameter("method", "patientRegistedAll");
-        addRequestParameter("provider_no", TEST_PROVIDER);
-        when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn(List.of(cohortA));
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-        String tokenA = (String) getMockRequest().getAttribute(DxresearchReportController.EXPORT_TOKEN_ATTRIBUTE);
-        assertThat(tokenA).isNotBlank();
-        assertThat(getMockRequest().getAttribute("radiovaluestatus")).isEqualTo("patientRegistedAll");
-        assertThat(getMockSession().getAttribute("listview")).isNull();
-
-        // Tab 2 runs Cohort B in the SAME session
-        getMockRequest().removeAllParameters();
-        addRequestParameter("method", "patientRegistedActive");
-        addRequestParameter("provider_no", TEST_PROVIDER);
-        when(mockDxresearchDAO.patientRegistedActive(any(), any())).thenReturn(List.of(cohortB));
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-        String tokenB = (String) getMockRequest().getAttribute(DxresearchReportController.EXPORT_TOKEN_ATTRIBUTE);
-        assertThat(tokenB).isNotBlank().isNotEqualTo(tokenA);
-        assertThat(getMockRequest().getAttribute("radiovaluestatus")).isEqualTo("patientRegistedActive");
-        assertThat(getMockSession().getAttribute("listview")).isNull();
-
-        // Tab 1 clicks Download Excel with tokenA -> must receive CohortAlpha, NOT CohortBeta!
-        getMockRequest().removeAllParameters();
-        addRequestParameter("method", "patientExcelReport");
-        addRequestParameter("provider_no", TEST_PROVIDER);
-        addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, tokenA);
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
-        assertThat(getMockResponse().getStatus()).isEqualTo(200);
-        try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(getMockResponse().getContentAsByteArray()))) {
-            StringBuilder xml = new StringBuilder();
-            java.util.zip.ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                if (entry.getName().endsWith(".xml")) {
-                    xml.append(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
-                }
+        @ValueSource(strings = {"", "<script>alert(1)</script>", "1' OR '1'='1", "1234567", "abc-xyz!", "DROP TABLE;", "a b c",
+                "${jndi:ldap://evil}", "../etc/passwd"})
+        void shouldRefuse_anInvalidProvider(String provider) throws Exception {
+            for (Status status : Status.values()) {
+                assertThat(search(status, provider).getStatus()).as(status.name()).isEqualTo(400);
             }
-            assertThat(xml.toString()).contains("CohortAlpha").doesNotContain("CohortBeta");
-        }
-    }
-
-    @Test
-    void shouldReturnServerErrorWithoutAttachment_whenExcelGenerationFails() throws Exception {
-        DxRegistedPTInfo patient = new DxRegistedPTInfo(
-                "CohortErr", "Synthetic", "F", "1990-01-01", "555-0100", "9000000003",
-                "icd9", "250", "2026-01-01", "2026-08-06", "A");
-        String token = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts
-                .putDxRegistry(getMockSession(), TEST_PROVIDER, List.of(patient)).orElseThrow();
-        addRequestParameter("method", "patientExcelReport");
-        addRequestParameter("provider_no", TEST_PROVIDER);
-        addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
-
-        try (var excel = mockStatic(io.github.carlos_emr.carlos.report.export.DxResearchExcel.class)) {
-            excel.when(() -> io.github.carlos_emr.carlos.report.export.DxResearchExcel.write(any(), any()))
-                    .thenThrow(new java.io.IOException("synthetic disk full"));
-
-            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
-            assertThat(getMockResponse().getStatus()).isEqualTo(500);
-            assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
-        }
-    }
-
-    @Test
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    void shouldHandleNullOrMixedCohortEntries_whenPublishingResults() throws Exception {
-        addRequestParameter("method", "patientRegistedAll");
-        addRequestParameter("provider_no", TEST_PROVIDER);
-        when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn(null);
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(getMockRequest().getAttribute(DxresearchReportController.EXPORT_TOKEN_ATTRIBUTE)).isNull();
-        assertThat(getMockSession().getAttribute("Counter")).isEqualTo(0);
-
-        List mixed = new ArrayList();
-        mixed.add("ignored-non-dto");
-        when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn((List<DxRegistedPTInfo>) mixed);
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(getMockRequest().getAttribute(DxresearchReportController.EXPORT_TOKEN_ATTRIBUTE)).isNull();
-        assertThat(getMockSession().getAttribute("Counter")).isEqualTo(0);
-    }
-
-    // ── patientRegistedActive ───────────────────────────────────────────
-
-    @Nested
-    @DisplayName("patientRegistedActive provider_no Validation")
-    class PatientRegistedActiveValidation {
-
-        @Test
-        @DisplayName("should return ERROR when provider_no is invalid")
-        void shouldReturnError_whenProviderNoIsInvalid() throws Exception {
-            addRequestParameter("method", "patientRegistedActive");
-            addRequestParameter("provider_no", "abc-xyz!");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.ERROR);
+            verifyNoInteractions(registry);
         }
 
         @Test
-        @DisplayName("should accept valid provider_no")
-        void shouldAccept_whenProviderNoIsValid() throws Exception {
-            addRequestParameter("method", "patientRegistedActive");
-            addRequestParameter("provider_no", "doc1");
-            when(mockDxresearchDAO.patientRegistedActive(any(), any())).thenReturn(new ArrayList<>());
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo("success");
-        }
-    }
-
-    // ── patientRegistedDeleted ──────────────────────────────────────────
-
-    @Nested
-    @DisplayName("patientRegistedDeleted provider_no Validation")
-    class PatientRegistedDeletedValidation {
-
-        @Test
-        @DisplayName("should return ERROR when provider_no is invalid")
-        void shouldReturnError_whenProviderNoIsInvalid() throws Exception {
-            addRequestParameter("method", "patientRegistedDeleted");
-            addRequestParameter("provider_no", "DROP TABLE;");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.ERROR);
+        void shouldRefuse_withoutProviderOrStatus() throws Exception {
+            assertThat(send("GET", SEARCH, Map.of("SearchBy", "ALL")).getStatus()).isEqualTo(400);
+            assertThat(send("GET", SEARCH, Map.of("provider_no", "999998")).getStatus()).isEqualTo(400);
+            assertThat(send("GET", SEARCH, Map.of("provider_no", "999998", "SearchBy", "FAKE")).getStatus()).isEqualTo(400);
+            verifyNoInteractions(registry);
         }
 
-        @Test
-        @DisplayName("should accept valid provider_no")
-        void shouldAccept_whenProviderNoIsValid() throws Exception {
-            addRequestParameter("method", "patientRegistedDeleted");
-            addRequestParameter("provider_no", "999998");
-            when(mockDxresearchDAO.patientRegistedDeleted(any(), any())).thenReturn(new ArrayList<>());
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo("success");
-        }
-    }
-
-    // ── patientRegistedResolve ──────────────────────────────────────────
-
-    @Nested
-    @DisplayName("patientRegistedResolve provider_no Validation")
-    class PatientRegistedResolveValidation {
-
-        @Test
-        @DisplayName("should return ERROR when provider_no is invalid")
-        void shouldReturnError_whenProviderNoIsInvalid() throws Exception {
-            addRequestParameter("method", "patientRegistedResolve");
-            addRequestParameter("provider_no", "a b c");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.ERROR);
-        }
-
-        @Test
-        @DisplayName("should accept valid provider_no")
-        void shouldAccept_whenProviderNoIsValid() throws Exception {
-            addRequestParameter("method", "patientRegistedResolve");
-            addRequestParameter("provider_no", "999998");
-            when(mockDxresearchDAO.patientRegistedResolve(any(), any())).thenReturn(new ArrayList<>());
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo("success");
-        }
-    }
-
-    // ── patientRegistedDistincted ───────────────────────────────────────
-
-    @Nested
-    @DisplayName("patientRegistedDistincted provider_no Validation")
-    class PatientRegistedDistinctedValidation {
-
-        @Test
-        @DisplayName("should return ERROR when provider_no is invalid")
-        void shouldReturnError_whenProviderNoIsInvalid() throws Exception {
-            addRequestParameter("method", "patientRegistedDistincted");
-            addRequestParameter("provider_no", "${jndi:ldap://evil}");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.ERROR);
-        }
-
-        @Test
-        @DisplayName("should accept valid provider_no")
-        void shouldAccept_whenProviderNoIsValid() throws Exception {
-            addRequestParameter("method", "patientRegistedDistincted");
-            addRequestParameter("provider_no", "999998");
-            when(mockDxresearchDAO.patientRegistedDistincted(any(), any())).thenReturn(new ArrayList<>());
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo("success");
-        }
-    }
-
-    // ── provider groups ─────────────────────────────────────────────────
-
-    /**
-     * The administration page accepts any group name of up to ten characters, and this report's own
-     * selector offers every stored group, so a name must never be refused for the characters in it.
-     */
-    @Nested
-    @DisplayName("provider groups offered by the report's own selector")
-    class ProviderGroups {
-
-        private static final List<String> REPORTS = List.of("patientRegistedAll", "patientRegistedDistincted",
-                "patientRegistedDeleted", "patientRegistedActive", "patientRegistedResolve");
-
+        /** The administration page accepts any name, and the list of this page offers every stored group. */
         @ParameterizedTest
-        @CsvSource({
-                "patientRegistedAll, IT Support", "patientRegistedAll, Dr-Smith", "patientRegistedAll, Team A.",
-                "patientRegistedAll, Équipe 1", "patientRegistedDistincted, IT Support",
-                "patientRegistedDeleted, IT Support", "patientRegistedActive, IT Support",
-                "patientRegistedResolve, IT Support"
-        })
-        @DisplayName("should report on the group's providers whatever characters its name has")
-        void shouldReportOnTheGroupsProviders_forAnyStoredGroupName(String report, String group) throws Exception {
-            when(mockMyGroupDao.getGroupDoctors(group)).thenReturn(List.of("doc1", "doc2"));
-            List<List<String>> asked = new ArrayList<>();
-            Answer<List<DxRegistedPTInfo>> cohort = call -> {
-                asked.add(call.getArgument(1));
-                return List.of(new DxRegistedPTInfo("FAKE-First", "FAKE-Last", "X", "2000-01-01", "555-0100",
-                        "FAKE-HIN", "icd9", "250", "2026-01-01", "2026-08-06", "A"));
-            };
-            when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenAnswer(cohort);
-            when(mockDxresearchDAO.patientRegistedDistincted(any(), any())).thenAnswer(cohort);
-            when(mockDxresearchDAO.patientRegistedDeleted(any(), any())).thenAnswer(cohort);
-            when(mockDxresearchDAO.patientRegistedActive(any(), any())).thenAnswer(cohort);
-            when(mockDxresearchDAO.patientRegistedResolve(any(), any())).thenAnswer(cohort);
-            addRequestParameter("method", report);
-            addRequestParameter("provider_no", "_grp_" + group);
+        @CsvSource({"ALL, IT Support", "ALL, Dr-Smith", "ALL, Team A.", "ALL, Équipe 1", "DISTINCT, IT Support",
+                "DELETED, IT Support", "ACTIVE, IT Support", "RESOLVED, IT Support"})
+        void shouldAskForTheMembers_ofAGroupWithAnyName(Status status, String group) throws Exception {
+            when(groups.getGroupDoctors(group)).thenReturn(List.of("doc1", "doc2"));
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertPage(search(status, "_grp_" + group));
 
-            assertThat(asked).containsExactly(List.of("doc1", "doc2"));
-            assertThat((List<?>) getMockRequest().getAttribute("listview")).hasSize(1);
-            assertThat(getMockRequest().getAttribute("radiovaluestatus")).isEqualTo(report);
-            assertThat(getMockRequest().getAttribute("dxReportUnknownGroup")).isNull();
+            List<String> members = List.of("doc1", "doc2");
+            switch (status) {
+                case DISTINCT -> verify(registry).patientRegistedDistincted(List.of(), members);
+                case ALL -> verify(registry).patientRegistedAll(List.of(), members);
+                case ACTIVE -> verify(registry).patientRegistedActive(List.of(), members);
+                case DELETED -> verify(registry).patientRegistedDeleted(List.of(), members);
+                case RESOLVED -> verify(registry).patientRegistedResolve(List.of(), members);
+            }
+            assertThat(request.getAttribute("dxReportUnknownGroup")).isEqualTo(false);
         }
 
-        @Test
-        @DisplayName("should download the cohort of a group whose name has a space")
-        void shouldDownloadTheCohort_forAGroupNameWithASpace() throws Exception {
-            addRequestParameter("method", "patientExcelReport");
-            addRequestParameter("provider_no", "_grp_IT Support");
-            String token = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.putDxRegistry(
-                    getMockSession(), TEST_PROVIDER, List.of(new DxRegistedPTInfo(
-                            "FAKE-First", "FAKE-Last", "X", "2000-01-01", "555-0100", "FAKE-HIN",
-                            "icd9", "250", "2026-01-01", "2026-08-06", "A"))).orElseThrow();
-            addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
-
-            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
-
-            assertThat(getMockResponse().getStatus()).isEqualTo(200);
-            assertThat(getMockResponse().getContentAsByteArray())
-                    .startsWith((byte) 0x50, (byte) 0x4B, (byte) 0x03, (byte) 0x04);
-        }
-
-        /**
-         * The lookup answers {@code null} for a group without members, which is also what a deleted
-         * group leaves behind. The page says so; it neither fails nor asks for every patient.
-         */
+        /** The lookup answers {@code null} for a group without members, and a deleted group leaves nothing else behind. */
         @ParameterizedTest
         @ValueSource(strings = {"_grp_FAKE gone", "_grp_", "_grp_<script>x</script>"})
-        @DisplayName("should say that the group was not found, without querying the registry")
         void shouldSayThatTheGroupWasNotFound_whenItHasNoProviders(String group) throws Exception {
-            for (String report : REPORTS) {
-                getMockRequest().removeAllParameters();
-                getMockRequest().removeAttribute("dxReportUnknownGroup");
-                addRequestParameter("method", report);
-                addRequestParameter("provider_no", group);
+            when(groups.getGroupDoctors(anyString())).thenReturn(null);
+            for (Status status : Status.values()) {
+                assertPage(search(status, group));
 
-                assertThat(executeAction(action)).as(report).isEqualTo(PageSupport.SUCCESS);
-
-                assertThat(getMockRequest().getAttribute("dxReportUnknownGroup")).as(report).isEqualTo(Boolean.TRUE);
-                assertThat((List<?>) getMockRequest().getAttribute("listview")).as(report).isEmpty();
-                assertThat(getMockRequest().getAttribute("radiovaluestatus")).isEqualTo(report);
+                assertThat(request.getAttribute("dxReportUnknownGroup")).as(status.name()).isEqualTo(true);
+                assertThat((List<?>) request.getAttribute("listview")).as(status.name()).isEmpty();
+                assertThat(request.getAttribute("radiostatus")).isEqualTo(status);
             }
-            verifyNoInteractions(mockDxresearchDAO);
+            verifyNoInteractions(registry);
         }
     }
 
-    // ── addSearchCode ───────────────────────────────────────────────────
-
     @Nested
-    @DisplayName("addSearchCode code Validation")
-    class AddSearchCodeValidation {
+    @DisplayName("Download")
+    class Download {
 
-        @Test
-        @DisplayName("should return ERROR when codesearch contains XSS")
-        void shouldReturnError_whenCodesearchContainsXss() throws Exception {
-            addRequestParameter("method", "addSearchCode");
-            addRequestParameter("codesearch", "<script>alert(1)</script>");
-            addRequestParameter("codesystem", "icd9");
-
-            when(mockDxresearchDAO.getQuickListItems(any())).thenReturn(new ArrayList<>());
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.ERROR);
+        private String token(String user, DxRegistedPTInfo patient) {
+            return ScopedExportDrafts.putDxRegistry(session, user, List.of(patient)).orElseThrow();
         }
 
         @Test
-        @DisplayName("should return ERROR when codesearch exceeds 10 characters")
-        void shouldReturnError_whenCodesearchTooLong() throws Exception {
-            addRequestParameter("method", "addSearchCode");
-            addRequestParameter("codesearch", "12345678901");
-            addRequestParameter("codesystem", "icd9");
+        void shouldSendTheWorkbook_ofTheListOnThePage() throws Exception {
+            MockHttpServletResponse file = send("POST", DOWNLOAD, Map.of("exportToken", token(USER, patient("FAKE-First"))));
 
-            when(mockDxresearchDAO.getQuickListItems(any())).thenReturn(new ArrayList<>());
+            assertThat(file.getStatus()).isEqualTo(200);
+            assertThat(file.getContentType()).isEqualTo("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            assertThat(file.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"dxResearchReport.xlsx\"");
+            assertThat(file.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+            assertThat(file.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(file.getContentAsByteArray()).startsWith((byte) 0x50, (byte) 0x4B, (byte) 0x03, (byte) 0x04);
+            assertThat(file.getContentLengthLong()).isEqualTo(file.getContentAsByteArray().length);
+            verifyNoInteractions(quickLists);
+        }
 
-            String result = executeAction(action);
+        @Test
+        void shouldSendTheListOfItsOwnWindow_whenASecondOneHasSearched() throws Exception {
+            when(registry.patientRegistedAll(any(), any())).thenReturn(List.of(patient("CohortAlpha")));
+            when(registry.patientRegistedActive(any(), any())).thenReturn(List.of(patient("CohortBeta")));
+            search(Status.ALL, USER);
+            String first = (String) request.getAttribute("dxExportToken");
+            search(Status.ACTIVE, USER);
+            String second = (String) request.getAttribute("dxExportToken");
+            assertThat(second).isNotBlank().isNotEqualTo(first);
 
-            assertThat(result).isEqualTo(PageSupport.ERROR);
+            MockHttpServletResponse file = send("POST", DOWNLOAD, Map.of("exportToken", first));
+
+            assertThat(file.getStatus()).isEqualTo(200);
+            assertThat(text(file.getContentAsByteArray())).contains("CohortAlpha").doesNotContain("CohortBeta");
+        }
+
+        private static String text(byte[] workbook) throws IOException {
+            StringBuilder xml = new StringBuilder();
+            try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(workbook))) {
+                for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                    if (entry.getName().endsWith(".xml")) {
+                        xml.append(new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+                    }
+                }
+            }
+            return xml.toString();
+        }
+
+        @Test
+        void shouldRefuse_aMissingOrUnreadableToken() throws Exception {
+            assertThat(send("POST", DOWNLOAD, Map.of()).getStatus()).isEqualTo(400);
+            MockHttpServletResponse unreadable = send("POST", DOWNLOAD, Map.of("exportToken", "../etc/passwd"));
+            assertThat(unreadable.getStatus()).isEqualTo(400);
+            assertThat(unreadable.getHeader("Content-Disposition")).isNull();
+        }
+
+        @Test
+        void shouldAnswerGone_forAnUnknownListOrTheListOfAnotherUser() throws Exception {
+            for (String token : List.of("0".repeat(64), token("101", patient("FAKE-First")))) {
+                MockHttpServletResponse gone = send("POST", DOWNLOAD, Map.of("exportToken", token));
+
+                assertThat(gone.getStatus()).isEqualTo(410);
+                assertThat(gone.getHeader("Content-Disposition")).isNull();
+                assertThat(gone.getContentAsByteArray()).isEmpty();
+            }
+        }
+
+        @Test
+        void shouldAnswerAnErrorWithoutAFile_whenTheWorkbookCannotBeWritten() throws Exception {
+            String token = token(USER, patient("FAKE-First"));
+            try (MockedStatic<DxResearchExcel> excel = mockStatic(DxResearchExcel.class)) {
+                excel.when(() -> DxResearchExcel.write(any(), any())).thenThrow(new IOException("FAKE disk full"));
+
+                MockHttpServletResponse failed = send("POST", DOWNLOAD, Map.of("exportToken", token));
+
+                assertThat(failed.getStatus()).isEqualTo(500);
+                assertThat(failed.getHeader("Content-Disposition")).isNull();
+            }
         }
     }
+
     @Nested
-    @DisplayName("Named quick-list report criteria")
-    class QuickListCriteria {
+    @DisplayName("The chosen codes")
+    class Codes {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"<script>alert(1)</script>", "12345678901"})
+        void shouldRefuse_whatCannotBeACode(String typed) throws Exception {
+            assertThat(send("POST", ADD, Map.of("codesearch", typed, "codesystem", "icd9")).getStatus()).isEqualTo(400);
+
+            assertThat(session.getAttribute("codeSearch")).isNull();
+            verifyNoInteractions(codingSystems);
+        }
+
         @Test
-        void shouldClearCodesInPlace_thenRemoveTheEmptySessionAttribute() {
-            List<dxCodeSearchBean> stored = new ArrayList<>(List.of(code("icd9", "401")));
-            setSessionAttribute("codeSearch", stored);
+        void shouldAddNothing_forAnUnknownCodeOrCodingSystem() throws Exception {
+            assertReportOpened(send("POST", ADD, Map.of("codesearch", "250", "codesystem", "icd9")));
+            assertReportOpened(send("POST", ADD, Map.of("codesearch", "250", "codesystem", "FAKE")));
 
-            assertThat(action.clearSearchCode(mockRequest)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(stored).isEmpty();
-            assertThat(mockSession.getAttribute("codeSearch")).isSameAs(stored);
+            assertThat(chosenCodes()).isEmpty();
+            verify(codingSystems, never()).getCodeDescription(eq("fake"), any());
+        }
 
-            assertThat(action.clearSearchCode(mockRequest)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(mockSession.getAttribute("codeSearch")).isNull();
+        @Test
+        void shouldForgetTheCodes_whenTheUserClearsThem() throws Exception {
+            session.setAttribute("codeSearch", new ArrayList<>(List.of(code("icd9", "401"))));
+
+            assertReportOpened(send("POST", CLEAR, Map.of()));
+            assertReportOpened(send("POST", CLEAR, Map.of()));
+            assertPage(send("GET", OPEN, Map.of()));
+
+            assertThat((List<?>) request.getAttribute("codeSearch")).isEmpty();
         }
 
         @Test
         void shouldAddEveryNamedListCodeOnce_acrossRepeatedApplications() throws Exception {
-            addRequestParameter("method", "addSearchCode");
-            addRequestParameter("quickListName", "Clinic \"A\"&");
             List<dxCodeSearchBean> stored = List.of(code("icd9", "250"), code("icd9", "401"), code("icd9", "250"));
-            when(mockDxresearchDAO.getQuickListItems("Clinic \"A\"&")).thenReturn(stored);
-            setSessionAttribute("codeSearch", List.of(code("icd9", "401")));
+            when(registry.getQuickListItems("Clinic \"A\"&")).thenReturn(stored);
+            session.setAttribute("codeSearch", List.of(code("icd9", "401")));
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertReportOpened(send("POST", ADD, Map.of("quickListName", "Clinic \"A\"&")));
+            assertReportOpened(send("POST", ADD, Map.of("quickListName", "Clinic \"A\"&")));
 
-            assertThat((List<?>) mockSession.getAttribute("codeSearch"))
-                    .extracting("type", "dxSearchCode").containsExactly(tuple("icd9", "250"), tuple("icd9", "401"));
+            assertThat(chosenCodes()).containsExactly(tuple("icd9", "250"), tuple("icd9", "401"));
             assertThat(stored).hasSize(3);
-            verify(mockDxresearchDAO, times(2)).getQuickListItems("Clinic \"A\"&");
+            verify(registry, times(2)).getQuickListItems("Clinic \"A\"&");
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"icd9", " ICD9 "})
         void shouldPreserveSameNumberInDifferentCodingSystems_whenMergingManualAndListCodes(String system) throws Exception {
-            addRequestParameter("method", "addSearchCode");
-            addRequestParameter("codesystem", system);
-            addRequestParameter("codesearch", "250");
-            addRequestParameter("quickListName", "Diabetes");
-            when(mockDxresearchDAO.getQuickListItems("Diabetes")).thenReturn(List.of(code("icd9", "250")));
-            when(codingSystemManager.getCodeDescription("icd9", "250")).thenReturn("Diabetes mellitus");
-            setSessionAttribute("codeSearch", List.of(code("icd10", "250")));
+            when(registry.getQuickListItems("Diabetes")).thenReturn(List.of(code("icd9", "250")));
+            when(codingSystems.getCodeDescription("icd9", "250")).thenReturn("Diabetes mellitus");
+            session.setAttribute("codeSearch", List.of(code("icd10", "250")));
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertReportOpened(send("POST", ADD, Map.of("codesystem", system, "codesearch", "250", "quickListName", "Diabetes")));
 
-            assertThat((List<?>) mockSession.getAttribute("codeSearch"))
-                    .extracting("type", "dxSearchCode").containsExactly(tuple("icd9", "250"), tuple("icd10", "250"));
+            assertThat(chosenCodes()).containsExactly(tuple("icd9", "250"), tuple("icd10", "250"));
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"abc", "AbC", "ABC"})
-        void shouldMergeAlphabeticCodeIgnoringCase_withoutMergingCodingSystems(String manualCode) throws Exception {
-            addRequestParameter("method", "addSearchCode");
-            addRequestParameter("codesystem", "ichppccode");
-            addRequestParameter("codesearch", manualCode);
-            addRequestParameter("quickListName", "Alphabetic");
-            when(mockDxresearchDAO.getQuickListItems("Alphabetic"))
-                    .thenReturn(List.of(code("ichppccode", "ABC")));
-            when(codingSystemManager.getCodeDescription("ichppccode", manualCode)).thenReturn("Alphabetic code");
-            setSessionAttribute("codeSearch", List.of(code("ichppccode", "abc"), code("icd10", "ABC")));
+        void shouldMergeAlphabeticCodeIgnoringCase_withoutMergingCodingSystems(String typed) throws Exception {
+            when(registry.getQuickListItems("Alphabetic")).thenReturn(List.of(code("ichppccode", "ABC")));
+            when(codingSystems.getCodeDescription("ichppccode", typed)).thenReturn("Alphabetic code");
+            session.setAttribute("codeSearch", List.of(code("ichppccode", "abc"), code("icd10", "ABC")));
+            Map<String, String> form = Map.of("codesystem", "ichppccode", "codesearch", typed, "quickListName", "Alphabetic");
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertReportOpened(send("POST", ADD, form));
+            assertReportOpened(send("POST", ADD, form));
 
-            assertThat((List<?>) mockSession.getAttribute("codeSearch"))
-                    .extracting("type", "dxSearchCode")
-                    .containsExactly(tuple("ichppccode", "ABC"), tuple("icd10", "ABC"));
+            assertThat(chosenCodes()).containsExactly(tuple("ichppccode", "ABC"), tuple("icd10", "ABC"));
         }
 
         @Test
         void shouldRetainExistingCriteria_whenSelectedListHasNoItems() throws Exception {
-            addRequestParameter("method", "addSearchCode");
-            addRequestParameter("quickListName", "retired");
-            when(mockDxresearchDAO.getQuickListItems("retired")).thenReturn(List.of());
-            setSessionAttribute("codeSearch", List.of(code("icd9", "401")));
+            session.setAttribute("codeSearch", List.of(code("icd9", "401")));
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertReportOpened(send("POST", ADD, Map.of("quickListName", "retired")));
 
-            assertThat((List<?>) mockSession.getAttribute("codeSearch"))
-                    .extracting("type", "dxSearchCode").containsExactly(tuple("icd9", "401"));
-        }
-
-        private dxCodeSearchBean code(String system, String value) {
-            dxCodeSearchBean result = new dxCodeSearchBean("Description " + value, value);
-            result.setType(system);
-            return result;
+            assertThat(chosenCodes()).containsExactly(tuple("icd9", "401"));
         }
     }
 
     /**
-     * Issue #4547. The patient Disease Registry ({@code DxSetupResearchController}) stores, under the
-     * shared {@code allQuickLists} session key, a per-provider handler that marks a default list
-     * "Selected". While the report rendered that key, its quick-list selector came back preselected
-     * after any re-render, and the next single-code Add posted the whole list with it. The report
-     * now builds its own unselected handler as a request attribute for every render.
+     * Issue #4547: the registry of a patient keeps lists in the session with a default one marked as chosen. The page of the
+     * report showed that one, and the next Add of a single code added the whole list.
      */
     @Nested
-    @DisplayName("Report quick-list selector isolation (issue #4547)")
-    class ReportQuickListIsolation {
-
-        private QuickListDao quickListDao;
+    @DisplayName("The quick lists of the page")
+    class QuickLists {
 
         @BeforeEach
-        void setUpQuickLists() {
-            quickListDao = mock(QuickListDao.class);
-            replaceSpringUtilsBean(QuickListDao.class, quickListDao);
-            when(quickListDao.findDistinct()).thenReturn(List.of("Diabetes", "Hypertension"));
-            when(quickListDao.findByCodingSystem(null)).thenReturn(List.of(
+        void prepareLists() {
+            when(quickLists.findDistinct()).thenReturn(List.of("Diabetes", "Hypertension"));
+            when(quickLists.findByCodingSystem(null)).thenReturn(List.of(
                     quickList("Diabetes", "250"), quickList("Hypertension", "401")));
         }
 
         @Test
-        @DisplayName("should render the report's own unselected quick lists when the report opens")
-        void shouldRenderUnselectedReportQuickLists_whenReportOpens() throws Exception {
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        void shouldChooseNone_whenTheReportOpens() throws Exception {
+            assertPage(send("GET", OPEN, Map.of()));
 
-            assertThat(reportQuickListNames()).containsExactly(tuple("Diabetes", ""), tuple("Hypertension", ""));
-            assertThat(mockSession.getAttribute(DxresearchReportController.REPORT_QUICK_LISTS)).isNull();
+            assertThat(offered()).containsExactly(tuple("Diabetes", ""), tuple("Hypertension", ""));
+            assertThat(session.getAttribute(DxresearchReportController.REPORT_QUICK_LISTS)).isNull();
         }
 
         @Test
-        @DisplayName("should rebuild the quick lists on a re-render, listing one created since the report opened")
-        void shouldListCurrentQuickLists_whenReportRerendersAfterAdd() throws Exception {
-            when(quickListDao.findDistinct()).thenReturn(List.of("Diabetes", "Hypertension", "Asthma"));
-            addRequestParameter("method", "addSearchCode");
+        void shouldOfferANewList_afterTheReportWasOpened() throws Exception {
+            assertPage(send("GET", OPEN, Map.of()));
+            when(quickLists.findDistinct()).thenReturn(List.of("Diabetes", "Hypertension", "Asthma"));
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertPage(search(Status.ALL, "999998"));
 
-            assertThat(reportQuickListNames())
-                    .containsExactly(tuple("Diabetes", ""), tuple("Hypertension", ""), tuple("Asthma", ""));
+            assertThat(offered()).containsExactly(tuple("Diabetes", ""), tuple("Hypertension", ""), tuple("Asthma", ""));
         }
 
         @Test
-        @DisplayName("should leave the patient registry's quick lists untouched when the report opens")
-        void shouldLeaveRegistryQuickListsUntouched_whenReportOpens() throws Exception {
-            dxQuickListBeanHandler registryLists = new dxQuickListBeanHandler(TEST_PROVIDER);
-            setSessionAttribute("allQuickLists", registryLists);
+        void shouldLeaveTheListsOfThePatientRegistryAlone_whenTheReportOpens() throws Exception {
+            dxQuickListBeanHandler registryLists = new dxQuickListBeanHandler(USER);
+            session.setAttribute("allQuickLists", registryLists);
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertPage(send("GET", OPEN, Map.of()));
 
-            assertThat(mockSession.getAttribute("allQuickLists")).isSameAs(registryLists);
-            assertThat(mockRequest.getAttribute(DxresearchReportController.REPORT_QUICK_LISTS))
-                    .isNotSameAs(registryLists);
+            assertThat(session.getAttribute("allQuickLists")).isSameAs(registryLists);
+            assertThat(request.getAttribute(DxresearchReportController.REPORT_QUICK_LISTS)).isNotSameAs(registryLists);
         }
 
-        /**
-         * An invariant rather than a regression: {@code addSearchCode} never read the session's
-         * handler, before or after the fix. The defect was the page posting a preselected list;
-         * this pins that the server adds only what is posted.
-         */
         @Test
-        @DisplayName("should ignore session quick lists when no quick-list name is posted")
-        void shouldIgnoreSessionQuickLists_whenNoQuickListNamePosted() throws Exception {
-            dxQuickListBeanHandler registryLists = new dxQuickListBeanHandler(TEST_PROVIDER);
-            assertThat(registryLists.getDxQuickListBeanVector())
-                    .as("precondition: the registry handler marks a default list")
+        void shouldAddOnlyTheTypedCode_whenNoListIsPosted() throws Exception {
+            dxQuickListBeanHandler registryLists = new dxQuickListBeanHandler(USER);
+            assertThat(registryLists.getDxQuickListBeanVector()).as("the registry marks a default list")
                     .extracting("lastUsed").contains("Selected");
-            setSessionAttribute("allQuickLists", registryLists);
-            addRequestParameter("method", "addSearchCode");
-            addRequestParameter("codesystem", "icd9");
-            addRequestParameter("codesearch", "401");
-            when(codingSystemManager.getCodeDescription("icd9", "401")).thenReturn("Essential hypertension");
+            session.setAttribute("allQuickLists", registryLists);
+            when(codingSystems.getCodeDescription("icd9", "401")).thenReturn("Essential hypertension");
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertReportOpened(send("POST", ADD, Map.of("codesystem", "icd9", "codesearch", "401")));
 
-            assertThat((List<?>) mockSession.getAttribute("codeSearch"))
-                    .extracting("type", "dxSearchCode").containsExactly(tuple("icd9", "401"));
-            verify(mockDxresearchDAO, never()).getQuickListItems(argThat(name -> name != null && !name.isEmpty()));
+            assertThat(chosenCodes()).containsExactly(tuple("icd9", "401"));
+            verify(registry, never()).getQuickListItems(argThat(name -> name != null && !name.isEmpty()));
         }
 
-        @Test
-        @DisplayName("should not build quick lists when the Excel export streams the response")
-        void shouldNotBuildQuickLists_whenExcelExportStreams() throws Exception {
-            addRequestParameter("method", "patientExcelReport");
-            addRequestParameter("provider_no", TEST_PROVIDER);
-            String token = io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.putDxRegistry(
-                    getMockSession(), TEST_PROVIDER, List.of(new DxRegistedPTInfo(
-                            "Test", "Patient", "X", "2000-01-01", "555-0100", "TEST-HIN",
-                            "icd9", "250", "2026-01-01", "2026-08-06", "A"))).orElseThrow();
-            addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
-
-            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
-
-            assertThat(mockRequest.getAttribute(DxresearchReportController.REPORT_QUICK_LISTS)).isNull();
-            verifyNoInteractions(quickListDao);
-        }
-
-        private List<Tuple> reportQuickListNames() {
-            assertThat(mockRequest.getAttribute(DxresearchReportController.REPORT_QUICK_LISTS))
-                    .isInstanceOf(dxQuickListBeanHandler.class);
-            dxQuickListBeanHandler handler =
-                    (dxQuickListBeanHandler) mockRequest.getAttribute(DxresearchReportController.REPORT_QUICK_LISTS);
-            return handler.getDxQuickListBeanVector().stream()
-                    .map(bean -> tuple(((dxQuickListBean) bean).getQuickListName(), ((dxQuickListBean) bean).getLastUsed()))
-                    .toList();
+        private List<Tuple> offered() {
+            dxQuickListBeanHandler lists = (dxQuickListBeanHandler) request.getAttribute(DxresearchReportController.REPORT_QUICK_LISTS);
+            return ((List<?>) lists.getDxQuickListBeanVector()).stream().map(dxQuickListBean.class::cast)
+                    .map(list -> tuple(list.getQuickListName(), list.getLastUsed())).toList();
         }
 
         private QuickList quickList(String name, String code) {
             QuickList row = new QuickList();
             row.setQuickListName(name);
-            row.setCreatedByProvider(TEST_PROVIDER);
+            row.setCreatedByProvider(USER);
             row.setDxResearchCode(code);
             row.setCodingSystem("icd9");
             return row;
         }
     }
 
-    // ── editDesc method guard ───────────────────────────────────────────
-
-    /**
-     * {@code method=editDesc} rewrites a coding system's description for every chart and report that
-     * shows the code. Its only form posts it; the name starts with no verb the method guard knows, so the
-     * action itself refuses anything but POST (issue #3394).
-     */
+    /** The description is shown for the code in every chart and report. */
     @Nested
-    @DisplayName("editDesc method guard")
-    class EditDescMethodGuard {
+    @DisplayName("The description of a code")
+    class Description {
 
-        private void addEditDescParameters() {
-            addRequestParameter("method", "editDesc");
-            addRequestParameter("editingCodeType", "icd9");
-            addRequestParameter("editingCodeCode", "250");
-            addRequestParameter("editingCodeDesc", "FAKE description");
+        private final Icd9 stored = new Icd9();
+        private Icd9Dao table;
+
+        @BeforeEach
+        void storeCode() {
+            table = createAndRegisterMock(Icd9Dao.class);
+            stored.setIcd9("250");
+            stored.setDescription("Diabetes mellitus");
+            when(table.findByCode("250")).thenReturn(stored);
+        }
+
+        @Test
+        void shouldBeWritten_whenAnAdministratorPostsIt() throws Exception {
+            assertReportOpened(send("POST", DESCRIBE, DESCRIPTION));
+
+            assertThat(stored.getDescription()).isEqualTo("FAKE description");
+            verify(table).merge(stored);
+            assertThat(session.getAttribute("editingCodeDesc")).isEqualTo("FAKE description");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"icd9, 999", "FAKE, 250", "'', 250"})
+        void shouldAnswerNotFound_forAnUnknownCodeOrCodingSystem(String system, String code) throws Exception {
+            assertThat(send("POST", DESCRIBE, Map.of("editingCodeType", system, "editingCodeCode", code,
+                    "editingCodeDesc", "FAKE")).getStatus()).isEqualTo(404);
+
+            verify(table, never()).merge(any());
+            assertThat(session.getAttribute("editingCodeDesc")).isNull();
+        }
+
+        @Test
+        void shouldBeRefused_withoutTheRightToAdminister() throws Exception {
+            allow("_admin", "w", false);
+
+            assertThat(send("POST", DESCRIBE, DESCRIPTION).getStatus()).isEqualTo(403);
+
+            verifyNoInteractions(table);
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"GET", "HEAD"})
-        @DisplayName("should refuse an editDesc that is not posted, before writing the description")
-        void shouldRefuseEditDesc_whenNotPosted(String httpMethod) throws Exception {
-            getMockRequest().setMethod(httpMethod);
-            addEditDescParameters();
+        void shouldBeRefused_forALink(String verb) throws Exception {
+            MockHttpServletResponse refused = send(verb, DESCRIBE, DESCRIPTION);
 
-            try (MockedStatic<dxQuickListItemsHandler> handler = mockStatic(dxQuickListItemsHandler.class)) {
-                assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
-
-                assertThat(getMockResponse().getStatus()).isEqualTo(405);
-                assertThat(getMockResponse().getHeader("Allow")).isEqualTo("POST");
-                handler.verifyNoInteractions();
-            }
-            assertThat(getMockSession().getAttribute("editingCodeDesc")).isNull();
-        }
-
-        @Test
-        @DisplayName("should write the description when an administrator posts it")
-        void shouldWriteDescription_whenPosted() throws Exception {
-            denyPrivilege("_report", "w");
-            getMockRequest().setMethod("POST");
-            addEditDescParameters();
-
-            try (MockedStatic<dxQuickListItemsHandler> handler = mockStatic(dxQuickListItemsHandler.class)) {
-                assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-
-                handler.verify(() -> dxQuickListItemsHandler.updatePatientCodeDesc("icd9", "250", "FAKE description"));
-            }
-            assertThat(getMockSession().getAttribute("editingCodeDesc")).isEqualTo("FAKE description");
-        }
-
-        @Test
-        @DisplayName("should refuse a posted editDesc from a report writer who lacks administrator write")
-        void shouldRefuseEditDesc_whenCallerLacksAdminWrite() {
-            denyPrivilege("_admin", "w");
-            getMockRequest().setMethod("POST");
-            addEditDescParameters();
-
-            try (MockedStatic<dxQuickListItemsHandler> handler = mockStatic(dxQuickListItemsHandler.class)) {
-                assertThatThrownBy(() -> executeAction(action))
-                        .isInstanceOf(SecurityException.class)
-                        .hasMessage("missing required sec object (_admin)");
-                handler.verifyNoInteractions();
-            }
-        }
-
-        @Test
-        @DisplayName("should still open the report by GET")
-        void shouldOpenReport_whenGetHasNoMethod() throws Exception {
-            getMockRequest().setMethod("GET");
-
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(getMockResponse().getStatus()).isEqualTo(200);
+            assertThat(refused.getStatus()).isEqualTo(405);
+            assertThat(refused.getHeader("Allow")).isEqualTo("POST");
+            verifyNoInteractions(table);
         }
     }
 
-    /**
-     * The registry page iterates {@code listview} with {@code <c:forEach>}, which accepts a
-     * collection, never a lone bean. The default (no-method) path reached from the
-     * Administration menu must therefore seed an empty list, not a placeholder bean.
-     */
-    @Test
-    @DisplayName("should seed an empty result list on request scope, not in session, on the default path")
-    void shouldSeedEmptyResultList_whenNoMethodIsRequested() throws Exception {
-        setSessionAttribute("radiovaluestatus", "patientRegistedAll");
+    @ParameterizedTest
+    @CsvSource({"GET," + OPEN, "GET," + SEARCH, "POST," + DOWNLOAD, "POST," + ADD, "POST," + CLEAR, "POST," + DESCRIBE})
+    void shouldRefuse_withoutTheRightToReports(String verb, String address) throws Exception {
+        allow("_report", "r", false);
+        session.setAttribute("codeSearch", List.of(code("icd9", "401")));
 
-        executeAction(action);
+        assertThat(send(verb, address, Map.of("SearchBy", "ALL", "provider_no", "*")).getStatus()).isEqualTo(403);
 
-        assertThat(getMockRequest().getSession().getAttribute("listview")).isNull();
-        Object listview = getMockRequest().getAttribute("listview");
-        assertThat(listview).isInstanceOf(java.util.List.class);
-        assertThat((java.util.List<?>) listview).isEmpty();
+        verifyNoInteractions(registry, codingSystems);
+        assertThat(chosenCodes()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {DOWNLOAD, ADD, CLEAR})
+    void shouldRefuseALink_whereTheUserPressesAButton(String address) throws Exception {
+        assertThat(send("GET", address, Map.of()).getStatus()).isEqualTo(405);
     }
 }

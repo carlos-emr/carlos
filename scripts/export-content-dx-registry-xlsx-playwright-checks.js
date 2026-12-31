@@ -3,7 +3,7 @@
 /*
  * Disease Registry report ▸ Download Excel: the workbook's CONTENT against the database.
  * User path: Schedule ▸ Administration ▸ Reports ▸ Disease Registry (iframe) ▸ code autocomplete ▸ Add ▸
- * provider ▸ status filter ▸ Search ▸ Download Excel (report/DxresearchReport?method=patientExcelReport).
+ * provider ▸ status filter ▸ Search ▸ Download Excel (report/DxresearchReportDownload).
  * dx-registry-status-update proves the on-screen list; nothing opened the .xlsx a clinic mails to a
  * registry, so a wrong column, a clipped value or another provider's patient would pass unseen.
  *
@@ -117,7 +117,7 @@ async function workflow(s) {
       const before = sql.value(`SELECT COUNT(*) FROM dxresearch WHERE demographic_no IN (${patient},${other.id})`);
       const button = report.getByRole('button', { name: 'Download Excel' });
       await button.waitFor({ state: 'visible' });
-      const file = await x.saveDownload(admin, scratch, () => button.click(), { route: /\/report\/DxresearchReport$/ });
+      const file = await x.saveDownload(admin, scratch, () => button.click(), { route: /\/report\/DxresearchReportDownload$/ });
       h.assert(file.status === 200, `Download Excel answered HTTP ${file.status}`);
       h.assert(/\.xlsx$/i.test(file.name), 'The download is not named as an Excel workbook');
       const grid = x.xlsxRows(file.bytes);

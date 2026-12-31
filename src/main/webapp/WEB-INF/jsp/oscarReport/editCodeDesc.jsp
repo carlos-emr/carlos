@@ -69,8 +69,7 @@
     %>
     <body>
 
-    <form action="<%= request.getContextPath() %>/report/DxresearchReport" method="post">
-        <input type="hidden" name="method" value="editDesc"/>
+    <form action="<%= request.getContextPath() %>/report/DxresearchReportEditDescription" method="post">
 
         <input type="hidden" name="editingCodeType" value="<carlos:encode value='<%= editingCodeType != null ? editingCodeType : "" %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="editingCodeCode" value="<carlos:encode value='<%= editingCodeCode != null ? editingCodeCode : "" %>' context="htmlAttribute"/>"/>

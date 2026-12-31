@@ -101,9 +101,8 @@ test('#4185 finding 122 surfaces encode all provider, role, clinic, fax, and exp
   assert.match(ageSex, /<carlos:encode\s+value='<%=\s*clinic\s*%>'\s+context="html"\s*\/>/);
 
   const dxReg = read('src/main/webapp/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp');
-  assert.match(dxReg, /SafeEncode\.forUriComponent\(radiostatus\)/);
   assert.match(dxReg, /\$\{carlos:forHtmlAttribute\(codingSys\)\}">\$\{carlos:forHtml\(codingSys\)\}/);
-  assert.match(dxReg, /<form\s+action="<carlos:encode\s+value='<%=\s*formAction\s*%>'\s+context="htmlAttribute"\s*\/>"/);
+  assert.match(dxReg, /value="\$\{carlos:forHtmlAttribute\(dxExportToken\)\}"/);
   assert.match(dxReg, /<carlos:encode\s+value='<%=\s*p\.getProviderNo\(\)\s*%>'\s+context="htmlAttribute"\s*\/>/);
   assert.match(dxReg, /<carlos:encode\s+value='<%=\s*p\.getFormattedName\(\)\s*%>'\s+context="html"\s*\/>/);
   assert.match(dxReg, /<carlos:encode\s+value='<%=\s*"_grp_"\s*\+\s*g\.getId\(\)\.getMyGroupNo\(\)\s*%>'\s+context="htmlAttribute"\s*\/>/);

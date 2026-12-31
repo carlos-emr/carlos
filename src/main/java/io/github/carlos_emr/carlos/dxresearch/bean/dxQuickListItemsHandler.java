@@ -36,11 +36,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Vector;
 
-import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
-import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
 import io.github.carlos_emr.carlos.commn.dao.QuickListUserDao;
-import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.QuickListUser;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -152,16 +149,6 @@ public class dxQuickListItemsHandler implements Serializable {
             }
         }
         return v;
-    }
-
-    public static void updatePatientCodeDesc(String type, String code, String desc) {
-        Class<?> daoClass = AbstractCodeSystemDao.getDaoName(AbstractCodeSystemDaoImpl.codingSystem.valueOf(type));
-        @SuppressWarnings("unchecked")
-        AbstractCodeSystemDao<AbstractCodeSystemModel<?>> csDao = (AbstractCodeSystemDao<AbstractCodeSystemModel<?>>) SpringUtils.getBean(daoClass);
-
-        AbstractCodeSystemModel<?> codingSystemEntity = csDao.findByCode(code);
-        codingSystemEntity.setDescription(desc);
-        csDao.merge(codingSystemEntity);
     }
 
 }

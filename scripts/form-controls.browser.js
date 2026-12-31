@@ -254,12 +254,10 @@ test('Disease Registry empty state, filters and results remain in separate rows'
   await page.addStyleTag({path: web('library/bootstrap/5.3.8/css/bootstrap.min.css')});
   assert.equal(await page.locator('input[name="SearchBy"]').count(), 5);
   assert.equal(await page.locator('fieldset [onclick]').count(), 0);
-  const statusChange = fragment(source, "$('input[name=\"SearchBy\"]').on", "$('#listview').DataTable");
-  await page.addScriptTag({content: statusChange});
   for (const radio of await page.locator('input[name="SearchBy"]').all()) {
     await radio.check();
-    const method = await radio.evaluate(input => new URL(input.form.action).searchParams.get('method'));
-    assert.equal(method, await radio.inputValue());
+    const sent = await radio.evaluate(input => [input.form.method, new FormData(input.form).getAll('SearchBy')]);
+    assert.deepEqual(sent, ['get', [await radio.inputValue()]]);
   }
   for (const width of [390, 1240]) {
     await page.setViewportSize({width, height: 900});

@@ -1244,11 +1244,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Covered by
                     // ProviderPrivilegeRoleWriteGuardUnitTest.
                     "io.github.carlos_emr.carlos.admin.web.ProviderRoleController",
-                    // Dx registry report: the reports permit GET; method=editDesc rewrites a shared
-                    // code description
-                    // and must be a POST. Covered by DxresearchReportControllerTest
-                    // (EditDescMethodGuard).
-                    "io.github.carlos_emr.carlos.commn.web.DxresearchReportController",
                     // Message actions: reply, replyAll and forward open the compose page by GET;
                     // delete deletes the
                     // message and must be a POST. Covered by
@@ -1575,7 +1570,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // parameters other than `method` (#3394; conditional mutators).
                     "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController",
                     "io.github.carlos_emr.carlos.admin.web.ProviderRoleController",
-                    "io.github.carlos_emr.carlos.commn.web.DxresearchReportController",
                     // admin.gate is not in IN_SCOPE_PACKAGE_PREFIXES; Key Manager Create Key
                     // registers explicitly (conditional on `name`, #6321).
                     "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKeyController",
@@ -1686,26 +1680,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             "demographicNo",
                             "1"));
         }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("DxresearchReportController should reject unsafe methods for the editDesc write")
-    void shouldRejectUnsafeMethod_forDxresearchReportEditDesc(String httpMethod) throws Exception {
-        assertRejectsUnsafeMethod(
-                "io.github.carlos_emr.carlos.commn.web.DxresearchReportController",
-                "_report",
-                "r",
-                httpMethod,
-                Map.of(
-                        "method",
-                        "editDesc",
-                        "editingCodeType",
-                        "icd9",
-                        "editingCodeCode",
-                        "250",
-                        "editingCodeDesc",
-                        "FAKE description"));
     }
 
     static Stream<Arguments> conditionalMethodMutators() {

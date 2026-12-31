@@ -160,14 +160,15 @@ async function checkDiseaseRegistry(admin) {
   const codingSystems = await frame.locator('select#codingSystem option').evaluateAll(
     options => options.map(option => option.value).filter(Boolean));
   assert(codingSystems.length > 0, '<c:forEach> over ${codingSystem.codingSystems} listed no coding system');
-  // <c:if test="${radiostatus == '...'}">checked</c:if> must check exactly the status the scriptlet
-  // put in the search form's action, both read from the same session value.
+  // <c:if test="${radiostatus == '...'}">checked</c:if> must check exactly one status, and the search form sends it.
   const checked = await frame.locator('input[name="SearchBy"]').evaluateAll(
     radios => radios.filter(radio => radio.checked).map(radio => radio.value));
-  const formAction = await frame.locator('form', { has: frame.locator('input[name="SearchBy"]') }).getAttribute('action');
-  const status = new URL(formAction, response.url()).searchParams.get('method');
+  const form = frame.locator('form', { has: frame.locator('input[name="SearchBy"]') });
+  const formAction = await form.getAttribute('action');
+  assert(new URL(formAction, response.url()).pathname.endsWith('/report/DxresearchReportSearch'), `the search form goes to ${formAction}`);
+  const status = await form.evaluate(element => new FormData(element).get('SearchBy'));
   assert(checked.length === 1 && checked[0] === status,
-    `<c:if test="\${radiostatus == ...}"> checked ${JSON.stringify(checked)}; the search form says ${status}`);
+    `<c:if test="\${radiostatus == ...}"> checked ${JSON.stringify(checked)}; the search form sends ${status}`);
   // The JSTL code table is always rendered, with its empty-list message below it when no code has
   // been added, and the results table follows it: the page reached the end of both <c:forEach> loops.
   // The JSTL code table renders only with rows; with none, its empty-list message stands alone.

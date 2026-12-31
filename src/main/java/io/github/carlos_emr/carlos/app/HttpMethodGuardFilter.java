@@ -177,9 +177,6 @@ public class HttpMethodGuardFilter implements Filter {
             "submit", "merge", "archive", "assign", "transfer",
             "approve", "reject", "toggle", "complete", "process",
             "cancel", "close",
-            // report/DxresearchReport?method=editDesc rewrites a coding system's shared code
-            // description; "edit" itself cannot be listed, since method=edit opens many forms (#3394).
-            "editdesc",
             // MfaController dispatches its privileged MFA-secret reset via ?method=resetMfa;
             // classify it as a mutation so GET/HEAD are rejected before the action runs.
             "makeissue", "issueadd", "issuedelete", "issuechange",
