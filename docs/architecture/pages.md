@@ -181,11 +181,11 @@ finished yet.
 <carlos:stylesheet href="/css/lab/reviews.css"/>
 ```
 
-The path begins below the application. The tags write the address with the version of the build and the integrity value.
-CARLOS calculates that value from the file that it serves, so you never write one down. A path that does not exist fails
-when the page is drawn. For a script that loads a file later, `${carlos:fileAddress(pageContext, '/js/x.js')}` and
-`${carlos:fileIntegrity(pageContext, '/js/x.js')}` give both values. `/csrfguard` answers each session with other bytes,
-so it has no integrity value. CARLOS links it itself.
+The path begins below the application. The tags write the address with [the version of the
+build](../build-identity.md#the-v-token-of-scripts-and-styles) and the integrity value. CARLOS calculates that value from the
+file that it serves, so you never write one down. A path that does not exist fails when the page is drawn. For a script that
+loads a file later, `${carlos:fileAddress(pageContext, '/js/x.js')}` and `${carlos:fileIntegrity(pageContext, '/js/x.js')}` give
+both values. `/csrfguard` answers each session with other bytes, so it has no integrity value. CARLOS links it itself.
 
 A page that is not finished can have an integrity value written in its link. Such a value has to be renewed after each
 change of the file, as [MVC architecture](mvc.md#browser-scripts-and-content-security-policy) says. Replace the link with

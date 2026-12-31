@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.utility.BuildInfo;
 public final class StaticFiles {
 
     private static final Pattern NAME = Pattern.compile("(?:/\\w[\\w.-]*+)++(?<=\\.(?:js|css))");
+    private static final Pattern VERSION = Pattern.compile("\\d\\.\\d");
 
     private record Digest(long lastModified, String integrity) {
     }
@@ -58,12 +59,14 @@ public final class StaticFiles {
 
     /**
      * {@code ${carlos:fileAddress(pageContext, '/js/x.js')}}: the address for the browser. It changes with every build,
-     * except for a library, whose folder or name has its version.
+     * except for a library that has its version in its path. Without either, a browser with an old copy would refuse it,
+     * because its integrity value is another one.
      */
     public static String address(PageContext page, String file) {
         check(file);
         String address = ((HttpServletRequest) page.getRequest()).getContextPath() + file;
-        return file.startsWith("/library/") ? address : address + "?v=" + BuildInfo.assetVersion();
+        boolean hasItsVersion = file.startsWith("/library/") && VERSION.matcher(file).find();
+        return hasItsVersion ? address : address + "?v=" + BuildInfo.assetVersion();
     }
 
     /** {@code ${carlos:fileIntegrity(pageContext, '/js/x.js')}}: the integrity value, {@code sha384-…}. */

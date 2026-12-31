@@ -51,6 +51,13 @@ source for one changelog entry therefore show the same version and the same buil
 An artifact without `build.assets` falls back to a token of its tag and date, and never tells nginx
 that a browser may keep the file.
 
+A file of `/library` whose path already names its version, such as `jquery-ui-1.14.2.min.js`, is linked without
+`?v=`. All others have it.
+
+Do not replace a script or style sheet by hand on an installed server. The page then has the integrity
+value of the new file, but the address stays, so a browser that has kept the old file refuses it: the page works
+without its script until that copy is deleted. Install a new build instead.
+
 ## Why it is not in `carlos.properties`
 
 `carlos.properties` is deployment configuration. Every packaged deployment
