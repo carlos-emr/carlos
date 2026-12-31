@@ -104,6 +104,9 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Five addresses that showed the pages without their data are gone (404): `ViewCDMReport`, `ViewSelectCDMReport` and the three `ViewInitialize…CDMReport`; nothing named them but one check of the release, which now opens a real form.
   Tests: `CdmReportControllerUnitTest`, `CdmReportCalculatorUnitTest`, `CdmReportDefinitionLoaderUnitTest`, `MeasurementGuidelineUnitTest`, `CdmReportPagesIntegrationTest`, `scripts/report-cdm-playwright-checks.js`,
   `scripts/cdm-measurement-report-playwright-checks.js`.
+- demographic-25 `/oscarReport/oscarMeasurements/…` (chronic disease reports). A patient counts at most once. Of several readings entered at the same time the first one decides, as it did for most rows; before, blood pressures with an
+  instruction, blood pressures in the range report and all answers in it counted each reading, so that more patients could meet a guideline than had been asked ("(3.0/2.0) 150%"). On 29 February the start date that the forms suggest is
+  28 February of the year before; before, it was 29 February, which the forms refuse. Tests: `CdmReportCalculatorUnitTest`, `CdmReportControllerUnitTest.shouldBeginAYearBefore_withADayOfTheCalendar`.
 - demographic-31 `/web/dashboard/display/AssignTicklerSave`, `…/BulkPatientExclude`, `…/BulkPatientAddToDiseaseRegistry`, `…/BulkPatientSetInactive` (what is done with the ticked patients of a drill-down). The ticklers of one form are
   saved for all patients or for none: before, a patient who was refused left the ticklers of those before. A patient who is left out of an indicator gets an entry in the audit log; before, only the server log named patient and
   indicator. A changed status and a new diagnosis are stored together with their audit entry, one patient after the other. Test: `DrilldownPatientsServiceIntegrationTest`, `DrilldownPatientsControllerUnitTest`,

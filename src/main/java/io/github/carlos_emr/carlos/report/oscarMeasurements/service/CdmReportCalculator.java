@@ -86,12 +86,11 @@ public class CdmReportCalculator {
         String value = row.asked().value();
         String comparator = row.asked().comparator();
         return switch (kind(row.type())) {
-            case BLOOD_PRESSURE -> shares(row, false, (reading, instruction) -> instruction == null
-                    ? first(readings(row, reading, null), v -> MeasurementGuideline.isBloodPressureMet(v, value, comparator))
-                    : each(readings(row, reading, instruction),
+            case BLOOD_PRESSURE -> shares(row, false, (reading, instruction) ->
+                    first(readings(row, reading, instruction),
                             v -> MeasurementGuideline.isBloodPressureMet(v, value, comparator)));
             case NUMBER -> shares(row, false, (reading, instruction) ->
-                    numberMeets(row.type(), reading, instruction, row.asked()) ? 1 : 0);
+                    numberMeets(row.type(), reading, instruction, row.asked()));
             case ANSWER -> shares(row, true, (reading, instruction) ->
                     first(readings(row, reading, instruction), v -> MeasurementGuideline.isAnswerMet(v, value)));
         };
@@ -102,17 +101,16 @@ public class CdmReportCalculator {
         String upper = row.asked().upper();
         return switch (kind(row.type())) {
             case BLOOD_PRESSURE -> shares(row, false, (reading, instruction) ->
-                    each(readings(row, reading, instruction), v ->
+                    first(readings(row, reading, instruction), v ->
                             MeasurementGuideline.isBloodPressureMet(v, upper, Guideline.BELOW)
                                     && MeasurementGuideline.isBloodPressureMet(v, lower, Guideline.ABOVE)));
-            case NUMBER -> shares(row, false, (reading, instruction) -> (instruction == null
+            case NUMBER -> shares(row, false, (reading, instruction) -> !(instruction == null
                     ? measurements.findByDemoNoDateTypeAndDataField(reading.patient(), reading.entered(), row.type(),
                             upper, lower)
                     : measurements.findByDemoNoDateTypeMeasuringInstrAndDataField(reading.patient(),
-                            reading.entered(), row.type(), instruction, upper, lower)).isEmpty() ? 0 : 1);
-            case ANSWER -> shares(row, true, (reading, instruction) -> instruction == null
-                    ? each(readings(row, reading, null), v -> MeasurementGuideline.isAnswerMet(v, upper))
-                    : first(readings(row, reading, instruction), v -> MeasurementGuideline.isAnswerMet(v, upper)));
+                            reading.entered(), row.type(), instruction, upper, lower)).isEmpty());
+            case ANSWER -> shares(row, true, (reading, instruction) ->
+                    first(readings(row, reading, instruction), v -> MeasurementGuideline.isAnswerMet(v, upper)));
         };
     }
 
@@ -160,12 +158,12 @@ public class CdmReportCalculator {
     private record LastEntry(Integer patient, Date entered) {
     }
 
-    /** How often the readings of that time meet what the report asks; without an instruction all of them count. */
-    private interface Count {
-        int of(LastEntry reading, String instruction);
+    /** Whether the readings of that time meet what the report asks; without an instruction all of them are read. */
+    private interface Condition {
+        boolean holds(LastEntry reading, String instruction);
     }
 
-    private List<CdmReportShare> shares(CdmReportRow<?> row, boolean answers, Count met) {
+    private List<CdmReportShare> shares(CdmReportRow<?> row, boolean answers, Condition met) {
         Date start = ConversionUtils.fromDateString(row.startDate());
         Date end = ConversionUtils.fromDateString(row.endDate());
         List<CdmReportShare> shares = new ArrayList<>();
@@ -177,11 +175,13 @@ public class CdmReportCalculator {
         return shares;
     }
 
-    private static CdmReportShare share(String label, boolean answers, Count met, String instruction,
+    private static CdmReportShare share(String label, boolean answers, Condition met, String instruction,
                                         List<Object[]> latest) {
         int count = 0;
         for (Object[] entry : latest) {
-            count += met.of(new LastEntry((Integer) entry[0], (Date) entry[1]), instruction);
+            if (met.holds(new LastEntry((Integer) entry[0], (Date) entry[1]), instruction)) {
+                count++;
+            }
         }
         return new CdmReportShare(label, count, latest.size(), answers);
     }
@@ -191,12 +191,9 @@ public class CdmReportCalculator {
                 : measurements.findByDemographicNoTypeAndDate(last.patient(), last.entered(), row.type(), instruction);
     }
 
-    private static int first(List<Measurement> readings, Predicate<String> meets) {
-        return !readings.isEmpty() && meets.test(readings.get(0).getDataField()) ? 1 : 0;
-    }
-
-    private static int each(List<Measurement> readings, Predicate<String> meets) {
-        return (int) readings.stream().map(Measurement::getDataField).filter(meets).count();
+    /** Of several readings that were entered at the same time the first one decides, so a patient counts once. */
+    private static boolean first(List<Measurement> readings, Predicate<String> meets) {
+        return !readings.isEmpty() && meets.test(readings.getFirst().getDataField());
     }
 
     private boolean numberMeets(String type, LastEntry last, String instruction, Guideline asked) {

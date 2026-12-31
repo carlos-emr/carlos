@@ -145,11 +145,18 @@ class CdmReportControllerUnitTest {
         LocalDate today = LocalDate.now();
         assertThat(request.getAttribute("today"))
                 .isEqualTo(today.getYear() + "-" + today.getMonthValue() + "-" + today.getDayOfMonth());
-        assertThat(request.getAttribute("lastYear")).asString().startsWith(today.getYear() - 1 + "-");
+        assertThat(request.getAttribute("lastYear")).isEqualTo(CdmReportController.aYearBefore(today));
         assertThat(request.getAttribute(CdmReportContexts.PARAMETER)).asString().hasSize(36);
         // Another window may have a form of another group.
         assertThat(request.getSession().getAttribute("CDMGroup")).isNull();
         assertThat(request.getSession().getAttribute("measurementTypes")).isNull();
+    }
+
+    /** The form refuses a day that is not in the calendar. */
+    @ParameterizedTest
+    @CsvSource({"2027-03-05, 2026-3-5", "2028-02-29, 2027-2-28", "2028-12-31, 2027-12-31"})
+    void shouldBeginAYearBefore_withADayOfTheCalendar(LocalDate today, String expected) {
+        assertThat(CdmReportController.aYearBefore(today)).isEqualTo(expected);
     }
 
     @Test

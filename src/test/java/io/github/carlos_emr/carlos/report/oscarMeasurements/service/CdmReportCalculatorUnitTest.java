@@ -154,15 +154,17 @@ class CdmReportCalculatorUnitTest {
         assertThat(reports.metGuideline(row("AACP", List.of(INSTRUCTION), new Guideline(">", "Provided"))))
                 .containsExactly(new CdmReportShare(INSTRUCTION, 1, 3, true), new CdmReportShare("", 1, 3, true));
         assertThat(reports.inRange(row("AACP", List.of(INSTRUCTION), new Range("Provided", "Provided"))))
-                .first().isEqualTo(new CdmReportShare(INSTRUCTION, 1, 3, true));
+                .containsExactly(new CdmReportShare(INSTRUCTION, 1, 3, true), new CdmReportShare("", 1, 3, true));
     }
 
     @Test
-    void shouldCountOnlyTheFirstBloodPressure_whenTheInstructionDoesNotMatter() {
+    void shouldCountOnlyTheFirstBloodPressure_whenSeveralWereEnteredAtTheSameTime() {
         threePatients("BP", "150/95", "120/80");
 
-        assertThat(reports.metGuideline(row("BP", List.of(), new Guideline(">", "140/90"))))
-                .containsExactly(new CdmReportShare("", 1, 3, false));
+        assertThat(reports.metGuideline(row("BP", List.of(INSTRUCTION), new Guideline(">", "140/90"))))
+                .containsExactly(new CdmReportShare(INSTRUCTION, 1, 3, false), new CdmReportShare("", 1, 3, false));
+        assertThat(reports.inRange(row("BP", List.of(INSTRUCTION), new Range("140/90", "160/100"))))
+                .containsExactly(new CdmReportShare(INSTRUCTION, 1, 3, false), new CdmReportShare("", 1, 3, false));
     }
 
     @Test

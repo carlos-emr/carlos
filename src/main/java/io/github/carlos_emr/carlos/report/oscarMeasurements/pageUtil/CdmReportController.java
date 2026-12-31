@@ -165,8 +165,12 @@ public class CdmReportController {
         LocalDate today = LocalDate.now();
         CdmReportContexts.issue(request, Map.of(CdmReportContexts.MEASUREMENT_TYPES, definitions.load(group),
                 CdmReportContexts.GROUP, group == null ? "" : group, CdmReportContexts.TODAY, DAY.format(today),
-                CdmReportContexts.LAST_YEAR, today.getYear() - 1 + "-" + today.getMonthValue() + "-" + today.getDayOfMonth()));
+                CdmReportContexts.LAST_YEAR, aYearBefore(today)));
         return page;
+    }
+
+    static String aYearBefore(LocalDate today) {
+        return DAY.format(today.minusYears(1));
     }
 
     private static String refuseOldForm(HttpServletResponse response, PageMessages messages) throws IOException {

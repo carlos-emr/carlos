@@ -73,3 +73,5 @@ report/ViewReportdaysheet	*	body	.	demographic-23	the form names its address; no
 # demographic-24, chronic disease reports
 oscarReport/oscarMeasurements/(?:SelectCDMReport|View(?:CDMReport|SelectCDMReport|Initialize\w+CDMReport))	*	*	. && ^new 404 	demographic-24	each form has an address of its own; pages without their data
 oscarReport/oscarMeasurements/SetupSelectCDMReport	*	body	.	demographic-24	three buttons with an address each
+# demographic-25, a patient counts once in the chronic disease reports
+oscarReport/oscarMeasurements/Initialize(?:PatientsMetGuideline|PatientsInAbnormalRange)CDMReport	*	body	.	demographic-25	several blood pressures or answers of one patient, entered at the same time, count once
