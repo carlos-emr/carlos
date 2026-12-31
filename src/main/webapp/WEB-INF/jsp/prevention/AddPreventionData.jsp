@@ -1170,7 +1170,7 @@
                             <div class="row g-2 align-items-center mb-1">
                                 <div class="col-sm-4"><label for="doseUnit" class="col-form-label col-form-label-sm"><fmt:message key="oscarprevention.addpreventiondata.doseunit"/></label></div>
                                 <div class="col-sm-8">
-                            <select name="doseUnit" class="form-select form-select-sm">
+                            <select name="doseUnit" id="doseUnit" class="form-select form-select-sm">
                                 <option value="" <%="".equals(d2) ? "selected=\"selected\" " : "" %>></option>
                                 <option value="mL" <%="mL".equals(d2) ? "selected=\"selected\" " : "" %>>mL</option>
                                 <option value="mg" <%="mg".equals(d2) ? "selected=\"selected\" " : "" %>>mg</option>
@@ -1199,7 +1199,7 @@
                                 </div>
                                 <div class="col-sm-8">
                                 <input type="text" class="form-control form-control-sm" name="lot" id="lot" value="<%=str(lot,"")%>"
-                                       <% if (isCvc) { %>style="display:block" aria-describedby="cvcLotWarning" oninput="updateManualCvcLot()"<% } %>/>
+                                       <% if (isCvc) { %>style="display:block" aria-label="<fmt:message key='oscarprevention.addpreventiondata.lot'/>" aria-describedby="cvcLotWarning" oninput="updateManualCvcLot()"<% } %>/>
                                 <% if (isCvc) { %>
                                 <select onchange="javascript:updateCvcLot();" class="form-select form-select-sm" id="cvcLot" name="cvcLot"
                                         aria-describedby="cvcLotWarning" style="display:none;">

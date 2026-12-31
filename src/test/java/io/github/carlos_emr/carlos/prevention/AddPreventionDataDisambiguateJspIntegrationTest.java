@@ -843,7 +843,8 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             assertThat(field.attr("oninput")).isEqualTo("updateManualCvcLot()");
         });
         assertThat(catalogue.select("select#cvcLot[name=cvcLot]")).hasSize(1);
-        assertThat(FieldNames.of(catalogue, "#cvcLot")).containsExactly("Lot:");
+        assertThat(FieldNames.of(catalogue, "[name=lot], [name=cvcLot]")).containsExactly("Lot:", "Lot:");
+        assertThat(FieldNames.of(catalogue, "[name=doseUnit]")).singleElement().asString().isNotBlank();
         assertThat(catalogue.select("#lotDrop")).isEmpty();
         assertThat(catalogue.select("input#expiryDate[name=expiryDate]")).hasSize(1);
 
