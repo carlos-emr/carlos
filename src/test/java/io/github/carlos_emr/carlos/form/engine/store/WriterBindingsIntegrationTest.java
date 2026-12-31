@@ -40,6 +40,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Site decisions on a disposable, migrated database. No package bytes are changed. */
 @Tag("integration")
@@ -94,8 +99,7 @@ class WriterBindingsIntegrationTest {
         assertThat(plan.manifest()).isEqualTo(mapping.manifest());
         assertThat(plan.numbering()).isEqualTo(mapping.id());
         // A second server sees the same database but has no CURRENT file or packages.
-        var emptySite = SampleGeneration.open(directory, SamplePackage.compiler(), database.inventory, "ON");
-        var originals = new OriginalFormTable(database.directory(), emptySite);
+        var originals = originalWriter();
         originals.requireWritable("formFakeShapes");
         var answers = new Answers(Map.of("outline", Answer.of("false"), "remark", Answer.of("")), Map.of());
         var first = database.save(database.generic, plan, StoreDatabase.revision(null, answers, Map.of(), NOW));
@@ -118,6 +122,105 @@ class WriterBindingsIntegrationTest {
         assertThatThrownBy(() -> database.save(database.mapped, mapping, StoreDatabase.revision(null, answers, Map.of(), NOW)))
                 .isInstanceOf(StoreRefusal.class).hasMessageContaining("site writer");
         assertThat(database.one("SELECT COUNT(*) FROM formFakeShapes")).isEqualTo("1");
+    }
+
+    private OriginalFormTable originalWriter() {
+        var emptySite = SampleGeneration.open(directory, SamplePackage.compiler(), database.inventory, "ON");
+        return new OriginalFormTable(database.directory(), emptySite);
+    }
+
+    private TransactionTemplate otherServer() {
+        var other = new TransactionTemplate(database.manager);
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        other.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return other;
+    }
+
+    private void saveShared() {
+        var answers = new Answers(Map.of("remark", Answer.of("FAKE")), Map.of());
+        database.save(database.generic, mapping.genericWriter(), StoreDatabase.revision(null, answers, Map.of(), NOW));
+    }
+
+    @Test
+    void shouldRefuseFirstSharedSave_whenAnOriginalWriterWins() {
+        database.script(TABLES);
+        database.grant(INVENTORY);
+        assertThat(activate().problem()).isNull();
+        var proxy = new ProxyFactory(originalWriter());
+        proxy.addAdvice(new TransactionInterceptor(database.manager, new AnnotationTransactionAttributeSource()));
+        var original = (OriginalFormTable) proxy.getProxy();
+        original.requireWritable("formFakeShapes", () -> {
+            // A second transaction cannot pass the census while the original insert is pending.
+            assertThatThrownBy(() -> otherServer().executeWithoutResult(_ -> {
+                database.persistence.em.createNativeQuery("SET SESSION innodb_lock_wait_timeout = 1").executeUpdate();
+                saveShared();
+            })).isInstanceOf(StoreRefusal.class).hasMessageContaining("1205");
+            database.persistence.update("INSERT INTO formFakeShapes (demographic_no) VALUES (?)", List.of(OTHER_PATIENT));
+        });
+        assertThatThrownBy(this::saveShared).isInstanceOf(StoreRefusal.class).hasMessageContaining("Reconcile original");
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_revision WHERE demographic_no = ?", PATIENT)).isEqualTo("0");
+    }
+
+    @Test
+    void shouldReleaseTheOriginalWriter_whenTheFirstSharedSaveRollsBack() {
+        database.script(TABLES);
+        database.grant(INVENTORY);
+        assertThat(activate().problem()).isNull();
+        var original = originalWriter();
+        database.transaction.executeWithoutResult(status -> {
+            saveShared();
+            assertThatThrownBy(() -> otherServer().executeWithoutResult(_ -> {
+                database.persistence.em.createNativeQuery("SET SESSION innodb_lock_wait_timeout = 1").executeUpdate();
+                original.requireWritable("formFakeShapes");
+            })).isInstanceOf(StoreRefusal.class).hasMessageContaining("1205");
+            assertThatThrownBy(() -> original.requireWritable("formFakeShapes")).isInstanceOf(StaleFormRevisionException.class);
+            status.setRollbackOnly();
+        });
+        original.requireWritable("formFakeShapes");
+    }
+
+    @Test
+    void shouldRefuseOriginalSave_whenFirstSharedRevisionCommitsAfterItsSnapshot() {
+        database.script(TABLES);
+        database.grant(INVENTORY);
+        assertThat(activate().problem()).isNull();
+        var original = originalWriter();
+        var legacy = new TransactionTemplate(database.manager);
+        legacy.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        legacy.executeWithoutResult(_ -> {
+            // With snapshot isolation on, MariaDB itself rejects the stale locking read (1020).
+            // With it off, the guard must still see the commit through a current read.
+            database.persistence.em.createNativeQuery("SET SESSION innodb_snapshot_isolation = OFF").executeUpdate();
+            database.persistence.rows("SELECT 1 FROM native_form_revision LIMIT 1", List.of());
+            otherServer().executeWithoutResult(_ -> saveShared());
+            assertThatThrownBy(() -> original.requireWritable("formFakeShapes")).isInstanceOf(StaleFormRevisionException.class);
+        });
+    }
+
+    @Test
+    void shouldProtectAdditionalOriginalSource_whenALaterReleaseAddsIt() throws Exception {
+        database.script(TABLES);
+        database.grant(INVENTORY);
+        assertThat(activate().problem()).isNull();
+        saveShared();
+        var later = FakePlans.compile(SamplePackage.of("shape-map")
+                .set("storage", "/source", "'fakeOther'")
+                .set("registration", "/history/sources", "['fakeOther']"), directory.resolve("later"));
+        try (var stream = getClass().getResourceAsStream(INVENTORY)) {
+            var inventory = new com.fasterxml.jackson.databind.ObjectMapper().readTree(stream);
+            var extra = (ObjectNode) inventory.at("/sources/0");
+            extra.put("key", "fakeOther").putArray("names").add("FakeOther");
+            ((ObjectNode) extra.at("/relations/record")).put("table", "formFakeOther");
+            ((ObjectNode) extra.get("relations")).remove(List.of("marks", "cells"));
+            database.grant(inventory);
+        }
+        var original = originalWriter();
+        original.requireWritable("formFakeOther");
+        assertThat(database.inventory.writers(List.of(later), null, List.of(), false).get(mapping.id()).problem()).isNull();
+        assertThat(activate().problem()).isNull();
+        assertThatThrownBy(() -> original.requireWritable("formFakeOther")).isInstanceOf(StaleFormRevisionException.class);
+        assertThat(database.one("SELECT LOWER(HEX(manifest_sha256)) FROM native_form_binding WHERE form_key = ?", mapping.id()))
+                .isEqualTo(mapping.manifest());
     }
 
     @Test

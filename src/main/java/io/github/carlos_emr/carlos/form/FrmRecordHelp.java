@@ -205,10 +205,11 @@ public class FrmRecordHelp {
             int insertedId;
             try (PreparedStatement ps = prepareResultSetStatement(connection, saveSql, true, params);
                  ResultSet rs = ps.executeQuery()) {
-                SpringUtils.getBean(OriginalFormTable.class).requireWritable(rs.getMetaData().getTableName(1));
-                rs.moveToInsertRow();
-                updateResultSet(props, rs, true);
-                rs.insertRow();
+                SpringUtils.getBean(OriginalFormTable.class).requireWritable(rs.getMetaData().getTableName(1), () -> {
+                    rs.moveToInsertRow();
+                    updateResultSet(props, rs, true);
+                    rs.insertRow();
+                });
                 insertedId = getLastInsertedId(connection);
                 String saveAsXml = CarlosProperties.getInstance().getProperty("save_as_xml", "false");
 

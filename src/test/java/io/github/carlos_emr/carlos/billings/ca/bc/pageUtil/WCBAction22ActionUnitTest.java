@@ -34,6 +34,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.form.OriginalFormFixture;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -81,7 +82,8 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_billing"), eq("w"), isNull())).thenReturn(true);
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
-        originals = createAndRegisterMock(OriginalFormTable.class);
+        originals = org.mockito.Mockito.spy(OriginalFormFixture.writableTables());
+        registerMock(OriginalFormTable.class, originals);
 
         // The save also finds the DAO through the web context, where it holds two beans of the type
         // until #4864 Part 1 resolves it through SpringUtils; either way this DAO answers.

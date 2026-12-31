@@ -119,13 +119,12 @@ public class WCBAction22Action extends ActionSupport {
         try {
             // Keep the established uninstalled form path, including its DAO's legacy defaults. A report of the form engine
             // must not get a second one beside it, which would then be sent to billing.
-            SpringUtils.getBean(OriginalFormTable.class).requireWritable("wcb");
             wcb = getWCB();
             wcb.setProvider_no((String) request.getSession().getAttribute("user"));
             if (wcb.getFormCreated() == null) wcb.setFormCreated(new Date());
             if (wcb.getFormEdited() == null) wcb.setFormEdited(new Date());
             wcb.setStatus("W");
-            SpringUtils.getBean(BillingmasterDAO.class).save(wcb);
+            SpringUtils.getBean(OriginalFormTable.class).requireWritable("wcb", () -> SpringUtils.getBean(BillingmasterDAO.class).save(wcb));
         } catch (SecurityException denied) {
             throw denied;
         } catch (StaleFormRevisionException _) {
