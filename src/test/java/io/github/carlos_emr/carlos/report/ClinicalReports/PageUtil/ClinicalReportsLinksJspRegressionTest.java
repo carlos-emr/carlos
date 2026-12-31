@@ -38,8 +38,7 @@ class ClinicalReportsLinksJspRegressionTest {
     private static final Path JSP = Path.of("src/main/webapp/WEB-INF/jsp/report/ClinicalReports.jsp");
     private static final Pattern CONTEXT_LINK =
             Pattern.compile("<a\\b[^>]*\\bhref=\"<%=\\s*request\\.getContextPath\\(\\)\\s*%>(/[^\"]*)\"");
-    private static final String REMOVE_FORM =
-            "<form method=\"post\" action=\"<%= request.getContextPath() %>/report/RemoveClinicalReport\"";
+    private static final String FORM = "<form method=\"post\" action=\"<%= request.getContextPath() %>/report/";
 
     @Test
     @DisplayName("should let every link on the page through the GET guard")
@@ -67,8 +66,7 @@ class ClinicalReportsLinksJspRegressionTest {
         String page = Files.readString(JSP, StandardCharsets.UTF_8);
 
         assertThat(page).doesNotContain("RemoveClinicalReport?");
-        assertThat(page.split(Pattern.quote(REMOVE_FORM), -1)).hasSize(3);
-        assertThat(page).contains("<input type=\"hidden\" name=\"clear\" value=\"yes\"/>");
+        assertThat(page).containsOnlyOnce(FORM + "RemoveClinicalReport\"").containsOnlyOnce(FORM + "RemoveAllClinicalReports\"");
         assertThat(page).contains("name=\"key\" value=\"<carlos:encode value='<%= re.getKey() %>' context=\"htmlAttribute\"/>\"");
     }
 

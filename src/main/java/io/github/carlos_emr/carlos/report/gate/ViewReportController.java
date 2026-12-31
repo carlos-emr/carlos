@@ -139,21 +139,9 @@ public final class ViewReportController extends PageSupport {
         return execute(response);
     }
 
-    @GetOrPostMapping("/report/ViewClinicalExport")
-    @Outcome(view = "/WEB-INF/jsp/report/ClinicalExport.jsp")
-    public String viewClinicalExport(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
     @GetOrPostMapping("/report/ViewGenerateLetters")
     @Outcome(view = "/WEB-INF/jsp/report/GenerateLetters.jsp")
     public String viewGenerateLetters(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/report/ViewReportExport")
-    @Outcome(view = "/WEB-INF/jsp/report/reportExport.jsp")
-    public String viewReportExport(HttpServletResponse response) throws Exception {
         return execute(response);
     }
 

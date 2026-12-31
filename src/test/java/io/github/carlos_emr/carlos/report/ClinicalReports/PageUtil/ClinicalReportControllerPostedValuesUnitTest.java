@@ -16,7 +16,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.Denominator;
@@ -25,13 +25,15 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * What the report page gets back for posted values it cannot run as they are: nothing posted yet, a
@@ -42,27 +44,39 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("report")
 @DisplayName("Running a clinical report with unusual posted values")
-class RunClinicalReportControllerPostedValuesUnitTest extends CarlosUnitTestBase {
+class ClinicalReportControllerPostedValuesUnitTest extends CarlosUnitTestBase {
 
-    @Test
-    @DisplayName("should show the empty form, with no message, when nothing has been posted")
-    void shouldShowTheEmptyForm_whenNothingIsPosted() throws Exception {
-        var request = new MockHttpServletRequest("GET", "/RunClinicalReport");
+    private PageServletFixture pages;
+
+    @BeforeEach
+    void setUp() {
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
+        pages = PageServletFixture.with(security, ClinicalReportController.class, ClinicalReportController::new);
+    }
+
+    @AfterEach
+    void close() {
+        pages.close();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should show the empty form, with no message, when nothing has been chosen")
+    void shouldShowTheEmptyForm_whenNothingIsChosen(boolean sentEmpty) throws Exception {
+        var request = pages.signedIn("POST", "/RunClinicalReport");
+        if (sentEmpty) {
+            for (String field : List.of("numerator", "denominator", "numerator0", "numerator10")) {
+                request.setParameter(field, "");
+            }
+        }
         var reports = mock(ClinicalReportManager.class);
 
-        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
+        run(request, reports);
 
         assertThat(request.getAttribute("clinicalReportUnknown")).isNull();
         assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
         verifyNoInteractions(reports);
-    }
-
-    @Test
-    @DisplayName("should treat a missing or empty id as not chosen")
-    void shouldTreatAnIdAsChosen_onlyWhenItHasAValue() {
-        assertThat(RunClinicalReportController.chosen(null)).isFalse();
-        assertThat(RunClinicalReportController.chosen("")).isFalse();
-        assertThat(RunClinicalReportController.chosen("n")).isTrue();
     }
 
     @Test
@@ -71,7 +85,7 @@ class RunClinicalReportControllerPostedValuesUnitTest extends CarlosUnitTestBase
         var request = runnableRequest();
         var reports = mock(ClinicalReportManager.class);
 
-        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
+        run(request, reports);
 
         assertThat(request.getAttribute("clinicalReportUnknown")).isEqualTo(Boolean.TRUE);
         assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
@@ -84,7 +98,7 @@ class RunClinicalReportControllerPostedValuesUnitTest extends CarlosUnitTestBase
         var reports = mock(ClinicalReportManager.class);
         when(reports.getDenominatorById("d")).thenReturn(mock(Denominator.class));
 
-        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
+        run(request, reports);
 
         assertThat(request.getAttribute("clinicalReportUnknown")).isEqualTo(Boolean.TRUE);
         assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
@@ -98,7 +112,7 @@ class RunClinicalReportControllerPostedValuesUnitTest extends CarlosUnitTestBase
         var reports = mock(ClinicalReportManager.class);
         when(reports.getDenominatorById("d")).thenReturn(mock(Denominator.class));
 
-        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
+        run(request, reports);
 
         assertThat(request.getAttribute("clinicalReportUnknown")).isEqualTo(Boolean.TRUE);
     }
@@ -113,7 +127,7 @@ class RunClinicalReportControllerPostedValuesUnitTest extends CarlosUnitTestBase
         when(reports.getDenominatorById("d")).thenReturn(denominator);
         when(reports.getNumeratorById("n")).thenReturn(mock(Numerator.class));
 
-        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
+        run(request, reports);
 
         assertThat(request.getAttribute("clinicalReportUnknown")).isEqualTo(Boolean.TRUE);
         verify(denominator, never()).getDenominatorList();
@@ -125,7 +139,7 @@ class RunClinicalReportControllerPostedValuesUnitTest extends CarlosUnitTestBase
         var request = runnableRequest();
         request.setParameter("numerator1", ""); // an extra numerator left at "Select Below"
 
-        assertThat(run(request, listedReports())).isEqualTo(PageSupport.SUCCESS);
+        run(request, listedReports());
 
         assertThat((String[]) request.getAttribute("showfields")).isEmpty();
         assertThat(request.getAttribute("clinicalReportUnknown")).isNull();
@@ -137,7 +151,7 @@ class RunClinicalReportControllerPostedValuesUnitTest extends CarlosUnitTestBase
         var request = runnableRequest();
         request.setParameter("numerator2", "n");
 
-        assertThat(run(request, listedReports())).isEqualTo(PageSupport.SUCCESS);
+        run(request, listedReports());
 
         assertThat(request.getAttribute("clinicalReportUnknown")).isNull();
         assertThat(request.getAttribute("max_numerator")).isEqualTo(2);
@@ -163,7 +177,7 @@ class RunClinicalReportControllerPostedValuesUnitTest extends CarlosUnitTestBase
         when(denominator.getDenominatorList()).thenReturn(List.of());
         createAndRegisterMock(ProviderDao.class);
 
-        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
+        run(request, reports);
 
         verify(denominator).setReplaceableValues(criteria);
         assertThat(request.getAttribute("denominator_provider_no")).isEqualTo("FAKE-provider");
@@ -182,22 +196,24 @@ class RunClinicalReportControllerPostedValuesUnitTest extends CarlosUnitTestBase
         when(numerator.hasReplaceableValues()).thenReturn(true);
         when(numerator.getReplaceableKeys()).thenReturn(null);
 
-        assertThat(run(request, reports)).isEqualTo(PageSupport.SUCCESS);
+        run(request, reports);
 
         verify(numerator).setReplaceableValues(new Hashtable<>());
     }
 
     @Test
     @DisplayName("should keep the ticked fields as they were posted")
-    void shouldKeepTheTickedFields_whenSomeAreTicked() {
-        String[] ticked = {"lastName", "sex"};
+    void shouldKeepTheTickedFields_whenSomeAreTicked() throws Exception {
+        var request = runnableRequest();
+        request.setParameter("showfields", "lastName", "sex");
 
-        assertThat(RunClinicalReportController.chosenFields(ticked)).isSameAs(ticked);
-        assertThat(RunClinicalReportController.chosenFields(null)).isEmpty();
+        run(request, listedReports());
+
+        assertThat((String[]) request.getAttribute("showfields")).containsExactly("lastName", "sex");
     }
 
-    private static MockHttpServletRequest runnableRequest() {
-        var request = new MockHttpServletRequest("POST", "/RunClinicalReport");
+    private MockHttpServletRequest runnableRequest() {
+        var request = pages.signedIn("POST", "/RunClinicalReport");
         request.setParameter("numerator", "n");
         request.setParameter("denominator", "d");
         return request;
@@ -217,12 +233,13 @@ class RunClinicalReportControllerPostedValuesUnitTest extends CarlosUnitTestBase
         return reports;
     }
 
-    private String run(MockHttpServletRequest request, ClinicalReportManager reports) throws Exception {
-        var security = createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
+    private void run(MockHttpServletRequest request, ClinicalReportManager reports) throws Exception {
+        MockHttpServletResponse response;
         try (var manager = mockStatic(ClinicalReportManager.class)) {
             manager.when(ClinicalReportManager::getInstance).thenReturn(reports);
-            return newController(RunClinicalReportController.class).execute(request, new MockHttpServletResponse());
+            response = pages.send(request);
         }
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/report/ClinicalReports.jsp");
     }
 }

@@ -10,29 +10,25 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import jakarta.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.web.util.WebUtils;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * "Del" next to a report in the Clinical Reports list removes that report, and "Clear" empties the list. The
@@ -44,14 +40,29 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("report")
 @DisplayName("Removing a report from the Clinical Reports list")
-class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBase {
+class ClinicalReportHistoryUnitTest extends CarlosUnitTestBase {
 
-    private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/report/RemoveClinicalReport");
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private SecurityInfoManager security;
+    private static final String REMOVE = "/report/RemoveClinicalReport";
+    private static final String REMOVE_ALL = "/report/RemoveAllClinicalReports";
+
+    private PageServletFixture pages;
+    private MockHttpServletRequest request;
     private final ReportEvaluator first = new ReportEvaluator();
     private final ReportEvaluator second = new ReportEvaluator();
     private final ReportEvaluator third = new ReportEvaluator();
+
+    @BeforeEach
+    void setUp() {
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
+        pages = PageServletFixture.with(security, ClinicalReportController.class, ClinicalReportController::new);
+        request = pages.signedIn("POST", REMOVE);
+    }
+
+    @AfterEach
+    void close() {
+        pages.close();
+    }
 
     @Test
     @DisplayName("should give each run report its own key, which does not change")
@@ -66,7 +77,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
         var reports = reports(first, second, third);
         request.setParameter("key", second.getKey());
 
-        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
+        remove();
 
         assertThat(reports).containsExactly(first, second, third);
         assertThat(history()).containsExactly(first, third);
@@ -78,8 +89,8 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
         var reports = reports(first, second, third);
         request.setParameter("key", first.getKey());
 
-        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
-        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
+        remove();
+        remove();
 
         assertThat(reports).containsExactly(first, second, third);
         assertThat(history()).containsExactly(second, third);
@@ -91,7 +102,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
         reports(first);
         request.setParameter("key", first.getKey());
 
-        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
+        remove();
 
         assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
     }
@@ -101,11 +112,11 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
     void shouldLeaveTheList_whenTheKeyIsNotInIt() throws Exception {
         var reports = reports(first, second);
         request.setParameter("key", "FAKE-no-such-report");
-        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
+        remove();
 
         request.removeParameter("key");
         request.setParameter("id", "0"); // a page rendered before reports had keys
-        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
+        remove();
 
         assertThat(reports).containsExactly(first, second);
     }
@@ -115,49 +126,59 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
     void shouldShowThePage_whenNoReportHasBeenRun() throws Exception {
         request.setParameter("key", first.getKey());
 
-        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
+        remove();
 
         assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
     }
 
     @Test
-    @DisplayName("should clear the whole list on clear=yes")
-    void shouldClearTheList_whenClearIsYes() throws Exception {
+    @DisplayName("should empty the whole list")
+    void shouldEmptyTheList_whenAllAreRemoved() throws Exception {
+        request = pages.signedIn("POST", REMOVE_ALL);
         reports(first, second);
-        request.setParameter("clear", "yes");
 
-        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
+        remove();
 
         assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("should answer 405 to anything but a post, and leave the list as it is")
-    void shouldRefuseTheRequest_whenItIsNotAPost(String method) throws Exception {
+    @Test
+    @DisplayName("should refuse the request of an old page for the whole list, instead of showing it unchanged")
+    void shouldRefuseTheRequest_whenItAsksForTheWholeList() throws Exception {
         var reports = reports(first, second);
-        request.setMethod(method);
-        request.setParameter("key", first.getKey());
         request.setParameter("clear", "yes");
 
-        assertThat(remove()).isEqualTo(PageSupport.NONE);
+        assertThat(pages.send(request).getStatus()).isEqualTo(400);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(request.getSession().getAttribute("ClinicalReports")).isSameAs(reports);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET, " + REMOVE, "HEAD, " + REMOVE, "GET, " + REMOVE_ALL, "HEAD, " + REMOVE_ALL})
+    @DisplayName("should answer 405 to anything but a post, and leave the list as it is")
+    void shouldRefuseTheRequest_whenItIsNotAPost(String method, String address) throws Exception {
+        request = pages.signedIn(method, address);
+        var reports = reports(first, second);
+        request.setParameter("key", first.getKey());
+
+        var response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(request.getSession().getAttribute("ClinicalReports")).isSameAs(reports);
         assertThat(reports).containsExactly(first, second);
     }
 
     @Test
-    @DisplayName("should keep what is in the list that is not a run report, and remove only the posted report")
-    void shouldKeepOtherEntries_whenTheListHoldsSomethingThatIsNotAReport() throws Exception {
+    @DisplayName("should remove only the posted report, also when the list holds something that is not a report")
+    void shouldRemoveThePostedReport_whenTheListHoldsSomethingElse() throws Exception {
         var reports = reports(first, "FAKE-not-a-report", second);
         request.setParameter("key", first.getKey());
 
-        assertThat(remove()).isEqualTo(PageSupport.SUCCESS);
+        remove();
 
         assertThat(reports).containsExactly(first, "FAKE-not-a-report", second);
-        assertThat(history()).containsExactly("FAKE-not-a-report", second);
+        assertThat(history()).containsExactly(second);
     }
 
     @Test
@@ -180,19 +201,19 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
                 super.removeAttribute(name);
             }
         };
+        PageServletFixture.signIn(session);
         request.setSession(session);
         request.setParameter("key", first.getKey());
         var firstSnapshot = reports(first);
-        var removal = removalAction();
 
         try (var workers = Executors.newFixedThreadPool(2)) {
-            var removed = workers.submit(() -> removal.execute(request));
+            var removed = workers.submit(() -> pages.send(request));
             assertThat(removingLast.await(5, TimeUnit.SECONDS)).isTrue();
             var appended = workers.submit(() -> {
                 appendRequested.countDown();
-                RunClinicalReportController.appendToHistory(session, second);
+                ClinicalReportHistory.add(session, second);
             });
-            assertThat(removed.get(5, TimeUnit.SECONDS)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(removed.get(5, TimeUnit.SECONDS).getStatus()).isEqualTo(200);
             appended.get(5, TimeUnit.SECONDS);
         }
 
@@ -200,7 +221,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
         List<Object> afterRemoval = history();
         assertThat(afterRemoval).containsExactly(second);
 
-        RunClinicalReportController.appendToHistory(session, third);
+        ClinicalReportHistory.add(session, third);
 
         assertThat(afterRemoval).containsExactly(second);
         assertThat(history()).containsExactly(second, third);
@@ -217,18 +238,9 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
         return reports;
     }
 
-    private String remove() throws Exception {
-        return remove(response);
-    }
-
-    private String remove(MockHttpServletResponse answer) throws Exception {
-        return PageRequests.answer(removalAction(), "execute", security, request, answer);
-    }
-
-    private RemoveClinicalReportFromHistoryController removalAction() {
-        PageServletFixture.signIn(request.getSession());
-        security = createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
-        return newController(RemoveClinicalReportFromHistoryController.class);
+    private void remove() throws Exception {
+        var response = pages.send(request);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/report/ClinicalReports.jsp");
     }
 }

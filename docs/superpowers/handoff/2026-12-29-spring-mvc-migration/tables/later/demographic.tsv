@@ -63,3 +63,7 @@ oscarReport/obec	*	*	. && ^status \d+->(?:400|405)$	demographic-18	a link with a
 # demographic-20, running a report template
 oscarReport/reportByTemplate/View(?:ReportConfiguration|ClearSession)	*	*	. && ^status \d+->405$	demographic-20	the page is opened by links; the browser tells with a POST that it leaves the result
 oscarReport/reportByTemplate/exportTemplateAction	*	*	.	demographic-20	opened by a link; the page prints that the service is discontinued
+# demographic-21, clinical reports
+RunClinicalReport	*	*	. && ^status 405->200$	demographic-21	a link with a choice opens the form
+report/ViewReportExport	*	*	. && ^status \d+->405$	demographic-21	the counts are downloaded by a link
+report/RemoveClinicalReport	*	*	. && ^status \d+->400$	demographic-21	the whole list is emptied at an address of its own
