@@ -188,7 +188,7 @@ public class DashboardManagerController {
 
     private void requireRight(LoggedInInfo user, String level, String refusal) {
         if (!securityInfoManager.hasPrivilege(user, "_dashboardManager", level, null)) {
-            LogAction.addLog(user, "DashboardManager", "Dashboard", null, null, refusal);
+            LogAction.addLog(user, "DashboardManager2Action", "Dashboard", null, null, refusal);
             throw new SecurityException("missing required sec object (_dashboardManager)");
         }
     }

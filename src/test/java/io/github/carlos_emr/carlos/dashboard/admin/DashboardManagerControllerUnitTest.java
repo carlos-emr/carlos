@@ -184,7 +184,7 @@ class DashboardManagerControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("active", "true");
 
         assertThat(send()).isEqualTo(403);
-        logActionMock.verify(() -> LogAction.addLog(any(LoggedInInfo.class), eq("DashboardManager"), eq("Dashboard"),
+        logActionMock.verify(() -> LogAction.addLog(any(LoggedInInfo.class), eq("DashboardManager2Action"), eq("Dashboard"),
                 any(), any(), eq(recorded)));
         verifyNoInteractions(manager);
     }
