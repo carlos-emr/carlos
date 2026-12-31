@@ -28,3 +28,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   with an unknown indicator are 404, and `DrilldownDisplayBySharedMetricSet` is 400 without a known provider and 404 for an unknown measure. The button "Dashboard Manager" on a dashboard opens the entry of this dashboard: it
   posted only the number of the dashboard, which the manager refuses with 400. Test: `DashboardDisplayJspIntegrationTest`, `DashboardManagerMetricSetUnitTest`, `DrilldownPatientsControllerUnitTest`,
   `SharedDashboardProviderContextUnitTest`.
+- demographic-31 `/web/dashboard/display/AssignTicklerSave`, `…/BulkPatientExclude`, `…/BulkPatientAddToDiseaseRegistry`, `…/BulkPatientSetInactive` (what is done with the ticked patients of a drill-down). The ticklers of one form are
+  saved for all patients or for none: before, a patient who was refused left the ticklers of those before. A patient who is left out of an indicator gets an entry in the audit log; before, only the server log named patient and
+  indicator. A changed status and a new diagnosis are stored together with their audit entry, one patient after the other. Test: `DrilldownPatientsServiceIntegrationTest`, `DrilldownPatientsControllerUnitTest`,
+  `DxRegistryAdditionIntegrationTest`, `ExcludeDemographicHandlerIntegrationTest`.

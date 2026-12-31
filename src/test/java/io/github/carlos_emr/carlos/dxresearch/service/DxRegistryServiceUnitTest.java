@@ -133,6 +133,20 @@ class DxRegistryServiceUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoMoreInteractions();
     }
 
+    @Test
+    void shouldRecordOnlyWhatWasAdded_whenAPatientHasTheActiveDiagnosis() {
+        doAnswer(added -> {
+            added.<Dxresearch>getArgument(0).setDxresearchNo(501);
+            return 501;
+        }).doReturn(null).when(diagnoses).persistActiveIfAbsent(any());
+
+        assertThat(registry.addUnlessActive(user, PATIENT, "icd9", "250")).isTrue();
+        assertThat(registry.addUnlessActive(user, PATIENT, "icd9", "250")).isFalse();
+
+        logActionMock.verify(() -> LogAction.addLogStrict(user, LogConst.ADD, "DX", "501", "12345", null));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
     @ParameterizedTest
     @CsvSource({"C, C", "D, D", "'', A"})
     void shouldStoreTheStatusAndAnAuditEntry_forAChange(String status, char expected) {

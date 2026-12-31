@@ -62,6 +62,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -207,11 +208,13 @@ public class DashboardManagerImpl implements DashboardManager {
      * Add a new Dashboard entry or edit an old one.
      */
     @Override
+    @Transactional
     public boolean addDashboard(LoggedInInfo loggedInInfo, Dashboard dashboard) {
         return addDashboard(loggedInInfo, dashboard, null);
     }
 
     @Override
+    @Transactional
     public boolean addDashboard(LoggedInInfo loggedInInfo, Dashboard dashboard, String revision) {
         boolean success = Boolean.FALSE;
 

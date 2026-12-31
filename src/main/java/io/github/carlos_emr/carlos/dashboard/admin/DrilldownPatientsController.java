@@ -36,7 +36,6 @@
 package io.github.carlos_emr.carlos.dashboard.admin;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +47,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -58,13 +58,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.dashboard.handler.DemographicPatientStatusRosterStatusHandler;
-import io.github.carlos_emr.carlos.dashboard.handler.DiseaseRegistryHandler;
+import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.model.Icd9;
+import io.github.carlos_emr.carlos.dashboard.display.beans.DrilldownBean;
 import io.github.carlos_emr.carlos.dashboard.handler.ExcludeDemographicHandler;
-import io.github.carlos_emr.carlos.dashboard.handler.MessageHandler;
-import io.github.carlos_emr.carlos.dashboard.handler.TicklerHandler;
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.dashboard.service.DrilldownPatientsService;
+import io.github.carlos_emr.carlos.dxresearch.service.DxRegistryService;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -79,18 +78,26 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 public class DrilldownPatientsController {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
+    private static final String ICD9 = "icd9";
 
     private final SecurityInfoManager securityInfoManager;
     private final DashboardManager dashboardManager;
     private final TicklerManager ticklerManager;
     private final ProviderManager2 providerManager;
+    private final DrilldownPatientsService patientsService;
+    private final DxRegistryService registry;
+    private final Icd9Dao icd9Dao;
 
     public DrilldownPatientsController(SecurityInfoManager securityInfoManager, DashboardManager dashboardManager,
-            TicklerManager ticklerManager, ProviderManager2 providerManager) {
+            TicklerManager ticklerManager, ProviderManager2 providerManager, DrilldownPatientsService patientsService,
+            DxRegistryService registry, Icd9Dao icd9Dao) {
         this.securityInfoManager = securityInfoManager;
         this.dashboardManager = dashboardManager;
         this.ticklerManager = ticklerManager;
         this.providerManager = providerManager;
+        this.patientsService = patientsService;
+        this.registry = registry;
+        this.icd9Dao = icd9Dao;
     }
 
     @PostMapping(path = "/web/dashboard/display/AssignTickler", params = "!method")
@@ -123,12 +130,8 @@ public class DrilldownPatientsController {
                     .put("success", "false").put("message", invalid.getMessage()));
             return;
         }
-        requested.tickler().setCreator(user.getLoggedInProviderNo());
-        Boolean saved = TicklerSubmission.execute(request.getSession(), submission, form, () -> {
-            TicklerHandler ticklers = new TicklerHandler(user, ticklerManager);
-            ticklers.setMasterTickler(requested.tickler());
-            return ticklers.addTickler(requested.patients());
-        });
+        Boolean saved = TicklerSubmission.execute(request.getSession(), submission, form,
+                () -> patientsService.addTicklers(user, requested.tickler(), List.of(requested.patients())));
         if (saved == null) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
         }
@@ -140,28 +143,22 @@ public class DrilldownPatientsController {
     @RequiresPrivilege("_dxresearch")
     public void describeDiagnosis(@RequestParam String dxUpdateICD9Code, HttpServletResponse response)
             throws IOException {
+        Icd9 diagnosis = icd9Dao.findByCode(dxUpdateICD9Code);
         JsonResponseWriter.write(response, JsonNodeFactory.instance.objectNode()
                 .put("icd9code", dxUpdateICD9Code)
-                .put("description", new DiseaseRegistryHandler().getDescription(dxUpdateICD9Code)));
+                .put("description", diagnosis == null ? null : diagnosis.getDescription()));
     }
 
     /** Adds the diagnosis to each patient who does not have it yet. */
     @PostMapping("/web/dashboard/display/BulkPatientAddToDiseaseRegistry")
     @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.WRITE)
     public void addToDiseaseRegistry(@RequestParam String dxUpdateICD9Code, @RequestParam String patientIds,
-            LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) {
-        String providerNo = user.getLoggedInProviderNo();
-        DiseaseRegistryHandler registry = new DiseaseRegistryHandler();
-        List<Integer> added = new ArrayList<>();
-        for (Integer patient : patientsToChange(patientIds, user, "_dxresearch")) {
-            Integer entry = registry.addToDiseaseRegistry(patient, dxUpdateICD9Code, providerNo);
-            if (entry != null) {
-                added.add(patient);
-                LogAction.addLog(providerNo, LogConst.ADD, "DX", entry.toString(), request.getRemoteAddr(), patient.toString());
-            }
-        }
+            LoggedInInfo user, HttpServletResponse response) {
+        List<Integer> added = patientsToChange(patientIds, user, "_dxresearch").stream()
+                .filter(patient -> registry.addUnlessActive(user, patient, ICD9, dxUpdateICD9Code)).toList();
         report(user, added, "Bulk addition to disease registry report.", "Added ICD9 code {" + dxUpdateICD9Code
-                + "} to disease registry for patient demographic_no {" + added + "} with provider no {" + providerNo + "}");
+                + "} to disease registry for patient demographic_no {" + added + "} with provider no {"
+                + user.getLoggedInProviderNo() + "}");
         response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 
@@ -171,13 +168,16 @@ public class DrilldownPatientsController {
     public void exclude(@RequestParam Integer indicatorId, @RequestParam String patientIds, LoggedInInfo user,
             HttpServletResponse response) {
         List<Integer> patients = patientsToChange(patientIds, user, "_demographic");
-        ExcludeDemographicHandler exclusions = new ExcludeDemographicHandler();
-        exclusions.setLoggedinInfo(user);
-        String indicator = exclusions.getDrilldownIdentifier(indicatorId);
-        if (indicator == null) {
+        DrilldownBean drilldown = dashboardManager.getDrilldownData(user, indicatorId, "null");
+        if (drilldown == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        List<Integer> excluded = exclusions.excludeDemoIds(patients, indicator);
+        String indicator = ExcludeDemographicHandler.nameOf(drilldown.getName(), drilldown.getCategory(),
+                drilldown.getSubCategory());
+        String dashboardProvider = StringUtils.defaultIfEmpty(dashboardManager.getRequestedProviderNo(user),
+                user.getLoggedInProviderNo());
+        List<Integer> excluded = patients.stream()
+                .filter(patient -> patientsService.exclude(user, dashboardProvider, patient, indicator)).toList();
         report(user, excluded, "Patient exclusion report.",
                 "Excluded patient demographic_no {" + excluded + "} from indicator {" + indicator + "}");
         response.setStatus(HttpServletResponse.SC_NO_CONTENT);
@@ -186,19 +186,9 @@ public class DrilldownPatientsController {
     /** Answers 400 when a patient could not be changed. The others are inactive then all the same. */
     @PostMapping("/web/dashboard/display/BulkPatientSetInactive")
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
-    public void setInactive(@RequestParam String patientIds, LoggedInInfo user, HttpServletRequest request,
-            HttpServletResponse response) {
+    public void setInactive(@RequestParam String patientIds, LoggedInInfo user, HttpServletResponse response) {
         List<Integer> patients = patientsToChange(patientIds, user, "_demographic");
-        DemographicPatientStatusRosterStatusHandler statuses = new DemographicPatientStatusRosterStatusHandler();
-        statuses.setLoggedinInfo(user);
-        List<Integer> changed = new ArrayList<>();
-        for (Integer patient : patients) {
-            if (statuses.setPatientStatusInactive(patient.toString())) {
-                changed.add(patient);
-                LogAction.addLog(user.getLoggedInProviderNo(), LogConst.UPDATE, LogConst.CON_DEMOGRAPHIC,
-                        patient.toString(), request.getRemoteAddr(), patient.toString(), "patient_status: IN");
-            }
-        }
+        List<Integer> changed = patients.stream().filter(patient -> patientsService.setInactive(user, patient)).toList();
         report(user, changed, "Report on bulk setting of patients to inactive.", "Patient charts with demographic_no(s) {"
                 + changed + "} have been set inactive by: " + user.getLoggedInProvider().getFormattedName());
         response.setStatus(changed.size() == patients.size()
@@ -239,8 +229,7 @@ public class DrilldownPatientsController {
         if (dashboardProvider != null) {
             providers.add(dashboardProvider);
         }
-        MessageHandler messages = new MessageHandler();
-        long reached = providers.stream().filter(provider -> messages.notifyProvider(subject, message, provider)).count();
+        long reached = providers.stream().filter(provider -> patientsService.sendMessage(provider, subject, message)).count();
         LOGGER.info("{} It reached {} of {} provider(s).", subject, reached, providers.size());
     }
 }

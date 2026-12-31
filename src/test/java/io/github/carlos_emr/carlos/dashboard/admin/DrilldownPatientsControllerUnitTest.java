@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.TimeZone;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -36,43 +35,51 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 
+import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.CodeSystemDaoResolver;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Dxresearch;
+import io.github.carlos_emr.carlos.commn.model.Icd9;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
-import io.github.carlos_emr.carlos.dashboard.handler.DemographicPatientStatusRosterStatusHandler;
-import io.github.carlos_emr.carlos.dashboard.handler.DiseaseRegistryHandler;
-import io.github.carlos_emr.carlos.dashboard.handler.ExcludeDemographicHandler;
-import io.github.carlos_emr.carlos.dashboard.handler.MessageHandler;
+import io.github.carlos_emr.carlos.dashboard.display.beans.DrilldownBean;
+import io.github.carlos_emr.carlos.dashboard.service.DrilldownPatientsService;
+import io.github.carlos_emr.carlos.dxresearch.service.DxRegistryService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
+import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
+import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -84,8 +91,15 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DashboardManager dashboards = mock(DashboardManager.class);
     private final TicklerManager ticklers = mock(TicklerManager.class);
+    private final DemographicDao demographics = mock(DemographicDao.class);
+    private final DemographicExtDao exclusions = mock(DemographicExtDao.class);
+    private final DxresearchDAO diagnoses = mock(DxresearchDAO.class);
+    private final Icd9Dao codes = mock(Icd9Dao.class);
+    private final MessagingManager messages = mock(MessagingManager.class);
     private final DrilldownPatientsController controller = new DrilldownPatientsController(security, dashboards,
-            ticklers, mock(ProviderManager2.class));
+            ticklers, mock(ProviderManager2.class),
+            new DrilldownPatientsService(demographics, exclusions, ticklers, messages, mock(ProviderManager.class)),
+            new DxRegistryService(diagnoses, mock(CodeSystemDaoResolver.class), mock(PartialDateDao.class)), codes);
 
     /** One tickler for each of the patients 101 and 102. */
     @Nested
@@ -100,6 +114,7 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
             provider.setProviderNo(USER);
             user.setLoggedInProvider(provider);
             user.setLoggedInSecurity(new Security());
+            when(ticklers.validateTicklerIsValid(any())).thenReturn(true);
             when(ticklers.addTickler(eq(user), any())).thenReturn(true);
             openFormFor("101,102");
             request.setParameter("serviceDate", "12-31-2030");
@@ -137,6 +152,18 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter(field, valid);
             assertThat(save().getStatus()).isEqualTo(200);
             assertThat(response.getContentAsString()).isEqualTo("{\"success\":\"true\"}");
+        }
+
+        @Test
+        void shouldSaveWhatTheFormSays_forEachPatient() throws Exception {
+            save();
+
+            ArgumentCaptor<Tickler> saved = ArgumentCaptor.forClass(Tickler.class);
+            verify(ticklers, times(2)).addTickler(eq(user), saved.capture());
+            assertThat(saved.getAllValues()).extracting(Tickler::getDemographicNo).containsExactly(101, 102);
+            assertThat(saved.getAllValues()).extracting(Tickler::getMessage, Tickler::getPriority, Tickler::getCategoryId,
+                    Tickler::getTaskAssignedTo, Tickler::getCreator, Tickler::getStatus)
+                    .containsOnly(tuple(" Follow up", Tickler.PRIORITY.High, 1, USER, USER, Tickler.STATUS.A));
         }
 
         @Test
@@ -213,7 +240,7 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"1,,2", "1,2,", "[1,2", "1,2]", "0", "-1", "2147483648"})
+        @ValueSource(strings = {"", "[]", "1,,2", "1,2,", ",1,2", "1,abc,3", "[1,2", "1,2]", "0", "-1", "2147483648"})
         void shouldRefusePatients_thatAreNotAListOfNumbers(String patients) throws Exception {
             openFormFor(patients);
 
@@ -221,12 +248,21 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
             verify(ticklers, never()).addTickler(any(), any());
         }
 
-        @Test
-        void shouldSaveOneTickler_forAPatientWhoIsTickedTwice() throws Exception {
-            openFormFor("[101,101,102]");
+        @ParameterizedTest
+        @CsvSource({"42,1", "'  1 , 2 , 3  ',3", "'[1,2,3]',3", "'[101,101,102]',2"})
+        void shouldSaveOneTickler_forEachPatient(String patients, int saved) throws Exception {
+            openFormFor(patients);
 
             assertThat(save().getStatus()).isEqualTo(200);
-            verify(ticklers, times(2)).addTickler(any(), any());
+            verify(ticklers, times(saved)).addTickler(any(), any());
+        }
+
+        @Test
+        void shouldSaveNoTickler_whenItLacksSomething() throws Exception {
+            when(ticklers.validateTicklerIsValid(any())).thenReturn(true, false);
+
+            assertThat(save().getContentAsString()).isEqualTo("{\"success\":\"false\"}");
+            verify(ticklers, never()).addTickler(any(), any());
         }
     }
 
@@ -237,6 +273,7 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
         private static final String EXCLUDE = "/web/dashboard/display/BulkPatientExclude";
         private static final String SET_INACTIVE = "/web/dashboard/display/BulkPatientSetInactive";
         private static final String OTHER_PROVIDER = "5000";
+        private static final String INDICATOR = "FAKE indicator|Chronic|Diabetes";
 
         private Set<Integer> changeable = Set.of(101);
         private final Set<Integer> locked = new HashSet<>();
@@ -244,43 +281,36 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
         private String patientIds = "101,102";
         private String indicatorId = "42";
 
-        private MockedConstruction<DiseaseRegistryHandler> registry;
-        private MockedConstruction<ExcludeDemographicHandler> exclusions;
-        private MockedConstruction<DemographicPatientStatusRosterStatusHandler> statuses;
-        private MockedConstruction<MessageHandler> messages;
-
         @BeforeEach
-        void replaceWhatStores() {
-            // Two of the classes fetch a DAO when they are loaded, which a replaced constructor does not prevent.
-            createAndRegisterMock(DemographicDao.class);
-            createAndRegisterMock(DemographicExtDao.class);
-            registry = mockConstruction(DiseaseRegistryHandler.class, (entries, context) -> {
-                when(entries.addToDiseaseRegistry(anyInt(), eq("250"), eq(USER))).thenAnswer(call ->
-                        changeable.contains(call.<Integer>getArgument(0)) ? 400 + call.<Integer>getArgument(0) : null);
-                when(entries.getDescription("250")).thenReturn("Diabetes");
+        void fillTheDrilldown() {
+            when(diagnoses.persistActiveIfAbsent(any())).thenAnswer(call -> {
+                Dxresearch diagnosis = call.getArgument(0);
+                if (!changeable.contains(diagnosis.getDemographicNo())) {
+                    return null;
+                }
+                diagnosis.setDxresearchNo(400 + diagnosis.getDemographicNo());
+                return diagnosis.getDxresearchNo();
             });
-            exclusions = mockConstruction(ExcludeDemographicHandler.class, (excluded, context) -> {
-                when(excluded.getDrilldownIdentifier(42)).thenReturn("FAKE indicator");
-                when(excluded.excludeDemoIds(anyList(), eq("FAKE indicator"))).thenAnswer(call ->
-                        call.<List<Integer>>getArgument(0).stream().filter(changeable::contains).toList());
-            });
-            statuses = mockConstruction(DemographicPatientStatusRosterStatusHandler.class, (status, context) ->
-                    when(status.setPatientStatusInactive(anyString())).thenAnswer(call ->
-                            changeable.contains(Integer.valueOf(call.<String>getArgument(0)))));
-            messages = mockConstruction(MessageHandler.class, (message, context) ->
-                    when(message.notifyProvider(anyString(), anyString(), anyString())).thenAnswer(call ->
-                            active.contains(call.<String>getArgument(2))));
+            Icd9 diabetes = new Icd9();
+            diabetes.setDescription("Diabetes");
+            when(codes.findByCode("250")).thenReturn(diabetes);
+            DrilldownBean drilldown = new DrilldownBean();
+            drilldown.setName("FAKE indicator");
+            drilldown.setCategory("Chronic");
+            drilldown.setSubCategory("Diabetes");
+            when(dashboards.getDrilldownData(any(), eq(42), eq("null"))).thenReturn(drilldown);
+            when(exclusions.addKeyIfAbsentSince(any(), any(), eq("excludeIndicator"), eq(INDICATOR), any()))
+                    .thenAnswer(call -> changeable.contains(call.<Integer>getArgument(1)));
+            when(demographics.findForUpdate(any())).thenAnswer(call ->
+                    changeable.contains(call.<Integer>getArgument(0)) ? new Demographic() : null);
+            when(messages.sendSystemMessage(any(), any())).thenAnswer(call ->
+                    active.contains(call.<MessengerSystemMessage>getArgument(1).getRecipients()[0]) ? 7 : null);
 
             when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
             SecurityInfoManager.PrivilegeSnapshot rights = mock(SecurityInfoManager.PrivilegeSnapshot.class);
             when(rights.hasPrivilege(any(), any(), any())).thenReturn(true);
             when(rights.isAllowedAccessToPatientRecord(anyInt())).thenAnswer(call -> !locked.contains(call.<Integer>getArgument(0)));
             when(security.readOnlySnapshot(any(), any())).thenReturn(rights);
-        }
-
-        @AfterEach
-        void putThemBack() {
-            List.of(registry, exclusions, statuses, messages).forEach(MockedConstruction::close);
         }
 
         private MockHttpServletResponse send(String method, String address) throws Exception {
@@ -293,18 +323,19 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
             }
         }
 
+        /** The text of the one message to a provider. It links no patient. */
         private String noticeTo(String provider) {
-            ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
-            verify(messages.constructed().getFirst()).notifyProvider(anyString(), text.capture(), eq(provider));
-            return text.getValue();
+            ArgumentCaptor<MessengerSystemMessage> sent = ArgumentCaptor.forClass(MessengerSystemMessage.class);
+            verify(messages, atLeast(1)).sendSystemMessage(any(), sent.capture());
+            List<MessengerSystemMessage> own = sent.getAllValues().stream()
+                    .filter(message -> List.of(message.getRecipients()).equals(List.of(provider))).toList();
+            assertThat(own).hasSize(1);
+            assertThat(own.getFirst().getAttachedDemographicNo()).isNull();
+            return own.getFirst().getMessage();
         }
 
         private void assertNothingChanged() {
-            assertThat(registry.constructed()).allSatisfy(entries ->
-                    verify(entries, never()).addToDiseaseRegistry(anyInt(), any(), any()));
-            assertThat(exclusions.constructed()).allSatisfy(excluded -> verify(excluded, never()).excludeDemoIds(anyList(), any()));
-            assertThat(statuses.constructed()).allSatisfy(status -> verify(status, never()).setPatientStatusInactive(any()));
-            assertThat(messages.constructed()).isEmpty();
+            verifyNoInteractions(diagnoses, exclusions, demographics, messages);
             logActionMock.verifyNoInteractions();
         }
 
@@ -327,7 +358,9 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
-        @CsvSource({ADD_TO_REGISTRY + ",''", EXCLUDE + ",'101,abc'", SET_INACTIVE + ",'101,,102'", SET_INACTIVE + ",2147483648"})
+        @CsvSource({ADD_TO_REGISTRY + ",''", EXCLUDE + ",'101,abc'", EXCLUDE + ",'101,102],\"injected\":[103'",
+                EXCLUDE + ",'[[101],[102]]'", EXCLUDE + ",'{\"key\":\"value\"}'", EXCLUDE + ",<script>alert(1)</script>",
+                SET_INACTIVE + ",'101,,102'", SET_INACTIVE + ",2147483648"})
         void shouldChangeNothing_whenThePatientsCannotBeRead(String address, String unreadable) throws Exception {
             patientIds = unreadable;
 
@@ -352,11 +385,24 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldDescribeNothing_forACodeThatDoesNotExist() throws Exception {
+            when(codes.findByCode("250")).thenReturn(null);
+
+            assertThat(send("GET", "/web/dashboard/display/ICD9Description").getContentAsString())
+                    .isEqualTo("{\"icd9code\":\"250\",\"description\":null}");
+        }
+
+        @Test
         void shouldRecordAndReportTheNewEntries_whenOnePatientHasTheDiagnosisAlready() throws Exception {
             assertThat(send("POST", ADD_TO_REGISTRY).getStatus()).isEqualTo(204);
 
-            verify(registry.constructed().getFirst()).addToDiseaseRegistry(102, "250", USER);
-            logActionMock.verify(() -> LogAction.addLog(USER, LogConst.ADD, "DX", "501", "127.0.0.1", "101"));
+            ArgumentCaptor<Dxresearch> asked = ArgumentCaptor.forClass(Dxresearch.class);
+            verify(diagnoses, times(2)).persistActiveIfAbsent(asked.capture());
+            assertThat(asked.getAllValues()).extracting(Dxresearch::getDemographicNo).containsExactly(101, 102);
+            assertThat(asked.getAllValues()).extracting(Dxresearch::getCodingSystem, Dxresearch::getDxresearchCode,
+                    Dxresearch::getStatus, Dxresearch::getProviderNo).containsOnly(tuple("icd9", "250", 'A', USER));
+            logActionMock.verify(() -> LogAction.addLogStrict(any(LoggedInInfo.class), eq(LogConst.ADD), eq("DX"),
+                    eq("501"), eq("101"), any()));
             logActionMock.verifyNoMoreInteractions();
             assertThat(noticeTo(USER)).contains("{250}", "{[101]}").doesNotContain("102");
         }
@@ -365,15 +411,33 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
         void shouldReportTheNewExclusions_whenOnePatientIsExcludedAlready() throws Exception {
             assertThat(send("POST", EXCLUDE).getStatus()).isEqualTo(204);
 
-            assertThat(noticeTo(USER)).contains("{[101]}", "{FAKE indicator}").doesNotContain("102");
+            verify(exclusions).addKeyIfAbsentSince(eq(USER), eq(102), any(), any(), any());
+            logActionMock.verify(() -> LogAction.addLogStrict(any(LoggedInInfo.class), eq(LogConst.ADD),
+                    eq(LogConst.CON_DEMOGRAPHIC), eq("101"), eq("101"), eq("excludeIndicator: " + INDICATOR)));
+            logActionMock.verifyNoMoreInteractions();
+            assertThat(noticeTo(USER)).contains("{[101]}", "{" + INDICATOR + "}").doesNotContain("102");
+        }
+
+        @Test
+        void shouldExcludeOnTheDashboardThatIsShown_whenItIsOfSomebodyElse() throws Exception {
+            when(dashboards.getRequestedProviderNo(any())).thenReturn(OTHER_PROVIDER);
+
+            assertThat(send("POST", EXCLUDE).getStatus()).isEqualTo(204);
+
+            verify(exclusions).addKeyIfAbsentSince(eq(OTHER_PROVIDER), eq(101), any(), any(), any());
+            verify(exclusions, never()).addKeyIfAbsentSince(eq(USER), any(), any(), any(), any());
         }
 
         @Test
         void shouldReportWhoIsInactiveAndRefuse_whenOnePatientCannotBeChanged() throws Exception {
             assertThat(send("POST", SET_INACTIVE).getStatus()).isEqualTo(400);
 
-            logActionMock.verify(() -> LogAction.addLog(USER, LogConst.UPDATE, LogConst.CON_DEMOGRAPHIC, "101",
-                    "127.0.0.1", "101", "patient_status: IN"));
+            ArgumentCaptor<Demographic> changed = ArgumentCaptor.forClass(Demographic.class);
+            verify(demographics).save(changed.capture());
+            assertThat(changed.getValue()).extracting(Demographic::getPatientStatus, Demographic::getPatientStatusDate,
+                    Demographic::getLastUpdateUser).containsExactly("IN", null, USER);
+            logActionMock.verify(() -> LogAction.addLogStrict(any(LoggedInInfo.class), eq(LogConst.UPDATE),
+                    eq(LogConst.CON_DEMOGRAPHIC), eq("101"), eq("101"), eq("patient_status: IN")));
             logActionMock.verifyNoMoreInteractions();
             assertThat(noticeTo(USER)).contains("{[101]}").doesNotContain("102");
         }
@@ -392,7 +456,7 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(send("POST", address).getStatus()).isEqualTo(status);
             logActionMock.verifyNoInteractions();
-            assertThat(messages.constructed()).isEmpty();
+            verifyNoInteractions(messages);
         }
 
         @ParameterizedTest

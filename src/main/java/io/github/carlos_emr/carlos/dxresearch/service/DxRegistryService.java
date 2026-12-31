@@ -104,9 +104,23 @@ public class DxRegistryService {
         if (!hasCode(codingSystem, code)) {
             return false;
         }
-        Dxresearch diagnosis = new Dxresearch(patient, new Date(), new Date(), 'A', code, codingSystem, (byte) 0,
-                user.getLoggedInProviderNo());
+        Dxresearch diagnosis = active(user, patient, codingSystem, code);
         dxresearchDao.persist(diagnosis);
+        audit(user, LogConst.ADD, diagnosis);
+        return true;
+    }
+
+    /**
+     * Adds a diagnosis to a patient who does not have it as an active one. A resolved one stays as it is, beside the new one.
+     *
+     * @param codingSystem for example {@code icd9}
+     * @return {@code false} if there is no such patient, or the patient has the diagnosis
+     */
+    public boolean addUnlessActive(LoggedInInfo user, int patient, String codingSystem, String code) {
+        Dxresearch diagnosis = active(user, patient, codingSystem, code);
+        if (dxresearchDao.persistActiveIfAbsent(diagnosis) == null) {
+            return false;
+        }
         audit(user, LogConst.ADD, diagnosis);
         return true;
     }
@@ -135,6 +149,11 @@ public class DxRegistryService {
         }
         saveChange(user, diagnosis);
         return Result.SAVED;
+    }
+
+    private static Dxresearch active(LoggedInInfo user, int patient, String codingSystem, String code) {
+        return new Dxresearch(patient, new Date(), new Date(), 'A', code, codingSystem, (byte) 0,
+                user.getLoggedInProviderNo());
     }
 
     private boolean hasCode(String codingSystem, String code) {
