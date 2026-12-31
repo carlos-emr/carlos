@@ -28,6 +28,17 @@ Look at all other pending checks, including H2, MariaDB, DCO, static analysis, S
 * On isolated inputs for the next commits, the chart entry change reproduced four failures before repair, then passed 282 tests across eight classes with the appropriate source notices and Checkstyle. The Rx redirect trial passed 129 tests. A deliberately broken implementation failed the two expected cases. Both paths need fresh coverage. Re-run the previous 3,324 selections plus seven new chart cases and all 129 Rx cases, a projection of 3,460 invocations across 88 distinct classes before further changes. Also run the full project-required tests. The `finals1-*` scratch runners are **unfinished drafts**. Their planning files are not acceptance gates.
 * The D165 compatibility trial v4 passed 748 Java invocations. Its v3 predecessor passed 117 Node invocations on the same Node inputs before the Java-only patch 18. Trial 19’s two lookups had 395 focused Java and six Node checks on a different trial. Their dedicated mapping tests, the remaining siblings, real application startup, callers and all final gates are outstanding. Do not claim production readiness or add them to the branch counts.
 
+## Gates that the scope adds
+
+[SCOPE.md](SCOPE.md) has nine rows, and each needs its proof on the final commit. New since the first plan, and all still open:
+
+- No controller writes through a DAO, an `EntityManager` or JDBC: a test on the compiled classes without exceptions, and a rollback test for each write of more than one row.
+- Every check that a form had is declared or named in its service: page tests with missing, unreadable and refused values. No value that was accepted before is refused now, unless the differences register says why.
+- No Java, inline script, event attribute or `javascript:` address in any JSP or JSPF: tests over all pages without exceptions. Each rewritten page is compared with the version just before it.
+- The browser suite watches for refused scripts and script errors on every page, in both provinces.
+- Each published contract that has an adapter: its contract test, and the real caller where one can run here (installed eForms, the packages of `carlos-forms` and `carlos-forms-rourke`, `carlos-ctl`).
+- The number of a request is in every log line it causes, and neither the lines nor the measurements hold patient data.
+
 ## Comparison work list
 
 **Five of 30 HTTP behavior groups have individually reviewed Ontario evidence. Twenty-five remain open, plus D164 separately.** This count covers the 31 groups in `resume/comparison/matrix.tsv` since `52a48c48a81`. It is not the entire migration or a completion percentage. The old snapshot’s status columns predate these reviews. Apply the two updates below. Both raw comparisons exited **1** and remain preserved. Each had passing Spring postconditions and rights with review for the Struts postconditions, response differences and database. Neither is an automated clean comparison.

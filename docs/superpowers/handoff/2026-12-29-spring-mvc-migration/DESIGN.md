@@ -4,6 +4,8 @@ SPDX-License-Identifier: CC-BY-4.0
 -->
 # What a finished Spring MVC feature must prove
 
+[SCOPE.md](SCOPE.md) says what belongs to this pull request: the whole web layer, with nothing left for later. This page says what each finished feature has to prove.
+
 The owner’s goal is modern Spring MVC with the same clinical experience and intact integration contracts. The design is **a target**. Passing some actions through Spring or eliminating the Struts JAR does not establish that the application has reached it. Review against [the project standard](../../../architecture/mvc.md), [web guide](../../../web-pages.md), [rules](rules.md) and the feature’s existing callers.
 
 ## Decide the HTTP contract first

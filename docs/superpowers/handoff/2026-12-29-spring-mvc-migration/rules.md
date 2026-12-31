@@ -142,9 +142,10 @@ lines and keep the order. Never edit `database/mysql/migration/**`.
 
 - Repair on the way: a wrong result, a refusal without a word, a 500 for bad input, in code that you change anyway and in about 20 lines. Each
   repair has a test that was seen failing first, and an entry in the list of differences ([differences.md](differences.md)).
-- Everything larger is listed with file, line and proposal under "Found, not changed" in the notes of the module.
-- Code moves into a service only where the split needs it. `Login2Action` keeps its code.
-- Two writes that belong together are one service method with `@Transactional`.
+- What [SCOPE.md](SCOPE.md) names is done in this pull request, whatever its size, in the step that SCOPE.md gives it.
+- Every other larger repair is listed with file, line and proposal under "Found, not changed" in the notes of the module.
+- A handler does not write through a DAO. Each write is a method of a service with `@Transactional`, and writes that belong together are one method.
+  `Login2Action` keeps its name until its contract with carlos-ctl has moved.
 - Code that you do not touch stays as it is: no reformatting, no renaming on the way.
 
 ## 8. Tests
@@ -181,7 +182,7 @@ lines and keep the order. Never edit `database/mysql/migration/**`.
 
 ## 10. Before the pull request leaves draft
 
-1. All modules merged, the older form removed, `HttpMethodGuardFilter` removed.
+1. All rows of [SCOPE.md](SCOPE.md) proven, all modules merged, the older form removed, `HttpMethodGuardFilter` removed.
 2. Numbers of the rows in `docs/spring-mvc-migration.md` set once, in one go.
 3. The lower limits `PageControllers.AT_LEAST` and `PageRoutes.AT_LEAST` in the tests adjusted to the new numbers.
 4. Comments and documents that describe something that is gone (`notes/words.md`).
