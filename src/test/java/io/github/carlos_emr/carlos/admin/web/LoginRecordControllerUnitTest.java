@@ -90,7 +90,7 @@ class LoginRecordControllerUnitTest extends CarlosUnitTestBase {
     private final AccountAccessRevocationService revocations = mock(AccountAccessRevocationService.class);
     private final LoginRecordController controller = new LoginRecordController(logins, scope,
             new SecurityRecordUpdateService(logins, mock(SecurityArchiveDao.class), passwords, scope, revocations),
-            revocations);
+            revocations, new LoginSearchViewModelAssembler(logins, scope));
     private final Security login = new Security();
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;

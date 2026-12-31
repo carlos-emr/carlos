@@ -50,7 +50,7 @@ class SecurityUpdateJspIntegrationTest {
         when(targets.mayAdministerProvider(any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .controller(LoginRecordController.class, () -> new LoginRecordController(mock(SecurityDao.class), targets,
-                        records, mock(AccountAccessRevocationService.class)))
+                        records, mock(AccountAccessRevocationService.class), mock(LoginSearchViewModelAssembler.class)))
                 .grantRole("admin", "x", security)
                 .start();
     }

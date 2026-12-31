@@ -77,13 +77,16 @@ public class LoginRecordController {
     private final UserAdminTargetValidator scope;
     private final SecurityRecordUpdateService updates;
     private final AccountAccessRevocationService revocations;
+    private final LoginSearchViewModelAssembler searches;
 
     public LoginRecordController(SecurityDao logins, UserAdminTargetValidator scope,
-                                 SecurityRecordUpdateService updates, AccountAccessRevocationService revocations) {
+                                 SecurityRecordUpdateService updates, AccountAccessRevocationService revocations,
+                                 LoginSearchViewModelAssembler searches) {
         this.logins = logins;
         this.scope = scope;
         this.updates = updates;
         this.revocations = revocations;
+        this.searches = searches;
     }
 
     @GetOrPostMapping("/admin/ViewSecuritySearchRecordsHtm")
@@ -94,7 +97,9 @@ public class LoginRecordController {
 
     @GetOrPostMapping("/admin/SecuritySearchResults")
     @RequiresPrivilege({"_admin", "_admin.userAdmin"})
-    public String search() {
+    public String search(@RequestParam(name = "search_mode", required = false) String mode,
+                         @RequestParam(required = false) String keyword, LoggedInInfo user, Model model) {
+        model.addAttribute("page", searches.assemble(user, mode, keyword));
         return "admin/securitysearchresults";
     }
 
