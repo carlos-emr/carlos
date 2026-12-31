@@ -13,6 +13,7 @@ Many pages do not follow the standard yet. They are in one list, see [The list](
 - It has no script inside: no `<script>` with code, no `on…` attribute, no `javascript:` address.
 - It links its scripts and style sheets with `<carlos:script>` and `<carlos:stylesheet>`.
 - It declares `<carlos:scriptPolicy/>`. The browser then refuses every other script.
+- It has [no findings of SonarCloud](#without-findings-of-sonarcloud).
 - All parts that it includes follow the same rules.
 
 [`PageSourcePolicyUnitTest`](../../src/test/java/io/github/carlos_emr/carlos/web/PageSourcePolicyUnitTest.java) checks
@@ -251,8 +252,8 @@ has is reported in the console, and the browser checks fail on that.
 | `onclick="return f()"`, `onsubmit="return f()"` | `if (!f()) event.preventDefault();` What the function returns has no meaning |
 | `onclick="return confirm('…')"` | `data-text="…"` and `if (!confirm(control.dataset.text)) event.preventDefault();` |
 | `<a href="javascript:f()">`, `<a href="#" onclick="…">` that opens an address | The real address in `href`. The function calls `event.preventDefault()` if the browser should not follow it |
-| The same, but it does something here | `<button type="button">`. If it must keep the look of a link: `<a href="#" role="button" data-on-click="…">`. A link to `#` never moves the page |
-| `onclick` on a `<td>`, `<img>`, `<span>` | The same element with `role="button" tabindex="0" data-on-click="…"`. Enter and Space then work as well |
+| The same, but it does something here | `<button type="button" class="link-button" data-on-click="…">`, which looks like a link |
+| `onclick` on an `<img>`, `<span>`, `<td>` | `<button type="button" class="plain-button" data-on-click="…">` around the picture or the text. It looks like what is inside it, and the keyboard reaches it |
 | `<body onload="f()">` | `data-start="x"` on an element and `carlosPage.start('x', (element) => f())` |
 | `onunload`, `onbeforeunload`, `onresize`, `onscroll` on `<body>` | `window.addEventListener('beforeunload', …)` in the script |
 | `onclick="window.close()"` | `data-on-click="close-window"` |
@@ -264,7 +265,11 @@ has is reported in the console, and the browser checks fail on that.
 | A code block that loops over controls to bind them | The attribute on each control |
 | `form.onsubmit()`, `button.onclick()` called by a script | `form.requestSubmit()`, `button.click()` |
 
-Use the keyboard on each control that you changed. All focus, Tab and Enter behaviour stays as it was.
+The classes `link-button` and `plain-button` are in `/css/carlosPage.css`. A `<button>` is a field of its form, an `<a>` is
+not: a script that counts `form.elements` finds other places. Have it ask for names.
+
+Use the keyboard on each control that you changed. What it could do before, it still does. A picture that only the mouse
+could press is now a button, so Tab stops there as well.
 
 The listener is on the document. If a library stops an event on its way up, bind the function in `carlosPage.start` with
 `addEventListener` on the element itself. Do the same for a widget with events of its own.
@@ -397,9 +402,19 @@ A page must look and work the same after you have changed its inside. Compare it
        io.github.carlos_emr.carlos.test.web.PageComparison /tmp/pages/before /tmp/pages/after
    ```
 
-The report says `same` if all elements, attributes and texts are the same, apart from what is for scripts. Under each page it
-lists the scripts and the handlers before and after. `CHECK` marks a control that had a handler and names no action now.
-Read the list: each function that a control had must have a successor, or a reason why it has none.
+The report says `same` if the page says and does the same: texts, fields, values, addresses. Under each page it lists the
+scripts and the handlers before and after. `CHECK` marks a control that had a handler and names no action now. Read the
+list: each function that a control had must have a successor, or a reason why it has none. `LOOK` marks elements and
+attributes that only change the look, for example `align` that has become a class. The report cannot say whether they look
+the same. Compare the pictures of the same two folders in a browser:
+
+```bash
+node scripts/compare-page-look.js /tmp/pages/before /tmp/pages/after \
+    --webapp-before /tmp/carlos-before/src/main/webapp --pictures /tmp/pages/pictures
+```
+
+It draws each page twice, as the server has sent it and with its scripts, and names what has moved or has another colour or
+size. `--webapp-before` is a checkout from before your change, with the old scripts and style sheets.
 
 A difference that you want is a decision. Say it in the commit, and have the test check it. Dates of today and random
 numbers differ in every run. Give them to the assembler with a `Clock`, or have the page test ignore them.
@@ -414,7 +429,7 @@ left:
 
 ```bash
 node scripts/finish-page.js src/main/webapp/WEB-INF/jsp/lab/reviews.jsp --mark "_lab r"
-# java 41 -> 12, rights 1 -> 0, blocks 2 -> 2, handlers 9 -> 9, addresses 3 -> 3, links 7 -> 0
+# java 41 -> 12, rights 1 -> 0, blocks 2 -> 2, handlers 9 -> 9, addresses 3 -> 3, links 7 -> 0, look 88 -> 88
 ```
 
 | Part | What it does |
@@ -423,10 +438,37 @@ node scripts/finish-page.js src/main/webapp/WEB-INF/jsp/lab/reviews.jsp --mark "
 | `--mark "_lab r"` | Removes the block at the top that asks for a right, if the mark of the handler asks for the same or more. Give the mark of the handler, not that of the page. Do not use it for a page that another page includes |
 | `--values props` | For medical forms. `props.getProperty("x", "")` becomes `${page.values.x}` in the same encoder, and the state of a box becomes `${page.checked('x')}` |
 | `--move js/lab/reviews.js` | Moves the first script block without values of the server into a new file. The link has no `defer`, so the block runs at the same moment as before, and its functions keep their global names |
+| `--look` | Attributes such as `align`, `bgcolor`, `width`, `cellpadding` and elements such as `<center>`, `<font>` become classes of `/css/carlosPage.css` and styles. Values from the server stay |
 | `--dry-run` | Changes nothing |
+
+After `--look`, compare the pictures. The classes are weaker than every style sheet of the page, as the attributes were. A
+`style` is stronger. If a picture differs, a style sheet of the page had won against the attribute: take that `style` away.
 
 It has no parser for Java or JSP. Compare the page afterwards, as after your own changes. A moved script is still an old
 script: put it into a function, bind its events and add `defer` when you finish the page.
+
+## Without findings of SonarCloud
+
+A page or script that you finish is handed over without findings. SonarCloud analyses each pull request. Open the pull
+request there and filter "Issues" by your files, also by those that are only moved. A finding in a file that you have not
+finished, only linked anew, waits until its own page is finished.
+
+| In the old page | Now |
+| --- | --- |
+| No `<!DOCTYPE html>`, no `lang` | Both, as in the [example](#example). A page without a doctype gets other rules for sizes: compare the pictures |
+| `align`, `bgcolor`, `<font>`, `<center>`, `<nobr>`, `<big>` | [`--look`](#the-mechanical-part) |
+| A table that only arranges the page | `role="presentation"`. It has no `<th>`: write `<td class="heading-cell">` |
+| A table with data | `<th scope="col">` for each column, `<th scope="row">` if a row has a heading. An empty corner is a `<td>` |
+| A field whose text stands beside it | `aria-labelledby="days-text"` with the id of the element that has the text. Two ids for a field in a table: row and column |
+| A field without a text | `aria-label` with a text of the language bundles. `title` and `placeholder` are no names |
+| A field on a new page | `<label for="…">`. On an old page a click on the text would now do something |
+| A link or picture that is a button | A `<button>`, see [Events](#events) |
+| `<img>` and `<input type="image">` without `alt` | `alt` with what it does, or `alt=""` if the text beside it says the same |
+| An `<iframe>` without `title`, an empty heading, an id that is there twice | A `title`, no heading, two ids. Look first who uses the id |
+| An unused function, a variable without `const` or `let`, `==` | Remove or repair it when the script gets its own file |
+
+Do what the rule means. Never switch a rule or a file off, and never write `NOSONAR`. If a finding is wrong, or its repair would
+change the name of a field or an address, leave the code and say why in the pull request.
 
 ## Finish a page, step by step
 
@@ -437,5 +479,10 @@ script: put it into a function, bind its events and add `defer` when you finish 
    compare. Commit.
 4. Move the scripts into a file and the events into attributes, and compare. Declare the policy.
 5. Remove what nobody uses any more: functions without a caller, imports, taglibs.
-6. Write the [list](#the-list-of-unfinished-pages) anew. Adapt the checks in `scripts/` that use changed names.
-7. Use the page in a browser with the console open, with the mouse and with the keyboard.
+6. Repair the [findings of SonarCloud](#without-findings-of-sonarcloud), and compare the pictures. This is a commit of its own.
+7. Write the [list](#the-list-of-unfinished-pages) anew. Adapt the checks in `scripts/` that use changed names.
+8. Use the page in a browser with the console open, with the mouse and with the keyboard.
+
+The view model, the assembler and the script of an old page are written along that page. So they keep its copyright notice in
+full and GPL-3.0-or-later, see [NOTICE.md](../../NOTICE.md#licence-of-each-file). A test of the page is new work under
+AGPL-3.0-or-later.

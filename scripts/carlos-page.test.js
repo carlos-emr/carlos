@@ -142,28 +142,6 @@ test('a file that a loader runs again starts the new part with its new functions
   assert.deepEqual(problems, []);
 });
 
-test('Enter and Space press an element that says it is a button, and a real button or link only once', async () => {
-  await open('<span id="s" role="button" tabindex="0" data-on-click="press">s</span><button id="b" role="button" data-on-click="press">b</button>'
-      + '<a id="l" href="#" role="button" data-on-click="press">l</a>',
-    `carlosPage.on('click', {press: (control) => seen.push(control.id)});`);
-  for (const id of ['s', 'b', 'l']) {
-    await page.focus('#' + id);
-    await page.keyboard.press('Enter');
-    await page.keyboard.press('Space');
-  }
-  assert.deepEqual(await seen(), ['s', 's', 'b', 'b', 'l', 'l']);
-});
-
-test('a link that is there for its look only does not move the page', async () => {
-  await open('<a id="a" href="#" data-on-click="press"><i id="i">x</i></a><a id="c" href="#top" data-on-click="press">y</a>',
-    `carlosPage.on('click', {press: (control) => seen.push(control.id)});`);
-  await page.click('#i');
-  assert.equal(page.url(), base + '/page');
-  await page.click('#c');
-  assert.equal(page.url(), base + '/page#top');
-  assert.deepEqual(await seen(), ['a', 'c']);
-});
-
 test('each part starts once with its settings', async () => {
   await open(`<ul data-start="list" data-settings='{"size":2}'></ul><ul data-start="list" data-settings='{"size":3}'></ul>`,
     `carlosPage.start('list', (list) => seen.push(JSON.parse(list.dataset.settings).size));

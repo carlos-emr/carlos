@@ -33,7 +33,7 @@ import io.github.carlos_emr.carlos.utility.BuildInfo;
  */
 public final class StaticFiles {
 
-    private static final Pattern NAME = Pattern.compile("(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)+\\.(?:js|css)");
+    private static final Pattern NAME = Pattern.compile("(?:/\\w[\\w.-]*+)++(?<=\\.(?:js|css))");
 
     private record Digest(long lastModified, String integrity) {
     }

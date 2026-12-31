@@ -23,8 +23,6 @@
 
     /** These events happen at one element and do not travel up from it. */
     const LOCAL = new Set(['focus', 'blur', 'load', 'error', 'scroll', 'invalid', 'toggle', 'mouseenter', 'mouseleave']);
-    /** The browser turns Enter and Space on these into a click by itself. On a link it does so for Enter only. */
-    const CLICKABLE = 'button, input, select, textarea, summary';
 
     /**
      * Says which function belongs to which action.
@@ -35,7 +33,6 @@
      *
      * One listener on the document serves every control, also one that is inserted later. The browser's own
      * reaction stays unless the function calls event.preventDefault(); what the function returns has no meaning.
-     * Only a link to "#" never moves the page.
      */
     function on(type, functions) {
         if (!actions.has(type)) {
@@ -67,8 +64,6 @@
         for (const control of path) {
             if (event.cancelBubble) return;
             if (!(control instanceof Element) || !control.hasAttribute(attribute)) continue;
-            // A link that leads nowhere is there for its look only.
-            if (event.type === 'click' && control.matches('a[href="#"]')) event.preventDefault();
             const name = control.getAttribute(attribute);
             const action = actions.get(event.type).get(name);
             if (action) action(control, event);
@@ -212,16 +207,6 @@
     start('focus', (field) => {
         field.focus();
         field.select?.();
-    });
-
-    // An element that is no control, but says that it is a button, is used with the keyboard like one.
-    document.addEventListener('keydown', (event) => {
-        const control = event.target;
-        if ((event.key !== 'Enter' && event.key !== ' ') || !(control instanceof Element)
-                || !control.matches('[role="button"][data-on-click]') || control.matches(CLICKABLE)
-                || (event.key === 'Enter' && control.matches('a[href]'))) return;
-        event.preventDefault();
-        control.click();
     });
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => begin(document));

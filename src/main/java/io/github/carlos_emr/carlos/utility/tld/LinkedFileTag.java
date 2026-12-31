@@ -37,7 +37,7 @@ public abstract sealed class LinkedFileTag extends SimpleTagSupport implements D
         }
 
         @Override
-        public void doTag() throws JspException, IOException {
+        public void doTag() throws IOException {
             Object nonce = getJspContext().getAttribute("cspNonce", PageContext.REQUEST_SCOPE);
             if (nonce != null) {
                 attributes.put("nonce", nonce);
@@ -53,7 +53,7 @@ public abstract sealed class LinkedFileTag extends SimpleTagSupport implements D
         }
 
         @Override
-        public void doTag() throws JspException, IOException {
+        public void doTag() throws IOException {
             print("<link rel=\"stylesheet\" href=\"", ">");
         }
     }
@@ -71,7 +71,7 @@ public abstract sealed class LinkedFileTag extends SimpleTagSupport implements D
         }
     }
 
-    void print(String start, String end) throws JspException, IOException {
+    void print(String start, String end) throws IOException {
         PageContext page = (PageContext) getJspContext();
         StringBuilder html = new StringBuilder(start).append(SafeEncode.forHtmlAttribute(StaticFiles.address(page, file)))
                 .append("\" integrity=\"").append(StaticFiles.integrity(page, file)).append('"');

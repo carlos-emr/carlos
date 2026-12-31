@@ -34,11 +34,10 @@ record PageSource(int java, int access, int inline, int handlers, int addresses,
     /** Tags that decide about a right or fetch something by themselves. */
     private static final Pattern ACCESS_TAG = Pattern.compile("<(?:security|oscar|oscarProp|caisi|caisirole|special|rewrite|sql|x):\\w+");
     private static final Pattern ACCESS_EL = Pattern.compile("\\b(?:sessionScope|applicationScope|cookie|pageContext\\.session)\\b");
-    private static final Pattern PINNED = Pattern.compile("<carlos:script\\b");
     /** A tag of the server. In an attribute it can have quotes of its own. */
     private static final Pattern SERVER_TAG = Pattern.compile(
-            "</?[A-Za-z]\\w*:\\w+(?:\\s+[\\w:-]+\\s*=\\s*(?:\"[^\"]*\"|'[^']*'))*\\s*/?>");
-    private static final Pattern TAG = Pattern.compile("<([A-Za-z][\\w-]*)((?:[^<>\"']|\"[^\"]*\"|'[^']*')*)>");
+            "</?[A-Za-z]\\w*+:\\w++(?:\\s++[\\w:-]++\\s*+=\\s*+(?:\"[^\"]*+\"|'[^']*+'))*+\\s*+/?>");
+    private static final Pattern TAG = Pattern.compile("<([A-Za-z][\\w-]*+)((?:[^<>\"']|\"[^\"]*+\"|'[^']*+')*+)>");
     private static final Pattern ATTRIBUTE = Pattern.compile(
             "([^\\s\"'<>/=]+)(?:\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'>]+)))?");
     private static final Pattern SCRIPT_COMMENT = Pattern.compile("(?m)/\\*.*?\\*/|^\\s*//[^\\n]*", Pattern.DOTALL);
@@ -109,7 +108,9 @@ record PageSource(int java, int access, int inline, int handlers, int addresses,
                         pinned |= value.endsWith("/csrfguard") || value.endsWith("_csrfguard");
                     }
                     case "integrity" -> pinned = true;
-                    default -> { }
+                    default -> {
+                        // Says nothing about the scripts.
+                    }
                 }
             }
             if ("script".equals(name) || "style".equals(name)) {

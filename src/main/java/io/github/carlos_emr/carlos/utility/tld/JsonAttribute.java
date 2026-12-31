@@ -49,7 +49,8 @@ public final class JsonAttribute {
     public static String of(Object value) {
         try {
             return SafeEncode.forHtmlAttribute(JSON.writeValueAsString(value));
-        } catch (JsonProcessingException failure) {
+        } catch (JsonProcessingException | IllegalStateException failure) {
+            // Jackson wraps what happens inside a value, and lets it through for the value itself.
             int entity = ExceptionUtils.indexOfType(failure, IllegalStateException.class);
             // Another message can quote the value.
             throw new IllegalArgumentException(entity < 0

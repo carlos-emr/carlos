@@ -62,7 +62,8 @@ class PageSourceUnitTest {
                 <a href="javascript:void(0)" onclick="open('<carlos:encode value='${a["b"]}' context="javaScript"/>'); return false">x</a>
                 <a href='<%= base %>' ONCLICK = go()>x</a>
                 <form action=" JavaScript:send()"><input <c:if test="${a}">checked</c:if> onchange='x("}")'></form>
-                <script>if (a < b) { document.write('<a onclick="c()">'); } setTimeout("d()", 1); // eval(</script>
+                <script>if (a < b) { document.write('<a onclick="c()">'); } setTimeout("d()", 1);
+                // eval(</script>
                 <SCRIPT type="text/javascript">e()</SCRIPT>
                 <script src="<%= base %>/js/f.js"></script>
                 """);

@@ -9,7 +9,6 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.persistence.Entity;
 
 import org.apache.commons.codec.digest.DigestUtils;
 import org.jsoup.nodes.Document;
@@ -21,6 +20,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.BuildInfo;
 
@@ -47,14 +47,6 @@ class PageScriptTagsIntegrationTest {
     public record Settings(String name, List<Integer> sizes, java.time.LocalDate day, Object none) {
     }
 
-    /** Has more columns than a page would show. */
-    @Entity
-    public static class Row {
-        public String getSecret() {
-            return "FAKE secret";
-        }
-    }
-
     @BeforeAll
     static void start() throws Exception {
         server = JspRenderServer.builder(directory)
@@ -67,7 +59,8 @@ class PageScriptTagsIntegrationTest {
                         </head><body data-src="${carlos:fileAddress(pageContext, '/js/fixture/list.js')}"
                             data-integrity="${carlos:fileIntegrity(pageContext, '/js/fixture/list.js')}"
                             data-settings="${carlos:forJsonAttribute(requestScope.settings)}"></body></html>""")
-                .file("/WEB-INF/jsp/fixture/late.jsp", TAGLIB + "<p>out</p><% out.flush(); %><carlos:scriptPolicy/>")
+                .file("/WEB-INF/jsp/fixture/late.jsp", TAGLIB + "<%@ taglib uri=\"jakarta.tags.core\" prefix=\"c\" %><p>out</p><% out.flush(); %>"
+                        + "<c:catch var=\"refusal\"><carlos:scriptPolicy/></c:catch>${refusal.message}")
                 .file("/WEB-INF/jsp/fixture/missing.jsp", TAGLIB + "<carlos:script src=\"${param.src}\"/>")
                 .file("/WEB-INF/jsp/fixture/handler.jsp", TAGLIB + "<carlos:script src=\"/js/fixture/list.js\" onload=\"x()\"/>")
                 .start();
@@ -114,8 +107,8 @@ class PageScriptTagsIntegrationTest {
 
     @Test
     void shouldFail_whenThePolicyComesAfterTheFirstOutput() throws Exception {
-        assertThat(server.render("/WEB-INF/jsp/fixture/late.jsp", request -> { }).failure().orElseThrow())
-                .hasStackTraceContaining("after the first output");
+        // Without c:catch the answer would end here, in the middle of the page.
+        assertThat(server.render("/WEB-INF/jsp/fixture/late.jsp", request -> { }).body()).contains("after the first output");
     }
 
     @Test
@@ -140,9 +133,9 @@ class PageScriptTagsIntegrationTest {
 
     @Test
     void shouldRefuseAnEntity_whereverItIsInTheValue() {
-        for (Object value : List.of(new Row(), List.of(new Row()), Map.of("a", new Row() { }), new Settings("", null, null, new Row()))) {
+        for (Object value : List.of(new Security(), List.of(new Security()), Map.of("a", new Security() { }), new Settings("", null, null, new Security()))) {
             assertThatThrownBy(() -> JsonAttribute.of(value)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("A database entity does not go into a page: " + Row.class.getName());
+                    .hasMessageContaining("A database entity does not go into a page: " + Security.class.getName());
         }
     }
 
