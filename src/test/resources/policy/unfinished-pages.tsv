@@ -451,7 +451,7 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 7	0	0	12	0	0	0	0	WEB-INF/jsp/eform/eformFloatingToolbar/eform_floating_toolbar.jspf
 51	0	6	81	0	0	1	1	WEB-INF/jsp/eform/eformGenerator.jsp
 47	0	3	8	0	0	9	1	WEB-INF/jsp/eform/fieldNoteReport/fieldnotereport.jsp
-81	0	1	2	0	0	5	1	WEB-INF/jsp/eform/fieldNoteReport/fieldnotereportdetail.jsp
+79	0	1	2	0	0	5	1	WEB-INF/jsp/eform/fieldNoteReport/fieldnotereportdetail.jsp
 0	0	1	2	0	0	3	1	WEB-INF/jsp/eform/fieldNoteReport/fieldnoteselect.jsp
 15	0	2	0	0	0	8	1	WEB-INF/jsp/eform/partials/import.jsp
 13	0	2	1	0	0	8	1	WEB-INF/jsp/eform/partials/upload.jsp

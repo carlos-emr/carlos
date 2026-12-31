@@ -9,11 +9,15 @@ package io.github.carlos_emr.carlos.web;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.exception.UserSessionNotFoundException;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
+import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
+import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.fax.action.FaxController;
+import io.github.carlos_emr.carlos.fax.action.FaxPreparationService;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpSessionEvent;
 import org.junit.jupiter.api.AfterEach;
@@ -23,10 +27,15 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
+import java.nio.file.NoSuchFileException;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -123,7 +132,7 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should redact session identifier when session is destroyed")
-    void shouldRedactSessionIdentifier_whenSessionIsDestroyed() {
+    void shouldRedactSessionIdentifier_whenSessionIsDestroyed() throws Exception {
         HttpSession session = mock(HttpSession.class);
         when(session.getId()).thenReturn(RAW_SESSION_ID);
 
@@ -136,11 +145,14 @@ class OscarSessionListenerLoggingUnitTest extends CarlosUnitTestBase {
 
         // Exercise real fax diagnostics after the exact session-destruction sequence
         // that formerly poisoned its static logger in a shared Surefire fork.
+        FaxManager faxes = mock(FaxManager.class);
+        when(faxes.getFaxGatewayAccounts(any())).thenReturn(List.of(new FaxConfig()));
+        FaxPreparationService preparation = mock(FaxPreparationService.class);
+        when(preparation.prepare(any(), any(), any(), any())).thenThrow(new NoSuchFileException("PRIVATE_CLINICAL_PATH"));
         try (var faxLogs = LogCapture.forLogger(FaxController.class)) {
-            FaxController action = mock(FaxController.class, org.mockito.Mockito.CALLS_REAL_METHODS);
-            org.springframework.test.util.ReflectionTestUtils.invokeMethod(action,
-                    "deleteRejectedClaimedFaxFile", "PRIVATE_CLINICAL_PATH\u0000.pdf");
-            assertThat(faxLogs.messages()).anyMatch(message -> message.contains("InvalidPathException"));
+            new FaxController(faxes, preparation, null, null, null).prepare(null, new LoggedInInfo(),
+                    new MockHttpServletRequest(), new MockHttpServletResponse(), new ExtendedModelMap());
+            assertThat(faxLogs.messages()).anyMatch(message -> message.contains("NoSuchFileException"));
             assertThat(faxLogs.messages().toString()).doesNotContain("PRIVATE_CLINICAL_PATH");
             assertThat(faxLogs.events()).allMatch(event -> event.getThrown() == null);
         }

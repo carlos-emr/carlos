@@ -43,7 +43,7 @@ import static org.mockito.Mockito.mock;
 @Tag("integration")
 @Tag("dao")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-class IncomingDocumentPreferencesServiceIntegrationTest extends CarlosTestBase {
+class IncomingDocumentQueuePreferenceIntegrationTest extends CarlosTestBase {
     private static final String QUEUE = UserProperty.INCOMING_DOCUMENT_DEFAULT_QUEUE;
     private static final String VIEW = UserProperty.VIEW_DOCUMENT_AS;
     private static final String OTHER = UserProperty.INCOMING_DOCUMENT_ENTRY_MODE;

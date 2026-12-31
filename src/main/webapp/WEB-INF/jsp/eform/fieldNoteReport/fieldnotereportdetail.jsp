@@ -43,9 +43,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.EFormValue" %>
 <%@ page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.service.FieldNoteDateRange" %>
 
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 

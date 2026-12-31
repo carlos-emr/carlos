@@ -113,7 +113,7 @@ public class PendingDocumentsJspRegressionTest {
         String jsp = Files.readString(PENDING_DOCUMENTS_JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp).contains("/documentManager/ViewShowDocument");
-        assertThat(PageRoutes.of("/documentManager/ViewShowDocument").page("success"))
+        assertThat(PageRoutes.of("/documentManager/ViewShowDocument").page())
                 .isEqualTo("/WEB-INF/jsp/documentManager/showDocument.jsp");
     }
 

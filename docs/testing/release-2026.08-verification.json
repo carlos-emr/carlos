@@ -523,7 +523,7 @@
       "sources": [
         "src/test/java/io/github/carlos_emr/carlos/report/JasperExporterCompatibilityUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/JasperReportTemplatesIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServletUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPrescriptionPdfControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/printing/JasperTemplateFontPolicyUnitTest.java",
         "docs/testing/release-2026.08-main-release-browser-findings.json",
         "scripts/privacy-static-html-metadata-playwright-checks.js",
@@ -16256,7 +16256,7 @@
     "src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp": {
       "reason": "Open the WorkSafeBC correction from preview and settle the invoice without adding whitespace or losing clinical notes, report type or estimate date.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbCorrectionControllerUnitTest.java",
         "scripts/billing-bc-wcb-links-playwright-checks.js"
       ],
       "checks": [
@@ -17678,7 +17678,7 @@
     "src/main/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhubController.java": {
       "reason": "An incomplete document page must expose its warning and allow navigation to later valid inbox results in list and preview modes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhubControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/InboxhubControllerUnitTest.java",
         "scripts/inbox-failure-states-playwright-checks.js"
       ],
       "checks": [
@@ -17692,7 +17692,7 @@
     "src/main/webapp/WEB-INF/jsp/web/inboxhub/InboxhubForm.jsp": {
       "reason": "An incomplete document page must expose its warning and allow navigation to later valid inbox results in list and preview modes.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhubControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/InboxhubControllerUnitTest.java",
         "scripts/inbox-failure-states-playwright-checks.js"
       ],
       "checks": [
@@ -18838,7 +18838,7 @@
       "reason": "A scoped Ontario download checks every historical owner under the publication lock. The tests also cover ambiguous legacy OHIP identities, clinic-wide billing access and independently authorized nonbilling downloads.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnFileAccessServiceIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/util/OscarDownloadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipFileDownloadServiceUnitTest.java",
         "scripts/billing-on-single-site-visibility-playwright-checks.js"
       ],
       "checks": [
@@ -18886,7 +18886,7 @@
     "src/main/java/io/github/carlos_emr/carlos/util/OscarDownload.java": {
       "reason": "Restricted Ontario billers receive the permitted regular file opened under the generation lock or a digest-verified import snapshot. The servlet tests cover busy, missing, denied and replaced files, BC Teleplan and session-issued OBEC.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/util/OscarDownloadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipFileDownloadServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnFileAccessServiceIntegrationTest.java",
         "scripts/billing-on-single-site-visibility-playwright-checks.js"
       ],
@@ -18905,7 +18905,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/ObecControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/service/ObecFileServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/util/OscarDownloadUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipFileDownloadServiceUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -19067,7 +19067,7 @@
       "reason": "An authorized OBEC output must be a member of the server-issued collection in this session. The tests cover bounded eviction, distinct categories, and a forged filename attribute.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/utility/BoundedSessionAttributesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/util/OscarDownloadUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipFileDownloadServiceUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -19651,7 +19651,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java": {
       "reason": "Pins #6270: each BC claim report type (write-off, invoice, accounts receivable, rejected) carries the account provider's initials in acctInit, separate from the treating provider's, and the CSV Account column prints them. Check that S00 never reduces another centre\u2019s local balance. Check that adjusted WCB claims settle under the correction transaction with the same balance rules used for standalone payments.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbCorrectionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcileHistoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BcBillingNativeMariaDbIntegrationTest.java"
       ],
@@ -20044,7 +20044,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxResultsDao.java": {
       "reason": "Pins the default readDocumentResults adapter used by inbox callers whose DAO lacks the explicit-omission read.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/InboxhubControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDaoIntegrationTest.java"
       ],
       "checks": [
@@ -20663,7 +20663,7 @@
     "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreviewController.java": {
       "reason": "Pins the document preview returning its eForm render errors in the viewer's language with unchanged error codes, English by default (#6162).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentPreviewControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/AttachmentWindowUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderMessageUnitTest.java"
       ],
       "checks": [
@@ -21177,7 +21177,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/PrescriptionPdfServlet.java": {
       "reason": "Pins the prescription PDF servlet refusing a missing or malformed satellite clinic address with 400 and no PDF headers, and the packaged route returning a controlled refusal (#6318).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/PrescriptionPdfServletUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPrescriptionPdfClinicUnitTest.java",
         "scripts/error-sanitization-playwright-checks.js"
       ],
       "checks": [
@@ -21217,7 +21217,7 @@
     "src/main/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataController.java": {
       "reason": "Pins the Inbox Hub list reading documents through readDocumentResults with the right bounds, warning when unavailable document rows were omitted, and failing with HTTP 500 rather than publishing partial counts when category counts cannot be read (#6135).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/InboxhubControllerUnitTest.java",
         "scripts/inbox-failure-states-playwright-checks.js"
       ],
       "checks": [
@@ -21844,7 +21844,7 @@
       "reason": "Pins the missing-download-directory warning being rate limited, path-free and raised only for unreadable or unsearchable directories, plus its use by GenericDownload when a backup/report file is missing.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/util/DownloadStorageWarningsUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/util/DownloadMissingFileUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/utility/StoredFileDownloadUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21856,8 +21856,7 @@
     "src/main/java/io/github/carlos_emr/carlos/util/GenericDownload.java": {
       "reason": "Pins backup and report downloads returning 404 without attachment headers when the file or directory is unavailable while still streaming existing files and keeping the invalid-directory refusal.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/util/DownloadMissingFileUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/util/GenericDownloadUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/utility/StoredFileDownloadUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -23762,7 +23761,7 @@
       "reason": "Pins Inbox Hub preview mode surfacing the documents-incomplete notice when an unavailable document row is omitted, and still advancing to later valid documents (#6135).",
       "tests": [
         "scripts/inbox-failure-states-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/ManageInboxhubControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/inboxhub/display/InboxhubControllerUnitTest.java"
       ],
       "checks": [
         "manual-inbox-failure-states",
@@ -24448,9 +24447,9 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanInboundSpecUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbCorrectionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24463,9 +24462,9 @@
       "reason": "WCB correction, view and contact helper cases cover extracting the billing area and subscriber digits from chart contacts.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbCorrectionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24479,9 +24478,9 @@
       "tests": [
         "scripts/billing-bc-wcb-links-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbCorrectionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -24495,9 +24494,9 @@
       "reason": "WCB correction, view and contact helper cases cover extracting the billing area and subscriber digits from chart contacts.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbCorrectionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24555,9 +24554,9 @@
       "reason": "WCB correction, view and contact helper cases cover extracting the billing area and subscriber digits from chart contacts.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/WcbContactPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionWcbControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbCorrectionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCBPhoneUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/wcb/WcbReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -26135,7 +26134,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java": {
       "reason": "PDF servlet tests exercise the form rendering path that consumes clinical contact values.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServletUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPrescriptionPdfControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28699,7 +28698,7 @@
       "reason": "Keep the retired BC Newborn print layout out of CARLOS. The legacy servlet requires a form package, and the original pages retain their newborn field labels.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FormPrintControllerUnitTest.java",
         "scripts/native-form-integrity.test.js"
       ],
       "checks": [
@@ -28714,7 +28713,7 @@
       "reason": "Keep the retired BC Newborn print layout out of CARLOS. The legacy servlet requires a form package, and the original pages retain their newborn field labels.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FormPrintControllerUnitTest.java",
         "scripts/native-form-integrity.test.js"
       ],
       "checks": [
@@ -28729,7 +28728,7 @@
       "reason": "Keep the retired BC Newborn print layout out of CARLOS. The legacy servlet requires a form package, and the original pages retain their newborn field labels.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FormPrintControllerUnitTest.java",
         "scripts/native-form-integrity.test.js"
       ],
       "checks": [
@@ -28744,7 +28743,7 @@
       "reason": "The printed page moved to its carlos-forms package and this file was removed. It must not return, and Print must say that it is not installed.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/FormPrintControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -29178,7 +29177,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/ShownTicksUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/OriginalBcFormSaveIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/FormPrintControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -29191,7 +29190,7 @@
     "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/PrintedAnswers.java": {
       "reason": "The legacy servlet no longer renders answers. It requires an installed package. The package renderer shrinks text to fit or continues the complete answer on an added page.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FormPrintControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/engine/report/PdfReportRendererUnitTest.java"
       ],
       "checks": [

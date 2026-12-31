@@ -18,23 +18,29 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.service.GroupAccessRestrictionService;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupAccessRestrictionDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.MyGroupAccessRestriction;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @Tag("integration")
@@ -48,9 +54,13 @@ class GroupAccessJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static final OscarLogDao AUDIT = mock(OscarLogDao.class);
+    private static Object previousLogDao;
 
     @BeforeAll
     static void startServer() throws Exception {
+        previousLogDao = ReflectionTestUtils.getField(LogAction.class, "oscarLogDao");
+        ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", AUDIT);
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
         MyGroupDao groups = mock(MyGroupDao.class);
@@ -73,6 +83,7 @@ class GroupAccessJspIntegrationTest {
 
     @AfterAll
     static void stopServer() throws Exception {
+        ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", previousLogDao);
         if (server != null) {
             server.close();
         }
@@ -139,14 +150,18 @@ class GroupAccessJspIntegrationTest {
         // A browser leaves the list out of this form: its attribute names another one.
         page.select("[form=chooseGroup]").attr("disabled", "disabled");
 
-        String next = server.press(page.expectFirst("[name=Submit]"))
-                .render(setup -> PageServletFixture.signIn(setup.getSession())).header("Location").orElseThrow();
+        JspRenderServer.RenderedPage saved = server.press(page.expectFirst("[name=Submit]"))
+                .render(setup -> PageServletFixture.signIn(setup.getSession()));
+        assertThat(saved.status()).as(saved.body()).isEqualTo(302);
+        String next = saved.header("Location").orElseThrow();
 
         assertThat(STORED).singleElement().satisfies(row -> {
             assertThat(row.getMyGroupNo()).isEqualTo(GROUP);
             assertThat(row.getProviderNo()).isEqualTo("101");
             assertThat(row.getLastUpdateUser()).isEqualTo("999998");
         });
+        verify(AUDIT).persist(argThat((OscarLog entry) -> entry.getContentId().equals(GROUP)
+                && entry.getProviderNo().equals("999998") && entry.getData().equals("closed to: 101; before: 102")));
         assertThat(ticked(answer(server.open(next.substring(JspRenderServer.CONTEXT_PATH.length()))))).containsExactly("101");
     }
 }

@@ -283,7 +283,7 @@
         "scripts/inboxhub-pages-browser-check.js"
       ],
       "source": "scripts/inboxhub-pages-browser-check.js",
-      "sourceSha256": "0305909679db91427ad29addba461629455b32040180fb46f2be273a884589ed",
+      "sourceSha256": "60730608f6511ab2d6a070df0f4f6e6bf0f5a75d20ee2dbb9e5a77a696f53e53",
       "minimumAssertions": 57
     },
     {
@@ -303,7 +303,7 @@
         "scripts/inboxhub-patients-browser-check.js"
       ],
       "source": "scripts/inboxhub-patients-browser-check.js",
-      "sourceSha256": "cf667f5c7758168f553c97db66b45bec50169251e72c8ef6f48d8057206bcf6f",
+      "sourceSha256": "9df194e76fe7e95ca232590e879bd5a912ade0318f68b3fe6d8ad464a0547013",
       "minimumAssertions": 44
     },
     {
@@ -314,7 +314,7 @@
         "scripts/inbox-classic-list-browser-checks.js"
       ],
       "source": "scripts/inbox-classic-list-browser-checks.js",
-      "sourceSha256": "b4d9f70df6261741289c5669778b2266b98af57e38bb561e18fda0a35bec7bbc",
+      "sourceSha256": "55bdd3f563608cf97527f51cba3da7a7641b26ba0a11e9881c251c54867eb159",
       "minimumAssertions": 4687,
       "requiredCases": [
         "shouldOpenTheToolbarActions_forTheCurrentProvider",
@@ -360,7 +360,7 @@
         "scripts/document-split-keyboard-browser-checks.js"
       ],
       "source": "scripts/document-split-keyboard-browser-checks.js",
-      "sourceSha256": "7580d3a5a599df72f9c9b0086e6ed69dc1145af0addcfa55ef48186c19c133b7",
+      "sourceSha256": "7e85d9df917959ad39d461cb14bc085d2d74f2ea57b227e0dfd0e12db1604beb",
       "minimumAssertions": 292,
       "requiredCases": [
         "shouldChooseAndAddPages_withEnter",
