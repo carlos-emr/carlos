@@ -24,16 +24,15 @@
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 /**
- * The fields of a request to {@link DocumentIntakeUploadController}.
+ * What the document uploader sends with a file.
  *
- * @param method name of the upload operation
- * @param destination where the document goes
- * @param queue number of the queue
+ * @param destination where the document goes: {@code incomingDocs}, or the inboxes with every other value
+ * @param queue number of the document queue
  * @param destFolder folder of the incoming documents
- * @param provider number of the provider the document is routed to
- * @param source label of the source of the upload
+ * @param provider number of the provider whose inbox gets the document
+ * @param source label of the source of the document
  * @since 2026-12-29
  */
-public record DocumentIntakeUploadForm(String method, String destination, String queue, String destFolder,
-        String provider, String source) {
+public record DocumentIntakeUploadForm(String destination, String queue, String destFolder, String provider,
+        String source) {
 }

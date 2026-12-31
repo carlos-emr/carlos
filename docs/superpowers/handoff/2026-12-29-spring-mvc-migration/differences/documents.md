@@ -34,6 +34,10 @@ Everything is read in the source and not run, unless an entry says so. Line numb
   `/previewEForm`, `/previewEncounterForm`, `/previewHrmReport`, `/previewLabReport`, `/previewPreparedPdf`) instead of `/previewDocs` with `method`. The three windows and the prepared PDF answer GET only (405). A missing or
   unreadable number is refused with 400 before a record is read. The log names the record of a preview that failed. Test: `AttachmentWindowUnitTest`, `AttachDocumentJspIntegrationTest`, `scripts/document-preview-retry.test.js`.
   Recordings: the addresses in the window, in consultations, eForms, ticklers and e-mails.
+- documents-12 Uploading documents. The two choices of the page have addresses of their own (`/documentManager/SaveUploadDestination`, `/documentManager/SaveUploadIncomingFolder`, POST) instead of `documentUpload` with `method`;
+  an unknown choice is refused with 400 and not stored. The page says when a choice was not stored (DEF-099). A document that is stored but cannot be put into the inbox or the queue is now reported in the answer: before, a
+  failure in the inbox went only into the log. The inbox and the queue are written together or not at all, and the document stays in both cases. A file that breaks off while it is written leaves nothing behind. Test:
+  `DocumentUploadCleanRoomUnitTest`, `DocumentUploadPreferencesServiceUnitTest`, `UploadedDocumentPersisterIntegrationTest`, `scripts/document-uploader.test.js`. Recordings: the two addresses, table `property`.
 
 ## Found, not changed
 

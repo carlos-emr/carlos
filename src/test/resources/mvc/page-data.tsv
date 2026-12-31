@@ -159,7 +159,7 @@ io.github.carlos_emr.carlos.documentManager.actions.DocumentDeleteController	cat
 io.github.carlos_emr.carlos.documentManager.actions.DocumentDisplayController	curPage:int documentNo:int dpi:String method:String page:int	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController	editDocumentNo:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentInformationController	demographicNo:int documentNo:int term:String	-
-io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController	destFolder:String destination:String method:String provider:String queue:String source:String	-
+io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController	destFolder:String destination:String docFile:MultipartFile filedata:MultipartFile provider:String queue:String source:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentRefileController	categorykey:String demographicID:String doctype:String function:String functionid:String queueId:String refileDocumentNo:String viewstatus:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController	categorykey:String curUser:String doctype:String function:String functionid:String source:String undelDocumentNo:String view:String viewstatus:String	-
 io.github.carlos_emr.carlos.documentManager.actions.EFormPreviewController	demographicNo:int eFormId:int renderApproval:String	-

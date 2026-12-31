@@ -765,11 +765,13 @@
 /documentManager/ManageDocumentViewPage	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentDisplayController#viewPage	right:_edoc:r	-
 /documentManager/PatientName	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentInformationController#patientName	sign-in	-
 /documentManager/SaveAnnotatedDocument	POST	io.github.carlos_emr.carlos.documentManager.actions.SaveAnnotatedDocumentController#execute	sign-in	-
+/documentManager/SaveUploadDestination	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#saveDestination	right:_edoc:w	-
+/documentManager/SaveUploadIncomingFolder	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#saveIncomingFolder	right:_edoc:w	-
 /documentManager/SplitDocument	POST	io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutationController#execute	sign-in	-
 /documentManager/ViewAddEditHtml	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController#editHtml	right:_edoc:w	view:/WEB-INF/jsp/documentManager/addedithtmldocument.jsp
 /documentManager/ViewDocumentBrowser	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentBrowserController#browse	right:_edoc:r	view:/WEB-INF/jsp/documentManager/documentBrowser.jsp
 /documentManager/ViewDocumentReport	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentBrowserController#list	right:_edoc:r	view:/WEB-INF/jsp/documentManager/documentReport.jsp
-/documentManager/ViewDocumentUploader	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.ViewDocumentUploaderController#execute	right:_edoc:w	success=view:/WEB-INF/jsp/documentManager/documentUploader.jsp
+/documentManager/ViewDocumentUploader	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentUploaderController#show	right:_edoc:w	view:/WEB-INF/jsp/documentManager/documentUploader.jsp
 /documentManager/ViewEditDocument	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController#edit	right:_edoc:w	view:/WEB-INF/jsp/documentManager/editDocument.jsp
 /documentManager/ViewHtml5AddDocuments	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController#addSeveral	right:_edoc:w	view:/WEB-INF/jsp/documentManager/html5AddDocuments.jsp
 /documentManager/ViewIncomingDocs	GET	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#show	right:_edoc:r	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
@@ -780,7 +782,7 @@
 /documentManager/addEditHtml	POST	io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController#addEditHtml	right:_edoc:w	failed=view:/WEB-INF/jsp/documentManager/addedithtmldocument.jsp
 /documentManager/addLink	POST	io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController#addLink	right:_edoc:w	failed=view:/WEB-INF/jsp/documentManager/documentReport.jsp
 /documentManager/combinePDFs	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.CombinePDFController#execute	right:_edoc:w	success=view:/WEB-INF/jsp/documentManager/documentReport.jsp
-/documentManager/documentUpload	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#execute	right:_edoc:w uploads	input=view:/WEB-INF/jsp/documentManager/uploadRejected.jsp
+/documentManager/documentUpload	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#upload	right:_edoc:w uploads	-
 /documentManager/inboxManage	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController#execute	sign-in	dms_index=view:/WEB-INF/jsp/oscarMDS/Index.jsp dms_page=view:/WEB-INF/jsp/oscarMDS/Page.jsp document_in_queues=view:/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp error=view:/WEB-INF/jsp/error/errorpage.jsp
 /documentManager/removeUnavailableHrm	POST	io.github.carlos_emr.carlos.documentManager.actions.RemoveUnavailableHrmController#execute	right:_con:w	-
 /dxCodeSearchICD10JSON	GET,POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController#searchICD10	right:_dxresearch,_rx,_billing,_report,_admin.reporting:r	-

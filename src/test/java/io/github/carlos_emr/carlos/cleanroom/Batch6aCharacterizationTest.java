@@ -78,6 +78,8 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
 
     private static final String VIEW_UPLOADER_ACTION = "documentManager/ViewDocumentUploader";
     private static final String UPLOAD_ACTION = "documentManager/documentUpload";
+    private static final String SAVE_DESTINATION = "documentManager/SaveUploadDestination";
+    private static final String SAVE_FOLDER = "documentManager/SaveUploadIncomingFolder";
     private static final String SPLIT_ACTION = "documentManager/SplitDocument";
     private static final String VIEW_SPLIT_ACTION = "oscarMDS/ViewSplit";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -132,6 +134,8 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     void shouldDeclareExternalRoutes_forDocuments() {
         assertThat(PageRoutes.has("/" + VIEW_UPLOADER_ACTION)).isTrue();
         assertThat(PageRoutes.has("/" + UPLOAD_ACTION)).isTrue();
+        assertThat(PageRoutes.has("/" + SAVE_DESTINATION)).isTrue();
+        assertThat(PageRoutes.has("/" + SAVE_FOLDER)).isTrue();
         assertThat(PageRoutes.has("/" + SPLIT_ACTION)).isTrue();
         assertThat(PageRoutes.has("/" + VIEW_SPLIT_ACTION)).isTrue();
     }
@@ -146,9 +150,8 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     @Test
     void shouldReturn405WithAllowPost_whenUploadCalledWithGet() throws Exception {
         request.setMethod("GET");
-        String result = answer(UPLOAD_ACTION);
+        answer(UPLOAD_ACTION);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager);
@@ -157,43 +160,30 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     @Test
     void shouldThrowSecurityException_whenUploadPostLacksEdocWritePrivilege() throws Exception {
         request.setMethod("POST");
-        request.setParameter("method", "unknownUploadOperation");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(false);
         assertThatThrownBy(() -> answer(UPLOAD_ACTION)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(userPropertyDao);
     }
 
     @Test
-    void shouldReturn400_whenUploadCalledWithUnknownMethod() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("method", "unknownUploadOperation");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
-        String result = answer(UPLOAD_ACTION);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-    }
-
-    @Test
     void shouldReturn400_whenUploadDestinationOutsideAllowlist() throws Exception {
         request.setMethod("POST");
-        request.setParameter("method", "setUploadDestination");
         request.setParameter("destination", "arbitraryDir");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
-        String result = answer(UPLOAD_ACTION);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThatThrownBy(() -> answer(SAVE_DESTINATION)).isInstanceOfSatisfying(ResponseStatusException.class,
+                refused -> assertThat(refused.getStatusCode().value()).isEqualTo(400));
         verifyNoInteractions(userPropertyDao);
     }
 
     @Test
     void shouldIgnoreClientUserNo_whenSavingUploadDestination() throws Exception {
         request.setMethod("POST");
-        request.setParameter("method", "setUploadDestination");
         request.setParameter("destination", UserProperty.INCOMINGDOCS);
         request.setParameter("user_no", "attacker999");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+
+        when(userPropertyDao.lockProviderPreferences("999998")).thenReturn(true);
 
         List<String[]> savedProps = new ArrayList<>();
         doAnswer(inv -> {
@@ -206,7 +196,7 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
             return null;
         }).when(userPropertyDao).saveProp(anyString(), anyString(), anyString());
 
-        answer(UPLOAD_ACTION);
+        answer(SAVE_DESTINATION);
 
         assertThat(savedProps).hasSize(1);
         assertThat(savedProps.get(0)[0]).isEqualTo("999998");
@@ -217,23 +207,22 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     @Test
     void shouldReturn400_whenIncomingFolderOutsideAllowlist() throws Exception {
         request.setMethod("POST");
-        request.setParameter("method", "setUploadIncomingDocumentFolder");
         request.setParameter("destFolder", "../etc");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
-        String result = answer(UPLOAD_ACTION);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThatThrownBy(() -> answer(SAVE_FOLDER)).isInstanceOfSatisfying(ResponseStatusException.class,
+                refused -> assertThat(refused.getStatusCode().value()).isEqualTo(400));
         verifyNoInteractions(userPropertyDao);
     }
 
     @Test
     void shouldIgnoreClientUserNo_whenSavingIncomingFolder() throws Exception {
         request.setMethod("POST");
-        request.setParameter("method", "setUploadIncomingDocumentFolder");
         request.setParameter("destFolder", "Fax");
         request.setParameter("user_no", "attacker999");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
+
+        when(userPropertyDao.lockProviderPreferences("999998")).thenReturn(true);
 
         List<String[]> savedProps = new ArrayList<>();
         doAnswer(inv -> {
@@ -246,7 +235,7 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
             return null;
         }).when(userPropertyDao).saveProp(anyString(), anyString(), anyString());
 
-        answer(UPLOAD_ACTION);
+        answer(SAVE_FOLDER);
 
         assertThat(savedProps).hasSize(1);
         assertThat(savedProps.get(0)[0]).isEqualTo("999998");
