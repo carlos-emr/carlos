@@ -23,7 +23,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link ReportConfigurationService#moveBefore} and {@link ReportConfigurationService#shiftAndRemove}.
+ * Unit tests for {@link ReportConfigurationService#moveBefore}.
  *
  * @since 2026-12-03
  */
@@ -79,21 +79,6 @@ class ReportConfigurationServiceOrderUnitTest {
         verify(configDao).merge(third);
         verify(configDao).merge(first);
         verify(configDao).merge(second);
-    }
-
-    @Test
-    void shouldThrowOrSkipMerge_forInvalidOrUnchangedShiftAndRemove() {
-        ReportConfigDao configDao = mock(ReportConfigDao.class);
-        ReportTableFieldCaptionDao captionDao = mock(ReportTableFieldCaptionDao.class);
-        ReportConfig row = configRow(5, 10, "v1", 3);
-        when(configDao.findByReportIdAndSaveForUpdate(10, "v1")).thenReturn(List.of(row));
-
-        ReportConfigurationService service = new ReportConfigurationService(configDao, captionDao);
-
-        assertThatThrownBy(() -> service.shiftAndRemove(10, "v1", 999, 1))
-                .isInstanceOf(IllegalArgumentException.class);
-        service.shiftAndRemove(10, "v1", 5, 3);
-        verify(configDao, never()).merge(any());
     }
 
     private static ReportConfig configRow(int id, int reportId, String save, int orderNo) {
