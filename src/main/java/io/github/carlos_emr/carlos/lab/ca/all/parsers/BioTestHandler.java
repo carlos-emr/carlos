@@ -45,7 +45,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
-import io.github.carlos_emr.carlos.commn.model.Hl7TextMessageInfo;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
@@ -79,12 +79,25 @@ public class BioTestHandler implements MessageHandler {
     }
 
     public void init(String hl7Body) throws HL7Exception {
+        init(hl7Body, null);
+    }
 
+    void init(String hl7Body, Integer selectedLab) throws HL7Exception {
         Parser p = new PipeParser();
         p.setValidationContext(new NoValidation());
-        msg = (ORU_R01) p.parse(hl7Body.replaceAll("\n", "\r\n"));
-
-        ArrayList<String> labs = getMatchingBioTestLabs(hl7Body);
+        // A message body alone cannot establish which chart owns the selected copy.
+        List<String> labs = new ArrayList<>();
+        if (selectedLab != null) {
+            String chain = Hl7textResultsData.getMatchingLabs(selectedLab.toString());
+            if (chain.contains(",")) {
+                var versions = java.util.Arrays.stream(chain.split(",")).map(Integer::valueOf).toList();
+                var dao = SpringUtils.getBean(Hl7TextInfoDao.class);
+                for (String encoded : dao.findEarlierBioTestMessages(selectedLab, versions)) {
+                    labs.add(new String(Base64.decodeBase64(encoded), StandardCharsets.UTF_8));
+                }
+            }
+        }
+        labs.add(hl7Body);
         headers = new ArrayList<String>();
         obrSegMap = new LinkedHashMap<OBR, ArrayList<OBX>>();
         obrSegKeySet = new ArrayList<OBR>();
@@ -119,41 +132,6 @@ public class BioTestHandler implements MessageHandler {
 
             }
         }
-    }
-
-    private ArrayList<String> getMatchingBioTestLabs(String hl7Body) {
-        Base64 base64 = new Base64(0);
-        ArrayList<String> ret = new ArrayList<String>();
-        int monthsBetween = 0;
-        Hl7TextInfoDao hl7TextInfoDao = (Hl7TextInfoDao) SpringUtils.getBean(Hl7TextInfoDao.class);
-
-        try {
-            List<Hl7TextMessageInfo> matchingLabs = hl7TextInfoDao.getMatchingLabs(hl7Body);
-            for (Hl7TextMessageInfo l : matchingLabs) {
-                Date dateA = UtilDateUtilities.StringToDate(l.labDate_A, "yyyy-MM-dd hh:mm:ss");
-                Date dateB = UtilDateUtilities.StringToDate(l.labDate_B, "yyyy-MM-dd hh:mm:ss");
-                if (dateA.before(dateB)) {
-                    monthsBetween = UtilDateUtilities.getNumMonths(dateA, dateB);
-                } else {
-                    monthsBetween = UtilDateUtilities.getNumMonths(dateB, dateA);
-                }
-                if (monthsBetween < 4) {
-                    ret.add(new String(base64.decode(l.message), StandardCharsets.UTF_8));
-                }
-                if (l.lab_no_A == l.lab_no_B)
-                    break;
-            }
-
-
-        } catch (Exception e) {
-            logger.error("Exception in HL7 getMatchingLabs: ", e);
-        }
-
-        // if there have been no labs added to the database yet just return this
-        // lab
-        if (ret.size() == 0)
-            ret.add(hl7Body);
-        return ret;
     }
 
     public String getMsgType() {

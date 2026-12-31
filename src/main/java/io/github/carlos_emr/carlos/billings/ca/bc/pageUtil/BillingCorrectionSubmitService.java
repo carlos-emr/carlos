@@ -102,6 +102,12 @@ public class BillingCorrectionSubmitService {
         return b == null ? null : rowState(b, billingDetailDao.findAllIncludingDeletedByBillingNo(billingNo));
     }
 
+    /** The validation page must authorize the stored invoice patient, never a posted patient. */
+    public Integer invoicePatient(int billingNo) {
+        Billing bill = billingDao.find(billingNo);
+        return bill == null ? null : bill.getDemographicNo();
+    }
+
     /**
      * Applies a reviewed correction to its invoice.
      *

@@ -43,6 +43,7 @@ import java.util.Map;
 import java.util.Vector;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 
@@ -455,21 +456,8 @@ public class Prevention {
     }
 
     private int getNumMonths(Date dStart, Date dEnd) {
-        if (dStart == null || dEnd == null)
-            return -1;
-        int i = 0;
-        log.debug("Getting the number of months between " + getStrDate(dStart) + " and " + getStrDate(dEnd));
-        Calendar calendar = Calendar.getInstance();
-        calendar.setTime(dStart);
-        while (calendar.getTime().before(dEnd) || calendar.getTime().equals(dEnd)) {
-            calendar.add(Calendar.MONTH, 1);
-            i++;
-        }
-        i--;
-        if (i < 0) {
-            i = 0;
-        }
-        return i;
+        if (dStart == null || dEnd == null) return -1;
+        return UtilDateUtilities.getNumMonths(dStart, dEnd);
     }
 
     private int getNumMonths(Calendar dStart, Calendar dEnd) {
@@ -478,18 +466,7 @@ public class Prevention {
 
     private int getNumYears(Date dStart, Date dEnd) {
         if (dStart == null || dEnd == null) return -1;
-        int i = 0;
-        Calendar calendar = Calendar.getInstance();
-        calendar.setTime(dStart);
-        while (calendar.getTime().before(dEnd) || calendar.getTime().equals(dEnd)) {
-            calendar.add(Calendar.MONTH, 12);
-            i++;
-        }
-        i--;
-        if (i < 0) {
-            i = 0;
-        }
-        return i;
+        return UtilDateUtilities.getNumMonths(dStart, dEnd) / 12;
     }
 
     private int getNumDays(Date dStart, Date dEnd) {

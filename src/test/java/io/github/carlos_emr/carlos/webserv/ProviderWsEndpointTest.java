@@ -84,6 +84,8 @@ class ProviderWsEndpointTest extends CarlosSoapTestBase {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(billingPolicy.hasPrivilege(mockLoggedInInfo, "_pref", "r", null)).thenReturn(true);
         when(mockProvider.getProviderNo()).thenReturn("999998");
+        when(billingPolicy.hasPrivilege(mockLoggedInInfo, "_admin", "r", null)).thenReturn(true);
+        when(mockProvider.getComments()).thenReturn("<xml_p_slppassword>FAKE</xml_p_slppassword>");
         when(mockProvider.getFirstName()).thenReturn("Test");
         when(mockProvider.getLastName()).thenReturn("Doctor");
     }
@@ -112,12 +114,14 @@ class ProviderWsEndpointTest extends CarlosSoapTestBase {
         for (ProviderTransfer response : List.of(proxy.getLoggedInProviderTransfer(), proxy.getProviders2(true)[0],
                 proxy.getProviders(true)[0])) {
             assertThat(response.getProviderNo()).isEqualTo("999998");
+            assertThat(response.getComments()).isNull();
             assertThat(response.getBillingNo()).isEqualTo("FAKE-BILLING");
             assertThat(response.getOhipNo()).isEqualTo("FAKE-OHIP");
             assertThat(response.getRmaNo()).isEqualTo("FAKE-RMA");
             assertThat(response.getHsoNo()).isEqualTo("FAKE-HSO");
         }
         verify(billingPolicy).hasPrivilege(eq(mockLoggedInInfo), eq("_pref"), eq("r"), isNull());
+        verify(billingPolicy, org.mockito.Mockito.times(2)).hasPrivilege(mockLoggedInInfo, "_admin", "r", null);
         verifyNoMoreInteractions(billingPolicy);
     }
 

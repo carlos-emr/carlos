@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader;
@@ -86,6 +87,7 @@ class BillingOnHistoryViewModelAssemblerUnitTest {
         securityInfoManager = mock(SecurityInfoManager.class);
         claimLoader = mock(BillingOnClaimLoader.class);
         loggedInInfo = mock(LoggedInInfo.class);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 1)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
                 .thenReturn(true);
     }
@@ -119,9 +121,8 @@ class BillingOnHistoryViewModelAssemblerUnitTest {
     }
 
     @Test
-    void shouldRaisePatientNameUnavailable_whenDemographicLookupFails() {
-        when(demographicManager.getDemographic(any(LoggedInInfo.class), anyInt()))
-                .thenThrow(new SecurityException("scoped out"));
+    void shouldRaisePatientNameUnavailable_whenClerkLacksDemographicRead() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", "1")).thenReturn(false);
         when(claimLoader.getBillingHist(anyString(), anyInt(), anyInt(), any()))
                 .thenReturn(List.of());
 
@@ -233,5 +234,12 @@ class BillingOnHistoryViewModelAssemblerUnitTest {
         // hazard render as a clean row.
         assertThat(vm.isPartial()).isTrue();
         assertThat(vm.getRows()).hasSize(1);
+    }
+
+    @Test
+    void shouldRefuseHistory_whenPatientIsLocked() {
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 1)).thenReturn(false);
+        assertThatThrownBy(() -> newAssembler().assemble(loggedInInfo, "1")).isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(claimLoader, demographicManager);
     }
 }

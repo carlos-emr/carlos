@@ -36,7 +36,6 @@
     Since 2026.08, generated days are visible without requiring a session cache entry.
 --%>
 <%! boolean bMultisites = io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable(); %>
-<%! String[] bgColors; %>
 
 <%@ page import="java.util.*, io.github.carlos_emr.*, java.lang.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -160,6 +159,7 @@
                                     ? true
                                     : props.getProperty("scheduleSiteID", "").equals("") ? false : true;
                             String[] siteList;
+                            String[] bgColors = null;
                             if (bMultisites) {
                                 //multisite starts =====================
                                 SiteDao siteDao = (SiteDao) WebApplicationContextUtils.getWebApplicationContext(application).getBean(SiteDao.class);

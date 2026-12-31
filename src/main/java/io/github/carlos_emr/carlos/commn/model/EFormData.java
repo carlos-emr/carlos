@@ -99,6 +99,18 @@ public class EFormData extends AbstractModel<Integer> implements Serializable {
     @Column(name = "form_provider")
     private String providerNo;
 
+    /** Authenticated stamp signer, independent of the provider who last saved this revision. */
+    @Column(name = "stamp_signer")
+    private String stampSigner;
+
+    public String getStampSigner() {
+        return stampSigner;
+    }
+
+    public void setStampSigner(String stampSigner) {
+        this.stampSigner = stampSigner;
+    }
+
     @Column(name = "form_data", columnDefinition = "longtext")
     private String formData;
 

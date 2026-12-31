@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "16b9ac681e22ad408a6b3598682a33ec4dd9fcbe",
+  "comparisonSha256": "06ebf90268b65c49183fa682facdcb9c60af4711f417af681b05725fa49e8489",
+  "baselineCommit": "0d26a719669d1f4b5250d24e1b69861313b36228",
+  "baselineSourceTree": "16b9ac681e22ad408a6b3598682a33ec4dd9fcbe",
+  "baselineReportSha256": "61a6c7c727581e8d9b1a063c023792b91fd844c8c105d18fabbb937882adb717",
+  "baselineLane": "JDK 25 focused saved form XML, image rendering, clinic logo and EBS transport tests (206 passed, local OpenSAML exclusion)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSavedFormXml.java": {
+      "executableLines": 59,
+      "lines": 98.30508474576271,
+      "instructions": 98.1549815498155,
+      "branches": 96.15384615384616,
+      "sourceBlob": "bed0730db4d2969bce8d445e2d445bb651a23315"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/ebs/client/ng/EdtClientBuilder.java": {
+      "executableLines": 73,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ca5e24dd851e45503816c69c9948029e3097c748"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/ui/servlet/ImageRenderingServlet.java": {
+      "executableLines": 191,
+      "lines": 76.43979057591623,
+      "instructions": 80.46132971506105,
+      "branches": 68.4931506849315,
+      "sourceBlob": "f8e24b6928635633d365eb9affaa799ed3e2c7f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ClinicLogoUtility.java": {
+      "executableLines": 94,
+      "lines": 90.42553191489361,
+      "instructions": 93.44729344729345,
+      "branches": 85.29411764705883,
+      "sourceBlob": "68fb375b3f4eaa3d9f85874343f94cc0273856ce"
+    }
+  }
+}

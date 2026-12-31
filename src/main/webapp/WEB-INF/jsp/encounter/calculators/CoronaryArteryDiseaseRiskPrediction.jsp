@@ -381,7 +381,7 @@
                 if (Total > 14) {
                     riskLvl = "HIGH";
                     lipidLvl = "LDL-C Level(mmol/L) - < 2.0           \n* TC/HDL-C Ratio - < 4.0\n";
-                } else if (Total < 13) {
+                } else if (Total < 12) {
                     riskLvl = "LOW";
                     lipidLvl = "LDL-C Level(mmol/L) - < 5.0           \n* TC/HDL-C Ratio - < 6.0\n";
                 } else {
@@ -568,7 +568,7 @@
                     var CellStyle = document.getElementById('cellR' + cellID).style;
                     CellStyle.background = "#ff0000"; // otherwise, color it blue
                     CellStyle.color = "#000000";
-                } else if (Total < 13) {
+                } else if (Total < 12) {
                     var CellStyle = document.getElementById('cellL' + cellID).style;
                     CellStyle.background = "#99FF00"; // otherwise, color it blue
                     CellStyle.color = "#000000";

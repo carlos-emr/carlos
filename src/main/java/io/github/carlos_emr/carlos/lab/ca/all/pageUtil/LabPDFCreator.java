@@ -47,7 +47,6 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -56,7 +55,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.openpdf.text.*;
 import org.openpdf.text.Font;
 import org.openpdf.text.Rectangle;
-import org.openpdf.text.html.simpleparser.HTMLWorker;
+import org.jsoup.Jsoup;
 import org.openpdf.text.pdf.*;
 import org.openpdf.text.pdf.events.PdfPageEventForwarder;
 import org.openrtf.text.rtf.RtfWriter2;
@@ -590,8 +589,9 @@ public class LabPDFCreator extends PdfPageEventHelper {
 							obrFlag = true;
 						}
 
-                        // Rows of one test show its name once; without a code only the name tells two tests apart.
-                        boolean anotherName = k > 0 && StringUtils.isBlank(handler.getOBXCode(j, k))
+                        // Epsilon uses the section as its identifier, even for different tests (FOB1, FOB2, FOB3).
+                        boolean anotherName = k > 0 && ("EPSILON".equals(handler.getMsgType())
+                                || StringUtils.isBlank(handler.getOBXCode(j, k)))
                                 && !obxName.equals(MessageHandler.displayName(handler, j, k - 1, "Unnamed test"));
 
                         // add the obx results and info
@@ -903,7 +903,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
 				}
 
 				// add obr comments
-				if (header.equals(handler.getOBRCommentHeader(j))) {
+				if (!"EPSILON".equals(handler.getMsgType()) && header.equals(handler.getOBRCommentHeader(j))) {
 					// Every comment row spans the whole results table. The span is fixed here and
 					// set again on every pass: reading it back from the shared cell shrank it by
 					// one column per comment, so later comments shared rows and drifted.
@@ -923,27 +923,9 @@ public class LabPDFCreator extends PdfPageEventHelper {
                             }
 
                             if (handler.getMsgType().equals("TRUENORTH")) {
-                                try {
-                                    Phrase phrase = PdfFonts.phrase("", font);
-                                    StringReader strReader = new StringReader(handler.getOBRComment(j, k));
-                                    List<Element> parsed = HTMLWorker.parseToList(strReader, null);
-                                    strReader.close();
-                                    // parseToList returns elements, not strings: the former String
-                                    // cast threw and failed the whole lab PDF for a TRUENORTH report
-                                    // with an OBR comment (#5046). Keep each element's text.
-                                    for (Element element : parsed) {
-                                        for (Element part : element.getChunks()) {
-                                            if (part instanceof Chunk chunk) {
-                                                PdfFonts.addText(phrase, chunk.getContent(), font);
-                                            }
-                                        }
-                                        PdfFonts.addText(phrase, "\n", font);
-                                    }
-                                    cell.setPhrase(phrase);
-                                } catch (Exception e) {
-                                    throw new ExceptionConverter(e);
-                                }
-
+                                // Parse a fragment offline. The PDF HTML parser can fetch images from untrusted URLs.
+                                String text = Jsoup.parseBodyFragment(handler.getOBRComment(j, k)).text();
+                                cell.setPhrase(PdfFonts.phrase(text, font));
                             } else {
                                 cell.setColspan(1);
                                 cell.setPhrase(PdfFonts.phrase("", font));

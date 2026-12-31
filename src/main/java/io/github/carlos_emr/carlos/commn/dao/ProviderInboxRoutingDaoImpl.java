@@ -213,7 +213,8 @@ public class ProviderInboxRoutingDaoImpl extends AbstractDaoImpl<ProviderInboxIt
                 String frwdProvider = rules.getFrwdProviderNo();
 
                 if (frwdProvider == null || frwdProvider.isBlank()) throw new IllegalArgumentException("Missing forwarding recipient");
-                pending.add(frwdProvider);
+                // "0" marks a filing preference without a forwarding destination.
+                if (!"0".equals(frwdProvider)) pending.add(frwdProvider);
                 if (status != null && status.equals("F"))
                     fileForMainProvider = true;
             }

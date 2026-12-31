@@ -138,17 +138,8 @@ public class ForwardingRules2Action extends ActionSupport {
                 // check if there rules are set to forward the labs
                 if (temp == null || temp.size() <= 0) {
                     // insert a new rule setting the status to final without forwarding
-                    if (status.equals("F")) {
-                        IncomingLabRules r = new IncomingLabRules();
-                        r.setProviderNo(providerNo);
-                        r.setStatus(status);
-                        r.setFrwdProviderNo("0");
-                        dao.persist(r);
-
-                        logger.info("Inserted forwarding rule id={}", LogSafe.sanitizeObject(r.getId()));
-
-                        // clear the rules if there is no forwarding and the user sets the
-                        // status to New... since this is the default
+                    if ("F".equals(status)) {
+                        ensureDirectFiling(providerNo);
                     } else if (!clearRules(providerNo)) {
 
                         logger.info("Unable to clear rules...");
@@ -211,29 +202,27 @@ public class ForwardingRules2Action extends ActionSupport {
             CarlosProperties props = CarlosProperties.getInstance();
             String autoFileLabs = props.getProperty("AUTO_FILE_LABS");
 
-            ForwardingRules fr = new ForwardingRules();
-            String status = fr.getStatus(providerNo);
-
-
-            if (autoFileLabs != null && autoFileLabs.equalsIgnoreCase("yes") && status.equals("F")) {
-                for (IncomingLabRules result : dao.findByProviderNoAndFrwdProvider(providerNo, remProviderNum)) {
-                    result.setArchive("1");
-                    dao.merge(result);
-                }
-                IncomingLabRules r = new IncomingLabRules();
-                r.setProviderNo(providerNo);
-                r.setStatus("F");
-                dao.persist(r);
-            } else {
-                for (IncomingLabRules result : dao.findByProviderNoAndFrwdProvider(providerNo, remProviderNum)) {
-                    result.setArchive("1");
-                    dao.merge(result);
-                }
+            String status = new ForwardingRules().getStatus(providerNo);
+            for (IncomingLabRules result : dao.findByProviderNoAndFrwdProvider(providerNo, remProviderNum)) {
+                result.setArchive("1");
+                dao.merge(result);
+            }
+            if ("yes".equalsIgnoreCase(autoFileLabs) && "F".equals(status)) {
+                ensureDirectFiling(providerNo);
             }
         } catch (Exception e) {
             logger.error("Could not remove a provider from forwarding rules{}", LogSafe.exceptionTrace(e));
             return false;
         }
         return true;
+    }
+
+    private void ensureDirectFiling(String providerNo) {
+        if (!dao.findCurrentByProviderNo(providerNo).isEmpty()) return;
+        IncomingLabRules rule = new IncomingLabRules();
+        rule.setProviderNo(providerNo);
+        rule.setStatus("F");
+        rule.setFrwdProviderNo("0");
+        dao.persist(rule);
     }
 }

@@ -543,9 +543,11 @@
                 var selectedOption = cvcNameEl ? cvcNameEl.options[cvcNameEl.selectedIndex] : null;
                 var cvcNameVal = selectedOption ? selectedOption.value : undefined;
                 var cvcLot = document.getElementById('cvcLot');
-                if (cvcNameVal !== undefined && cvcNameVal != -1 && cvcLot && cvcLot.style.display !== 'none') {
-                    document.getElementById('lot').value = cvcLot.value;
+                if (cvcNameVal !== undefined && cvcNameVal !== '-1') {
                     document.getElementById('name').value = selectedOption.text;
+                    if (cvcLot && cvcLot.style.display !== 'none') {
+                        document.getElementById('lot').value = cvcLot.value;
+                    }
                 }
             }
 

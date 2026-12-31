@@ -245,9 +245,9 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
     void shouldWithholdFluEligibilityAndKeepConfirmedDoses_whenAHistoryContainsAnIneligibleEvent() throws Exception {
         Prevention administered = fluShot(9001, "2026-10-10");
         Prevention ineligible = fluShot(9002, "2026-10-22");
-        when(ineligible.isIneligible()).thenReturn(true);
+        when(ineligible.getRefusedRawValue()).thenReturn(2);
         Prevention refused = fluShot(9003, "2026-10-23");
-        when(refused.isRefused()).thenReturn(true);
+        when(refused.getRefusedRawValue()).thenReturn(1);
         when(preventionDao.findByTypeAndDemoNo("Flu", UP_TO_DATE)).thenReturn(List.of(administered));
         when(preventionDao.findByTypeAndDemoNo("Flu", UNREADABLE)).thenReturn(List.of(administered, ineligible, refused));
         when(preventionDao.findByTypeAndDemoNo("Flu", NO_HISTORY)).thenReturn(List.of(ineligible));
@@ -278,7 +278,7 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         senior.setYearOfBirth("2000");
         Prevention given = fluShot(9001, "2026-09-10");
         Prevention ineligible = fluShot(9002, "2026-10-10");
-        when(ineligible.isIneligible()).thenReturn(true);
+        when(ineligible.getRefusedRawValue()).thenReturn(2);
         when(preventionDao.findByTypeAndDemoNo("Flu", UP_TO_DATE)).thenReturn(List.of(given, ineligible));
 
         var report = new FluReport().runReport(user, patients(), day("2026-11-01"));
@@ -294,9 +294,9 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldShowOnlyTheLastDocumentedFluDoseDateWhenThePatientLaterRefuses() throws Exception {
         Prevention external = fluShot(9001, "2026-09-10");
-        when(external.isCompletedExternally()).thenReturn(true);
+        when(external.getRefusedRawValue()).thenReturn(3);
         Prevention refused = fluShot(9002, "2026-10-23");
-        when(refused.isRefused()).thenReturn(true);
+        when(refused.getRefusedRawValue()).thenReturn(1);
         when(preventionDao.findByTypeAndDemoNo("Flu", UP_TO_DATE)).thenReturn(List.of(external, refused));
         when(preventionDao.findByTypeAndDemoNo("Flu", NO_HISTORY)).thenReturn(List.of(refused));
 

@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
+
 # Contributing to CARLOS EMR
 
 We heartily welcome any and all contributions that help make CARLOS a better EMR for the
@@ -455,7 +458,7 @@ Every code change must follow these security practices:
   (e.g., `AddTickler2Action.java`). See existing actions for examples.
 - **Spring Integration**: Use `SpringUtils.getBean()` for dependency injection
 - **Package namespace**: All new code uses `io.github.carlos_emr.carlos.*`
-- **Copyright headers**: New files use the CARLOS project header
+- **File headers**: New files use the CARLOS project header
   (see `docs/copyright-header-carlos.md`). Never remove existing copyright notices from
   modified files - this is required by the GPL.
 
@@ -481,6 +484,10 @@ struggle in silence. We plan to enable GitHub Discussions in the future for broa
 conversation.
 
 ## License
+
+The CARLOS Contributors license this guide under
+[Creative Commons Attribution 4.0 International (CC BY 4.0)](LICENSES/CC-BY-4.0.txt).
+Code samples retain the licenses of their sources.
 
 CARLOS as a project is licensed under GPL-2.0-or-later. Refer to individual file headers for
 further license and copyright information. See [COPYING.md](COPYING.md) for the full
