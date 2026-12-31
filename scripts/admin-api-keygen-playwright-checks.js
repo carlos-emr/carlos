@@ -3,7 +3,7 @@
 /*
  * REST client and lab key administration (coverage plan admin-api-keygen).
  * User path: Schedule ▸ Administration ▸ Integration ▸ REST Clients (admin/ViewApiClients
- * in #myFrame, driving admin/api/clientManage) ▸ Add New ▸ Add Client, row delete icon;
+ * in #myFrame, driving admin/api/clientManageList, …Add and …Delete) ▸ Add New ▸ Add Client, row delete icon;
  * System Management ▸ Key Pair Generator (admin/ViewKeygenKeyManager) ▸ Service Name
  * (admin/keygen/getPublicKey) ▸ Update Matching Professional Specialist / Create New Key.
  * Asserted: a client round-trips to ServiceClient with the listed key, URI and TTL and a
@@ -28,12 +28,8 @@ const {runWorkflow, expectValue} = require('./lib/workflow-session');
 
 const TIMEOUT = 20000;
 
-const isClientManage = method => response => {
-  const url = new URL(response.url());
-  if (!url.pathname.endsWith('/admin/api/clientManage')) return false;
-  const body = response.request().postData() || '';
-  return (url.searchParams.get('method') || new URLSearchParams(body).get('method')) === method;
-};
+const isClientManage = operation => response =>
+  new URL(response.url()).pathname.endsWith(`/admin/api/clientManage${operation}`);
 
 async function workflow(s) {
   const creationOnly = process.env.API_KEYGEN_CREATION_ONLY === 'true';
@@ -95,7 +91,7 @@ async function workflow(s) {
     await clients.locator('#clientURI').fill(clientUri);
     await clients.locator('#lifetime').fill('3600');
     const [response] = await Promise.all([
-      admin.waitForResponse(isClientManage('add'), {timeout: TIMEOUT}),
+      admin.waitForResponse(isClientManage('Add'), {timeout: TIMEOUT}),
       clients.locator('.ui-dialog:has(#new-form)').getByRole('button', {name: 'Add Client', exact: true}).click(),
     ]);
     h.assert(response.status() === 200 && response.request().method() === 'POST', 'Add Client did not POST successfully');
@@ -110,7 +106,7 @@ async function workflow(s) {
       await clients.locator('#clientTable').waitFor({timeout: TIMEOUT});
       await idle(clients);
       h.assert(await clientRow().count() === 0, 'An owned client was listed before it was created');
-      const listed = admin.waitForResponse(isClientManage('list'), {timeout: TIMEOUT});
+      const listed = admin.waitForResponse(isClientManage('List'), {timeout: TIMEOUT});
       const result = await addClient(clientName);
       h.assert(result.success === true && result.error === '', 'Add Client did not report success');
       responseBodies.push(await (await listed).text());
@@ -146,7 +142,7 @@ async function workflow(s) {
     });
     await s.step('a GET delete is refused with 405 and leaves the client', async () => {
       // Negative probe only, after the positive path ran through the UI.
-      const response = await authenticatedProbe(s, `${s.config.baseUrl}/admin/api/clientManage?method=delete&id=${clientId}`,
+      const response = await authenticatedProbe(s, `${s.config.baseUrl}/admin/api/clientManageDelete?id=${clientId}`,
         {maxRedirects: 0, failOnStatusCode: false});
       h.assert(response.status() === 405, `A GET delete answered HTTP ${response.status()}`);
       h.assert(sql.value(`SELECT COUNT(*) FROM ServiceClient WHERE id=${clientId}`) === '1', 'A GET delete removed the client');
@@ -154,7 +150,7 @@ async function workflow(s) {
     await s.step('the delete icon removes exactly the owned client', async () => {
       const before = sql.value(`SELECT COUNT(*) FROM ServiceClient WHERE id<>${clientId}`);
       const [response] = await Promise.all([
-        admin.waitForResponse(isClientManage('delete'), {timeout: TIMEOUT}),
+        admin.waitForResponse(isClientManage('Delete'), {timeout: TIMEOUT}),
         clientRow().getByRole('img', {name: 'Delete'}).click(),
       ]);
       h.assert(response.status() === 200 && (await response.json()).success === true, 'Delete did not report success');

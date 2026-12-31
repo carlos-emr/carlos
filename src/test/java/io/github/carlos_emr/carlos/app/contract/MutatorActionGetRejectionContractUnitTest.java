@@ -420,7 +420,24 @@ class MutatorActionGetRejectionContractUnitTest {
                         "w"),
                 // --- admin ---
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController",
+                        "io.github.carlos_emr.carlos.admin.web.ClinicNumberController#add",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ClinicNumberController#remove",
+                        "_admin",
+                        "w"),
+                // A key for the REST services, and the end of one.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ApiClientController#add",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ApiClientController#delete",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ApiClientController#revokeToken",
                         "_admin",
                         "w"),
                 // Saves or resets a ChartSpace layout (#4349); _pref w for a provider's own, _admin w for
@@ -1083,8 +1100,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateController",
                     // Document manager: read methods permit GET; addIncomingDocument is POST-only.
                     "io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController",
-                    // Admin API clients: list methods permit GET; add/delete are POST-only.
-                    "io.github.carlos_emr.carlos.admin.web.ClientManageController",
                     // Waitinglist: reject GET on Save/Delete submit values.
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController",
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLSetupDisplayWaitingListController",
@@ -1375,8 +1390,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     CHARTSPACE_LAYOUT,
                     CHARTSPACE_PHOTO,
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
-                    "io.github.carlos_emr.carlos.admin.web.ClientManageController",
-                    "io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController",
+                    "io.github.carlos_emr.carlos.admin.web.ApiClientController",
+                    "io.github.carlos_emr.carlos.admin.web.ClinicNumberController",
                     "io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRulesController",
                     "io.github.carlos_emr.carlos.mds.pageUtil.PatientMatchController",
                     "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.UnlinkDemographicController",
@@ -1548,18 +1563,6 @@ class MutatorActionGetRejectionContractUnitTest {
         // acceptance criteria calls out both verbs explicitly.
         assertRejectsUnsafeMethod(className, privilegeObject, privilegeLevel, "GET");
         assertRejectsUnsafeMethod(className, privilegeObject, privilegeLevel, "HEAD");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"add", "delete", "revokeToken"})
-    @DisplayName("ClientManageController should reject GET for mutation dispatches")
-    void shouldRejectGet_forClientManageMutationDispatch(String method) throws Exception {
-        assertRejectsUnsafeMethod(
-                "io.github.carlos_emr.carlos.admin.web.ClientManageController",
-                "_admin",
-                "w",
-                "GET",
-                Map.of("method", method));
     }
 
     @ParameterizedTest
