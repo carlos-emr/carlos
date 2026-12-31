@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ed82ea2812a57760a093634ddb2481d5b01f0b4f",
+  "comparisonSha256": "69ef344e8bfa633e157db010473640547333149ae26c52cb79474c8300899c90",
+  "baselineCommit": "2c050ff12af8fd3464be58def3e3276fc2306bf1",
+  "baselineSourceTree": "ed82ea2812a57760a093634ddb2481d5b01f0b4f",
+  "baselineReportSha256": "96c895ca0102bca2a7795310fa99182d8c0a8152a04a1ad647e3fa400013bbb5",
+  "baselineLane": "PR 7933 review, 424 passing focused JUnit tests, JaCoCo 0.8.16.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/support/CdsFormSources.java": {
+      "executableLines": 63,
+      "lines": 95.23809523809524,
+      "instructions": 94.64788732394366,
+      "branches": 73.4375,
+      "sourceBlob": "43c99932e2b816fb5cb2c03f785ab4571d72e197"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/InstalledForms.java": {
+      "executableLines": 204,
+      "lines": 94.6078431372549,
+      "instructions": 95.01246882793018,
+      "branches": 86.11111111111111,
+      "sourceBlob": "e0f8f685d83d7a307a18b34875140cdc47a17be0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/SourceInventory.java": {
+      "executableLines": 212,
+      "lines": 76.88679245283019,
+      "instructions": 72.29769639692853,
+      "branches": 52.94117647058823,
+      "sourceBlob": "5215dee41141020be0ba051954849e024dee827d"
+    }
+  }
+}
