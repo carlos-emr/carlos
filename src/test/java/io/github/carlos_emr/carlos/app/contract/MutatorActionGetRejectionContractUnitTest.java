@@ -36,7 +36,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValidController;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController;
-import io.github.carlos_emr.carlos.demographic.service.DemographicMergeService;
+import io.github.carlos_emr.carlos.demographic.service.PatientMergeService;
 import io.github.carlos_emr.carlos.eform.actions.DelEFormController;
 import io.github.carlos_emr.carlos.eform.actions.RestoreEFormController;
 import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentController;
@@ -1742,7 +1742,7 @@ class MutatorActionGetRejectionContractUnitTest {
         request.setContextPath("/carlos");
 
         DemographicMergeRecordController controller = new DemographicMergeRecordController(
-                new DemographicMergeService(securityInfoManager, demographicDao, transactionManager));
+                new PatientMergeService(securityInfoManager, demographicDao, transactionManager));
         for (String handler : List.of("merge", "unmerge")) {
             MockHttpServletResponse response = new MockHttpServletResponse();
             DeclaredMethods.refuse(controller, handler, request, response);

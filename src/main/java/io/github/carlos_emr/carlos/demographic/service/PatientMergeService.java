@@ -54,7 +54,7 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
  * @since 2007-09-11
  */
 @Service
-public class DemographicMergeService {
+public class PatientMergeService {
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -62,7 +62,7 @@ public class DemographicMergeService {
     private final DemographicDao demographicDao;
     private final TransactionTemplate transactions;
 
-    public DemographicMergeService(SecurityInfoManager securityInfoManager, DemographicDao demographicDao,
+    public PatientMergeService(SecurityInfoManager securityInfoManager, DemographicDao demographicDao,
             PlatformTransactionManager transactionManager) {
         this.securityInfoManager = securityInfoManager;
         this.demographicDao = demographicDao;

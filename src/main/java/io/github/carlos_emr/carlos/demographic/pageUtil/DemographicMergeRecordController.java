@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.demographic.service.DemographicMergeService;
+import io.github.carlos_emr.carlos.demographic.service.PatientMergeService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -49,9 +49,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
 public class DemographicMergeRecordController {
 
-    private final DemographicMergeService merges;
+    private final PatientMergeService merges;
 
-    public DemographicMergeRecordController(DemographicMergeService merges) {
+    public DemographicMergeRecordController(PatientMergeService merges) {
         this.merges = merges;
     }
 

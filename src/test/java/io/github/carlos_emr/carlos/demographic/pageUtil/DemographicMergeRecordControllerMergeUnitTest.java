@@ -28,7 +28,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
-import io.github.carlos_emr.carlos.demographic.service.DemographicMergeService;
+import io.github.carlos_emr.carlos.demographic.service.PatientMergeService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -144,7 +144,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
         try (var loggedIn = org.mockito.Mockito.mockStatic(LoggedInInfo.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             String page = PageRequests.answer(new DemographicMergeRecordController(
-                    new DemographicMergeService(security, demographicDao, transactions)), handler, security, request, response);
+                    new PatientMergeService(security, demographicDao, transactions)), handler, security, request, response);
             if (page == null) {
                 return null;
             }

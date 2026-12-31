@@ -10,7 +10,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.RecycleBin;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
-import io.github.carlos_emr.carlos.demographic.service.DemographicMergeService;
+import io.github.carlos_emr.carlos.demographic.service.PatientMergeService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
@@ -156,7 +156,7 @@ class DemographicWebUnmergeIntegrationTest {
             log.when(() -> LogAction.addLog(any(LoggedInInfo.class), anyString(), anyString(),
                     anyString(), anyString(), anyString())).thenAnswer(invocation -> null);
             String page = PageRequests.answer(new DemographicMergeRecordController(
-                    new DemographicMergeService(security, patients, transactionManager)), "unmerge", security, request, new MockHttpServletResponse());
+                    new PatientMergeService(security, patients, transactionManager)), "unmerge", security, request, new MockHttpServletResponse());
             assertThat(page).startsWith(SEARCH);
             return page.substring(SEARCH.length());
         }
