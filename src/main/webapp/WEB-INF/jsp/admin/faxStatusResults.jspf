@@ -112,7 +112,7 @@ if(!authed) {
 		*/
 		outerLoop:
 		for (FaxClientLog faxClientLog : faxClientLogs) {
-			if (faxJob.getId() == faxClientLog.getFaxId() && faxClientLog.getTransactionType() != null) {
+			if (faxJob.getId().equals(faxClientLog.getFaxId()) && faxClientLog.getTransactionType() != null) {
 				switch(faxClientLog.getTransactionType()) {
 					case "EFORM":
 						type = "EFORM";

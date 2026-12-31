@@ -53,8 +53,8 @@ public class FaxClientLog extends AbstractModel<Integer> {
     @Temporal(TemporalType.TIMESTAMP)
     private Date endTime;
     private String result;
-    private int requestId;
-    private int faxId;
+    private Integer requestId;
+    private Integer faxId;
     private String transactionType;
 
 
@@ -104,22 +104,22 @@ public class FaxClientLog extends AbstractModel<Integer> {
     }
 
 
-    public int getRequestId() {
+    public Integer getRequestId() {
         return requestId;
     }
 
 
-    public void setRequestId(int requestId) {
+    public void setRequestId(Integer requestId) {
         this.requestId = requestId;
     }
 
 
-    public int getFaxId() {
+    public Integer getFaxId() {
         return faxId;
     }
 
 
-    public void setFaxId(int faxId) {
+    public void setFaxId(Integer faxId) {
         this.faxId = faxId;
     }
 

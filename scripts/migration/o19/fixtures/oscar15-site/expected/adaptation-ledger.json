@@ -4,7 +4,7 @@
    "absent": 14,
    "adaptive": 11,
    "archived": 0,
-   "dropped": 15,
+   "dropped": 20,
    "needs-ruling": 7
   },
   "manifest_tables_absent": 85,
@@ -109,7 +109,7 @@
  ],
  "manifest_tables_absent_cleared": [],
  "province": "on",
- "schema_map_version": "o19map-13+11e82b0d",
+ "schema_map_version": "o19map-14+37148f37",
  "source_fingerprint": {
   "absent_before_level": [
    "update-2008-04-22.sql",
@@ -1406,7 +1406,20 @@
    "table": "fax_config"
   },
   {
-   "columns": [],
+   "columns": [
+    {
+     "column": "faxId",
+     "decision": "dropped",
+     "preserved_as": "the live column import_archived_faxId",
+     "reason": "the manifest gives it no CARLOS column; preserved as the live column import_archived_faxId"
+    },
+    {
+     "column": "requestId",
+     "decision": "dropped",
+     "preserved_as": "the live column import_archived_requestId",
+     "reason": "the manifest gives it no CARLOS column; preserved as the live column import_archived_requestId"
+    }
+   ],
    "decision": "copy",
    "notes": [],
    "reason": "copied id for id",
@@ -2097,14 +2110,34 @@
    "table": "HRMDocumentSubClass"
   },
   {
-   "columns": [],
+   "columns": [
+    {
+     "column": "demographicNo",
+     "decision": "dropped",
+     "preserved_as": "the live column import_archived_demographicNo",
+     "reason": "the manifest gives it no CARLOS column; preserved as the live column import_archived_demographicNo"
+    },
+    {
+     "column": "hrmDocumentId",
+     "decision": "dropped",
+     "preserved_as": "the live column import_archived_hrmDocumentId",
+     "reason": "the manifest gives it no CARLOS column; preserved as the live column import_archived_hrmDocumentId"
+    }
+   ],
    "decision": "copy",
    "notes": [],
    "reason": "copied id for id",
    "table": "HRMDocumentToDemographic"
   },
   {
-   "columns": [],
+   "columns": [
+    {
+     "column": "hrmDocumentId",
+     "decision": "dropped",
+     "preserved_as": "the live column import_archived_hrmDocumentId",
+     "reason": "the manifest gives it no CARLOS column; preserved as the live column import_archived_hrmDocumentId"
+    }
+   ],
    "decision": "copy",
    "notes": [],
    "reason": "copied id for id",

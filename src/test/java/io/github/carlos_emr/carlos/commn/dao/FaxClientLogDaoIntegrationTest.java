@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.FaxClientLog;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -52,6 +54,21 @@ public class FaxClientLogDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private FaxClientLogDao faxClientLogDao;
+
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    @Test
+    void shouldLoadLegacyLogs_whenIdentifiersAreMissing() {
+        FaxClientLog log = new FaxClientLog();
+        faxClientLogDao.persist(log);
+        entityManager.flush();
+        entityManager.clear();
+
+        FaxClientLog loaded = faxClientLogDao.find(log.getId());
+        assertThat(loaded.getFaxId()).isNull();
+        assertThat(loaded.getRequestId()).isNull();
+    }
 
     @Nested
     @DisplayName("CRUD operations")

@@ -104,7 +104,8 @@ class TestStableTableGrantList(unittest.TestCase):
         self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
         for province in ("on", "bc"):
             o19map_schema.bind(province)
-            for table in ("CVCImmunization", "DHIRSubmissionLog", "erefer_attachment"):
+            for table in ("CVCImmunization", "DHIRSubmissionLog", "erefer_attachment",
+                          "HRMDocumentToDemographic", "HRMDocumentToProvider", "FaxClientLog"):
                 with self.subTest(province=province, table=table):
                     # carlos-ctl 1.5.2 checks literal names, even for columns
                     # that MariaDB and the application hide by prefix.
@@ -215,6 +216,25 @@ class TestStableTableImport(unittest.TestCase):
                                   "AND FIND_IN_SET('Select', Column_priv)")
             expected = [] if table == "AppointmentSearch" else o19map_schema.CARLOS_COLUMNS[table]
             self.assertCountEqual([r[0] for r in readable], expected, table)
+
+    def test_legacy_id_expressions_never_turn_malformed_strings_into_links(self):
+        for province in ("on", "bc"):
+            o19map_schema.bind(province)
+            for table, columns in (("HRMDocumentToDemographic", ("demographicNo", "hrmDocumentId")),
+                                   ("HRMDocumentToProvider", ("hrmDocumentId",)),
+                                   ("FaxClientLog", ("requestId", "faxId"))):
+                entry = o19map_schema.TABLES[table]
+                for column in columns:
+                    with self.subTest(province=province, table=table, column=column):
+                        self.assertIn(column, entry["dropped"])
+                        expression = entry["value_exprs"][column]
+                        result = self.query(
+                            f"SELECT COALESCE(CAST(({expression}) AS CHAR), 'missing') FROM "
+                            f"(SELECT 1 n, ' +0027' AS `{column}` UNION ALL SELECT 2, '27abc' "
+                            "UNION ALL SELECT 3, '' UNION ALL SELECT 4, '2147483648' "
+                            "UNION ALL SELECT 5, NULL UNION ALL SELECT 6, '0') s ORDER BY n")
+                        self.assertEqual(result, [["27"], ["missing"], ["missing"], ["missing"],
+                                                  ["missing"], ["0"]])
 
     def test_live_rows_and_source_only_values_survive_the_copy(self):
         src = self.staging()

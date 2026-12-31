@@ -64,12 +64,12 @@ class CdsExportHospitalReportPlanScopeUnitTest {
                         "create table demographic(demographic_no int primary key)",
                         "create table HRMDocument(id int primary key)",
                         "create table HRMDocumentToDemographic(id int primary key,hrmDocumentId"
-                            + " varchar(20),demographicNo varchar(20),cds_patient_key decimal(20,0)"
+                            + " int,demographicNo int,cds_patient_key decimal(20,0)"
                             + " AS (CAST(demographicNo AS DECIMAL(20,0))))",
                         "create table HRMDocumentComment(id int primary key,hrmDocumentId int)",
                         "create table HRMDocumentSubClass(id int primary key,hrmDocumentId int)",
                         "create table HRMDocumentToProvider(id int primary key,hrmDocumentId"
-                                + " varchar(20))",
+                                + " int)",
                         "insert into demographic values(1),(2)",
                         // Reports 10 (patient 1), 11 (both), 12 (patient 2), 13 (unmatched).
                         "insert into HRMDocument values(10),(11),(12),(13)",
