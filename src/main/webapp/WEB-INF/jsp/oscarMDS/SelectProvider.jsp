@@ -51,6 +51,14 @@
     .input-error {
         border: red thin solid;
     }
+
+    #forwardInstruction {
+        margin-top: 0;
+    }
+
+    #autocompleteprov {
+        box-sizing: border-box;
+    }
 </style>
 </head>
 <body>
