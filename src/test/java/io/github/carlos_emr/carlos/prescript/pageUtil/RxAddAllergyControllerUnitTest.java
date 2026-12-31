@@ -34,6 +34,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -47,8 +48,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -685,30 +688,39 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         verify(mockRxPatient, never()).deleteAllergy(anyInt());
     }
 
+    static Stream<Arguments> allergySaveRedirects() {
+        return Stream.of(
+                Arguments.of("/rx/addAllergy", "/rx/showAllergy"),
+                Arguments.of("/rx/addAllergy2", "/rx/showAllergy"),
+                Arguments.of("/carlosrx/addAllergy", "/carlosrx/allergies"),
+                Arguments.of("/carlosrx/addAllergy2", "/carlosrx/allergies"));
+    }
+
     @ParameterizedTest
-    @CsvSource({"/rx/addAllergy, /rx/showAllergy", "/rx/addAllergy2, /rx/showAllergy",
-            "/carlosrx/addAllergy, /carlosrx/allergies", "/carlosrx/addAllergy2, /carlosrx/allergies"})
+    @MethodSource("allergySaveRedirects")
     @DisplayName("should go back to the allergies of the patient that the request named")
     void shouldReturnToThisPatientsAllergies_whenSaved(String address, String allergies) throws Exception {
         assertThat(PageRoutes.of(address).call(action, mockRequest, mockResponse))
                 .isEqualTo("redirect:" + allergies + "?demographicNo=123&identifiersUnresolved=false");
     }
 
-    @Test
+    @ParameterizedTest
+    @MethodSource("allergySaveRedirects")
     @DisplayName("should tell the allergy page about the chart window and about missing drug codes")
-    void shouldPassContextAndWarning_toTheAllergyPage() throws Exception {
+    void shouldPassContextAndWarning_toTheAllergyPage(String address, String allergies) throws Exception {
         MockHttpServletRequest chart = new MockHttpServletRequest();
         chart.setSession(mockRequest.getSession());
         chart.setParameter("demographicNo", "123");
         ChartProgramContext.remember(chart, "0");
         String window = ChartProgramContext.token(chart);
+        assertThat(window).isNotBlank();
         mockRequest.setParameter("chartContext", window);
         mockRequest.setParameter("type", "13");
         mockRequest.setParameter("ID", "");
         mockRequest.setParameter("name", "AMOXIL");
 
-        assertThat(PageRoutes.of("/rx/addAllergy").call(action, mockRequest, mockResponse)).isEqualTo(
-                "redirect:/rx/showAllergy?demographicNo=123&identifiersUnresolved=true&chartContext="
+        assertThat(PageRoutes.of(address).call(action, mockRequest, mockResponse)).isEqualTo(
+                "redirect:" + allergies + "?demographicNo=123&identifiersUnresolved=true&chartContext="
                         + URLEncoder.encode(window, StandardCharsets.UTF_8));
     }
 
