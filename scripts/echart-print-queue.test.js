@@ -34,6 +34,7 @@ function setup(queue, maxNcId = 0) {
   });
   vm.runInContext(functions('printInfo', 'togglePrint')
     + functions('removePrintQueue', 'printDateRange')
+    + functions('updatePrintRecordScope', 'printSetup')
     + functions('clearAll', 'printAll'), context);
   return {context, elements};
 }
@@ -204,4 +205,45 @@ test('a failed print submission restores the form without changing an existing l
   assert.throws(() => context.printNotes(), /Submission failed/);
   assert.equal(target, 'existing-editor-target');
   assert.equal(context.needToReleaseLock, false);
+});
+
+test('selecting individual notes or clearing the dialog disarms both record sections', () => {
+  const {context, elements} = setup('11');
+  elements.printDocuments = {checked: true};
+  elements.printHRM = {checked: true};
+  elements.printopSelected.checked = true;
+  context.updatePrintRecordScope();
+  for (const option of [elements.printDocuments, elements.printHRM]) {
+    assert.equal(option.checked, false);
+    assert.equal(option.disabled, true);
+  }
+  elements.printopSelected.checked = false;
+  context.updatePrintRecordScope();
+  assert.equal(elements.printDocuments.disabled, false);
+  elements.printDocuments.checked = true;
+  context.clearAll({});
+  assert.equal(elements.printDocuments.checked, false);
+});
+
+test('date-range records submit the server note query once even without notes on this page', () => {
+  const {context, elements} = setup('');
+  elements.printopAll.checked = false;
+  elements.printopDates.value = 'dates';
+  elements.printDocuments = {checked: true};
+  for (const section of ['CPP', 'Rx', 'Labs', 'Preventions', 'Allergies']) {
+    elements['print' + section].value = 'false';
+  }
+  const submitted = [];
+  context.document.forms = {caseManagementEntryForm: {
+    method: {}, pStartDate: {}, pEndDate: {}, pType: {},
+    getAttribute: () => null, setAttribute() {}, removeAttribute() {},
+    submit() { submitted.push([elements.notes2print.value, this.pType.value, elements.printDocuments.checked]); },
+  }};
+  context.chartActionUrl = () => '/carlos/CaseManagementEntry';
+  vm.runInContext(functions('printDateRange', 'updatePrintRecordScope')
+    + functions('printNotes', 'printToday') + functions('printAll', 'noPrivs'), context);
+  context.printNotes();
+  assert.deepEqual(submitted, [['ALL_NOTES', 'dates', true]]);
+  assert.equal(elements.notes2print.value, '');
+  assert.equal(elements.printDocuments.checked, false);
 });

@@ -5794,12 +5794,24 @@ function autoSave() {
         return true;
     }
 
+    // The two checkboxes belong to the submitted chart form, even though they
+    // live in the dialog. A selected-note print must never include a whole file.
+    function updatePrintRecordScope() {
+        var selected = $("printopSelected").checked;
+        [$("printDocuments"), $("printHRM")].forEach(function (option) {
+            if (!option) return;
+            option.disabled = selected;
+            if (selected) option.checked = false;
+        });
+    }
+
     function printSetup(e) {
         if ($F("notes2print").length > 0)
             $("printopSelected").checked = true;
         else
             $("printopAll").checked = true;
 
+        updatePrintRecordScope();
         var viewportWidth = window.innerWidth || (document.documentElement ? document.documentElement.clientWidth : 0);
         var viewportHeight = window.innerHeight || (document.documentElement ? document.documentElement.clientHeight : 0);
         $("printOps").style.right = (viewportWidth - Event.pointerX(e)) + "px";
@@ -5816,7 +5828,10 @@ function autoSave() {
             printAll();
         }
 
-        if ($F("notes2print").length == 0 && $F("printCPP") == "false" && $F("printRx") == "false" && $F("printLabs") == "false" && $F("printPreventions") == "false" && $F("printAllergies") == "false") {
+        var records = [$("printDocuments"), $("printHRM")].filter(function (option) {
+            return option && !option.disabled && option.checked;
+        });
+        if (!records.length && $F("notes2print").length == 0 && $F("printCPP") == "false" && $F("printRx") == "false" && $F("printLabs") == "false" && $F("printPreventions") == "false" && $F("printAllergies") == "false") {
             alert(nothing2PrintMsg);
             return false;
         }
@@ -5834,11 +5849,16 @@ function autoSave() {
         // the note lock. A timed suppression races with later prints and slow
         // responses. Use a separate browsing context so errors remain visible there
         // and this editor retains both its lock and its normal close behavior.
+        // Resolve date-range notes on the server even if this page has none loaded.
+        var queue = $F("notes2print");
+        if (records.length && $("printopDates").checked) printAll();
         var previousTarget = frm.getAttribute("target");
         frm.setAttribute("target", "_blank");
         try {
             frm.submit();
+            records.forEach(function (option) { option.checked = false; });
         } finally {
+            $("notes2print").value = queue;
             if (previousTarget === null) {
                 frm.removeAttribute("target");
             } else {
@@ -5903,6 +5923,7 @@ function autoSave() {
             $("printopAll").checked = false;
         if ($("printopSelected"))
             $("printopSelected").checked = true;
+        updatePrintRecordScope();
 
         return false;
 

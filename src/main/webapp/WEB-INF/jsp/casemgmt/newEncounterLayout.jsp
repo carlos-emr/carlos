@@ -363,7 +363,7 @@
                 data-unresolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.unresolvedIssuesDisplay)}"
                 data-resolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.resolvedIssuesDisplay)}"
                 data-episodes-display="${carlos:forHtmlAttribute(cppPreferences.episodesDisplay)}"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-VVF76ugPVnyytVPx8AJDJzlK/z4pw2N8NL9bP0psaXzJlIm0T4zCC5Se34M6UHZa"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-jkz0BU3vaqTLgYbWLBGfThPvUKWlPuWk/CgsNDsOaQmAC1BZkg8Rhrf/Ialn7/oD"></script>
         <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-TUcbZoBn9PAhM4OEvgDftMVfLcL2AFRJo7otxeqQtkKDa3t7rwKaniJT/K0gkY8m"></script>
         <% if (chartSpaceNotesOnly) { %>
         <style>
@@ -651,6 +651,24 @@
                         </security:oscarSec>
                     </td>
                 </tr>
+                <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
+                                   objectName="_edoc" rights="r" reverse="false">
+                    <tr><td colspan="2">
+                        <label><input type="checkbox" id="printDocuments" name="printDocuments"
+                                      form="caseManagementEntryForm" value="true" autocomplete="off">
+                            <fmt:message key="encounter.print.documents"/></label>
+                    </td></tr>
+                </security:oscarSec>
+                <% if (CarlosProperties.getInstance().isOntarioBillingRegion()) { %>
+                    <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}"
+                                       objectName="_hrm" rights="r" reverse="false">
+                        <tr><td colspan="2">
+                            <label><input type="checkbox" id="printHRM" name="printHRM"
+                                          form="caseManagementEntryForm" value="true" autocomplete="off">
+                                <fmt:message key="encounter.print.hrm"/></label>
+                        </td></tr>
+                    </security:oscarSec>
+                <% } %>
                 <!--  extension point -->
                 <tr id="printDateRow">
                     <td><input type="radio" id="printopDates" name="printop"
