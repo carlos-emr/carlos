@@ -261,6 +261,39 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest(name = "{0} with missing {1} status")
+    @CsvSource({
+        "PAP,PAP",
+        "Mammogram,MAM",
+        "FOBT,FOBT",
+        "FOBT,COLONOSCOPY",
+        "ChildImmunizations,DTaP-IPV",
+        "ChildImmunizations,MMR-Var"
+    })
+    void shouldWithholdBillingAndRecallWithoutReportingAReadFailure_whenAnOutcomeIsUnknown(
+            String reportName, String unknownType) throws Exception {
+        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
+            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
+                    .thenAnswer(read -> new ArrayList<Map<String, Object>>());
+            data.when(() -> PreventionData.getExactPreventionData(user, unknownType, UNREADABLE))
+                    .thenThrow(new PreventionData.UnknownStatusException());
+
+            var report = PreventionReportFactory.getPreventionReport(reportName)
+                    .runReport(user, patients(), day("2026-11-01"));
+
+            @SuppressWarnings("unchecked")
+            var rows = (List<PreventionReportDisplay>) report.get("returnReport");
+            var unclassified = row(rows, UNREADABLE);
+            assertThat(unclassified.state).isEqualTo(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
+            assertThat(unclassified.isUnreadable()).isFalse();
+            assertThat(unclassified.bonusStatus).isEqualTo("N");
+            assertThat(unclassified.billStatus).isEqualTo("N");
+            assertThat(unclassified.nextSuggestedProcedure).isEqualTo("----");
+            assertThat(row(rows, NO_HISTORY).state).isEqualTo("No Info");
+            assertThat(report.get(PreventionReport.UNREADABLE_COUNT)).isEqualTo("0");
+        }
+    }
+
     @Test
     void shouldWithholdFluEligibilityAndKeepConfirmedDoses_whenAHistoryContainsAnIneligibleEvent() throws Exception {
         Prevention administered = fluShot(9001, "2026-10-10");
@@ -499,6 +532,12 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             assertThat(new ReportBuilder().runReport(user, "-1", search).getItems())
                     .filteredOn(i -> i.getDemographicNo() == UNREADABLE).singleElement()
                     .satisfies(i -> assertThat(i.getState()).isEqualTo("Refused"));
+
+            rule.setHowManyPreventions(0);
+            data.when(() -> PreventionData.getExactPrevention(user, "Inf", UNREADABLE)).thenReturn(List.of(unknown));
+            assertThat(new ReportBuilder().runReport(user, "-1", search).getItems())
+                    .filteredOn(i -> i.getDemographicNo() == UNREADABLE).singleElement()
+                    .satisfies(i -> assertThat(i.getState()).isEqualTo(PreventionReportDisplay.STATE_UNKNOWN_STATUS));
 
             search.setPreventions(List.of());
             var billingOnly = new ReportBuilder().runReport(user, "-1", search);

@@ -145,9 +145,15 @@ class PreventionsSummaryUnreadableUnitTest {
         when(dose.getPreventionType()).thenReturn("Generic influenza");
         when(dose.getRefusedRawValue()).thenReturn(-1);
 
-        var item = summarize(user, false, List.of(dose)).getSummaryItem().getLast();
+        var other = mock(io.github.carlos_emr.carlos.commn.model.Prevention.class);
+        when(other.getId()).thenReturn(48);
+        when(other.getPreventionType()).thenReturn("PAP");
+        when(other.getRefusedRawValue()).thenReturn(-1);
+        var rows = summarize(user, false, List.of(dose, other)).getSummaryItem();
+        var item = rows.get(rows.size() - 2);
         var messages = ResourceBundle.getBundle("oscarResources", Locale.FRENCH);
         assertThat(item.getIndicatorClass()).isEqualTo("highlight");
+        assertThat(rows.getLast().getWarning()).isEqualTo(messages.getString("prevention.statusUnknown"));
         assertThat(item.getWarning()).contains(messages.getString("prevention.statusUnknown"),
                 messages.getString("prevention.cvc.catalogueUncertain"));
     }
