@@ -33,21 +33,23 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmReportRow.Frequency;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmReportRow.Guideline;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmReportRow.Range;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 /**
- * Counts the patients for the chronic disease reports. The latest reading of a patient in the time window decides,
- * once for each measuring instruction that the user ticked and once for all readings of the type.
+ * Counts the patients for the chronic disease reports. The reading of a patient that was observed last in the time
+ * window decides, of several observed at that time the one that was entered last: once for each measuring instruction
+ * that the user ticked and once for all readings of the type.
  */
 @Service
 public class CdmReportCalculator {
@@ -71,14 +73,11 @@ public class CdmReportCalculator {
         String value = row.asked().value();
         String comparator = row.asked().comparator();
         return switch (kind(row.type())) {
-            case BLOOD_PRESSURE -> shares(row, false, (reading, instruction) ->
-                    first(readings(row, reading, instruction),
-                            v -> MeasurementGuideline.isBloodPressureMet(v, value, comparator)));
-            case NUMBER -> shares(row, false, (reading, instruction) ->
-                    first(readings(row, reading, instruction),
-                            v -> MeasurementGuideline.isNumberMet(v, value, comparator)));
-            case ANSWER -> shares(row, true, (reading, instruction) ->
-                    first(readings(row, reading, instruction), v -> MeasurementGuideline.isAnswerMet(v, value)));
+            case BLOOD_PRESSURE -> shares(row, false,
+                    reading -> MeasurementGuideline.isBloodPressureMet(reading, value, comparator));
+            case NUMBER -> shares(row, false,
+                    reading -> MeasurementGuideline.isNumberMet(reading, value, comparator));
+            case ANSWER -> shares(row, true, reading -> MeasurementGuideline.isAnswerMet(reading, value));
         };
     }
 
@@ -86,16 +85,13 @@ public class CdmReportCalculator {
         String lower = row.asked().lower();
         String upper = row.asked().upper();
         return switch (kind(row.type())) {
-            case BLOOD_PRESSURE -> shares(row, false, (reading, instruction) ->
-                    first(readings(row, reading, instruction), v ->
-                            MeasurementGuideline.isBloodPressureMet(v, upper, Guideline.BELOW)
-                                    && MeasurementGuideline.isBloodPressureMet(v, lower, Guideline.ABOVE)));
-            case NUMBER -> shares(row, false, (reading, instruction) ->
-                    first(readings(row, reading, instruction), v ->
-                            MeasurementGuideline.isNumberMet(v, upper, Guideline.BELOW)
-                                    && MeasurementGuideline.isNumberMet(v, lower, Guideline.ABOVE)));
-            case ANSWER -> shares(row, true, (reading, instruction) ->
-                    first(readings(row, reading, instruction), v -> MeasurementGuideline.isAnswerMet(v, upper)));
+            case BLOOD_PRESSURE -> shares(row, false,
+                    reading -> MeasurementGuideline.isBloodPressureMet(reading, upper, Guideline.BELOW)
+                            && MeasurementGuideline.isBloodPressureMet(reading, lower, Guideline.ABOVE));
+            case NUMBER -> shares(row, false,
+                    reading -> MeasurementGuideline.isNumberMet(reading, upper, Guideline.BELOW)
+                            && MeasurementGuideline.isNumberMet(reading, lower, Guideline.ABOVE));
+            case ANSWER -> shares(row, true, reading -> MeasurementGuideline.isAnswerMet(reading, upper));
         };
     }
 
@@ -143,45 +139,27 @@ public class CdmReportCalculator {
         return definitions.isNumeric(type) ? Kind.NUMBER : Kind.ANSWER;
     }
 
-    /** The last time that something was entered for a patient. */
-    private record LastEntry(Integer patient, Date entered) {
-    }
-
-    /** Whether the readings of that time meet what the report asks; without an instruction all of them are read. */
-    private interface Condition {
-        boolean holds(LastEntry reading, String instruction);
-    }
-
-    private List<CdmReportShare> shares(CdmReportRow<?> row, boolean answers, Condition met) {
+    private List<CdmReportShare> shares(CdmReportRow<?> row, boolean answers, Predicate<String> meets) {
         Date start = ConversionUtils.fromDateString(row.startDate());
         Date end = startOfTheDayAfter(row.endDate());
         List<CdmReportShare> shares = new ArrayList<>();
         for (String instruction : row.instructions()) {
-            shares.add(share(instruction, answers, met, instruction,
-                    measurements.findLastEntered(start, end, row.type(), instruction)));
+            shares.add(share(instruction, answers, meets,
+                    measurements.findObserved(start, end, row.type(), instruction)));
         }
-        shares.add(share("", answers, met, null, measurements.findLastEntered(start, end, row.type())));
+        shares.add(share("", answers, meets, measurements.findObserved(start, end, row.type())));
         return shares;
     }
 
-    private static CdmReportShare share(String label, boolean answers, Condition met, String instruction,
-                                        List<Object[]> latest) {
-        int count = 0;
-        for (Object[] entry : latest) {
-            if (met.holds(new LastEntry((Integer) entry[0], (Date) entry[1]), instruction)) {
-                count++;
+    /** @param readings patient and value, the reading that decides before the others of its patient */
+    private static CdmReportShare share(String label, boolean answers, Predicate<String> meets, List<Object[]> readings) {
+        Set<Object> patients = new HashSet<>();
+        int met = 0;
+        for (Object[] reading : readings) {
+            if (patients.add(reading[0]) && meets.test((String) reading[1])) {
+                met++;
             }
         }
-        return new CdmReportShare(label, count, latest.size(), answers);
-    }
-
-    private List<Measurement> readings(CdmReportRow<?> row, LastEntry last, String instruction) {
-        return instruction == null ? measurements.findByDemoNoDateAndType(last.patient(), last.entered(), row.type())
-                : measurements.findByDemographicNoTypeAndDate(last.patient(), last.entered(), row.type(), instruction);
-    }
-
-    /** Of several readings that were entered at the same time the first one decides, so a patient counts once. */
-    private static boolean first(List<Measurement> readings, Predicate<String> meets) {
-        return !readings.isEmpty() && meets.test(readings.getFirst().getDataField());
+        return new CdmReportShare(label, met, patients.size(), answers);
     }
 }

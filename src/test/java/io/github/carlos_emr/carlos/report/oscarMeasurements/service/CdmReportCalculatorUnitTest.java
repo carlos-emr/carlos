@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.report.oscarMeasurements.service;
 import java.sql.Timestamp;
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -57,11 +56,10 @@ import static org.mockito.Mockito.when;
 @Tag("measurement")
 @DisplayName("Counts of the chronic disease reports")
 class CdmReportCalculatorUnitTest {
-    private static final Timestamp ENTERED = Timestamp.valueOf("2025-06-01 14:30:12");
     private static final String INSTRUCTION = "FAKE instruction";
     private static final int FITS = 123;
     private static final int ONLY_THE_SECOND_FITS = 124;
-    private static final int NO_READING = 125;
+    private static final int NOT_READABLE = 125;
 
     private final MeasurementDao measurements = mock(MeasurementDao.class);
     private final CdmReportDefinitionLoader definitions = mock(CdmReportDefinitionLoader.class);
@@ -103,14 +101,14 @@ class CdmReportCalculatorUnitTest {
         reports.metGuideline(row("WT", List.of(INSTRUCTION), new Guideline(">", "9")));
         reports.frequency(row("WT", List.of(INSTRUCTION), new Frequency(1, 1, 1)));
 
-        verify(measurements).findLastEntered(any(Date.class), eq(midnightAfter), eq("WT"), eq(INSTRUCTION));
-        verify(measurements).findLastEntered(any(Date.class), eq(midnightAfter), eq("WT"));
+        verify(measurements).findObserved(any(Date.class), eq(midnightAfter), eq("WT"), eq(INSTRUCTION));
+        verify(measurements).findObserved(any(Date.class), eq(midnightAfter), eq("WT"));
         verify(measurements).findByDemoNoTypeDateAndMeasuringInstruction(eq(FITS), any(Date.class), eq(midnightAfter),
                 eq("WT"), eq(INSTRUCTION));
     }
 
     @Test
-    void shouldCountOnlyTheFirstNumber_whenSeveralWereEnteredAtTheSameTime() {
+    void shouldLetTheFirstNumberDecide_forEachPatient() {
         threePatients("WT", "10", "9");
 
         assertThat(reports.metGuideline(row("WT", List.of(INSTRUCTION), new Guideline(">", " 9 "))))
@@ -121,9 +119,9 @@ class CdmReportCalculatorUnitTest {
                 .containsExactly(new CdmReportShare(INSTRUCTION, 1, 3, false), new CdmReportShare("", 1, 3, false));
     }
 
-    /** One patient whose first value fits, one of whom only the second fits, and one without a value. */
+    /** One patient whose first value fits, one of whom only the second fits, and one without a readable value. */
     @Test
-    void shouldCountOnlyTheFirstAnswer_whenSeveralWereEnteredAtTheSameTime() {
+    void shouldLetTheFirstAnswerDecide_forEachPatient() {
         threePatients("AACP", "Provided", "Reviewed");
 
         assertThat(reports.metGuideline(row("AACP", List.of(INSTRUCTION), new Guideline(">", "Provided"))))
@@ -133,7 +131,7 @@ class CdmReportCalculatorUnitTest {
     }
 
     @Test
-    void shouldCountOnlyTheFirstBloodPressure_whenSeveralWereEnteredAtTheSameTime() {
+    void shouldLetTheFirstBloodPressureDecide_forEachPatient() {
         threePatients("BP", "150/95", "120/80");
 
         assertThat(reports.metGuideline(row("BP", List.of(INSTRUCTION), new Guideline(">", "140/90"))))
@@ -175,7 +173,7 @@ class CdmReportCalculatorUnitTest {
 
     @Test
     void shouldFail_whenTheDatabaseFails() {
-        when(measurements.findLastEntered(any(Date.class), any(Date.class), eq("AACP")))
+        when(measurements.findObserved(any(Date.class), any(Date.class), eq("AACP")))
                 .thenThrow(new IllegalStateException("FAKE database fault"));
         var row = row("AACP", List.of(), new Range("No", "Yes"));
 
@@ -186,22 +184,12 @@ class CdmReportCalculatorUnitTest {
         return new CdmReportRow<>(type, instructions, "2025-01-01", "2026-01-01", asked);
     }
 
-    private void latest(String type, Integer... patients) {
-        List<Object[]> latest = java.util.Arrays.stream(patients)
-                .map(patient -> new Object[] {patient, ENTERED}).toList();
-        when(measurements.findLastEntered(any(Date.class), any(Date.class), eq(type), eq(INSTRUCTION)))
-                .thenReturn(latest);
-        when(measurements.findLastEntered(any(Date.class), any(Date.class), eq(type))).thenReturn(latest);
-    }
-
     private void threePatients(String type, String fits, String doesNotFit) {
-        latest(type, FITS, ONLY_THE_SECOND_FITS, NO_READING);
-        Map<Integer, List<Measurement>> values = Map.of(FITS, List.of(reading(fits), reading(fits)),
-                ONLY_THE_SECOND_FITS, List.of(reading(doesNotFit), reading(fits)), NO_READING, List.of());
-        when(measurements.findByDemographicNoTypeAndDate(any(), eq(ENTERED), eq(type), eq(INSTRUCTION)))
-                .thenAnswer(call -> values.get(call.<Integer>getArgument(0)));
-        when(measurements.findByDemoNoDateAndType(any(), eq(ENTERED), eq(type)))
-                .thenAnswer(call -> values.get(call.<Integer>getArgument(0)));
+        List<Object[]> readings = List.of(new Object[] {FITS, fits}, new Object[] {FITS, doesNotFit},
+                new Object[] {ONLY_THE_SECOND_FITS, doesNotFit}, new Object[] {ONLY_THE_SECOND_FITS, fits},
+                new Object[] {NOT_READABLE, ""});
+        when(measurements.findObserved(any(Date.class), any(Date.class), eq(type), eq(INSTRUCTION))).thenReturn(readings);
+        when(measurements.findObserved(any(Date.class), any(Date.class), eq(type))).thenReturn(readings);
     }
 
     private static Measurement reading(String value) {

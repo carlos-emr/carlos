@@ -104,7 +104,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Five addresses that showed the pages without their data are gone (404): `ViewCDMReport`, `ViewSelectCDMReport` and the three `ViewInitialize…CDMReport`; nothing named them but one check of the release, which now opens a real form.
   Tests: `CdmReportControllerUnitTest`, `CdmReportCalculatorUnitTest`, `CdmReportDefinitionLoaderUnitTest`, `MeasurementGuidelineUnitTest`, `CdmReportPagesIntegrationTest`, `scripts/report-cdm-playwright-checks.js`,
   `scripts/cdm-measurement-report-playwright-checks.js`.
-- demographic-25 `/oscarReport/oscarMeasurements/…` (chronic disease reports). A patient counts at most once. Of several readings entered at the same time the first one decides, as it did for most rows; before, blood pressures with an
+- demographic-25 `/oscarReport/oscarMeasurements/…` (chronic disease reports). A patient counts at most once, with the reading that decides (demographic-37); before, blood pressures with an
   instruction, blood pressures in the range report and all answers in it counted each reading, so that more patients could meet a guideline than had been asked ("(3.0/2.0) 150%"). On 29 February the start date that the forms suggest is
   28 February of the year before; before, it was 29 February, which the forms refuse. Tests: `CdmReportCalculatorUnitTest`, `CdmReportControllerUnitTest.shouldBeginAYearBefore_withADayOfTheCalendar`.
 - demographic-26 `/report/DemographicReport` (demographic report). Its buttons have an address each, `/report/DemographicReportRun`, `…LoadQuery` (a link, GET), `…SaveQuery` and `…SavePatientSet` (POST); the old address is gone (404) and
@@ -141,3 +141,6 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - demographic-36 `/oscarReport/oscarMeasurements/…` (chronic disease reports). A result with a comparison sign counts only where the bound itself decides: `>90` is above 60, not below it, and in no range; `<0.05` is below 7.
   Any other text, such as `negative`, `72 kg` or `7,2`, meets no guideline and no range that asks for a number. Before, the database took a text that does not begin with a digit for 0, so an eGFR of `>90` counted as below 60, and it
   read `72 kg` as 72 and `7,2` as 7. The patient counts among those with a reading in every case. Test: `CdmReportDaoIntegrationTest`, `CdmReportCalculatorUnitTest`.
+- demographic-37 `/oscarReport/oscarMeasurements/…` (chronic disease reports). For each patient the reading that was observed last in the period decides, of several observed at that time the one entered last, for numbers, blood
+  pressures and answers. Before, the one entered last decided: an old result typed in later, or an imported chart, took the place of the newer one, and among readings of the same second one from outside the period could decide.
+  Test: `CdmReportDaoIntegrationTest`, `CdmReportCalculatorUnitTest`.

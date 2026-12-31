@@ -13,6 +13,7 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,6 +74,43 @@ class CdmReportDaoIntegrationTest extends CarlosTestBase {
                 new CdmReportShare("", counted, counted, false));
         assertThat(reports.frequency(row(new Frequency(1, 0, 1))))
                 .containsExactly(new CdmTestFrequency(INSTRUCTION, 1, counted, counted, 1 - counted));
+    }
+
+    /** An older result that is typed later, or that an import brings, does not take the place of the newer one. */
+    @Test
+    void shouldLetTheLatestObservedReadingDecide_whenAnOlderOneIsEnteredLater() {
+        store(PATIENT, "6.8", "1951-05-20 08:00:00", "1951-05-20 09:00:00");
+        store(PATIENT, "9.6", "1951-02-10 08:00:00", "1951-06-15 09:00:00");
+        store(PATIENT, "9.9", "1950-02-10 08:00:00", "1951-06-16 09:00:00");
+        store(PATIENT, "9.8", "1951-07-10 08:00:00", "1951-07-10 09:00:00");
+
+        assertDecides();
+    }
+
+    @Test
+    void shouldLetTheLastEnteredReadingDecide_whenSeveralWereObservedAtTheSameTime() {
+        store(PATIENT, "9.6", "1951-05-20 00:00:00", "1951-05-20 09:00:00");
+        store(PATIENT, "6.8", "1951-05-20 00:00:00", "1951-05-20 09:05:00");
+        store(PATIENT, "9.7", "1951-05-20 00:00:00", "1951-05-20 08:00:00");
+
+        assertDecides();
+    }
+
+    /** An import stores all readings of a chart in the same second; the row stored last decides then. */
+    @Test
+    void shouldLetTheLastRowDecide_whenBothTimesAreTheSame() {
+        store(PATIENT, "9.6", "1951-05-20 00:00:00", "1951-06-01 09:00:00");
+        store(PATIENT, "6.8", "1951-05-20 00:00:00", "1951-06-01 09:00:00");
+
+        assertDecides();
+    }
+
+    /** The value 6.8 is below 7 and between 5 and 7. */
+    private void assertDecides() {
+        List<CdmReportShare> once = List.of(new CdmReportShare(INSTRUCTION, 1, 1, false), new CdmReportShare("", 1, 1, false));
+        assertThat(metBelow("7")).isEqualTo(once);
+        assertThat(inRange("5", "7")).isEqualTo(once);
+        assertThat(metAbove("7")).extracting(CdmReportShare::met).containsExactly(0, 0);
     }
 
     /** MariaDB takes a text that does not begin with a digit for 0, and H2 refuses to compare it with a number. */

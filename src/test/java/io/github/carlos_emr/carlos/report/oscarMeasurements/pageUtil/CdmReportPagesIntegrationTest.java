@@ -176,8 +176,8 @@ class CdmReportPagesIntegrationTest {
 
     private static void assertNothingWasCounted() {
         verify(MEASUREMENTS, never()).findByCreateDate(any(), any());
-        verify(MEASUREMENTS, never()).findLastEntered(any(), any(), any());
-        verify(MEASUREMENTS, never()).findLastEntered(any(), any(), any(), any());
+        verify(MEASUREMENTS, never()).findObserved(any(), any(), any());
+        verify(MEASUREMENTS, never()).findObserved(any(), any(), any(), any());
     }
 
     private static String quoted(String name) {

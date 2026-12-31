@@ -229,6 +229,12 @@ class MeasurementPatientMatchMariaDbIntegrationTest {
         int id = seed("lab_no", LAB);
         transaction(em -> {
             MeasurementDaoImpl measurements = dao(em);
+            Date before = new Date(OBSERVED.getTime() - 1000);
+            Date after = new Date(OBSERVED.getTime() + 1000);
+            assertThat(measurements.findObserved(OBSERVED, after, "GLU")).containsExactly(new Object[]{PREVIOUS, "5.4"});
+            assertThat(measurements.findObserved(OBSERVED, after, "GLU", "FAKE fasting")).hasSize(1);
+            assertThat(measurements.findObserved(OBSERVED, after, "GLU", "FAKE other")).isEmpty();
+            assertThat(measurements.findObserved(before, OBSERVED, "GLU")).isEmpty();
             assertThat(measurements.findByValue("lab_no", LAB)).extracting(Measurement::getId).containsExactly(id);
             assertThat(measurements.getDatesForMeasurements(PREVIOUS, new String[]{"GLU"}))
                     .extracting(Date::getTime).containsExactly(OBSERVED.getTime());

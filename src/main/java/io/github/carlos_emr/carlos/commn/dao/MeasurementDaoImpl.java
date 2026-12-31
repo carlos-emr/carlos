@@ -57,6 +57,10 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements MeasurementDao {
     private static final String PARAM_PATIENT = "patient";
+    private static final String OBSERVED = "SELECT m.demographicId, m.dataField FROM Measurement m"
+            + " WHERE m.dateObserved >= ?1 AND m.dateObserved < ?2 AND m.type = ?3";
+    private static final String LATEST_FIRST =
+            " ORDER BY m.demographicId, m.dateObserved DESC, m.createDate DESC, m.id DESC";
 
     @Override
     public Measurement findForCorrection(int patient, int id) {
@@ -1018,14 +1022,16 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
-    public List<Object[]> findLastEntered(Date from, Date until, String measurementType, String mInstrc) {
-        Query query = createQuery("SELECT m.demographicId, max(m.createDate)", "m",
-                "m.dateObserved >= ?1 AND m.dateObserved < ?2 AND m.type = ?3 AND m.measuringInstruction = ?4 group by m.demographicId");
-        query.setParameter(1, from);
-        query.setParameter(2, until);
-        query.setParameter(3, measurementType);
-        query.setParameter(4, mInstrc);
-        return query.getResultList();
+    public List<Object[]> findObserved(Date from, Date until, String type) {
+        return entityManager.createQuery(OBSERVED + LATEST_FIRST, Object[].class).setParameter(1, from)
+                .setParameter(2, until).setParameter(3, type).getResultList();
+    }
+
+    @Override
+    public List<Object[]> findObserved(Date from, Date until, String type, String instruction) {
+        return entityManager.createQuery(OBSERVED + " AND m.measuringInstruction = ?4" + LATEST_FIRST, Object[].class)
+                .setParameter(1, from).setParameter(2, until).setParameter(3, type).setParameter(4, instruction)
+                .getResultList();
     }
 
     @Override
@@ -1039,25 +1045,6 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
         query.setParameter(2, demographicNo);
         query.setParameter(3, measurementType);
         query.setParameter(4, mInstrc);
-        return query.getResultList();
-    }
-
-    @Override
-    public List<Object[]> findLastEntered(Date from, Date until, String measurementType) {
-        Query query = createQuery("SELECT m.demographicId, MAX(m.createDate)", "m",
-                "m.dateObserved >= ?1 AND m.dateObserved < ?2 AND m.type = ?3 GROUP BY m.demographicId");
-        query.setParameter(1, from);
-        query.setParameter(2, until);
-        query.setParameter(3, measurementType);
-        return query.getResultList();
-    }
-
-    @Override
-    public List<Measurement> findByDemoNoDateAndType(Integer demoNo, Date createDate, String type) {
-        Query query = createQuery("m", "m.createDate = ?1 AND m.demographicId = ?2 AND m.type = ?3");
-        query.setParameter(1, createDate);
-        query.setParameter(2, demoNo);
-        query.setParameter(3, type);
         return query.getResultList();
     }
 
