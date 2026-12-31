@@ -3,21 +3,28 @@ package io.github.carlos_emr.carlos.appointment.service;
 
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentDaySheetRow;
+import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationListProviderScopeResolver;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.sql.Date;
 import java.sql.Time;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -33,6 +40,7 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** Commits real appointment/archive rows and proves a later archive failure rolls the report back. */
 @Tag("integration")
@@ -87,18 +95,10 @@ class AppointmentDaySheetServiceIntegrationTest extends CarlosTestBase {
     @Test
     @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_DAO", matches = "true")
     void shouldReadPhysicalIdsAndEditVersions_beforeAcknowledgingNativeDaySheetRows() {
-        String provider = "DS" + UUID.randomUUID().toString().substring(0, 4);
-        tx.executeWithoutResult(status -> {
-            entityManager.createNativeQuery("INSERT INTO provider (provider_no,first_name,last_name,ohip_no,"
-                            + "billing_no,provider_type,status,lastUpdateDate)"
-                            + " VALUES (:provider,'Synthetic','DaySheet','','','doctor','1',CURRENT_TIMESTAMP)")
-                    .setParameter("provider", provider).executeUpdate();
-            entityManager.createNativeQuery("UPDATE appointment SET provider_no=:provider WHERE appointment_no IN (:ids)")
-                    .setParameter("provider", provider).setParameter("ids", ids).executeUpdate();
-            entityManager.createNativeQuery("UPDATE appointment SET updatedatetime=NULL WHERE appointment_no=:id")
-                    .setParameter("id", ids.get(1)).executeUpdate();
-        });
-        ownedProvider = provider;
+        String provider = giveAppointmentsToAProviderOfTheirOwn();
+        tx.executeWithoutResult(status ->
+                entityManager.createNativeQuery("UPDATE appointment SET updatedatetime=NULL WHERE appointment_no=:id")
+                        .setParameter("id", ids.get(1)).executeUpdate());
 
         List<AppointmentDaySheetRow> rows = appointments.findDaySheet(DAY, DAY, "00:00:00", "24:00:00",
                 provider, true, "start_time");
@@ -196,6 +196,37 @@ class AppointmentDaySheetServiceIntegrationTest extends CarlosTestBase {
 
         assertThat(statuses()).containsExactly("t", "t");
         assertThat(archivedStatuses()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_DAO", matches = "true")
+    void shouldLeaveNewAppointmentsAndArchivesUnchanged_whenPreparingReport(boolean newOnly) {
+        String provider = giveAppointmentsToAProviderOfTheirOwn();
+        ConsultationListProviderScopeResolver privacy = mock(ConsultationListProviderScopeResolver.class);
+        LoggedInInfo user = new LoggedInInfo();
+        when(privacy.resolveAllowedProviderNos(user)).thenReturn(Optional.of(Set.of(provider)));
+        DaySheetLoader loader = new DaySheetLoader(appointments, mock(MyGroupDao.class), privacy);
+
+        assertThat(loader.load(new DaySheetQuery(provider, DAY, DAY, null, null, "start_time", false, newOnly), user))
+                .extracting(AppointmentDaySheetRow::appointmentNo).containsExactlyInAnyOrderElementsOf(ids);
+
+        assertThat(statuses()).containsExactly("t", "t");
+        assertThat(archivedStatuses()).isEmpty();
+    }
+
+    private String giveAppointmentsToAProviderOfTheirOwn() {
+        String provider = "DS" + UUID.randomUUID().toString().substring(0, 4);
+        tx.executeWithoutResult(status -> {
+            entityManager.createNativeQuery("INSERT INTO provider (provider_no,first_name,last_name,ohip_no,"
+                            + "billing_no,provider_type,status,lastUpdateDate)"
+                            + " VALUES (:provider,'Synthetic','DaySheet','','','doctor','1',CURRENT_TIMESTAMP)")
+                    .setParameter("provider", provider).executeUpdate();
+            entityManager.createNativeQuery("UPDATE appointment SET provider_no=:provider WHERE appointment_no IN (:ids)")
+                    .setParameter("provider", provider).setParameter("ids", ids).executeUpdate();
+        });
+        ownedProvider = provider;
+        return provider;
     }
 
     private AppointmentDaySheetService service(AppointmentArchiveDao archiveDao) {
