@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b1fc4dd33f440c26ba9f5f6bade68aa455914a5d",
+  "comparisonSha256": "49bde5d8c0a522d1f744a9cd7e853094af920363cb12436ce47f302c2fb02295",
+  "baselineCommit": "e972878577dc4b6a7b575286d8ace2267a75e489",
+  "baselineSourceTree": "b1fc4dd33f440c26ba9f5f6bade68aa455914a5d",
+  "baselineReportSha256": "1c06a23aea629d2cf1ba9512450d8f2382472941fb2552c386710ae654b2ba27",
+  "baselineLane": "Focused HRM follow-up for #7864 and #7905 on Ubuntu 26.04, OpenJDK 25, JaCoCo 0.8.16. EctDisplayHRM2ActionUnitTest, Batch7CharacterizationTest, HrmUnreadableReportListUnitTest and EctDisplayStoredTitleEncodingUnitTest#shouldEncodeReportName_andKeepUnreadMarkers passed (57 tests, none skipped).",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayHRM2Action.java": {
+      "executableLines": 137,
+      "lines": 97.81021897810218,
+      "instructions": 95.79439252336448,
+      "branches": 81.53846153846153,
+      "sourceBlob": "36ad6133348771ce5a39c732b82f4d786f4dd0f1"
+    }
+  }
+}

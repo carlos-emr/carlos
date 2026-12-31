@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPaymentController.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 28,
-    "lines": 82.14,
-    "instructions": 74.59,
-    "branches": 56.25,
-    "sourceBlob": "4b38b191bc730583faac532c5d4ecd1306a1e103"
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 5,
+    "sourceBlob": "3ecf6a3b1afc789d65582262d5da2fd2cc58b5d8"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "08f4bbe0a2cddbba47e95100646ca95172c7f049b1d6177d1516172017b5afd8"
 }

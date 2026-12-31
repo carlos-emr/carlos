@@ -1,8 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;

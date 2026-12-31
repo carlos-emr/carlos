@@ -308,6 +308,7 @@ class XmlUtilsUnitTest {
     @Nested
     @DisplayName("secure schema factory")
     class SecureSchemaFactoryTests {
+        private static final String CDS_SCHEMA_DIR = "/cds-import/schema/";
 
         @Test
         @DisplayName("should create secure schema factory for W3C XML schema")
@@ -346,17 +347,18 @@ class XmlUtilsUnitTest {
         }
 
         @Test
-        @DisplayName("should compile export patient schema with allowlisted classpath import")
-        void shouldCompileExportPatientSchema_withAllowlistedClasspathImport() throws Exception {
+        @DisplayName("should compile the CDS schema with its allowlisted datatype import")
+        void shouldCompileCdsSchema_withAllowlistedClasspathImport() throws Exception {
             SchemaFactory factory = XmlUtils.createSecureSchemaFactory(XMLConstants.W3C_XML_SCHEMA_NS_URI);
             factory.setResourceResolver(XmlUtils.createClasspathSchemaResolver(
                     XmlUtilsUnitTest.class,
-                    "/omdDataMigration/",
+                    CDS_SCHEMA_DIR,
                     Set.of("EMR_Data_Migration_Schema_DT.xsd")));
-            URL schemaUrl = XmlUtilsUnitTest.class.getResource("/omdDataMigration/EMR_Data_Migration_Schema.xsd");
+            String schemaPath = CDS_SCHEMA_DIR + "EMR_Data_Migration_Schema.xsd";
+            URL schemaUrl = XmlUtilsUnitTest.class.getResource(schemaPath);
 
             assertThat(schemaUrl)
-                    .as("Export Patient schema resource should exist at /omdDataMigration/EMR_Data_Migration_Schema.xsd")
+                    .as("CDS schema resource should exist at %s", schemaPath)
                     .isNotNull();
             assertThat(factory.newSchema(schemaUrl)).isNotNull();
         }
@@ -382,7 +384,7 @@ class XmlUtilsUnitTest {
         void shouldRejectAllowlistedSchemaImportNames_whenNotSimpleFileName() {
             assertThatThrownBy(() -> XmlUtils.createClasspathSchemaResolver(
                     XmlUtilsUnitTest.class,
-                    "/omdDataMigration/",
+                    CDS_SCHEMA_DIR,
                     Set.of("../EMR_Data_Migration_Schema_DT.xsd")))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("simple file name");
@@ -393,7 +395,7 @@ class XmlUtilsUnitTest {
         void shouldRejectAllowlistedSchemaImportNames_whenNull() {
             assertThatThrownBy(() -> XmlUtils.createClasspathSchemaResolver(
                     XmlUtilsUnitTest.class,
-                    "/omdDataMigration/",
+                    CDS_SCHEMA_DIR,
                     Collections.singleton(null)))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("simple file name");

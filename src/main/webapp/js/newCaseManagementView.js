@@ -351,7 +351,14 @@
         var page = "" + varpage;
         windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=600,screenY=200,top=0,left=0";
         var popup = window.open(page, name, windowprops);
-        if (!popup) return false;
+        if (!popup) {
+            // The navigation link registers its reload target before attempting to open.
+            if (!openWindows[name]) {
+                delete reloadWindows[name];
+                delete reloadWindows[name + "div"];
+            }
+            return false;
+        }
         openWindows[name] = popup;
 
         if (page.indexOf("/encounter/oscarMeasurements/SetupMeasurements") !== -1

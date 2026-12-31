@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnPaymentViewModelAssembler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 377,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 93.75,
-    "sourceBlob": "58d971c14af25ca24a3516d877f9708ec1492a15"
+    "executableLines": 62,
+    "sourceBlob": "78ee1f9c904bd45c9d31e90be1563c83aee4b8ca"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "08f4bbe0a2cddbba47e95100646ca95172c7f049b1d6177d1516172017b5afd8"
 }

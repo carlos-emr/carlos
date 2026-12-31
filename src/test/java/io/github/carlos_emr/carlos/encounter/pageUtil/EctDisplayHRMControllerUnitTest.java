@@ -279,6 +279,35 @@ class EctDisplayHRMControllerUnitTest {
         verifyNoMoreInteractions(log);
     }
 
+    @Test
+    @DisplayName("should distinguish unavailable read status from a successful lookup with no reads")
+    void shouldMarkUnreadOnlyAfterSuccessfulLookup_whenNoReadIdsAreReturned() {
+        var reports = List.of(report(7, "FAKE unavailable", "Unknown date", null));
+        OscarLogDao log = mock(OscarLogDao.class);
+        when(log.findReadContentIds("999998", "hrm", Set.of("7"))).thenReturn(null).thenReturn(Set.of());
+
+        assertNeutral(render(reports, "999998", log));
+        NavBarDisplayDAO panel = render(reports, "999998", log);
+        assertThat(panel.getItem(0).getTitle()).isEqualTo("*FAKE unavailable*");
+        assertThat(panel.getItem(0).getBgColour()).isEqualTo("#FF6600");
+        assertThat(panel.getAutoCompleteItems().getFirst().bgColour()).isEqualTo("#FF6600");
+        verify(log, times(2)).findReadContentIds("999998", "hrm", Set.of("7"));
+        verifyNoMoreInteractions(log);
+    }
+
+    @Test
+    @DisplayName("should keep fallback report titles neutral when the read log is unavailable")
+    void shouldKeepFallbackTitlesNeutral_whenReadLogIsUnavailable() {
+        var typeOnly = report(7, "  ", "2026-01-02", null);
+        var untitled = report(8, null, "2026-01-01", null);
+        untitled.remove("report_type");
+
+        NavBarDisplayDAO panel = render(List.of(typeOnly, untitled), "999998", null);
+        assertThat(panel.getItem(0).getTitle()).isEqualTo("FAKE-TYPE");
+        assertThat(panel.getItem(1).getTitle()).isEqualTo("HRM");
+        assertThat(panel.getAutoCompleteItems()).allSatisfy(item -> assertThat(item.bgColour()).isEqualTo("#FFFFFF"));
+    }
+
     private static void assertNeutral(NavBarDisplayDAO panel) {
         assertThat(panel.getItem(0).getTitle()).isEqualTo("FAKE unavailable");
         assertThat(panel.getItem(0).getBgColour()).isEqualTo("#FFFFFF");

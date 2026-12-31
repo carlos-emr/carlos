@@ -27,10 +27,10 @@
  *      leaked. The baseline therefore also holds an exact row count of EVERY base table of the
  *      database, and the audit reports each table that has more rows than it had ("rows added"),
  *      minus ROW_GROWTH_ALLOWED: the few tables that legitimately grow on every run (the audit
- *      trail itself), each with its reason; and each table that has FEWER ("rows removed"), with no
- *      allow-list, because nothing in the install shrinks a table behind a run's back (it has no
- *      purge job) and a check that deletes rows it does not own does more harm than one that leaves
- *      its own: acknowledging a demo lab deleted the demo's provider-0 routing row for it (the
+ *      trail itself) and verified ledger growth for selected CDS downloads. Each table with FEWER
+ *      rows is reported ("rows removed"), with no exceptions. Nothing in the install shrinks a table
+ *      behind a run's back, and a check that deletes rows it does not own does more harm than one
+ *      that leaves its own. Acknowledging a demo lab deleted the demo's provider-0 routing row (the
  *      application removes those on acknowledge) and lab-acknowledge never put it back. Counting
  *      434 tables takes 0.4 to 0.7 s on the packaged install.
  *      A count diff is NET: a delete and an insert in the same table cancel out, so a check that
@@ -122,9 +122,6 @@ const PROPERTY_TABLE = Object.freeze({ table: 'property', key: 'id' });
 const ROW_GROWTH_ALLOWED = Object.freeze([
   Object.freeze({ table: 'log', reason: 'the audit trail: every page a check opens appends a row, and the application never removes one' }),
   Object.freeze({ table: 'hash_audit', reason: 'the signed-note integrity log: signing an encounter note appends a hash, and deleting the note leaves it' }),
-  Object.freeze({ table: 'cds_export_run', reason: 'the CDS export ledger: every export keeps its row, also after the retention sweep has erased the package' }),
-  Object.freeze({ table: 'cds_export_attempt', reason: 'the CDS export ledger: the attempts of each export, which the retention sweep marks as purged and keeps' }),
-  Object.freeze({ table: 'cds_export_event', reason: 'the CDS export ledger: what happened to each export and who asked for it; the application never removes an event' }),
 ]);
 
 /** Marks a residue entry that comes from the row-count diff (rows added to a table) rather than a marker or a state difference. */
@@ -325,14 +322,40 @@ function propertyWhere(names) {
   return `${quote('name')} IN (${names.map(sqlString).join(',')})`;
 }
 
+// CDS history is durable. Only account for the selected checks' completed single-chart
+// downloads. No patient, operator, request, artifact or raw run ID leaves MariaDB.
+function expectedGrowth(sql, since, after) {
+  const expected = since.expectedCdsExports;
+  const before = since.rowCounts;
+  if (!expected || after.cds_export_run - before.cds_export_run !== expected
+      || after.cds_export_attempt - before.cds_export_attempt !== expected) return ROW_GROWTH_ALLOWED;
+
+  const previous = new Set(since.cdsRunHashes);
+  const completed = sql.rows(`SELECT SHA2(r.id, 256), COUNT(*) FROM cds_export_run r
+    JOIN cds_export_event e ON e.run_id = r.id
+    WHERE r.state = 'READY' AND r.expected_patients = 1 AND r.processed_patients = 1
+      AND r.blocked_patients = 0 AND r.cancel_requested = 0 AND r.artifact_bytes > 0
+      AND r.owner_token IS NULL
+      AND (SELECT COUNT(*) FROM cds_export_attempt a WHERE a.run_id = r.id) = 1
+    GROUP BY r.id
+    HAVING SUM(e.event_type = 'DOWNLOAD_COMPLETE') = 1
+       AND SUM(e.event_type = 'DELIVERY_PASSWORD_ACCESSED') = 1`)
+    .filter(([hash]) => !previous.has(hash));
+  const events = completed.reduce((total, [, count]) => total + Number(count), 0);
+  if (completed.length !== expected || after.cds_export_event - before.cds_export_event !== events) {
+    return ROW_GROWTH_ALLOWED;
+  }
+  return [...ROW_GROWTH_ALLOWED, {table: 'cds_export_run'}, {table: 'cds_export_attempt'}, {table: 'cds_export_event'}];
+}
+
 /**
  * Take the baseline the audit compares against. Call it before the first check.
  *
- * @param {{ sql: object, mutates?: string[] }} options `mutates` is the union of the selected
+ * @param {{ sql: object, mutates?: string[], expectedCdsExports?: number }} options `mutates` is the union of the selected
  *   checks' manifest `mutates`; its property entries decide which property rows are watched.
  * @returns {object} an opaque, JSON-serialisable baseline to pass to auditResidue() as `since`.
  */
-function captureBaseline({ sql, mutates = [] }) {
+function captureBaseline({ sql, mutates = [], expectedCdsExports = 0 }) {
   const { propertyNames, notDiffed } = parseMutates(mutates);
   const specs = stateSpecs(propertyNames);
   const columns = columnsOf(sql, specs.map((spec) => spec.table));
@@ -342,7 +365,10 @@ function captureBaseline({ sql, mutates = [] }) {
       ? digestRows(sql, spec, columns[spec.table], spec === PROPERTY_TABLE ? propertyWhere(propertyNames) : undefined)
       : null;
   }
-  return { takenAt: new Date().toISOString(), propertyNames, notDiffed, tables, rowCounts: countRows(sql) };
+  const cdsRunHashes = expectedCdsExports
+    ? sql.rows('SELECT SHA2(id, 256) FROM cds_export_run').map(([hash]) => hash) : [];
+  return { takenAt: new Date().toISOString(), propertyNames, notDiffed, tables, rowCounts: countRows(sql),
+    expectedCdsExports, cdsRunHashes };
 }
 
 /** How many rows differ: created, deleted, or changed (one, not two). */
@@ -369,7 +395,7 @@ function countDifferences(before, after) {
  *   allowedGrowth: {table: string, count: number}[] }}
  *   `absent` are audited tables this install does not have (billingmaster is British Columbia
  *   only); `notDiffed` are `mutates` entries no comparison covers; `allowedGrowth` are the
- *   ROW_GROWTH_ALLOWED tables that grew, said so a reader can see what the allow-list absorbed.
+ *   audit history counts, including verified CDS downloads, reported separately from fixture residue.
  *   Entries of `residue` with a `kind` come from the row-count diff (the count is rows added or removed).
  * @throws when a table is present but lacks a column the audit reads, because a silently shrunk
  *   audit is worse than none.
@@ -414,7 +440,8 @@ function auditResidueDetailed({ sql, since }) {
   // nothing to compare.
   let allowedGrowth = [];
   if (since && since.rowCounts) {
-    const differences = rowChanges(since.rowCounts, countRows(sql));
+    const after = countRows(sql);
+    const differences = rowChanges(since.rowCounts, after, expectedGrowth(sql, since, after));
     residue.push(...differences.changed);
     allowedGrowth = differences.allowedGrowth;
   }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayMeasurementsController.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 120,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "77385ed8ebb784fd7c9d0f572cbac1003762d55a"
+    "executableLines": 57,
+    "sourceBlob": "f4b837454620e2705a3fdba418908df3cbbf4865"
   },
-  "evidenceSha256": "c7f10f0536a53d9a5a6e1bc80e3294d44e6bbb5f9f03c473642aa1acb5f3056b"
+  "evidenceSha256": "08f4bbe0a2cddbba47e95100646ca95172c7f049b1d6177d1516172017b5afd8"
 }

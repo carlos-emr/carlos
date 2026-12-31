@@ -823,6 +823,12 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
                     .flatMap(name -> page.getPreventionData(config.getPrevention(name).get("name")).stream())
                     .map(row -> row.get("id")).toList()).containsExactlyInAnyOrder("11", "12");
 
+            // Mutations by one chart cannot change the names or presentation in another.
+            config.getPrevention("Inf").clear();
+            config.getPreventions().forEach(Map::clear);
+            assertThat(config.getPrevention("Inf")).containsEntry("name", "Inf");
+            assertThat(config.getPreventions()).extracting(item -> item.get("name")).containsExactlyElementsOf(names);
+
             // A retired picklist name is normalized by the add form to Inf.
             // Reloading a catalogue must also retire the old classic set.
             vaccine.setPicklistName("Flu");
