@@ -164,7 +164,7 @@ refer to the 1,284 of the old version.
 | 20 | `/administration/` was a 404 | It shows the administration page |
 | 21 | On about half of the addresses the HTTP method `OPTIONS` ran the page | The answer is the list of allowed methods. Nothing runs. As for every other method, a page of BC billing is a 404 outside British Columbia, and a request from another web site a 403 |
 | 22 | On some addresses `PUT`, `DELETE` and `PATCH` ran the page too | 405 on every page, with the general error page, also where JSON came before. The header `Allow` names the methods that the address accepts |
-| 23 | 31 addresses that accept GET refused HEAD with 405 | GET also accepts HEAD by default. The export protocol requires 405 for HEAD on `/form/cdsExportSettings` and `/form/exportForms`. Both keep that response and omit HEAD from `Allow` |
+| 23 | 31 addresses that accept GET refused HEAD with 405 | GET also accepts HEAD by default. The export protocol requires 405 for HEAD on `/form/cdsExportSettings` and `/form/exportForms`, and a HEAD at `/oneId/callback` or `/oneId/callbackContinue` would use up the ticket of a sign-in. These four answer 405 and omit HEAD from `Allow` |
 | 24 | On the pages that need no session, a parameter that cannot be decoded, such as `x=%zz`, led to the error page with status 500 | 400, as on all other pages |
 | 53 | `Content-Language` named the first language of the browser, whatever the language of the answer was | It names the language of the answer |
 | 25 | Every answer had the header `Content-Language` | It is missing where a filter answers instead of a page, such as the consent page of a mobile device |
@@ -261,7 +261,7 @@ renamed with their class. These classes have a name that the rule does not give:
 | `JSONAction` | `JsonController` |
 | `MeasurementGraphAction22Action` | `MeasurementGraphController` |
 | `MfaActions2Action` | `MfaController` |
-| `OneIdActionSupport` | `OneIdControllerSupport` |
+| `OneIdActionSupport` | `OneIdWebReplies` |
 | `TeleplanCorrectionActionWCB2Action` | `TeleplanCorrectionWcbController` |
 | `ViewPreferenceAction2Action` | `ViewPreferenceController` |
 | `WCBAction22Action` | `WcbFormController` |

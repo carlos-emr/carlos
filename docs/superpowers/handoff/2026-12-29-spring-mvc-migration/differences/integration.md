@@ -67,15 +67,18 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - integration-15 Text of a failure on the MCEDT pages. Before: the text of any exception stood on the page, also the names of hosts and the texts of a broken connection. Now: an answer of the Ministry and the texts of CARLOS stand
   there as before. For everything else the page says "An unexpected error occurred" with a reference number, and the log has the failure under the same number, without its text. Tests: `McedtMessageCreatorUnitTest`, `DelegateFactoryUnitTest`.
 
-## HRM administration (written, no test has run yet)
+## HRM administration
 
 - integration-12 Category that is gone (`/admin/SaveHrmCategory`). Before: it silently came back as a new category. Now: "Selected HRM category was not found". Tests: `HrmCategoryServiceUnitTest`, `HrmCategoryControllerUnitTest`.
-- integration-13 Requests made by hand. An unreadable number, a missing `alertId` or `mappingId`, and `retrySkipped` at the old address `/admin/TriggerHrmPoll` are answered with 400. A part of the settings that cannot be created is the page
-  for unexpected errors with an incident number (before: 503, or a sentence on the page).
+- integration-13 Requests made by hand. An unreadable number, a missing `alertId` or `mappingId`, and `retrySkipped` at the old address `/admin/TriggerHrmPoll` are answered with 400, and so is an outcome in the address of the settings or the
+  categories that CARLOS does not know (before: a sentence on the page, the usual value, or nothing). When a part of the settings cannot be created, a change is the page for unexpected errors with an incident number (before: 503, or a sentence);
+  the settings page itself says, as before, that its tables cannot be read. The way back to a page after a change is a 302 (before: 303), as everywhere. Tests: `HrmConfigControllerUnitTest`, `HrmCategoryControllerUnitTest`.
+- integration-50 Mapping of report types to a category (`/admin/SaveHrmSubClassMapping`). Before: the table has no unique key, so two administrators who saved the same mapping at the same moment stored it twice; which of the two counted was
+  the older one, whatever was saved later. Now: such changes follow each other, and the second one replaces the first. Test: `HrmCategoryServiceIntegrationTest`.
 
 ## Changes of a hospital report
 
-- integration-14 `/hospitalReportManager/Modify` with `method=`, now one address for each change (`/hospitalReportManager/ModifySignOff` and eleven more). Before: an operation that nobody knows got a JSON refusal with 400, and upper or lower case did not matter. Now: an unknown address is 404 in every case. The answers carry the headers of every other JSON answer; `X-Content-Type-Options` comes from the web server alone. Tests: `HrmReportModifyControllerUnitTest`, `HrmReportMutationServiceUnitTest`.
+- integration-14 `/hospitalReportManager/Modify` with `method=`, now one address for each change (`/hospitalReportManager/ModifySignOff` and eleven more). Before: an operation that nobody knows got a JSON refusal with 400, and upper or lower case did not matter. Now: an unknown address is 404 in every case. The answers carry the headers of every other JSON answer; `X-Content-Type-Options` comes from the web server alone. The refusal of a description that is too long is in the language of CARLOS's pages (before: that of the browser). Tests: `HrmReportModifyControllerUnitTest`, `HrmReportMutationServiceUnitTest`.
 - integration-18 "Mark as Independent Report" (`/hospitalReportManager/ModifyMakeIndependent`; before `method=makeIndependent`). Before: the later versions of the report were read before their rows were locked, and written back whole. What a
   colleague had stored in one of them in the meantime, for example a description or a category, was lost without a word. Now: each version is read after its row is locked. Test: `HrmIndependentReportIntegrationTest`.
 - integration-27 Opening a hospital report (`/hospitalReportManager/Display`). Before: "viewed" was stored by writing the whole row of the provider back, so a sign-off that the provider stored in another window at the same moment was lost.
@@ -89,15 +92,17 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 
 - integration-16 Audit of a category. Before: saving the category of a report wrote two rows into the audit log, one of them without the chart and without the former category. Now: one row with both. Test: `HrmInboxListAndCategoryControllerUnitTest`.
 - integration-17 Refused requests. Before: `method=getConfidentialityStatement` and `saveConfidentialityStatement`, retired in 2026.08.0-alpha14, got 410; a missing right to save got 403 with an empty JSON object. Now: the address takes no `method`
-  at all and answers 400, and a missing right is the page with status 403, as everywhere. Tests: `HrmInboxListAndCategoryControllerUnitTest`, `scripts/hrm-retired-statement-playwright-checks.js`.
+  at all and answers 400, and a missing right is the page with status 403, as everywhere. An unreadable page, length or order is the page for a wrong request or one text for all of them (before: a JSON text for each field). Tests: `HrmInboxListAndCategoryControllerUnitTest`, `scripts/hrm-retired-statement-playwright-checks.js`.
 
 ## Administration of SMART applications (`/admin/smart/viewClients`)
 
 - integration-21 Refusals. Before: switching an application that is gone on or off was the page for unexpected errors (500), and a request that did not say "on" or "off" switched it off and ended its access. Now: 404 and 400. A refusal of the
   SMART administration has an incident number in the log, and its status as before. Tests: `SmartAdminControllerUnitTest`.
 - integration-22 Signing keys. Before: the page offers the signature type RS384, and choosing it was answered with 400; "The signing key was withdrawn" was also the answer for a key that does not exist. Now: RS384 makes a key, and an unknown
-  key is 404. A key that was withdrawn before still gets the confirmation, so a double click does no harm. Tests: `SmartAdminControllerUnitTest`, `SmartAdminServiceIntegrationTest`.
-- integration-23 Settings (`/admin/smart/saveConfig`). Before: nothing on the page said that they were saved. Now: "Your change was saved." Test: `SmartAdminControllerUnitTest`.
+  key is 404. A key that was withdrawn before still gets the confirmation, so a double click does no harm. A key is withdrawn at `/admin/smart/withdrawKey` alone: `/admin/smart/rotateKey` with `actionMode=deactivate`, which no page sent, is 400.
+  Tests: `SmartAdminControllerUnitTest`, `SmartAdminServiceIntegrationTest`.
+- integration-23 Settings (`/admin/smart/saveConfig`). Before: nothing on the page said that they were saved. Now: "Your change was saved." After every change of the SMART administration the way back to the page is a 302 (before: 303), as
+  everywhere. Test: `SmartAdminControllerUnitTest`.
 
 ## Administration of ONE ID (`/admin/oneId/settings`, `/admin/oneId/recovery`, `/admin/oneId/uao`)
 
@@ -118,6 +123,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - integration-30 Requests made by hand. Outside Ontario the two log pages of the administration, the account page, connect, disconnect, unlink and the addresses of the link are 404 for everybody (before: 403 without the right). A link to the
   choice of an organisation or to the local proof that carries values of the form shows the page and changes nothing (before: 405). Tests: `OneIdAccountControllerUnitTest`, `OneIdAdminAuditLogUnitTest`, `OneIdUaoSelectControllerUnitTest`,
   `OneIdDirectChallengeControllerUnitTest`.
+- integration-51 HEAD at the two addresses to which a sign-in with ONE ID comes back (`/oneId/callback`, `/oneId/callbackContinue`). Before: it was answered as a GET and used up the state or the ticket, so that the sign-in itself failed
+  afterwards. Now: 405, and nothing is used up. GET and POST are as before. Test: `OneIdPublicEndpointsControllerUnitTest`.
 
 ## eReferral and eConsult
 
@@ -127,7 +134,10 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - integration-32 Refusals in the access log. Before: only the pages, the PDF and a message wrote an entry when the chart of the patient is closed to the user. Now: revoking, converting and the decision about a correction do so as well. Who
   may do what is as before. Tests: `EReferralAccessAuditUnitTest`, `EReferralDirectMessagingAndRevocationUnitTest`.
 - integration-33 Outside Ontario. Before: 403 without the right, with an entry in the access log, else 404. Now: 404 for everybody and no entry. Tests: `EReferralSettingsUnitTest`, `EReferralAuditLogUnitTest`, `EReferralWorkflowActionUnitTest`.
-- integration-34 Settings (`/admin/ereferral/viewSettings`). Before: a number of retries that cannot be read became 5. Now: 400, and nothing is saved. Test: `EReferralSettingsUnitTest`.
+- integration-34 Settings (`/admin/ereferral/viewSettings`). Before: a number of retries that cannot be read became 5. Now: 400, and nothing is saved. Before: the two audit entries were written after the settings were stored. Now: with
+  them, so settings are never stored without their entry. Test: `EReferralSettingsUnitTest`.
+- integration-52 Requests made by hand, and the way back. An empty `after` in the audit log is the first page (before: 400). `/ereferral/reconcileCorrection` does not read `correctionReceived` and `contentApplied` any more (before: 400 without
+  `decision`); they belong to the decision. The way back to a page after a change is a 302 (before: 303), as everywhere. Tests: `EReferralAuditLogUnitTest`, `EReferralWorkflowActionUnitTest`.
 
 ## DHDR (medication history of the province)
 
@@ -143,9 +153,14 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   the target while the page was saved was set back. Now: both are stored or neither, and the target is locked and read again before it changes. Test: `OlisSettingsTransactionIntegrationTest`.
 - integration-40 Printing (`/olis/pdf`). Before: a report could also be sent in the request (`payload` with `format`), and printed as if it came from OLIS; a stored laboratory report (`labNo`) could be asked for with POST. Now: a stored
   report by a link, a result of the search by its handle; anything else is 404. No page used the others (DEF-240). Test: `OlisWebActionsUnitTest`.
-- integration-41 Requests made by hand. A number that cannot be read is 400 (before: as if it were missing). Marks such as `enabled` count only as `true`, which is what the page sends (before: also "on" and "1"). A code list is taken only
+- integration-41 Requests made by hand. A number that no page lets a user type is 400 when it cannot be read (before: as if it were missing). Marks such as `enabled` count only as `true`, which is what the page sends (before: also "on" and "1"). A code list is taken only
   from the field `nomenclatureFile` (before: any file, or the text `nomenclatureContent`, which no page sends). `returnTo` is gone from the search page; nothing read it (DEF-241). Test: `OlisWebActionsUnitTest`.
 - integration-42 Changes of the administration. Before: the way back to the page was a 303. Now: 302, as everywhere. Tests: `OlisWebActionsUnitTest`, `OlisPollingSettingsIntegrationTest`.
+- integration-53 The two reports of the administration (`/admin/olis/consentReport`, `/admin/olis/transactionLog`). Before: a mistyped patient number, for example a health number, was dropped without a word, and the page listed the entries of
+  all patients. The page offers up to 500 rows, and 200 came at most. Now: the page says at the field that this is no patient number, keeps what was typed and lists nothing; 500 rows are 500. Tests: `OlisWebActionsUnitTest`,
+  `OlisConsentReportJspIntegrationTest`, `OlisTransactionLogJspIntegrationTest`.
+- integration-54 Automatic polling. Before: a poll read the row of its target and wrote it back whole. If an administrator switched the target off or changed it in that moment, the poll undid it. Now: the poll reads the row with a lock, and the
+  change of the administrator comes before or after it. Test: `OlisPollingIntegrationTest`.
 
 ## Sign-in and sign-out
 
@@ -180,6 +195,7 @@ For good (rule 13). #7034 with its comments, the comments of #2250 and the list 
 | `/admin/smart/revokeGrants` without `scope` | answered 400 | each choice has an address of its own | `/admin/smart/revokeGrantsAll` and three more |
 | `/admin/smart/rotateKey` with `actionMode=deactivate` | ended a signing key, and left the server without one when it was in use | no page sends it | `/admin/smart/withdrawKey`, which makes a new key then |
 | `/admin/smart/saveClient` with `actionMode=toggle` or `enabled` | switched an application on or off | no page sends it | `/admin/smart/setClientEnabled` |
+| `/hospitalReportManager/Modify` | changed a report (`method=`) | integration-14 | twelve addresses `/hospitalReportManager/Modify...` |
 | `/ereferral/downloadPdf` | a PDF of the referral with fewer parts than the packet | no page links to it | `/ereferral/printPacket` |
 | `/securityRecord/mfa` | reset the second factor of a user (`method=resetMfa`) | integration-44 | `/securityRecord/mfaReset` |
 | `/closenreload` | a page that closed its window | no page, script or document names it, and GET was refused | nowhere |
