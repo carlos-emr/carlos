@@ -84,7 +84,6 @@ io.github.carlos_emr.carlos.documentManager.ConvertToEdoc
 io.github.carlos_emr.carlos.documentManager.DocumentAttach
 io.github.carlos_emr.carlos.documentManager.DocumentListAccess
 io.github.carlos_emr.carlos.documentManager.EDocUtil
-io.github.carlos_emr.carlos.documentManager.IncomingDocUtil
 io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse
 io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService
 io.github.carlos_emr.carlos.documentManager.annotation.DocumentPatientLink

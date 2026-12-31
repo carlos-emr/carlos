@@ -26,6 +26,10 @@ Everything is read in the source and not run, unless an entry says so. Line numb
   A missing or unreadable number answers 400, a page that the document does not have 404 (both 500 before), and a document whose file is gone 500 instead of an empty page (DEF-086). In the preview of incoming documents a name with
   parts of a path answers 403. The name of a patient that the inbox adds to its list is shown as text. Test: `DocumentDisplayControllerUnitTest`, `DocumentInformationControllerUnitTest`, `IncomingDocumentPreviewControllerUnitTest`,
   `StoredDocumentAccessUnitTest`. Recordings: the addresses in lists of documents, notes, ticklers and the inbox; POST on these addresses (405).
+- documents-10 Incoming documents. Turning, deleting and extracting pages have five addresses `/documentManager/IncomingDocs…` instead of the parameter `pdfAction` of `ViewIncomingDocs`; they answer POST only (405). The queue, the
+  view and the entry mode are stored only when the user chooses one of them; before, every opened document stored them again, and a GET stored the usual entry mode. After a filing the page keeps the view of the window. If a change
+  fails, the message begins with the name of the file and not with its path on the server. Blanks in the name of a provider no longer stop the fast mode (DEF-075). Test: `IncomingDocumentsControllerUnitTest`,
+  `IncomingDocumentsViewModelAssemblerUnitTest`, `IncomingDocumentPreferencesServiceIntegrationTest`, `IncomingDocsJspIntegrationTest`. Recordings: the form of the page, the script of its buttons, the table `property`.
 
 ## Found, not changed
 

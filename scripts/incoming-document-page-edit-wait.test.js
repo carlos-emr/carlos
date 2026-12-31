@@ -6,9 +6,9 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../src/main/webapp/js/incomingDocumentPageEditWait.js'), 'utf8');
 function page(options = {}) {
-  const fields = options.fields || [['sourceRevision', 'a'.repeat(64)], ['CSRF-TOKEN', 'original-token'], ['pdfAction', 'ExtractPagePDF'], ['pdfExtractPageNumber', '2,4'], ['pdfName', 'owned.pdf']];
+  const fields = options.fields || [['sourceRevision', 'a'.repeat(64)], ['CSRF-TOKEN', 'original-token'], ['pdfExtractPageNumber', '2,4'], ['pdfName', 'owned.pdf']];
   const original = fields.map(([name, value]) => ({name, value, disabled: false}));
-  const form = {dataset: {accepted: options.accepted || 'false'}, method: 'post', action: options.action || 'https://local/carlos/documentManager/ViewIncomingDocs', elements: original,
+  const form = {dataset: {accepted: options.accepted || 'false'}, method: 'post', action: options.action || 'https://local/carlos/documentManager/IncomingDocsExtractPages', elements: original,
     appendChild(element) { this.elements.push(element); }};
   const events = {}, cancelEvents = {}, timers = [], posts = [], destinations = [];
   const refresh = {addEventListener(name, callback) {cancelEvents[name] = callback;}};
@@ -33,6 +33,15 @@ test('one confirmed admission refusal posts exactly the frozen page action, revi
   assert.equal(p.timers.length, 1);
 });
 
+for (const change of ['IncomingDocsRotatePage', 'IncomingDocsRotateAllPages', 'IncomingDocsDeletePage', 'IncomingDocsDeletePdf']) {
+  test(`${change} waits and goes to its own address`, () => {
+    const p = page({action: 'https://local/carlos/documentManager/' + change, fields: [['sourceRevision', 'a'.repeat(64)],
+      ['CSRF-TOKEN', 'token'], ['degrees', '-90']]});
+    p.timers[0].callback();
+    assert.deepEqual(p.destinations, [{action: 'https://local/carlos/documentManager/' + change, method: 'post', target: '_self'}]);
+  });
+}
+
 test('pagehide cancels pending POST and restored history cannot replay it', () => {
   const p = page(); p.events.pagehide(); p.timers[0].callback();
   assert(p.timers[0].cancelled); assert.equal(p.posts.length, 0);
@@ -41,13 +50,16 @@ test('pagehide cancels pending POST and restored history cannot replay it', () =
 
 for (const [name, options] of [
   ['unknown acceptance', {accepted: 'true'}],
-  ['external endpoint', {action: 'https://external/carlos/documentManager/ViewIncomingDocs'}],
+  ['external endpoint', {action: 'https://external/carlos/documentManager/IncomingDocsExtractPages'}],
   ['wrong endpoint', {action: 'https://local/carlos/documentManager/ManageDocumentAddIncoming'}],
-  ['query endpoint', {action: 'https://local/carlos/documentManager/ViewIncomingDocs?pdfAction=DeletePDF'}],
-  ['missing revision', {fields: [['CSRF-TOKEN', 'token'], ['pdfAction', 'DeletePDF']]}],
-  ['duplicate revision', {fields: [['sourceRevision', 'a'.repeat(64)], ['sourceRevision', 'b'.repeat(64)], ['CSRF-TOKEN', 'token'], ['pdfAction', 'DeletePDF']]}],
-  ['missing CSRF', {fields: [['sourceRevision', 'a'.repeat(64)], ['pdfAction', 'DeletePDF']]}],
-  ['unknown action', {fields: [['sourceRevision', 'a'.repeat(64)], ['CSRF-TOKEN', 'token'], ['pdfAction', 'file']]}],
+  ['the page itself', {action: 'https://local/carlos/documentManager/ViewIncomingDocs'}],
+  ['unknown change', {action: 'https://local/carlos/documentManager/IncomingDocsFile'}],
+  ['query endpoint', {action: 'https://local/carlos/documentManager/IncomingDocsDeletePdf?queueId=2'}],
+  ['turn without an angle', {action: 'https://local/carlos/documentManager/IncomingDocsRotatePage'}],
+  ['turn by an unknown angle', {action: 'https://local/carlos/documentManager/IncomingDocsRotateAllPages', fields: [['sourceRevision', 'a'.repeat(64)], ['CSRF-TOKEN', 'token'], ['degrees', '45']]}],
+  ['missing revision', {fields: [['CSRF-TOKEN', 'token']]}],
+  ['duplicate revision', {fields: [['sourceRevision', 'a'.repeat(64)], ['sourceRevision', 'b'.repeat(64)], ['CSRF-TOKEN', 'token']]}],
+  ['missing CSRF', {fields: [['sourceRevision', 'a'.repeat(64)]]}],
 ]) test(`${name} never schedules a POST`, () => { const p = page(options); assert.equal(p.timers.length, 0); assert.equal(p.posts.length, 0); });
 
 
@@ -55,7 +67,7 @@ test('live endpoint changes cannot redirect frozen clinical fields', () => {
   const p = page();
   p.form.action = 'https://external/stolen'; p.form.method = 'get'; p.form.target = 'another-window';
   p.timers[0].callback();
-  assert.deepEqual(p.destinations, [{action: 'https://local/carlos/documentManager/ViewIncomingDocs', method: 'post', target: '_self'}]);
+  assert.deepEqual(p.destinations, [{action: 'https://local/carlos/documentManager/IncomingDocsExtractPages', method: 'post', target: '_self'}]);
 });
 
 test('crypto jitter stays within its fixed bound', () => {

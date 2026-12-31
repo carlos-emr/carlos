@@ -42,6 +42,8 @@ public final class IncomingDocumentCapacityResponse {
         if (positiveId(lastPatient)) next += "&lastdemographic_no=" + lastPatient;
         String mode = request.getParameter("entryMode");
         if ("Normal".equals(mode) || "Fast".equals(mode)) next += "&entryMode=" + mode;
+        String view = request.getParameter("imageType");
+        if ("Pdf".equals(view) || "Image".equals(view)) next += "&imageType=" + view;
         return next;
     }
 
@@ -232,15 +234,16 @@ public final class IncomingDocumentCapacityResponse {
 
     /** Only used for an explicit pre-dispatch source-lease refusal. */
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "All posted names/values and fixed-context URLs are OWASP attribute encoded")
-    public static void pageEditBusy(HttpServletRequest request, HttpServletResponse response, Writer out,
+    public static void pageEditBusy(HttpServletRequest request, HttpServletResponse response, String operation,
                                     String queue, String directory, String documentIndex) throws IOException {
         busyHeaders(response);
         response.setContentType("text/html;charset=UTF-8");
+        Writer out = response.getWriter();
         String refresh = readOnlyUrl(request, queue, directory, documentIndex, "1");
         ResourceBundle messages = ResourceBundle.getBundle("oscarResources", request.getLocale());
         out.write("<!DOCTYPE html><html><body><p role=\"status\">" + Encode.forHtml(waitingMessage(request))
                 + "</p><form id=\"incoming-page-edit-wait\" data-accepted=\"false\" method=\"post\" action=\""
-                + Encode.forHtmlAttribute(request.getContextPath() + "/documentManager/ViewIncomingDocs") + "\">");
+                + Encode.forHtmlAttribute(request.getContextPath() + "/documentManager/" + operation) + "\">");
         for (Map.Entry<String, String[]> field : request.getParameterMap().entrySet()) {
             for (String value : field.getValue()) out.write("<input type=\"hidden\" name=\""
                     + Encode.forHtmlAttribute(field.getKey()) + "\" value=\"" + Encode.forHtmlAttribute(value) + "\">");

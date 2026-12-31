@@ -56,7 +56,7 @@
 
     Architecture:
         - Included by inboxManage.jsp and other document inbox entry points
-        - Document data loaded via EDocUtil and IncomingDocUtil
+        - Document data loaded via EDocUtil
         - Acknowledgement status from AcknowledgementData (lab-style status tracking)
         - Lab macros loaded from UserProperty.LAB_MACRO_JSON (JSON array)
         - Tickler alerts fetched via TicklerManager.search_tickler()
@@ -128,7 +128,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.EDoc" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.EDocUtil" %>
-<%@ page import="io.github.carlos_emr.carlos.documentManager.IncomingDocUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.all.*" %>
 <%@ page import="io.github.carlos_emr.carlos.log.*" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.FaxManager" %>
@@ -191,7 +190,8 @@
         inQueueB = true;
     }
 
-    String defaultQueue = IncomingDocUtil.getAndSetIncomingDocQueue(providerNo, null);
+    UserProperty storedQueue = userPropertyDAO.findIncomingDocumentQueue(providerNo);
+    String defaultQueue = storedQueue == null ? null : storedQueue.getValue();
     QueueDao queueDao = SpringUtils.getBean(QueueDao.class);
     List<Hashtable> queues = queueDao.getQueues();
     int queueId = 1;

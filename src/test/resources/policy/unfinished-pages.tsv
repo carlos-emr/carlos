@@ -422,8 +422,8 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 96	2	2	3	0	0	6	1	WEB-INF/jsp/documentManager/editDocument.jsp
 0	0	0	2	0	0	2	1	WEB-INF/jsp/documentManager/faxNotAvailable.jsp
 32	1	1	2	0	0	3	1	WEB-INF/jsp/documentManager/html5AddDocuments.jsp
-209	1	3	40	1	0	17	1	WEB-INF/jsp/documentManager/incomingDocs.jsp
-301	4	4	32	8	0	15	1	WEB-INF/jsp/documentManager/showDocument.jsp
+2	0	3	40	1	0	17	1	WEB-INF/jsp/documentManager/incomingDocs.jsp
+300	4	4	32	8	0	15	1	WEB-INF/jsp/documentManager/showDocument.jsp
 4	0	0	1	0	0	1	1	WEB-INF/jsp/documentManager/uploadInput.jsp
 4	0	0	0	0	0	0	0	WEB-INF/jsp/documentManager/uploadRejected.jsp
 0	0	1	0	0	0	0	1	WEB-INF/jsp/eform/EFormFaxPreparation.jsp

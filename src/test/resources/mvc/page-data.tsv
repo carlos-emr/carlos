@@ -161,6 +161,7 @@ io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadControll
 io.github.carlos_emr.carlos.documentManager.actions.DocumentRefileController	categorykey:String demographicID:String doctype:String function:String functionid:String queueId:String refileDocumentNo:String viewstatus:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController	categorykey:String curUser:String doctype:String function:String functionid:String source:String undelDocumentNo:String view:String viewstatus:String	-
 io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentPreviewController	curPage:int pdfDir:String pdfName:String queueId:String	-
+io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController	defaultEntryMode:String defaultImageType:String defaultQueue:String degrees:int entryMode:String imageType:String lastdemographic_no:String pdfDir:String pdfExtractPageNumber:String pdfName:String pdfNo:String pdfPageNumber:String queueId:String sourceRevision:String	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxAssociationsController	file:MultipartFile replace:Boolean	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController	codeSystem:String keyword:String	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxQuickListController	quickListItems:List quickListName:String selectedCodingSystem:String xml_research1:String xml_research2:String xml_research3:String xml_research4:String xml_research5:String	-

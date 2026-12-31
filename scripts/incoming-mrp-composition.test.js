@@ -200,9 +200,9 @@ function incomingPage(folder) {
     pickProvider(number) {callbacks.provider(number, 'FAKE', 'Picked');},
     pressMRP() {vm.runInContext('addMRP()', context);},
     recent(patient) {
-      const answers = {valueid: patient.demographicNo, 'demo.getProviderNo()': patient.providerNo, 'mrp == null ? "" : mrp.getFormattedName()': patient.providerName};
-      vm.runInContext(recentButton.replace(/<carlos:encode value='<%= ([\s\S]*?) %>' context="javaScriptAttribute"\/>/g,
-        (tag, expression) => answers[expression] ?? patient.name), context);
+      const answers = {number: patient.demographicNo, label: patient.name, providerNo: patient.providerNo, providerName: patient.providerName};
+      vm.runInContext(recentButton.replace(/<carlos:encode value='\$\{patient\.(\w+)\(\)\}' context="javaScriptAttribute"\/>|\$\{patient\.(\w+)\(\)\}/g,
+        (tag, encoded, plain) => answers[encoded ?? plain]), context);
     }};
 }
 

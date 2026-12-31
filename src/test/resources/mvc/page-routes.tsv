@@ -740,6 +740,11 @@
 /documentManager/DocumentTextBoxes	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentTextBoxesController#execute	right:_edoc:r	-
 /documentManager/DocumentUndelete	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController#execute	right:_admin.edocdelete,_edoc:w	-
 /documentManager/FaxDocument	GET	io.github.carlos_emr.carlos.documentManager.actions.FaxDocumentController#execute	right:_edoc:r	noFax=view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp prepareFax=view:/WEB-INF/jsp/eform/EFormFaxPreparation.jsp
+/documentManager/IncomingDocsDeletePage	POST	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#deletePage	right:_edoc:w	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
+/documentManager/IncomingDocsDeletePdf	POST	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#deletePdf	right:_edoc:w	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
+/documentManager/IncomingDocsExtractPages	POST	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#extractPages	right:_edoc:w	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
+/documentManager/IncomingDocsRotateAllPages	POST	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#rotateAllPages	right:_edoc:w	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
+/documentManager/IncomingDocsRotatePage	POST	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#rotatePage	right:_edoc:w	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
 /documentManager/ManageDocument	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentDisplayController#displayForOtherPrograms	right:_edoc:r	forward:/documentManager/ManageDocumentDisplay
 /documentManager/ManageDocumentAddIncoming	POST	io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController#addIncomingDocument	right:_edoc:w	-
 /documentManager/ManageDocumentDisplay	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentDisplayController#display	right:_edoc:r	-
@@ -764,7 +769,8 @@
 /documentManager/ViewDocumentUploader	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.ViewDocumentUploaderController#execute	right:_edoc:w	success=view:/WEB-INF/jsp/documentManager/documentUploader.jsp
 /documentManager/ViewEditDocument	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController#edit	right:_edoc:w	view:/WEB-INF/jsp/documentManager/editDocument.jsp
 /documentManager/ViewHtml5AddDocuments	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController#addSeveral	right:_edoc:w	view:/WEB-INF/jsp/documentManager/html5AddDocuments.jsp
-/documentManager/ViewIncomingDocs	GET,POST	io.github.carlos_emr.carlos.documentManager.gate.ViewIncomingDocumentsController#viewIncomingDocs	right:_edoc:r	success=view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
+/documentManager/ViewIncomingDocs	GET	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#show	right:_edoc:r	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
+/documentManager/ViewIncomingDocs	POST	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#choose	right:_edoc:r	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
 /documentManager/ViewMultiPageDocDisplay	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentBrowserController#showAllPages	right:_edoc:r	view:/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp
 /documentManager/ViewShowDocument	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentBrowserController#show	right:_edoc:r	view:/WEB-INF/jsp/documentManager/showDocument.jsp
 /documentManager/addEditDocument	POST	io.github.carlos_emr.carlos.documentManager.actions.AddEditDocumentController#execute	right:_edoc:w uploads	failAdd=view:/WEB-INF/jsp/documentManager/documentReport.jsp failEdit=view:/WEB-INF/jsp/documentManager/editDocument.jsp input=view:/WEB-INF/jsp/documentManager/uploadInput.jsp successEdit=view:/documentManager/closeWindow.html

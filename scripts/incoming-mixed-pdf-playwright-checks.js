@@ -99,12 +99,12 @@ async function workflow(s) {
     h.assert(displayed.complete&&displayed.width===image.width&&displayed.height===image.height,'Browser did not display the native scanned preview');
   }
   await s.step('native image previews preserve scanned identities, mixed geometry and existing rotations',async()=>{for(let i=1;i<=3;i++)await preview(i,i);});
-  async function edit(action,button,promptText) {
+  async function edit(change,button,promptText) {
     const guard=createPageEditCleanupGuard({marker:s.marker,source,owned:[...owned.keys()]});guards.push(guard);
     let forwarded=false,acknowledged=false;
-    const matches=request=>request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/documentManager/ViewIncomingDocs')&&new URLSearchParams(request.postData()||'').get('pdfAction')===action;
+    const matches=request=>request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/documentManager/'+change);
     let dispatchFailure;
-    const pattern='**/documentManager/ViewIncomingDocs*';
+    const pattern='**/documentManager/IncomingDocs*';
     const handler=async route=>{
       if(!matches(route.request()))return route.continue();
       try {
@@ -122,7 +122,7 @@ async function workflow(s) {
         if(!forwarded){guard.unknown('Native edit was not supervised');retainFixtures(s.context);throw new Error('Native PDF edit escaped supervision');}
         acknowledged=true;guard.completed();
         h.assert(response.status()===200,'Native PDF edit failed');await page.waitForLoadState('networkidle');
-        h.assert(dialogs.length===(action==='ExtractPagePDF'||action==='DeletePage'?1:0),'Native edit dialog contract changed');
+        h.assert(dialogs.length===(change==='IncomingDocsExtractPages'||change==='IncomingDocsDeletePage'?1:0),'Native edit dialog contract changed');
         for(const file of [source,extracted])if(fs.existsSync(file))remember(file);
         for(const name of listing(recycle).keys())if(!beforeRecycle.has(name)&&name.startsWith(s.marker)){const file=path.join(recycle,name);remember(file);}
       } catch(error){if(forwarded&&!acknowledged){guard.unknown('Native edit acknowledgement missing');retainFixtures(s.context);}throw error;}
@@ -131,22 +131,22 @@ async function workflow(s) {
     h.assert(fs.readFileSync(control).equals(original),'Incoming edit changed the unrelated control');
   }
   await s.step('native extraction retains exact scanned page order, crop boxes, rotation, pixels and annotation',async()=>{
-    await edit('ExtractPagePDF',page.locator('button[onclick^="extractPagePdf("]'),'2');
+    await edit('IncomingDocsExtractPages',page.locator('button[onclick^="extractPagePdf("]'),'2');
     pdf.verifyPages(pdf.inspect(fs.readFileSync(source)),[{id:1},{id:3}],baseline);
     pdf.verifyPages(pdf.inspect(fs.readFileSync(extracted)),[{id:2}],baseline);
     await open(extractedName);await preview(1,2);await open(sourceName);await preview(1,1);await preview(2,3);
   });
   await s.step('native single and all-page rotation preserve relative geometry and scanned/mixed content',async()=>{
     await page.locator('#SelectPageList').selectOption('1');await page.waitForLoadState('networkidle');
-    await edit('Rotate90',page.locator('button[onclick^="rotatePdf("]').filter({hasText:'+90'}));
+    await edit('IncomingDocsRotatePage',page.locator('button[onclick^="rotatePdf("]').filter({hasText:'+90'}));
     pdf.verifyPages(pdf.inspect(fs.readFileSync(source)),[{id:1,turns:1},{id:3}],baseline);await preview(1,1,1);
-    await edit('RotateAll180',page.locator('button[onclick^="rotateAllPagePdf("]').filter({hasText:'180'}));
+    await edit('IncomingDocsRotateAllPages',page.locator('button[onclick^="rotateAllPagePdf("]').filter({hasText:'180'}));
     pdf.verifyPages(pdf.inspect(fs.readFileSync(source)),[{id:1,turns:3},{id:3,turns:2}],baseline);await preview(1,1,3);await preview(2,3,2);
     pdf.verifyPages(pdf.inspect(fs.readFileSync(extracted)),[{id:2}],baseline);
   });
   await s.step('native selected-page deletion preserves the remaining mixed page, extraction and supported recycle output',async()=>{
     await page.locator('#SelectPageList').selectOption('1');await page.waitForLoadState('networkidle');
-    await edit('DeletePage',page.locator('button[onclick^="deletePagePdf("]'));
+    await edit('IncomingDocsDeletePage',page.locator('button[onclick^="deletePagePdf("]'));
     pdf.verifyPages(pdf.inspect(fs.readFileSync(source)),[{id:3,turns:2}],baseline);
     pdf.verifyPages(pdf.inspect(fs.readFileSync(extracted)),[{id:2}],baseline);
     const added=[...listing(recycle).keys()].filter(name=>!beforeRecycle.has(name));

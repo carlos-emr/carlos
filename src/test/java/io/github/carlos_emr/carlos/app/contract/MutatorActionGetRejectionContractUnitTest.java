@@ -651,10 +651,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // and its security object and must be a POST with _edoc write. Covered by
                     // DmsInboxManageControllerUnitTest (shouldReturn405_whenAddNewQueueIsNotPost).
                     "io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController",
-                    // Incoming PDF navigation permits GET; pdfAction mutations require POST and
-                    // write access.
-                    // Focused method/privilege tests: ViewIncomingDocumentsControllerUnitTest.
-                    "io.github.carlos_emr.carlos.documentManager.gate.ViewIncomingDocumentsController",
                     // Schedule groups (#4515): GET opens Add a Group; the group list's Delete
                     // (submit present)
                     // removes memberships and must be a POST. Covered by AdminGroupActionsTest.

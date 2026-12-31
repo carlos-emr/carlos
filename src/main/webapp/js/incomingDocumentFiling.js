@@ -43,13 +43,14 @@
         var keys = ['queueId', 'pdfDir', 'pdfNo', 'pdfPageNumber'];
         if (next.origin !== endpoint.origin || next.pathname !== context + '/documentManager/ViewIncomingDocs'
                 || next.username || next.password || next.hash
-                || Array.from(next.searchParams.keys()).some(key => !keys.concat(['lastdemographic_no', 'entryMode']).includes(key))
+                || Array.from(next.searchParams.keys()).some(key => !keys.concat(['lastdemographic_no', 'entryMode', 'imageType']).includes(key))
                 || keys.some(key => next.searchParams.getAll(key).length !== 1)
                 || !/^[1-9][0-9]{0,9}$/.test(next.searchParams.get('queueId') || '')
                 || Number(next.searchParams.get('queueId')) > 2147483647
-                || ['lastdemographic_no', 'entryMode'].some(key => next.searchParams.getAll(key).length > 1)
+                || ['lastdemographic_no', 'entryMode', 'imageType'].some(key => next.searchParams.getAll(key).length > 1)
                 || (next.searchParams.has('lastdemographic_no') && (!/^[1-9][0-9]{0,9}$/.test(next.searchParams.get('lastdemographic_no')) || Number(next.searchParams.get('lastdemographic_no')) > 2147483647))
                 || (next.searchParams.has('entryMode') && !['Normal', 'Fast'].includes(next.searchParams.get('entryMode')))
+                || (next.searchParams.has('imageType') && !['Pdf', 'Image'].includes(next.searchParams.get('imageType')))
                 || !['Fax', 'Mail', 'File', 'Refile'].includes(next.searchParams.get('pdfDir'))
                 || !/^[1-9][0-9]*$/.test(next.searchParams.get('pdfNo') || '')
                 || !/^[1-9][0-9]*$/.test(next.searchParams.get('pdfPageNumber') || '')) throw new Error('Invalid next document URL');

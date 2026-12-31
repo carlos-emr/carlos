@@ -143,17 +143,18 @@ async function workflow(s) {
       action: form.action,
       // Only document routing fields: never send a CSRF token in a URL.
       fields: Object.fromEntries([...new FormData(form)].filter(([name]) =>
-        ['pdfNo', 'pdfDir', 'pdfName', 'pdfAction', 'pdfPageNumber', 'pdfExtractPageNumber', 'defaultQueue', 'queueList', 'entryMode', 'imageType'].includes(name))),
+        ['queueId', 'pdfNo', 'pdfDir', 'pdfName', 'pdfPageNumber', 'pdfExtractPageNumber', 'queueList', 'entryMode', 'imageType'].includes(name))),
     }));
     form.fields.pdfPageNumber = '1';
     form.fields.pdfExtractPageNumber = '2';
-    for (const action of ['Rotate90', 'Rotate180', 'RotateM90', 'RotateAll90', 'RotateAll180', 'RotateAllM90', 'DeletePage', 'DeletePDF', 'ExtractPagePDF']) {
-      const response = await authenticatedProbe(s, form.action, { params: { ...form.fields, pdfAction: action } });
-      h.assert(response.status() === 405, `GET ${action} returned ${response.status()} instead of 405`);
+    form.fields.degrees = '90';
+    for (const change of ['IncomingDocsRotatePage', 'IncomingDocsRotateAllPages', 'IncomingDocsDeletePage', 'IncomingDocsDeletePdf', 'IncomingDocsExtractPages']) {
+      const response = await authenticatedProbe(s, new URL(change, form.action).href, { params: form.fields });
+      h.assert(response.status() === 405, `GET ${change} returned ${response.status()} instead of 405`);
       h.assert(response.headers().allow === 'POST', 'Method rejection omitted the allowed method');
       h.assert(fs.readFileSync(source).equals(original), 'A rejected GET changed the synthetic PDF');
     }
-    const response = await s.context.request.post(form.action, { form: { ...form.fields, pdfAction: 'Rotate90' } });
+    const response = await s.context.request.post(new URL('IncomingDocsRotatePage', form.action).href, { form: form.fields });
     h.assert(response.status() === 403, `POST without CSRF returned ${response.status()} instead of 403`);
     h.assert(fs.readFileSync(source).equals(original), 'A CSRF-rejected POST changed the synthetic PDF');
   });
@@ -179,8 +180,8 @@ async function workflow(s) {
     h.assert(form.fields['CSRF-TOKEN'], 'The PdfInfoForm carries no CSRF token');
     try {
       s.sql.execute(`UPDATE secObjPrivilege SET privilege='r' WHERE objectName='_edoc' AND roleUserGroup IN(${inRoles})`);
-      const response = await s.context.request.post(form.action, {
-        form: { ...form.fields, pdfPageNumber: '1', pdfAction: 'Rotate90' },
+      const response = await s.context.request.post(new URL('IncomingDocsRotatePage', form.action).href, {
+        form: { ...form.fields, pdfPageNumber: '1', degrees: '90' },
         headers: { Referer: page.url() }, maxRedirects: 0, failOnStatusCode: false,
       });
       h.assert(response.status() === 403, `A read-only CSRF-valid POST returned ${response.status()} instead of 403`);
@@ -203,7 +204,7 @@ async function workflow(s) {
   await s.step('cancel extraction without a request, dialog error, or changed file', async () => {
     const requests = [];
     const capture = request => {
-      if (request.method() === 'POST' && new URLSearchParams(request.postData() || '').get('pdfAction')) requests.push(request);
+      if (request.method() === 'POST' && new URL(request.url()).pathname.includes('/documentManager/IncomingDocs')) requests.push(request);
     };
     page.on('request', capture);
     try {
@@ -282,9 +283,9 @@ async function workflow(s) {
   });
   await s.step('stale page edits cannot change content after another edit removes a page', async () => {
     const current = fs.readFileSync(source), extracted = fs.readFileSync(destination);
-    for (const action of ['DeletePage', 'Rotate90', 'ExtractPagePDF']) {
-      const response = await s.context.request.post(stalePageForm.action, {
-        form: {...stalePageForm.fields, pdfAction: action, pdfPageNumber: '1', pdfExtractPageNumber: '1'},
+    for (const change of ['IncomingDocsDeletePage', 'IncomingDocsRotatePage', 'IncomingDocsExtractPages']) {
+      const response = await s.context.request.post(new URL(change, stalePageForm.action).href, {
+        form: {...stalePageForm.fields, degrees: '90', pdfPageNumber: '1', pdfExtractPageNumber: '1'},
         headers: {Referer: page.url()}, maxRedirects: 0,
       });
       try {
