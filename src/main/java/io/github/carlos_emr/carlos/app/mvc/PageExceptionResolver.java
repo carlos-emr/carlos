@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import java.io.IOException;
+import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -164,10 +165,8 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
 
     /** A page wraps what its Java code throws, and Spring wraps an {@link Error}. */
     private static Throwable cause(Throwable failure) {
-        Throwable cause = failure;
-        while (cause instanceof ServletException && !(cause instanceof ErrorResponse) && cause.getCause() != null) {
-            cause = cause.getCause();
-        }
-        return cause;
+        List<Throwable> chain = ExceptionUtils.getThrowableList(failure);
+        return chain.stream().filter(cause -> !(cause instanceof ServletException) || cause instanceof ErrorResponse)
+                .findFirst().orElseGet(chain::getLast);
     }
 }

@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -264,6 +265,19 @@ class PageExceptionResolverUnitTest {
             assertThat(response.getErrorMessage()).isNull();
             assertThat(firstLine()).startsWith("Handled " + McedtResourceIdException.class.getName());
         }
+    }
+
+    @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @DisplayName("should answer a failure whose causes run in a circle")
+    void shouldAnswerServerError_forCircularCauses() throws Exception {
+        ServletException first = new ServletException("FAKE-Patient");
+        first.initCause(new ServletException("FAKE-Patient", first));
+
+        assertThat(send(pages.signedIn("GET", "/failing"), first).getStatus()).isEqualTo(500);
+
+        assertThat(firstLine()).startsWith("Unhandled " + ServletException.class.getName());
+        assertThat(rendered()).doesNotContain("FAKE-Patient");
     }
 
     static Stream<Exception> expectedElsewhere() {
