@@ -35,26 +35,34 @@
 package io.github.carlos_emr.carlos.login;
 
 import java.util.HashMap;
-import java.util.Hashtable;
 import java.util.LinkedHashSet;
 import java.util.Map;
 
 import io.github.carlos_emr.carlos.login.LoginCheckLogin.AccountAddressKey;
 
 /**
- * Class LoginList : an application level login list: ip/LoginInfoBean 2003-01-29
+ * Application-wide lockout entries and their expiry, eviction and address indexes.
+ * LoginCheckLogin holds the same private monitor across compound operations, including
+ * reservation and settlement. Never expose the backing map or its mutable views.
  */
-public final class LoginList extends Hashtable {
-    // Preserve compatibility with previously serialized login lists.
-    private static final long serialVersionUID = -1220126847940764003L;
+public final class LoginList {
     static final int MAX_ENTRIES = 10_000;
-    private static final LoginList INSTANCE = new LoginList();
-
     static final int MAX_NAMES_PER_ADDRESS = 128;
+
+    private final Object monitor;
+    private final Map<Object, LoginInfoBean> entries = new HashMap<>();
     private final Map<String, Integer> namesPerAddress = new HashMap<>();
     private final LinkedHashSet<Object> expiryQueue = new LinkedHashSet<>();
     private final LinkedHashSet<Object> unlocked = new LinkedHashSet<>();
     private final LinkedHashSet<Object> locked = new LinkedHashSet<>();
+
+    LoginList(Object monitor) {
+        this.monitor = monitor;
+    }
+
+    public static LoginList getLoginListInstance() {
+        return LoginCheckLogin.LOCK_LIST;
+    }
 
     // Called under LoginCheckLogin's monitor. Check the requested entry immediately and
     // amortize removal of abandoned names over subsequent requests, even at capacity.
@@ -69,7 +77,7 @@ public final class LoginList extends Hashtable {
     }
 
     private boolean expireOne(Object key, long now) {
-        LoginInfoBean bean = (LoginInfoBean) get(key);
+        LoginInfoBean bean = entries.get(key);
         if (bean != null && bean.getPending() == 0 && bean.expired(now)) {
             remove(key);
             return true;
@@ -82,7 +90,7 @@ public final class LoginList extends Hashtable {
                 && namesPerAddress.getOrDefault(account.address, 0) >= MAX_NAMES_PER_ADDRESS) {
             return false;
         }
-        if (size() >= capacity) {
+        if (entries.size() >= capacity) {
             if (!unlocked.isEmpty()) {
                 remove(unlocked.getFirst());
             } else if (!locked.isEmpty()) {
@@ -102,44 +110,56 @@ public final class LoginList extends Hashtable {
         }
     }
 
-    @Override
-    public synchronized Object put(Object key, Object value) {
-        Object previous = super.put(key, value);
-        if (previous == null) {
-            expiryQueue.add(key);
-            if (key instanceof AccountAddressKey account) {
-                namesPerAddress.merge(account.address, 1, Integer::sum);
+    LoginInfoBean get(Object key) {
+        synchronized (monitor) {
+            return entries.get(key);
+        }
+    }
+
+    void put(Object key, LoginInfoBean value) {
+        synchronized (monitor) {
+            if (entries.put(key, value) == null) {
+                expiryQueue.add(key);
+                if (key instanceof AccountAddressKey account) {
+                    namesPerAddress.merge(account.address, 1, Integer::sum);
+                }
             }
+            index(key, value);
         }
-        index(key, (LoginInfoBean) value);
-        return previous;
     }
 
-    @Override
-    public synchronized Object remove(Object key) {
-        Object previous = super.remove(key);
-        expiryQueue.remove(key);
-        unlocked.remove(key);
-        locked.remove(key);
-        if (previous != null && key instanceof AccountAddressKey account) {
-            namesPerAddress.computeIfPresent(account.address, (address, count) -> count == 1 ? null : count - 1);
+    public LoginInfoBean remove(Object key) {
+        synchronized (monitor) {
+            LoginInfoBean previous = entries.remove(key);
+            expiryQueue.remove(key);
+            unlocked.remove(key);
+            locked.remove(key);
+            if (previous != null && key instanceof AccountAddressKey account) {
+                namesPerAddress.computeIfPresent(account.address, (address, count) -> count == 1 ? null : count - 1);
+            }
+            return previous;
         }
-        return previous;
     }
 
-    @Override
-    public synchronized void clear() {
-        super.clear();
-        expiryQueue.clear();
-        unlocked.clear();
-        locked.clear();
-        namesPerAddress.clear();
+    Object[] keys() {
+        synchronized (monitor) {
+            return entries.keySet().toArray();
+        }
     }
 
-    private LoginList() {
+    Map<Object, LoginInfoBean> snapshot() {
+        synchronized (monitor) {
+            return new HashMap<>(entries);
+        }
     }
 
-    public static LoginList getLoginListInstance() {
-        return INSTANCE;
+    void clear() {
+        synchronized (monitor) {
+            entries.clear();
+            expiryQueue.clear();
+            unlocked.clear();
+            locked.clear();
+            namesPerAddress.clear();
+        }
     }
 }

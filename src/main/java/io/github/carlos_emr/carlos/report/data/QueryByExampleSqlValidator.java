@@ -221,6 +221,7 @@ public final class QueryByExampleSqlValidator {
             "professionalspecialists",
             "property",
             "publickeys",
+            "legacyidentifierreview",
             "report_date",
             "rx_submission_receipt",
             "security",

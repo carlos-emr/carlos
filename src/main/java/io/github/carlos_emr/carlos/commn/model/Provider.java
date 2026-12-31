@@ -193,7 +193,12 @@ public class Provider extends AbstractModel<String> implements Comparable<Provid
     @jakarta.persistence.Transient
 
     public String getFormattedName() {
-        return getLastName() + ", " + getFirstName();
+        return formatName(getLastName(), getFirstName());
+    }
+
+    /** Format projected names with the same whitespace and null handling as the entity getters. */
+    public static String formatName(String lastName, String firstName) {
+        return (lastName == null ? null : lastName.trim()) + ", " + (firstName == null ? null : firstName.trim());
     }
     @jakarta.persistence.Transient
 

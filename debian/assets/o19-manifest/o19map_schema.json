@@ -2,7 +2,7 @@
  "format": 9,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-14+aee1f7f3",
+ "SCHEMA_MAP_VERSION": "o19map-14+37148f37",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "O19_STABLE_SOURCE_COMMIT": "b425be066fa17f7dff0a4e0ee58e41bf89b83d81",
@@ -472,6 +472,18 @@
     "requestId",
     "faxId"
    ],
+   "dropped": {
+    "requestId": {
+     "nondefault": "s.`requestId` IS NOT NULL AND s.`requestId` <> ''"
+    },
+    "faxId": {
+     "nondefault": "s.`faxId` IS NOT NULL AND s.`faxId` <> ''"
+    }
+   },
+   "value_exprs": {
+    "faxId": "CASE WHEN TRIM(s.`faxId`) REGEXP '^[+-]?[0-9]+$' AND INSTR(TRIM(s.`faxId`), CHAR(10)) = 0 THEN CASE WHEN CAST(TRIM(s.`faxId`) AS DECIMAL(20,0)) BETWEEN -2147483648 AND 2147483647 THEN CAST(TRIM(s.`faxId`) AS SIGNED) END END",
+    "requestId": "CASE WHEN TRIM(s.`requestId`) REGEXP '^[+-]?[0-9]+$' AND INSTR(TRIM(s.`requestId`), CHAR(10)) = 0 THEN CASE WHEN CAST(TRIM(s.`requestId`) AS DECIMAL(20,0)) BETWEEN -2147483648 AND 2147483647 THEN CAST(TRIM(s.`requestId`) AS SIGNED) END END"
+   },
    "adaptive": {
     "transactionType": {
      "origin": "update-2020-04-24.sql",
@@ -707,6 +719,18 @@
     "hrmDocumentId",
     "timeAssigned"
    ],
+   "dropped": {
+    "demographicNo": {
+     "nondefault": "s.`demographicNo` IS NOT NULL AND s.`demographicNo` <> ''"
+    },
+    "hrmDocumentId": {
+     "nondefault": "s.`hrmDocumentId` IS NOT NULL AND s.`hrmDocumentId` <> ''"
+    }
+   },
+   "value_exprs": {
+    "demographicNo": "CASE WHEN TRIM(s.`demographicNo`) REGEXP '^[+-]?[0-9]+$' AND INSTR(TRIM(s.`demographicNo`), CHAR(10)) = 0 THEN CASE WHEN CAST(TRIM(s.`demographicNo`) AS DECIMAL(20,0)) BETWEEN -2147483648 AND 2147483647 THEN CAST(TRIM(s.`demographicNo`) AS SIGNED) END END",
+    "hrmDocumentId": "CASE WHEN TRIM(s.`hrmDocumentId`) REGEXP '^[+-]?[0-9]+$' AND INSTR(TRIM(s.`hrmDocumentId`), CHAR(10)) = 0 THEN CASE WHEN CAST(TRIM(s.`hrmDocumentId`) AS DECIMAL(20,0)) BETWEEN -2147483648 AND 2147483647 THEN CAST(TRIM(s.`hrmDocumentId`) AS SIGNED) END END"
+   },
    "held": {
     "cds_patient_key": "generated column"
    }
@@ -721,6 +745,14 @@
     "signedOffTimestamp",
     "viewed"
    ],
+   "dropped": {
+    "hrmDocumentId": {
+     "nondefault": "s.`hrmDocumentId` IS NOT NULL AND s.`hrmDocumentId` <> ''"
+    }
+   },
+   "value_exprs": {
+    "hrmDocumentId": "CASE WHEN TRIM(s.`hrmDocumentId`) REGEXP '^[+-]?[0-9]+$' AND INSTR(TRIM(s.`hrmDocumentId`), CHAR(10)) = 0 THEN CASE WHEN CAST(TRIM(s.`hrmDocumentId`) AS DECIMAL(20,0)) BETWEEN -2147483648 AND 2147483647 THEN CAST(TRIM(s.`hrmDocumentId`) AS SIGNED) END END"
+   },
    "adaptive": {
     "filed": {
      "origin": "update-2021-09-03.sql",
@@ -26875,7 +26907,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-14+84a82f11",
+   "SCHEMA_MAP_VERSION": "o19map-14+10d1e559",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -27343,6 +27375,18 @@
       "requestId",
       "faxId"
      ],
+     "dropped": {
+      "requestId": {
+       "nondefault": "s.`requestId` IS NOT NULL AND s.`requestId` <> ''"
+      },
+      "faxId": {
+       "nondefault": "s.`faxId` IS NOT NULL AND s.`faxId` <> ''"
+      }
+     },
+     "value_exprs": {
+      "faxId": "CASE WHEN TRIM(s.`faxId`) REGEXP '^[+-]?[0-9]+$' AND INSTR(TRIM(s.`faxId`), CHAR(10)) = 0 THEN CASE WHEN CAST(TRIM(s.`faxId`) AS DECIMAL(20,0)) BETWEEN -2147483648 AND 2147483647 THEN CAST(TRIM(s.`faxId`) AS SIGNED) END END",
+      "requestId": "CASE WHEN TRIM(s.`requestId`) REGEXP '^[+-]?[0-9]+$' AND INSTR(TRIM(s.`requestId`), CHAR(10)) = 0 THEN CASE WHEN CAST(TRIM(s.`requestId`) AS DECIMAL(20,0)) BETWEEN -2147483648 AND 2147483647 THEN CAST(TRIM(s.`requestId`) AS SIGNED) END END"
+     },
      "adaptive": {
       "transactionType": {
        "origin": "update-2020-04-24.sql",
@@ -27578,6 +27622,18 @@
       "hrmDocumentId",
       "timeAssigned"
      ],
+     "dropped": {
+      "demographicNo": {
+       "nondefault": "s.`demographicNo` IS NOT NULL AND s.`demographicNo` <> ''"
+      },
+      "hrmDocumentId": {
+       "nondefault": "s.`hrmDocumentId` IS NOT NULL AND s.`hrmDocumentId` <> ''"
+      }
+     },
+     "value_exprs": {
+      "demographicNo": "CASE WHEN TRIM(s.`demographicNo`) REGEXP '^[+-]?[0-9]+$' AND INSTR(TRIM(s.`demographicNo`), CHAR(10)) = 0 THEN CASE WHEN CAST(TRIM(s.`demographicNo`) AS DECIMAL(20,0)) BETWEEN -2147483648 AND 2147483647 THEN CAST(TRIM(s.`demographicNo`) AS SIGNED) END END",
+      "hrmDocumentId": "CASE WHEN TRIM(s.`hrmDocumentId`) REGEXP '^[+-]?[0-9]+$' AND INSTR(TRIM(s.`hrmDocumentId`), CHAR(10)) = 0 THEN CASE WHEN CAST(TRIM(s.`hrmDocumentId`) AS DECIMAL(20,0)) BETWEEN -2147483648 AND 2147483647 THEN CAST(TRIM(s.`hrmDocumentId`) AS SIGNED) END END"
+     },
      "held": {
       "cds_patient_key": "generated column"
      }
@@ -27592,6 +27648,14 @@
       "signedOffTimestamp",
       "viewed"
      ],
+     "dropped": {
+      "hrmDocumentId": {
+       "nondefault": "s.`hrmDocumentId` IS NOT NULL AND s.`hrmDocumentId` <> ''"
+      }
+     },
+     "value_exprs": {
+      "hrmDocumentId": "CASE WHEN TRIM(s.`hrmDocumentId`) REGEXP '^[+-]?[0-9]+$' AND INSTR(TRIM(s.`hrmDocumentId`), CHAR(10)) = 0 THEN CASE WHEN CAST(TRIM(s.`hrmDocumentId`) AS DECIMAL(20,0)) BETWEEN -2147483648 AND 2147483647 THEN CAST(TRIM(s.`hrmDocumentId`) AS SIGNED) END END"
+     },
      "adaptive": {
       "filed": {
        "origin": "update-2021-09-03.sql",

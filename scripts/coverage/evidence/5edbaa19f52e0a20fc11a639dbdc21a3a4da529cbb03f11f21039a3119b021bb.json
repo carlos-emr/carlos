@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "148c8ae02208e0f96a28aae5c458560eb6254f7a",
+  "comparisonSha256": "39c6fec70e702ba05b79cdf9ca416deea3ba0273a2f23244aa1a9a72ce9e08aa",
+  "baselineCommit": "065d86ca709c320d923cc3d4b9145928805f3fbf",
+  "baselineSourceTree": "148c8ae02208e0f96a28aae5c458560eb6254f7a",
+  "baselineReportSha256": "5fda3ce7baa21295fcadb3e52a4f3596c3cd1a3c83a1a5678c10e57c4bd15de4",
+  "baselineLane": "Issue #7892 review follow-up. JDK 25 Maven Surefire with H2 and JaCoCo 0.8.16, 537 tests passed with no failures, errors or skips. Focused login, SOAP, REST, eForm, MFA, ONE ID and admin tests.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/EForm.java": {
+      "executableLines": 63,
+      "lines": 87.3015873015873,
+      "instructions": 88.15165876777252,
+      "branches": 100.0,
+      "sourceBlob": "49af289aaa0cc1ffd282de6927e8ece0e3bb415e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/LoginCheckLogin.java": {
+      "executableLines": 310,
+      "lines": 99.35483870967742,
+      "instructions": 98.69848156182212,
+      "branches": 96.27659574468085,
+      "sourceBlob": "2136148f3cf196123642e867da43d9dd1f0e08cf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/LoginList.java": {
+      "executableLines": 65,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1e71088c817c31855dbed6df515229a0a1a2d0a1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MfaManager.java": {
+      "executableLines": 14,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "71f8188d3a85e3597a6d8eae9973ae23238af0ca"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/RestCsrfRequestFilter.java": {
+      "executableLines": 163,
+      "lines": 88.95705521472392,
+      "instructions": 92.9245283018868,
+      "branches": 74.22680412371135,
+      "sourceBlob": "b01d1dc0e836d8c19f3a0cc55986b22f792bf125"
+    }
+  }
+}

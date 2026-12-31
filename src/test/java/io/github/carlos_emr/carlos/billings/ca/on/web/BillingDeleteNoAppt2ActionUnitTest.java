@@ -25,8 +25,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -38,7 +36,6 @@ import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -52,24 +49,16 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Security regression for issue #4538: Billing History ▸ Unbill must decide from the claim's
- * stored status, never from the {@code billCode} the browser posts.
- *
- * <p>The history page only ever offers Unbill for a claim that is not billed (B) or settled (S),
- * and it posts that claim's status as {@code billCode}. A hand-built POST can post any code, so a
- * {@code _billing} writer could mark a claim already submitted to OHIP as deleted by posting
- * {@code billCode=O}. These tests pin that the posted code has no say on either storage path.</p>
+ * Billing history names a claim for the displayed patient in either mode (#7950).
+ * Only the stored status may decide whether it can be unbilled (#4538).
  */
 @DisplayName("BillingDeleteNoAppt2Action (Ontario unbill)")
 @Tag("unit")
@@ -84,7 +73,6 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
     private String previousIsNewOnBilling;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
-    @Mock private BillingDao mockBillingDao;
     @Mock private BillingCorrectionRecordService mockCorrectionRecordService;
     @Mock private LoggedInInfo mockLoggedInInfo;
 
@@ -96,6 +84,7 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         mockRequest = new MockHttpServletRequest();
         mockRequest.setMethod("POST");
+        mockRequest.setParameter("demographic_no", "700052");
         mockResponse = new MockHttpServletResponse();
 
         servletActionContextMock = mockStatic(ServletActionContext.class);
@@ -108,6 +97,8 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
 
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_billing", "w", "700052")).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 700052)).thenReturn(true);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
 
         previousIsNewOnBilling = CarlosProperties.getInstance().getProperty("isNewONbilling");
@@ -127,7 +118,7 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
 
     private BillingDeleteNoAppt2Action newAction() {
         return new BillingDeleteNoAppt2Action(
-                mockSecurityInfoManager, mockBillingDao, mockCorrectionRecordService);
+                mockSecurityInfoManager, mockCorrectionRecordService);
     }
 
     private static void useNewOntarioBilling(boolean enabled) {
@@ -145,198 +136,128 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
-        verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
+        verifyNoInteractions(mockCorrectionRecordService);
     }
 
-    @Nested
-    @DisplayName("claims in billing_on_cheader1 (isNewONbilling=true, the packaged default)")
-    class ClaimHeaderPath {
+    @Test
+    void shouldRefuseBeforeLoadingTheClaim_whenPatientRecordAccessIsDenied() {
+        mockRequest.setParameter("billing_no", "42");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 700052)).thenReturn(false);
 
-        @BeforeEach
-        void useClaimHeaders() {
-            useNewOntarioBilling(true);
-        }
+        assertThatThrownBy(newAction()::execute).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(mockCorrectionRecordService);
+    }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"O", "A", "D", "W", "B", "S", " "})
-        void shouldRefuseWhateverBillCodeIsPosted_whenServiceReportsBilledOrSettled(String postedCode) {
-            when(mockCorrectionRecordService.unbillClaim(42, PROVIDER_NO))
-                    .thenReturn(UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
-            mockRequest.setParameter("billing_no", "42");
-            mockRequest.setParameter("billCode", postedCode);
+    @ParameterizedTest
+    @ValueSource(strings = {"O", "A", "D", "W", "B", "S", " "})
+    void shouldRefuseWhateverBillCodeIsPosted_whenServiceReportsBilledOrSettled(String postedCode) {
+        when(mockCorrectionRecordService.unbillClaimOfPatient(42, 700052, PROVIDER_NO))
+                .thenReturn(UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
+        mockRequest.setParameter("billing_no", "42");
+        mockRequest.setParameter("billCode", postedCode);
 
-            String result = newAction().execute();
+        String result = newAction().execute();
 
-            assertThat(result).isEqualTo("cannotDelete");
-            assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
-        }
+        assertThat(result).isEqualTo("cannotDelete");
+        assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
+    }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"O", "B", "S", "not-a-status"})
-        void shouldDeleteWhateverBillCodeIsPosted_whenServiceAcceptsTheClaim(String postedCode) {
-            when(mockCorrectionRecordService.unbillClaim(42, PROVIDER_NO)).thenReturn(UnbillOutcome.DELETED);
-            mockRequest.setParameter("billing_no", "42");
-            mockRequest.setParameter("billCode", postedCode);
+    @ParameterizedTest
+    @ValueSource(strings = {"O", "B", "S", "not-a-status"})
+    void shouldDeleteWhateverBillCodeIsPosted_whenServiceAcceptsTheClaim(String postedCode) {
+        when(mockCorrectionRecordService.unbillClaimOfPatient(42, 700052, PROVIDER_NO)).thenReturn(UnbillOutcome.DELETED);
+        mockRequest.setParameter("billing_no", "42");
+        mockRequest.setParameter("billCode", postedCode);
 
-            assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
-            verify(mockCorrectionRecordService).unbillClaim(42, PROVIDER_NO);
-        }
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockCorrectionRecordService).unbillClaimOfPatient(42, 700052, PROVIDER_NO);
+    }
 
-        @Test
-        void shouldNotRequireBillCode_whenUnbillingAnUnlockedClaim() {
-            when(mockCorrectionRecordService.unbillClaim(42, PROVIDER_NO)).thenReturn(UnbillOutcome.DELETED);
-            mockRequest.setParameter("billing_no", "42");
+    @Test
+    void shouldNotRequireBillCode_whenUnbillingAnUnlockedClaim() {
+        when(mockCorrectionRecordService.unbillClaimOfPatient(42, 700052, PROVIDER_NO)).thenReturn(UnbillOutcome.DELETED);
+        mockRequest.setParameter("billing_no", "42");
 
-            assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
-        }
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+    }
 
-        @Test
-        @DisplayName("a repeated Unbill of a claim already unbilled shows success, as the first one did")
-        void shouldReturnSuccess_whenTheClaimIsAlreadyUnbilled() {
-            when(mockCorrectionRecordService.unbillClaim(42, PROVIDER_NO)).thenReturn(UnbillOutcome.ALREADY_DELETED);
-            mockRequest.setParameter("billing_no", "42");
+    @Test
+    @DisplayName("a repeated Unbill of a claim already unbilled shows success, as the first one did")
+    void shouldReturnSuccess_whenTheClaimIsAlreadyUnbilled() {
+        when(mockCorrectionRecordService.unbillClaimOfPatient(42, 700052, PROVIDER_NO)).thenReturn(UnbillOutcome.ALREADY_DELETED);
+        mockRequest.setParameter("billing_no", "42");
 
-            assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
-        }
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
+    }
 
-        @Test
-        void shouldReturnError_whenNoClaimHasTheId() {
-            when(mockCorrectionRecordService.unbillClaim(42, PROVIDER_NO)).thenReturn(UnbillOutcome.NOT_FOUND);
-            mockRequest.setParameter("billing_no", "42");
+    @Test
+    void shouldReturnError_whenNoClaimHasTheId() {
+        when(mockCorrectionRecordService.unbillClaimOfPatient(42, 700052, PROVIDER_NO)).thenReturn(UnbillOutcome.NOT_FOUND);
+        mockRequest.setParameter("billing_no", "42");
 
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.ERROR);
+        assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "0", "-42", "abc", "4 2", "42; DROP TABLE billing_on_cheader1"})
+    void shouldReturnErrorWithoutTouchingAnyClaim_whenBillingNoIsInvalid(String billingNo) {
+        mockRequest.setParameter("billing_no", billingNo);
+        mockRequest.setParameter("billCode", "O");
+
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.ERROR);
+        verifyNoInteractions(mockCorrectionRecordService);
+    }
+
+    @Test
+    void shouldReturnErrorWithoutTouchingAnyClaim_whenBillingNoIsMissing() {
+        mockRequest.setParameter("billCode", "O");
+
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.ERROR);
+        verifyNoInteractions(mockCorrectionRecordService);
+    }
+
+    @Test
+    void shouldLogNoUnsanitizedInput_whenBillingNoCarriesALineBreak() {
+        // NumberFormatException's message repeats the raw input; attaching it to the log event
+        // would write that input unsanitized (a forged log line).
+        mockRequest.setParameter("billing_no", "42\r\nFORGED ENTRY");
+
+        try (LogCapture logCapture = LogCapture.forLogger(BillingDeleteNoAppt2Action.class)) {
             assertThat(newAction().execute()).isEqualTo(ActionSupport.ERROR);
-            assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
-        }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"", "abc", "4 2", "42; DROP TABLE billing_on_cheader1"})
-        void shouldReturnErrorWithoutTouchingAnyClaim_whenBillingNoIsNotANumber(String billingNo) {
-            mockRequest.setParameter("billing_no", billingNo);
-            mockRequest.setParameter("billCode", "O");
-
-            assertThat(newAction().execute()).isEqualTo(ActionSupport.ERROR);
-            verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
-        }
-
-        @Test
-        void shouldReturnErrorWithoutTouchingAnyClaim_whenBillingNoIsMissing() {
-            mockRequest.setParameter("billCode", "O");
-
-            assertThat(newAction().execute()).isEqualTo(ActionSupport.ERROR);
-            verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
-        }
-
-        @Test
-        void shouldLogNoUnsanitizedInput_whenBillingNoCarriesALineBreak() {
-            // NumberFormatException's message repeats the raw input; attaching it to the log event
-            // would write that input unsanitized (a forged log line).
-            mockRequest.setParameter("billing_no", "42\r\nFORGED ENTRY");
-
-            try (LogCapture logCapture = LogCapture.forLogger(BillingDeleteNoAppt2Action.class)) {
-                assertThat(newAction().execute()).isEqualTo(ActionSupport.ERROR);
-
-                assertThat(logCapture.events()).isNotEmpty()
-                        .allSatisfy(event -> assertThat(event.getThrown()).isNull());
-                assertThat(logCapture.messages())
-                        .allSatisfy(message -> assertThat(message).doesNotContain("\r").doesNotContain("\n"));
-            }
-        }
-
-        @Test
-        void shouldNeverUseTheLegacyBillingTable_whenClaimHeadersAreInUse() {
-            when(mockCorrectionRecordService.unbillClaim(anyInt(), anyString())).thenReturn(UnbillOutcome.DELETED);
-            mockRequest.setParameter("billing_no", "42");
-
-            newAction().execute();
-
-            verifyNoInteractions(mockBillingDao);
+            assertThat(logCapture.events()).isNotEmpty()
+                    .allSatisfy(event -> assertThat(event.getThrown()).isNull());
+            assertThat(logCapture.messages())
+                    .allSatisfy(message -> assertThat(message).doesNotContain("\r").doesNotContain("\n"));
         }
     }
 
-    @Nested
-    @DisplayName("legacy billing table (isNewONbilling=false)")
-    class LegacyBillingPath {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldUnbillOnlyTheDisplayedPatientsClaim_whenHistoryPostsAnInvoice(boolean newBilling) {
+        useNewOntarioBilling(newBilling);
+        mockRequest.setParameter("billing_no", "42");
+        when(mockCorrectionRecordService.unbillClaimOfPatient(42, 700052, PROVIDER_NO))
+                .thenReturn(UnbillOutcome.DELETED);
 
-        @BeforeEach
-        void useLegacyBilling() {
-            useNewOntarioBilling(false);
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockCorrectionRecordService).unbillClaimOfPatient(42, 700052, PROVIDER_NO);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @ValueSource(strings = {"", "abc", "-1", "0", "2147483648"})
+    void shouldRejectUnbill_whenPatientIsMissingOrInvalid(String patient) {
+        mockRequest.setParameter("billing_no", "42");
+        mockRequest.removeParameter("demographic_no");
+        if (patient != null) {
+            mockRequest.setParameter("demographic_no", patient);
         }
 
-        private Billing storedBilling(String status) {
-            Billing billing = new Billing();
-            billing.setStatus(status);
-            when(mockBillingDao.find(42)).thenReturn(billing);
-            return billing;
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"B", "S"})
-        void shouldRefuseWhateverBillCodeIsPosted_whenStoredStatusIsBilledOrSettled(String storedStatus) {
-            Billing billing = storedBilling(storedStatus);
-            mockRequest.setParameter("billing_no", "42");
-            mockRequest.setParameter("billCode", "O");
-
-            String result = newAction().execute();
-
-            assertThat(result).isEqualTo("cannotDelete");
-            assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
-            assertThat(billing.getStatus()).isEqualTo(storedStatus);
-            verify(mockBillingDao, never()).merge(any(Billing.class));
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"A", "O", "D"})
-        void shouldSoftDeleteWhateverBillCodeIsPosted_whenStoredStatusIsNotBilledOrSettled(String storedStatus) {
-            Billing billing = storedBilling(storedStatus);
-            mockRequest.setParameter("billing_no", "42");
-            mockRequest.setParameter("billCode", "B");
-
-            assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
-            assertThat(billing.getStatus()).isEqualTo("D");
-            verify(mockBillingDao).merge(billing);
-        }
-
-        @Test
-        void shouldReturnError_whenNoBillingHasTheId() {
-            when(mockBillingDao.find(42)).thenReturn(null);
-            mockRequest.setParameter("billing_no", "42");
-
-            assertThat(newAction().execute()).isEqualTo(ActionSupport.ERROR);
-            verify(mockBillingDao, never()).merge(any(Billing.class));
-        }
-
-        @Test
-        void shouldReturnError_whenBillingNoIsNotANumber() {
-            mockRequest.setParameter("billing_no", "abc");
-
-            assertThat(newAction().execute()).isEqualTo(ActionSupport.ERROR);
-            verify(mockBillingDao, never()).merge(any(Billing.class));
-        }
-
-        @Test
-        void shouldLogNoUnsanitizedInput_whenBillingNoCarriesALineBreak() {
-            mockRequest.setParameter("billing_no", "42\r\nFORGED ENTRY");
-
-            try (LogCapture logCapture = LogCapture.forLogger(BillingDeleteNoAppt2Action.class)) {
-                assertThat(newAction().execute()).isEqualTo(ActionSupport.ERROR);
-
-                assertThat(logCapture.events()).isNotEmpty()
-                        .allSatisfy(event -> assertThat(event.getThrown()).isNull());
-                assertThat(logCapture.messages())
-                        .allSatisfy(message -> assertThat(message).doesNotContain("\r").doesNotContain("\n"));
-            }
-        }
-
-        @Test
-        void shouldNeverUseTheClaimHeaderService_whenLegacyBillingIsInUse() {
-            storedBilling("A");
-            mockRequest.setParameter("billing_no", "42");
-
-            newAction().execute();
-
-            verifyNoInteractions(mockCorrectionRecordService);
-        }
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.ERROR);
+        verifyNoInteractions(mockCorrectionRecordService);
     }
 
     @Test
@@ -346,6 +267,6 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(newAction().execute()).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
+        verifyNoInteractions(mockCorrectionRecordService);
     }
 }

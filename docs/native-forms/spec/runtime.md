@@ -55,6 +55,8 @@ The application database represents one site. At activation CARLOS checks approv
 
 For example, the sample `shape-map` has the historical reader `fakeShapes`. With the sample inventory approved and the tables absent or empty, new records use generic revision IDs under `shape-map`. When an installation already holds rows in that source, it keeps the granted mapped writer. Package files, release digests and saved identifiers stay unchanged. A source that exists only in another province must still have an unambiguous reviewed inventory entry. A missing metadata row is evidence of absence only with database-wide read privileges. A package must preserve site access restrictions when saving shared records.
 
+If a package becomes unavailable after the first shared save, CARLOS refuses new records on the original pages for the whole clinic. It matches the record tables in `native_form_source` to the keys in the generic binding’s `evidence.sources` and checks for a shared revision of that form under any release. Removing a package before its first save leaves the original writer available unless another rule, such as a frozen source, prevents it.
+
 ### Preview and reconciliation
 
 1. Stop imports and saves. Back up the database and the installed generation together. Rehearse on a disposable restored copy with the same grants and province. Run the existing generation verifier, activate the candidate there and inspect the administration report. Compare the following read-only query before and after activation.

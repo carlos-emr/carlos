@@ -25,24 +25,68 @@ package io.github.carlos_emr;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import java.time.LocalDate;
+import java.util.Calendar;
 import java.util.GregorianCalendar;
+import java.util.Locale;
+import java.util.TimeZone;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pins the null/empty provider_no contract on {@link RscheduleBean}
- * after the {@code !"".equals(provider_no)} → {@code StringUtils.isNotEmpty(...)}
- * change, which altered the null-handling semantics (previously null fell
- * through; now null short-circuits and returns an empty string).
+ * Covers recurring availability, template selection and provider rule snapshots.
  */
 @Tag("unit")
 @Tag("scheduling")
 class RscheduleBeanUnitTest {
 
     private static final GregorianCalendar ANY_DATE = new GregorianCalendar(2026, 3, 12);
+
+    @ParameterizedTest
+    @CsvSource({
+            "2028-12-18, true",
+            "2028-12-25, false",
+            "2029-01-01, true",
+            "2029-01-08, false"
+    })
+    void shouldAlternateWorkingDaysAndTemplates_acrossNewYear(LocalDate monday, boolean weekA) {
+        var rule = new RscheduleBean();
+        String hoursA = "<MON>FAKE-A</MON><A1>North</A1>";
+        String hoursB = "<TUE>FAKE-B</TUE><A2>South</A2>";
+        rule.setRscheduleBean("FAKE", "2028-12-18", "2029-02-28", "A", "2", "3", hoursB, hoursA, "FAKE");
+
+        LocalDate tuesday = monday.plusDays(1);
+        assertThat(rule.getDateAvail(monday.toString())).isEqualTo(weekA);
+        assertThat(rule.getDateAvail(tuesday.toString())).isEqualTo(!weekA);
+
+        LocalDate workingDay = weekA ? monday : tuesday;
+        var day = new GregorianCalendar(workingDay.getYear(), workingDay.getMonthValue() - 1, workingDay.getDayOfMonth());
+        assertThat(rule.getAvailHour(day)).isEqualTo(weekA ? hoursA : hoursB);
+        assertThat(rule.getDateAvailHour(day)).isEqualTo(weekA ? "FAKE-A" : "FAKE-B");
+        assertThat(rule.getSiteAvail(day)).isEqualTo(weekA ? "North" : "South");
+    }
+
+    @Test
+    void shouldSwitchOnSunday_whenCalendarUsesMondayAndClocksChange() {
+        var rule = new RscheduleBean();
+        rule.sdate = "2028-03-08"; // Wednesday before daylight saving time starts in Toronto
+        var day = new GregorianCalendar(TimeZone.getTimeZone("America/Toronto"), Locale.FRANCE);
+        day.clear();
+        day.set(2028, Calendar.MARCH, 11);
+
+        assertThat(rule.getEvenWeek(day)).isTrue();
+        day.add(Calendar.DATE, 1);
+        assertThat(rule.getEvenWeek(day)).isFalse();
+        day.add(Calendar.DATE, 1);
+        assertThat(rule.getEvenWeek(day)).isFalse();
+        day.add(Calendar.DATE, 6);
+        assertThat(rule.getEvenWeek(day)).isTrue();
+    }
 
     @Test
     void shouldReadAndReplaceProviderRulesWhileACallerHoldsThePublicBeanMonitor() throws Exception {

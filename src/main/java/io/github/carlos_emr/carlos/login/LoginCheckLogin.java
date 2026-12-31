@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.login;
 import java.io.Serializable;
 import java.net.InetAddress;
 import java.util.Arrays;
-import java.util.Enumeration;
 import java.util.GregorianCalendar;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -128,22 +127,20 @@ public final class LoginCheckLogin {
     /** Flag indicating if client is on WAN (true) or LAN (false); LAN clients bypass brute force protection */
     boolean bWAN = true;
 
-    /** Bean responsible for actual credential validation */
     /** Dedicated private monitor serializing all compound operations on the shared {@link LoginList}. */
     private static final Object LOCK_LIST_MONITOR = new Object();
+    static final LoginList LOCK_LIST = new LoginList(LOCK_LIST_MONITOR);
     private static final String PROP_LOGIN_LOCK = "login_lock";
     private static final String PROP_MAX_FAILED_TIMES = "login_max_failed_times";
     private static final String PROP_MAX_DURATION = "login_max_duration";
     private static final Pattern IPV6_GROUP_PREFIX = Pattern.compile("(?:[0-9a-fA-F]{1,4}:){1,7}");
     static int maxLockListEntries = LoginList.MAX_ENTRIES;
 
+    /** Bean responsible for actual credential validation */
     LoginCheckLoginBean lb = null;
 
     /** Login info bean for tracking current login attempt */
     LoginInfoBean linfo = null;
-
-    /** Singleton registry of blocked IPs and usernames with failed login attempts */
-    LoginList llist = null;
 
     /**
      * How long {@link #isBlockAndReserve(String, String)} waits, by default, for attempts already
@@ -345,16 +342,15 @@ public final class LoginCheckLogin {
         if (ipFound(ip)) bWAN = false;
 
         GregorianCalendar now = new GregorianCalendar();
-        LoginList lockList = lockList();
 
         // Clean up expired block entries and check block status for WAN clients only
         if (bWAN) {
             String normalizedIp = normalizeLockoutIp(ip);
             synchronized (LOCK_LIST_MONITOR) {
-                lockList.expire(normalizedIp, now.getTimeInMillis());
+                LOCK_LIST.expire(normalizedIp, now.getTimeInMillis());
 
                 // Check if this IP is blocked (status == 0 or pending slots exhausted)
-                LoginInfoBean entry = (LoginInfoBean) lockList.get(normalizedIp);
+                LoginInfoBean entry = LOCK_LIST.get(normalizedIp);
                 if (entry != null && entry.isBlocked()) {
                     bBlock = true;
                 }
@@ -400,20 +396,15 @@ public final class LoginCheckLogin {
 
         GregorianCalendar now = new GregorianCalendar();
         String normalizedIp = normalizeLockoutIp(ip);
-        // Login2Action builds a LoginCheckLogin per request, so the synchronized modifier on
-        // updateLockList() serializes nothing across requests; the shared LoginList is the only
-        // usable monitor. The sweep and the status read have to be one step, or a concurrent
-        // failure can insert a replacement entry in between that this thread then removes,
-        // restarting the attempt counter and letting an attacker stay under the threshold.
-        // The local holds a stable reference so the monitor cannot be the reassignable field.
-        LoginList lockList = lockList();
+        // Each request owns a different LoginCheckLogin. Expire entries and read status under
+        // the shared monitor so a concurrent failure cannot be lost between those operations.
         synchronized (LOCK_LIST_MONITOR) {
             AccountAddressKey key = new AccountAddressKey(userName, normalizedIp);
-            lockList.expire(key, now.getTimeInMillis());
+            LOCK_LIST.expire(key, now.getTimeInMillis());
 
             // Check if this username is blocked at this address (status == 0 or pending slots exhausted); an
             // elapsed tracking window is already gone, so the next failure opens a fresh one.
-            LoginInfoBean entry = (LoginInfoBean) lockList.get(key);
+            LoginInfoBean entry = LOCK_LIST.get(key);
             if (entry != null && entry.isBlocked()) {
                 bBlock = true;
             }
@@ -443,10 +434,9 @@ public final class LoginCheckLogin {
         boolean useUsernameLock = CarlosProperties.getInstance()
                 .getProperty(PROP_LOGIN_LOCK, "").trim().equals("true");
         Object key = lockoutKey(ip, userName, useUsernameLock);
-        LoginList lockList = lockList();
         synchronized (LOCK_LIST_MONITOR) {
-            lockList.expire(key, System.currentTimeMillis());
-            LoginInfoBean entry = (LoginInfoBean) lockList.get(key);
+            LOCK_LIST.expire(key, System.currentTimeMillis());
+            LoginInfoBean entry = LOCK_LIST.get(key);
             return entry != null && entry.getStatus() == 0;
         }
     }
@@ -498,28 +488,27 @@ public final class LoginCheckLogin {
         }
 
         Object key = lockoutKey(ip, userName, useUsernameLock);
-        LoginList lockList = lockList();
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(reservationWaitMillis);
         AttemptReservation reservation = null;
         boolean busy = false;
         synchronized (LOCK_LIST_MONITOR) {
             for (;;) {
                 GregorianCalendar now = new GregorianCalendar();
-                lockList.expire(key, now.getTimeInMillis());
-                LoginInfoBean entry = (LoginInfoBean) lockList.get(key);
+                LOCK_LIST.expire(key, now.getTimeInMillis());
+                LoginInfoBean entry = LOCK_LIST.get(key);
                 if (entry == null) {
-                    if (!lockList.admit(key, maxLockListEntries)) {
+                    if (!LOCK_LIST.admit(key, maxLockListEntries)) {
                         busy = true;
                         break;
                     }
                     entry = LoginInfoBean.forPendingReservation(now, maxFailedTimes, maxDuration);
-                    lockList.put(key, entry);
-                    reservation = new AttemptReservation(lockList, key, entry);
+                    LOCK_LIST.put(key, entry);
+                    reservation = new AttemptReservation(key, entry);
                     break;
                 }
                 if (entry.tryReservePending(now, maxFailedTimes, maxDuration)) {
-                    lockList.index(key, entry);
-                    reservation = new AttemptReservation(lockList, key, entry);
+                    LOCK_LIST.index(key, entry);
+                    reservation = new AttemptReservation(key, entry);
                     break;
                 }
                 if (!entry.isHeldOnlyByPendingAttempts()) {
@@ -574,36 +563,18 @@ public final class LoginCheckLogin {
             return;
         }
         this.activeReservation = null;
-        LoginList lockList = reservation.lockList;
         synchronized (LOCK_LIST_MONITOR) {
             reservation.entry.releasePending();
-            if (lockList.get(reservation.key) == reservation.entry) {
+            if (LOCK_LIST.get(reservation.key) == reservation.entry) {
                 if (reservation.entry.isEmpty()) {
-                    lockList.remove(reservation.key);
+                    LOCK_LIST.remove(reservation.key);
                 } else {
-                    lockList.index(reservation.key, reservation.entry);
+                    LOCK_LIST.index(reservation.key, reservation.entry);
                 }
             }
             // A freed slot may admit a sign-in waiting in isBlockAndReserve.
             LOCK_LIST_MONITOR.notifyAll();
         }
-    }
-
-    /**
-     * Resolves the application-scoped lock list, caching it in {@link #llist}.
-     *
-     * <p>The block checks resolve it lazily, but the forced-password-reset submit path in
-     * {@code Login2Action} records a failed attempt without ever calling {@code isBlock}, so the
-     * update paths cannot assume the field is already populated.
-     *
-     * @return the shared LoginList singleton, never null
-     */
-    private LoginList lockList() {
-        // Wait for singleton LoginList to initialize
-        while (llist == null) {
-            llist = LoginList.getLoginListInstance();
-        }
-        return llist;
     }
 
     private static int parseIntProperty(Properties p, String key, int defaultValue) {
@@ -743,13 +714,12 @@ public final class LoginCheckLogin {
             return false;
         }
         this.activeReservation = null;
-        LoginList lockList = reservation.lockList;
         GregorianCalendar now = new GregorianCalendar();
         LoginInfoBean committed = null;
         synchronized (LOCK_LIST_MONITOR) {
-            if (lockList.get(reservation.key) == reservation.entry) {
+            if (LOCK_LIST.get(reservation.key) == reservation.entry) {
                 reservation.entry.commitPendingFailure(now);
-                lockList.index(reservation.key, reservation.entry);
+                LOCK_LIST.index(reservation.key, reservation.entry);
                 linfo = reservation.entry;
                 committed = reservation.entry;
             } else {
@@ -789,28 +759,25 @@ public final class LoginCheckLogin {
 
         // Only track WAN clients (LAN clients are exempt from brute force protection)
         if (bWAN) {
-            // Reachable without a preceding isBlock on the forced-password-reset path, where a
-            // fresh LoginCheckLogin has not resolved the singleton yet.
             String normalizedIp = normalizeLockoutIp(ip);
-            LoginList lockList = lockList();
             GregorianCalendar now = new GregorianCalendar();
             // Same monitor as the sweep in isBlock(String): the lookup, increment and write-back
             // have to be one step, or concurrent failures read the same count and one increment
             // is lost, letting an attacker exceed login_max_failed_times.
             synchronized (LOCK_LIST_MONITOR) {
-                lockList.expire(normalizedIp, now.getTimeInMillis());
+                LOCK_LIST.expire(normalizedIp, now.getTimeInMillis());
                 // Create new tracking entry if first failure from this IP
-                if (lockList.get(normalizedIp) == null) {
-                    if (!lockList.admit(normalizedIp, maxLockListEntries)) return;
+                if (LOCK_LIST.get(normalizedIp) == null) {
+                    if (!LOCK_LIST.admit(normalizedIp, maxLockListEntries)) return;
                     linfo = new LoginInfoBean(now, parseIntProperty(p, PROP_MAX_FAILED_TIMES, 3),
                             parseIntProperty(p, PROP_MAX_DURATION, 10));
                 }
                 // Update existing tracking entry
                 else {
-                    linfo = (LoginInfoBean) lockList.get(normalizedIp);
+                    linfo = LOCK_LIST.get(normalizedIp);
                     linfo.updateLoginInfoBean(now, 1);
                 }
-                lockList.put(normalizedIp, linfo);
+                LOCK_LIST.put(normalizedIp, linfo);
                 // A failure recorded outside a reservation may decide a lockout for waiters.
                 LOCK_LIST_MONITOR.notifyAll();
             }
@@ -850,23 +817,22 @@ public final class LoginCheckLogin {
             // and write-back have to be one step: concurrent failures otherwise read the same
             // count and one increment is lost, and an entry expired between the lookup and the
             // write would be silently resurrected.
-            LoginList lockList = lockList();
             synchronized (LOCK_LIST_MONITOR) {
-                lockList.expire(key, now.getTimeInMillis());
+                LOCK_LIST.expire(key, now.getTimeInMillis());
                 // Create new tracking entry if first failure for this username at this address
-                if (lockList.get(key) == null) {
-                    if (!lockList.admit(key, maxLockListEntries)) return;
+                if (LOCK_LIST.get(key) == null) {
+                    if (!LOCK_LIST.admit(key, maxLockListEntries)) return;
                     linfo = new LoginInfoBean(now, parseIntProperty(p, PROP_MAX_FAILED_TIMES, 3),
                             parseIntProperty(p, PROP_MAX_DURATION, 10));
                 }
                 // Update existing tracking entry
                 else {
-                    linfo = (LoginInfoBean) lockList.get(key);
+                    linfo = LOCK_LIST.get(key);
                     linfo.updateLoginInfoBean(now, 1);
                 }
-                // Hashtable.put keeps the key already stored, so the listed spelling stays the
+                // HashMap.put keeps the key already stored, so the listed spelling stays the
                 // first one seen while the entry lives.
-                lockList.put(key, linfo);
+                LOCK_LIST.put(key, linfo);
                 // A failure recorded outside a reservation may decide a lockout for waiters.
                 LOCK_LIST_MONITOR.notifyAll();
             }
@@ -889,19 +855,18 @@ public final class LoginCheckLogin {
      * @see #findLockList for retrieving all currently blocked usernames/IPs
      */
     public boolean unlock(String userName) {
-        LoginList lockList = lockList();
         String normalized = normalizeLockoutIp(userName);
         // One step under the shared monitor: two administrators unlocking the same entry at once
         // cannot both see success (and both write an unlock audit row).
         synchronized (LOCK_LIST_MONITOR) {
-            boolean removed = lockList.remove(userName) != null;
-            if (!Objects.equals(normalized, userName) && lockList.remove(normalized) != null) {
+            boolean removed = LOCK_LIST.remove(userName) != null;
+            if (!Objects.equals(normalized, userName) && LOCK_LIST.remove(normalized) != null) {
                 removed = true;
             }
             String folded = foldUserName(userName);
-            for (Object key : lockList.keySet().toArray()) {
+            for (Object key : LOCK_LIST.keys()) {
                 if (key instanceof AccountAddressKey account && account.foldedName.equals(folded)) {
-                    lockList.remove(key);
+                    LOCK_LIST.remove(key);
                     removed = true;
                 }
             }
@@ -937,13 +902,11 @@ public final class LoginCheckLogin {
         Vector<String> ret = new Vector<>();
         Map<String, String> accounts = new LinkedHashMap<>();
 
-        LoginList lockList = lockList();
         synchronized (LOCK_LIST_MONITOR) {
             // Collect all keys (usernames or IPs) that have at least one committed failure;
             // pure in-flight reservations (times == 0) are not locked entries.
-            for (Enumeration e = lockList.keys(); e.hasMoreElements(); ) {
-                Object tracked = e.nextElement();
-                LoginInfoBean entry = (LoginInfoBean) lockList.get(tracked);
+            for (Object tracked : LOCK_LIST.keys()) {
+                LoginInfoBean entry = LOCK_LIST.get(tracked);
                 if (entry.getTimes() <= 0) {
                     continue;
                 }
@@ -1011,12 +974,10 @@ public final class LoginCheckLogin {
 
     /** Per-request handle tracking one reserved in-flight attempt slot in {@link LoginList}. */
     private static final class AttemptReservation {
-        final LoginList lockList;
         final Object key;
         final LoginInfoBean entry;
 
-        AttemptReservation(LoginList lockList, Object key, LoginInfoBean entry) {
-            this.lockList = lockList;
+        AttemptReservation(Object key, LoginInfoBean entry) {
             this.key = key;
             this.entry = entry;
         }

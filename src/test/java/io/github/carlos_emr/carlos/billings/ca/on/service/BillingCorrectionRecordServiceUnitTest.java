@@ -243,10 +243,11 @@ class BillingCorrectionRecordServiceUnitTest {
         assertThat(ret).isFalse();
     }
 
-    // ---- unbillClaim: the stored status, never the request, decides ----
+    // ---- unbillClaimOfPatient: the stored status, never the request, decides ----
 
     private static BillingONCHeader1 headerWithStatus(String status) {
         BillingONCHeader1 header = new BillingONCHeader1();
+        header.setDemographicNo(700052);
         header.setStatus(status);
         return header;
     }
@@ -256,7 +257,7 @@ class BillingCorrectionRecordServiceUnitTest {
     void shouldRefuseUnbill_whenStoredStatusIsBilledOrSettled(String storedStatus) {
         when(cheader1Dao.findForUpdate(42)).thenReturn(headerWithStatus(storedStatus));
 
-        BillingCorrectionRecordService.UnbillOutcome outcome = service.unbillClaim(42, "999998");
+        BillingCorrectionRecordService.UnbillOutcome outcome = service.unbillClaimOfPatient(42, 700052, "999998");
 
         assertThat(outcome).isEqualTo(BillingCorrectionRecordService.UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
         // The status is read with a row lock, never a plain read: a claim submitted or settled
@@ -277,7 +278,7 @@ class BillingCorrectionRecordServiceUnitTest {
         item.setStatus("O");
         when(billOnItemDao.getBillingItemByCh1Id(42)).thenReturn(List.of(item));
 
-        BillingCorrectionRecordService.UnbillOutcome outcome = service.unbillClaim(42, "999998");
+        BillingCorrectionRecordService.UnbillOutcome outcome = service.unbillClaimOfPatient(42, 700052, "999998");
 
         assertThat(outcome).isEqualTo(BillingCorrectionRecordService.UnbillOutcome.DELETED);
         verify(correctionPersister).updateBillingStatus("42", "D", "999998");
@@ -289,7 +290,7 @@ class BillingCorrectionRecordServiceUnitTest {
     void shouldReportAlreadyDeletedAndWriteNothing_whenStoredStatusIsDeleted() {
         when(cheader1Dao.findForUpdate(42)).thenReturn(headerWithStatus("D"));
 
-        BillingCorrectionRecordService.UnbillOutcome outcome = service.unbillClaim(42, "999998");
+        BillingCorrectionRecordService.UnbillOutcome outcome = service.unbillClaimOfPatient(42, 700052, "999998");
 
         assertThat(outcome).isEqualTo(BillingCorrectionRecordService.UnbillOutcome.ALREADY_DELETED);
         // Seen under the same row lock as the other statuses, so a repeated request cannot
@@ -302,7 +303,7 @@ class BillingCorrectionRecordServiceUnitTest {
     void shouldReportNotFound_whenNoClaimHasTheId() {
         when(cheader1Dao.findForUpdate(42)).thenReturn(null);
 
-        BillingCorrectionRecordService.UnbillOutcome outcome = service.unbillClaim(42, "999998");
+        BillingCorrectionRecordService.UnbillOutcome outcome = service.unbillClaimOfPatient(42, 700052, "999998");
 
         assertThat(outcome).isEqualTo(BillingCorrectionRecordService.UnbillOutcome.NOT_FOUND);
         verifyNoInteractions(correctionPersister, billOnItemDao);
@@ -359,7 +360,7 @@ class BillingCorrectionRecordServiceUnitTest {
         when(correctionPersister.updateBillingStatus("42", "D", "999998")).thenReturn(false);
         when(billOnItemDao.getBillingItemByCh1Id(42)).thenReturn(Collections.emptyList());
 
-        assertThat(service.unbillClaim(42, "999998"))
+        assertThat(service.unbillClaimOfPatient(42, 700052, "999998"))
                 .isEqualTo(BillingCorrectionRecordService.UnbillOutcome.NOT_FOUND);
     }
 

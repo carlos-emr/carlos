@@ -117,6 +117,24 @@ class RestCsrfRequestFilterUnitTest {
         assertRejectedWith403(request);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/", ".json", ".XML/"})
+    void shouldGuardAttachmentHead_whenOnlyFullRequestUriIsAvailable(String suffix) {
+        var request = sessionRequest("HEAD");
+        request.setRequestURI("/carlos/ws/rs/consults/getEReferAttachments" + suffix);
+        request.addHeader("Sec-Fetch-Site", "cross-site");
+        assertRejectedWith403(request);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Summary", "/other", ".json/other", "Xjson"})
+    void shouldAllowOtherReads_whenPathOnlyStartsWithAttachmentRoute(String suffix) {
+        var request = sessionRequest("GET");
+        request.setPathInfo("/consults/getEReferAttachments" + suffix);
+        request.addHeader("Sec-Fetch-Site", "cross-site");
+        assertAllowed(request);
+    }
+
     @Test
     @DisplayName("should not interfere with non-session authenticated calls such as OAuth")
     void shouldSkipCheck_whenRequestHasNoAuthenticatedSession() {

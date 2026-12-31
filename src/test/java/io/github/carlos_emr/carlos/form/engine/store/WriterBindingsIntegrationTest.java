@@ -25,6 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.form.engine.catalog.InstalledForms;
 import io.github.carlos_emr.carlos.form.engine.catalog.SampleGeneration;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
@@ -91,8 +93,15 @@ class WriterBindingsIntegrationTest {
         assertThat(plan.readerFor("fakeShapes")).isSameAs(mapping);
         assertThat(plan.manifest()).isEqualTo(mapping.manifest());
         assertThat(plan.numbering()).isEqualTo(mapping.id());
+        // A second server sees the same database but has no CURRENT file or packages.
+        var emptySite = SampleGeneration.open(directory, SamplePackage.compiler(), database.inventory, "ON");
+        var originals = new OriginalFormTable(database.directory(), emptySite);
+        originals.requireWritable("formFakeShapes");
         var answers = new Answers(Map.of("outline", Answer.of("false"), "remark", Answer.of("")), Map.of());
         var first = database.save(database.generic, plan, StoreDatabase.revision(null, answers, Map.of(), NOW));
+        assertThatThrownBy(() -> originals.requireWritable("FORMFAKESHAPES")).isInstanceOf(StaleFormRevisionException.class);
+        originals.requireWritable("formFakeShapeMarks");
+        originals.requireWritable("formMMSE");
         var changed = new Answers(Map.of("outline", Answer.of("true"), "remark", Answer.of("FAKE")), Map.of());
         var second = database.save(database.generic, plan, StoreDatabase.revision(first, changed, Map.of(), NOW.plusMinutes(1)));
         assertThat(activate()).isEqualTo(decision);

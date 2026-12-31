@@ -44,6 +44,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.quickbilling;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -269,7 +270,7 @@ public class QuickBillingBCHandler {
         String[] service = new String[0]; // not sure what this does, but pressed for time soooo...
 
         ArrayList<BillingItem> billItem = bmanager.getDups2(
-                service,
+                BcFeeResolver.dayOf(convertYYYYMMDD(quickBillingBCFormBean.getServiceDate())), service,
                 billingCode,
                 "",
                 "",

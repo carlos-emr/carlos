@@ -70,7 +70,7 @@ You need the following:
 
 - A MariaDB server reachable over a local socket. The recorded run used MariaDB 11.8.8.
 - Python 3. The recorded run used 3.13.
-- A carlos-ctl tree. The recorded outputs use the pinned CLI at `33df991` with the
+- A carlos-ctl tree. The recorded outputs use the pinned CLI at `5981350` with the
   standalone preflight exported from the manifests at the time. The current check uses the
   CLI pinned in `debian/carlos-ctl.pin` and the current manifests.
 
@@ -101,9 +101,7 @@ python3 scripts/migration/o19/fixtures/oscar15-site/reproduce.py \
 4. Build the adaptation ledger from the copy's columns. P2 writes the same ledger as
    `adaptation-ledger.txt` and `adaptation-ledger.json`.
 5. Drop the scratch database it created (`--keep` keeps it), then compare five outputs byte for
-   byte with `expected/`. The check substitutes the reviewed Ontario manifest version
-   `o19map-14+aee1f7f3` for the recorded `o19map-13+11e82b0d` in both ledgers. All other
-   ledger content must still match exactly.
+   byte with `expected/`.
 
    - `adaptation-ledger.txt`
    - `adaptation-ledger.json`
@@ -171,13 +169,13 @@ assumptions:
 
 ## What the run reports
 
-The figures below come from carlos-ctl `33df991` with this repository's manifest
-`o19map-13+11e82b0d`, province `on`. Both modes use the same table classifications.
+The figures below come from carlos-ctl `5981350` with this repository's manifest
+`o19map-14+37148f37`, province `on`. Both modes use the same table classifications.
 
 ### Ledger summary
 
 `adaptation ledger: 524 table(s) (7 unknown to the manifest); columns: 11 adaptive, 7
-needs-ruling, 0 archived, 15 dropped, 14 absent`
+needs-ruling, 0 archived, 20 dropped, 14 absent`
 
 Tables: 89 archive, 344 copy, 27 drop, 40 merge, 17 reference, 7 unknown. Another 85 manifest
 tables are not in this schema, so CARLOS's own empty or seeded tables stand in for them; none of
@@ -222,8 +220,11 @@ CARLOS has a column of the same name but does not fill it from these. Each is ke
 
 ### Other columns
 
-- **Dropped (15).** The ledger uses this label for source values preserved
+- **Dropped (20).** The ledger uses this label for source values preserved
   in `import_archived_<column>`.
+  - `FaxClientLog` retains both original IDs. Both HRM link tables retain
+    `hrmDocumentId`, and `HRMDocumentToDemographic` also retains `demographicNo`.
+    The live columns accept signed 32-bit integers and use NULL for invalid data.
   - `DHIRSubmissionLog` retains `contentLocation` and the original `status`.
     The live status holds an interrupted acknowledgement as pending when
     OSCAR wrote an error with a bundle ID but no client request ID. Other

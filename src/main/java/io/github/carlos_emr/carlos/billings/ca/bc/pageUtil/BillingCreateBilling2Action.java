@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.commons.lang3.StringUtils;
@@ -123,7 +124,7 @@ public class BillingCreateBilling2Action extends ActionSupport {
         ArrayList<BillingItem> billItem;
         String codeWithoutPrice = null;
         try {
-            billItem = bmanager.getDups2(service, other_service1,
+            billItem = bmanager.getDups2(BcFeeResolver.dayOf(getXml_appointment_date()), service, other_service1,
                     other_service2, other_service3,
                     other_service1_unit,
                     other_service2_unit,

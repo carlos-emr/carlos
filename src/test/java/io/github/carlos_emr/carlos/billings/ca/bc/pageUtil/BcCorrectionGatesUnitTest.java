@@ -207,8 +207,11 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("xml_billing_no", "4242");
         request.setParameter(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, STATE);
+        when(submitService.isPrivateBill(4242)).thenReturn(true);
+        request.setParameter("privateBill", "false");
 
         assertThat(new ViewBillingCorrectionValid2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("privateBill")).isEqualTo(true);
         assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
         verify(submitService, never()).rowState(anyInt());
     }

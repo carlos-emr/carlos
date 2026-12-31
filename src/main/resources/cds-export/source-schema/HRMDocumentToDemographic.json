@@ -12,18 +12,18 @@
     },
     {
       "name": "demographicNo",
-      "type": "varchar(20)",
+      "type": "int(11)",
       "nullable": "YES",
-      "charset": "utf8mb4",
-      "collation": "utf8mb4_general_ci",
+      "charset": null,
+      "collation": null,
       "expression": null
     },
     {
       "name": "hrmDocumentId",
-      "type": "varchar(20)",
+      "type": "int(11)",
       "nullable": "YES",
-      "charset": "utf8mb4",
-      "collation": "utf8mb4_general_ci",
+      "charset": null,
+      "collation": null,
       "expression": null
     },
     {

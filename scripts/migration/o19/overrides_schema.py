@@ -848,6 +848,14 @@ RENAMES = {"EFormDocs": {"lab_type": "document_no"}}
 _PROVIDER_PREFERENCE_ADDITIONS = ("defaultBillingLocation", "defaultSliCode")
 
 NOT_RENAMES = {
+    # The original spelling is archived alongside the same numeric ID.
+    ("FaxClientLog", "faxId"): ("fax identifier, not the transaction type", ("transactionType",)),
+    ("FaxClientLog", "requestId"): ("request identifier, not the transaction type", ("transactionType",)),
+    ("HRMDocumentToDemographic", "demographicNo"): ("patient key is generated", ("cds_patient_key",)),
+    ("HRMDocumentToDemographic", "hrmDocumentId"): ("patient key is generated", ("cds_patient_key",)),
+    ("HRMDocumentToProvider", "hrmDocumentId"): (
+        "document identifier, not a filing flag or MRP patient", ("filed", "mrpDemographicNo")),
+
     # O19 re-created this table in 2008 (caisi/updates/
     # patch-2008-12-06-2-quatromerge.sql) keyed by `code varchar(3)`;
     # CARLOS keys it by an AUTO_INCREMENT `id`. That IS a re-key, but it
@@ -1031,12 +1039,30 @@ CARLOSDOC_SEED_DELETES = [
 # The CLI keeps these original values in import_archived_<column> as well
 # as writing the curated expression. A native form history takes neither
 # (generate_manifests.NATIVE_FORM_TABLES): its columns are copied verbatim.
+# Copy the original strings to import_archived_* before converting. The
+# staged rows arrive after Flyway, so they need the same bounds check.
+LEGACY_IDS = {
+    "HRMDocumentToDemographic": ("demographicNo", "hrmDocumentId"),
+    "HRMDocumentToProvider": ("hrmDocumentId",),
+    "FaxClientLog": ("faxId", "requestId"),
+}
+
+
+def integer_id(column):
+    value = f"TRIM(s.`{column}`)"
+    return (f"CASE WHEN {value} REGEXP '^[+-]?[0-9]+$' AND INSTR({value}, CHAR(10)) = 0 "
+            f"THEN CASE WHEN CAST({value} AS DECIMAL(20,0)) BETWEEN -2147483648 AND 2147483647 "
+            f"THEN CAST({value} AS SIGNED) END END")
+
+
 PRESERVE_EXPRESSION_INPUTS = {
+    **{table: set(columns) for table, columns in LEGACY_IDS.items()},
     "erefer_attachment": {"archived"},
     "DHIRSubmissionLog": {"status"},
 }
 
 VALUE_EXPRS = {
+    **{table: {col: integer_id(col) for col in columns} for table, columns in LEGACY_IDS.items()},
     # Never deliver a source referral's documents with a new Ocean referral.
     "erefer_attachment": {"archived": "1"},
     # OSCAR persisted Error + bundleId after HTTP 201, then recorded the

@@ -34,6 +34,10 @@ import java.io.IOException;
 import java.io.ObjectOutputStream;
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.StringTokenizer;
@@ -198,23 +202,32 @@ public class RscheduleBean implements Serializable {
         }
     }
 
+    /**
+     * Week A starts on the Sunday of the week containing the rule's start date.
+     * Count calendar weeks so a 53-week year or a clock change cannot shift the rotation.
+     *
+     * @param aDate the day to check in its own time zone
+     * @return true for week A, false for week B
+     */
     public boolean getEvenWeek(GregorianCalendar aDate) {
-        int sWeek = (new GregorianCalendar(MyDateFormat.getYearFromStandardDate(this.sdate), MyDateFormat.getMonthFromStandardDate(this.sdate) - 1, MyDateFormat.getDayFromStandardDate(this.sdate))).get(Calendar.WEEK_OF_YEAR);
-        int curWeek = aDate.get(Calendar.WEEK_OF_YEAR);
-        return ((curWeek - sWeek) % 2 == 0 ? true : false);
+        LocalDate firstSunday = weekStart(calendarFor(sdate));
+        return ChronoUnit.WEEKS.between(firstSunday, weekStart(aDate)) % 2 == 0;
     }
 
-    private boolean getEvenWeek(GregorianCalendar sDate, GregorianCalendar aDate) {
-        int sWeek = sDate.get(Calendar.WEEK_OF_YEAR);
-        int curWeek = aDate.get(Calendar.WEEK_OF_YEAR);
-        return ((curWeek - sWeek) % 2 == 0 ? true : false);
+    private static LocalDate weekStart(GregorianCalendar date) {
+        return date.toZonedDateTime().toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
+    }
+
+    private static GregorianCalendar calendarFor(String date) {
+        return new GregorianCalendar(MyDateFormat.getYearFromStandardDate(date),
+                MyDateFormat.getMonthFromStandardDate(date) - 1, MyDateFormat.getDayFromStandardDate(date));
     }
 
     public boolean getDateAvail(GregorianCalendar aDate) {
         String aVailable = null, aDOW = null;
         if (this.available.compareTo("A") == 0) {
             aVailable = "A";
-            if (getEvenWeek(new GregorianCalendar(MyDateFormat.getYearFromStandardDate(this.sdate), MyDateFormat.getMonthFromStandardDate(this.sdate) - 1, MyDateFormat.getDayFromStandardDate(this.sdate)), aDate)) {
+            if (getEvenWeek(aDate)) {
                 aDOW = this.day_of_week.substring(0, this.day_of_week.indexOf("|"));
             } else aDOW = this.day_of_week.substring(this.day_of_week.indexOf("|") + 1);
 
@@ -252,7 +265,7 @@ public class RscheduleBean implements Serializable {
     }
 
     public boolean getDateAvail(String aDate) {
-        return (getDateAvail(new GregorianCalendar(MyDateFormat.getYearFromStandardDate(aDate), MyDateFormat.getMonthFromStandardDate(aDate) - 1, MyDateFormat.getDayFromStandardDate(aDate))));
+        return getDateAvail(calendarFor(aDate));
     }
 
     public String getDateAvailHour(GregorianCalendar aDate) {
@@ -261,7 +274,7 @@ public class RscheduleBean implements Serializable {
             int j = aDate.get(Calendar.DAY_OF_WEEK) - 1;
             int i = j == 7 ? 0 : j;
             if (this.available.compareTo("A") == 0) {
-                if (getEvenWeek(new GregorianCalendar(MyDateFormat.getYearFromStandardDate(this.sdate), MyDateFormat.getMonthFromStandardDate(this.sdate) - 1, MyDateFormat.getDayFromStandardDate(this.sdate)), aDate)) {
+                if (getEvenWeek(aDate)) {
                     val = SxmlMisc.getXmlContent(avail_hour, ("<" + weekdaytag[i] + ">"), "</" + weekdaytag[i] + ">");
                 } else
                     val = SxmlMisc.getXmlContent(avail_hourB, ("<" + weekdaytag[i] + ">"), "</" + weekdaytag[i] + ">");
@@ -276,7 +289,7 @@ public class RscheduleBean implements Serializable {
             int j = aDate.get(Calendar.DAY_OF_WEEK) - 1;
             int i = j == 7 ? 0 : j;
             if (this.available.compareTo("A") == 0) {
-                if (getEvenWeek(new GregorianCalendar(MyDateFormat.getYearFromStandardDate(this.sdate), MyDateFormat.getMonthFromStandardDate(this.sdate) - 1, MyDateFormat.getDayFromStandardDate(this.sdate)), aDate)) {
+                if (getEvenWeek(aDate)) {
                     val = SxmlMisc.getXmlContent(avail_hour, ("<" + sitedaytag[i] + ">"), "</" + sitedaytag[i] + ">");
                 } else
                     val = SxmlMisc.getXmlContent(avail_hourB, ("<" + sitedaytag[i] + ">"), "</" + sitedaytag[i] + ">");
@@ -286,7 +299,7 @@ public class RscheduleBean implements Serializable {
     }
 
     public String getDateAvailHour(String aDate) {
-        return (getDateAvailHour(new GregorianCalendar(MyDateFormat.getYearFromStandardDate(aDate), MyDateFormat.getMonthFromStandardDate(aDate) - 1, MyDateFormat.getDayFromStandardDate(aDate))));
+        return getDateAvailHour(calendarFor(aDate));
     }
 
     public String getAvailHour(GregorianCalendar aDate) {

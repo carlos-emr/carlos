@@ -329,10 +329,7 @@ public class DefaultNoteService implements NoteService {
             intTime = System.currentTimeMillis();
 
             var localNotesById = indexNotes(localNotes);
-            var editors = caseManagementNoteDao.getTimelineEditors(localNotes);
-            for (CaseManagementNote note : localNotes) {
-                note.setEditors(Objects.requireNonNull(editors.get(note.getId()), "Missing editor result for a selected note"));
-            }
+            var editorNames = caseManagementNoteDao.getTimelineEditorNames(localNotes);
             List<Long> pageNoteIds = new ArrayList<>(localNoteIds);
             pageNoteIds.addAll(groupNoteIds);
             var pageIssues = caseManagementNoteDao.getTimelineIssues(pageNoteIds);
@@ -343,7 +340,8 @@ public class DefaultNoteService implements NoteService {
                 if (entry.getType().equals("local_note")) {
                     Long noteId = (Long) entry.getId();
                     notesToDisplay.add(new NoteDisplayLocal(loggedInInfo, takeNote(noteId, localNotesById),
-                            pageIssues.getOrDefault(noteId, List.of())));
+                            pageIssues.getOrDefault(noteId, List.of()),
+                            Objects.requireNonNull(editorNames.get(noteId), "Missing editor result for a selected note")));
                 } else if (entry.getType().equals("eform")) {
                     notesToDisplay.add(new NoteDisplayNonNote(findEform((String) entry.getId(), eForms)));
                 } else if (entry.getType().equals("encounter_form") || entry.getType().equals(FORM_GAP)) {

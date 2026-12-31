@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.quickbilling;
 
+import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.FeeRows;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
@@ -142,7 +144,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         billingFormDataConstruction = mockConstruction(BillingFormData.class,
                 (formData, context) -> when(formData.getVisitType(QuickBillingBCHandler.BILLING_PROV)).thenReturn(visitTypes));
         billingManagerConstruction = mockConstruction(BillingBillingManager.class, (manager, context) -> {
-            when(manager.getDups2(any(), anyString(), anyString(), anyString(), anyString(), anyString(), anyString()))
+            when(manager.getDups2(any(), any(), anyString(), anyString(), anyString(), anyString(), anyString(), anyString()))
                     .thenAnswer(invocation -> {
                         if (unreadablePriceCode != null) {
                             throw new BillingBillingManager.UnreadablePriceException(unreadablePriceCode, null);
@@ -165,7 +167,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         loggedInInfoMock.close();
         servletActionContextMock.close();
-        billingManagerConstruction.close();
+        billingManagerConstruction.closeOnDemand();
         billingFormDataConstruction.close();
     }
 
@@ -428,6 +430,15 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         Billingmaster claim = savedClaim("ON", "AB");
         assertThat(claim.getPhn()).isEqualTo("0000000000");
         assertThat(claim.getOinRegistrationNo()).isEqualTo("9876543210AB");
+    }
+
+    @Test
+    void shouldSaveTheOctoberPrice_whenAJanuaryIncreaseIsAlreadyScheduled() throws Exception {
+        billingManagerConstruction.close();
+        registerMock(BillingServiceDao.class, FeeRows.schedule());
+        Billingmaster line = savedClaim("BC");
+        assertThat(line.getServiceDate()).isEqualTo("20261016");
+        assertThat(line.getBillAmount()).isEqualTo("12.00");
     }
 
     private Billingmaster savedClaim(String cardType) throws Exception {

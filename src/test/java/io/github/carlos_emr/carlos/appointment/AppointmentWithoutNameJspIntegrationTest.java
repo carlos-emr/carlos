@@ -78,7 +78,13 @@ class AppointmentWithoutNameJspIntegrationTest {
         List<Appointment> sameTime = List.of(nameless, booking(78, COLLEAGUE, "FAKE-Walkin, Wim"));
         OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
         when(appointments.find(77)).thenReturn(nameless);
-        when(appointments.search_otherappt(any(), any(), any(), any(), any())).thenReturn(sameTime);
+        when(appointments.findOverlapping(Date.valueOf("2027-02-01"), Time.valueOf("09:00:00"), Time.valueOf("09:29:00")))
+                .thenReturn(sameTime);
+        Appointment partial = booking(79, COLLEAGUE, null);
+        partial.setStartTime(Time.valueOf("09:05:00"));
+        partial.setEndTime(Time.valueOf("09:19:00"));
+        when(appointments.findOverlapping(Date.valueOf("2027-02-01"), Time.valueOf("09:00:00"), Time.valueOf("09:14:00")))
+                .thenReturn(List.of(partial));
 
         AppointmentStatus toDo = new AppointmentStatus();
         toDo.setStatus("t");
@@ -147,6 +153,20 @@ class AppointmentWithoutNameJspIntegrationTest {
         assertThat(own.select("input[name^=appointment_no]").val()).isEqualTo("77");
         Element other = rowOf(page, COLLEAGUE);
         assertThat(other.text()).contains("FAKE-Walkin, Wim");
+        assertThat(other.select("input[checked], input[name^=appointment_no]")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Group Appt lists a partial overlap without selecting the colleague")
+    void shouldShowPartialOverlap_whenOpeningANewGroupAppointment() throws Exception {
+        Document page = server.request(GROUP).post()
+                .parameter("provider_no", USER).parameter("demographic_no", "1")
+                .parameter("appointment_date", "2027-02-01").parameter("start_time", "09:00")
+                .parameter("end_time", "09:14").parameter("keyword", "FAKE-Reed, Rob")
+                .render(AppointmentWithoutNameJspIntegrationTest::signIn).assertOk().document();
+
+        Element other = rowOf(page, COLLEAGUE);
+        assertThat(other.text()).contains("09:05-09:19");
         assertThat(other.select("input[checked], input[name^=appointment_no]")).isEmpty();
     }
 

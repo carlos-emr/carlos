@@ -47,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
 import java.util.Arrays;
 
@@ -169,7 +170,21 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
 
     @Override
     public Map<Long, List<Provider>> getTimelineEditors(List<CaseManagementNote> notes) {
-        Map<Long, List<Provider>> result = new HashMap<>();
+        return timelineEditors(notes, "p", row -> (Provider) row[2], this::getEditors);
+    }
+
+    @Override
+    public Map<Long, List<String>> getTimelineEditorNames(List<CaseManagementNote> notes) {
+        // Keep providerNo in DISTINCT for namesakes, but leave the MEDIUMTEXT comments
+        // out of the temporary table used to deduplicate revisions.
+        return timelineEditors(notes, "p.providerNo, p.lastName, p.firstName",
+                row -> Provider.formatName((String) row[3], (String) row[4]),
+                note -> getEditors(note).stream().map(Provider::getFormattedName).toList());
+    }
+
+    private <T> Map<Long, List<T>> timelineEditors(List<CaseManagementNote> notes, String projection,
+                                                  Function<Object[], T> editor, Function<CaseManagementNote, List<T>> fallback) {
+        Map<Long, List<T>> result = new HashMap<>();
         for (int start = 0; start < notes.size(); start += TIMELINE_BATCH_SIZE) {
             List<CaseManagementNote> batch = notes.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, notes.size()));
             Map<Long, String> revisions = new HashMap<>();
@@ -184,32 +199,33 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
                     result.put(note.getId(), new ArrayList<>());
                 }
             }
-            loadTimelineEditors(revisions, true, result);
-            loadTimelineEditors(authors, false, result);
+            loadTimelineEditors(revisions, true, result, projection, editor);
+            loadTimelineEditors(authors, false, result, projection, editor);
             for (CaseManagementNote note : batch) {
                 // A row can change or disappear between loading its body and reading its
                 // editors. Preserve the original snapshot's author or UUID in that case.
-                result.computeIfAbsent(note.getId(), ignored -> getEditors(note));
+                result.computeIfAbsent(note.getId(), ignored -> fallback.apply(note));
             }
         }
         return result;
     }
 
-    private void loadTimelineEditors(Map<Long, String> keys, boolean revisions, Map<Long, List<Provider>> result) {
+    private <T> void loadTimelineEditors(Map<Long, String> keys, boolean revisions, Map<Long, List<T>> result,
+                                         String projection, Function<Object[], T> editor) {
         if (keys.isEmpty()) return;
         // Group by the selected primary key. UUID and provider matching must use the
         // database collation, including legacy values that differ only by case.
         String hql = revisions
-                ? "select distinct n.id, n.uuid, p from CaseManagementNote n "
+                ? "select distinct n.id, n.uuid, " + projection + " from CaseManagementNote n "
                     + "left join CaseManagementNote r on r.uuid = n.uuid left join Provider p on p.providerNo = r.providerNo "
                     + "where n.id in :ids"
-                : "select n.id, n.providerNo, p from CaseManagementNote n "
+                : "select n.id, n.providerNo, " + projection + " from CaseManagementNote n "
                     + "left join Provider p on p.providerNo = n.providerNo where n.id in :ids";
         for (Object[] row : entityManager().createQuery(hql, Object[].class).setParameter("ids", keys.keySet()).getResultList()) {
             Long id = (Long) row[0];
             if (keys.get(id).equals(row[1])) {
-                List<Provider> editors = result.computeIfAbsent(id, ignored -> new ArrayList<>());
-                if (row[2] != null) editors.add((Provider) row[2]);
+                List<T> editors = result.computeIfAbsent(id, ignored -> new ArrayList<>());
+                if (row[2] != null) editors.add(editor.apply(row));
             }
         }
     }

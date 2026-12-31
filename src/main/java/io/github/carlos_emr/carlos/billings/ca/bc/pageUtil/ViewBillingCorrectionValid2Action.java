@@ -92,6 +92,7 @@ public final class ViewBillingCorrectionValid2Action extends ActionSupport {
         }
         BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager, loggedInInfo, submitService, invoice);
         request.setAttribute(ROW_STATE_ATTRIBUTE, rowState);
+        request.setAttribute("privateBill", submitService.isPrivateBill(invoice));
         return SUCCESS;
     }
 

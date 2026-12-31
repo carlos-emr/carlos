@@ -22,19 +22,15 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
-import io.github.carlos_emr.carlos.commn.model.BillingStatus;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 
 /**
  * Struts 2Action for Ontario billing deletion by billing number without appointment
@@ -42,9 +38,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecor
  *
  * <p>Whether a claim may still be unbilled is decided from the status <em>stored</em> on the
  * claim, never from the request: a claim that is billed (B) or settled (S) is refused with the
- * {@code cannotDelete} result. The Billing History page posts the claim's status as
- * {@code billCode}, but a hand-built POST can post any value, so this action ignores it
- * (issue #4538).</p>
+ * {@code cannotDelete} result. The history lists claims in both billing modes. Its invoice
+ * number is never an id in the legacy billing table (issue #7950).</p>
  *
  * <p>Migrated from {@code billing/CA/ON/billingDeleteNoAppt.jsp}.
  *
@@ -56,16 +51,14 @@ public class BillingDeleteNoAppt2Action extends ActionSupport {
     private static final String CANNOT_DELETE = "cannotDelete";
 
     private final SecurityInfoManager securityInfoManager;
-    private final BillingDao billingDao;
     private final BillingCorrectionRecordService correctionPrep;
 
     public BillingDeleteNoAppt2Action(SecurityInfoManager securityInfoManager,
-                                      BillingDao billingDao,
                                       BillingCorrectionRecordService correctionPrep) {
         this.securityInfoManager = securityInfoManager;
-        this.billingDao = billingDao;
         this.correctionPrep = correctionPrep;
     }
+
     @Override
     public String execute() {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -78,51 +71,35 @@ public class BillingDeleteNoAppt2Action extends ActionSupport {
             return NONE;
         }
 
-        String curUserNo = loggedInInfo.getLoggedInProviderNo();
-        String billingNoStr = request.getParameter("billing_no");
-        CarlosProperties props = CarlosProperties.getInstance();
+        return unbillNamedClaim(request, request.getParameter("billing_no"),
+                loggedInInfo, securityInfoManager, correctionPrep);
+    }
 
-        if (props.getProperty("isNewONbilling", "").equals("true")) {
-            int headerId;
-            try {
-                headerId = Integer.parseInt(billingNoStr);
-            } catch (NumberFormatException _) {
-                // Not the exception: NumberFormatException's message repeats the raw parameter, which
-                // LogSafe exists to keep out of the log unsanitized.
-                MiscUtils.getLogger().error("Invalid billing_no: {}", LogSafe.sanitize(billingNoStr));
-                return ERROR;
-            }
-            switch (correctionPrep.unbillClaim(headerId, curUserNo)) {
-                case DELETED, ALREADY_DELETED:
-                    // A repeated Unbill (a double click, or two windows) finds the claim already
-                    // unbilled: the page shows what the first request did.
-                    return SUCCESS;
-                case REFUSED_BILLED_OR_SETTLED:
-                    request.setAttribute(CANNOT_DELETE, Boolean.TRUE);
-                    return CANNOT_DELETE;
-                default:
-                    return ERROR;
-            }
-        }
-
-        // Legacy `billing` table (isNewONbilling=false): same rule, applied to the stored status.
+    /** Both history and replacement name a claim for the patient on the form. */
+    static String unbillNamedClaim(HttpServletRequest request, String claimNo, LoggedInInfo loggedInInfo,
+                                    SecurityInfoManager security, BillingCorrectionRecordService corrections) {
+        int headerId;
+        int demographicNo;
         try {
-            Billing b = billingDao.find(Integer.parseInt(billingNoStr));
-            if (b == null) {
-                return ERROR;
-            }
-            if (BillingStatus.isSubmittedOrSettled(b.getStatus())) {
-                request.setAttribute(CANNOT_DELETE, Boolean.TRUE);
-                return CANNOT_DELETE;
-            }
-            b.setStatus("D");
-            billingDao.merge(b);
+            headerId = Integer.parseInt(claimNo);
+            demographicNo = Integer.parseInt(request.getParameter("demographic_no"));
         } catch (NumberFormatException _) {
-            // Not the exception: its message repeats the raw parameter (see the claim-header path).
-            MiscUtils.getLogger().error("Invalid billing_no: {}", LogSafe.sanitize(billingNoStr));
+            MiscUtils.getLogger().warn("Missing or invalid Ontario claim or patient number");
+            return ERROR;
+        }
+        if (headerId <= 0 || demographicNo <= 0) {
             return ERROR;
         }
 
-        return SUCCESS;
+        PatientRecordAccess.require(security, loggedInInfo, String.valueOf(demographicNo), "_billing", "w");
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        return switch (corrections.unbillClaimOfPatient(headerId, demographicNo, providerNo)) {
+            case DELETED, ALREADY_DELETED -> SUCCESS;
+            case REFUSED_BILLED_OR_SETTLED -> {
+                request.setAttribute(CANNOT_DELETE, Boolean.TRUE);
+                yield CANNOT_DELETE;
+            }
+            case NOT_FOUND -> ERROR;
+        };
     }
 }

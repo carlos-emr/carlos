@@ -473,15 +473,25 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldPreserveTokenFreeTemplate_whenSavingAgain() {
+            String markup = "<form>\n<INPUT NAME='notes' value='A &amp; B'></form>";
+            EForm form = new EForm();
+            form.setFormHtml(markup);
+            assertThat(form.getFormHtml()).isEqualTo(markup);
+            form.setFormHtml(null);
+            assertThat(form.getFormHtml()).isNull();
+        }
+
+        @Test
         void shouldStripSessionTokensAndPreserveOtherTemplateBytes() {
             String markup = "<form><input type=hidden name=CSRF-TOKEN value=FAKE>"
-                    + "<INPUT value='FAKE' NAME='csrf&#45;token'><input name='keep'></form>";
+                    + "<INPUT value='FAKE' NAME='csrf&#45;token'><input name='C\u017fRF-TOKEN'><input name='keep'></form>";
             String json = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode()
                     .put("formName", "Safe").put("formHtml", markup).toString();
             assertThat(service.saveEForm(json).getStatus()).isEqualTo(ResponseStatus.SUCCESS);
             var saved = org.mockito.ArgumentCaptor.forClass(EForm.class);
             verify(mockEFormDao).persist(saved.capture());
-            assertThat(saved.getValue().getFormHtml()).isEqualTo("<form><input name='keep'></form>");
+            assertThat(saved.getValue().getFormHtml()).isEqualTo("<form><input name='C\u017fRF-TOKEN'><input name='keep'></form>");
         }
 
         @Test

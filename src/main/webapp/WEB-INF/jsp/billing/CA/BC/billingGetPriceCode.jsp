@@ -31,7 +31,7 @@
 <%
     String user_no = (String) session.getAttribute("user");
 %>
-<%@ page import="java.util.*" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -51,7 +51,7 @@
     String formElementCode = request.getParameter("formElementCode");
     String formElementPrice = request.getParameter("formElementPrice");
     if (formName != null && !formName.matches("[a-zA-Z_][a-zA-Z0-9_]*")) { formName = ""; }
-    if (formElementCode != null && !formElementCode.matches("[a-zA-Z_][a-zA-Z0-9_]*")) { formElementCode = ""; }
+    if (formElementCode != null && !formElementCode.matches("[a-zA-Z0-9_]+")) { formElementCode = ""; }
     if (formElementPrice != null && !formElementPrice.matches("[a-zA-Z_][a-zA-Z0-9_]*")) { formElementPrice = ""; }
 %>
 <html>
@@ -83,10 +83,14 @@
 </table>
 <table width="800" border="1">
     <%
-        List<BillingService> bss = billingServiceDao.findByServiceCode(formElementCode);
-
-        if (bss.size() > 0) {
-            String cost = bss.get(0).getValue(); %>
+        BillingService fee = new BcFeeResolver(billingServiceDao).feeOfBill(formElementCode,
+                "Pri".equals(request.getParameter("billType")), BcFeeResolver.dayOf(request.getParameter("serviceDate")))
+                .orElse(null);
+        if (fee != null) {
+            String cost = fee.getValue(); %>
+    <tr id="serviceFee" data-price="<carlos:encode value='<%= cost %>' context="htmlAttribute"/>"
+        data-description="<carlos:encode value='<%= fee.getDescription() %>' context="htmlAttribute"/>"
+        data-taxable="<carlos:encode value='<%= String.valueOf(fee.getGstFlag()) %>' context="htmlAttribute"/>"><td></td></tr>
     <script LANGUAGE="JavaScript">
         <!--
         CodeAttach('<carlos:encode value='<%= StringUtils.noNull(cost) %>' context="javaScriptBlock"/>');

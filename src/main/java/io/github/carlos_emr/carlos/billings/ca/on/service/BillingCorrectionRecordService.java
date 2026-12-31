@@ -809,7 +809,7 @@ public class BillingCorrectionRecordService {
         return ret;
     }
 
-    /** Result of {@link #unbillClaim(int, String)}. */
+    /** Result of {@link #unbillClaimOfPatient(int, int, String)}. */
     public enum UnbillOutcome {
         /** The claim header and its items were marked deleted. */
         DELETED,
@@ -817,7 +817,7 @@ public class BillingCorrectionRecordService {
         REFUSED_BILLED_OR_SETTLED,
         /** The stored claim was already deleted (D); nothing was changed. */
         ALREADY_DELETED,
-        /** No claim has that id, or it could not be updated; nothing was deleted. */
+        /** No claim for this patient has that id, or it could not be updated; nothing was deleted. */
         NOT_FOUND
     }
 
@@ -829,19 +829,19 @@ public class BillingCorrectionRecordService {
      * row lock ({@code SELECT ... FOR UPDATE}) inside the same transaction as the write, so a
      * claim that is submitted or settled concurrently is either seen as such here or makes this
      * call wait until that change commits; the stale status cannot be written over with D.
-     * Callers must not pass a browser-supplied status in: the Billing History page posts one,
-     * but a hand-built request can post any value, so it can only ever be a hint (issue #4538).
+     * The patient must match under that same lock before even reporting the claim status.
      * Billed and settled claims are the ones the history page does not offer Unbill for
      * ({@link BillingStatus#isSubmittedOrSettled(String)}). A claim already deleted is also
      * seen under the lock and left alone, so a repeated request writes no second audit row.</p>
      *
      * @param headerId   {@code billing_on_cheader1.id} of the claim
+     * @param demographicNo patient shown on the history or replacement form
      * @param providerNo provider recorded in the billing audit rows
      * @return what happened; only {@link UnbillOutcome#DELETED} changed any data
      */
-    public UnbillOutcome unbillClaim(int headerId, String providerNo) {
+    public UnbillOutcome unbillClaimOfPatient(int headerId, int demographicNo, String providerNo) {
         BillingONCHeader1 header = cheader1Dao.findForUpdate(headerId);
-        if (header == null) {
+        if (header == null || !Integer.valueOf(demographicNo).equals(header.getDemographicNo())) {
             return UnbillOutcome.NOT_FOUND;
         }
         if (BillingONCHeader1.DELETED.equals(header.getStatus())) {

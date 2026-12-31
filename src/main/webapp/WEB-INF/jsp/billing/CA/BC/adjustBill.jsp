@@ -230,15 +230,50 @@
             awnd.focus();
         }
 
-        function GetPriceOfCode(formName, codeElementName, priceElementName) {
-            var code = codeElementName;
-            var form = formName;
-            var price = priceElementName;
-            var t0 = encodeURIComponent(document.forms[form].elements[code].value);
-            var t1 = encodeURIComponent("");
-            var t2 = encodeURIComponent("");
-            awnd = rs('att', '<rewrite:reWrite jspPage="/billing/CA/BC/ViewBillingGetPriceCode" context="javaScriptBlock"/>?name=' + t0 + '&name1=' + t1 + '&name2=' + t2 + '&search=&formElementCode=' + t0 + '&formName=' + encodeURIComponent(form) + '&formElementPrice=' + encodeURIComponent(price) + '&formNothing=blank', 820, 660, 1);
-            awnd.focus();
+        const invoiceType = '<carlos:encode value='<%= bill.getBillingtype() %>' context="javaScriptBlock"/>';
+        let feeVersion = 0;
+
+        // Update the list price only. Preserve an entered total until the biller explicitly recalculates.
+        function showUnitFee(description, price, taxable) {
+            ++feeVersion;
+            document.getElementById('description').textContent = description;
+            document.getElementById('valueDisplay').textContent = price || '—';
+            document.getElementById('billValue').value = price;
+            document.getElementById('isGst').value = taxable;
+            document.getElementById('currentGST').style.display = taxable ? '' : 'none';
+            document.getElementById('recalculateFee').disabled = !price;
+        }
+
+        function pickServiceFee(code, description, price, taxable, quotedDay) {
+            document.forms.reprocessBilling.service_code.value = code;
+            // The service day may have changed while the lookup window was open.
+            const day = document.getElementById('serviceDate').value;
+            if (day !== quotedDay || !namesOneDay(day.trim())) {
+                refreshUnitFee();
+                return;
+            }
+            showUnitFee(description, price, taxable);
+            if (price) calculateFee();
+        }
+
+        async function refreshUnitFee() {
+            showUnitFee('', '', false);
+            const version = feeVersion;
+            const code = document.forms.reprocessBilling.service_code.value.trim();
+            const day = document.getElementById('serviceDate').value.trim();
+            if (!code || !namesOneDay(day)) return;
+            const query = new URLSearchParams({formElementCode: code, serviceDate: day, billType: invoiceType});
+            try {
+                const result = await fetch('<rewrite:reWrite jspPage="/billing/CA/BC/ViewBillingGetPriceCode" context="javaScriptBlock"/>?' + query);
+                if (!result.ok) return;
+                const html = new DOMParser().parseFromString(await result.text(), 'text/html');
+                const row = html.getElementById('serviceFee');
+                if (row && version === feeVersion) {
+                    showUnitFee(row.dataset.description, row.dataset.price, row.dataset.taxable === 'true');
+                }
+            } catch {
+                // Leave Recalculate disabled instead of using a stale fee.
+            }
         }
 
         function OtherScriptAttach() {
@@ -375,7 +410,7 @@
             var url = '<rewrite:reWrite jspPage="/billing/CA/BC/support/BillingFeeItem" context="javaScriptBlock"/>'
                 + '?form=' + encodeURIComponent(form)
                 + '&field=' + encodeURIComponent(field)
-                + '&feeField=billingAmount&corrections=1'
+                + '&corrections=1&billType=' + encodeURIComponent(invoiceType)
                 + '&searchStr=' + encodeURIComponent(str)
                 + '&serviceDate=' + encodeURIComponent(serviceDate)
                 + '&providerNo=' + encodeURIComponent(providerNo);
@@ -668,7 +703,7 @@
                     </tr>
                     <tr>
                         <td>
-                            <input type="text" style="font-size:80%;" id="serviceDate" name="serviceDate"
+                            <input type="text" style="font-size:80%;" id="serviceDate" name="serviceDate" onchange="refreshUnitFee()"
                                    value="<carlos:encode value='<%= allFields.getProperty("serviceDate", "") %>' context="htmlAttribute"/>">
                             <%--<%=allFields.getProperty("serviceDate")%>"/><%=BillDate%>--%>
                         </td>
@@ -817,12 +852,13 @@
         </tr>
     </table>
     <%
-        BillingService billService = bcd.getBillingCodeByCode(allFields.getProperty("billingCode"), billingmaster.getServiceDateAsDate());
+        BillingService billService = bcd.feeOfBill(allFields.getProperty("billingCode"),
+                MSPReconcile.BILLTYPE_PRI.equals(bill.getBillingtype()), billingmaster.getServiceDate());
         String billValue = "0.00";
         boolean gstFlag = false;
         if (billService != null) {
             billValue = billService.getValue() != null ? billService.getValue() : "0.00";
-            gstFlag = billService.getGstFlag();
+            gstFlag = Boolean.TRUE.equals(billService.getGstFlag());
         }
     %>
     <table width="100%" border=1>
@@ -839,18 +875,18 @@
         <tr>
             <td class="bCellData">
 
-                <input type="text" style="font-size:80%;" name="service_code"
+                <input type="text" style="font-size:80%;" name="service_code" onchange="refreshUnitFee()"
                        value="<carlos:encode value='<%= allFields.getProperty("billingCode", "") %>' context="htmlAttribute"/>" size="10">
                 <input type="button"
                        onClick="javascript:popFeeItemList('reprocessBilling','service_code');return false;"
                        value="<fmt:message key='billing.billingCorrection.btnSearchUpdate'/>"/>
             </td>
             <td width="50%" class="bCellData">
-                <span id="description"><carlos:encode value='<%= billform.getServiceDesc(allFields.getProperty("billingCode"), billRegion) %>' context="html"/></span>
+                <span id="description"><carlos:encode value='<%= billService == null ? "" : billService.getDescription() %>' context="html"/></span>
                 ($<span id="valueDisplay"><carlos:encode value='<%= billValue %>' context="html"/></span>)
                 <input type="hidden" value="<carlos:encode value='<%= billValue %>' context="htmlAttribute"/>" id="billValue"/>
                 <input type="hidden" value="<%=gstFlag%>" id="isGst"/>
-                <input type="button" value="<fmt:message key='billing.billingCorrection.btnRecalculate'/>" onclick="calculateFee()"/>
+                <input type="button" value="<fmt:message key='billing.billingCorrection.btnRecalculate'/>" id="recalculateFee" onclick="calculateFee()"/>
                 <small style="float: right; display: <%=gstFlag? "" : "none"%>"
                        id="currentGST"><%=("+ " + SafeEncode.forHtml(gstPercent) + "% GST")%>
                 </small>

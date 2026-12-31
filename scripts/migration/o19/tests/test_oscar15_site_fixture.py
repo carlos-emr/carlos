@@ -170,7 +170,7 @@ class TestOscar15SiteFixture(unittest.TestCase):
                 self.assertEqual(column["source_type"],
                                  self.declared[(table, source)], name)
         self.assertEqual(counts, {"adaptive": 11, "needs-ruling": 7,
-                                  "dropped": 15, "absent": 14})
+                                  "dropped": 20, "absent": 14})
         # Ten of the absent ones are the order fields that V1.0.59.101 keeps.
         self.assertEqual({(t, c["column"]) for t, c in decided if c["decision"] == "absent"},
                          {("DemographicContact", "programNo"), ("DigitalSignature", "ModuleType"),
@@ -408,8 +408,9 @@ class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
     def test_history_fixture_checks_the_exact_reviewed_manifest_and_all_other_content(self):
         self.write_set(self.expected, "new")
         name = "adaptation-ledger.txt"
-        (self.expected / name).write_text("manifest o19map-13+11e82b0d, province on\n")
-        for version, province, expected in (("o19map-14+aee1f7f3", "on", 0),
+        (self.expected / name).write_text("manifest o19map-14+37148f37, province on\n")
+        for version, province, expected in (("o19map-14+37148f37", "on", 0),
+                                             ("o19map-14+aee1f7f3", "on", 1),
                                              ("o19map-14+dec31481", "on", 1),
                                              ("o19map-14+03e94ac3", "on", 1),
                                              ("o19map-14+facf14e0", "on", 1),
@@ -417,7 +418,7 @@ class TestTheExpectedSetIsReplacedWhole(unittest.TestCase):
                                              ("o19map-14+410dc7ca", "on", 1),
                                              ("o19map-14+4cf499e6", "on", 1),
                                              ("o19map-14+6931ec59", "on", 1),
-                                             ("o19map-14+aee1f7f3", "bc", 1)):
+                                             ("o19map-14+37148f37", "bc", 1)):
             (self.out / name).write_text(f"manifest {version}, province {province}\n")
             self.assertEqual(self.quietly(self.reproduce.check_expected, self.out)[0], expected)
 

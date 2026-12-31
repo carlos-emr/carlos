@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "1d3790e5b11b3f23857d013166fe4c410678a6051cebe55560a3a9d1a97f6d96"
+      "physicalContractSha256": "4d7b8e58f9cd82531ea91c3a56b9a5f6c7f142608ed52c738112ebd27b4cda4b"
     },
     "bc": {
-      "physicalContractSha256": "56ce8df0a02d3338d8870d95b04e8d28a598b8db6a761c5a775feeb7e5263ae4"
+      "physicalContractSha256": "651db07e8bef966bf6b42dd82b25783cad7c9c37beaff0f396bc2300e82a43c0"
     }
   },
   "tables": {
@@ -371,6 +371,7 @@
     "labReportInformation": "DOCUMENT",
     "labRequestReportLink": "DOCUMENT",
     "labTestResults": "DOCUMENT",
+    "LegacyIdentifierReview": "OPERATIONAL",
     "log": "OPERATIONAL",
     "log_letters": "OPERATIONAL",
     "log_teleplantx": "OPERATIONAL",

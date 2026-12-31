@@ -64,6 +64,7 @@ class BillingBillingManagerUnitTest extends CarlosUnitTestBase {
         when(gstSettingsService.getCurrentPercent()).thenReturn(BigDecimal.ZERO);
 
         BillingService service = new BillingService();
+        service.setRegion("BC");
         service.setServiceCode("00100");
         service.setDescription("Office visit");
         service.setValue("10.00");
@@ -175,7 +176,7 @@ class BillingBillingManagerUnitTest extends CarlosUnitTestBase {
     void shouldNameTheServiceCode_whenItsListPriceIsNotAnAmount(String price) {
         registerBill("Pri");
         BillingService mistyped = service("AFAKE1", "FAKE private service", price);
-        when(SpringUtils.getBean(BillingServiceDao.class).findByServiceCodes(List.of("FAKE1", "AFAKE1")))
+        when(SpringUtils.getBean(BillingServiceDao.class).findByServiceCode("AFAKE1"))
                 .thenReturn(List.of(mistyped));
         BillingBillingManager manager = new BillingBillingManager();
         manager.setBillTtype("Pri");
@@ -221,6 +222,7 @@ class BillingBillingManagerUnitTest extends CarlosUnitTestBase {
 
     private static BillingService service(String code, String description, String price) {
         BillingService service = new BillingService();
+        service.setRegion("BC");
         service.setServiceCode(code);
         service.setDescription(description);
         service.setValue(price);

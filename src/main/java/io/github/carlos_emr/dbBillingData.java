@@ -30,10 +30,10 @@
 
 package io.github.carlos_emr;
 
-import org.apache.logging.log4j.Logger;
+import java.time.LocalDate;
+
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
-import io.github.carlos_emr.carlos.commn.model.BillingService;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
@@ -56,21 +56,11 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  */
 @Deprecated
 public class dbBillingData {
-    private Logger logger = MiscUtils.getLogger();
-    private BillingServiceDao billingServiceDao = SpringUtils.getBean(BillingServiceDao.class);
+    private final BillingServiceDao billingServiceDao = SpringUtils.getBean(BillingServiceDao.class);
 
-
-    private String db_service_code = null;
     private String service_code = null;
-    private String description = null;
-    private String value = null;
-    private String percentage = null;
-
-    /**
-     * Constructs a new dbBillingData instance.
-     */
-    public dbBillingData() {
-    }
+    private LocalDate serviceDay = BcFeeResolver.dayOf("");
+    private boolean privateBill;
 
     /**
      * Sets the service code to load.
@@ -82,33 +72,33 @@ public class dbBillingData {
     }
 
     /**
+     * Sets the day of the service, which decides the fee. Without a day that can be read, the fee of today counts.
+     */
+    public void setServiceDay(String value) {
+        serviceDay = BcFeeResolver.dayOf(value);
+    }
+
+    /**
+     * Sets whether the patient pays the bill, so that the private fee of the code counts.
+     */
+    public void setPrivateBill(boolean value) {
+        privateBill = value;
+    }
+
+    /**
      * Loads billing service information from the database.
      * 
-     * <p>Queries the database for the billing service matching the configured
-     * service code and returns the service details as a string array.</p>
+     * <p>Finds the fee that a bill has for the configured service code
+     * and returns the service details as a string array.</p>
      * 
      * @return String array containing [service_code, description, value, percentage],
      *         or null if service code not found or doesn't match
      */
     public String[] ejbLoad() {
-        for (BillingService bs : billingServiceDao.findByServiceCode(service_code)) {
-            db_service_code = bs.getServiceCode();
-            description = bs.getDescription();
-            value = bs.getValue();
-            percentage = bs.getPercentage();
-        }
-
-        if (db_service_code == null) return null;
-
-        if (service_code.equals(db_service_code)) {
-            String[] strAuth = new String[4];
-            strAuth[0] = db_service_code;
-            strAuth[1] = description;
-            strAuth[2] = value;
-            strAuth[3] = percentage;
-            return strAuth;
-        } else {
-            return null;
-        }
+        return new BcFeeResolver(billingServiceDao).feeOfBill(service_code, privateBill, serviceDay)
+                // The database also finds a code that is written in small letters.
+                .filter(fee -> fee.getServiceCode().endsWith(service_code))
+                .map(fee -> new String[] {service_code, fee.getDescription(), fee.getValue(), fee.getPercentage()})
+                .orElse(null);
     }
 }
