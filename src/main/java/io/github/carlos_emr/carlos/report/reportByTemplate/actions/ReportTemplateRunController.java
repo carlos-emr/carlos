@@ -158,6 +158,7 @@ public class ReportTemplateRunController {
      * {@link ReportCsvDownloads} drops them by age and number.
      */
     @PostMapping("/oscarReport/reportByTemplate/ViewClearSession")
+    @RequiresPrivilege("_report")
     public void resultLeft(HttpServletResponse response) {
         response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }

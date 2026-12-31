@@ -20,8 +20,6 @@ import java.util.Base64;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
@@ -66,8 +64,7 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
         when(settings.getProperty("demographicExtJScript", "")).thenReturn(
                 "<script type=\"text/javascript\">" + source + "</script>", source);
         assertThat(MasterRecordScriptOptions.from(settings, false).extensionIntegrity()).isEqualTo(expected);
-        denyPrivilege("_demographic", "r");
-        allowPrivilege("_demographic", "w");
+        allowPrivilege("_demographic", "r");
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
             askForTheScript();
@@ -77,24 +74,9 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
         assertThat(mockResponse.getHeader("Cache-Control")).contains("no-store");
     }
 
-    /** The registration needs the right to write, the page of a patient the right to read. */
-    @ParameterizedTest
-    @CsvSource({"r,w", "w,r"})
-    void shouldSendTheScript_withOneOfTheTwoRights(String held, String missing) throws Exception {
-        when(settings.getProperty("demographicExtJScript", "")).thenReturn("window.clinicLabel = 1;");
-        allowPrivilege("_demographic", held);
-        denyPrivilege("_demographic", missing);
-        try (var properties = mockStatic(CarlosProperties.class)) {
-            properties.when(CarlosProperties::getInstance).thenReturn(settings);
-            askForTheScript();
-        }
-        assertThat(mockResponse.getContentAsString()).isEqualTo("window.clinicLabel = 1;");
-    }
-
     @Test
-    void shouldRefuseTheScript_withoutARightToThePatients() throws Exception {
+    void shouldRefuseTheScript_withoutTheRightToReadPatients() throws Exception {
         denyPrivilege("_demographic", "r");
-        denyPrivilege("_demographic", "w");
 
         assertThatThrownBy(this::askForTheScript).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
@@ -104,7 +86,7 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
 
     private void askForTheScript() throws Exception {
         mockRequest.setMethod("GET");
-        assertThat(PageRequests.answer(new DemographicExtensionScriptController(mockSecurityInfoManager), "send",
+        assertThat(PageRequests.answer(new DemographicExtensionScriptController(), "send",
                 mockSecurityInfoManager, mockRequest, mockResponse)).isNull();
     }
 }

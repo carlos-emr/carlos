@@ -37,10 +37,8 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.demographic.DemographicExtensionScript;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * The script that a clinic adds to the page of a patient and to the registration, from the clinic's settings.
@@ -50,20 +48,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @Controller
 public class DemographicExtensionScriptController {
 
-    private final SecurityInfoManager rights;
-
-    public DemographicExtensionScriptController(SecurityInfoManager rights) {
-        this.rights = rights;
-    }
-
-    /** The registration needs the right to write and the page of a patient the right to read: one of them is enough. */
     @GetMapping("/demographic/DemographicExtensionScript")
-    @RequiresSignIn("The handler checks _demographic: reading or writing is enough")
-    public void send(LoggedInInfo user, HttpServletResponse response) throws IOException {
-        if (!rights.hasPrivilege(user, "_demographic", SecurityInfoManager.READ, null)
-                && !rights.hasPrivilege(user, "_demographic", SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
+    @RequiresPrivilege("_demographic")
+    public void send(HttpServletResponse response) throws IOException {
         byte[] script = DemographicExtensionScript.from(CarlosProperties.getInstance()).bytes();
         response.setContentType("application/javascript; charset=UTF-8");
         response.setHeader("Cache-Control", "private, no-store");

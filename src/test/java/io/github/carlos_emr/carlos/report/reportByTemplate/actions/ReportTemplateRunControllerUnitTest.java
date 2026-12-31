@@ -662,9 +662,14 @@ class ReportTemplateRunControllerUnitTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"run", "exportCsv", "exportSpreadsheet", "resultLeft"})
+        @ValueSource(strings = {"run", "exportCsv", "exportSpreadsheet"})
         void shouldAskForReportRead_forEachOperation(String handler) {
             DeclaredRights.assertNeeds(controller, handler, "r", "_admin", "_report");
+        }
+
+        @Test
+        void shouldAskForTheRightToReports_whenThePageIsLeft() {
+            DeclaredRights.assertNeeds(controller, "resultLeft", "r", "_report");
         }
 
         /** The browser tells this while it leaves the page; another tab may still offer the files. */
