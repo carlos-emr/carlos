@@ -35,8 +35,8 @@ import java.util.function.UnaryOperator;
  * (an older cached form, a partial post) or that carries any other value is left exactly as stored,
  * so a malformed request can neither switch part of the chart off nor turn Ocean on.</p>
  *
- * <p>Callers own authorization: the only caller, {@code ProviderPropertyAction}, has already
- * checked {@code _pref} write for the logged-in provider and passes that provider's number.</p>
+ * <p>Callers own authorization: the only caller, {@code ProviderPreferenceService}, serves a page
+ * that needs {@code _pref} write and passes the number of the logged-in provider.</p>
  *
  * @since 2026-10-16
  */

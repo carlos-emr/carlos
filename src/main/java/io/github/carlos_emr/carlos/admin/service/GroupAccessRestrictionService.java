@@ -42,6 +42,9 @@ import io.github.carlos_emr.carlos.commn.dao.MyGroupAccessRestrictionDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.model.MyGroupAccessRestriction;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Who may not open which schedule. A restriction names a schedule group or, in the same column, the provider whose own
@@ -86,19 +89,24 @@ public class GroupAccessRestrictionService {
      * Puts new restrictions in the place of all restrictions of one schedule. Together: a schedule whose old restrictions
      * are gone while the new ones are missing would be open to everyone.
      *
-     * @param changedBy number of the provider who saves
+     * @param user who saves
      */
     @Transactional
-    public void replace(String chosen, Collection<String> restricted, String changedBy) {
-        for (MyGroupAccessRestriction old : restrictions.findByGroupId(chosen)) {
+    public void replace(String chosen, Collection<String> restricted, LoggedInInfo user) {
+        List<MyGroupAccessRestriction> before = restrictions.findByGroupId(chosen);
+        for (MyGroupAccessRestriction old : before) {
             restrictions.remove(old.getId());
         }
-        for (String providerNo : new LinkedHashSet<>(restricted)) {
+        Set<String> providerNumbers = new LinkedHashSet<>(restricted);
+        for (String providerNo : providerNumbers) {
             MyGroupAccessRestriction restriction = new MyGroupAccessRestriction();
             restriction.setMyGroupNo(chosen);
             restriction.setProviderNo(providerNo);
-            restriction.setLastUpdateUser(changedBy);
+            restriction.setLastUpdateUser(user.getLoggedInProviderNo());
             restrictions.persist(restriction);
         }
+        LogAction.addLogStrict(user, LogConst.UPDATE, "schedule access", chosen, null,
+                "closed to: " + String.join(",", providerNumbers) + "; before: "
+                        + before.stream().map(MyGroupAccessRestriction::getProviderNo).collect(Collectors.joining(",")));
     }
 }

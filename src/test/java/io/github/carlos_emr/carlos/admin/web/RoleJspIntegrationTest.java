@@ -194,8 +194,9 @@ class RoleJspIntegrationTest {
     private static Document afterRedirect(JspRenderServer.RenderedPage answer, String language) throws Exception {
         assertThat(answer.status()).isEqualTo(302);
         String next = answer.header("Location").orElseThrow();
-        return send(server.open(next.substring(next.indexOf(JspRenderServer.CONTEXT_PATH) + JspRenderServer.CONTEXT_PATH.length())),
-                language).assertOk().document();
+        String session = answer.header("Set-Cookie").orElseThrow().split(";")[0];
+        return send(server.open(next.substring(next.indexOf(JspRenderServer.CONTEXT_PATH) + JspRenderServer.CONTEXT_PATH.length()))
+                .header("Cookie", session), language).assertOk().document();
     }
 
     /** The texts of the buttons are translated, so what they do cannot depend on them (issue #5140). */

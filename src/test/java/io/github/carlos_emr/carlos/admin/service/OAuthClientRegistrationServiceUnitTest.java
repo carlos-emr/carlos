@@ -21,17 +21,27 @@
  */
 package io.github.carlos_emr.carlos.admin.service;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.MockedStatic;
 
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceClientDao;
 import io.github.carlos_emr.carlos.commn.model.ServiceClient;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,11 +51,24 @@ import static org.mockito.Mockito.when;
 @DisplayName("Registration of a REST client")
 class OAuthClientRegistrationServiceUnitTest {
     private final ServiceClientDao clients = mock(ServiceClientDao.class);
-    private final OAuthClientRegistrationService registration = new OAuthClientRegistrationService(clients);
+    private final SecRoleDao administration = mock(SecRoleDao.class);
+    private final OAuthClientRegistrationService registration = new OAuthClientRegistrationService(clients, administration);
+    private final LoggedInInfo user = new LoggedInInfo();
+    private MockedStatic<LogAction> audit;
+
+    @BeforeEach
+    void watchTheAuditLog() {
+        audit = mockStatic(LogAction.class);
+    }
+
+    @AfterEach
+    void releaseTheAuditLog() {
+        audit.close();
+    }
 
     @Test
     void shouldStoreTheClient_withAKeyAndASecretOfItsOwn() {
-        assertThat(registration.register("FAKE client", "https://example.invalid/back", -1)).isTrue();
+        assertThat(registration.register(user, "FAKE client", "https://example.invalid/back", -1)).isTrue();
 
         ArgumentCaptor<ServiceClient> stored = ArgumentCaptor.forClass(ServiceClient.class);
         verify(clients).persist(stored.capture());
@@ -55,14 +78,27 @@ class OAuthClientRegistrationServiceUnitTest {
         assertThat(client.getLifetime()).isEqualTo(-1);
         assertThat(client.getKey()).matches("[0-9a-z]{16}").isNotEqualTo(client.getSecret());
         assertThat(client.getSecret()).matches("[0-9a-z]{16}");
+        audit.verify(() -> LogAction.addLogStrict(user, LogConst.ADD, "OAuthClient.add", "clientId=null", null, "name=FAKE client"));
     }
 
     @Test
     void shouldStoreNothing_whenTheNameIsTaken() {
         when(clients.findByName("FAKE client")).thenReturn(new ServiceClient());
 
-        assertThat(registration.register("FAKE client", "https://example.invalid/back", 60)).isFalse();
+        assertThat(registration.register(user, "FAKE client", "https://example.invalid/back", 60)).isFalse();
 
         verify(clients, never()).persist(any());
+        audit.verifyNoInteractions();
+    }
+
+    /** A name looked up before the lock could be stored by a colleague while this request waits for it. */
+    @Test
+    void shouldWaitForAColleague_beforeTheNameIsLookedUp() {
+        registration.register(user, "FAKE client", "https://example.invalid/back", 60);
+
+        InOrder steps = inOrder(administration, clients);
+        steps.verify(administration).lockRoleAdministration();
+        steps.verify(clients).findByName("FAKE client");
+        steps.verify(clients).persist(any());
     }
 }

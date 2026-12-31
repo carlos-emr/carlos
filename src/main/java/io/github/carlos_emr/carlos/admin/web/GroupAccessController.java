@@ -70,7 +70,7 @@ public class GroupAccessController {
         if (chosen.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        restrictions.replace(chosen, restricted == null ? List.of() : restricted, user.getLoggedInProviderNo());
+        restrictions.replace(chosen, restricted == null ? List.of() : restricted, user);
         return "redirect:" + LocalAddress.of("/admin/GroupNoAcl").with("chosen_group", chosen);
     }
 }

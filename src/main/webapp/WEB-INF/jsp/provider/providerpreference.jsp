@@ -35,10 +35,8 @@
     printers, lab windows) is a link.
 
     Data flow:
-      - Reads: ProviderPreference entity + UserProperty map (bulk-loaded)
-      - Saves: POST to providerupdatepreference.jsp which calls both
-               ProviderPreferencesUIBean.updateOrCreateProviderPreferences() and
-               ProviderPropertyAction.updateOrCreateProviderProperties()
+      - Reads: ${page} (ProviderPreferenceViewModel) + UserProperty map (bulk-loaded)
+      - Saves: POST to ProviderPreferencesController, whose service stores all fields or none
       - One field auto-saves via AJAX: rxInteractionWarningLevel
 
     @since 2002 (original), redesigned 2026-02-14 for consolidated single-page view
@@ -60,8 +58,6 @@
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.EForm" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.EncounterForm" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.cds.contract.CdsHealthCardAuthority" %>
@@ -70,8 +66,6 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.PathValidationUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean" %>
-<%@ page import="io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean" %>
 <%@ page import="io.github.carlos_emr.carlos.appointment.AppointmentCardContact" %>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreference" %>
@@ -93,52 +87,6 @@
     }
     String providerNo = loggedInInfo.getLoggedInProviderNo();
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-
-    // ── Load the main ProviderPreference entity (schedule, billing) ──
-    ProviderPreference providerPreference = ProviderPreferencesUIBean.getProviderPreference(providerNo);
-    if (providerPreference == null) {
-        providerPreference = new ProviderPreference();
-    }
-
-    // Schedule fields - use request params as override if present (e.g. from redirect).
-    // ProviderPreference initializes defaults (startHour=8, endHour=18, everyMin=15) but
-    // getters may return null if loaded from a database row with NULL columns.
-    // IMPORTANT: Validate request parameters before using them to prevent malformed values.
-    String startHourParam = request.getParameter("start_hour");
-    String startHour;
-    if (startHourParam != null && startHourParam.matches("^(?:[0-9]|1[0-9]|2[0-3])$")) {
-        // Valid hour in range 0-23
-        startHour = startHourParam;
-    } else {
-        startHour = String.valueOf(providerPreference.getStartHour() != null ? providerPreference.getStartHour() : 8);
-    }
-
-    String endHourParam = request.getParameter("end_hour");
-    String endHour;
-    if (endHourParam != null && endHourParam.matches("^(?:[0-9]|1[0-9]|2[0-3])$")) {
-        // Valid hour in range 0-23
-        endHour = endHourParam;
-    } else {
-        endHour = String.valueOf(providerPreference.getEndHour() != null ? providerPreference.getEndHour() : 18);
-    }
-
-    String everyMinParam = request.getParameter("every_min");
-    String everyMin;
-    if (everyMinParam != null && everyMinParam.matches("^[1-9][0-9]*$")) {
-        // Valid positive integer for minutes
-        everyMin = everyMinParam;
-    } else {
-        everyMin = String.valueOf(providerPreference.getEveryMin() != null ? providerPreference.getEveryMin() : 15);
-    }
-
-    String myGroupNoParam = request.getParameter("mygroup_no");
-    String myGroupNo;
-    if (myGroupNoParam != null && myGroupNoParam.matches("^[0-9]+$")) {
-        // Valid numeric group number
-        myGroupNo = myGroupNoParam;
-    } else {
-        myGroupNo = providerPreference.getMyGroupNo();
-    }
 
     // ── Bulk-load all UserProperty values into a map for efficient access ──
     Map<String, String> props = propertyDao.getProviderPropertiesAsMap(providerNo);
@@ -164,7 +112,6 @@
     // Earlier versions stored the quantity under the second name. One cleared since is stored empty and stays so.
     String rxDefaultQty = props.getOrDefault(UserProperty.RX_DEFAULT_QUANTITY,
             props.getOrDefault("rxDefaultQuantityProperty", ""));
-    boolean qrChecked = PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(providerNo);
     String warningLevel = props.getOrDefault("rxInteractionWarningLevel", "0");
 
     // Clinical preferences
@@ -187,7 +134,6 @@
     pageContext.setAttribute("consultationTeam", props.get(UserProperty.CONSULTATION_TEAM_WARNING));
     pageContext.setAttribute("teams", SpringUtils.getBean(ProviderDao.class).getActiveTeams());
     pageContext.setAttribute("workloadBillingForm", props.get(UserProperty.WORKLOAD_MANAGEMENT));
-    pageContext.setAttribute("defaultBillingForm", providerPreference.getDefaultServiceType());
     List<UniqueServiceTypeRow> billingForms = ctlBillingServiceDao.getUniqueServiceTypes("A");
     pageContext.setAttribute("billingForms", billingForms);
     pageContext.setAttribute("billingFormCodes", billingForms.stream().map(UniqueServiceTypeRow::serviceType).toList());
@@ -269,7 +215,7 @@
             SpringUtils.getBean(io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.class);
     io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences
             scheduleWorkspacePrefs = scheduleWorkspaceResolver.resolve(providerNo);
-    // The provider's own choice, or that they follow the clinic (ProviderPropertyAction.CLINIC_DEFAULT_CHOICE)
+    // The provider's own choice, or that they follow the clinic (ProviderPreferencesForm.CLINIC_DEFAULT)
     pageContext.setAttribute("scheduleWorkspaceChoice", !scheduleWorkspacePrefs.providerChose() ? "clinicDefault"
             : String.valueOf(scheduleWorkspacePrefs.openWorkspace()));
     pageContext.setAttribute("scheduleWorkspaceClinicDefault", scheduleWorkspaceResolver.clinicDefaultOpensWorkspace());
@@ -597,7 +543,7 @@
 <form name="UPDATEPRE" method="post" action="<%= request.getContextPath() %>/provider/ViewProviderUpdatePreference">
 <input type="hidden" name="color_template" value="deepblue">
 <%-- Only this form carries every checkbox and list, so only it may save them (issue #6911).
-     The name is ProviderPropertyAction.FULL_FORM_PARAMETER; ProviderPropertyActionFullFormUnitTest pins it. --%>
+     See ProviderPreferencesForm.whole(). --%>
 <input type="hidden" name="fullPreferenceForm" value="1">
 <input type="hidden" name="ticklerforproviderno" value="<carlos:encode value='<%= props.getOrDefault(UserProperty.PROVIDER_FOR_TICKLER_WARNING, "") %>' context="htmlAttribute"/>">
 
@@ -630,21 +576,21 @@
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.startHour"/> <span class="hint"><fmt:message key="provider.providerpreference.hint.hours023"/></span></div>
                 <div class="pref-value">
-                    <input type="text" name="start_hour" value="<carlos:encode value='<%= startHour %>' context="htmlAttribute"/>"
+                    <input type="text" name="start_hour" value="${carlos:forHtmlAttribute(page.startHour)}"
                            class="pref-input input-xs" maxlength="2">
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.endHour"/> <span class="hint"><fmt:message key="provider.providerpreference.hint.hours023"/></span></div>
                 <div class="pref-value">
-                    <input type="text" name="end_hour" value="<carlos:encode value='<%= endHour %>' context="htmlAttribute"/>"
+                    <input type="text" name="end_hour" value="${carlos:forHtmlAttribute(page.endHour)}"
                            class="pref-input input-xs" maxlength="2">
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.period"/> <span class="hint"><fmt:message key="provider.providerpreference.hint.minPerSlot"/></span></div>
                 <div class="pref-value">
-                    <input type="text" name="every_min" value="<carlos:encode value='<%= everyMin %>' context="htmlAttribute"/>"
+                    <input type="text" name="every_min" value="${carlos:forHtmlAttribute(page.everyMin)}"
                            class="pref-input input-xs" maxlength="2">
                 </div>
             </div>
@@ -653,7 +599,7 @@
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.groupNo"/></div>
                 <div class="pref-value" style="display:flex; align-items:center; gap:8px;">
-                    <input type="text" name="mygroup_no" value="<carlos:encode value='<%= myGroupNo != null ? myGroupNo : "" %>' context="htmlAttribute"/>"
+                    <input type="text" name="mygroup_no" value="${carlos:forHtmlAttribute(page.groupNo)}"
                            class="pref-input form-select-sm" maxlength="10">
                     <a href="<%= request.getContextPath() %>/provider/ViewProviderDisplayMyGroup" class="pref-link" target="_blank" rel="noopener noreferrer">
                         <i class="fas fa-users"></i> <fmt:message key="provider.providerpreference.link.viewGroups"/>
@@ -671,7 +617,7 @@
                 </div>
             </div>
 
-            <%-- Schedule Workspace (#7452). ProviderPropertyAction saves these choices from the full form
+            <%-- Schedule Workspace (#7452). ProviderPreferencesForm takes these choices from the full form
                  only, and each only when it differs from the value shown (the *_shown fields), so an
                  older page never undoes a choice made since. "Clinic default" clears the provider's own
                  choice. A login the workspace would refuse is not offered it; its page posts neither
@@ -709,7 +655,7 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.linkNameDisplayLength"/></div>
                 <div class="pref-value">
                     <input type="text" name="appointmentScreenFormsNameDisplayLength"
-                           value="<carlos:encode value='<%= String.valueOf(providerPreference.getAppointmentScreenLinkNameDisplayLength()) %>' context="htmlAttribute"/>"
+                           value="${page.linkNameLength}"
                            class="pref-input input-xs">
                 </div>
             </div>
@@ -718,16 +664,10 @@
             <div class="pref-row align-top">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.encounterFormsAppointments"/></div>
                 <div class="pref-value">
-                    <div class="scroll-box"><%
-                        List<EncounterForm> encounterForms = ProviderPreferencesUIBean.getAllEncounterForms();
-                        Collection<String> checkedEncounterFormNames =
-                                ProviderPreferencesUIBean.getCheckedEncounterFormNames(providerNo);
-                        for (EncounterForm ef : encounterForms) {
-                            String chk = checkedEncounterFormNames.contains(ef.getFormName()) ? "checked" : "";
-                    %><label><input type="checkbox" name="encounterFormName"
-                                    value="<carlos:encode value='<%= ef.getFormName() %>' context="htmlAttribute"/>" <%=chk%>> <carlos:encode value='<%= ef.getFormName() %>' context="html"/></label><%
-                        }
-                    %></div>
+                    <div class="scroll-box"><c:forEach var="choice" items="${page.encounterForms}">
+                        <label><input type="checkbox" name="encounterFormName" value="${carlos:forHtmlAttribute(choice.value)}"${choice.ticked ? ' checked' : ''}>
+                            ${carlos:forHtmlContent(choice.name)}</label></c:forEach>
+                    </div>
                 </div>
             </div>
 
@@ -737,24 +677,10 @@
             <div class="pref-row align-top">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.eFormsAppointments"/></div>
                 <div class="pref-value">
-                    <div class="scroll-box"><%
-                        List<EForm> eforms = ProviderPreferencesUIBean.getAllEForms();
-                        Collection<ProviderPreference.EformLink> checkedEFormIds =
-                                ProviderPreferencesUIBean.getCheckedEFormIds(providerNo);
-                        for (EForm eform : eforms) {
-                            // Check if this eForm ID exists in the provider's saved links
-                            String chk = "";
-                            for (ProviderPreference.EformLink el : checkedEFormIds) {
-                                if (eform.getId().equals(el.getAppointmentScreenEForm())) {
-                                    chk = "checked";
-                                    break;
-                                }
-                            }
-                    %><label><input type="checkbox" name="eformId"
-                                    value="<carlos:encode value='<%= String.valueOf(eform.getId()) %>' context="htmlAttribute"/>" <%=chk%>>
-                        <carlos:encode value='<%= eform.getFormName() %>' context="html"/></label><%
-                        }
-                    %></div>
+                    <div class="scroll-box"><c:forEach var="choice" items="${page.eForms}">
+                        <label><input type="checkbox" name="eformId" value="${carlos:forHtmlAttribute(choice.value)}"${choice.ticked ? ' checked' : ''}>
+                            ${carlos:forHtmlContent(choice.name)}</label></c:forEach>
+                    </div>
                 </div>
             </div>
 
@@ -765,21 +691,16 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.quickLinks"/></div>
                 <fmt:message key="provider.providerpreference.quickLinks.remove" var="_qlRemoveLabel"/>
                 <div class="pref-value">
-                    <div class="scroll-box" style="max-height:100px; margin-bottom:6px"><%
-                        Collection<ProviderPreference.QuickLink> quickLinks =
-                                ProviderPreferencesUIBean.getQuickLinks(providerNo);
-                        String qlRemoveLabel = (String) pageContext.getAttribute("_qlRemoveLabel");
-                        for (ProviderPreference.QuickLink ql : quickLinks) {
-                    %><div style="padding:2px 0">
-                        <input type="button" value="<carlos:encode value='<%= qlRemoveLabel %>' context="htmlAttribute"/>"
-                               class="btn btn-sm btn-outline-danger"
-                               style="font-size:10px; padding:1px 6px"
-                               data-remove-quick-link="<carlos:encode value='<%= ql.getName() %>' context="htmlAttribute"/>">
-                        <strong><carlos:encode value='<%= ql.getName() %>' context="html"/></strong>:
-                        <carlos:encode value='<%= ql.getUrl() %>' context="html"/>
-                    </div><%
-                        }
-                    %></div>
+                    <div class="scroll-box" style="max-height:100px; margin-bottom:6px"><c:forEach var="link" items="${page.quickLinks}">
+                        <div style="padding:2px 0">
+                            <input type="button" value="${carlos:forHtmlAttribute(_qlRemoveLabel)}"
+                                   class="btn btn-sm btn-outline-danger"
+                                   style="font-size:10px; padding:1px 6px"
+                                   data-remove-quick-link="${carlos:forHtmlAttribute(link.name)}">
+                            <strong>${carlos:forHtmlContent(link.name)}</strong>:
+                            ${carlos:forHtmlContent(link.url)}
+                        </div></c:forEach>
+                    </div>
                     <table class="ql-table">
                         <tr>
                             <td style="width:50px"><label for="quickLinkName"><fmt:message key="provider.providerpreference.quickLinks.name"/></label></td>
@@ -902,7 +823,7 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.printQrCodesRx"/></div>
                 <div class="pref-value">
                     <input type="checkbox" class="form-check-input" role="switch"
-                           name="prescriptionQrCodes" <%=qrChecked ? "checked" : ""%>>
+                           name="prescriptionQrCodes" ${page.printsQrCodes ? 'checked' : ''}>
                 </div>
             </div>
             <div class="pref-row">
@@ -1009,7 +930,7 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.defaultBillingDxCode"/></div>
                 <div class="pref-value" style="display:flex; align-items:center; gap:8px;">
                     <input type="text" name="dxCode" id="dxCode"
-                           value="<carlos:encode value='<%= providerPreference.getDefaultDxCode() != null ? providerPreference.getDefaultDxCode() : "" %>' context="htmlAttribute"/>"
+                           value="${carlos:forHtmlAttribute(page.dxCode)}"
                            class="pref-input input-xs" maxlength="4">
                     <button type="button" class="pref-link" data-bs-toggle="modal" data-bs-target="#dxSearchModal">
                         <i class="fas fa-search"></i> <fmt:message key="provider.providerpreference.btn.search"/>
@@ -1521,10 +1442,10 @@
                     <select name="default_servicetype" class="pref-input input-md">
                         <option value="no"><fmt:message key="provider.providerpreference.billing.noneOption"/></option>
                         <c:forEach var="form" items="${billingForms}">
-                            <option value="${carlos:forHtmlAttribute(form.serviceType())}"<c:if test="${form.serviceType() == defaultBillingForm}"> selected</c:if>>${carlos:forHtmlContent(form.serviceTypeName())}</option>
+                            <option value="${carlos:forHtmlAttribute(form.serviceType())}"<c:if test="${form.serviceType() == page.billingForm}"> selected</c:if>>${carlos:forHtmlContent(form.serviceTypeName())}</option>
                         </c:forEach>
-                        <c:if test="${not empty defaultBillingForm and defaultBillingForm != 'no' and not billingFormCodes.contains(defaultBillingForm)}">
-                            <option value="${carlos:forHtmlAttribute(defaultBillingForm)}" selected>${carlos:forHtmlContent(defaultBillingForm)}</option>
+                        <c:if test="${not empty page.billingForm and page.billingForm != 'no' and not billingFormCodes.contains(page.billingForm)}">
+                            <option value="${carlos:forHtmlAttribute(page.billingForm)}" selected>${carlos:forHtmlContent(page.billingForm)}</option>
                         </c:if>
                     </select>
                 </div>

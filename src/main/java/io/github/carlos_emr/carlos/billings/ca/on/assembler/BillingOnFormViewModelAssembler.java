@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFavouriteServic
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingSiteIdService;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -47,7 +48,6 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnRequestParameters;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -97,6 +97,7 @@ public class BillingOnFormViewModelAssembler {
     private final BillingOnFormSiteContextComposer siteContextComposer;
     private final BillingSiteIdService siteIdService;
     private final BillingAdmissionDateLoader admissionDateLoader;
+    private final ProviderPreferenceDao providerPreferences;
 
     public BillingOnFormViewModelAssembler(DxresearchDAO dxresearchDao,
                                UserPropertyDAO userPropertyDao,
@@ -109,7 +110,8 @@ public class BillingOnFormViewModelAssembler {
                                BillingOnFormServiceGridComposer serviceGridComposer,
                                BillingOnFormSiteContextComposer siteContextComposer,
                                BillingSiteIdService siteIdService,
-                               BillingAdmissionDateLoader admissionDateLoader) {
+                               BillingAdmissionDateLoader admissionDateLoader,
+                               ProviderPreferenceDao providerPreferences) {
         this.dxresearchDao = dxresearchDao;
         this.userPropertyDao = userPropertyDao;
         this.providerDao = providerDao;
@@ -122,6 +124,7 @@ public class BillingOnFormViewModelAssembler {
         this.siteContextComposer = siteContextComposer;
         this.siteIdService = siteIdService;
         this.admissionDateLoader = admissionDateLoader;
+        this.providerPreferences = providerPreferences;
     }
 
     /**
@@ -285,7 +288,7 @@ public class BillingOnFormViewModelAssembler {
 
         // ---- provider preference + dx-code/visit-type defaults ----
         ProviderPreference preference = (providerNo != null && !providerNo.isEmpty())
-                ? ProviderPreferencesUIBean.getProviderPreferenceByProviderNo(providerNo)
+                ? providerPreferences.find(providerNo)
                 : null;
 
         // Default dx code: request param -> provider preference -> last-billed dx.

@@ -159,6 +159,10 @@ public final class FormSubmissionGuard {
         CLINIC_MESSAGE_ADD,
         /** {@code issueAdminSave} from Administration &gt; Issue Editor &gt; Add Issue. */
         ISSUE_ADD,
+        /** {@code lookupListManagerAddItem} from Administration &gt; Manage Lookup Lists. */
+        LOOKUP_ITEM_ADD,
+        /** {@code admin/KeygenCreateKey} from Administration &gt; Key Pair Creation. */
+        LAB_KEY_CREATE,
         /** {@code encounter/oscarMeasurements/adminFlowsheet/CreateFlowsheet} from Create New Flowsheet. */
         FLOWSHEET_CREATE,
         /** One patient-bound encounter measurement group. */
@@ -172,7 +176,9 @@ public final class FormSubmissionGuard {
          * The INR Batch Billing generate addresses ({@code billing/CA/ON/ViewInrGenINRbilling} and
          * {@code billing/CA/ON/ViewInrOnGenINRbilling}), no binding.
          */
-        INR_BATCH
+        INR_BATCH,
+        /** {@code admin/SaveHrmCategory} from the page with the categories of hospital reports. */
+        HRM_CATEGORY_ADD
     }
 
     private enum State { ISSUED, SAVING, SAVED, REPLACED }

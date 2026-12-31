@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.admin.service;
 
+import io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService.Assignment;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
@@ -142,7 +143,7 @@ class ProviderRoleUpdateServiceUnitTest extends CarlosUnitTestBase {
         when(scope.mayManageExistingRole(actor, "nurse")).thenReturn(true);
         when(scope.mayAssignRole(actor, "doctor")).thenReturn(true);
 
-        assertThat(service.replace(actor, "74", 12, "nurse", "doctor", null, IP)).isTrue();
+        assertThat(service.replace(actor, "74", 12, "nurse", "doctor", null, IP)).isEqualTo(Assignment.STORED);
 
         var order = inOrder(entityManager, scope, roles);
         order.verify(entityManager).find(ProviderData.class, "74", LockModeType.PESSIMISTIC_WRITE);
@@ -203,7 +204,7 @@ class ProviderRoleUpdateServiceUnitTest extends CarlosUnitTestBase {
         lockedRole("nurse");
         when(scope.mayAssignRole(actor, "doctor")).thenReturn(true);
 
-        service.add(actor, "74", "doctor", null, IP);
+        assertThat(service.add(actor, "74", "doctor", null, IP)).isEqualTo(Assignment.STORED);
 
         var added = ArgumentCaptor.forClass(Secuserrole.class);
         verify(roles).save(added.capture());
@@ -251,11 +252,41 @@ class ProviderRoleUpdateServiceUnitTest extends CarlosUnitTestBase {
         when(scope.mayAssignRole(actor, "doctor")).thenReturn(true);
         when(roles.findActiveByProviderNo("74")).thenReturn(List.of(held));
 
-        service.add(actor, "74", "doctor", 10016L, IP);
+        assertThat(service.add(actor, "74", "doctor", 10016L, IP)).isEqualTo(Assignment.HELD_ALREADY);
 
         verify(roles, never()).save(any());
         verifyNoInteractions(memberships);
         logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldChangeNothing_whenAnotherRowHoldsTheNewRole() {
+        Secuserrole changed = lockedRole("nurse");
+        changed.setId(12);
+        Secuserrole other = new Secuserrole();
+        other.setId(13);
+        other.setRoleName("doctor");
+        when(scope.mayManageExistingRole(actor, "nurse")).thenReturn(true);
+        when(scope.mayAssignRole(actor, "doctor")).thenReturn(true);
+        when(roles.findActiveByProviderNo("74")).thenReturn(List.of(changed, other));
+
+        assertThat(service.replace(actor, "74", 12, "nurse", "doctor", 10016L, IP)).isEqualTo(Assignment.HELD_ALREADY);
+
+        verify(roles, never()).updateRoleName(any(), any());
+        verifyNoInteractions(memberships, recycleBin);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldChangeNothing_whenAColleagueWasFaster() {
+        lockedRole("receptionist");
+        when(scope.mayManageExistingRole(actor, "receptionist")).thenReturn(true);
+        when(scope.mayAssignRole(actor, "doctor")).thenReturn(true);
+
+        assertThat(service.replace(actor, "74", 12, "nurse", "doctor", null, IP)).isEqualTo(Assignment.ROW_CHANGED);
+        assertThat(service.replace(actor, "74", 13, "nurse", "doctor", null, IP)).isEqualTo(Assignment.ROW_CHANGED);
+
+        verifyNoInteractions(roles, memberships, recycleBin);
     }
 
     @Test

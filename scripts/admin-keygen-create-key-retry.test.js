@@ -20,7 +20,7 @@ const controller = fs.readFileSync(path.join(admin, 'web/LabKeyController.java')
 const service = fs.readFileSync(path.join(admin, 'service/LabKeyPairService.java'), 'utf8');
 
 test('the client key branch asks createClientKeys and never stores the client key first', () => {
-  assert.match(controller, /keys\.createClientKeys\(name, /);
+  assert.match(controller, /keys\.createClientKeys\(user, form\.name\(\), /);
   const create = service.match(/public ClientKeys createClientKeys\([\s\S]*?\n    \}\n/)[0];
   assert.equal(service.match(/clientKeys\.persist\(/g).length, 1, 'only createClientKeys stores a client key');
   const stored = create.indexOf('clientKeys.persist(');
@@ -32,8 +32,8 @@ test('the client key branch asks createClientKeys and never stores the client ke
 });
 
 test('the oscar branch tolerates a failed creation instead of dereferencing null', () => {
-  assert.match(service, /public boolean createCarlosKeys\(\)/, 'the answer is a boolean, which is never null');
-  assert.match(controller, /if \(!keys\.createCarlosKeys\(\)\)/);
+  assert.match(service, /public boolean createCarlosKeys\(LoggedInInfo user\)/, 'the answer is a boolean, which is never null');
+  assert.match(controller, /keys\.createCarlosKeys\(user\) \? null : /);
 });
 
 test('the key file the page writes is the one the browser check parses', () => {

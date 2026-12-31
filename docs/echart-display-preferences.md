@@ -73,7 +73,7 @@ documents listed by date):
 - Settings: `io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreference` (names, defaults),
   stored as `property` rows (`provider_no`, `name`, `"true"`/`"false"`); a provider with no row gets
   the default. Saved by `EchartDisplayPreferencePersister` from Save All
-  (`ProviderPropertyAction`); read by `EchartDisplayPreferenceResolver`.
+  (`ProviderPreferenceService`); read by `EchartDisplayPreferenceResolver`.
 - Header bar: `casemgmt/newEncounterHeader.jsp`, built from `EchartHeaderViewModelAssembler`, styled in
   `css/encounterStyles.css` (`#header-top-row.echart-header-bar`). Window title:
   `casemgmt/newEncounterLayout.jsp` (`encounter.Index.windowTitle` + `oscar:nameage`). Click-to-dial

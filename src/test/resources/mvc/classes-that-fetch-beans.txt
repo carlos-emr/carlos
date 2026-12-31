@@ -283,8 +283,6 @@ io.github.carlos_emr.carlos.prevention.reports.PreventionReportUtil
 io.github.carlos_emr.carlos.prevention.tld.PreventionTag
 io.github.carlos_emr.carlos.provider.model.PreventionManager
 io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean
-io.github.carlos_emr.carlos.provider.web.ProviderPhoneProperties
-io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction
 io.github.carlos_emr.carlos.providers.ProviderNameResolver
 io.github.carlos_emr.carlos.providers.data.ProSignatureData
 io.github.carlos_emr.carlos.providers.data.ProviderBillCenter
@@ -324,7 +322,6 @@ io.github.carlos_emr.carlos.waitinglist.WaitingList
 io.github.carlos_emr.carlos.web.AppointmentProviderAdminDayUIBean
 io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean
 io.github.carlos_emr.carlos.web.ProviderServiceReportUIBean
-io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean
 io.github.carlos_emr.carlos.web.eform.EfmPatientFormList
 io.github.carlos_emr.carlos.webserv.AbstractWs
 io.github.carlos_emr.carlos.webserv.LabUploadWs

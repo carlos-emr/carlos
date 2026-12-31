@@ -6,7 +6,7 @@
  *   - #2775 providerpreference.jsp: the prescription address in its boxes, as it was typed
  *   - #2773 HelpHtmlSanitizer + mainMenu.jsp + helpLink.jsp: stripping active HTML/JS while keeping rich formatting
  *   - #2778 ProviderViewController (/saveWorkView): GET 405, invalid view_name 400, allowlisted tickler persistence only
- *   - #2776 preference_action.jsp (/provider/ViewPreferenceAction): POST without provider_no returns 400
+ *   - #2776 /provider/ViewPreferenceAction (default dx code): POST without provider_no returns 400
  *   - #2426 demographicswipe.jsp (/demographic/ValidateSwipeCard): encoding parsed track fields & the values Confirm passes to Attach()
  *   - #5837 formGrowth0_36.jsp: htmlAttribute encoding across saved form fields & clean Save/reopen round-trip
  *   - #5962 antenatalplanner.jsp & antenatalplannerprint.jsp: safe JSON checkbox restoration without XML-in-JS/HTML
@@ -235,7 +235,7 @@ async function workflow(s) {
       );
     });
 
-    await s.step('#2776 preference_action.jsp returns 400 when provider_no is missing', async () => {
+    await s.step('#2776 the default dx code is refused with 400 when provider_no is missing', async () => {
       const prefActionUrl = h.appUrl(config.baseUrl, '/provider/ViewPreferenceAction');
       const token = await csrfToken(tSchedule, config.baseUrl);
       const resp = await throwawayContext.request.post(prefActionUrl, {

@@ -183,7 +183,7 @@ and JSP (comments removed) for the replaced names, so a reintroduction fails the
 ### Verification of this part
 
 - **Java tests.** Unit tests per fix (`MsgAttachmentStagingUnitTest`, `BcBillStagingUnitTest`,
-  `ViewStoreApptInSessionControllerUnitTest`, the Messenger, BC billing, year-end, Health Tracker,
+  `ScheduleVisitControllerUnitTest`, the Messenger, BC billing, year-end, Health Tracker,
   Disease Registry and PMM action tests) and the source pin above. The full suite was run before
   pushing.
 - **`session-state-two-window-isolation`** (new) drives six of these in two windows of one login,

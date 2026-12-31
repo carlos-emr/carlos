@@ -43,17 +43,14 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
 
 <%--
-    Reached only through admin/AdminNewGroup (AdminNewGroupController), which checks the privilege,
-    refuses a Delete that is not a POST, and performs the Delete of Search/Edit/Delete Groups
-    before forwarding here. The page therefore never reads group members out of the request: it
-    renders the Add a Group form, or the deletion notice when the controller set
-    AdminNewGroupController.MEMBERS_DELETED_ATTRIBUTE.
+    The form of Add a Group. After the Delete of Search/Edit/Delete Groups, which ScheduleGroupController performs, it says
+    that the members are gone instead (membersDeleted).
 --%>
 <%
     ProviderDataDao providerDao = SpringUtils.getBean(ProviderDataDao.class);
     UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    boolean membersDeleted = request.getAttribute("adminNewGroupMembersDeleted") != null;
+    boolean membersDeleted = request.getAttribute("membersDeleted") != null;
 
     String curProvider_no = (String) session.getAttribute("user");
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");

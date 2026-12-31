@@ -101,13 +101,15 @@ public class IssueEditorService {
     }
 
     /**
-     * Stores an issue and writes it into the log.
+     * Stores an issue and writes it into the log. Two administrators at the same moment wait for each other, so that a code
+     * stays unique; the lock comes before anything is read.
      *
      * @param id the issue to change, or null for a new one
      * @throws IssueRefusedException if a value is missing, too long, unknown or already in use
      */
     @Transactional
     public void save(LoggedInInfo user, Long id, String code, String description, String role) {
+        roles.lockRoleAdministration();
         Issue issue = id == null ? new Issue() : editable(id);
         String newCode = StringUtils.trimToEmpty(code);
         String newDescription = StringUtils.trimToEmpty(description);

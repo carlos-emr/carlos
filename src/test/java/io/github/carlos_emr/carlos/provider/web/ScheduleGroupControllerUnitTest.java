@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -32,6 +33,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -50,7 +52,8 @@ class ScheduleGroupControllerUnitTest {
 
     @ParameterizedTest
     @CsvSource({"showAllGroups,r,_admin _admin.schedule", "saveGroup,w,_admin.schedule.groupCreate",
-            "showGroups,r,_admin", "showNewGroup,w,_admin", "saveNewGroup,w,_admin", "deleteMembers,w,_admin"})
+            "showGroups,r,_admin", "showNewGroupOfAdministration,w,_admin.schedule.groupCreate",
+            "deleteMembersOfAdministration,w,_admin.schedule.groupCreate", "showNewGroup,w,_admin", "saveNewGroup,w,_admin", "deleteMembers,w,_admin"})
     void shouldNeedARightToAdminister_forEveryPage(String handler, String level, String objects) {
         DeclaredRights.assertNeeds(controller, handler, level, objects.split(" "));
     }
@@ -96,6 +99,76 @@ class ScheduleGroupControllerUnitTest {
         assertThat(controller.saveGroup(request, user)).isEqualTo("admin/adminsavemygroup");
 
         verify(scope, never()).sharesActiveSiteWith(any(), any());
+    }
+
+    @Nested
+    @DisplayName("In the administration")
+    class InTheAdministration {
+
+        private static final String FORM = "/admin/AdminNewGroup";
+        private static final String DELETE = "/admin/AdminNewGroupDeleteMembers";
+
+        private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        private final PageServletFixture pages = PageServletFixture.with(rights, ScheduleGroupController.class, () -> controller);
+
+        @BeforeEach
+        void setUp() {
+            when(rights.hasPrivilege(any(), eq("_admin.schedule.groupCreate"), eq("w"), isNull())).thenReturn(true);
+        }
+
+        @AfterEach
+        void tearDown() {
+            pages.close();
+        }
+
+        private MockHttpServletRequest tickedMember(String method, String address) {
+            MockHttpServletRequest form = pages.signedIn(method, address);
+            form.setParameter("PWa1b2c3d4999998", "PWa1b2c3d4");
+            form.setParameter("CSRF-TOKEN", "Q1W2-E3R4-T5Y6-U7I8-O9P0-A1S2-D3F4-G5H6");
+            return form;
+        }
+
+        @Test
+        void shouldShowTheEmptyForm_forANewGroup() throws Exception {
+            MockHttpServletRequest form = pages.signedIn("GET", FORM);
+
+            assertThat(pages.send(form).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/adminnewgroup.jsp");
+
+            assertThat(form.getAttribute("membersDeleted")).isNull();
+        }
+
+        /** A page of an earlier version, still open in a browser, posts to the address of the form. */
+        @Test
+        void shouldDeleteNothing_atTheAddressOfTheForm() throws Exception {
+            MockHttpServletRequest link = tickedMember("GET", FORM);
+            link.setParameter("submit", "Delete");
+            assertThat(pages.send(link).getStatus()).isEqualTo(400);
+            assertThat(pages.send(tickedMember("POST", FORM)).getStatus()).isEqualTo(405);
+            assertThat(pages.send(tickedMember("GET", DELETE)).getStatus()).isEqualTo(405);
+            assertThat(pages.send(tickedMember("HEAD", DELETE)).getStatus()).isEqualTo(405);
+
+            verifyNoInteractions(memberships);
+        }
+
+        @Test
+        void shouldHandOverTheWholeFormAndSaySo_whenMembersAreDeleted() throws Exception {
+            MockHttpServletRequest form = tickedMember("POST", DELETE);
+
+            assertThat(pages.send(form).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/adminnewgroup.jsp");
+
+            verify(memberships).deleteSelectedMembers(LoggedInInfo.getLoggedInInfoFromSession(form), form.getParameterMap());
+            assertThat(form.getAttribute("membersDeleted")).isEqualTo(true);
+        }
+
+        @Test
+        void shouldRefuseBoth_withoutTheRightToCreateGroups() throws Exception {
+            when(rights.hasPrivilege(any(), eq("_admin.schedule.groupCreate"), eq("w"), isNull())).thenReturn(false);
+
+            assertThat(pages.send(pages.signedIn("GET", FORM)).getStatus()).isEqualTo(403);
+            assertThat(pages.send(tickedMember("POST", DELETE)).getStatus()).isEqualTo(403);
+
+            verifyNoInteractions(memberships);
+        }
     }
 
     /** The service knows which of the posted fields are members. */

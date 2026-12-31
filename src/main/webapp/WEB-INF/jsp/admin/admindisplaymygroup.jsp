@@ -68,7 +68,7 @@
 
 
     <body>
-    <FORM NAME="UPDATEPRE" id="groupForm" METHOD="post" ACTION="${pageContext.request.contextPath}/admin/AdminNewGroup">
+    <FORM NAME="UPDATEPRE" id="groupForm" METHOD="post" ACTION="${pageContext.request.contextPath}/admin/AdminNewGroupDeleteMembers">
 
         <h3><fmt:message key="admin.admin.btnSearchGroupNoRecords"/></h3>
 
@@ -110,7 +110,7 @@
             %>
             <tr class="<%=toggleLine?"":"table-info"%>">
                 <td width="20px">
-                    <%-- AdminNewGroupController reads a membership from this pair: the name is
+                    <%-- A membership is read from this pair: the name is
                          <mygroup_no><provider_no> and the value <mygroup_no> (see
                          MyGroupMembershipService). Encoding keeps both exact for any group name. --%>
                     <input type="checkbox"
@@ -129,7 +129,7 @@
         </table>
 
 
-        <INPUT TYPE="submit" name="submit" class="btn btn-danger"
+        <INPUT TYPE="submit" class="btn btn-danger"
                VALUE="<fmt:message key="admin.admindisplaymygroup.btnSubmit1"/>"
                SIZE="7">
 

@@ -32,6 +32,7 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
 <html>
@@ -53,6 +54,7 @@
                 var data = new Object();
                 data.lookupListId = this.id.split("_")[1];
                 data.lookupListItemLabel = $("#lookupListItemLabel_" + data.lookupListId).val();
+                data.carlosFormSubmission = $("#lookupListSubmission").val();
                 postData("${ pageContext.request.contextPath }/lookupListManagerAddItem", data, "#lookupListItems_" + data.lookupListId);
             });
 
@@ -75,15 +77,26 @@
             });
         }
 
+        // One change at a time: the answer to the last one brings the list and the token for the next entry.
+        var sending = false;
+
         function postData(address, data, target) {
+            if (sending) {
+                return;
+            }
+            sending = true;
             $.ajax({
                 method: "POST",
                 url: address,
                 data: data,
-                success: function (data) {
+                success: function (answer) {
                     $(".lookupListItemLabel").val("");
-                    $(target).replaceWith($(target, data));
+                    $(target).replaceWith($(target, answer));
+                    $("#lookupListSubmission").val($("#lookupListSubmission", answer).val());
                     $().bindEvents();
+                },
+                complete: function () {
+                    sending = false;
                 }
             });
         }
@@ -237,6 +250,7 @@
                    objectName="_admin" rights="w">
 
     <div id="lookUpListWrapper">
+        <input type="hidden" id="lookupListSubmission" value="${carlos:forHtmlAttribute(submissionToken)}"/>
         <c:import url="/WEB-INF/jsp/admin/lookUpLists/manageLookUpLists.jsp"/>
     </div>
 </security:oscarSec>

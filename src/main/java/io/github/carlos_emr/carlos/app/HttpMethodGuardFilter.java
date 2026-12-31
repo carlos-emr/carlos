@@ -300,7 +300,6 @@ public class HttpMethodGuardFilter implements Filter {
             "createlabtest.jsp",
             // Other POST-only mutators
             "groupnoteselectaction.jsp",
-            "preference_action.jsp",
             "providersavedemographicaccessory.jsp",
             "formsaveandexit.jsp",
             "add2waitinglist.jsp",

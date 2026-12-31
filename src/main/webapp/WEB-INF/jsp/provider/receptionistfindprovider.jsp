@@ -28,7 +28,6 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -41,9 +40,6 @@
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 
 <%
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    String providerNo = loggedInInfo.getLoggedInProviderNo();
-
     String providername = request.getParameter("providername") != null ? request.getParameter("providername") : "";
     String year = request.getParameter("pyear") != null ? request.getParameter("pyear") : "2002";
     String month = request.getParameter("pmonth") != null ? request.getParameter("pmonth") : "5";
@@ -75,10 +71,7 @@
 
     String defaultServiceType = (String) session.getAttribute("default_servicetype");
     if (defaultServiceType == null) {
-        ProviderPreference providerPreferenceInDb = ProviderPreferencesUIBean.getProviderPreference(providerNo);
-        if (providerPreferenceInDb != null) {
-            defaultServiceType = providerPreference.getDefaultServiceType();
-        }
+        defaultServiceType = providerPreference.getDefaultServiceType();
     }
 
     if (defaultServiceType == null) {
@@ -106,7 +99,6 @@
 %>
 
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
-<%@page import="io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean" %>
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>

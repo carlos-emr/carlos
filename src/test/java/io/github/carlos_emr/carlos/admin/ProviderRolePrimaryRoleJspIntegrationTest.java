@@ -233,8 +233,9 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
         JspRenderServer.RenderedPage answer = send(request);
         assertThat(answer.status()).isEqualTo(302);
         String next = answer.header("Location").orElseThrow();
-        return open(next.substring(next.indexOf(JspRenderServer.CONTEXT_PATH) + JspRenderServer.CONTEXT_PATH.length()))
-                .select(".alert").text();
+        String session = answer.header("Set-Cookie").orElseThrow().split(";")[0];
+        return send(server.open(next.substring(next.indexOf(JspRenderServer.CONTEXT_PATH) + JspRenderServer.CONTEXT_PATH.length()))
+                .header("Cookie", session)).assertOk().document().select(".alert").text();
     }
 
     /** The script of the page fills the list of roles from the provider that was chosen. */
@@ -379,11 +380,40 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
         page.selectFirst("tbody [name=roleNew] option[selected]").removeAttr("selected");
         page.selectFirst("tbody [name=roleNew] option[value=doctor]").attr("selected", true);
 
-        for (int press = 1; press <= 2; press++) {
-            assertThat(messageAfterPressing(page, button(page, 0, ".add-role"))).contains("Role doctor is added.");
-        }
+        assertThat(messageAfterPressing(page, button(page, 0, ".add-role"))).isEqualTo("Role doctor is added. (" + PROVIDER + ")");
+        assertThat(messageAfterPressing(page, button(page, 0, ".add-role")))
+                .isEqualTo("The provider holds the role doctor already. Nothing was changed. (" + PROVIDER + ")");
 
         assertThat(assignments).extracting(Secuserrole::getRoleName).containsExactly("nurse", "doctor");
+        assertThat(audit).hasSize(1);
+    }
+
+    /** With two rows of one role, deleting one of them would leave its rights. */
+    @Test
+    void shouldGiveNoRoleTwice_whenARoleIsChangedIntoOneThatIsHeld() throws Exception {
+        hold(1, "doctor", 1);
+        hold(2, "nurse", 1);
+        primaryIs("nurse");
+
+        assertThat(changeRole(2, "doctor"))
+                .isEqualTo("The provider holds the role doctor already. Nothing was changed. (" + PROVIDER + ")");
+
+        assertThat(assignments).extracting(Secuserrole::getRoleName).containsExactly("doctor", "nurse");
+        assertThat(primary()).containsExactly("nurse");
+        assertThat(audit).isEmpty();
+    }
+
+    @Test
+    void shouldChangeARole_intoOneThatWasTakenAwayBefore() throws Exception {
+        hold(1, "doctor", 0);
+        hold(2, "nurse", 1);
+
+        assertThat(changeRole(2, "doctor")).isEqualTo("Role doctor is updated. (" + PROVIDER + ")");
+    }
+
+    @Test
+    void shouldReportNoChange_forALinkThatNamesOne() throws Exception {
+        assertThat(open(PAGE + "&done=added&role=doctor&provider=" + PROVIDER).select(".alert")).isEmpty();
     }
 
     @Test

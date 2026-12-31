@@ -27,197 +27,125 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ClientAbort;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 
 /**
- * Serves provider signature stamp images with per-provider authorization.
+ * The picture with which a provider signs. The preferences and the editor of eForms show the one of the provider who is signed
+ * in. Prescriptions, consultations and eForms name the provider whose picture they need.
  *
- * <p>Preference pages can request the logged-in provider's own stamp without a
- * {@code providerNo} parameter. Clinical callers may request a specific provider's
- * stamp by supplying {@code providerNo}, but only when they have the relevant
- * clinical privileges.</p>
- *
- * <p>Returns HTTP 401 if not authenticated, 204 if no signature has been uploaded,
- * or 500 on internal error. On success, streams the PNG image inline.</p>
- *
- * <p>URL: {@code /provider/providerSignatureImage}</p>
+ * <p>An {@code <img>} shows the answer, so a refusal has no content. A provider without a picture is no fault: 204.</p>
  *
  * @since 2026-03-13
  */
-@PageController
-public class ProviderSignatureImageController extends PageSupport {
+@Controller
+public class ProviderSignatureImageController {
 
-    private final SecurityInfoManager securityInfoManager;
-    private static final String READ = "r";
-    private static final String WRITE = "w";
+    private static final String READ = SecurityInfoManager.READ;
+    private static final String WRITE = SecurityInfoManager.WRITE;
 
-    public ProviderSignatureImageController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
+    private final SecurityInfoManager rights;
+
+    public ProviderSignatureImageController(SecurityInfoManager rights) {
+        this.rights = rights;
     }
 
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @GetOrPostMapping("/provider/providerSignatureImage")
+    @GetMapping("/provider/providerSignatureImage")
     @RequiresSignIn("which right it needs depends on the request: _rx, _con, _eform, _pref or _admin.eform")
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public void execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = SignedInUser.require(request);
-
-        String loggedInProviderNo = getNumericProviderNo(loggedInInfo.getLoggedInProviderNo(), response);
-        if (loggedInProviderNo == null) {
+    public void show(@RequestParam(name = "providerNo", required = false) String asked, LoggedInInfo user,
+            HttpServletResponse response) {
+        String own = user.getLoggedInProviderNo();
+        boolean named = StringUtils.isNotBlank(asked);
+        String providerNo = named ? asked.trim() : own;
+        if (!isNumber(own) || !isNumber(providerNo)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return;
         }
-
-        String providerNo = getRequestedProviderNo(request, loggedInProviderNo, response);
-        if (providerNo == null) {
+        if (!mayRead(user, providerNo.equals(own), named)) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
-
-        if (!canAccessRequestedProvider(loggedInInfo, request, loggedInProviderNo, providerNo, response)) {
-            return;
-        }
-
-        // Absence is a normal state for providers who sign manually. It must not
-        // be cached, because a stamp may be uploaded during this same session.
+        // A provider without a picture may add one in this session, so that answer must not be kept either.
         response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         response.setHeader("Pragma", "no-cache");
         response.setDateHeader("Expires", 0);
-        String signatureName = PathValidationUtils.validatePathComponent(
-                UserProperty.CONSULT_SIGNATURE_PREFIX + providerNo + ".png", "signatureName");
-        File sigFile = getValidatedSignatureFile(signatureName, response);
-        if (sigFile == null) {
-            return;
-        }
-
-        streamSignature(response, sigFile, signatureName);
+        send(UserProperty.CONSULT_SIGNATURE_PREFIX + providerNo + ".png", response);
     }
 
-    private String getNumericProviderNo(String providerNo, HttpServletResponse response) {
-        if (providerNo == null || !providerNo.matches("\\d+")) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return null;
-        }
-        return providerNo;
+    private static boolean isNumber(String providerNo) {
+        return providerNo != null && providerNo.matches("[0-9]+");
     }
 
-    private String getRequestedProviderNo(HttpServletRequest request, String loggedInProviderNo, HttpServletResponse response) {
-        String requestedProviderNo = request.getParameter("providerNo");
-        String providerNo = (requestedProviderNo == null || requestedProviderNo.isBlank())
-                ? loggedInProviderNo
-                : requestedProviderNo.trim();
-        return getNumericProviderNo(providerNo, response);
-    }
-
-    private boolean canAccessRequestedProvider(LoggedInInfo loggedInInfo, HttpServletRequest request, String loggedInProviderNo,
-                                               String providerNo, HttpServletResponse response) {
-        boolean hasExplicitProviderRequest = hasExplicitProviderRequest(request);
-        boolean hasClinicalStampAccess = hasExplicitProviderRequest && canViewProviderStampFromClinicalFlow(loggedInInfo);
-        if (!providerNo.equals(loggedInProviderNo) && !hasClinicalStampAccess) {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            return false;
+    /** The number of the provider is needed for a clinical page; without it only the preferences and the editor ask. */
+    private boolean mayRead(LoggedInInfo user, boolean ownPicture, boolean named) {
+        if (named && (may(user, "_rx", READ) || may(user, "_con", READ) || may(user, "_con", WRITE)
+                || may(user, "_eform", READ))) {
+            return true;
         }
-        if (providerNo.equals(loggedInProviderNo)
-                && !hasPreferenceAccess(loggedInInfo)
-                && !hasClinicalStampAccess
-                && !hasVisualEditorAccess(loggedInInfo)) {
+        if (ownPicture && !may(user, "_pref", READ) && !may(user, "_admin.eform", READ) && !may(user, "_admin.eform", WRITE)) {
             throw new SecurityException("missing required sec object (_pref, _rx, _con, or _eform)");
         }
-        return true;
+        return ownPicture;
     }
 
-    private boolean hasExplicitProviderRequest(HttpServletRequest request) {
-        String requestedProviderNo = request.getParameter("providerNo");
-        return requestedProviderNo != null && !requestedProviderNo.isBlank();
+    private boolean may(LoggedInInfo user, String object, String level) {
+        return rights.hasPrivilege(user, object, level, null);
     }
 
-    private boolean hasPreferenceAccess(LoggedInInfo loggedInInfo) {
-        return securityInfoManager.hasPrivilege(loggedInInfo, "_pref", READ, null);
-    }
-
-    private boolean hasVisualEditorAccess(LoggedInInfo loggedInInfo) {
-        return securityInfoManager.hasPrivilege(loggedInInfo, "_admin.eform", READ, null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.eform", WRITE, null);
-    }
-
-    private File getValidatedSignatureFile(String signatureName, HttpServletResponse response) {
-        File imageFolder;
+    private static void send(String name, HttpServletResponse response) {
+        File directory;
         try {
-            imageFolder = PathValidationUtils.resolveConfiguredDirectory(
+            directory = PathValidationUtils.resolveConfiguredDirectory(
                     CarlosProperties.getInstance().getEformImageDirectory(), "EFORM_IMAGES_DIR");
-        } catch (SecurityException e) {
-            MiscUtils.getLogger().warn("Invalid eForm image directory for signature image", e);
+        } catch (SecurityException refused) {
+            MiscUtils.getLogger().warn("The directory for the pictures of eForms cannot be used: {}", LogSafe.exceptionTrace(refused));
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            return null;
+            return;
         }
-        if (!imageFolder.exists()) {
-            response.setStatus(HttpServletResponse.SC_NO_CONTENT);
-            return null;
-        }
-
-        File sigFile;
+        byte[] picture;
         try {
-            sigFile = PathValidationUtils.validatePath(signatureName, imageFolder);
-        } catch (SecurityException e) {
-            MiscUtils.getLogger().warn("Blocked path traversal attempt for signature image", e);
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            return null;
-        }
-
-        if (!sigFile.exists()) {
+            picture = Files.readAllBytes(PathValidationUtils.validatePath(name, directory).toPath());
+        } catch (NoSuchFileException none) {
             response.setStatus(HttpServletResponse.SC_NO_CONTENT);
-            return null;
+            return;
+        } catch (IOException failure) {
+            fail(failure, response);
+            return;
         }
-        return sigFile;
-    }
-
-    private void streamSignature(HttpServletResponse response, File sigFile, String signatureName) {
         response.setContentType("image/png");
         response.setHeader("X-Content-Type-Options", "nosniff");
-        response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-        response.setHeader("Pragma", "no-cache");
-        response.setDateHeader("Expires", 0);
-        response.setHeader("Content-disposition", "inline; filename=\"" + signatureName.replaceAll("[^a-zA-Z0-9_.]", "_") + "\"");
-
-        try (InputStream fileStream = new FileInputStream(sigFile)) {
-            OutputStream outputStream = response.getOutputStream();
-            fileStream.transferTo(outputStream);
-        } catch (FileNotFoundException e) {
-            MiscUtils.getLogger().debug("Signature image file not found on disk: {}", signatureName);
-            response.setStatus(HttpServletResponse.SC_NO_CONTENT);
-        } catch (IOException e) {
-            // Clinical pages can close while a background signature image is streaming.
-            if (ClientAbort.isClientAbort(e)) {
-                return;
+        response.setHeader("Content-Disposition", "inline; filename=\"" + name + "\"");
+        try {
+            response.getOutputStream().write(picture);
+        } catch (IOException failure) {
+            // A clinical page may close before the picture has arrived.
+            if (!ClientAbort.isClientAbort(failure)) {
+                fail(failure, response);
             }
-            MiscUtils.getLogger().error("Error serving provider signature image", e);
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }
 
-    private boolean canViewProviderStampFromClinicalFlow(LoggedInInfo loggedInInfo) {
-        return securityInfoManager.hasPrivilege(loggedInInfo, "_rx", READ, null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_con", READ, null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_con", WRITE, null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_eform", READ, null);
+    private static void fail(IOException failure, HttpServletResponse response) {
+        MiscUtils.getLogger().error("The picture of a signature was not sent: {}", LogSafe.exceptionTrace(failure));
+        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
     }
 }

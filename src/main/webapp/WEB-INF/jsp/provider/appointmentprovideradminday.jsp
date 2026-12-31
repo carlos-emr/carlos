@@ -40,7 +40,7 @@
 <%@page import="io.github.carlos_emr.carlos.util.*" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.SiteDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Site" %>
-<%@page import="io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean" %>
+<%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.*" %>
 <%@ page import="java.util.*,java.text.*,java.net.*,io.github.carlos_emr.*,io.github.carlos_emr.carlos.util.*" %>
@@ -209,7 +209,9 @@
 
 
 <%
-    ProviderPreference providerPreference = ProviderPreferencesUIBean.getProviderPreference(loggedInInfo1.getLoggedInProviderNo());
+    String preferenceOwner = loggedInInfo1.getLoggedInProviderNo();
+    ProviderPreference providerPreference = ProviderPreference.orDefaults(
+            SpringUtils.getBean(ProviderPreferenceDao.class).find(preferenceOwner), preferenceOwner);
 
     String mygroupno = providerPreference.getMyGroupNo();
     if (mygroupno == null) {

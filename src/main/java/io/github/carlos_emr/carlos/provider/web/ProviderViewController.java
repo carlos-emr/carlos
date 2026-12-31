@@ -26,104 +26,45 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
-import java.io.IOException;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Set;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.ViewDao;
-import io.github.carlos_emr.carlos.commn.model.View;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.server.ResponseStatusException;
+
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.ProviderViewPersister;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * Keeps the view preferences of a provider's workspace, such as the filters of the tickler list, through
- * {@link ViewDao}. Only the listed views and parameters are stored; a script sends them and reads no answer.
+ * Keeps how a provider has set the filters of a page, such as the list of ticklers.
  *
  * @since 2006-04-12
  */
-@PageController
-public class ProviderViewController extends PageSupport {
+@Controller
+public class ProviderViewController {
 
-    private static final Map<String, Set<String>> ALLOWED_VIEW_PARAMETERS = Map.of(
-            View.TICKLER_VIEW, Set.of("ticklerview", "providerview", "assignedTo", "mrpview")
-    );
+    private final ProviderViewPersister views;
 
-    private final transient ViewDao userViewDAO;
-
-    ProviderViewController(ViewDao userViewDAO) {
-        this.userViewDAO = userViewDAO;
+    public ProviderViewController(ProviderViewPersister views) {
+        this.views = views;
     }
 
-    /**
-     * Stores the listed parameters of a view for the provider and the role of the session.
-     *
-     * @return {@link #NONE}; an unknown view and a session without a role are answered with 400
-     * @throws IOException if that answer cannot be sent
-     */
+    /** The settings are kept for the role of the session. The page only looks whether the answer is a success. */
     @PostMapping("/saveWorkView")
     @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
-    public String save(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String viewName = request.getParameter("view_name");
-        Set<String> allowedKeys = viewName != null ? ALLOWED_VIEW_PARAMETERS.get(viewName) : null;
-        if (allowedKeys == null) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+    public void save(@ModelAttribute WorkViewForm form, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response) {
+        String role = (String) request.getSession().getAttribute("userrole");
+        if (!form.isKnown() || StringUtils.isBlank(role)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-
-        HttpSession session = request.getSession(false);
-        String role = (String) session.getAttribute("userrole");
-        String providerNo = (String) session.getAttribute("user");
-        if (role == null || role.isBlank()) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-
-        Map<String, View> currentView = this.userViewDAO.getView(viewName, role, providerNo);
-        persistAllowedParameters(
-                viewName,
-                role,
-                providerNo,
-                allowedKeys,
-                currentView != null ? currentView : new HashMap<>(),
-                request.getParameterMap());
-
-        return NONE;
-    }
-
-    private void persistAllowedParameters(
-            String viewName,
-            String role,
-            String providerNo,
-            Set<String> allowedKeys,
-            Map<String, View> currentView,
-            Map<String, String[]> parameterMap) {
-        if (parameterMap == null) {
-            return;
-        }
-        for (String key : allowedKeys) {
-            String[] values = parameterMap.get(key);
-            if (values == null || values.length == 0 || values[0] == null) {
-                continue;
-            }
-            View view = currentView.get(key);
-            if (view == null) {
-                view = new View();
-            }
-            view.setProviderNo(providerNo);
-            view.setView_name(viewName);
-            view.setRole(role);
-            view.setName(key);
-            view.setValue(values[0]);
-            userViewDAO.saveView(view);
-        }
+        views.save(form.view(), role, user.getLoggedInProviderNo(), form.settings());
+        response.setStatus(HttpServletResponse.SC_OK);
     }
 }

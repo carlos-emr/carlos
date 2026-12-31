@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.provider.web;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 
@@ -55,6 +56,22 @@ public class ScheduleGroupController {
     @RequiresPrivilege({"_admin", "_admin.schedule"})
     public String showAllGroups() {
         return "admin/admindisplaymygroup";
+    }
+
+    /** The form for a new group. Only who may store one may open it. */
+    @GetMapping(value = "/admin/AdminNewGroup", params = "!submit")
+    @RequiresPrivilege(value = "_admin.schedule.groupCreate", level = SecurityInfoManager.WRITE)
+    public String showNewGroupOfAdministration() {
+        return "admin/adminnewgroup";
+    }
+
+    /** Takes the members out that are ticked in the list of the administration, and says so. */
+    @PostMapping("/admin/AdminNewGroupDeleteMembers")
+    @RequiresPrivilege(value = "_admin.schedule.groupCreate", level = SecurityInfoManager.WRITE)
+    public String deleteMembersOfAdministration(HttpServletRequest request, LoggedInInfo user, Model model) {
+        memberships.deleteSelectedMembers(user, request.getParameterMap());
+        model.addAttribute("membersDeleted", true);
+        return "admin/adminnewgroup";
     }
 
     /** The page stores the group. An administrator of single sites may only take providers who work there. */

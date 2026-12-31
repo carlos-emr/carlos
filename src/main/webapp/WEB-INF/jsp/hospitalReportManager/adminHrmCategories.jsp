@@ -24,7 +24,7 @@
         OntarioMD HRM v4.3 category and facility/report-type subclass mapping administration.
 
     Parameters:
-        Reads only the "hrmAdminCategories" request attribute (HrmAdminCategoriesViewModel).
+        Reads the request attributes "hrmAdminCategories" (HrmAdminCategoriesViewModel) and "formSubmissionToken".
 
     Security:
         Zero scriptlets. Every dynamic value is encoded with <carlos:encode> or
@@ -100,6 +100,7 @@
         <div class="card-body">
             <c:if test="${model.canWrite()}">
                 <form id="hrmAddCategoryForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/admin/SaveHrmCategory" class="row g-2 mb-3">
+                    <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/>
                     <div class="col-md-4">
                         <label class="form-label small" for="cat-name"><fmt:message key="hrm.admin.categories.label.name"/></label>
                         <input id="cat-name" name="categoryName" type="text" required="required" maxlength="255" class="form-control form-control-sm"/>

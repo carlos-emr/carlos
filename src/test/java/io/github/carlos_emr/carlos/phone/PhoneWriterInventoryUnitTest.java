@@ -38,7 +38,7 @@ class PhoneWriterInventoryUnitTest {
     static Stream<Writer> writers() {
         var columns = java("phone/PhoneColumnForm", "PhoneFormValidator.check(");
         var providerRecord = java("admin/service/ProviderRecordValidator", "PhoneFormValidator.check(");
-        var properties = java("provider/web/ProviderPhoneProperties", "PhoneFormValidator.check(");
+        var properties = java("provider/service/ProviderPhoneProperties", "PhoneFormValidator.check(");
         var thirdParty = java("billings/ca/on/service/BillingThirdPartyService", "phones.check()");
         var searchedAddress = java("billings/ca/on/service/BillingThirdPartyService", "return saveAddressForm(request, response, id,");
         var addressEditor = java("billings/ca/on/web/ThirdPartyAddressController", "addresses.saveSearchedAddress(");
@@ -52,8 +52,8 @@ class PhoneWriterInventoryUnitTest {
                     java("demographic/pageUtil/MasterRecordCommand", "PhoneFormValidator.check(")),
             writer("admin/web/ProviderRecordAddUnitTest", java("admin/web/ProviderRecordController", "validator.checkNew("), providerRecord),
             writer("admin/web/ProviderRecordUpdateUnitTest", java("admin/web/ProviderRecordController", "validator.checkChange("), providerRecord),
-            writer("provider/web/ProviderPropertyActionFullFormUnitTest", jsp("provider/providerupdatepreference", "phoneProperties.check()"), properties),
-            writer("provider/web/ProviderPropertyActionFullFormUnitTest", java("provider/web/ProviderPropertyAction", "phones.check()"), properties),
+            writer("provider/web/ProviderPreferenceSaveUnitTest", java("provider/web/ProviderPreferencesController", "preferences.save("),
+                    java("provider/service/ProviderPreferenceService", "phones.check()"), properties),
             writer("commn/service/ContactDirectoryPersisterUnitTest", java("commn/service/ContactDirectoryPersister", "phones.requireValid()"),
                     java("phone/PhoneColumnForm", "var result = check();"), columns),
             writer("utility/SpecialistContactEditPersisterIntegrationTest", java("utility/SpecialistContactEditPersister", "phones.requireValid()"),

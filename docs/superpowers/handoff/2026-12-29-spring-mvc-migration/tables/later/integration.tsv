@@ -1,61 +1,59 @@
 # Sign-in, ONE ID, MCEDT, HRM, OLIS, SMART, eReferral, DHDR. Entries integration-n: differences/integration.md. Written from the source, not yet compared with a recording.
-mcedt/info|mcedt/kaichpass|mcedt/kaimcedt|mcedt/openAddUploadMailbox|mcedt/openAutoUpload|mcedt/openUpdateUpload|mcedt/resourceInfo|mcedt/update|mcedt/upload|mcedt/uploads	*	*	. && ^new 405 POST$	integration-48	links open these pages, nothing posts to them
-mcedt/autoUpload|mcedt/kaiautodl	*	*	. && ^new 405 (?:GET|HEAD)$	integration-48	the button of the menu starts a run with POST
-mcedt/*#*	*	*	. && ^new 405 (?:GET|HEAD)$	integration-48	an operation is sent with POST
+mcedt/info|mcedt/kaichpass|mcedt/kaimcedt|mcedt/openAddUploadMailbox|mcedt/openAutoUpload|mcedt/openUpdateUpload|mcedt/resourceInfo|mcedt/update|mcedt/upload|mcedt/uploads	*	*	. && ^(?:status 200->405|old 405 POST)$ && ^new 405 POST$	integration-48	links open these pages, nothing posts to them
+mcedt/autoUpload|mcedt/kaiautodl	*	*	. && ^(?:status (?:200|302|500)->405|old 405 (?:GET|HEAD))$ && ^new 405 (?:GET|HEAD)$	integration-48	the button of the menu starts a run with POST
+mcedt/*#*	*	*	. && ^(?:status (?:200|302|500)->405|old 405 (?:GET|HEAD))$ && ^new 405 (?:GET|HEAD)$	integration-48	an operation is sent with POST
 mcedt/openAutoUpload	*	*	. && ^status (?:400|500)->200$	integration-48	the page has no operation and reads none
-mcedt/addUpload|mcedt/download	*	*	. && ^status \d+->404$	integration-48	without an operation nobody asked for these addresses
-mcedt/uploads#addNew	*	*	.	integration-7	"Add File" opens the upload form of the mailbox
+mcedt/addUpload|mcedt/download	*	*	. && ^status (?:200|302|400|405|500)->404$	integration-48	without an operation nobody asked for these addresses
+mcedt/uploads#addNew	*	*	. && ^body \+.*/mcedt/addUploadFile	integration-7	"Add File" opens the upload form of the mailbox
 mcedt/uploads#removeSelected	*	*	. && ^status 500->200$	integration-11	nothing was ticked
 mcedt/*	*	*	. && ^status (?:200|500)->400$	integration-10	a number that cannot be read is refused
-mcedt/*	*	body	.	integration-1	each button has the address of its operation, the mailbox draws the open tab only and each message once (integration-1 to integration-7, integration-47)
+mcedt/*	*	body	. && ^body \+.*(?:/mcedt/|/images/favicon\.ico)	integration-1	the pages are drawn anew: each button has the address of its operation, the mailbox draws the open tab only and each message once (integration-1 to integration-7, integration-47); what they hold is shown by MailboxPagesIntegrationTest and McedtOlderUploadJspIntegrationTest
 mcedt/*	*	header	^[-+](?:cache-control|pragma|expires): 	page-headers	the headers of every page
-mcedt/*	*	session	.	integration-1	each tab keeps its own list, and a run has an object of its own
-mcedt/*	*	file	.	integration-3	a sent file lies in ONEDT_SENT, a file that stays in the outbox is named (integration-3, integration-4, integration-47)
-mcedt/*	*	log	.	integration-15	a failure is logged with its number, without its text
+mcedt/*	*	log	^[-+](?:ERROR|WARN) (?:mcedt|mailbox)\.\w+ 	integration-15	a failure is logged with its number, without its text
 admin/AcknowledgeHrmAlert|admin/DeleteHrmSubClassMapping|admin/SaveHrmCategory|admin/SaveHrmConfig|admin/SaveHrmSubClassMapping|admin/TriggerHrmPoll	*	*	. && ^status 303->302$	integration-13	the way back to a page is a 302, as everywhere
-admin/AcknowledgeHrmAlert|admin/DeleteHrmSubClassMapping|admin/SaveHrmCategory|admin/SaveHrmConfig|admin/SaveHrmSubClassMapping|admin/TriggerHrmPoll|admin/ViewHrmCategories|admin/ViewHrmConfig	*	*	. && ^new 400 (?:GET|POST)$	integration-13	an unreadable or missing number, or an outcome that CARLOS does not know, is refused
+admin/AcknowledgeHrmAlert|admin/DeleteHrmSubClassMapping|admin/SaveHrmCategory|admin/SaveHrmConfig|admin/SaveHrmSubClassMapping|admin/TriggerHrmPoll|admin/ViewHrmCategories|admin/ViewHrmConfig	*	*	. && ^(?:status (?:200|302|303)->400|old 400 (?:GET|POST))$ && ^new 400 (?:GET|POST)$	integration-13	an unreadable or missing number, or an outcome that CARLOS does not know, is refused
 admin/AcknowledgeHrmAlert|admin/DeleteHrmSubClassMapping|admin/SaveHrmCategory|admin/SaveHrmConfig|admin/SaveHrmSubClassMapping|admin/TriggerHrmPoll	*	*	. && ^status 503->500$	integration-13	a part that cannot be created is the page for unexpected errors with an incident number
-admin/AcknowledgeHrmAlert|admin/DeleteHrmSubClassMapping|admin/SaveHrmCategory|admin/SaveHrmConfig|admin/SaveHrmSubClassMapping|admin/TriggerHrmPoll|admin/ViewHrmCategories|admin/ViewHrmConfig	bc:*	*	. && ^new 404 (?:GET|HEAD|POST)$	integration-13	the page belongs to Ontario, before the right is asked
+admin/AcknowledgeHrmAlert|admin/DeleteHrmSubClassMapping|admin/SaveHrmCategory|admin/SaveHrmConfig|admin/SaveHrmSubClassMapping|admin/TriggerHrmPoll|admin/ViewHrmCategories|admin/ViewHrmConfig	bc:*	*	. && ^(?:status (?:200|302|303|400|403|405|500|503)->404|old 404 (?:GET|HEAD|POST))$ && ^new 404 (?:GET|HEAD|POST)$	integration-13	the page belongs to Ontario, before the right is asked
 admin/AcknowledgeHrmAlert|admin/DeleteHrmSubClassMapping|admin/SaveHrmCategory|admin/SaveHrmConfig|admin/SaveHrmSubClassMapping|admin/TriggerHrmPoll|admin/ViewHrmCategories|admin/ViewHrmConfig	*	header	^[-+](?:cache-control|pragma|expires): 	page-headers	the headers of every page
-hospitalReportManager/Modify	*	*	. && ^new 404 (?:GET|HEAD|POST)$	integration-14	each change has an address of its own
+hospitalReportManager/Modify	*	*	. && ^(?:status (?:200|400|405)->404|old 404 (?:GET|HEAD|POST))$ && ^new 404 (?:GET|HEAD|POST)$	integration-14	each change has an address of its own
 hospitalReportManager/Modify*	*	header	^[-+](?:x-content-type-options|cache-control|pragma|expires|content-type): 	integration-14	the headers of every other JSON answer
-hospitalReportManager/hrm	*	*	. && ^new 400 (?:GET|POST)$	integration-17	the address takes no operation, and an unreadable page, length or order has one answer
-hospitalReportManager/hrm*	*	*	. && ^new 403 POST$	integration-17	a missing right is the page with status 403
-hospitalReportManager/hrm*	*	db	.	integration-16	one audit row for a category, with the chart and the former category
+hospitalReportManager/hrm	*	*	. && ^(?:status (?:200|302|500)->400|old 400 (?:GET|POST))$ && ^new 400 (?:GET|POST)$	integration-17	the address takes no operation, and an unreadable page, length or order has one answer
+hospitalReportManager/hrm*	*	*	. && ^(?:status (?:200|302)->403|old 403 POST)$ && ^new 403 POST$	integration-17	a missing right is the page with status 403
+hospitalReportManager/hrm*	*	db	^[-+]INSERT log id=	integration-16	one audit row for a category, with the chart and the former category
 hospitalReportManager/ViewDocList	*	*	. && ^status 200->500$	integration-19	reports that cannot be read are no empty list
-hospitalReportManager/PrintHRMReport	*	*	. && ^new 500 (?:GET|POST)$	integration-20	a printout that cannot be made has an incident number
-hospitalReportManager/PrintHRMReport	*	db	.	integration-20	the audit row is written when the PDF is complete
+hospitalReportManager/PrintHRMReport	*	*	. && ^(?:status (?:200|500)->500|old 500 (?:GET|POST))$ && ^new 500 (?:GET|POST)$	integration-20	a printout that cannot be made has an incident number
+hospitalReportManager/PrintHRMReport	*	db	^[-+]INSERT log id=	integration-20	the audit row is written when the PDF is complete
 admin/smart/*	*	*	. && ^status 303->302$	integration-23	the way back to the page is a 302, as everywhere
 admin/smart/*	*	header	^[-+](?:cache-control|pragma|expires): 	page-headers	the headers of every page
-admin/smart/revokeGrants	*	*	. && ^new 404 (?:GET|HEAD|POST)$	integration-21	each choice has an address of its own; see "Addresses that go"
-admin/smart/setClientEnabled	*	*	. && ^new (?:400|404) POST$	integration-21	an application that is gone is 404, and without on or off nothing changes
-admin/smart/withdrawKey	*	*	. && ^new (?:400|404) POST$	integration-22	a key that does not exist is not confirmed
-admin/smart/rotateKey	*	*	. && ^new 302 POST$	integration-22	a new key needs no name of an operation, and RS384 makes one
-admin/smart/rotateKey*	*	*	. && ^new 400 POST$	integration-22	a key is withdrawn at an address of its own
-admin/oneId/recovery|admin/oneId/settings|admin/oneId/uao	*	*	. && ^new 405 (?:HEAD|POST)$	integration-25	each operation has an address of its own
+admin/smart/revokeGrants	*	*	. && ^(?:status (?:302|303|400|405)->404|old 404 (?:GET|HEAD|POST))$ && ^new 404 (?:GET|HEAD|POST)$	integration-21	each choice has an address of its own; see "Addresses that go"
+admin/smart/setClientEnabled	*	*	. && ^(?:status (?:302|303)->(?:400|404)|old (?:400|404) POST)$ && ^new (?:400|404) POST$	integration-21	an application that is gone is 404, and without on or off nothing changes
+admin/smart/withdrawKey	*	*	. && ^(?:status (?:302|303)->(?:400|404)|old (?:400|404) POST)$ && ^new (?:400|404) POST$	integration-22	a key that does not exist is not confirmed
+admin/smart/rotateKey	*	*	. && ^(?:status (?:303|400)->302|old 302 POST)$ && ^new 302 POST$	integration-22	a new key needs no name of an operation, and RS384 makes one
+admin/smart/rotateKey*	*	*	. && ^(?:status (?:302|303)->400|old 400 POST)$ && ^new 400 POST$	integration-22	a key is withdrawn at an address of its own
+admin/oneId/recovery|admin/oneId/settings|admin/oneId/uao	*	*	. && ^(?:status (?:200|302|303)->405|old 405 (?:HEAD|POST))$ && ^new 405 (?:HEAD|POST)$	integration-25	each operation has an address of its own
 admin/oneId/recovery|admin/oneId/settings|admin/oneId/uao	*	*	. && ^status 405->(?:200|400)$	integration-25	a link shows the page and changes nothing; one that names an operation is refused
 admin/oneId/recovery|admin/oneId/settings|admin/oneId/uao|admin/oneId/recovery*|admin/oneId/uao*	*	*	. && ^status 200->400$	integration-25	an unreadable number is refused
-admin/oneId/*|provider/oneIdAccount|oneId/connect|oneId/disconnect|oneId/unlink|oneId/linkStart|oneId/linkConfirm	bc:*	*	. && ^new 404 (?:GET|HEAD|POST)$	integration-25	the pages belong to Ontario, before the right is asked (integration-25, integration-30)
-oneId/linkConfirm*	*	*	. && ^new 400 POST$	integration-28	Cancel has an address of its own
+admin/oneId/*|provider/oneIdAccount|oneId/connect|oneId/disconnect|oneId/unlink|oneId/linkStart|oneId/linkConfirm	bc:*	*	. && ^(?:status (?:200|302|303|400|403|405|500|503)->404|old 404 (?:GET|HEAD|POST))$ && ^new 404 (?:GET|HEAD|POST)$	integration-25	the pages belong to Ontario, before the right is asked (integration-25, integration-30)
+oneId/linkConfirm*	*	*	. && ^(?:status (?:200|302|303)->400|old 400 POST)$ && ^new 400 POST$	integration-28	Cancel has an address of its own
 oneId/uaoSelect|oneId/directChallenge	*	*	. && ^status 405->\d+$	integration-30	a link shows the page and changes nothing
-oneId/callback|oneId/callbackContinue	*	*	. && ^new 405 HEAD$	integration-51	the answer of ONE ID can be used only once
-ereferral/downloadPdf	*	*	. && ^new 404 (?:GET|HEAD|POST)$	integration-52	the packet has all parts; see "Addresses that go"
-ereferral/reconcileCorrection	*	*	. && ^new 400 POST$	integration-31	the decision has an address of its own
+oneId/callback|oneId/callbackContinue	*	*	. && ^(?:status (?:200|302|400)->405|old 405 HEAD)$ && ^new 405 HEAD$	integration-51	the answer of ONE ID can be used only once
+ereferral/downloadPdf	*	*	. && ^(?:status (?:200|400|403|405|500)->404|old 404 (?:GET|HEAD|POST))$ && ^new 404 (?:GET|HEAD|POST)$	integration-52	the packet has all parts; see "Addresses that go"
+ereferral/reconcileCorrection	*	*	. && ^(?:status (?:200|302|303)->400|old 400 POST)$ && ^new 400 POST$	integration-31	the decision has an address of its own
 ereferral/reconcileCorrection	*	*	. && ^status 400->\d+$	integration-52	the values of the decision are not read here
 ereferral/*|admin/ereferral/*	*	*	. && ^status 303->302$	integration-52	the way back to a page is a 302, as everywhere
-admin/ereferral/saveSettings	*	*	. && ^new 400 POST$	integration-34	an unreadable number of retries is refused
+admin/ereferral/saveSettings	*	*	. && ^(?:status (?:302|303)->400|old 400 POST)$ && ^new 400 POST$	integration-34	an unreadable number of retries is refused
 admin/ereferral/viewAuditLog	*	*	. && ^status 400->200$	integration-52	an empty place is the first page
-ereferral/*|econsult/resume|admin/ereferral/*	bc:*	*	. && ^new 404 (?:GET|HEAD|POST)$	integration-33	the pages belong to Ontario, before the right is asked
-dhdr/*|admin/dhdr/*	bc:*	*	. && ^new 404 (?:GET|HEAD|POST)$	integration-35	the pages belong to Ontario, before the right is asked
+ereferral/*|econsult/resume|admin/ereferral/*	bc:*	*	. && ^(?:status (?:200|302|303|400|403|405|500|503)->404|old 404 (?:GET|HEAD|POST))$ && ^new 404 (?:GET|HEAD|POST)$	integration-33	the pages belong to Ontario, before the right is asked
+dhdr/*|admin/dhdr/*	bc:*	*	. && ^(?:status (?:200|302|303|400|403|405|500|503)->404|old 404 (?:GET|HEAD|POST))$ && ^new 404 (?:GET|HEAD|POST)$	integration-35	the pages belong to Ontario, before the right is asked
 dhdr/print	*	*	. && ^status 503->500$	integration-36	a printout that cannot be made has an incident number
 admin/dhdr/settings/save	*	*	. && ^status 303->302$	integration-37	the way back to the page is a 302, as everywhere
-olis/*|admin/olis/*	bc:*	*	. && ^new 404 (?:GET|HEAD|POST)$	integration-38	the pages belong to Ontario, before the right is asked
+olis/*|admin/olis/*	bc:*	*	. && ^(?:status (?:200|302|303|400|403|405|500|503)->404|old 404 (?:GET|HEAD|POST))$ && ^new 404 (?:GET|HEAD|POST)$	integration-38	the pages belong to Ontario, before the right is asked
 admin/olis/*	*	*	. && ^status 303->302$	integration-42	the way back to the page is a 302, as everywhere
-olis/pdf	*	*	. && ^new 404 POST$	integration-40	only a result of the search is printed with POST
-olis/*|admin/olis/*	*	*	. && ^new 400 (?:GET|POST)$	integration-41	an unreadable or missing number is refused
-admin/olis/consentReport|admin/olis/transactionLog	*	body	.	integration-53	a mistyped patient number is named at its field, and 500 rows are 500
-logout	*	log	.	integration-43	a failure is named without personal data
-securityRecord/mfa	*	*	. && ^new 404 (?:GET|HEAD|POST)$	integration-44	the reset has an address of its own
-closenreload	*	*	. && ^new 404 (?:GET|HEAD|POST)$	integration-44	nothing asks for the page; see "Addresses that go"
+olis/pdf	*	*	. && ^(?:status (?:200|302|400)->404|old 404 POST)$ && ^new 404 POST$	integration-40	only a result of the search is printed with POST
+olis/*|admin/olis/*	*	*	. && ^(?:status (?:200|302|303|500)->400|old 400 (?:GET|POST))$ && ^new 400 (?:GET|POST)$	integration-41	an unreadable or missing number is refused
+admin/olis/consentReport|admin/olis/transactionLog	*	body	s~<input id="(olis(?:Consent|Tx)DemographicNo)" name="demographicNo" type="text" class="form-control form-control-sm"\s+value="([^"]*)"/>~<input id="\1" name="demographicNo" type="text"\n class="form-control form-control-sm"\n value="\2"\n aria-invalid="false"/>~	integration-53	the field says whether what it holds is a patient number
+admin/olis/consentReport|admin/olis/transactionLog	*	body	. && ^body \+aria-invalid="true" aria-describedby="olis(?:Consent|Tx)DemographicNoError"	integration-53	a mistyped patient number is named at its field, and nothing is listed
+logout	*	log	^[-+]ERROR login\.LogoutController 	integration-43	a failure is named without personal data
+securityRecord/mfa	*	*	. && ^(?:status (?:200|302|405)->404|old 404 (?:GET|HEAD|POST))$ && ^new 404 (?:GET|HEAD|POST)$	integration-44	the reset has an address of its own
+closenreload	*	*	. && ^(?:status (?:200|405)->404|old 404 (?:GET|HEAD|POST))$ && ^new 404 (?:GET|HEAD|POST)$	integration-44	nothing asks for the page; see "Addresses that go"
 admin/uploadEntryText	*	*	. && ^status 405->200$	integration-45	a link shows the page and changes nothing
-loginResource/*	*	*	.	integration-46	the name in the address is decoded once

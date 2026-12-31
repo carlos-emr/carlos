@@ -26,8 +26,12 @@ import java.security.SecureRandom;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceClientDao;
 import io.github.carlos_emr.carlos.commn.model.ServiceClient;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Registers the programs that may ask for access to the REST services.
@@ -42,19 +46,24 @@ public class OAuthClientRegistrationService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final ServiceClientDao clients;
+    private final SecRoleDao administration;
 
-    public OAuthClientRegistrationService(ServiceClientDao clients) {
+    public OAuthClientRegistrationService(ServiceClientDao clients, SecRoleDao administration) {
         this.clients = clients;
+        this.administration = administration;
     }
 
     /**
-     * Registers a client with a new key and a new secret.
+     * Registers a client with a new key and a new secret. Two administrators at the same moment wait for each other, so that
+     * a name stays unique; the lock comes before the name is looked up.
      *
+     * @param user who registers it, for the audit log
      * @param lifetime how long its tokens are valid, in seconds
      * @return false if another client has this name; nothing is stored then
      */
     @Transactional
-    public boolean register(String name, String uri, int lifetime) {
+    public boolean register(LoggedInInfo user, String name, String uri, int lifetime) {
+        administration.lockRoleAdministration();
         if (clients.findByName(name) != null) {
             return false;
         }
@@ -65,6 +74,7 @@ public class OAuthClientRegistrationService {
         client.setUri(uri);
         client.setLifetime(lifetime);
         clients.persist(client);
+        LogAction.addLogStrict(user, LogConst.ADD, "OAuthClient.add", "clientId=" + client.getId(), null, "name=" + name);
         return true;
     }
 

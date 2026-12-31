@@ -217,7 +217,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_demographic",
                         "r"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevelController",
+                        "io.github.carlos_emr.carlos.provider.web.ProviderPreferencesController#saveInteractionWarningLevel",
                         "_pref", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.provider.web.ProviderViewController",
@@ -498,6 +498,11 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#deleteMembers",
                         "_admin",
                         "w"),
+                // Administration > Search/Edit/Delete Groups > Delete.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#deleteMembersOfAdministration",
+                        "_admin.schedule.groupCreate",
+                        "w"),
                 // --- waitinglist ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListController#add",
@@ -665,10 +670,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // write access.
                     // Focused method/privilege tests: ViewIncomingDocumentsControllerUnitTest.
                     "io.github.carlos_emr.carlos.documentManager.gate.ViewIncomingDocumentsController",
-                    // Schedule groups (#4515): GET opens Add a Group; the group list's Delete
-                    // (submit present)
-                    // removes memberships and must be a POST. Covered by AdminGroupActionsTest.
-                    "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
                     // BC invoice list / adjust bill (#4343): GET opens Bill Status or a bill's
                     // adjust page;
                     // billCheck or billingmasterNo is save intent and needs POST.
@@ -821,7 +822,6 @@ class MutatorActionGetRejectionContractUnitTest {
             Set.of(
                     // Ontario invoice print routes (#7154 F8), registered in unconditionalMutators().
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoiceController",
-                    "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevelController",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtensionController",
                     "io.github.carlos_emr.carlos.admin.web.LookupListController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
@@ -829,7 +829,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.FrmController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController",
-                    "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
                     "io.github.carlos_emr.carlos.admin.web.ApiClientController",
                     "io.github.carlos_emr.carlos.admin.web.ClinicNumberController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController",

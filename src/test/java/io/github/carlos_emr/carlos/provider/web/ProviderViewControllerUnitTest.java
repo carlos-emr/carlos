@@ -21,38 +21,31 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.ViewDao;
-import io.github.carlos_emr.carlos.commn.model.View;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.Map;
+
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.util.HashMap;
-import java.util.Map;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.model.View;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.ProviderViewPersister;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Unit tests for {@link ProviderViewController}.
@@ -63,172 +56,84 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("provider")
 @Tag("security")
-class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
+class ProviderViewControllerUnitTest {
 
-    private static final String PROVIDER = "999998";
-    private static final String ROLE = "doctor";
-
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-    private SecurityInfoManager securityInfoManager;
-    private ViewDao viewDao;
-    private LoggedInInfo loggedInInfo;
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final ProviderViewPersister views = mock(ProviderViewPersister.class);
+    private final PageServletFixture pages = PageServletFixture.with(rights, ProviderViewController.class,
+            () -> new ProviderViewController(views));
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest("POST", "/saveWorkView");
-        response = new MockHttpServletResponse();
-        request.getSession(true).setAttribute("userrole", ROLE);
-        request.getSession(false).setAttribute("user", PROVIDER);
+        when(rights.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(true);
+    }
 
-        loggedInInfo = mock(LoggedInInfo.class);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(false), loggedInInfo);
+    @AfterEach
+    void tearDown() {
+        pages.close();
+    }
 
-        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        viewDao = createAndRegisterMock(ViewDao.class);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)).thenReturn(true);
+    /** What the list of ticklers sends, with fields that a sender could add. */
+    private MockHttpServletRequest form(String method) {
+        MockHttpServletRequest form = pages.signedIn(method, "/saveWorkView");
+        form.getSession().setAttribute("userrole", "doctor");
+        form.setParameter("method", "save");
+        form.setParameter("view_name", View.TICKLER_VIEW);
+        form.setParameter("userrole", "spoofed_role");
+        form.setParameter("providerno", "000001");
+        form.setParameter("CSRF-TOKEN", "token123");
+        form.setParameter("extraArbitraryKey", "<script>alert(1)</script>");
+        form.setParameter("ticklerview", "C");
+        form.setParameter("providerview", "999998");
+        form.setParameter("assignedTo", "all");
+        return form;
     }
 
     @Test
-    void shouldThrowSecurityException_whenPreferenceWritePrivilegeMissing() {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)).thenReturn(false);
+    void shouldSaveTheKnownSettings_forTheUserAndTheRoleOfTheSession() throws Exception {
+        assertThat(pages.send(form("POST")).getStatus()).isEqualTo(200);
 
-        ProviderViewController executeAction = newController(ProviderViewController.class);
-        assertThatThrownBy(() -> DeclaredRights.check(executeAction, "save", securityInfoManager, request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_pref)");
-        verifyNoInteractions(viewDao);
+        verify(views).save(View.TICKLER_VIEW, "doctor", "999998",
+                Map.of("ticklerview", "C", "providerview", "999998", "assignedTo", "all"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "arbitrary_view"})
+    void shouldAnswerBadRequest_forAnotherView(String view) throws Exception {
+        MockHttpServletRequest form = form("POST");
+        form.removeParameter("view_name");
+        if (view != null) {
+            form.setParameter("view_name", view);
+        }
+
+        assertThat(pages.send(form).getStatus()).isEqualTo(400);
+        verifyNoInteractions(views);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = " ")
+    void shouldAnswerBadRequest_whenTheSessionHasNoRole(String role) throws Exception {
+        MockHttpServletRequest form = form("POST");
+        form.getSession().setAttribute("userrole", role);
+
+        assertThat(pages.send(form).getStatus()).isEqualTo(400);
+        verifyNoInteractions(views);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE"})
-    void shouldReturnMethodNotAllowed_whenRequestIsNotPost(String method) throws Exception {
-        request.setMethod(method);
-        request.addParameter("view_name", View.TICKLER_VIEW);
-        request.addParameter("ticklerview", "A");
-
-        DeclaredMethods.refuse(newController(ProviderViewController.class), "save", request, response);
-
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-
-        verifyNoInteractions(viewDao);
+    void shouldSaveNothing_whenItIsNoPost(String method) throws Exception {
+        assertThat(pages.send(form(method)).getStatus()).isEqualTo(405);
+        verifyNoInteractions(views);
     }
 
     @Test
-    void shouldReturnBadRequest_whenViewNameIsMissingOrNotAllowlisted() throws Exception {
-        String missingResult = newController(ProviderViewController.class).save(request, response);
-        assertThat(missingResult).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
+    void shouldSaveNothing_withoutTheRight() throws Exception {
+        when(rights.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(false);
 
-        response = new MockHttpServletResponse();
-        request.addParameter("view_name", "arbitrary_view");
-
-        String unknownResult = newController(ProviderViewController.class).save(request, response);
-        assertThat(unknownResult).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(viewDao);
-    }
-
-    @Test
-    void shouldReturnBadRequest_whenSessionLacksRole() throws Exception {
-        request.addParameter("view_name", View.TICKLER_VIEW);
-
-        // Missing role
-        request.getSession(false).setAttribute("userrole", " ");
-        assertThat(PageRequests.answer(newController(ProviderViewController.class), "save", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-
-        // Null role
-        response = new MockHttpServletResponse();
-        request.getSession(false).removeAttribute("userrole");
-        assertThat(PageRequests.answer(newController(ProviderViewController.class), "save", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-
-        verifyNoInteractions(viewDao);
-    }
-
-    @Test
-    void shouldPersistOnlyAllowlistedKeysAndReturnNone_whenValidTicklerViewPosted() throws Exception {
-        View existing = new View();
-        existing.setId(42);
-        existing.setView_name(View.TICKLER_VIEW);
-        existing.setRole(ROLE);
-        existing.setProviderNo(PROVIDER);
-        existing.setName("ticklerview");
-        existing.setValue("A");
-
-        Map<String, View> existingMap = new HashMap<>();
-        existingMap.put("ticklerview", existing);
-        when(viewDao.getView(View.TICKLER_VIEW, ROLE, PROVIDER)).thenReturn(existingMap);
-
-        request.addParameter("method", "save");
-        request.addParameter("view_name", View.TICKLER_VIEW);
-        request.addParameter("userrole", "spoofed_role");
-        request.addParameter("providerno", "000001");
-        request.addParameter("CSRF-TOKEN", "token123");
-        request.addParameter("extraArbitraryKey", "<script>alert(1)</script>");
-        request.addParameter("ticklerview", "C");
-        request.addParameter("providerview", "999998");
-        request.addParameter("assignedTo", "all");
-
-        String result = newController(ProviderViewController.class).save(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(200);
-
-        ArgumentCaptor<View> savedCaptor = ArgumentCaptor.forClass(View.class);
-        verify(viewDao, times(3)).saveView(savedCaptor.capture());
-        assertThat(savedCaptor.getAllValues())
-                .allSatisfy(v -> {
-                    assertThat(v.getProviderNo()).isEqualTo(PROVIDER);
-                    assertThat(v.getRole()).isEqualTo(ROLE);
-                    assertThat(v.getView_name()).isEqualTo(View.TICKLER_VIEW);
-                })
-                .extracting(View::getName, View::getValue)
-                .containsExactlyInAnyOrder(
-                        org.assertj.core.groups.Tuple.tuple("ticklerview", "C"),
-                        org.assertj.core.groups.Tuple.tuple("providerview", "999998"),
-                        org.assertj.core.groups.Tuple.tuple("assignedTo", "all")
-                );
-        assertThat(existing.getValue()).isEqualTo("C");
-    }
-
-    @Test
-    void shouldHandleNullDaoMapAndNullParameterValues_whenSavingPartialView() throws Exception {
-        when(viewDao.getView(View.TICKLER_VIEW, ROLE, PROVIDER)).thenReturn(null);
-
-        MockHttpServletRequest customRequest = mock(MockHttpServletRequest.class);
-        when(customRequest.getMethod()).thenReturn("POST");
-        when(customRequest.getParameter("view_name")).thenReturn(View.TICKLER_VIEW);
-        when(customRequest.getSession(false)).thenReturn(request.getSession(false));
-        Map<String, String[]> params = new HashMap<>();
-        params.put("mrpview", new String[]{"999998"});
-        params.put("ticklerview", new String[]{});
-        params.put("providerview", new String[]{null});
-        params.put("assignedTo", null);
-        when(customRequest.getParameterMap()).thenReturn(params);
-
-        String result = newController(ProviderViewController.class).save(customRequest, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        ArgumentCaptor<View> captor = ArgumentCaptor.forClass(View.class);
-        verify(viewDao, times(1)).saveView(captor.capture());
-        assertThat(captor.getValue().getName()).isEqualTo("mrpview");
-        assertThat(captor.getValue().getValue()).isEqualTo("999998");
-    }
-
-    @Test
-    void shouldSkipAllKeys_whenParameterMapIsNull() throws Exception {
-        when(viewDao.getView(View.TICKLER_VIEW, ROLE, PROVIDER)).thenReturn(new HashMap<>());
-
-        MockHttpServletRequest customRequest = mock(MockHttpServletRequest.class);
-        when(customRequest.getMethod()).thenReturn("POST");
-        when(customRequest.getParameter("view_name")).thenReturn(View.TICKLER_VIEW);
-        when(customRequest.getSession(false)).thenReturn(request.getSession(false));
-        when(customRequest.getParameterMap()).thenReturn(null);
-
-        assertThat(newController(ProviderViewController.class).save(customRequest, response)).isEqualTo(PageSupport.NONE);
-        verify(viewDao, times(0)).saveView(any());
+        assertThat(pages.send(form("POST")).getStatus()).isEqualTo(403);
+        verifyNoInteractions(views);
     }
 }

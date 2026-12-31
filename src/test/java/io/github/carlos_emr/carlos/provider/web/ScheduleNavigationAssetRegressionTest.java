@@ -52,8 +52,8 @@ class ScheduleNavigationAssetRegressionTest {
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "schedulePage.js.jsp");
     private static final Path PROVIDER_PREFERENCE_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "providerpreference.jsp");
-    private static final Path PROVIDER_UPDATE_PREFERENCE_JSP =
-            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "providerupdatepreference.jsp");
+    private static final Path PREFERENCES_SAVED_SCRIPT =
+            Path.of("src", "main", "webapp", "js", "provider", "preferencesSaved.js");
     private static final Path DOCUMENT_REPORT_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "documentManager", "documentReport.jsp");
     private static final Path ADD_DOCUMENT_JSP =
@@ -120,21 +120,15 @@ class ScheduleNavigationAssetRegressionTest {
                 .doesNotContain("CARLOSDOC_PROVIDER_NO");
     }
 
+    /** What the script does is checked in a browser by scripts/preferences-saved.test.js. */
     @Test
-    @DisplayName("should broadcast saved schedule navigation mode with shared resolver")
-    void shouldBroadcastScheduleNavigationMode_whenPreferenceSaved() throws IOException {
-        String providerUpdatePreference = Files.readString(PROVIDER_UPDATE_PREFERENCE_JSP, StandardCharsets.UTF_8);
-        String normalizedProviderUpdatePreference = normalizeWhitespace(providerUpdatePreference);
+    @DisplayName("should tell the saved schedule navigation mode under the name that schedules listen to")
+    void shouldTellScheduleNavigationMode_underTheNameOfItsListeners() throws IOException {
+        String name = "'carlos_schedule_navigation_mode'";
 
-        assertThat(normalizedProviderUpdatePreference)
-                .contains("savedScheduleNavigationMode = UserProperty.resolveScheduleNavigationMode("
-                        + " submittedScheduleNavigationMode, false);")
-                .contains("mode: '<%= SafeEncode.forJavaScript(savedScheduleNavigationMode) %>'")
-                .contains("self.opener.applyScheduleNavigationPreference(scheduleNavigationPreferencePayload.mode);")
-                .contains("new BroadcastChannel('carlos_schedule_navigation_mode')")
-                .contains("localStorage.setItem('carlos_schedule_navigation_mode',"
-                        + " JSON.stringify(scheduleNavigationPreferencePayload));")
-                .doesNotContain("!UserProperty.SCHEDULE_NAVIGATION_MODE_TAB.equals(savedScheduleNavigationMode)");
+        assertThat(Files.readString(PREFERENCES_SAVED_SCRIPT, StandardCharsets.UTF_8)).contains(name);
+        assertThat(Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8)).contains(name);
+        assertThat(Files.readString(MAIN_MENU_SCRIPT, StandardCharsets.UTF_8)).contains(name);
     }
 
     @Test

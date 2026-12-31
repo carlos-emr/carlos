@@ -60,7 +60,8 @@ class ScheduleProviderSearchCsrfRegressionTest {
         assertThat(Files.readString(PROVIDER_SEARCH, StandardCharsets.UTF_8))
                 .containsSubsequence(ready, "selectProvider('", "}, { once: true });");
         assertThat(Files.readString(PROVIDER_SEARCH.resolveSibling("providerupdatepreference.jsp"), StandardCharsets.UTF_8))
-                .containsSubsequence(ready, "self.opener.refresh1();", "self.close();", "}, { once: true });");
+                .as("a deferred script runs when the page has been read")
+                .contains("<carlos:script src=\"/js/provider/preferencesSaved.js\" defer=\"defer\"/>");
     }
 
     @Test

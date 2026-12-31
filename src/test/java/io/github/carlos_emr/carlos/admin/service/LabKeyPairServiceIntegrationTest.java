@@ -29,6 +29,8 @@ import io.github.carlos_emr.carlos.commn.dao.PublicKeyDao;
 import io.github.carlos_emr.carlos.commn.dao.PublicKeyDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.OscarKey;
 import io.github.carlos_emr.carlos.commn.model.PublicKey;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.orm.jpa.JpaTransactionManager;
@@ -57,6 +60,9 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mockStatic;
 
 /**
  * Refusing a program because the key pair of CARLOS is missing or damaged leaves no {@code publicKeys} row, so that a
@@ -80,6 +86,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LabKeyPairServiceIntegrationTest {
 
     private static final String SERVICE = "fake-lab.integration";
+    private static final LoggedInInfo USER = new LoggedInInfo();
     private static final Path BASELINE = Path.of("database/mysql/migration/common/V1__baseline_schema.sql");
 
     /** Held open for the whole class: the in-memory database lives until it closes. */
@@ -88,6 +95,7 @@ class LabKeyPairServiceIntegrationTest {
     private static AnnotationConfigApplicationContext context;
 
     private LabKeyPairService keys;
+    private MockedStatic<LogAction> audit;
 
     /** Turns on the {@code @Transactional} proxies the DAO classes rely on in production. */
     @Configuration
@@ -157,10 +165,12 @@ class LabKeyPairServiceIntegrationTest {
     @BeforeEach
     void findTheService() {
         keys = context.getBean(LabKeyPairService.class);
+        audit = mockStatic(LogAction.class);
     }
 
     @AfterEach
     void clearKeys() {
+        audit.close();
         var em = factory.createEntityManager();
         try {
             em.getTransaction().begin();
@@ -197,7 +207,7 @@ class LabKeyPairServiceIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"?", "\r\n"})
     void shouldReturnCanonicalServerPublicKey_whenStoredTextContainsExtraCharacters(String separator) {
-        assertThat(keys.createCarlosKeys()).isTrue();
+        assertThat(keys.createCarlosKeys(USER)).isTrue();
         String canonicalPublicKey = context.getBean(OscarKeyDao.class).find("oscar").getPublicKey();
         var em = factory.createEntityManager();
         try {
@@ -209,7 +219,7 @@ class LabKeyPairServiceIntegrationTest {
             em.close();
         }
 
-        ClientKeys result = keys.createClientKeys(SERVICE, "CML");
+        ClientKeys result = keys.createClientKeys(USER, SERVICE, "CML");
 
         assertThat(result.status()).isEqualTo(ClientKeyStatus.CREATED);
         assertThat(result.carlosPublicKey()).isEqualTo(canonicalPublicKey);
@@ -217,7 +227,7 @@ class LabKeyPairServiceIntegrationTest {
     }
 
     private void verifyDamageRefusesClientKey(Consumer<OscarKey> damage) {
-        assertThat(keys.createCarlosKeys()).isTrue();
+        assertThat(keys.createCarlosKeys(USER)).isTrue();
         var em = factory.createEntityManager();
         try {
             em.getTransaction().begin();
@@ -227,7 +237,7 @@ class LabKeyPairServiceIntegrationTest {
             em.close();
         }
 
-        ClientKeys result = keys.createClientKeys(SERVICE, "CML");
+        ClientKeys result = keys.createClientKeys(USER, SERVICE, "CML");
 
         assertThat(result.status()).isEqualTo(ClientKeyStatus.CARLOS_KEY_UNUSABLE);
         assertThat(result.clientPrivateKey()).isNull();
@@ -238,13 +248,13 @@ class LabKeyPairServiceIntegrationTest {
     @Test
     @DisplayName("should leave no client key row and allow a retry once the CARLOS key exists")
     void shouldAllowRetry_whenFirstAttemptFoundNoCarlosKey() {
-        ClientKeys refused = keys.createClientKeys(SERVICE, "CML");
+        ClientKeys refused = keys.createClientKeys(USER, SERVICE, "CML");
 
         assertThat(refused.status()).isEqualTo(ClientKeyStatus.CARLOS_KEY_MISSING);
         assertThat(clientKeyRows()).isZero();
 
-        assertThat(keys.createCarlosKeys()).isTrue();
-        ClientKeys retried = keys.createClientKeys(SERVICE, "CML");
+        assertThat(keys.createCarlosKeys(USER)).isTrue();
+        ClientKeys retried = keys.createClientKeys(USER, SERVICE, "CML");
 
         assertThat(retried.status()).isEqualTo(ClientKeyStatus.CREATED);
         assertThat(clientKeyRows()).isOne();
@@ -264,10 +274,10 @@ class LabKeyPairServiceIntegrationTest {
     @Test
     @DisplayName("should refuse the name and keep the first key when the service name is already stored")
     void shouldKeepTheFirstKey_whenServiceNameAlreadyStored() {
-        assertThat(keys.createCarlosKeys()).isTrue();
-        ClientKeys first = keys.createClientKeys(SERVICE, "CML");
+        assertThat(keys.createCarlosKeys(USER)).isTrue();
+        ClientKeys first = keys.createClientKeys(USER, SERVICE, "CML");
 
-        ClientKeys second = keys.createClientKeys(SERVICE, "CML");
+        ClientKeys second = keys.createClientKeys(USER, SERVICE, "CML");
 
         assertThat(first.status()).isEqualTo(ClientKeyStatus.CREATED);
         assertThat(second.status()).isEqualTo(ClientKeyStatus.NAME_TAKEN);
@@ -281,9 +291,29 @@ class LabKeyPairServiceIntegrationTest {
     }
 
     @Test
+    void shouldStoreNoPair_withoutItsRowInTheAuditLog() {
+        assertThat(keys.createCarlosKeys(USER)).isTrue();
+        IllegalStateException failure = new IllegalStateException("FAKE audit failure");
+        audit.when(() -> LogAction.addLogStrict(any(LoggedInInfo.class), any(), any(), any(), any(), any())).thenThrow(failure);
+
+        assertThatThrownBy(() -> keys.createClientKeys(USER, SERVICE, "CML")).isSameAs(failure);
+
+        assertThat(clientKeyRows()).isZero();
+    }
+
+    @Test
+    void shouldGiveTheSamePairAgain_forARepeatedForm() {
+        keys.createCarlosKeys(USER);
+        ClientKeys first = keys.createClientKeys(USER, SERVICE, "CML");
+
+        assertThat(keys.storedClientKeys(SERVICE)).contains(first);
+        assertThat(clientKeyRows()).isOne();
+    }
+
+    @Test
     void shouldKeepTheKeysOfTheProgram_whenItsSpecialistChanges() {
-        assertThat(keys.createCarlosKeys()).isTrue();
-        ClientKeys created = keys.createClientKeys(SERVICE, "CML");
+        assertThat(keys.createCarlosKeys(USER)).isTrue();
+        ClientKeys created = keys.createClientKeys(USER, SERVICE, "CML");
 
         assertThat(keys.matchSpecialist(SERVICE, 7)).isTrue();
         assertThat(keys.findClientKeys(SERVICE).getMatchingProfessionalSpecialistId()).isEqualTo(7);

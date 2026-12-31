@@ -48,22 +48,25 @@ test('#2778 ProviderViewController isolates request state, declares its right an
   const controller = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderViewController.java');
   assert.doesNotMatch(controller, /\bprivate\s+HttpServlet(?:Request|Response)\b/);
   assert.deepEqual(controller.match(/@\w*Mapping\([^)]*\)/g), ['@PostMapping("/saveWorkView")']);
-  assert.match(controller, /@PostMapping\("\/saveWorkView"\)\s*@RequiresPrivilege\(value = "_pref", level = SecurityInfoManager\.WRITE\)\s*public String save\(/);
-  assert.match(controller, /View\.TICKLER_VIEW,\s*Set\.of\("ticklerview",\s*"providerview",\s*"assignedTo",\s*"mrpview"\)/);
-  assert.match(controller, /return NONE;/);
-  assert.doesNotMatch(controller, /return null;/);
+  assert.match(controller, /@PostMapping\("\/saveWorkView"\)\s*@RequiresPrivilege\(value = "_pref", level = SecurityInfoManager\.WRITE\)\s*public void save\(@ModelAttribute WorkViewForm form,/);
+  assert.doesNotMatch(controller, /getParameter/);
+  const form = read('src/main/java/io/github/carlos_emr/carlos/provider/web/WorkViewForm.java');
+  assert.match(form, /record WorkViewForm\(@BindParam\("view_name"\) String view, String ticklerview, String providerview, String assignedTo,\s*String mrpview\)/);
+  assert.match(form, /return View\.TICKLER_VIEW\.equals\(view\);/);
+  assert.deepEqual([...form.matchAll(/sent\.put\("(\w+)"/g)].map(match => match[1]), ['ticklerview', 'providerview', 'assignedTo', 'mrpview']);
 });
 
-test('#2776 preference_action.jsp guards missing provider_no with 400 and URI-encodes redirect', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/provider/preference_action.jsp');
-  assert.match(source, /if\s*\(providerNo == null \|\| providerNo\.isBlank\(\)\)\s*\{\s*response\.sendError\(HttpServletResponse\.SC_BAD_REQUEST\);\s*return;\s*\}/);
-  assert.match(source, /SafeEncode\.forUriComponent\(providerNo\)/);
-  assert.doesNotMatch(source, /parameters\.get\("provider_no"\)\[0\]/);
+test('#2776 the default dx code guards missing provider_no with 400 and encodes it in the redirect', () => {
+  const controller = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferencesController.java');
+  const save = controller.slice(controller.indexOf('@PostMapping("/provider/ViewPreferenceAction")'));
+  assert.match(save, /if \(providerNo\.isBlank\(\)\) \{\s*throw new ResponseStatusException\(HttpStatus\.BAD_REQUEST\);/);
+  assert.match(save, /LocalAddress\.of\([^;]*\.with\("provider_no", \w+\)/);
 });
 
 test('#2771 the quick links of the preferences log no request value and take no parameter that names the operation', () => {
   const controller = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferencesController.java');
-  assert.doesNotMatch(controller, /[Ll]ogger/);
+  // A log line is a fixed text without a value.
+  assert.doesNotMatch(controller, /[Ll]ogger\(\)\.\w+\((?!"[^"{}]*"\);)/);
   assert.doesNotMatch(controller, /getParameter/);
   assert.match(controller, /@PostMapping\("\/provider\/ProviderPreferenceQuickLinkAdd"\)\s*public String addQuickLink\(@RequestParam String name, @RequestParam String url,/);
   assert.match(controller, /@PostMapping\("\/provider\/ProviderPreferenceQuickLinkRemove"\)\s*public String removeQuickLink\(@RequestParam String name,/);

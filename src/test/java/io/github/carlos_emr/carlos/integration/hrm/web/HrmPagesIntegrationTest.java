@@ -88,7 +88,8 @@ class HrmPagesIntegrationTest {
                 .containsExactlyInAnyOrderElementsOf(components(HrmSubClassMappingForm.class));
         assertThat(fields(categories, "DeleteHrmSubClassMapping")).containsExactly("mappingId");
         assertThat(fields(categories, "SaveHrmCategory")).as("a new category, so without its id")
-                .containsExactly("categoryName", "subClassNameMnemonic", "sendingFacilityId");
+                .containsExactly("carlosFormSubmission", "categoryName", "subClassNameMnemonic", "sendingFacilityId");
+        assertThat(categories.select("input[name=carlosFormSubmission]").val()).isEqualTo("FAKE-token");
     }
 
     @ParameterizedTest
@@ -238,10 +239,14 @@ class HrmPagesIntegrationTest {
     }
 
     private static Document categories(boolean canWrite, HrmAdminCategoriesViewModel.Outcome outcome) throws Exception {
-        return shown(CATEGORIES, "hrmAdminCategories", new HrmAdminCategoriesViewModel(canWrite, outcome, List.of(),
+        var model = new HrmAdminCategoriesViewModel(canWrite, outcome, List.of(),
                 List.of(new CategoryRow(11, "FAKE Cardiology", "CARD", "FAKE-HOSP")),
                 List.of(new SubClassRuleRow(21, "*", "Cardio Respiratory Report", "ECG", "E1", "FAKE description",
-                        "FAKE Cardiology"))));
+                        "FAKE Cardiology")));
+        return server.render(CATEGORIES, request -> {
+            request.setAttribute("hrmAdminCategories", model);
+            request.setAttribute("formSubmissionToken", "FAKE-token");
+        }).assertOk().document();
     }
 
     private static Document settings(HrmVaultStatus status, AlertSummary... alerts) throws Exception {
