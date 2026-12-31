@@ -14968,10 +14968,10 @@
         "T05"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteRxController.java": {
-      "reason": "Renewal and patient-scoped write tests cover selecting a source, authorization and refusing an invalid draft.",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSavedDrugController.java": {
+      "reason": "Patient-scoped write tests cover authorization and the changes of a saved drug.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribeControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSavedDrugControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPatientWriteAuthorizationUnitTest.java"
       ],
       "checks": [
@@ -21553,10 +21553,10 @@
         "T28"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPreventionController.java": {
-      "reason": "Pins an unchanged multiline dose edit persisting the original stored line endings through AddPreventionController, end to end in the browser (#6220).",
+    "src/main/java/io/github/carlos_emr/carlos/prevention/web/PreventionRecordController.java": {
+      "reason": "Pins an unchanged multiline dose edit persisting the original stored line endings through PreventionRecordController, end to end in the browser (#6220).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPreventionControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prevention/web/PreventionRecordControllerUnitTest.java",
         "scripts/prevention-dose-route-amendment-playwright-checks.js"
       ],
       "checks": [
@@ -23553,7 +23553,7 @@
       "tests": [
         "scripts/prevention-dose-route-amendment-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/carlos/prevention/PreventionDoseRedisplayUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPreventionControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/prevention/web/PreventionRecordControllerUnitTest.java"
       ],
       "checks": [
         "packaged-full",
