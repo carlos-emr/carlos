@@ -28,36 +28,45 @@
  */
 package io.github.carlos_emr.carlos.integration.dhir;
 
+import jakarta.persistence.PersistenceException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.DHIRSubmissionManager;
 import io.github.carlos_emr.carlos.commn.model.DHIRSubmissionLog;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import jakarta.servlet.http.HttpServletResponse;
 import org.hl7.fhir.dstu3.model.Bundle;
 import org.hl7.fhir.dstu3.model.Immunization;
 import org.hl7.fhir.dstu3.model.Patient;
+import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Controller;
+import org.springframework.transaction.TransactionException;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /** Submit the consented, session-held bundle once. The result view has no transport or persistence code. */
-@PageController
-public class SubmitImmunizationController extends PageSupport {
+@Controller
+public class SubmitImmunizationController {
 
-    private final transient DhirSubmissionService transport;
-    private final transient SecurityInfoManager securityInfoManager;
+    /** Whether it is not known what became of the bundle. */
+    private static final String PENDING = "dhirPending";
+
+    private final DhirSubmissionService transport;
+    private final SecurityInfoManager securityInfoManager;
     private final DHIRSubmissionManager dhirSubmissionManager;
 
     public SubmitImmunizationController(SecurityInfoManager securityInfoManager, DhirSubmissionService transport,
@@ -69,120 +78,157 @@ public class SubmitImmunizationController extends PageSupport {
 
     @PostMapping("/dhir/submit")
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/prevention/dhirSubmission.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        response.setHeader("Cache-Control", "no-store");
+    public String submit(@RequestParam(required = false) String uuid, LoggedInInfo user, HttpServletRequest request,
+            Model model) {
         try {
-            request.setAttribute("dhirSubmitted", submit(request, loggedInInfo));
+            model.addAttribute("dhirSubmitted", isSubmitted(uuid, user, request.getSession(), model));
         } catch (IOException | IllegalArgumentException | IllegalStateException e) {
-            // Neither clinical content nor the transport error (which may include request data) belongs in logs.
-            MiscUtils.getLogger().warn("Unable to confirm DHIR submission ({})", e.getClass().getSimpleName());
-            request.setAttribute("dhirSubmitted", false);
+            MiscUtils.getLogger().warn("Unable to confirm DHIR submission: {}", LogSafe.exceptionTrace(e));
+            model.addAttribute("dhirSubmitted", false);
         }
-        return SUCCESS;
+        return "prevention/dhirSubmission";
     }
 
-    private boolean submit(HttpServletRequest request, LoggedInInfo actor) throws IOException {
-        var session = request.getSession(false);
-        String uuid = request.getParameter("uuid");
-        if (uuid == null || uuid.isBlank()
-                || !(session.getAttribute("bundles") instanceof Map<?, ?> bundles)) return false;
-        Object value;
-        synchronized (session) {
-            value = bundles.get(uuid);
-        }
-        if (!(value instanceof Bundle bundle) || !uuid.equals(bundle.getId())) return false;
-
-        Integer patient = null;
-        var ids = new ArrayList<Integer>();
-        for (var entry : bundle.getEntry()) {
-            if (entry.getResource() instanceof Patient person) {
-                if (patient != null) return false;
-                patient = Integer.valueOf(person.getIdElement().getIdPart());
-            } else if (entry.getResource() instanceof Immunization immunization) {
-                int id = Integer.parseInt(immunization.getIdElement().getIdPart());
-                if (id <= 0) return false;
-                ids.add(id);
-            }
-        }
-        String provider = actor.getLoggedInProviderNo();
-        if (patient == null || patient <= 0 || ids.isEmpty()) return false;
-        if (!securityInfoManager.hasPrivilege(actor, "_prevention", "w", patient.toString())
-                || !securityInfoManager.isAllowedAccessToPatientRecord(actor, patient)) {
+    private boolean isSubmitted(String uuid, LoggedInInfo actor, HttpSession session, Model model) throws IOException {
+        Review review = reviewIn(session, uuid);
+        if (review == null) return false;
+        if (!securityInfoManager.hasPrivilege(actor, "_prevention", "w", review.patient().toString())
+                || !securityInfoManager.isAllowedAccessToPatientRecord(actor, review.patient())) {
             throw new SecurityException("missing required sec object (_prevention)");
         }
-
-        Object delegate = session.getAttribute("delegateOneIdEmail");
-        Object identity = delegate instanceof String delegated && !delegated.isBlank()
-                ? delegated : session.getAttribute("oneIdEmail");
-        if (!(identity instanceof String email) || email.isBlank()
-                || !(session.getAttribute("oneid_token") instanceof String token) || token.isBlank()) return false;
+        Identity identity = identityIn(session);
+        if (identity == null) return false;
         var config = CarlosProperties.getInstance();
         var endpoints = DhirSubmissionService.Endpoints.configured(config.getProperty("backendEconsultUrl"),
                 config.getProperty("dhir.url"), config.getProperty("dhir.timeout", "60"));
-        // Keep the server-generated bundle identifier stable across retries of this review.
-        String requestId = uuid;
-        var logs = new ArrayList<DHIRSubmissionLog>();
-        for (Integer id : ids) {
-            var log = new DHIRSubmissionLog();
-            log.setDateCreated(new Date());
-            log.setDemographicNo(patient);
-            log.setPreventionId(id);
-            log.setSubmitterProviderNo(provider);
-            log.setBundleId(uuid);
-            log.setClientRequestId(requestId);
-            logs.add(log);
-        }
-        // Validation and the durable claim happen before consuming the review.
-        // A failed claim has made no outbound request and leaves the review retryable.
-        synchronized (session) {
-            if (bundles.get(uuid) != bundle) return false;
-            try {
-                if (!dhirSubmissionManager.claim(logs)) return false;
-            } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
-                    | jakarta.persistence.PersistenceException e) {
-                MiscUtils.getLogger().warn("DHIR claim unavailable ({})", e.getClass().getSimpleName());
-                request.setAttribute("dhirRetry", true);
-                return false;
-            }
-            bundles.remove(uuid);
-        }
-        request.setAttribute("dhirPending", true);
-        var result = transport.submit(endpoints, bundle, requestId, email, token);
+        List<DHIRSubmissionLog> logs = review.logs(actor.getLoggedInProviderNo());
+        if (!isClaimed(review, logs, session, model)) return false;
+
+        model.addAttribute(PENDING, true);
+        // The identifier of the bundle, made by the server, stays the same when this review is sent again.
+        var result = transport.submit(endpoints, review.bundle(), uuid, identity.email(), identity.token());
         if (result == null) return false;
         if (!result.delivered()) {
-            // Nothing reached the registry: free the claim and hand the review back so the user can
-            // send it again (with the same request id) once ONE ID or the network is available.
-            try {
-                dhirSubmissionManager.release(logs);
-            } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
-                     | jakarta.persistence.PersistenceException e) {
-                MiscUtils.getLogger().warn("DHIR release requires reconciliation ({})", e.getClass().getSimpleName());
-                return false;
-            }
-            @SuppressWarnings("unchecked")
-            var reviews = (Map<Object, Object>) bundles;
-            synchronized (session) {
-                reviews.putIfAbsent(uuid, bundle);
-            }
-            request.removeAttribute("dhirPending");
-            request.setAttribute("dhirNotSent", true);
+            handBack(review, logs, session, model);
             return false;
         }
+        recordOutcome(result, logs, model);
+        return !result.rejected();
+    }
+
+    /**
+     * A bundle that waits in the session until the user sends it.
+     *
+     * @param waiting       all bundles of the session
+     * @param immunizations the numbers of the immunizations in the bundle
+     */
+    private record Review(Map<?, ?> waiting, String uuid, Bundle bundle, Integer patient, List<Integer> immunizations) {
+
+        private List<DHIRSubmissionLog> logs(String provider) {
+            var logs = new ArrayList<DHIRSubmissionLog>();
+            for (Integer id : immunizations) {
+                var log = new DHIRSubmissionLog();
+                log.setDateCreated(new Date());
+                log.setDemographicNo(patient);
+                log.setPreventionId(id);
+                log.setSubmitterProviderNo(provider);
+                log.setBundleId(uuid);
+                log.setClientRequestId(uuid);
+                logs.add(log);
+            }
+            return logs;
+        }
+    }
+
+    /** @return {@code null} unless the session holds the bundle, with one patient and at least one immunization */
+    private static Review reviewIn(HttpSession session, String uuid) {
+        if (uuid == null || uuid.isBlank() || !(session.getAttribute("bundles") instanceof Map<?, ?> waiting)) {
+            return null;
+        }
+        Object value;
+        synchronized (session) {
+            value = waiting.get(uuid);
+        }
+        if (!(value instanceof Bundle bundle) || !uuid.equals(bundle.getId())) return null;
+
+        var patients = new ArrayList<Integer>();
+        var immunizations = new ArrayList<Integer>();
+        for (var entry : bundle.getEntry()) {
+            if (entry.getResource() instanceof Patient person) {
+                patients.add(Integer.valueOf(person.getIdElement().getIdPart()));
+            } else if (entry.getResource() instanceof Immunization immunization) {
+                immunizations.add(Integer.valueOf(immunization.getIdElement().getIdPart()));
+            }
+        }
+        boolean usable = patients.size() == 1 && !immunizations.isEmpty()
+                && Stream.concat(patients.stream(), immunizations.stream()).allMatch(number -> number > 0);
+        return usable ? new Review(waiting, uuid, bundle, patients.getFirst(), immunizations) : null;
+    }
+
+    /** Who sends the bundle, as ONE ID has identified them. */
+    private record Identity(String email, String token) {
+    }
+
+    /** @return {@code null} if the session has no ONE ID sign-in */
+    private static Identity identityIn(HttpSession session) {
+        Object identity = session.getAttribute("delegateOneIdEmail") instanceof String delegated && !delegated.isBlank()
+                ? delegated : session.getAttribute("oneIdEmail");
+        return identity instanceof String email && !email.isBlank()
+                && session.getAttribute("oneid_token") instanceof String token && !token.isBlank()
+                ? new Identity(email, token) : null;
+    }
+
+    /**
+     * Records the submission before anything is sent, and takes the review out of the session. If that fails, nothing
+     * was sent, and the review stays there to be sent again.
+     */
+    private boolean isClaimed(Review review, List<DHIRSubmissionLog> logs, HttpSession session, Model model) {
+        synchronized (session) {
+            if (review.waiting().get(review.uuid()) != review.bundle()) return false;
+            try {
+                if (!dhirSubmissionManager.claim(logs)) return false;
+            } catch (DataAccessException | TransactionException | PersistenceException e) {
+                MiscUtils.getLogger().warn("DHIR claim unavailable: {}", LogSafe.exceptionTrace(e));
+                model.addAttribute("dhirRetry", true);
+                return false;
+            }
+            review.waiting().remove(review.uuid());
+            return true;
+        }
+    }
+
+    /**
+     * Nothing reached the registry: frees the claim and hands the review back so the user can send it again (with the
+     * same request id) once ONE ID or the network is available.
+     */
+    private void handBack(Review review, List<DHIRSubmissionLog> logs, HttpSession session, Model model) {
+        try {
+            dhirSubmissionManager.release(logs);
+        } catch (DataAccessException | TransactionException | PersistenceException e) {
+            MiscUtils.getLogger().warn("DHIR release requires reconciliation: {}", LogSafe.exceptionTrace(e));
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        var waiting = (Map<Object, Object>) review.waiting();
+        synchronized (session) {
+            waiting.putIfAbsent(review.uuid(), review.bundle());
+        }
+        model.addAttribute(PENDING, false);
+        model.addAttribute("dhirNotSent", true);
+    }
+
+    private void recordOutcome(DhirSubmissionService.Receipt result, List<DHIRSubmissionLog> logs, Model model) {
         try {
             if (result.rejected()) {
                 dhirSubmissionManager.reject(logs);
-                request.setAttribute("dhirRejected", true);
+                model.addAttribute("dhirRejected", true);
             } else {
                 dhirSubmissionManager.acknowledge(logs, result.transaction(), result.responseId());
             }
-            request.removeAttribute("dhirPending");
-        } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
-                | jakarta.persistence.PersistenceException e) {
+            model.addAttribute(PENDING, false);
+        } catch (DataAccessException | TransactionException | PersistenceException e) {
             // Keep the durable pending claim if the registry outcome could not be recorded locally.
-            MiscUtils.getLogger().warn("DHIR acknowledgement requires reconciliation ({})", e.getClass().getSimpleName());
+            MiscUtils.getLogger().warn("DHIR acknowledgement requires reconciliation: {}", LogSafe.exceptionTrace(e));
         }
-        return !result.rejected();
     }
 }

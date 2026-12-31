@@ -12,96 +12,53 @@
  */
 package io.github.carlos_emr.carlos.login.gate;
 
-import java.io.IOException;
-
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
-import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.login.LoginCredentialCache;
 import io.github.carlos_emr.carlos.login.LoginMessages;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import static io.github.carlos_emr.carlos.login.LoginCredentialCache.FORCE_PASSWORD_RESET_ERROR_ATTR;
+import static io.github.carlos_emr.carlos.login.LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR;
 
 /**
- * Gate for the forced-password-reset page, which depends on the staged login
- * credential cache token before the password change is completed.
+ * The page for a new password, for a user whose old one was right but has to change before the first sign-in or after a reset.
  *
- * <p>The view is intentionally GET/HEAD-only. The password update itself must go through the
- * dedicated POST action, where CSRFGuard, old-password validation, server-side password policy,
- * and terminal token consumption are enforced. This action is the canonical owner for the
- * extensionless {@code /forcepasswordreset} route; do not add a filter-level direct JSP forward
- * for this page.</p>
+ * <p>The page itself changes nothing. Its form goes to {@code /forcepasswordresetSubmit}, which asks for the old password again.
  *
  * @since 2026-04-15
  */
-@PageController
-public final class ViewForcePasswordResetController extends PageSupport {
+@Controller
+public class ViewForcePasswordResetController {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
+    /** Shows the page once a password was checked and as long as this is remembered; otherwise the user signs in again. */
     @GetMapping("/forcepasswordreset")
     @PublicPage
-    @Outcome(view = "/WEB-INF/jsp/login/forcepasswordreset.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String show(HttpServletRequest request, Model model) {
         HttpSession session = request.getSession(false);
-        if (session == null) {
-            LOGGER.info("Rejected /forcepasswordreset: missing session, remote={}",
-                    LogSafe.sanitize(request.getRemoteAddr()));
-            return redirectToExpiredSession(request, response);
-        }
-        Object tokenAttr = session.getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR);
-        if (!(tokenAttr instanceof String) || !Login2Action.hasValidLoginCredentialsToken(request)) {
-            session.removeAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR);
-            session.removeAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR);
-            LOGGER.info("Rejected /forcepasswordreset: missing or stale credential token, remote={}",
-                    LogSafe.sanitize(request.getRemoteAddr()));
-            return redirectToExpiredSession(request, response);
-        }
-
-        copyForcePasswordResetError(request, session);
-        return SUCCESS;
-    }
-
-    /**
-     * Moves a retryable forced-reset validation error from session scope to request scope.
-     *
-     * <p>The reset POST redirects back to the GET view to avoid refresh resubmission. This gives
-     * the JSP one render of the error and then clears it so stale messages do not survive a later
-     * successful retry.</p>
-     */
-    private void copyForcePasswordResetError(HttpServletRequest request, HttpSession session) {
-        Object error = session.getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR);
-        if (error instanceof String) {
-            request.setAttribute("errormsg", error);
-            session.removeAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR);
-        }
-    }
-
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    private String redirectToExpiredSession(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String redirectUrl = LoginMessages.loginFailedRedirectUrl(request,
-                "provider.providerchangepassword.errorSessionExpired");
-        try {
-            response.sendRedirect(redirectUrl);
-        } catch (IOException e) {
-            LOGGER.warn("Unable to redirect expired forced-password-reset session: remote={}",
-                    LogSafe.sanitize(request.getRemoteAddr()), e);
-            if (!response.isCommitted()) {
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            } else {
-                LOGGER.error("Forced-password-reset expired-session redirect failed after response commit", e);
+        if (session == null || !LoginCredentialCache.getInstance().remembers(session)) {
+            if (session != null) {
+                session.removeAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR);
+                session.removeAttribute(FORCE_PASSWORD_RESET_ERROR_ATTR);
             }
+            LOGGER.info("Rejected /forcepasswordreset: missing session or credential token, remote={}",
+                    LogSafe.sanitize(request.getRemoteAddr()));
+            return "redirect:" + LoginMessages.loginFailedAddress("provider.providerchangepassword.errorSessionExpired");
         }
-        return NONE;
+        // Why the last attempt was refused. It is shown once and must not come back after a later attempt.
+        if (session.getAttribute(FORCE_PASSWORD_RESET_ERROR_ATTR) instanceof String error) {
+            model.addAttribute("errormsg", error);
+            session.removeAttribute(FORCE_PASSWORD_RESET_ERROR_ATTR);
+        }
+        return "login/forcepasswordreset";
     }
 }

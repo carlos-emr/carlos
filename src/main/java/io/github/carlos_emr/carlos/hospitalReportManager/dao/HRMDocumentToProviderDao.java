@@ -230,6 +230,21 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
     }
 
     /**
+     * Sets {@code viewed} in the rows of one provider that do not have it yet, and no other column:
+     * a sign-off that is stored at the same time stays.
+     *
+     * @return the number of rows changed
+     */
+    public int markViewed(int hrmDocumentId, String providerNo) {
+        return resolveEntityManager().createQuery(
+                        "UPDATE HRMDocumentToProvider p SET p.viewed = 1 WHERE p.hrmDocumentId = :hrmDocumentId "
+                                + "AND p.providerNo = :providerNo AND (p.viewed IS NULL OR p.viewed <> 1)")
+                .setParameter("hrmDocumentId", hrmDocumentId)
+                .setParameter("providerNo", providerNo)
+                .executeUpdate();
+    }
+
+    /**
      * Finds all signed-off ({@code signedOff = 1}) routing rows for {@code hrmDocumentId}.
      *
      * @param hrmDocumentId Integer HRM document ID

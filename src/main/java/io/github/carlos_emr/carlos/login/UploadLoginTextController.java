@@ -26,240 +26,71 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.login;
 
-import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import java.util.Optional;
+
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
-import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.commn.model.Property;
-import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.io.Reader;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.List;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.ResolverStyle;
+/** Administration > Upload Agreement: the text that users accept when they sign in, and for how long. */
+@Controller
+@RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
+public class UploadLoginTextController {
 
-@PageController
-public class UploadLoginTextController extends PageSupport implements UploadReceiver {
+    private static final Logger LOGGER = MiscUtils.getLogger();
+    private static final String PAGE = "admin/uploadEntryText";
 
-    private static final Logger _logger = MiscUtils.getLogger();
-    private final PropertyDao propertyDao;
+    private final LoginAgreementService agreements;
 
-    public UploadLoginTextController(PropertyDao propertyDao) {
-        this.propertyDao = propertyDao;
+    public UploadLoginTextController(LoginAgreementService agreements) {
+        this.agreements = agreements;
     }
 
-    @GetOrPostMapping("/admin/uploadEntryText")
-    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "input", view = "/WEB-INF/jsp/admin/uploadEntryText.jsp")
-    @Outcome(view = "/WEB-INF/jsp/admin/uploadEntryText.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-
-        String validDurationNumber = request.getParameter("validDurationNumber");
-        String validDurationPeriod = request.getParameter("validDurationPeriod");
-        String validForever = request.getParameter("validForever");
-        String foreverFrom = request.getParameter("foreverFrom");
-        boolean mutation = importFile != null || validDurationNumber != null
-                || validDurationPeriod != null || validForever != null || foreverFrom != null;
-        if (!"POST".equals(request.getMethod())) {
-            if ("GET".equals(request.getMethod()) && !mutation) {
-                return SUCCESS;
-            }
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        Property prop = new Property();
-        try {
-            if ("forever".equals(validForever)) {
-                if (foreverFrom == null) throw new IllegalArgumentException("Missing agreement date");
-                LocalDateTime.parse(foreverFrom, DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
-                        .withResolverStyle(ResolverStyle.STRICT));
-                prop.setName("aua_valid_from");
-                prop.setValue(foreverFrom);
-            } else {
-                int duration = Integer.parseInt(validDurationNumber);
-                if (validForever != null || duration < 1 || duration > 18
-                        || validDurationPeriod == null
-                        || !List.of("year", "month", "weeks", "days").contains(validDurationPeriod)) {
-                    throw new IllegalArgumentException("Invalid agreement duration");
-                }
-                prop.setName("aua_valid_duration");
-                prop.setValue(duration + " " + validDurationPeriod);
-            }
-        } catch (IllegalArgumentException | java.time.DateTimeException _) {
-            addActionError("Choose a valid agreement duration or a date in yyyy-MM-dd HH:mm:ss format.");
-            request.setAttribute("error", true);
-            return SUCCESS;
-        }
-
-        AcceptableUseAgreementManager.updateAgreement(() -> publishLoginText(request, prop));
-        return SUCCESS;
+    @GetMapping("/admin/uploadEntryText")
+    public String show() {
+        return PAGE;
     }
 
-    private void publishLoginText(HttpServletRequest request, Property prop) {
-        boolean error = false;
-        PublishedLoginText published = null;
-        boolean restored = false;
-        try {
-            if (importFile == null) {
-                _logger.warn("No file uploaded; skipping login text write");
-            } else if (!importFile.getName().isEmpty()) {
-                published = writeLoginTextFile();
-            }
-            Property latestProperty = AcceptableUseAgreementManager.findLatestProperty();
-            if (latestProperty == null || !prop.getName().equals(latestProperty.getName())
-                    || !prop.getValue().equals(latestProperty.getValue())) {
-                propertyDao.persist(prop);
-                AcceptableUseAgreementManager.invalidateCache();
-            }
-        } catch (Exception e) {
-            restored = restoreAfterFailure(published, e);
-            MiscUtils.getLogger().error("Error", e);
-            error = true;
-        } finally {
-            // A failed update that could not be undone keeps its backup for manual recovery.
-            if (!error || restored) {
-                discardBackup(published);
-            }
+    /** @param importFile the new text; without a file only the time changes */
+    @PostMapping("/admin/uploadEntryText")
+    public String save(@ModelAttribute LoginAgreementForm form, @RequestParam(required = false) MultipartFile importFile,
+            Model model, PageMessages messages) {
+        Optional<Property> validity = form.validity();
+        if (validity.isEmpty()) {
+            messages.addErrorText("Choose a valid agreement duration or a date in yyyy-MM-dd HH:mm:ss format.");
         }
-        request.setAttribute("error", error);
+        model.addAttribute("error", validity.isEmpty() || !isPublished(validity.get(), importFile));
+        return PAGE;
     }
 
-    private boolean restoreAfterFailure(PublishedLoginText published, Exception failure) {
-        if (published == null) {
-            return false;
-        }
+    private boolean isPublished(Property validity, MultipartFile text) {
         try {
-            restoreLoginTextFile(published);
+            agreements.publish(validity, text);
             return true;
-        } catch (IOException restoreError) {
-            failure.addSuppressed(restoreError);
+        } catch (RuntimeException failure) {
+            LOGGER.error("The agreement could not be published: {}", LogSafe.exceptionTrace(failure));
             return false;
         }
     }
 
-    private void discardBackup(PublishedLoginText published) {
-        if (published == null || published.backup() == null) {
-            return;
-        }
-        try {
-            Files.deleteIfExists(published.backup());
-        } catch (IOException cleanupError) {
-            _logger.warn("Could not remove agreement backup after update", cleanupError);
-        }
-    }
-
-    private record PublishedLoginText(Path destination, Path backup) { }
-
-    private PublishedLoginText writeLoginTextFile() throws IOException {
-        File saveFile = AcceptableUseAgreementManager.getAgreementFile();
-        Path directory = saveFile.getParentFile().toPath();
-        Files.createDirectories(directory);
-        Path tempFile = Files.createTempFile(directory, "agreement-upload-", ".tmp");
-        Path backup = null;
-        boolean published = false;
-        try {
-            try (InputStream fis = Files.newInputStream(importFile.toPath());
-                 OutputStream fos = Files.newOutputStream(tempFile)) {
-                byte[] buf = new byte[128 * 1024];
-                int i;
-                while ((i = fis.read(buf)) != -1) {
-                    fos.write(buf, 0, i);
-                }
-            }
-            validateUtf8(tempFile);
-            if (Files.exists(saveFile.toPath())) {
-                backup = Files.createTempFile(directory, "agreement-backup-", ".tmp");
-                Files.copy(saveFile.toPath(), backup,
-                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
-            }
-            moveLoginTextFile(tempFile, saveFile.toPath());
-            published = true;
-            AcceptableUseAgreementManager.invalidateCache();
-            return new PublishedLoginText(saveFile.toPath(), backup);
-        } finally {
-            if (!published) {
-                Files.deleteIfExists(tempFile);
-                if (backup != null) Files.deleteIfExists(backup);
-            }
-        }
-    }
-
-    private void validateUtf8(Path file) throws IOException {
-        try (Reader reader = new InputStreamReader(Files.newInputStream(file), StandardCharsets.UTF_8
-                .newDecoder().onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT))) {
-            char[] chars = new char[8192];
-            while (reader.read(chars) != -1) {
-                // Validate the entire staged file before publishing any of it.
-            }
-        }
-    }
-
-    private void restoreLoginTextFile(PublishedLoginText published) throws IOException {
-        if (published.backup() == null) {
-            Files.deleteIfExists(published.destination());
-        } else {
-            moveLoginTextFile(published.backup(), published.destination());
-        }
-        AcceptableUseAgreementManager.invalidateCache();
-    }
-
-    private void moveLoginTextFile(Path tempFile, Path saveFile) throws IOException {
-        try {
-            Files.move(tempFile, saveFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException e) {
-            Files.move(tempFile, saveFile, StandardCopyOption.REPLACE_EXISTING);
-        }
-    }
-
-    private File importFile;
-
-    @Override
-    public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
-        if (uploadedFiles != null && !uploadedFiles.isEmpty()) {
-            UploadedFile uploaded = uploadedFiles.get(0);
-            this.importFile = PathValidationUtils.validateUploadContent(uploaded.getContent());
-        }
-    }
-
-    public File getImportFile() {
-        return importFile;
-    }
-
-    public void setImportFile(File importFile) {
-        if (importFile != null) {
-            this.importFile = PathValidationUtils.validateUpload(importFile);
-        }
-        else {
-            this.importFile = null;
-        }
+    @ExceptionHandler
+    public String refused(UploadRefusedException refused, PageMessages messages) {
+        messages.addErrors(refused);
+        return PAGE;
     }
 }

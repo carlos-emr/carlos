@@ -58,24 +58,24 @@
         </a>
     </div>
 
-    <c:if test="${not empty model.outcomeCode()}">
+    <c:if test="${not empty model.outcome()}">
         <c:choose>
-            <c:when test="${model.outcomeCode() eq 'CATEGORY_SAVED'}">
+            <c:when test="${model.outcome() eq 'CATEGORY_SAVED'}">
                 <div id="hrmCatOutcome" class="alert alert-success" role="status">
                     <fmt:message key="hrm.admin.categories.outcome.categorySaved"/>
                 </div>
             </c:when>
-            <c:when test="${model.outcomeCode() eq 'MAPPING_SAVED'}">
+            <c:when test="${model.outcome() eq 'MAPPING_SAVED'}">
                 <div id="hrmCatOutcome" class="alert alert-success" role="status">
                     <fmt:message key="hrm.admin.categories.outcome.mappingSaved"/>
                 </div>
             </c:when>
-            <c:when test="${model.outcomeCode() eq 'MAPPING_DELETED'}">
+            <c:when test="${model.outcome() eq 'MAPPING_DELETED'}">
                 <div id="hrmCatOutcome" class="alert alert-success" role="status">
                     <fmt:message key="hrm.admin.categories.outcome.mappingDeleted"/>
                 </div>
             </c:when>
-            <c:when test="${model.outcomeCode() eq 'MAPPING_NOT_FOUND'}">
+            <c:when test="${model.outcome() eq 'MAPPING_NOT_FOUND'}">
                 <div id="hrmCatOutcome" class="alert alert-warning" role="alert">
                     <fmt:message key="hrm.admin.categories.outcome.mappingNotFound"/>
                 </div>

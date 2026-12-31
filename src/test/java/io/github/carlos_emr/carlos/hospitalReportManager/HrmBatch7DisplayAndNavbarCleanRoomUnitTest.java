@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProvid
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
-import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayController;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayRequest;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel.HrmDocumentListRow;
@@ -93,7 +92,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             JspRenderServer.RenderedPage page = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplayController.VIEW_MODEL_ATTR, vm);
+                req.setAttribute("hrmReportViewModel", vm);
             }).assertOk();
             Document html = page.document();
 
@@ -172,7 +171,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             JspRenderServer.RenderedPage page = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplayController.VIEW_MODEL_ATTR, vm);
+                req.setAttribute("hrmReportViewModel", vm);
             }).assertOk();
             Document html = page.document();
 
@@ -336,7 +335,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             Document html = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplayController.VIEW_MODEL_ATTR, vm);
+                req.setAttribute("hrmReportViewModel", vm);
             }).assertOk().document();
 
             assertThat(html.select("#hrmReportContent .hrm-text-body").text()).isEqualTo("FAKE first part");
@@ -467,7 +466,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             JspRenderServer.RenderedPage page = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplayController.VIEW_MODEL_ATTR, inlineVm);
+                req.setAttribute("hrmReportViewModel", inlineVm);
             }).assertOk();
             String rawBody = page.body();
 
@@ -498,7 +497,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             Document html = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplayController.VIEW_MODEL_ATTR, vm);
+                req.setAttribute("hrmReportViewModel", vm);
             }).assertOk().document();
 
             assertThat(html.select("#carlos-hrm-action-bar [value=Print]")).isEmpty();
@@ -519,7 +518,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             Document html = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplayController.VIEW_MODEL_ATTR, refused);
+                req.setAttribute("hrmReportViewModel", refused);
             }).assertOk().document();
 
             assertThat(html.select("div.hrm-report-refused[role=alert]")).hasSize(1);
@@ -539,7 +538,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             Document html = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplayController.VIEW_MODEL_ATTR, HrmReportDisplayViewModel.unparseable(88, false, true));
+                req.setAttribute("hrmReportViewModel", HrmReportDisplayViewModel.unparseable(88, false, true));
                 req.setAttribute("hrmReportTooLarge", tooLarge);
             }).assertOk().document();
 
@@ -580,7 +579,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             Document html = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplayController.VIEW_MODEL_ATTR, vm);
+                req.setAttribute("hrmReportViewModel", vm);
                 req.setAttribute("hrmStatusBanner", HrmReportStatusBanner.classify(status));
             }).assertOk().document();
 
@@ -649,7 +648,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
         return server.render(DISPLAY_JSP, req -> {
             req.getSession().setAttribute("userrole", "doctor");
             req.getSession().setAttribute("user", "999998");
-            req.setAttribute(HrmReportDisplayController.VIEW_MODEL_ATTR, vm);
+            req.setAttribute("hrmReportViewModel", vm);
         }).assertOk().document();
     }
 
@@ -682,7 +681,7 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
             Document html = server.render(DISPLAY_JSP, req -> {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
-                req.setAttribute(HrmReportDisplayController.VIEW_MODEL_ATTR, vm);
+                req.setAttribute("hrmReportViewModel", vm);
             }).assertOk().document();
 
             assertThat(html.select("#carlos-hrm-similar-notice88 button").eachAttr("onclick"))

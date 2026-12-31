@@ -443,8 +443,9 @@ a redirect would break its caller.
   A forward or include keeps the original method. A POST form can still expose a patient identifier in its action URL.
   Send sensitive search values in the body and check the request the browser actually sends.
 - The servlet answers `OPTIONS` with the allowed methods. It refuses unsupported methods with 405 and the header
-  `Allow`. Keep Spring's implicit HEAD support for GET. Only the export protocol for `/form/cdsExportSettings`
-  and `/form/exportForms` explicitly refuses HEAD. Those two methods use `@NoHead` alongside `@GetMapping`.
+  `Allow`. Keep Spring's implicit HEAD support for GET. Four addresses explicitly refuse HEAD with `@NoHead` alongside
+  `@GetMapping`: `/form/cdsExportSettings` and `/form/exportForms`, because the export protocol asks for it, and
+  `/oneId/callback` and `/oneId/callbackContinue`, because reading them uses up the ticket of a sign-in.
 - Every operation has its own address. No parameter such as `method`, `action` or `submit` chooses between a list and a
   delete: the right, the HTTP method and the firewall rule would then have to fit all of them.
 - An address is written as one text on the handler, so that a search finds it. It has no file extension. Upper and lower

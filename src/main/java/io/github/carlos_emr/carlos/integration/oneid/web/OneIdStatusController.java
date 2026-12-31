@@ -23,22 +23,20 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.BarePage;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdErrorCatalog;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
 import java.util.Map;
 import java.util.regex.Pattern;
-
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * {@code GET /oneId/status} — Localized read-only failure and recovery view (a bare page, zero
@@ -50,26 +48,26 @@ import org.springframework.web.bind.annotation.GetMapping;
  *
  * @since 2026-12-05
  */
-@PageController
-public final class OneIdStatusController extends OneIdControllerSupport {
-
-    private static final long serialVersionUID = 1L;
+@Controller
+public class OneIdStatusController {
 
     private static final Pattern SUPPORT_REF_PATTERN = Pattern.compile("^ONEID-[0-9A-F]{16}$");
+
+    private static final String ORGANISATION_NOT_ALLOWED = "oneid.status.uaoNotAuthorized";
 
     private static final Map<String, String> INTERNAL_CODE_TO_I18N_KEY = Map.ofEntries(
             Map.entry("ACCOUNT_NOT_LINKED", "oneid.status.accountNotLinked"),
             Map.entry("UNKNOWN_REMOTE_OUTCOME", "oneid.status.unknownRemoteOutcome"),
             Map.entry("SUBJECT_MISMATCH", "oneid.status.subjectMismatch"),
             Map.entry("NO_ACTIVE_UAO", "oneid.status.noActiveUao"),
-            Map.entry("UAO_NOT_AUTHORIZED", "oneid.status.uaoNotAuthorized"),
+            Map.entry("UAO_NOT_AUTHORIZED", ORGANISATION_NOT_ALLOWED),
             // ONE ID answered a request that named an organisation with a token that names
             // another, none, or two different ones. The user's own assignment is not at fault,
             // so these have a message of their own.
             Map.entry("UAO_SWITCH_MISMATCH", "oneid.status.uaoTokenMismatch"),
             Map.entry("UAO_TOKEN_CLAIMS_DISAGREE", "oneid.status.uaoTokenMismatch"),
-            Map.entry("FEDERATION_ENTITLEMENT_DENIED", "oneid.status.uaoNotAuthorized"),
-            Map.entry("UAO_OUTSIDE_FEDERATION_ENTITLEMENTS", "oneid.status.uaoNotAuthorized"),
+            Map.entry("FEDERATION_ENTITLEMENT_DENIED", ORGANISATION_NOT_ALLOWED),
+            Map.entry("UAO_OUTSIDE_FEDERATION_ENTITLEMENTS", ORGANISATION_NOT_ALLOWED),
             Map.entry("CONCURRENT_GRANT_TRANSITION", "oneid.status.unknownRemoteOutcome"),
             Map.entry("PROOF_ATTEMPTS_EXCEEDED", "oneid.status.proofLocked"),
             Map.entry("ACCOUNT_OR_IP_LOCKED", "oneid.status.accountLocked"),
@@ -94,39 +92,31 @@ public final class OneIdStatusController extends OneIdControllerSupport {
     );
 
     private final OneIdFeatureAvailability availability;
-    private final SecurityInfoManager securityInfoManager;
+    private final SecurityInfoManager rights;
 
-
-    OneIdStatusController(OneIdFeatureAvailability availability, SecurityInfoManager securityInfoManager) {
+    public OneIdStatusController(OneIdFeatureAvailability availability, SecurityInfoManager rights) {
         this.availability = availability;
-        this.securityInfoManager = securityInfoManager;
+        this.rights = rights;
     }
 
     @GetMapping("/oneId/status")
     @PublicPage
     @BarePage
-    @Outcome(view = "/WEB-INF/jsp/login/oneIdStatus.jsp")
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+    public String show(@RequestParam(required = false) String reason, @RequestParam(required = false) String ref,
+            LoggedInInfo user, HttpServletResponse response, Model model) {
         if (!availability.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, availability);
+            return OneIdWebReplies.unavailable(response, availability);
         }
-        applySensitiveHeaders(resp);
-
-        String messageKey = resolveMessageKey(req.getParameter("reason"));
-        String supportRef = StringUtils.trimToEmpty(req.getParameter("ref"));
-        String validatedRef = SUPPORT_REF_PATTERN.matcher(supportRef).matches() ? supportRef : null;
-
-        req.setAttribute("oneIdStatusMessageKey", messageKey);
-        req.setAttribute("oneIdSupportRef", validatedRef);
-
+        OneIdWebReplies.applySensitiveHeaders(response);
+        String reference = StringUtils.trimToEmpty(ref);
+        model.addAttribute("oneIdStatusMessageKey", resolveMessageKey(reason));
+        model.addAttribute("oneIdSupportRef", SUPPORT_REF_PATTERN.matcher(reference).matches() ? reference : null);
         // A refused link or connection leaves the CARLOS session open. The page has to say so: a
         // way to the sign-in form alone looks as if the user had been signed out.
-        LoggedInInfo signedIn = LoggedInInfo.getLoggedInInfoFromSession(req);
-        req.setAttribute("oneIdSessionOpen", signedIn != null);
-        req.setAttribute("oneIdAccountPageAllowed", signedIn != null
-                && securityInfoManager
-                        .hasPrivilege(signedIn, OneIdPrivileges.USE, "r", null));
-        return SUCCESS;
+        model.addAttribute("oneIdSessionOpen", user != null);
+        model.addAttribute("oneIdAccountPageAllowed", user != null
+                && rights.hasPrivilege(user, OneIdPrivileges.USE, SecurityInfoManager.READ, null));
+        return "login/oneIdStatus";
     }
 
     /**

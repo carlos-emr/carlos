@@ -17,7 +17,7 @@ page address) and the defects that repairing it exposed.
    **`POST /web/dashboard/OutcomesDashboard`** (`OutcomesDashboardController`).
 4. The controller resolves each shared metric-set name to an indicator template, computes the provider's
    indicator panel and publishes one metric set per match to `shared_outcomes_dashboard_send_url`
-   (`OutcomesDashboardUtils.sendProviderIndicatorData`, form fields `version=1.1` and `data`).
+   (`OutcomesDashboardService.sendProviderIndicatorData`, form fields `version=1.1` and `data`).
 5. On success the launcher relays the dashboard's `onSuccess` message back to it; on failure it does
    not, and logs the HTTP status to the browser console.
 
@@ -76,7 +76,7 @@ The launcher accepts `message` events from its dashboard popup at the configured
 
 ## Verification
 
-* Unit: `OutcomesDashboardControllerUnitTest`, `OutcomesDashboardUtilsUnitTest` (loopback HTTPS
+* Unit: `OutcomesDashboardControllerUnitTest`, `OutcomesDashboardServiceUnitTest` (loopback HTTPS
   destination), `CrossOriginOpenerPolicyFilterUnitTest`, `MutatorActionGetRejectionContractUnitTest`.
 * Browser (manual, extended tier, disposable install with the synthetic properties documented in the
   script): `node scripts/shared-outcomes-launch-playwright-checks.js` (`npm run
@@ -92,7 +92,7 @@ The launcher accepts `message` events from its dashboard popup at the configured
 
 `/web/dashboard/OutcomesDashboard`: **kept; the caller was repaired** (`/OutcomesDashboard` was never
 mapped and stays absent, with no compatibility alias). Retained dependencies:
-`OutcomesDashboardController`, `OutcomesDashboardUtils`, `integration/dashboard/model/*`,
+`OutcomesDashboardController`, `OutcomesDashboardService`, `integration/dashboard/model/*`,
 `sharedOutcomesDashboard.jsp` and `ViewSharedOutcomesDashboardController`. Not changed: which provider's
 indicators a request may name (the request's `username` is taken as sent, as before) and which
 templates are searched (the whole library, not only those flagged shared); both are noted for

@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.integration.dhdr.validator.DhdrSettingsValida
 import io.github.carlos_emr.carlos.integration.dhdr.validator.DhdrSettingsValidator.FieldError;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrSettingsViewModel;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -55,7 +54,6 @@ import java.util.ResourceBundle;
  * @since 2026-12-08
  */
 @Component
-@Lazy
 public class DhdrSettingsViewModelAssembler {
 
     /** The answer a settings page shows above its form. */

@@ -16904,7 +16904,7 @@
         "T40"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewLabDisplayController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/LabDisplayController.java": {
       "reason": "Authorize selected report reads, retain a warned read-only CML report when related source data cannot be parsed, and preserve strict mutation refusal.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/CmlCorrectedVersionUnitTest.java",

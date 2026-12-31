@@ -5,24 +5,27 @@ package io.github.carlos_emr.carlos.fax.action;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.dao.PharmacyInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.PharmacyInfo;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
+import io.github.carlos_emr.carlos.fax.core.FaxRecipientLoader;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
@@ -38,28 +41,35 @@ class FaxRecipientSearchControllerUnitTest extends CarlosUnitTestBase {
     private ServiceSpecialistsDao specialists;
     private PharmacyInfoDao pharmacies;
     private ProviderDao providers;
-    private LoggedInInfo info;
+    private PageServletFixture pages;
 
     @BeforeEach
     void setUpEndpoint() {
-        request = new MockHttpServletRequest();
-        request.setMethod("GET");
-        request.setParameter("term", "  clinic  ");
-        response = new MockHttpServletResponse();
-        info = mock(LoggedInInfo.class);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         security = mock(SecurityInfoManager.class);
         specialists = mock(ServiceSpecialistsDao.class);
         pharmacies = mock(PharmacyInfoDao.class);
         providers = mock(ProviderDao.class);
-        when(security.hasPrivilege(eq(info), eq("_fax"), eq("r"), isNull())).thenReturn(true);
+        pages = PageServletFixture.with(FaxRecipientSearchController.class,
+                () -> new FaxRecipientSearchController(security, new FaxRecipientLoader(specialists, providers, pharmacies)));
+        request = pages.signedIn("GET", "/fax/SearchFaxRecipient");
+        request.setParameter("term", "  clinic  ");
+        when(security.hasPrivilege(signedIn(), eq("_fax"), eq("r"), isNull())).thenReturn(true);
+    }
+
+    @AfterEach
+    void closePages() {
+        pages.close();
+    }
+
+    private static LoggedInInfo signedIn() {
+        return argThat(user -> user != null && "999998".equals(user.getLoggedInProviderNo()));
     }
 
     @Test
     void shouldRejectMutationMethod_whenPostPrecedesPrivilegeCheck() throws Exception {
         request.setMethod("POST");
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        execute();
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -68,9 +78,9 @@ class FaxRecipientSearchControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnForbiddenJson_whenFaxReadPrivilegeMissing() throws Exception {
-        when(security.hasPrivilege(eq(info), eq("_fax"), eq("r"), isNull())).thenReturn(false);
+        when(security.hasPrivilege(signedIn(), eq("_fax"), eq("r"), isNull())).thenReturn(false);
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        execute();
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(mapper.readTree(response.getContentAsString())).isEmpty();
@@ -81,7 +91,7 @@ class FaxRecipientSearchControllerUnitTest extends CarlosUnitTestBase {
     void shouldSkipDirectoryQueries_whenTermTooShort() throws Exception {
         request.setParameter("term", " x ");
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        execute();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(mapper.readTree(response.getContentAsString())).isEmpty();
@@ -92,7 +102,7 @@ class FaxRecipientSearchControllerUnitTest extends CarlosUnitTestBase {
     void shouldSkipDirectoryQueries_whenTermMissing() throws Exception {
         request.removeParameter("term");
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        execute();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(mapper.readTree(response.getContentAsString())).isEmpty();
@@ -107,7 +117,7 @@ class FaxRecipientSearchControllerUnitTest extends CarlosUnitTestBase {
         }
         when(specialists.searchSpecialistsWithService("clinic", 20)).thenReturn(rows);
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        execute();
 
         assertThat(mapper.readTree(response.getContentAsString())).hasSize(20);
         verifyNoInteractions(providers, pharmacies);
@@ -128,7 +138,7 @@ class FaxRecipientSearchControllerUnitTest extends CarlosUnitTestBase {
         pharmacy.setFax("416-555-2000");
         when(pharmacies.searchFaxablePharmacies("clinic", "", 18)).thenReturn(List.of(pharmacy));
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        execute();
 
         JsonNode rows = mapper.readTree(response.getContentAsString());
         assertThat(rows).hasSize(3);
@@ -155,7 +165,7 @@ class FaxRecipientSearchControllerUnitTest extends CarlosUnitTestBase {
         pharmacy.setFax("416-555-2000");
         when(pharmacies.searchFaxablePharmacies("clinic", "", 1)).thenReturn(List.of(pharmacy));
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        execute();
 
         assertThat(mapper.readTree(response.getContentAsString())).hasSize(20);
         verify(pharmacies).searchFaxablePharmacies("clinic", "", 1);
@@ -166,10 +176,14 @@ class FaxRecipientSearchControllerUnitTest extends CarlosUnitTestBase {
         when(specialists.searchSpecialistsWithService("clinic", 20)).thenReturn(List.<Object[]>of(
                 new Object[]{specialist("Smith", "Ava", "416-555-1000"), "Cardiology"}));
         when(pharmacies.searchFaxablePharmacies("clinic", "", 19))
-                .thenThrow(new IllegalStateException("database unavailable"));
+                .thenThrow(new IllegalStateException("PRIVATE database detail"));
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        try (LogCapture log = LogCapture.forLogger(FaxRecipientSearchController.class)) {
+            execute();
 
+            assertThat(log.messages()).singleElement().asString().contains("IllegalStateException").doesNotContain("PRIVATE");
+            assertThat(log.events()).allMatch(event -> event.getThrown() == null);
+        }
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(mapper.readTree(response.getContentAsString())).isEmpty();
     }
@@ -182,7 +196,7 @@ class FaxRecipientSearchControllerUnitTest extends CarlosUnitTestBase {
         when(providers.searchFaxRecipients("clinic", 20)).thenReturn(
                 List.<Object[]>of(new Object[]{provider, " 416-555-0100 "}));
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        execute();
 
         JsonNode rows = mapper.readTree(response.getContentAsString());
         assertThat(rows).hasSize(1);
@@ -192,17 +206,33 @@ class FaxRecipientSearchControllerUnitTest extends CarlosUnitTestBase {
         verify(pharmacies).searchFaxablePharmacies("clinic", "", 19);
     }
 
+    /** The name is printed on the cover page. */
+    @Test
+    void shouldNameEverybody_whenTheDirectoryKeepsNoName() throws Exception {
+        when(specialists.searchSpecialistsWithService("clinic", 20)).thenReturn(List.<Object[]>of(
+                new Object[]{specialist("Smith", null, "416-555-1000"), null}));
+        PharmacyInfo nameless = new PharmacyInfo();
+        nameless.setFax("416-555-2000");
+        when(pharmacies.searchFaxablePharmacies("clinic", "", 19)).thenReturn(List.of(nameless));
+
+        execute();
+
+        assertThat(mapper.readTree(response.getContentAsString())).isEqualTo(mapper.readTree("""
+                [{"name": "Smith", "fax": "416-555-1000", "badge": "Specialist", "type": "SPECIALIST"},
+                 {"name": "Unknown Pharmacy", "fax": "416-555-2000", "badge": "pharmacy", "type": "PHARMACY"}]"""));
+    }
+
     @Test
     void shouldReturnUnavailable_whenProviderDirectoryFails() throws Exception {
         when(providers.searchFaxRecipients("clinic", 20)).thenThrow(new IllegalStateException());
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        execute();
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(mapper.readTree(response.getContentAsString())).isEmpty();
         verifyNoInteractions(pharmacies);
     }
 
-    private String execute() throws Exception {
-        return PageRequests.answer(new FaxRecipientSearchController(security, pharmacies, specialists, providers), "execute", security, request, response);
+    private void execute() throws Exception {
+        response = pages.send(request);
     }
 
     private static ProfessionalSpecialist specialist(String lastName, String firstName, String fax) {

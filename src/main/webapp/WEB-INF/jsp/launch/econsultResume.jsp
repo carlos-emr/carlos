@@ -28,7 +28,7 @@
   /econsultContinue shows it when the window has come back from ONE ID and can go on (status CONTINUE;
   the button asks /econsult for the launch, so nothing is prepared while the page waits). It names the
   patient. Its script notes the launch in the window before the window leaves for ONE ID.
-  EConsultResumeController (/econsult/resume, where ONE ID returns the window) shows it with the status
+  EConsultLaunchController (/econsult/resume, where ONE ID returns the window) shows it with the status
   CONNECTED and no patient: the script then sends the window to /econsultContinue for its own patient.
   @since 2026-12-21
 --%>

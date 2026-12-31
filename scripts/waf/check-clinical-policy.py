@@ -476,7 +476,7 @@ CREDENTIAL_PASSWORDS = (
 
 PASSWORD_FORMS = (
     # name, route, the exempt fields of rules 1322 to 1338, a field of the same request that stays inspected
-    ("oneid", "/carlos/admin/oneId/settings", ("signingKeystorePassword", "decryptionKeystorePassword", "gatewayClientSecret", "gatewayMtlsKeystorePassword"), "issuer"),
+    ("oneid", "/carlos/admin/oneId/settingsSaveDraft", ("signingKeystorePassword", "decryptionKeystorePassword", "gatewayClientSecret", "gatewayMtlsKeystorePassword"), "issuer"),
     ("ereferral", "/carlos/admin/ereferral/saveSettings", ("partnerCredential",), "otnhubLaunchUrl"),
     ("smart", "/carlos/admin/smart/saveClient", ("clientSecret",), "displayName"),
     ("fax", "/carlos/admin/ManageFax", ("faxPassword",), "senderEmail"),

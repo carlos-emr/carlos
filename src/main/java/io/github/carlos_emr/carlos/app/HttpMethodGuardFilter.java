@@ -179,11 +179,8 @@ public class HttpMethodGuardFilter implements Filter {
             // report/DxresearchReport?method=editDesc rewrites a coding system's shared code
             // description; "edit" itself cannot be listed, since method=edit opens many forms (#3394).
             "editdesc",
-            // MfaController dispatches its privileged MFA-secret reset via ?method=resetMfa;
-            // classify it as a mutation so GET/HEAD are rejected before the action runs.
             "makeissue", "issueadd", "issuedelete", "issuechange",
             "submitchangediagnosis", "ajaxchangediagnosis",
-            "resetmfa",
             // Clinic Messages & Clinical Programs write dispatches whose names do not match a general mutation verb.
             "expire",
             "enroll", "hold", "resume", "decline", "withdraw",
@@ -212,11 +209,6 @@ public class HttpMethodGuardFilter implements Filter {
             // Generate Teleplan File: providers (the Create Report form's physician) writes an MSP batch; the menu
             // item and the year archive links open the page without it (#4439 D3).
             Map.entry("/billing/CA/BC/GenerateTeleplanFile", Set.of("providers")),
-            // Ontario ONE ID dual-method GET/POST flows: bare GET renders the read-only form, while
-            // write-intent submission parameters MUST be refused on GET/HEAD at both filter and action.
-            Map.entry("/oneId/linkConfirm", Set.of("decision")),
-            Map.entry("/oneId/directChallenge", Set.of("localPassword", "newPassword", "pin", "mfaCode", "auaAccepted")),
-            Map.entry("/oneId/uaoSelect", Set.of("selectedUaoUpi")),
             Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
             Map.entry("/admin/ForwardingRules", Set.of("operation")),
             // The colour window: a bare GET opens it, the value saves it (#7110).
@@ -392,7 +384,6 @@ public class HttpMethodGuardFilter implements Filter {
             "/servlet/",
             "/csrfguard",
             "/monitoring",
-            "/loginResource/",
             "/imageRenderingServlet",
             "/contentRenderingServlet/",
             "/form/createpdf",
@@ -417,9 +408,14 @@ public class HttpMethodGuardFilter implements Filter {
             "/oneid/login",
             "/oneid/connect",
             "/oneid/linkstart",
+            "/oneid/linkcancel",
             "/oneid/disconnect",
             "/oneid/unlink",
             "/oneid/backchannellogout",
+            "/admin/smart/revokegrantsall",
+            "/admin/smart/revokegrantsfromoneid",
+            "/admin/smart/revokegrantsofclient",
+            "/admin/smart/revokegrantsofprovider",
             // DHDR (issue #3983): each logs a transaction, prints a patient's history or
             // saves a preference, and none of their names starts with a mutator prefix.
             "/dhdr/search",
@@ -449,6 +445,7 @@ public class HttpMethodGuardFilter implements Filter {
             "/ereferral/sendmessage",
             "/ereferral/revokerequest",
             "/ereferral/reconcilecorrection",
+            "/ereferral/decideoncorrection",
             "/ereferral/converttoreferral",
             "/admin/ereferral/savesettings",
             "/admin/ereferral/requeuemessage",
@@ -458,8 +455,7 @@ public class HttpMethodGuardFilter implements Filter {
             "/smart/launch",
             "/admin/smart/saveconfig",
             "/admin/smart/withdrawkey",
-            "/admin/smart/setclientenabled",
-            "/admin/smart/revokegrants"
+            "/admin/smart/setclientenabled"
     );
 
     /**

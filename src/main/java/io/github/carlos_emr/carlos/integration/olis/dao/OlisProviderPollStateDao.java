@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.olis.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import java.util.List;
 import java.util.Optional;
@@ -85,6 +86,28 @@ public class OlisProviderPollStateDao extends AbstractDaoImpl<OlisProviderPollSt
         query.setParameter("licenseNumber", licenseNumber);
         List<OlisProviderPollState> results = query.getResultList();
         return results.isEmpty() ? Optional.empty() : Optional.of(results.get(0));
+    }
+
+    /**
+     * Reads a polling target and locks its row until the transaction ends. Whoever writes a target writes the whole row,
+     * so without the lock a change that somebody else stores in between would be undone.
+     *
+     * @return OlisProviderPollState the target, or {@code null} if it is gone
+     */
+    public OlisProviderPollState findForUpdate(Long id) {
+        return entityManager.find(OlisProviderPollState.class, id, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    /**
+     * Locks the row of a polling target until the transaction ends and reads it anew, because a poll may have moved its
+     * start and its continuation pointer since the target was read.
+     *
+     * @param state OlisProviderPollState stored target of this transaction
+     * @return OlisProviderPollState the same target, as it is stored now
+     */
+    public OlisProviderPollState lockForUpdate(OlisProviderPollState state) {
+        entityManager.refresh(state, LockModeType.PESSIMISTIC_WRITE);
+        return state;
     }
 
     /**

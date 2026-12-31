@@ -82,10 +82,10 @@
                             <a class="btn btn-primary" href="${pageContext.request.contextPath}/oneId/linkConfirm"><fmt:message key="oneid.linkConfirm.checkAgainButton"/></a>
                         </c:when>
                         <c:otherwise>
-                            <button type="submit" name="decision" value="confirm" class="btn btn-primary"><fmt:message key="oneid.linkConfirm.confirmButton"/></button>
+                            <button type="submit" class="btn btn-primary"><fmt:message key="oneid.linkConfirm.confirmButton"/></button>
                         </c:otherwise>
                     </c:choose>
-                    <button type="submit" name="decision" value="cancel" class="btn btn-secondary"><fmt:message key="oneid.linkConfirm.cancelButton"/></button>
+                    <button type="submit" formaction="${pageContext.request.contextPath}/oneId/linkCancel" class="btn btn-secondary"><fmt:message key="oneid.linkConfirm.cancelButton"/></button>
                 </div>
             </form>
         </div>

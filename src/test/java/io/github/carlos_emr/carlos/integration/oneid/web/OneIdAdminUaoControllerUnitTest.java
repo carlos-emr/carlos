@@ -23,28 +23,21 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
-import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
-import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
-import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdUaoAuthorityDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoAssignmentService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoAssignmentService.Assignment;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoAssignmentService.Author;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoAssignmentService.Outcome;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoAssignmentService.Refusal;
 
-import jakarta.servlet.http.HttpServletResponse;
-
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -52,657 +45,235 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
-import org.springframework.transaction.PlatformTransactionManager;
+import org.mockito.InOrder;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminPages.REMOTE_ADDR;
+import static io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminPages.SECURITY_NO;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
- * Pins the OneId administrator UAO action ({@code OneIdAdminUaoController}): the privilege it asks
- * for by method (read for a GET, write for a POST), which methods it answers and what a GET may
- * carry, and what each POST operation does to the stored UAO authorities and what it revokes.
- *
- * <p>One behaviour a reader may not expect is pinned and named in its test: an operation that is
- * neither {@code save} nor {@code deactivate} is handled as a save. What the audit keeps of a change
- * is pinned on the real tables in {@link OneIdAdminUaoIntegrationTest}.</p>
+ * The page on which an administrator assigns organisations (UAO) to clinicians: the right for each address, what the
+ * forms hand to {@link OneIdUaoAssignmentService}, and what the page says of its answer. What a change does to the
+ * tables and to the grants is in {@code OneIdUaoAssignmentServiceUnitTest} and {@link OneIdAdminUaoIntegrationTest}.
  */
 @Tag("unit")
 @Tag("security")
-@DisplayName("OneId administrator UAO action: privilege by method, method rules, save and deactivate")
+@DisplayName("ONE ID organisations of the clinicians: rights, methods and forms")
 class OneIdAdminUaoControllerUnitTest {
 
     private static final String CONFIG = "_admin.oneid.config";
-    private static final String DEPLOYMENT = "fake-deployment";
+    private static final String ADDRESS = "/admin/oneId/uao";
+    private static final String PAGE = "/WEB-INF/jsp/admin/oneid/uao.jsp";
+    private static final Assignment ASSIGNMENT = new Assignment("999997", "fake-upi");
+    private static final Author AUTHOR = new Author("fake-deployment", SECURITY_NO, REMOTE_ADDR);
 
     private final OneIdProfileRuntimeLoader runtimeLoader = mock(OneIdProfileRuntimeLoader.class);
     private final OneIdUaoAuthorityDao dao = mock(OneIdUaoAuthorityDao.class);
-    private final OneIdSecurityAuditService audit = mock(OneIdSecurityAuditService.class);
-    private final OneIdBrowserGrantDao grantDao = mock(OneIdBrowserGrantDao.class);
-    private final OneIdTokenCleanupQueueDao queueDao = mock(OneIdTokenCleanupQueueDao.class);
-    private final ProviderDao providerDao = mock(ProviderDao.class);
-    private final SecurityDao securityDao = mock(SecurityDao.class);
-    /** Lets the work run; {@link OneIdAdminUaoIntegrationTest} has real transactions. */
-    private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+    private final OneIdUaoAssignmentService changes = mock(OneIdUaoAssignmentService.class);
     private final List<OneIdUaoAuthority> listed = List.of(new OneIdUaoAuthority());
+    private final OneIdAdminPages pages = new OneIdAdminPages(OneIdAdminUaoController.class,
+            _ -> new OneIdAdminUaoController(providerOf(runtimeLoader), providerOf(dao), providerOf(changes)));
 
     @BeforeEach
     void setUp() {
         OneIdDeploymentTrustRoots roots = mock(OneIdDeploymentTrustRoots.class);
-        when(roots.getDeploymentId()).thenReturn(DEPLOYMENT);
+        when(roots.getDeploymentId()).thenReturn("fake-deployment");
         when(runtimeLoader.getTrustRoots()).thenReturn(roots);
         when(dao.findAllOrdered()).thenReturn(listed);
-        when(audit.recordInTransaction(
-                anyString(), anyString(), anyString(), any(), any(), any(), any(), any(), any(), anyString()))
-                .thenReturn("REF-3");
-        when(providerDao.getProvider("999997")).thenReturn(new Provider());
+        when(changes.save(any(), anyString(), anyBoolean(), any())).thenReturn(new Outcome("REF-3", null, null));
+        when(changes.deactivate(any(), any())).thenReturn(new Outcome("REF-4", null, null));
+        pages.grantOnly(CONFIG, "w");
     }
 
-    private OneIdAdminUaoController action(OneIdActionScenario scenario) {
-        return newController(OneIdAdminUaoController.class, OneIdActionScenario.ontario(), scenario.securityInfoManager,
-                runtimeLoader, dao, audit, grantDao, queueDao, providerDao, securityDao, transactionManager);
+    @AfterEach
+    void close() {
+        pages.close();
     }
 
-    private static OneIdUaoAuthority existing(String providerNo, String upi, String name, boolean defaultAuthority,
-                                              boolean active) {
-        OneIdUaoAuthority row = new OneIdUaoAuthority();
-        row.setProviderNo(providerNo);
-        row.setUaoUpiExact(upi.getBytes(StandardCharsets.UTF_8));
-        row.setFriendlyName(name);
-        row.setDefaultAuthority(defaultAuthority);
-        row.setActive(active);
-        return row;
+    private static Map<String, String> form(String providerNo, String upi, String name) {
+        Map<String, String> form = new HashMap<>();
+        form.put("providerNo", providerNo);
+        form.put("uaoUpi", upi);
+        form.put("friendlyName", name);
+        form.values().removeIf(value -> value == null);
+        return form;
     }
 
-    private void post(OneIdActionScenario scenario, String operation, String providerNo, String upi, String name) {
-        if (operation != null) {
-            scenario.request.setParameter("operation", operation);
-        }
-        if (providerNo != null) {
-            scenario.request.setParameter("providerNo", providerNo);
-        }
-        if (upi != null) {
-            scenario.request.setParameter("uaoUpi", upi);
-        }
-        if (name != null) {
-            scenario.request.setParameter("friendlyName", name);
-        }
+    /** Sends a form; both operations answer with the page and its list. */
+    private void submit(String operation, Map<String, String> form) throws Exception {
+        assertThat(pages.post(ADDRESS + operation, form).getForwardedUrl()).isEqualTo(PAGE);
+        assertThat(pages.response.getStatus()).isEqualTo(200);
+        assertThat(pages.shown("oneIdUaoList")).isSameAs(listed);
     }
 
-    private void verifyNothingWritten() {
-        verify(dao, never()).persist(any(OneIdUaoAuthority.class));
-        verify(dao, never()).merge(any(OneIdUaoAuthority.class));
-        verifyNoInteractions(audit, grantDao, queueDao);
-    }
-
-    // ---- privilege by method ----
-
-    @ParameterizedTest(name = "a {0} is served with only {1} read granted")
+    @ParameterizedTest(name = "a {0} is served with only the read right granted")
     @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("should list the authorities with only the read right when the request is a GET or HEAD")
-    void shouldListWithOnlyTheReadRight_whenTheRequestIsAGetOrHead(String method) throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
-            scenario.grantOnly(CONFIG, "r");
+    @DisplayName("should list the organisations with only the read right")
+    void shouldListWithOnlyTheReadRight_forALink(String method) throws Exception {
+        pages.grantOnly(CONFIG, "r");
 
-            String result = action(scenario).execute(scenario.request, scenario.response);
+        pages.send(method, ADDRESS, form("999997", "fake-upi", "FAKE Clinic"));
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, CONFIG, "r", null);
-            assertThat(scenario.request.getAttribute("oneIdUaoList")).isSameAs(listed);
-            verifyNothingWritten();
-        }
+        assertThat(pages.response.getForwardedUrl()).isEqualTo(PAGE);
+        verify(pages.rights).hasPrivilege(any(), eq(CONFIG), eq("r"), isNull());
+        assertThat(pages.shown("oneIdUaoList")).isSameAs(listed);
+        assertThat(pages.response.getHeader("Cache-Control")).contains("no-store");
+        verifyNoInteractions(changes);
     }
 
-    @Test
-    @DisplayName("should refuse naming the config object when a POST holds only the read right")
-    void shouldRefuseNamingTheObject_whenAPostHoldsOnlyTheReadRight() {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantEverythingBut(CONFIG, "w");
-            post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
+    @ParameterizedTest(name = "{0} {1} needs {2}")
+    @CsvSource({"GET,'',r", "POST,Save,w", "POST,Deactivate,w"})
+    @DisplayName("should refuse whoever has every right but the one of the address")
+    void shouldRefuse_withoutTheRightOfTheAddress(String method, String operation, String right) throws Exception {
+        pages.grantEverythingBut(CONFIG, right);
 
-            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin.oneid.config)");
-            verifyNoInteractions(dao);
-            verifyNothingWritten();
-        }
+        pages.send(method, ADDRESS + operation, form("999997", "fake-upi", "FAKE Clinic"));
+
+        assertThat(pages.response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(dao, changes);
     }
 
-    @Test
-    @DisplayName("should ask for the write right, and not the read right, when the request is a POST")
-    void shouldAskForWrite_whenTheRequestIsAPost() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
+    @ParameterizedTest
+    @ValueSource(strings = {"Save", "Deactivate"})
+    @DisplayName("should ask for the write right, and not the read right, when something is changed")
+    void shouldAskForWrite_whenSomethingIsChanged(String operation) throws Exception {
+        submit(operation, form("999997", "fake-upi", "FAKE Clinic"));
 
-            action(scenario).execute(scenario.request, scenario.response);
-
-            verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, CONFIG, "w", null);
-            verify(scenario.securityInfoManager, never())
-                    .hasPrivilege(any(LoggedInInfo.class), anyString(), eq("r"), isNull());
-        }
+        verify(pages.rights).hasPrivilege(any(), eq(CONFIG), eq("w"), isNull());
+        verify(pages.rights, never()).hasPrivilege(any(), anyString(), eq("r"), isNull());
     }
 
-    @Test
-    @DisplayName("should refuse naming the config object when a GET holds another object only")
-    void shouldRefuseNamingTheObject_whenAGetHoldsAnotherObjectOnly() {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            scenario.grantEverythingBut(CONFIG, "r");
+    @ParameterizedTest(name = "{0} {1} is answered 405")
+    @CsvSource({"PUT,''", "DELETE,''", "PATCH,''", "POST,''", "GET,Save", "HEAD,Save", "GET,Deactivate",
+            "HEAD,Deactivate"})
+    @DisplayName("should answer 405 when the page is posted to or a change is asked for by a link")
+    void shouldAnswer405_forAnyOtherMethod(String method, String operation) throws Exception {
+        pages.send(method, ADDRESS + operation, form("999997", "fake-upi", "FAKE Clinic"));
 
-            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin.oneid.config)");
-        }
+        assertThat(pages.response.getStatus()).isEqualTo(405);
+        verifyNoInteractions(dao, changes);
     }
 
-    @Test
-    @DisplayName("should refuse naming the config object when the session holds no signed-in user")
-    void shouldRefuseNamingTheObject_whenThereIsNoSignedInUser() {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            scenario.withNoSignedInUser();
-            scenario.grantOnly(CONFIG, "r");
+    @ParameterizedTest
+    @CsvSource({"GET,save", "HEAD,deactivate"})
+    @DisplayName("should refuse a link to the page that names an operation")
+    void shouldRefuseTheLink_whenItNamesAnOperation(String method, String operation) throws Exception {
+        pages.grantOnly(CONFIG, "r");
 
-            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin.oneid.config)");
-        }
+        pages.send(method, ADDRESS, Map.of("operation", operation));
+
+        assertThat(pages.response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(dao, changes);
     }
 
-    // ---- method rules ----
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({"GET,''", "POST,Save", "POST,Deactivate"})
+    @DisplayName("should answer 404 and touch nothing when the clinic is not in Ontario")
+    void shouldAnswerNotFound_whenTheClinicIsNotInOntario(String method, String operation) throws Exception {
+        pages.inProvince("BC");
 
-    @ParameterizedTest(name = "a {0} is answered 405 with Allow GET, HEAD, POST")
-    @ValueSource(strings = {"PUT", "DELETE", "PATCH"})
-    @DisplayName("should answer 405 with Allow GET, HEAD, POST when the method is not GET, HEAD or POST")
-    void shouldAnswer405_whenTheMethodIsNotGetHeadOrPost(String method) throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
-            scenario.grantOnly(CONFIG, "r");
+        pages.send(method, ADDRESS + operation, form("999997", "fake-upi", "FAKE Clinic"));
 
-            DeclaredMethods.refuse(action(scenario), "execute", scenario.request, scenario.response);
-
-            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(scenario.response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
-            verifyNoInteractions(dao);
-        }
+        assertThat(pages.response.getStatus()).isEqualTo(404);
+        verifyNoInteractions(runtimeLoader, dao, changes);
     }
 
-    @Test
-    @DisplayName("should refuse a PUT from a user without the read right before it answers 405")
-    void shouldRefuseBeforeAnswering405_whenAPutComesFromAUserWithoutThePrivilege() {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("PUT")) {
-            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin.oneid.config)");
-            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        }
-    }
+    @ParameterizedTest(name = "{0} of providerNo=\"{1}\" uaoUpi=\"{2}\" name=\"{3}\" is refused")
+    @CsvSource(value = {"Save,NULL,fake-upi,FAKE Clinic", "Save,'',fake-upi,FAKE Clinic", "Save,'  ',fake-upi,FAKE Clinic",
+            "Save,999997,NULL,FAKE Clinic", "Save,999997,'',FAKE Clinic", "Save,999997,'  ',FAKE Clinic",
+            "Save,999997,fake-upi,NULL", "Save,999997,fake-upi,''", "Save,999997,fake-upi,'   '",
+            "Deactivate,NULL,fake-upi,NULL", "Deactivate,' ',fake-upi,NULL", "Deactivate,999997,NULL,NULL",
+            "Deactivate,999997,' ',NULL"}, nullValues = "NULL")
+    @DisplayName("should refuse with the required-fields message when a value is missing or blank")
+    void shouldRefuseWithTheRequiredMessage_whenAValueIsMissingOrBlank(String operation, String providerNo, String upi,
+            String name) throws Exception {
+        submit(operation, form(providerNo, upi, name));
 
-    @ParameterizedTest(name = "a {0} carrying {1}={2} is answered 405 with Allow POST")
-    @CsvSource({"GET,operation,save", "HEAD,operation,deactivate", "GET,uaoUpi,fake-upi", "HEAD,uaoUpi,fake-upi"})
-    @DisplayName("should answer 405 with Allow POST when a GET or HEAD carries an operation or a UAO")
-    void shouldAnswer405WithAllowPost_whenAGetCarriesAnOperationOrAUao(String method, String name, String value)
-            throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
-            scenario.grantOnly(CONFIG, "r");
-            scenario.request.setParameter(name, value);
-            scenario.request.setParameter("providerNo", "999997");
-            scenario.request.setParameter("friendlyName", "FAKE Clinic");
-
-            String result = action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(scenario.response.getHeader("Allow")).isEqualTo("POST");
-            verifyNoInteractions(dao);
-            verifyNothingWritten();
-        }
-    }
-
-    @Test
-    @DisplayName("should answer 404 and touch nothing when the deployment is not in the Ontario billing region")
-    void shouldAnswerNotFound_whenTheDeploymentIsNotOntario() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
-
-            String result = newController(OneIdAdminUaoController.class, OneIdActionScenario.notOntario(), scenario.securityInfoManager,
-                    runtimeLoader, dao, audit, grantDao, queueDao, providerDao, securityDao).execute(scenario.request, scenario.response);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
-            verifyNoInteractions(runtimeLoader, dao);
-            verifyNothingWritten();
-        }
-    }
-
-    // ---- validation ----
-
-    @ParameterizedTest(name = "providerNo=\"{0}\" uaoUpi=\"{1}\" is refused with the required-fields message")
-    @CsvSource(value = {"NULL,fake-upi", "'',fake-upi", "'  ',fake-upi", "999997,NULL", "999997,''", "999997,'  '"},
-            nullValues = "NULL")
-    @DisplayName("should refuse with the required-fields message when the provider or the UAO is missing or blank")
-    void shouldRefuseWithTheRequiredMessage_whenTheProviderOrUaoIsMissingOrBlank(String providerNo, String upi)
-            throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, "save", providerNo, upi, "FAKE Clinic");
-
-            String result = action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            assertThat(scenario.request.getAttribute("oneIdUaoError"))
-                    .isEqualTo("Provider number, UAO UPI, and friendly name are required.");
-            assertThat(scenario.request.getAttribute("oneIdUaoSuccess")).isNull();
-            assertThat(scenario.request.getAttribute("oneIdUaoList")).isSameAs(listed);
-            verifyNothingWritten();
-        }
-    }
-
-    @ParameterizedTest(name = "a save with friendlyName=\"{0}\" is refused")
-    @ValueSource(strings = {"", "   "})
-    @DisplayName("should refuse a save with the required-fields message when the friendly name is blank")
-    void shouldRefuseASave_whenTheFriendlyNameIsBlank(String name) throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, "save", "999997", "fake-upi", name);
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(scenario.request.getAttribute("oneIdUaoError"))
-                    .isEqualTo("Provider number, UAO UPI, and friendly name are required.");
-            verifyNothingWritten();
-        }
-    }
-
-    // ---- save ----
-
-    @ParameterizedTest(name = "a save of {0} is refused when the clinician already has {1}")
-    @CsvSource({
-            "100000000001, 2.16.840.1.113883.3.239.9:100000000001",
-            "2.16.840.1.113883.3.239.9:100000000001, 100000000001"})
-    @DisplayName("should refuse a second row and name the existing entry when the clinician has the organisation in the other notation")
-    void shouldRefuseSecondRow_whenClinicianHasOrganisationInOtherNotation(String submitted, String stored)
-            throws Exception {
-        // An inactive entry counts too: reactivating it is the way to give the organisation back.
-        List<OneIdUaoAuthority> rows = List.of(existing("999997", stored, "FAKE Clinic", false, false));
-        when(dao.findAllOrdered()).thenReturn(rows);
-        when(dao.findByProviderNoAndUaoUpi(any(), any())).thenReturn(Optional.empty());
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, "save", "999997", submitted, "FAKE Clinic again");
-
-            String result = action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            assertThat(scenario.request.getAttribute("oneIdUaoError")).isEqualTo(
-                    "This provider already has this organization, entered as " + stored
-                            + ". Update or deactivate that entry instead.");
-            assertThat(scenario.request.getAttribute("oneIdUaoSuccess")).isNull();
-            assertThat(scenario.request.getAttribute("oneIdUaoList")).isSameAs(rows);
-            verifyNothingWritten();
-        }
-    }
-
-    @Test
-    @DisplayName("should save a new row when only another clinician, or another organisation, matches")
-    void shouldSaveNewRow_whenOtherNotationBelongsToAnotherClinicianOrOrganisation() throws Exception {
-        when(dao.findAllOrdered()).thenReturn(List.of(
-                existing("999996", "2.16.840.1.113883.3.239.9:100000000001", "Another clinician", false, true),
-                existing("999997", "2.16.840.1.113883.3.239.9:100000000002", "Another organisation", false, true)));
-        when(dao.findByProviderNoAndUaoUpi(any(), any())).thenReturn(Optional.empty());
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, "save", "999997", "100000000001", "FAKE Clinic");
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(scenario.request.getAttribute("oneIdUaoError")).isNull();
-            assertThat(scenario.request.getAttribute("oneIdUaoSuccess")).isEqualTo(Boolean.TRUE);
-            verify(dao).persist(any(OneIdUaoAuthority.class));
-        }
-    }
-
-    @Test
-    @DisplayName("should save a new authority with the trimmed fields, the actor and the time, and audit it")
-    void shouldSaveANewAuthority_whenNoRowExistsForThePair() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, "save", " 999997 ", " fake-upi ", " FAKE Clinic ");
-            scenario.request.setParameter("defaultAuthority", "TRUE");
-            Instant before = Instant.now();
-
-            String result = action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            ArgumentCaptor<OneIdUaoAuthority> saved = ArgumentCaptor.forClass(OneIdUaoAuthority.class);
-            verify(dao).persist(saved.capture());
-            verify(dao, never()).merge(any(OneIdUaoAuthority.class));
-            OneIdUaoAuthority row = saved.getValue();
-            assertThat(row.getProviderNo()).isEqualTo("999997");
-            assertThat(new String(row.getUaoUpiExact(), StandardCharsets.UTF_8)).isEqualTo("fake-upi");
-            assertThat(row.getFriendlyName()).isEqualTo("FAKE Clinic");
-            assertThat(row.isDefaultAuthority()).isTrue();
-            assertThat(row.isActive()).isTrue();
-            assertThat(row.getUpdatedBySecurityNo()).isEqualTo(OneIdActionScenario.SECURITY_NO);
-            assertThat(row.getUpdatedAt()).isBetween(before, Instant.now());
-            verify(dao).findByProviderNoAndUaoUpi(eq("999997"), aryEq("fake-upi".getBytes(StandardCharsets.UTF_8)));
-            verifyNoInteractions(grantDao, queueDao);
-        }
-    }
-
-    @Test
-    @DisplayName("should audit a save with the deployment, the operation, the clinician, the actor, the address and both states")
-    void shouldAuditTheSave_whenAnAuthorityIsSaved() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
-            Security clinician = mock(Security.class);
-            when(clinician.getSecurityNo()).thenReturn(4711);
-            when(securityDao.findByProviderNo("999997")).thenReturn(List.of(clinician));
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            verify(audit).recordInTransaction(DEPLOYMENT, "ONEID_UAO_UPDATED", "SUCCESS", "save", 4711,
-                    OneIdActionScenario.SECURITY_NO, null, OneIdActionScenario.REMOTE_ADDR, null,
-                    "provider=999997;org=fake-upi;before=(none);"
-                            + "after=(active=true,default=false,name=\"FAKE Clinic\")");
-            assertThat(scenario.request.getAttribute("oneIdUaoSuccess")).isEqualTo(Boolean.TRUE);
-            assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("REF-3");
-        }
+        assertThat(pages.shown("oneIdUaoError"))
+                .isEqualTo("Provider number, UAO UPI, and friendly name are required.");
+        assertThat(pages.shown("oneIdUaoSuccess")).isNull();
+        verifyNoInteractions(changes);
     }
 
     @ParameterizedTest(name = "defaultAuthority=\"{0}\" gives {1}")
-    @CsvSource({"true,true", "TRUE,true", "false,false", "yes,false", "1,false"})
-    @DisplayName("should make a new authority the default only when defaultAuthority is true in any case")
-    void shouldSetTheDefaultFlag_whenDefaultAuthorityIsTrueInAnyCase(String raw, boolean expected) throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
-            scenario.request.setParameter("defaultAuthority", raw);
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            ArgumentCaptor<OneIdUaoAuthority> saved = ArgumentCaptor.forClass(OneIdUaoAuthority.class);
-            verify(dao).persist(saved.capture());
-            assertThat(saved.getValue().isDefaultAuthority()).isEqualTo(expected);
+    @CsvSource(value = {"true,true", "TRUE,true", "false,false", "NULL,false"}, nullValues = "NULL")
+    @DisplayName("should save the trimmed values, the default only when it is ticked, and who did it")
+    void shouldSaveTheTrimmedValues_forTheAdministrator(String ticked, boolean expected) throws Exception {
+        Map<String, String> form = form(" 999997 ", " fake-upi ", " FAKE Clinic ");
+        if (ticked != null) {
+            form.put("defaultAuthority", ticked);
         }
+
+        submit("Save", form);
+
+        verify(changes).save(ASSIGNMENT, "FAKE Clinic", expected, AUTHOR);
+        assertThat(pages.shown("oneIdUaoSuccess")).isEqualTo(Boolean.TRUE);
+        assertThat(pages.shown("oneIdSupportRef")).isEqualTo("REF-3");
+        assertThat(pages.shown("oneIdUaoError")).isNull();
+        assertThat(pages.shown("oneIdUaoErrorKey")).isNull();
     }
 
-    @ParameterizedTest(name = "active=\"{0}\" gives {1}")
-    @CsvSource(value = {"NULL,true", "true,true", "yes,true", "'',true", "false,false", "FALSE,false"},
-            nullValues = "NULL")
-    @DisplayName("should make a new authority active unless active is false in any case")
-    void shouldSetTheActiveFlag_whenActiveIsNotFalse(String raw, boolean expected) throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
-            if (raw != null) {
-                scenario.request.setParameter("active", raw);
-            }
+    @Test
+    @DisplayName("should deactivate the trimmed pair, which needs no friendly name")
+    void shouldDeactivateTheTrimmedPair_forTheAdministrator() throws Exception {
+        submit("Deactivate", form(" 999997 ", " fake-upi ", null));
 
-            action(scenario).execute(scenario.request, scenario.response);
+        verify(changes).deactivate(ASSIGNMENT, AUTHOR);
+        assertThat(pages.shown("oneIdUaoSuccess")).isEqualTo(Boolean.TRUE);
+        assertThat(pages.shown("oneIdSupportRef")).isEqualTo("REF-4");
+    }
 
-            ArgumentCaptor<OneIdUaoAuthority> saved = ArgumentCaptor.forClass(OneIdUaoAuthority.class);
-            verify(dao).persist(saved.capture());
-            assertThat(saved.getValue().isActive()).isEqualTo(expected);
+    @Test
+    @DisplayName("should list the organisations after the change, not before it")
+    void shouldListTheOrganisations_afterTheChange() throws Exception {
+        submit("Save", form("999997", "fake-upi", "FAKE Clinic"));
+
+        InOrder order = inOrder(changes, dao);
+        order.verify(changes).save(any(), anyString(), anyBoolean(), any());
+        order.verify(dao).findAllOrdered();
+    }
+
+    @ParameterizedTest(name = "{0} is told as {1}")
+    @CsvSource({"PROVIDER_UNKNOWN,oneid.admin.uao.error.providerUnknown",
+            "UAO_UPI_TOO_LONG,oneid.admin.uao.error.uaoUpiTooLong",
+            "FRIENDLY_NAME_TOO_LONG,oneid.admin.uao.error.friendlyNameTooLong",
+            "ASSIGNMENT_NOT_FOUND,oneid.admin.uao.error.assignmentNotFound"})
+    @DisplayName("should say why a change was refused")
+    void shouldTellTheReason_whenTheChangeIsRefused(Refusal refusal, String key) throws Exception {
+        when(changes.save(any(), anyString(), anyBoolean(), any())).thenReturn(new Outcome(null, refusal, null));
+        when(changes.deactivate(any(), any())).thenReturn(new Outcome(null, refusal, null));
+
+        for (String operation : List.of("Save", "Deactivate")) {
+            submit(operation, form("999997", "fake-upi", "FAKE Clinic"));
+
+            assertThat(pages.shown("oneIdUaoErrorKey")).isEqualTo(key);
+            assertThat(pages.shown("oneIdUaoSuccess")).isNull();
         }
     }
 
     @Test
-    @DisplayName("should record a save without an operation under the reason code save")
-    void shouldAuditAsSave_whenNoOperationIsSent() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, null, "999997", "fake-upi", "FAKE Clinic");
+    @DisplayName("should name the entry that has the organisation in the other notation")
+    void shouldNameTheExistingEntry_whenTheOrganisationIsThereInTheOtherNotation() throws Exception {
+        when(changes.save(any(), anyString(), anyBoolean(), any()))
+                .thenReturn(new Outcome(null, Refusal.IN_OTHER_NOTATION, "100000000001"));
 
-            action(scenario).execute(scenario.request, scenario.response);
+        submit("Save", form("999997", "2.16.840.1.113883.3.239.9:100000000001", "FAKE Clinic"));
 
-            verify(audit).recordInTransaction(eq(DEPLOYMENT), eq("ONEID_UAO_UPDATED"), eq("SUCCESS"), eq("save"), any(), any(),
-                    any(), any(), any(), anyString());
-        }
-    }
-
-    @Test
-    @DisplayName("should update an existing authority in place and persist no new row")
-    void shouldUpdateInPlace_whenARowExistsForThePair() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            OneIdUaoAuthority row = existing("999997", "fake-upi", "Old name", false, true);
-            when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
-            post(scenario, "save", "999997", "fake-upi", "New name");
-            scenario.request.setParameter("defaultAuthority", "true");
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            verify(dao).merge(row);
-            verify(dao, never()).persist(any(OneIdUaoAuthority.class));
-            assertThat(row.getFriendlyName()).isEqualTo("New name");
-            assertThat(row.isDefaultAuthority()).isTrue();
-            assertThat(row.isActive()).isTrue();
-            assertThat(row.getUpdatedBySecurityNo()).isEqualTo(OneIdActionScenario.SECURITY_NO);
-            assertThat(row.getUpdatedAt()).isNotNull();
-            verifyNoInteractions(grantDao, queueDao);
-        }
-    }
-
-    @Test
-    @DisplayName("should revoke that provider's browser grants for the UAO and release held cleanups when a save turns an active authority off")
-    void shouldRevokeTheGrants_whenASaveTurnsAnActiveAuthorityOff() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            OneIdUaoAuthority row = existing("999997", "fake-upi", "Name", true, true);
-            when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
-            post(scenario, "save", "999997", "fake-upi", "Name");
-            scenario.request.setParameter("active", "false");
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(row.isActive()).isFalse();
-            byte[] deployment = DEPLOYMENT.getBytes(StandardCharsets.UTF_8);
-            verify(grantDao).revokeByDeploymentProviderAndUao(
-                    aryEq(deployment), eq("999997"), eq("fake-upi"), any(Instant.class));
-            // Only the revoked grants' tokens are sent for revocation at ONE ID; queueing the
-            // deployment's would end every other user's connection.
-            verify(queueDao).transitionHeldToPendingByRevokedProviderAndUao(
-                    aryEq(deployment), eq("999997"), eq("fake-upi"), any(Instant.class));
-            verify(queueDao, never()).transitionHeldToPendingByDeployment(any(), any());
-        }
-    }
-
-    @Test
-    @DisplayName("should revoke nothing when a save leaves an authority that was already off off")
-    void shouldRevokeNothing_whenASaveKeepsAnInactiveAuthorityOff() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            OneIdUaoAuthority row = existing("999997", "fake-upi", "Name", false, false);
-            when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
-            post(scenario, "save", "999997", "fake-upi", "Name");
-            scenario.request.setParameter("active", "false");
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            verify(dao).merge(row);
-            verifyNoInteractions(grantDao, queueDao);
-        }
-    }
-
-    @Test
-    @DisplayName("should revoke nothing when a save keeps an active authority on")
-    void shouldRevokeNothing_whenASaveKeepsAnActiveAuthorityOn() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            OneIdUaoAuthority row = existing("999997", "fake-upi", "Name", false, true);
-            when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
-            post(scenario, "save", "999997", "fake-upi", "Name");
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            verifyNoInteractions(grantDao, queueDao);
-        }
-    }
-
-    // ---- deactivate ----
-
-    @Test
-    @DisplayName("should deactivate an existing authority, keep its name and default flag, and revoke its grants")
-    void shouldDeactivateInPlace_whenARowExistsForThePair() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            OneIdUaoAuthority row = existing("999997", "fake-upi", "Kept name", true, true);
-            when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
-            post(scenario, "deactivate", "999997", "fake-upi", null);
-
-            String result = action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            assertThat(row.isActive()).isFalse();
-            assertThat(row.getFriendlyName()).isEqualTo("Kept name");
-            assertThat(row.isDefaultAuthority()).isTrue();
-            assertThat(row.getUpdatedBySecurityNo()).isEqualTo(OneIdActionScenario.SECURITY_NO);
-            verify(dao).merge(row);
-            verify(dao, never()).persist(any(OneIdUaoAuthority.class));
-            byte[] deployment = DEPLOYMENT.getBytes(StandardCharsets.UTF_8);
-            verify(grantDao).revokeByDeploymentProviderAndUao(
-                    aryEq(deployment), eq("999997"), eq("fake-upi"), any(Instant.class));
-            // Only the revoked grants' tokens are sent for revocation at ONE ID; queueing the
-            // deployment's would end every other user's connection.
-            verify(queueDao).transitionHeldToPendingByRevokedProviderAndUao(
-                    aryEq(deployment), eq("999997"), eq("fake-upi"), any(Instant.class));
-            verify(queueDao, never()).transitionHeldToPendingByDeployment(any(), any());
-            verify(audit).recordInTransaction(eq(DEPLOYMENT), eq("ONEID_UAO_UPDATED"), eq("SUCCESS"), eq("deactivate"), any(),
-                    any(), any(), any(), any(), anyString());
-        }
-    }
-
-    @Test
-    @DisplayName("should save nothing and say so when a deactivate names a pair that does not exist")
-    void shouldSaveNothing_whenADeactivateNamesAPairThatDoesNotExist() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, "deactivate", "999997", "fake-upi", null);
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(scenario.request.getAttribute("oneIdUaoErrorKey"))
-                    .isEqualTo("oneid.admin.uao.error.assignmentNotFound");
-            assertThat(scenario.request.getAttribute("oneIdUaoList")).isSameAs(listed);
-            verifyNothingWritten();
-        }
-    }
-
-    @ParameterizedTest(name = "operation=\"{0}\" is handled as a save")
-    @ValueSource(strings = {"delete", "Save", "DEACTIVATE", "deactivate "})
-    @DisplayName("should handle an operation that is not exactly save or deactivate as a save, which needs a friendly name")
-    void shouldHandleAsASave_whenTheOperationIsNotExactlySaveOrDeactivate(String operation) throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, operation, "999997", "fake-upi", null);
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(scenario.request.getAttribute("oneIdUaoError"))
-                    .isEqualTo("Provider number, UAO UPI, and friendly name are required.");
-            verifyNothingWritten();
-        }
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, operation, "999997", "fake-upi", "FAKE Clinic");
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            verify(dao).persist(any(OneIdUaoAuthority.class));
-            assertThat(scenario.request.getAttribute("oneIdUaoError")).isNull();
-        }
-    }
-
-    @Test
-    @DisplayName("should keep an existing authority's friendly name when a request with no operation sends none")
-    void shouldKeepTheFriendlyName_whenAnExistingRowIsUpdatedWithNoOperationAndNoName() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            OneIdUaoAuthority row = existing("999997", "fake-upi", "Old name", false, true);
-            when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
-            post(scenario, null, "999997", "fake-upi", null);
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(row.getFriendlyName()).isEqualTo("Old name");
-            verifyNothingWritten();
-        }
-    }
-
-    @Test
-    @DisplayName("should treat a lower-case post as a POST because the method is compared ignoring case")
-    void shouldTreatALowerCasePostAsAPost_whenTheMethodIsCompared() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("post")) {
-            scenario.grantOnly(CONFIG, "w");
-            post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
-
-            String result = action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            assertThat(scenario.response.getStatus()).isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            verify(dao).persist(any(OneIdUaoAuthority.class));
-        }
-    }
-
-    @Test
-    @DisplayName("should record the actor and the time when an authority is deactivated")
-    void shouldRecordTheTime_whenAnAuthorityIsDeactivated() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            OneIdUaoAuthority row = existing("999997", "fake-upi", "Kept name", true, true);
-            when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
-            post(scenario, "deactivate", "999997", "fake-upi", null);
-            Instant before = Instant.now();
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(row.getUpdatedAt()).isBetween(before, Instant.now());
-            assertThat(row.getUpdatedBySecurityNo()).isEqualTo(OneIdActionScenario.SECURITY_NO);
-        }
-    }
-
-    @Test
-    @DisplayName("should clear the default flag of an existing authority when an update does not send defaultAuthority")
-    void shouldClearTheDefaultFlag_whenAnUpdateSendsNoDefaultAuthority() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            OneIdUaoAuthority row = existing("999997", "fake-upi", "Name", true, true);
-            when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
-            post(scenario, "save", "999997", "fake-upi", "Name");
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(row.isDefaultAuthority()).isFalse();
-            assertThat(row.isActive()).isTrue();
-        }
-    }
-
-    @Test
-    @DisplayName("should treat DEACTIVATE in capitals as an ordinary update that keeps an active authority active")
-    void shouldKeepTheAuthorityActive_whenTheOperationIsDeactivateInCapitals() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            scenario.grantOnly(CONFIG, "w");
-            OneIdUaoAuthority row = existing("999997", "fake-upi", "Name", false, true);
-            when(dao.findByProviderNoAndUaoUpi(eq("999997"), any(byte[].class))).thenReturn(Optional.of(row));
-            post(scenario, "DEACTIVATE", "999997", "fake-upi", "Name");
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(row.isActive()).isTrue();
-            verify(dao).merge(row);
-            verifyNoInteractions(grantDao, queueDao);
-        }
+        assertThat(pages.shown("oneIdUaoError")).isEqualTo("This provider already has this organization, entered as "
+                + "100000000001. Update or deactivate that entry instead.");
+        assertThat(pages.shown("oneIdUaoSuccess")).isNull();
     }
 }

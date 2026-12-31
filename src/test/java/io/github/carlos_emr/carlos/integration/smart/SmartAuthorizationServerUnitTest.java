@@ -58,8 +58,8 @@ import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestEndpointDispatc
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
-import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController;
-import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchForm;
+import io.github.carlos_emr.carlos.integration.smart.web.SmartLaunchController;
+import io.github.carlos_emr.carlos.integration.smart.web.SmartLaunchForm;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartExpiryService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
@@ -496,7 +496,8 @@ class SmartAuthorizationServerUnitTest {
             var firstGrant = authService.authenticateBearerToken(firstToken, "first-active").grantId();
             var firstLaunchHashes = List.copyOf(launchesByHash.keySet());
             String secondToken = issueSessionToken(second, "second");
-            newController(io.github.carlos_emr.carlos.login.LogoutController.class).logout(request, new MockHttpServletResponse());
+            newController(io.github.carlos_emr.carlos.login.LogoutController.class).logout(request, new MockHttpServletResponse(),
+                    new org.springframework.ui.ExtendedModelMap());
 
             assertThat(departing.isInvalid()).isTrue();
             assertThat(sessions.getRegisteredSession(42)).isSameAs(local ? second.getSession() : null);
@@ -573,19 +574,17 @@ class SmartAuthorizationServerUnitTest {
         request.setSecure(true);
         staff.setSession(request.getSession());
         request.getSession().setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
-        var action = new CreateSmartLaunchController(securityInfoManager, providerOf(launchService));
-        CreateSmartLaunchForm form = new CreateSmartLaunchForm();
-        form.setDemographicNo(1001);
+        var action = new SmartLaunchController(securityInfoManager, providerOf(launchService));
+        var form = new SmartLaunchForm(1001, null);
         String handle;
         var denied = new MockHttpServletResponse();
-        PageRequests.answer(action, "execute", securityInfoManager, request, denied, form);
+        action.launch(form, PageRequests.noProblems(), staff, request, denied);
         assertThat(denied.getStatus()).isEqualTo(403);
-        verify(securityInfoManager).hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", (String) null);
         assertThat(launchesByHash).isEmpty();
         request.getSession().setAttribute(
                 io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);
         var response = new MockHttpServletResponse();
-        PageRequests.answer(action, "execute", securityInfoManager, request, response, form);
+        action.launch(form, PageRequests.noProblems(), staff, request, response);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         var launch = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());

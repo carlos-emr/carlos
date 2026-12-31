@@ -7,29 +7,37 @@
 package io.github.carlos_emr.carlos.login;
 
 import jakarta.servlet.http.Cookie;
-import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Unit coverage for logout cleanup that is security-sensitive but independent of the page shown afterwards.
@@ -40,11 +48,13 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class LogoutControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
+    private ExtendedModelMap model;
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest("GET", "/logout");
+        request = new MockHttpServletRequest("POST", "/logout");
         response = new MockHttpServletResponse();
+        model = new ExtendedModelMap();
     }
 
     @Test
@@ -57,9 +67,9 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setAttribute(PendingMfaChallenges.TOKEN_ATTR, token);
 
         try {
-            String result = newController(LogoutController.class).logout(request, response);
+            String result = signOut();
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
+            assertThat(result).isEqualTo("redirect:/index");
             assertThat(session.isInvalid()).isTrue();
             assertThat(PendingMfaChallengeCache.getInstance().peek(token)).isNull();
         } finally {
@@ -76,7 +86,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setDomain("example.test");
         request.setCookies(session, new Cookie("drawdata", "x"));
 
-        newController(LogoutController.class).logout(request, response);
+        signOut();
 
         assertThat(response.getCookies())
                 .extracting(Cookie::getName, Cookie::getPath, Cookie::getValue, Cookie::getMaxAge)
@@ -102,7 +112,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         request.setContextPath("");
         request.setCookies(new Cookie("JSESSIONID", "session-id"));
 
-        newController(LogoutController.class).logout(request, response);
+        signOut();
 
         assertThat(response.getCookies())
                 .extracting(Cookie::getName, Cookie::getPath, Cookie::getMaxAge, Cookie::getSecure,
@@ -121,9 +131,9 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "direct-handle");
         session.setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, "step-up-handle");
 
-        String result = newController(LogoutController.class).logout(request, response);
+        String result = signOut();
 
-        assertThat(result).isEqualTo("brokerLogoutDeferred");
+        assertThat(result).isEqualTo("login/logout");
         assertThat(session.isInvalid()).isTrue();
         verify(logoutService).handleFullCarlosLogout(
                 eq("step-up-handle"), eq("direct-handle"), any(), eq(request), eq(response), any());
@@ -139,7 +149,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setAttribute("user", "999998");
         session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "direct-handle");
 
-        newController(LogoutController.class).logout(request, response);
+        signOut();
 
         verify(logoutService).handleFullCarlosLogout(
                 eq("direct-handle"), isNull(), any(), eq(request), eq(response), any());
@@ -151,7 +161,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(io.github.carlos_emr.carlos.managers.UserSessionManager.class);
         var smartRevocation = createAndRegisterMock(
                 io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
-        var beanFactory = org.mockito.Mockito.mock(org.springframework.beans.factory.BeanFactory.class);
+        var beanFactory = mock(org.springframework.beans.factory.BeanFactory.class);
         when(beanFactory.containsBean("smartGrantRevocationCollaborator")).thenReturn(true);
         springUtilsMock.when(io.github.carlos_emr.carlos.utility.SpringUtils::getBeanFactory)
                 .thenReturn(beanFactory);
@@ -162,8 +172,8 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, sec);
         session.setAttribute("user", "999998");
 
-        assertThat(newController(LogoutController.class).logout(request, response)).isEqualTo(PageSupport.SUCCESS);
-        org.mockito.Mockito.verifyNoInteractions(smartRevocation);
+        assertThat(signOut()).isEqualTo("redirect:/index");
+        verifyNoInteractions(smartRevocation);
     }
 
     @Test
@@ -174,11 +184,11 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new IllegalStateException("FAKE database failure"));
         MockHttpSession session = oneIdSession();
 
-        assertThat(newController(LogoutController.class).logout(request, response)).isEqualTo("brokerLogoutDeferred");
+        assertThat(signOut()).isEqualTo("login/logout");
 
         assertThat(session.isInvalid()).isTrue();
-        assertThat(request.getAttribute("logoutCompleted")).isEqualTo(Boolean.TRUE);
-        assertThat(request.getAttribute("oneIdBrokerLogoutDeferred")).isEqualTo(Boolean.TRUE);
+        assertThat(model.get("logoutCompleted")).isEqualTo(Boolean.TRUE);
+        assertThat(model.get("oneIdBrokerLogoutDeferred")).isEqualTo(Boolean.TRUE);
     }
 
     @Test
@@ -189,18 +199,69 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new OneIdLogoutService.FullLogoutOutcome(true, null, false, "REVOKED"));
         oneIdSession();
 
-        assertThat(newController(LogoutController.class).logout(request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute("oneIdBrokerLogoutDeferred")).isNull();
+        assertThat(signOut()).isEqualTo("redirect:/index");
+        assertThat(model).isEmpty();
     }
 
     @Test
-    @DisplayName("should keep the request attributes of the ONE ID notice by forwarding to the logout page")
-    void shouldForwardToLogoutPage_forDeferredBrokerLogoutResult() {
-        PageRoutes.Route logout = PageRoutes.of("/logout");
+    @DisplayName("should end the session when the audit log cannot be written")
+    void shouldEndTheSession_whenAuditLogFails() {
+        MockHttpSession session = (MockHttpSession) request.getSession(true);
+        session.setAttribute("user", "999998");
 
-        // The redirect of the ordinary logout would drop the attributes.
-        assertThat(logout.page("brokerLogoutDeferred")).isEqualTo("/WEB-INF/jsp/login/logout.jsp");
-        assertThat(logout.outcomes()).containsEntry("success", "redirect:/index");
+        logActionMock.when(() -> LogAction.addLog(anyString(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("FAKE database failure"));
+
+        try (var written = LogCapture.forLogger(LogoutController.class)) {
+            assertThat(signOut()).isEqualTo("redirect:/index");
+
+            assertThat(written.messages()).singleElement().asString()
+                    .contains("A sign-out is missing in the audit log", "IllegalStateException").doesNotContain("FAKE database failure");
+        }
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should show the ONE ID notice on the logout page, because a redirect would lose it")
+    void shouldForwardToTheNotice_forOneIdSessionThatStaysOpen() throws Exception {
+        OneIdLogoutService logoutService = createAndRegisterMock(OneIdLogoutService.class);
+        when(logoutService.handleFullCarlosLogout(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new OneIdLogoutService.FullLogoutOutcome(true, null, true, "PENDING_RETRY"));
+        createAndRegisterMock(SecurityInfoManager.class);
+
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(LogoutController.class)) {
+            request = pages.request("POST", "/logout");
+            oneIdSession();
+
+            assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/login/logout.jsp");
+
+            assertThat(request.getAttribute("logoutCompleted")).isEqualTo(true);
+            assertThat(request.getAttribute("oneIdBrokerLogoutDeferred")).isEqualTo(true);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"POST, sessionTimeout, 302", "POST, unknown, 302", "GET, , 405"})
+    @DisplayName("should sign out with a POST only, and whatever else it carries")
+    void shouldSignOut_forEveryPost(String verb, String leftOver, int status) throws Exception {
+        createAndRegisterMock(SecurityInfoManager.class);
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(LogoutController.class)) {
+            request = pages.request(verb, "/logout");
+            MockHttpSession session = (MockHttpSession) request.getSession(true);
+            if (leftOver != null) {
+                request.setParameter("method", leftOver);
+            }
+
+            MockHttpServletResponse answer = pages.send(request);
+
+            assertThat(answer.getStatus()).isEqualTo(status);
+            assertThat(answer.getRedirectedUrl()).isEqualTo(status == 302 ? "/carlos/index" : null);
+            assertThat(session.isInvalid()).isEqualTo(status == 302);
+        }
+    }
+
+    private String signOut() {
+        return newController(LogoutController.class).logout(request, response, model);
     }
 
     private MockHttpSession oneIdSession() {

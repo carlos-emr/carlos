@@ -165,13 +165,9 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             adminSec.setProviderNo("999998");
             when(securityManager.find(actor, 42)).thenReturn(adminSec);
 
-            request.setMethod("POST");
-            request.setParameter("method", MfaController.METHOD_RESET_MFA);
-            request.setParameter("securityId", "42");
-            MfaController mfaAction = new MfaController(
-                    securityManager, securityInfoManager, revocations, targetValidator);
+            MfaController mfaAction = new MfaController(securityManager, revocations, targetValidator);
 
-            assertThatThrownBy(() -> mfaAction.execute(request, response))
+            assertThatThrownBy(() -> mfaAction.reset(42, actor, request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
             verifyNoInteractions(revocations);

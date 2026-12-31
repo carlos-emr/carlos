@@ -159,52 +159,6 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     static Stream<Arguments> unconditionalMutators() {
         return Stream.of(
-                // Ontario DHDR (issue #3983): a search logs a transaction and keeps a printable
-                // result, a printout reads that result, and saving a default writes a preference.
-                // Search and print check _rx read for the named patient before the method, so a
-                // GET without one is refused with SecurityException; the default declares _rx read
-                // and asks for _pref write itself.
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SearchDhdrController", "_rx", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.PrintDhdrHistoryController", "_rx", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSearchDefaultController", "_rx", "r"),
-                // DHDR consent override: each checks _rx read for the named patient and then
-                // refuses any method but POST. The session check writes nothing, but it is POST
-                // only like the other four, so it is listed with them.
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrConsentDecisionController", "_rx", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SubmitDhdrConsentContextController", "_rx", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletAttemptController", "_rx", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletOutcomeController", "_rx", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.CheckDhdrConsentSessionController", "_rx", "r"),
-                // DHDR administration: saving the settings checks _admin.dhdr.config write first.
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSettingsController", "_admin.dhdr.config", "w"),
-                // OntarioMD OLIS v4.4 clinician & admin POST-only mutators.
-                Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.ExecuteOlisQueryController", "_lab", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.ImportOlisResultController", "_lab", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.RecordOlisConsentDecisionController", "_lab", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.SubmitOlisConsentContextController", "_lab", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.RecordOlisViewletAttemptController", "_lab", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.RecordOlisViewletOutcomeController", "_lab", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.SaveOlisSettingsController", "_admin.olis", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.TriggerOlisPollController", "_admin.olis", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.AcknowledgeOlisAlertController", "_admin.olis", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.UploadOlisNomenclatureController", "_admin.olis", "w"),
-                // Ontario eReferral-eConsult & SMART-on-FHIR v2.0 clinician & admin POST-only mutators (Track 2 Batch 11c).
-                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController", "_con", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController", "_con", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController", "_con", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController", "_con", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController", "_admin.ereferral", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessageController", "_admin.ereferral", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController", "_demographic", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfigController", "_admin.smart", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientController", "_admin.smart", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKeyController", "_admin.smart", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController", "_admin.smart", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController", "_admin.smart", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledController", "_admin.smart", "w"),
-                // Fetching hospital reports asks the HRM server and stores what is new. The hrm package
-                // is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
-                Arguments.of("io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReportsController", "_hrm", "r"),
                 // Invoice prints stamp a "Printed" comment on each bill, so all three routes are
                 // POST-only (#7154 F8); the two dedicated routes inherit BillingInvoiceController's gate.
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceController", "_billing", "r"),
@@ -277,19 +231,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController",
                         "_edoc", "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.integration.dhir.SubmitImmunizationController",
-                        "_prevention", "w"),
-                // --- login ---
-                // LogoutController is in io.github.carlos_emr.carlos.login, which is not yet in
-                // IN_SCOPE_PACKAGE_PREFIXES, so the discovery scan won't auto-find it.
-                // Registered explicitly here because it is an unconditional mutator:
-                // session.invalidate() and cookie deletion fire on every POST regardless of params.
-                // No hasPrivilege() is called (see LogoutController.execute() for why), so the
-                // privilege-tuple fields below are left as empty strings — the contract assertion
-                // skips the privilege check when hasPrivilege is never invoked.
-                Arguments.of("io.github.carlos_emr.carlos.login.LogoutController", "", ""),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsOnBehalfController",
+                        "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController#fileForColleagues",
                         "_lab",
                         "w"),
                 // --- appointment ---
@@ -638,47 +580,32 @@ class MutatorActionGetRejectionContractUnitTest {
             Arguments.of("io.github.carlos_emr.carlos.documentManager.actions.AddEditDocumentController",
                     "_edoc", "w"),
             // --- HRM ---
-                // Every dispatch on this route mutates (comments, description, sign-off, patient
-                // and
-                // provider matching, category, sub-class) and none of its `method` values match
-                // HttpMethodGuardFilter's mutation vocabulary, so a GET reached the DAOs with no
-                // CSRF
-                // token at all until the gate was added. The gate runs before authorization.
+                // Every address changes the report: comments, description, sign-off, patient and
+                // provider matching, category, sub-class.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController",
                         "_hrm",
                         "w"),
                 // --- lab ---
                 // Rewrites a lab's patient routing and, with Provider Linking Rules on, routes it
-                // to the
-                // patient's MRP. Its only caller posts; the mds package is not in
-                // IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
+                // to the patient's MRP. Its only caller posts.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.mds.pageUtil.PatientMatchController",
+                        "io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController#match",
                         "_lab",
                         "w"),
                 // Clears a lab's patient routing and archives the readings it filed to the chart
-                // (#6214). Its only caller posts; the lab.ca.all.pageUtil package is not in
-                // IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
+                // (#6214). Its only caller posts.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.UnlinkDemographicController",
+                        "io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController#unlink",
                         "_lab",
                         "u"),
                 // Send to MRP: routes a document or lab into the patient's MRP's inbox. Every
                 // caller posts.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.mds.pageUtil.SendMostResponProvController",
+                        "io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController#sendToMostResponsibleProvider",
                         "_lab",
                         "w"),
                 // --- integration / shared outcomes dashboard ---
-                // Publishes provider indicator metrics to the shared outcomes dashboard: one
-                // outbound HTTP POST per metric set (#5335). The integration.dashboard package is
-                // not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly. Its only caller
-                // posts (sharedOutcomesDashboard.jsp).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardController",
-                        "_dashboardDisplay",
-                        "r"),
                 // --- providers ---
                 // Preferences > View groups > Delete (#4515): removes the ticked group memberships.
                 Arguments.of(
@@ -822,9 +749,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.form.engine.web.ExportFormsController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
-                    // UploadLoginTextControllerUnitTest covers read-only GET and mutation-intent
-                    // rejection.
-                    "io.github.carlos_emr.carlos.login.UploadLoginTextController",
                     // Legacy encounter forms: every save must be POST; only
                     // submit=graph/printAll/printAllJasperReport read
                     // and permit GET. Focused GET/HEAD cases in FrmControllerMethodGuardUnitTest.
@@ -923,11 +847,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Email: only method=setResolved mutates; covered by
                     // ManageEmailsControllerUnitTest.
                     "io.github.carlos_emr.carlos.email.admin.ManageEmailsController",
-                    // Security/MFA: execute() renders a view on a bare GET; only the
-                    // method=resetMfa dispatch
-                    // (a privileged reset of another account's MFA) is POST-only (see
-                    // MfaControllerUnitTest).
-                    "io.github.carlos_emr.carlos.security.MfaController",
                     // BPMH form: method=save and method=print store the form and must be POST;
                     // opening it permits GET.
                     // Focused GET/HEAD cases in BpmhFormRetrieveControllerUnitTest.
@@ -975,17 +894,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Read-only.
                     // ECHART HISTORY: the shared report gate plus the patient's record
                     // restrictions. Read-only.
-                    "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistoryController",
-                    // DHDR consent unblock report: reads only. It accepts POST so that a patient's
-                    // last name is posted, never put in an address; other methods get 405.
-                    "io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrConsentReportController",
-                    // OLIS consent override report: reads only; accepts POST so last name never enters URLs.
-                    "io.github.carlos_emr.carlos.integration.olis.web.ViewOlisConsentReportController",
-                    // OLIS report PDF stream: reads only; accepts GET (by labNo) or POST (payload).
-                    "io.github.carlos_emr.carlos.integration.olis.web.PrintOlisReportController",
-                    // Ontario eReferral/eConsult consolidated PDF packet streams: read-only GET downloads.
-                    "io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketController",
-                    "io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController");
+                    "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistoryController");
 
     /**
      * Package prefixes for fully audited slices currently in scope for this
@@ -1007,16 +916,11 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final List<String> IN_SCOPE_PACKAGE_PREFIXES =
             List.of(
-                    // DHDR (issue #3983): new slice; its nine POST actions (the search and its
-                    // printout among them) are registered above, the consent report is a read-only
-                    // gate, and its GET pages (history, resume, settings, transaction log, Rx links)
-                    // change nothing.
+                    // DHDR (issue #3983).
                     "io.github.carlos_emr.carlos.integration.dhdr.web.",
-                    // OntarioMD OLIS v4.4: 10 POST-only mutators registered above, 2 GET/POST read
-                    // gates in NON_MUTATOR_GATES, 4 GET-only views and the GET-only code lookup.
+                    // OLIS: each change has a POST handler of its own.
                     "io.github.carlos_emr.carlos.integration.olis.web.",
-                    // Ontario eReferral-eConsult & SMART-on-FHIR v2.0 (Track 2 Batch 11c): 9 POST-only
-                    // mutators registered above, 2 read-only PDF downloads, and GET View*/Resume* pages.
+                    // eReferral, eConsult and SMART on FHIR: each change has a POST handler of its own.
                     "io.github.carlos_emr.carlos.integration.ereferral.web.",
                     "io.github.carlos_emr.carlos.integration.smart.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.",
@@ -1050,7 +954,6 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> IN_SCOPE_EXPLICIT_CLASSES =
             Set.of(
-                    "io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReportsController",
                     // Ontario invoice print routes (#7154 F8), registered in unconditionalMutators().
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoiceController",
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoicePrintController",
@@ -1066,17 +969,16 @@ class MutatorActionGetRejectionContractUnitTest {
                     // The facility / PMmodule / commn admin dispatchers register explicitly (conditional mutators).
                     "io.github.carlos_emr.carlos.commn.web.ClinicManageController",
                     "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
-                    "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsOnBehalfController",
+                    "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController",
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
                     "io.github.carlos_emr.carlos.admin.web.ApiClientController",
                     "io.github.carlos_emr.carlos.admin.web.ClinicNumberController",
                     "io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRulesController",
-                    "io.github.carlos_emr.carlos.mds.pageUtil.PatientMatchController",
-                    "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.UnlinkDemographicController",
+                    "io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController",
                     // BC billing administration is not in IN_SCOPE_PACKAGE_PREFIXES; the WCB
                     // correction registers explicitly.
                     "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController",
-                    "io.github.carlos_emr.carlos.mds.pageUtil.SendMostResponProvController",
+                    "io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingUpdateBillingController",
@@ -1113,11 +1015,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.fax.admin.ManageFaxesController",
                     "io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController",
                     "io.github.carlos_emr.carlos.email.admin.ManageEmailsController",
-                    // security slice: MfaController's resetMfa is a POST-only privileged
-                    // mutation; the security
-                    // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly
-                    // (conditional mutator).
-                    "io.github.carlos_emr.carlos.security.MfaController",
                     // email slice: EmailSendController is the only gated mutator so far; the email
                     // package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
@@ -1291,12 +1188,6 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Map<String, String[]> FILTER_LISTED_ROUTE_PRIVILEGES =
             Map.ofEntries(
-                    Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController",
-                            new String[] {"", ""}),
-                    Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmController",
-                            new String[] {"_oneid.use", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController",
-                            new String[] {"", ""}),
                     Map.entry("io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                             new String[] {"_rx", "u"}),
                     Map.entry("io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController",

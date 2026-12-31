@@ -38,13 +38,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.mds.pageUtil.ReportMacroController;
+import io.github.carlos_emr.carlos.mds.pageUtil.LabMacroForm;
+import io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -56,22 +55,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("web")
 class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
     private static final Path PROJECT_ROOT = Path.of(System.getProperty("user.dir"));
-    private static final Path REPORT_MACRO_ACTION = PROJECT_ROOT.resolve(
-            "src/main/java/io/github/carlos_emr/carlos/mds/pageUtil/ReportMacroController.java");
-
-    @Test
-    @DisplayName("should set JSON content type before report macro writes")
-    void shouldSetJsonContentType_beforeReportMacroWrites() throws IOException {
-        String source = Files.readString(REPORT_MACRO_ACTION, StandardCharsets.UTF_8);
-
-        int contentTypeIndex = source.indexOf("response.setContentType(JSON_CONTENT_TYPE);");
-        int firstWriteIndex = source.indexOf("response.getWriter().write");
-
-        assertThat(source).contains("application/json; charset=UTF-8");
-        assertThat(contentTypeIndex).isNotNegative();
-        assertThat(firstWriteIndex).isNotNegative();
-        assertThat(contentTypeIndex).isLessThan(firstWriteIndex);
-    }
 
     @Test
     @DisplayName("should emit UTF-8 JSON for report macro")
@@ -79,11 +62,9 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/oscarMDS/RunMacro");
         MockHttpServletResponse response = new MockHttpServletResponse();
         response.setCharacterEncoding(StandardCharsets.ISO_8859_1.name());
-        request.setParameter("name", "東京");
         addLoggedInInfo(request);
 
         SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        registerMock(TicklerDao.class, mock(TicklerDao.class));
         registerMock(TicklerAttachmentService.class, mock(TicklerAttachmentService.class));
         UserPropertyDAO userPropertyDAO = createAndRegisterMock(UserPropertyDAO.class);
         UserProperty macroProperty = new UserProperty();
@@ -93,7 +74,8 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(userPropertyDAO.getProp(eq("999998"), eq(UserProperty.LAB_MACRO_JSON))).thenReturn(macroProperty);
 
-        assertThat(newController(ReportMacroController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        newController(ReportStatusUpdateController.class).runMacro(
+                new LabMacroForm("東京", "169", "HL7", "1", null), LoggedInInfo.getLoggedInInfoFromSession(request), response);
 
         assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
         assertThat(response.getCharacterEncoding()).isEqualTo(StandardCharsets.UTF_8.name());

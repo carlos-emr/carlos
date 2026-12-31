@@ -160,7 +160,7 @@ class RootEntryRedirectFilterUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/closenreload", "/errorpage", "/failure", "/loginfailed", "/logoutPage", "/securityError"})
+    @ValueSource(strings = {"/errorpage", "/failure", "/loginfailed", "/logoutPage", "/securityError"})
     @DisplayName("should pass public utility pages through to their controllers")
     void shouldPassPublicUtilityPages_throughToTheirControllers(String publicPath) throws Exception {
         when(request.getContextPath()).thenReturn("/carlos");
@@ -174,7 +174,7 @@ class RootEntryRedirectFilterUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/closenreload", "/errorpage", "/failure", "/loginfailed", "/securityError"})
+    @ValueSource(strings = {"/errorpage", "/failure", "/loginfailed", "/securityError"})
     @DisplayName("should leave the HTTP method of public utility pages to their controllers")
     void shouldNotEnforceMethodGuard_forPublicUtilityPages(String publicPath) throws Exception {
         when(request.getContextPath()).thenReturn("/carlos");

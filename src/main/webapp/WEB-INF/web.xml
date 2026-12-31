@@ -594,6 +594,8 @@
         <url-pattern>/</url-pattern>
         <url-pattern>/eform/efmformrtl_templates.jsp</url-pattern>
         <url-pattern>/library/eforms/signatureControl.jsp</url-pattern>
+        <!-- The clinic's pictures of the sign-in page: they are not files of the application. -->
+        <url-pattern>/loginResource/*</url-pattern>
     </servlet-mapping>
 
     <!-- The files a browser may load, by the container's file servlet. A file of any other type
@@ -888,16 +890,6 @@
 	     </user-data-constraint>
     </security-constraint>
 	
-	<servlet>
-		<servlet-name>LoginResourceAction</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.login.LoginResourceAction</servlet-class>
-	</servlet>
-	
-	<servlet-mapping>
-		<servlet-name>LoginResourceAction</servlet-name>
-		<url-pattern>/loginResource/*</url-pattern>
-	</servlet-mapping>
-
 	<servlet>
 		<servlet-name>FhirSmartTerminalServlet</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.integration.smart.web.FhirSmartTerminalServlet</servlet-class>

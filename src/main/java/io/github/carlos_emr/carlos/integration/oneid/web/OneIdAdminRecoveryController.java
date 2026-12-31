@@ -22,289 +22,221 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
-import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
-import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
-import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkException;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService;
-import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountNameResolver;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdNotificationOutboxService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdSupervisedLinkService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.ObjectProvider;
-
-import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Emergency account recovery and bulk-maintenance action ({@code GET|POST /admin/oneId/recovery})
- * gated strictly by {@code _admin.oneid.recovery w} (§7.2): supports emergency admin unlink with
- * mandatory allowlisted non-PHI operational reason code and "Disable &amp; Reconcile Links", and lets
- * the operator confirm another person's first ONE ID link ({@link OneIdSupervisedLinkService}) and
- * send again the security notices whose automatic delivery was given up.
+ * The page for accounts that cannot use ONE ID as usual: an administrator confirms another person's first link,
+ * removes a link, ends all links after a restored database, or has a security notice sent that was given up.
+ * Every change shows the page again with its outcome.
+ *
+ * <p>Removing one link and ending all of them need the reason first. It is one of a few codes, never a text, because
+ * it is stored in the history and in the audit.</p>
  *
  * @since 2026-12-05
  */
-@PageController
-public class OneIdAdminRecoveryController extends OneIdControllerSupport {
+@Controller
+@OnlyInProvince(Province.ONTARIO)
+public class OneIdAdminRecoveryController {
 
-    private static final long serialVersionUID = 1L;
-    private static final Logger logger = MiscUtils.getLogger();
+    private static final Set<String> REASON_CODES = Set.of(
+            "CREDENTIAL_LOST", "ACCOUNT_COMPROMISE", "STAFF_DEPARTURE", "POST_CDS_RECONCILE", "ADMIN_RECOVERY");
+    private static final String REASON_REQUIRED = "A valid operational recovery reason code must be selected.";
+    private static final String ERROR = "oneIdRecoveryError";
+    private static final String ERROR_KEY = "oneIdRecoveryErrorKey";
+    private static final String SUCCESS = "oneIdRecoverySuccess";
+    private static final String SUPPORT_REF = "oneIdSupportRef";
 
-    /** Allowlisted non-PHI operational reason codes for emergency recovery and bulk reconciliation. */
-    public static final Set<String> ALLOWED_RECOVERY_REASON_CODES = Set.of(
-            "CREDENTIAL_LOST",
-            "ACCOUNT_COMPROMISE",
-            "STAFF_DEPARTURE",
-            "POST_CDS_RECONCILE",
-            "ADMIN_RECOVERY");
-
-    private final OneIdFeatureAvailability availability;
-    private final SecurityInfoManager securityInfoManager;
-    private final ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader;
-    private final ObjectProvider<OneIdAccountLinkDao> accountLinkDao;
-    private final ObjectProvider<OneIdAccountLinkService> accountLinkService;
+    // The services need the key of the ONE ID store, so each is created with the first request that uses it.
+    private final ObjectProvider<OneIdProfileRuntimeLoader> profiles;
+    private final ObjectProvider<OneIdAccountLinkService> linkService;
     private final ObjectProvider<OneIdLifecycleInvalidationService> lifecycleService;
-    private final ObjectProvider<OneIdSupervisedLinkService> supervisedLinkService;
-    private final ObjectProvider<OneIdAccountNameResolver> nameResolver;
-    private final ObjectProvider<OneIdNotificationOutboxService> notificationOutboxService;
-    private final ObjectProvider<OneIdSecurityAuditService> auditService;
+    private final ObjectProvider<OneIdSupervisedLinkService> supervisedLinks;
+    private final ObjectProvider<OneIdNotificationOutboxService> notices;
+    private final ObjectProvider<OneIdSecurityAuditService> audit;
+    private final ObjectProvider<OneIdRecoveryPageLoader> page;
 
     public OneIdAdminRecoveryController(
-            OneIdFeatureAvailability availability,
-            SecurityInfoManager securityInfoManager,
-            ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader,
-            ObjectProvider<OneIdAccountLinkDao> accountLinkDao,
-            ObjectProvider<OneIdAccountLinkService> accountLinkService,
+            ObjectProvider<OneIdProfileRuntimeLoader> profiles,
+            ObjectProvider<OneIdAccountLinkService> linkService,
             ObjectProvider<OneIdLifecycleInvalidationService> lifecycleService,
-            ObjectProvider<OneIdSupervisedLinkService> supervisedLinkService,
-            ObjectProvider<OneIdAccountNameResolver> nameResolver,
-            ObjectProvider<OneIdNotificationOutboxService> notificationOutboxService,
-            ObjectProvider<OneIdSecurityAuditService> auditService) {
-        this.availability = availability;
-        this.securityInfoManager = securityInfoManager;
-        this.runtimeLoader = runtimeLoader;
-        this.accountLinkDao = accountLinkDao;
-        this.accountLinkService = accountLinkService;
+            ObjectProvider<OneIdSupervisedLinkService> supervisedLinks,
+            ObjectProvider<OneIdNotificationOutboxService> notices,
+            ObjectProvider<OneIdSecurityAuditService> audit,
+            ObjectProvider<OneIdRecoveryPageLoader> page) {
+        this.profiles = profiles;
+        this.linkService = linkService;
         this.lifecycleService = lifecycleService;
-        this.supervisedLinkService = supervisedLinkService;
-        this.nameResolver = nameResolver;
-        this.notificationOutboxService = notificationOutboxService;
-        this.auditService = auditService;
+        this.supervisedLinks = supervisedLinks;
+        this.notices = notices;
+        this.audit = audit;
+        this.page = page;
     }
 
-    @GetOrPostMapping("/admin/oneId/recovery")
-    @RequiresPrivilege(value = "_admin.oneid.recovery", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/admin/oneid/recovery.jsp")
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
-        LoggedInInfo info = requirePrivilege(securityInfoManager, req, OneIdPrivileges.ADMIN_RECOVERY, "w");
-
-        applySensitiveHeaders(resp);
-
-        String method = req.getMethod();
-        boolean isGet = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
-        boolean isPost = "POST".equalsIgnoreCase(method);
-        if (isGet && (req.getParameter("operation") != null || req.getParameter("targetSecurityNo") != null)) {
-            resp.setHeader("Allow", "POST");
-            resp.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        if (!availability.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, availability);
-        }
-
-        OneIdProfileRuntimeLoader loader = runtimeLoader.getObject();
-        String deploymentId = loader.getTrustRoots().getDeploymentId();
-        Integer actorSecNo = info.getLoggedInSecurity() != null ? info.getLoggedInSecurity().getSecurityNo() : null;
-
-        if (isPost && "confirmLink".equals(req.getParameter("operation"))) {
-            confirmLink(req, info, actorSecNo, activeConfig(loader));
-        } else if (isPost && "retryNotification".equals(req.getParameter("operation"))) {
-            retryNotification(req, deploymentId, actorSecNo);
-        } else if (isPost) {
-            String op = req.getParameter("operation");
-            String rawReason = req.getParameter("reason");
-            String normalizedReason = rawReason == null ? null : rawReason.trim().toUpperCase(Locale.ROOT);
-            if (normalizedReason == null || !ALLOWED_RECOVERY_REASON_CODES.contains(normalizedReason)) {
-                req.setAttribute("oneIdRecoveryError", "A valid operational recovery reason code must be selected.");
-            } else if ("disableAndReconcile".equals(op)) {
-                OneIdLifecycleInvalidationService lifeSvc = lifecycleService.getObject();
-                OneIdLifecycleInvalidationService.ReconciliationSummary summary =
-                        lifeSvc.disableAndReconcileLinks(actorSecNo, normalizedReason, req.getRemoteAddr());
-                req.setAttribute("oneIdRecoverySuccess", Boolean.TRUE);
-                req.setAttribute("oneIdReconcileSummary", summary);
-                req.setAttribute("oneIdSupportRef", summary.supportRef());
-            } else if ("emergencyUnlink".equals(op)) {
-                Integer targetSecNo = parsePositiveInt(req.getParameter("targetSecurityNo"));
-                if (targetSecNo == null) {
-                    req.setAttribute("oneIdRecoveryError", "Valid target security_no is required.");
-                } else {
-                    emergencyUnlink(req, info, deploymentId, targetSecNo, normalizedReason);
-                }
-            }
-        }
-
-        OneIdAccountLinkDao linkDao = accountLinkDao.getObject();
-        List<OneIdAccountLink> links = linkDao.findAllByDeploymentId(OneIdExactBytes.toUtf8Bytes(deploymentId));
-        req.setAttribute("oneIdActiveLinks", links);
-        req.setAttribute("oneIdAccountNames", nameResolver.getObject()
-                .describe(links.stream().map(OneIdAccountLink::getSecurityNo).toList()));
-        showWaitingLinks(req, loader, actorSecNo);
-        showUnsentNotices(req, deploymentId);
-        return SUCCESS;
+    @GetMapping(value = "/admin/oneId/recovery", params = "!operation")
+    @RequiresPrivilege(value = OneIdPrivileges.ADMIN_RECOVERY, level = SecurityInfoManager.WRITE)
+    public String show(LoggedInInfo user, Model model, HttpServletResponse response) {
+        return page(user, model, response);
     }
 
-    /** Cuts the ONE ID link of an account; the page says why when that is refused. */
-    private void emergencyUnlink(
-            HttpServletRequest req, LoggedInInfo info, String deploymentId, Integer targetSecNo, String reasonCode) {
+    /** Confirms another person's first link; the page says why when that is refused. */
+    @PostMapping("/admin/oneId/recoveryConfirmLink")
+    @RequiresPrivilege(value = OneIdPrivileges.ADMIN_RECOVERY, level = SecurityInfoManager.WRITE)
+    public String confirmLink(@ModelAttribute OneIdSupervisedLinkForm form, LoggedInInfo user, Model model,
+            HttpServletRequest request, HttpServletResponse response) {
+        String errorKey = confirm(form, user, model, request.getRemoteAddr());
+        if (errorKey != null) {
+            model.addAttribute(ERROR_KEY, errorKey);
+        }
+        return page(user, model, response);
+    }
+
+    /** Puts a notice that was given up back in the queue; the next delivery run sends it. */
+    @PostMapping("/admin/oneId/recoveryRetryNotification")
+    @RequiresPrivilege(value = OneIdPrivileges.ADMIN_RECOVERY, level = SecurityInfoManager.WRITE)
+    public String retryNotification(@RequestParam(required = false) Long outboxId, LoggedInInfo user, Model model,
+            HttpServletRequest request, HttpServletResponse response) {
+        String deploymentId = deploymentId();
+        Optional<Integer> account = notices.getObject().requeueExhaustedNotification(deploymentId, outboxId);
+        if (account.isEmpty()) {
+            model.addAttribute(ERROR_KEY, "oneid.admin.recovery.notices.ended");
+        } else {
+            String ref = audit.getObject().record(deploymentId, "ONEID_NOTICE_REQUEUED", "SUCCESS", "ADMIN_RETRY",
+                    account.get(), securityNo(user), null, request.getRemoteAddr(), null, "outboxId=" + outboxId);
+            model.addAttribute("oneIdNoticeQueued", Boolean.TRUE);
+            model.addAttribute(SUPPORT_REF, ref);
+        }
+        return page(user, model, response);
+    }
+
+    /** Switches ONE ID off and ends every link, for example after a database was restored. */
+    @PostMapping("/admin/oneId/recoveryDisableAndReconcile")
+    @RequiresPrivilege(value = OneIdPrivileges.ADMIN_RECOVERY, level = SecurityInfoManager.WRITE)
+    public String disableAndReconcile(@RequestParam(required = false) String reason, LoggedInInfo user, Model model,
+            HttpServletRequest request, HttpServletResponse response) {
+        String reasonCode = reasonCode(reason);
+        if (reasonCode == null) {
+            model.addAttribute(ERROR, REASON_REQUIRED);
+        } else {
+            OneIdLifecycleInvalidationService.ReconciliationSummary summary = lifecycleService.getObject()
+                    .disableAndReconcileLinks(securityNo(user), reasonCode, request.getRemoteAddr());
+            model.addAttribute(SUCCESS, Boolean.TRUE);
+            model.addAttribute("oneIdReconcileSummary", summary);
+            model.addAttribute(SUPPORT_REF, summary.supportRef());
+        }
+        return page(user, model, response);
+    }
+
+    /** Removes the link of one account; the page says why when that is refused. */
+    @PostMapping("/admin/oneId/recoveryEmergencyUnlink")
+    @RequiresPrivilege(value = OneIdPrivileges.ADMIN_RECOVERY, level = SecurityInfoManager.WRITE)
+    public String emergencyUnlink(@RequestParam(required = false) Integer targetSecurityNo,
+            @RequestParam(required = false) String reason, LoggedInInfo user, Model model,
+            HttpServletRequest request, HttpServletResponse response) {
+        String reasonCode = reasonCode(reason);
+        if (reasonCode == null) {
+            model.addAttribute(ERROR, REASON_REQUIRED);
+        } else if (targetSecurityNo == null || targetSecurityNo <= 0) {
+            model.addAttribute(ERROR, "Valid target security_no is required.");
+        } else {
+            unlink(targetSecurityNo, reasonCode, user, model, request.getRemoteAddr());
+        }
+        return page(user, model, response);
+    }
+
+    private static String reasonCode(String reason) {
+        String code = reason == null ? "" : reason.trim().toUpperCase(Locale.ROOT);
+        return REASON_CODES.contains(code) ? code : null;
+    }
+
+    private void unlink(Integer account, String reasonCode, LoggedInInfo user, Model model, String clientIp) {
         try {
             // The history already names the event an emergency unlink; the reason is the selected code alone.
-            String ref = accountLinkService.getObject().unlinkAccount(
-                    new OneIdAccountLinkService.UnlinkRequest(
-                            deploymentId,
-                            targetSecNo,
-                            info.getLoggedInSecurity() != null ? info.getLoggedInSecurity().getSecurityNo() : null,
-                            info.getLoggedInProviderNo(),
-                            true,
-                            null,
-                            reasonCode,
-                            null,
-                            req.getRemoteAddr()));
-            req.setAttribute("oneIdRecoverySuccess", Boolean.TRUE);
-            req.setAttribute("oneIdSupportRef", ref);
+            String ref = linkService.getObject().unlinkAccount(new OneIdAccountLinkService.UnlinkRequest(
+                    deploymentId(), account, securityNo(user), user.getLoggedInProviderNo(), true, null, reasonCode,
+                    null, clientIp));
+            model.addAttribute(SUCCESS, Boolean.TRUE);
+            model.addAttribute(SUPPORT_REF, ref);
         } catch (OneIdAccountLinkException refused) {
-            req.setAttribute("oneIdRecoveryErrorKey",
+            model.addAttribute(ERROR_KEY,
                     refused.getReason() == OneIdAccountLinkException.Reason.LINK_NOT_FOUND
                             ? "oneid.admin.recovery.unlink.noLink"
                             : "oneid.admin.recovery.unlink.refused");
         }
     }
 
-    /** Puts a notice that was given up back in the queue; the next delivery run sends it. */
-    private void retryNotification(HttpServletRequest req, String deploymentId, Integer actorSecNo) {
-        Long outboxId = parsePositiveLong(req.getParameter("outboxId"));
-        Optional<Integer> affectedSecNo = notificationOutboxService.getObject()
-                .requeueExhaustedNotification(deploymentId, outboxId);
-        if (affectedSecNo.isEmpty()) {
-            req.setAttribute("oneIdRecoveryErrorKey", "oneid.admin.recovery.notices.ended");
-            return;
+    /** @return the key of the text that says why nothing was confirmed; {@code null} after a confirmation */
+    private String confirm(OneIdSupervisedLinkForm form, LoggedInInfo user, Model model, String clientIp) {
+        Optional<OneIdProfileConfig> settings = activeSettings();
+        Integer administrator = securityNo(user);
+        if (settings.isEmpty() || administrator == null) {
+            return "oneid.admin.recovery.linkRequest.ended";
         }
-        String ref = auditService.getObject().record(
-                deploymentId, "ONEID_NOTICE_REQUEUED", "SUCCESS", "ADMIN_RETRY", affectedSecNo.get(), actorSecNo,
-                null, resolveClientIp(req), null, "outboxId=" + outboxId);
-        req.setAttribute("oneIdNoticeQueued", Boolean.TRUE);
-        req.setAttribute("oneIdSupportRef", ref);
-    }
-
-    private void showUnsentNotices(HttpServletRequest req, String deploymentId) {
-        try {
-            req.setAttribute("oneIdUnsentNotices",
-                    notificationOutboxService.getObject().findUnsentNotices(deploymentId));
-        } catch (RuntimeException unreadable) {
-            // The other functions of the page do not depend on the notices.
-            logger.warn("ONE ID recovery page could not read the unsent notices: {}",
-                    unreadable.getClass().getSimpleName());
-            req.setAttribute("oneIdUnsentNoticesUnreadable", Boolean.TRUE);
+        if (!form.ownOneIdSeen()) {
+            return "oneid.admin.recovery.linkRequest.tickRequired";
         }
-    }
-
-    private void showWaitingLinks(HttpServletRequest req, OneIdProfileRuntimeLoader loader, Integer actorSecNo) {
+        OneIdSupervisedLinkService.ConfirmationResult result;
         try {
-            Optional<OneIdProfileConfig> activeConfig = activeConfig(loader);
-            if (activeConfig.isPresent()) {
-                req.setAttribute("oneIdWaitingLinks",
-                        supervisedLinkService.getObject()
-                                .findWaitingLinks(activeConfig.get(), actorSecNo));
+            result = supervisedLinks.getObject().confirm(settings.get(),
+                    new OneIdSupervisedLinkService.ConfirmationRequest(form.attemptId(), form.checkCode(),
+                            form.notificationEmail(), administrator, user.getLoggedInProviderNo(), clientIp));
+        } catch (OneIdAccountLinkException refused) {
+            if (refused.getReason() != OneIdAccountLinkException.Reason.VERIFIED_CONTACT_REQUIRED) {
+                throw refused;
             }
-        } catch (RuntimeException unreadable) {
-            // An emergency unlink has to work while the ONE ID settings or keys are damaged.
-            logger.warn("ONE ID recovery page could not read the waiting link requests: {}",
-                    unreadable.getClass().getSimpleName());
-            req.setAttribute("oneIdWaitingLinksUnreadable", Boolean.TRUE);
+            return "oneid.admin.recovery.linkRequest.addressRequired";
         }
-    }
-
-    private static Optional<OneIdProfileConfig> activeConfig(OneIdProfileRuntimeLoader loader) {
-        return loader.loadActiveProfile().map(OneIdProfileRuntimeLoader.LoadedProfile::config);
-    }
-
-    /** Confirms another person's waiting link request; the page shows why when that is refused. */
-    private void confirmLink(
-            HttpServletRequest req, LoggedInInfo info, Integer actorSecNo, Optional<OneIdProfileConfig> activeConfig) {
-        String errorKey;
-        if (activeConfig.isEmpty() || actorSecNo == null) {
-            errorKey = "oneid.admin.recovery.linkRequest.ended";
-        } else if (!"true".equals(req.getParameter("ownOneIdSeen"))) {
-            errorKey = "oneid.admin.recovery.linkRequest.tickRequired";
-        } else {
-            try {
-                OneIdSupervisedLinkService.ConfirmationResult result =
-                        supervisedLinkService.getObject().confirm(
-                                activeConfig.get(),
-                                new OneIdSupervisedLinkService.ConfirmationRequest(
-                                        parsePositiveLong(req.getParameter("attemptId")),
-                                        req.getParameter("checkCode"),
-                                        req.getParameter("notificationEmail"),
-                                        actorSecNo,
-                                        info.getLoggedInProviderNo(),
-                                        resolveClientIp(req)));
-                errorKey = switch (result.outcome()) {
-                    case CONFIRMED -> null;
-                    case REQUEST_ENDED -> "oneid.admin.recovery.linkRequest.ended";
-                    case OWN_REQUEST -> "oneid.admin.recovery.linkRequest.ownRequest";
-                    case WRONG_CHECK_CODE -> "oneid.admin.recovery.linkRequest.wrongCode";
-                };
-                if (errorKey == null) {
-                    req.setAttribute("oneIdLinkRequestConfirmed", Boolean.TRUE);
-                    req.setAttribute("oneIdSupportRef", result.supportRef());
-                }
-            } catch (OneIdAccountLinkException refused) {
-                if (refused.getReason() != OneIdAccountLinkException.Reason.VERIFIED_CONTACT_REQUIRED) {
-                    throw refused;
-                }
-                errorKey = "oneid.admin.recovery.linkRequest.addressRequired";
+        return switch (result.outcome()) {
+            case CONFIRMED -> {
+                model.addAttribute("oneIdLinkRequestConfirmed", Boolean.TRUE);
+                model.addAttribute(SUPPORT_REF, result.supportRef());
+                yield null;
             }
-        }
-        if (errorKey != null) {
-            req.setAttribute("oneIdRecoveryErrorKey", errorKey);
-        }
+            case REQUEST_ENDED -> "oneid.admin.recovery.linkRequest.ended";
+            case OWN_REQUEST -> "oneid.admin.recovery.linkRequest.ownRequest";
+            case WRONG_CHECK_CODE -> "oneid.admin.recovery.linkRequest.wrongCode";
+        };
     }
 
-    private static Long parsePositiveLong(String raw) {
-        try {
-            long value = raw == null ? 0 : Long.parseLong(raw.trim());
-            return value > 0 ? value : null;
-        } catch (NumberFormatException e) {
-            return null;
-        }
+    private String page(LoggedInInfo user, Model model, HttpServletResponse response) {
+        OneIdWebReplies.applySensitiveHeaders(response);
+        model.addAllAttributes(page.getObject().load(deploymentId(), this::activeSettings, securityNo(user)));
+        return "admin/oneid/recovery";
     }
 
-    private static Integer parsePositiveInt(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            int val = Integer.parseInt(raw.trim());
-            return val > 0 ? val : null;
-        } catch (NumberFormatException e) {
-            return null;
-        }
+    private Optional<OneIdProfileConfig> activeSettings() {
+        return profiles.getObject().loadActiveProfile().map(OneIdProfileRuntimeLoader.LoadedProfile::config);
+    }
+
+    private String deploymentId() {
+        return profiles.getObject().getTrustRoots().getDeploymentId();
+    }
+
+    private static Integer securityNo(LoggedInInfo user) {
+        return user.getLoggedInSecurity() == null ? null : user.getLoggedInSecurity().getSecurityNo();
     }
 }

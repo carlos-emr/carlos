@@ -62,7 +62,7 @@ public final class CdsImportMaintenanceFilter implements Filter {
                     "/forcepasswordresetSubmit",
                     "/csrfguard",
                     "/mfa/loginMfa",
-                    "/securityRecord/mfa",
+                    "/securityRecord/mfaReset",
                     "/form/importUpload",
                     "/form/cdsUpload",
                     "/form/cdsUploadBegin",

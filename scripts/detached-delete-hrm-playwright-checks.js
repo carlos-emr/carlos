@@ -5,8 +5,8 @@
  * HRM report viewer that no other check drives.
  * User path: Schedule > Search > Master Record > E-Chart > HRM Documents heading (ViewDocList
  *   popup) > report (Display) > Add Comment, then "(Delete this comment)"; Assigned Providers >
- *   "(remove)" beside the second provider (hospitalReportManager/Modify method=deleteComment /
- *   removeProvider, both POST JSON).
+ *   "(remove)" beside the second provider (hospitalReportManager/ModifyDeleteComment and
+ *   ModifyRemoveProvider, both POST JSON).
  * Asserts: Add Comment stores exactly one HRMDocumentComment row and the reopened report lists
  * it; Delete answers "Success", soft-deletes exactly that row (deleted=1, row kept) and the
  * reopened report no longer lists it; (remove) answers "Success", deletes exactly the second

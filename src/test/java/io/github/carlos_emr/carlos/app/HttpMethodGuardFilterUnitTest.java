@@ -175,8 +175,10 @@ class HttpMethodGuardFilterUnitTest {
 
     @ParameterizedTest(name = "{0} requires POST")
     @ValueSource(strings = {
-            "/oneId/login", "/oneId/connect", "/oneId/linkStart", "/oneId/disconnect",
+            "/oneId/login", "/oneId/connect", "/oneId/linkStart", "/oneId/linkCancel", "/oneId/disconnect",
             "/oneId/unlink", "/oneId/backchannelLogout",
+            "/admin/smart/revokeGrantsAll", "/admin/smart/revokeGrantsFromOneId",
+            "/admin/smart/revokeGrantsOfClient", "/admin/smart/revokeGrantsOfProvider",
             "/dhdr/search", "/dhdr/print", "/dhdr/searchDefault", "/dhdr/consentDecision",
             "/dhdr/consentContext", "/dhdr/viewletAttempt", "/dhdr/viewletOutcome", "/dhdr/consentSession",
             "/admin/dhdr/settings/save", "/admin/TriggerHrmPoll", "/admin/AcknowledgeHrmAlert"
@@ -655,7 +657,7 @@ class HttpMethodGuardFilterUnitTest {
 
     /**
      * Mixed-method actions name most of their writes with a compound value (the provider preference
-     * saves, the program and staff editors, the HRM report changes): each counts as the verb it starts
+     * saves, the program and staff editors): each counts as the verb it starts
      * with. Every page that sends one of these sends it by POST, so only GET and HEAD are refused.
      */
     @Nested
@@ -682,7 +684,7 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should block HEAD with a compound mutator method")
         void shouldBlock_forHeadWithCompoundMutatorMethod() throws Exception {
             when(request.getMethod()).thenReturn("HEAD");
-            when(request.getRequestURI()).thenReturn("/carlos/hospitalReportManager/Modify");
+            when(request.getRequestURI()).thenReturn("/carlos/setProviderStaleDate");
             when(request.getParameter("method")).thenReturn("updateCategory");
 
             filter.doFilter(request, response, chain);

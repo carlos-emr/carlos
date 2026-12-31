@@ -88,18 +88,6 @@ public final class DhdrWebReplies {
     }
 
     /**
-     * Sends a bare error status with the sensitive headers.
-     *
-     * @param response HttpServletResponse the reply
-     * @param status   int the HTTP status
-     * @throws IOException when the reply cannot be written
-     */
-    public static void sendError(HttpServletResponse response, int status) throws IOException {
-        applySensitiveHeaders(response);
-        response.sendError(status);
-    }
-
-    /**
      * Publishes a fresh nonce for the page's inline blocks and sets the page's policy (plan
      * section 10): scripts only from CARLOS itself or carrying the nonce, frames only from the
      * listed origins, no plugins and no {@code <base>} elsewhere. There is deliberately no

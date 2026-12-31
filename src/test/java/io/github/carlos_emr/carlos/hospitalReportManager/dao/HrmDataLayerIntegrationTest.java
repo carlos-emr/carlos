@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.hospitalReportManager.dao;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao.PatientSearch;
@@ -35,6 +36,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubCla
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
@@ -541,6 +543,28 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
         link.setTimeAssigned(new Date());
         hrmDocumentToDemographicDao.persist(link);
         return link;
+    }
+
+    /** The provider opens the report in one window while the sign-off of another window is stored. */
+    @Test
+    void shouldMarkOnlyTheRowsOfTheProvider_withoutTouchingTheirSignOff() {
+        int report = persistDocument("FAKE-FAC", "fake-viewed.xml", new Date(400_000L), null).getId();
+        HRMDocumentToProvider unread = persistProviderRoute(report, "999201", 0, null);
+        HRMDocumentToProvider second = persistProviderRoute(report, "999201", 0, null);
+        HRMDocumentToProvider colleague = persistProviderRoute(report, "999202", 0, null);
+        entityManager.flush();
+        entityManager.createQuery("UPDATE HRMDocumentToProvider p SET p.signedOff = 1 WHERE p.id = :id")
+                .setParameter("id", unread.getId()).executeUpdate();
+
+        HrmProviderRoutingService routing = new HrmProviderRoutingService(hrmDocumentToProviderDao, null, null);
+        routing.markViewed(report, "999201");
+        routing.markViewed(report, " ");
+        assertThat(hrmDocumentToProviderDao.markViewed(report, "999201")).as("a second visit").isZero();
+
+        entityManager.clear();
+        assertThat(hrmDocumentToProviderDao.findByHrmDocumentId(report))
+                .extracting(HRMDocumentToProvider::getId, HRMDocumentToProvider::getViewed, HRMDocumentToProvider::getSignedOff)
+                .containsExactly(tuple(unread.getId(), 1, 1), tuple(second.getId(), 1, 0), tuple(colleague.getId(), 0, 0));
     }
 
     private HRMDocumentToProvider persistProviderRoute(

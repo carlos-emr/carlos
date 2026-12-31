@@ -160,13 +160,12 @@ test('405 is what the contract actually does, not a guess', () => {
   assert.equal(EXPECTED_STATUS, 405);
   assert.match(CONTRACT, /SC_METHOD_NOT_ALLOWED|405/);
   // And the addresses really answer that way rather than throwing: the page servlet refuses a method that an
-  // address does not declare. Only these declare GET as well, and refuse it in the handler.
-  const refusingThemselves = ['/oscarMDS/FileLabsOnBehalf'];
+  // address does not declare. No address of these classes declares GET.
   const mutators = new Set(unconditionalMutatorClasses());
   const alsoGet = pageRoutes()
     .filter(({ controller, methods }) => mutators.has(controller) && methods.join() !== 'POST')
     .map(({ address }) => address);
-  assert.deepEqual(alsoGet.filter((address) => !refusingThemselves.includes(address)), []);
+  assert.deepEqual(alsoGet, []);
 });
 
 test('each wrong status is explained as what it means, not just as "not 405"', () => {

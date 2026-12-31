@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.dhdr.assembler;
 
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrResumeViewModel;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
@@ -36,7 +35,6 @@ import java.util.Objects;
  * @since 2026-12-08
  */
 @Service
-@Lazy
 public class DhdrResumeViewModelAssembler {
 
     /** How old the window's note may be and still be used, in minutes. */
