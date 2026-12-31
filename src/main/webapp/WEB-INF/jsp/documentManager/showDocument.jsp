@@ -603,11 +603,7 @@
                     <legend><fmt:message key="inboxmanager.document.PatientMsg"/><span
                             id="assignedPId_<%=docId%>"><% if (isLinkedToDemographic) { %><carlos:encode value='${demoName}' context="html"/><% } else { %><fmt:message key="inboxmanager.document.PatientNotAssigned"/><% } %></span></legend>
                     <table>
-                        <tr>
-                            <td><fmt:message key="inboxmanager.document.DocumentUploaded"/></td>
-                            <td><carlos:encode value='<%= curdoc.getDateTimeStamp() %>' context="html"/>
-                            </td>
-                        </tr>
+                        <%@ include file="/WEB-INF/jsp/documentManager/documentContentDate.jspf" %>
                         <tr>
                             <td><fmt:message key="inboxmanager.document.ContentType"/></td>
                             <td><carlos:encode value='<%= contentType %>' context="html"/>
