@@ -63,6 +63,16 @@ public class PreventionReportDisplay implements Comparable {
      */
     public static final String STATE_UNREADABLE = "Could not be read";
 
+    public static final String STATE_UNKNOWN_STATUS = "Status not known";
+
+    /** Keep the same restrictions on recall and billing as an unreadable chart. */
+    public static PreventionReportDisplay unknownStatus(Integer demographicNo) {
+        PreventionReportDisplay row = unreadable(demographicNo);
+        row.state = STATE_UNKNOWN_STATUS;
+        row.color = "yellow";
+        return row;
+    }
+
     public static final String STATE_ELIGIBILITY_REVIEW = "Eligibility requires review";
 
     /** Preserve the known dose history without assigning an eligibility or billing outcome. */

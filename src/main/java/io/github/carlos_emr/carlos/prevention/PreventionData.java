@@ -513,13 +513,18 @@ public class PreventionData {
         return records;
     }
 
+    /** The report read succeeded, but it cannot infer an outcome or recommend follow-up. */
+    public static final class UnknownStatusException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+    }
+
     public static ArrayList<Map<String, Object>> getExactPreventionData(LoggedInInfo loggedInInfo,
             String preventionType, Integer demographicId) {
         ArrayList<Map<String, Object>> rows = getPreventionData(loggedInInfo, preventionType, demographicId, true);
         requireExactDateMaps(rows);
         // Reports that assume a known status must not count an unclassified import as a dose.
         if (rows.stream().anyMatch(row -> "-1".equals(row.get("refused")))) {
-            throw new PreventionSourceUnavailableException(new IllegalStateException("Unknown prevention status"));
+            throw new UnknownStatusException();
         }
         return rows;
     }

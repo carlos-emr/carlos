@@ -81,6 +81,9 @@ public class MammogramReport implements PreventionReport {
             ArrayList<Map<String, Object>> prevs;
             try {
                 prevs = PreventionData.getExactPreventionData(loggedInInfo, "MAM", demo);
+            } catch (PreventionData.UnknownStatusException unknown) {
+                returnReport.add(PreventionReportDisplay.unknownStatus(demo));
+                continue;
             } catch (PreventionSourceUnavailableException unavailable) {
                 // One unreadable chart must neither abort the report nor vanish from it: the
                 // patient is listed as "could not be read" and counted for the page's notice.

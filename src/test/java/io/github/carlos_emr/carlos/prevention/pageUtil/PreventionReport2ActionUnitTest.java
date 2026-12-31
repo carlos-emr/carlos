@@ -203,7 +203,7 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
         java.util.ArrayList<PreventionReportDisplay> rows = new java.util.ArrayList<>();
         PreventionReportDisplay found = new PreventionReportDisplay();
         found.demographicNo = 101;
-        found.state = "Up to date";
+        found.state = PreventionReportDisplay.STATE_UNKNOWN_STATUS;
         PreventionReportDisplay missing = new PreventionReportDisplay();
         missing.demographicNo = 102;
         missing.state = "No Info";
@@ -236,6 +236,7 @@ class PreventionReport2ActionUnitTest extends CarlosUnitTestBase {
 
         // One from the report (103) and one whose patient record was not found (102).
         assertThat(request.getAttribute("unreadablePatients")).isEqualTo("2");
+        assertThat(request.getAttribute("unknownStatuses")).isEqualTo(1);
         // No row is dropped: the page lists 102 as "could not be read" for want of its record.
         assertThat(request.getAttribute("returnReport")).isSameAs(rows);
         @SuppressWarnings("unchecked")

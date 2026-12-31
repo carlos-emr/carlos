@@ -185,6 +185,26 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldDistinguishUnknownOutcomesFromReadFailures_inTheFluReport() throws Exception {
+        Prevention unknown = fluShot(9001, "2026-10-10");
+        when(unknown.getRefusedRawValue()).thenReturn(-1);
+        when(preventionDao.findByTypeAndDemoNo("Flu", UNREADABLE)).thenReturn(List.of(unknown));
+        Prevention given = fluShot(9002, "2026-10-11");
+        when(preventionDao.findByTypeAndDemoNo("Flu", UP_TO_DATE)).thenReturn(List.of(given));
+
+        var report = new FluReport().runReport(user, patients(), day("2026-11-01"));
+        var unclassified = row(rows(report), UNREADABLE);
+
+        assertThat(unclassified.state).isEqualTo(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
+        assertThat(unclassified.isUnreadable()).isFalse();
+        assertThat(unclassified.bonusStatus).isEqualTo("N");
+        assertThat(unclassified.billStatus).isEqualTo("N");
+        assertThat(unclassified.nextSuggestedProcedure).isEqualTo("----");
+        assertThat(report).containsEntry(PreventionReport.UNREADABLE_COUNT, "0")
+                .containsEntry("up2date", "1").containsEntry("percent", "33");
+    }
+
+    @Test
     @DisplayName("Flu report should report no unreadable patients when every chart is read")
     void shouldCountNoUnreadablePatients_whenEveryChartIsRead() throws Exception {
         when(preventionDao.findByTypeAndDemoNo(eq("Flu"), any(Integer.class))).thenReturn(List.of());
@@ -457,6 +477,23 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
                         assertThat(i.getLastDate()).isNull();
                         assertThat(i.getState()).isEqualTo(PreventionReportDisplay.STATE_ELIGIBILITY_REVIEW);
                     });
+
+            var unknown = new Prevention();
+            unknown.setPreventionType("Inf");
+            unknown.setPreventionDate(day("2026-10-22"));
+            org.springframework.test.util.ReflectionTestUtils.setField(unknown, "refused", null);
+            data.when(() -> PreventionData.getExactPrevention(user, "Inf", UNREADABLE)).thenReturn(List.of(unknown));
+            data.when(() -> PreventionData.getExactPrevention(user, "Inf", UP_TO_DATE)).thenReturn(List.of(performed, unknown));
+            var withUnknown = new ReportBuilder().runReport(user, "-1", search);
+            assertThat(withUnknown.getUp2date()).isEqualTo(1);
+            assertThat(withUnknown.getItems()).filteredOn(i -> i.getDemographicNo() == UNREADABLE).singleElement()
+                    .satisfies(i -> {
+                        assertThat(i.getState()).isEqualTo(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
+                        assertThat(i.getBonusStatus()).isEqualTo("N");
+                        assertThat(i.getNextSuggestedProcedure()).isNull();
+                    });
+            assertThat(withUnknown.getItems()).filteredOn(i -> i.getDemographicNo() == UP_TO_DATE).singleElement()
+                    .satisfies(i -> assertThat(i.getLastDate()).isEqualTo(performed.getPreventionDate()));
 
             search.setPreventions(List.of());
             var billingOnly = new ReportBuilder().runReport(user, "-1", search);
