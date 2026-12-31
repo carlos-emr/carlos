@@ -987,13 +987,6 @@ function formsWithSeveralAddresses(source) {
   });
 }
 
-/**
- * "Print" of these clinical forms sends all their texts here, but the generated exclusions for such texts cover the
- * addresses that save a form (REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf). So the firewall can refuse to print a
- * form that it lets a user save. An address leaves this list together with that gap.
- */
-const PRINTS_WITHOUT_EXCLUSIONS = ['/form/createpdf', '/form/formmhassessmentprint', '/form/formmhoutcomeprint', '/form/formmhreferralprint'];
-
 /** Address -> field -> the groups of rules that do not read the field there when it is sent by POST. */
 function exemptFieldsByAddress(policies) {
   const fields = new Map();
@@ -1015,7 +1008,7 @@ function unevenButtons(file, source, exempt) {
     return [...form.targets].flatMap(([address, line]) => [...form.fields].flatMap((name) => {
       const missing = new Set([...form.targets.keys()].flatMap((other) => groups(other, name)));
       groups(address, name).forEach((group) => missing.delete(group));
-      return missing.size ? [{ address, text: `${file}:${line}: sends ${name} to ${address}, where no exclusion names it for ${[...missing].sort().join(', ')}` }] : [];
+      return missing.size ? [`${file}:${line}: sends ${name} to ${address}, where no exclusion names it for ${[...missing].sort().join(', ')}`] : [];
     }));
   });
 }
@@ -1166,17 +1159,14 @@ test('shouldExemptTheSameFields_forEveryButtonOfAForm', () => {
     return unevenButtons(name, source, exempt);
   });
   assert.ok(forms >= 10, `expected 10+ forms with several addresses, found ${forms}`);
-  const isKnown = ({ address }) => PRINTS_WITHOUT_EXCLUSIONS.includes(address);
-  assert.deepEqual(problems.filter((problem) => !isKnown(problem)).map(({ text }) => text), []);
-  assert.deepEqual([...new Set(problems.filter(isKnown).map(({ address }) => address))].sort(), PRINTS_WITHOUT_EXCLUSIONS,
-    'an address without a gap has no place on the list');
+  assert.deepEqual(problems, []);
   // The check itself: a button, or a script, sends the form to an address whose rule leaves something out for the field.
   const page = '<form method="post" name="F" action="<%= ctx("a>b") %>/a/Save"><textarea name="notes"></textarea>\n'
     + '<button formaction="${ctx}/a/Cancel">x</button></form>\n'
     + '<form method="post" action="/a/Other"></form>\n'
     + '<script>document.forms[0].action = "<%= ctx %>/a/Copy"; document.F.action=\'/a/Cut\'; document.G.action = "/a/Else";</script>';
   const notes = (...groups) => new Map([['notes', new Set(groups)], ['other', new Set(['xss'])]]);
-  assert.deepEqual(unevenButtons('p.jsp', page, new Map([['/a/Save', notes('sqli', 'xss')], ['/a/Copy', notes('xss')], ['/a/Cut', notes('sqli', 'xss')]])).map(({ text }) => text),
+  assert.deepEqual(unevenButtons('p.jsp', page, new Map([['/a/Save', notes('sqli', 'xss')], ['/a/Copy', notes('xss')], ['/a/Cut', notes('sqli', 'xss')]])),
     ['p.jsp:2: sends notes to /a/Cancel, where no exclusion names it for sqli, xss',
       'p.jsp:4: sends notes to /a/Copy, where no exclusion names it for sqli']);
 });

@@ -29,9 +29,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -81,6 +85,10 @@ class FormProseWafExclusionRegressionTest {
     // JSP comments go first, so a stray "<!--" inside one is not read as an HTML opener.
     private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
     private static final Pattern HTML_COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
+    private static final Pattern SCRIPT_LINE_COMMENT = Pattern.compile("^\\s*//.*$", Pattern.MULTILINE);
+    /** A script that sends the form to another address than that of its tag, as "Print" does. */
+    private static final Pattern ACTION_ASSIGN = Pattern.compile(
+            "\\.action\\s*=\\s*[\"'](?:[^\"'\\n]*/)?(form/[A-Za-z0-9_]+)");
     private static final String[] EMBEDDED_TAGS = {"<carlos:encode", "<fmt:message"};
     // An attribute name starts only after a non-name character (the tag's attribute text
     // begins with whitespace), so each name character is scanned once even when no "=" follows.
@@ -126,13 +134,33 @@ class FormProseWafExclusionRegressionTest {
         assertThat(attrs(tags.get(1)[1])).containsEntry("name", "t_obHistoryPresentHealth1");
     }
 
-    /** What one JSP contributes: its save route, form_class, prose cell names, and includes. */
+    /** What one JSP contributes: its save route, the routes its scripts set, form_class, prose cell names, and includes. */
     private static final class PageInfo {
         String route;
         String formClass;
         boolean hasForm;
+        final Set<String> scripted = new LinkedHashSet<>();
         final List<String> names = new ArrayList<>();
         final List<String> includes = new ArrayList<>();
+    }
+
+    /** Where the cells of a page are posted: the route that saves them, and the others that a script of the page sets. */
+    private record Posting(String route, String formClass, List<String> others) { }
+
+    @Test
+    @DisplayName("should follow a print button to the route its script sets, also inside an HTML comment")
+    void shouldFindOtherRoutes_forActionsThatAScriptSets() {
+        assertThat(scriptedRoutes("""
+                <%-- document.forms[0].action = "<%= request.getContextPath() %>/form/removed"; --%>
+                <script><!--
+                document.forms[0].action = "<%= request.getContextPath() %>/form/createpdf?__title=A&__template=b";
+                document.forms[0].action = '/<%=project_home%>/form/formname';
+                form.action="form/formname?__title=B";
+                // form.action = "/form/unused";
+                form.action = mainAction;
+                form.action = "/other/address";
+                // --></script>
+                """)).containsExactly("/carlos/form/createpdf", "/carlos/form/formname");
     }
 
     @Test
@@ -149,7 +177,11 @@ class FormProseWafExclusionRegressionTest {
         assertThat(groups).as("at least the well-known forms are covered")
                 .containsKeys(List.of("/carlos/form/formname", "PalliativeCare"),
                         List.of("/carlos/form/formname", "DischargeSummary"),
-                        List.of("/carlos/form/BCAR2020", ""));
+                        List.of("/carlos/form/BCAR2020", ""),
+                        List.of("/carlos/form/createpdf", "BCAR"),
+                        List.of("/carlos/form/formmhreferralprint", "MentalHealth"));
+        assertThat(groups).as("a form that prints in the browser sends its text to no print address")
+                .doesNotContainKey(List.of("/carlos/form/createpdf", "DischargeSummary"));
         assertThat(actual)
                 .as("REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf is stale: run "
                         + "python3 scripts/waf/generate-form-prose-exclusions.py")
@@ -209,9 +241,10 @@ class FormProseWafExclusionRegressionTest {
     }
 
     private static PageInfo analyse(Path file, String pageKey) throws IOException {
-        String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).replace("\r\n", "\n");
-        text = HTML_COMMENT.matcher(JSP_COMMENT.matcher(text).replaceAll(" ")).replaceAll(" ");
+        String source = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        String text = HTML_COMMENT.matcher(JSP_COMMENT.matcher(source).replaceAll(" ")).replaceAll(" ");
         PageInfo info = new PageInfo();
+        info.scripted.addAll(scriptedRoutes(source));
         Matcher inc = INCLUDE.matcher(text);
         while (inc.find()) {
             info.includes.add(includeKey(pageKey, inc.group(inc.group(1) != null ? 1 : 2)));
@@ -256,6 +289,15 @@ class FormProseWafExclusionRegressionTest {
             }
         }
         return info;
+    }
+
+    /**
+     * The routes that the scripts of a page set as the action of its form. A browser runs a script
+     * that is wrapped in an HTML comment, so only JSP comments and commented script lines are left out.
+     */
+    private static List<String> scriptedRoutes(String source) {
+        String script = SCRIPT_LINE_COMMENT.matcher(JSP_COMMENT.matcher(source).replaceAll(" ")).replaceAll(" ");
+        return ACTION_ASSIGN.matcher(script).results().map(found -> "/carlos/" + found.group(1)).distinct().toList();
     }
 
     /**
@@ -363,7 +405,7 @@ class FormProseWafExclusionRegressionTest {
         return out;
     }
 
-    private static String[] resolve(String file, Map<String, PageInfo> infos, Map<String, String> includers, int depth) {
+    private static Posting resolve(String file, Map<String, PageInfo> infos, Map<String, String> includers, int depth) {
         PageInfo info = infos.get(file);
         if (info.route != null) {
             String formClass = info.formClass;
@@ -372,15 +414,16 @@ class FormProseWafExclusionRegressionTest {
                     formClass = infos.get(page).formClass;
                 }
             }
-            return new String[] {info.route, formClass};
+            return new Posting(info.route, formClass == null ? "" : formClass,
+                    info.scripted.stream().filter(route -> !route.equals(info.route)).toList());
         }
         if (!info.hasForm && includers.containsKey(file) && depth < 5) {
             return resolve(includers.get(file), infos, includers, depth + 1);
         }
-        return new String[] {null, null};
+        return new Posting(null, "", List.of());
     }
 
-    /** Groups keyed by [route, formClass-or-empty], sorted like the generator sorts them. */
+    /** Groups keyed by [route, formClass-or-empty], sorted like the generator sorts them: the save routes first. */
     private static Map<List<String>, List<String>> group(Map<String, PageInfo> infos) {
         Map<String, String> includers = new LinkedHashMap<>();
         for (Map.Entry<String, PageInfo> e : infos.entrySet()) {
@@ -390,27 +433,28 @@ class FormProseWafExclusionRegressionTest {
                 }
             }
         }
-        Map<List<String>, List<String>> groups = new TreeMap<>((a, b) -> {
-            int byRoute = a.get(0).compareTo(b.get(0));
-            return byRoute != 0 ? byRoute : a.get(1).compareTo(b.get(1));
-        });
+        Map<List<String>, List<String>> groups = new LinkedHashMap<>();
+        Set<List<String>> saves = new HashSet<>();
         for (Map.Entry<String, PageInfo> e : infos.entrySet()) {
             if (e.getValue().names.isEmpty()) {
                 continue;
             }
-            String[] key = resolve(e.getKey(), infos, includers, 0);
-            if (key[0] == null) {
+            Posting posting = resolve(e.getKey(), infos, includers, 0);
+            if (posting.route() == null) {
                 continue;
             }
-            List<String> names = groups.computeIfAbsent(
-                    List.of(key[0], key[1] == null ? "" : key[1]), k -> new ArrayList<>());
-            for (String n : e.getValue().names) {
-                if (!names.contains(n)) {
-                    names.add(n);
-                }
+            saves.add(List.of(posting.route(), posting.formClass()));
+            for (String route : Stream.concat(Stream.of(posting.route()), posting.others().stream()).toList()) {
+                List<String> names = groups.computeIfAbsent(List.of(route, posting.formClass()), k -> new ArrayList<>());
+                e.getValue().names.stream().filter(name -> !names.contains(name)).forEach(names::add);
             }
         }
-        return groups;
+        Map<List<String>, List<String>> sorted = new LinkedHashMap<>();
+        groups.keySet().stream()
+                .sorted(Comparator.comparing((List<String> key) -> !saves.contains(key))
+                        .thenComparing(key -> key.get(0)).thenComparing(key -> key.get(1)))
+                .forEach(key -> sorted.put(key, groups.get(key)));
+        return sorted;
     }
 
     private static String render(Map<List<String>, List<String>> groups) {

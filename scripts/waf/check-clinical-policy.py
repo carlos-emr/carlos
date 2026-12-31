@@ -806,6 +806,10 @@ def body_smuggling_targets(repo):
         "Pregnancy": ("notes", (("method", "create"),)),
         "admin/ProviderTemplate": ("value", (("dboperation", "Save"),)),
         "form/formname": ("admissionNotes", (("form_class", "DischargeSummary"),)),
+        "form/createpdf": ("comments", (("form_class", "Invoice"),)),
+        "form/formmhassessmentprint": ("a_assComments", (("form_class", "MentalHealth"),)),
+        "form/formmhoutcomeprint": ("o_outComments", (("form_class", "MentalHealth"),)),
+        "form/formmhreferralprint": ("r_refComments", (("form_class", "MentalHealth"),)),
         "form/RHPrevention": ("pmHisBlClDisordersComment", (("form_class", "RhImmuneGlobulin"),)),
         "encounter/Measurements": ("comments-1", ()),
         "oscarMDS/SubmitLab": ("test_1.labnotes", ()),
@@ -836,6 +840,50 @@ def body_smuggling_targets(repo):
             raise ValueError(f"exclusion 1099 lists {route} but no rule exempts a prose argument on it")
         targets.append((route, field, extra))
     return targets
+
+
+# Forms whose "Print" posts the fields of the save to an address of its own: (address, form_class, a free-text field).
+PRINTED_FORMS = (
+    ("/carlos/form/createpdf", "BCAR", "pg1_curMedic"),
+    ("/carlos/form/createpdf", "BCAR2007", "pg1_allergy"),
+    ("/carlos/form/createpdf", "BCAR2012", "pg1_deprPsySpec"),
+    ("/carlos/form/createpdf", "BCBirthSumMo2008", "delOtherText"),
+    ("/carlos/form/createpdf", "BCBrithSumMo", "delOtherSpec"),
+    ("/carlos/form/createpdf", "BCNewBorn", "c_riskFactor"),
+    ("/carlos/form/createpdf", "BCNewBorn2008", "Section8SkinText"),
+    ("/carlos/form/createpdf", "Invoice", "comments"),
+    ("/carlos/form/createpdf", "PositionHazard", "AdditionalNotes"),
+    ("/carlos/form/formmhassessmentprint", "MentalHealth", "a_assComments"),
+    ("/carlos/form/formmhoutcomeprint", "MentalHealth", "o_outComments"),
+    ("/carlos/form/formmhreferralprint", "MentalHealth", "r_refComments"),
+)
+
+
+def print_cases(variants, corpus):
+    """A text that a user can save can be printed too, and nothing else gets past the check on the way."""
+    cases = []
+    xss = {"expect": "inbound", "signatures": ("941100", "941110")}
+    refused = {"expect": "inbound", "signatures": ("931100",)}
+    for route, form_class, field in PRINTED_FORMS:
+        name = f"form-print-{route.rsplit('/', 1)[1]}-{form_class}"
+        identity = (("form_class", form_class), ("submit", "print"))
+        cases.append(request_case(f"{name}-saved", 5400, "/carlos/form/formname", field, corpus, extra=identity))
+        for variant, value in variants:
+            cases.append(request_case(f"{name}-{variant}", 5400, route, field, value, extra=identity))
+        for label, target, argument, method, extra in (
+            ("wrong-route", route + "Evil", field, "POST", identity),
+            ("wrong-form", route, field, "POST", (("form_class", "Other"),)),
+            ("no-form", route, field, "POST", ()),
+            ("two-forms", route, field, "POST", (("form_class", "Other"), *identity)),
+            ("wrong-method", route, field, "GET", identity),
+            ("other-field", route, "demographic_no", "POST", identity),
+        ):
+            cases.append(request_case(f"{name}-{label}", 5400, target, argument, RFI, method, extra=extra, **refused))
+        cases.append(request_case(f"{name}-xss", 5400, route, field, XSS, extra=identity, **xss))
+    # Each page of the mental health form prints at its own address: the texts of another page have no business there.
+    cases.append(request_case("form-print-field-of-another-page", 5400, "/carlos/form/formmhoutcomeprint", "r_refComments",
+                              RFI, extra=(("form_class", "MentalHealth"),), **refused))
+    return cases
 
 
 def build_cases(phrases, corpus, repo=ROOT):
@@ -875,6 +923,7 @@ def build_cases(phrases, corpus, repo=ROOT):
                                   expect="inbound", signatures=("931100",)))
     cases.append(request_case("form-xss", 5400, form_save, "admissionNotes", XSS, extra=identity,
                               expect="inbound", signatures=("941100", "941110")))
+    cases += print_cases(variants, corpus)
     for operation in ("create", "complete"):
         for name, value in (("baseline", "Routine follow up."), ("corpus", corpus), ("literal-markup", XSS)):
             cases.append(request_case(f"pregnancy-{operation}-{name}", 5184, PREGNANCY, "notes", value,

@@ -453,7 +453,10 @@ The encounter forms under `/form/*` are covered by a **generated** file,
 `scripts/waf/generate-form-prose-exclusions.py` from the form JSPs: one rule per
 save route and, on the shared `/form/formname` route, per `form_class`, listing
 that form's `<textarea>` cells and the single-line inputs whose names mark them
-as narrative boxes (46 rules, 1,236 cells at the time of writing). The `other`
+as narrative boxes. A script of the page that sends the form to another route, as
+"Print" does (`/form/createpdf` and the three `/form/formmh…print` pages), gives that
+route a rule too, for the cells of the pages that print there (52 rules, 1,183
+cells in all). The `other`
 classifier is token-bounded, so mother identity/measurement fields retain inspection. The
 `form_class`-keyed rules run in phase 2, where the POST body is available.
 `FormProseWafExclusionRegressionTest` re-derives the same table from the JSPs
