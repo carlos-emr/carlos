@@ -56,6 +56,8 @@ class DemographicExtensionServiceIntegrationTest {
 
     @BeforeEach
     void startWithoutValues() {
+        // The patient is a mock, so there is no row that the reference of a value could lead to.
+        jdbc.execute("SET REFERENTIAL_INTEGRITY FALSE");
         jdbc.update("DELETE FROM demographicExt");
     }
 

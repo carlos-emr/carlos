@@ -189,10 +189,9 @@ public class BillingPreferencesService {
     }
 
     public List<BillingFormData.BillingForm> billingForms() {
-        BillingFormData data = new BillingFormData();
         List<BillingFormData.BillingForm> offered = new ArrayList<>();
-        offered.add(data.new BillingForm(CLINIC_DEFAULT_TEXT, CLINIC_DEFAULT));
-        billingForms.getAllServiceTypes().forEach(form -> offered.add(data.new BillingForm(form)));
+        offered.add(new BillingFormData.BillingForm(CLINIC_DEFAULT_TEXT, CLINIC_DEFAULT));
+        billingForms.getAllServiceTypes().forEach(form -> offered.add(new BillingFormData.BillingForm(form)));
         return offered;
     }
 

@@ -336,7 +336,7 @@ public class BillingFormData {
 
     }
 
-    public class BillingForm {
+    public static class BillingForm {
         String formcode;
         String description;
 
