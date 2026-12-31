@@ -16,19 +16,25 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("AppointmentStatusController")
@@ -122,6 +128,28 @@ class AppointmentStatusControllerUnitTest {
         assertThat(messages.errors()).hasSize(3).containsOnly("admin.appt.status.mgr.error." + reason);
         assertThat(model.getAttribute("allStatus")).isNotNull();
         verifyNothingChanged();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,/appointment/apptStatusSettingEdit,not-a-number,1", "POST,/appointment/apptStatusSettingSave,not-a-number,1",
+            "POST,/appointment/apptStatusSettingSetActive,not-a-number,1", "POST,/appointment/apptStatusSettingSetActive,13,false"})
+    void shouldAnswerBadRequest_whenAValueIsNoNumber(String method, String address, String id, String active)
+            throws Exception {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        clearInvocations(statuses);
+        try (PageServletFixture pages = PageServletFixture.with(rights, AppointmentStatusController.class,
+                () -> controller)) {
+            MockHttpServletRequest request = pages.signedIn(method, address);
+            request.setParameter("id", id);
+            request.setParameter("active", active);
+
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getForwardedUrl()).isNull();
+        }
+        verifyNoInteractions(statuses);
     }
 
     @Test

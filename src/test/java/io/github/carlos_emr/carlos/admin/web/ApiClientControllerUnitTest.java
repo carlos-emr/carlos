@@ -102,6 +102,7 @@ class ApiClientControllerUnitTest extends CarlosUnitTestBase {
         for (int i = 0; i < fields.length; i += 2) {
             request.setParameter(fields[i], fields[i + 1]);
         }
+        request.setRemoteAddr("10.0.0.7");
         return servlet.send(request);
     }
 
@@ -202,7 +203,7 @@ class ApiClientControllerUnitTest extends CarlosUnitTestBase {
         assertThat(answer).isEqualTo(MAPPER.readTree("""
                 {"method": "delete", "id": "7", "success": true, "error": ""}"""));
         logActionMock.verify(() -> LogAction.addLogSynchronous(eq("999998"), eq(LogConst.DELETE), eq("OAuthClient.delete"),
-                eq("clientId=7 accessTokens=2 requestTokens=1"), any()));
+                eq("clientId=7 accessTokens=2 requestTokens=1"), eq("10.0.0.7")));
     }
 
     @ParameterizedTest
@@ -228,7 +229,7 @@ class ApiClientControllerUnitTest extends CarlosUnitTestBase {
         assertThat(answer).isEqualTo(MAPPER.readTree("""
                 {"method": "revokeToken", "id": "42", "success": true, "error": ""}"""));
         logActionMock.verify(() -> LogAction.addLogSynchronous(eq("999998"), eq(LogConst.DELETE), eq("OAuthAccessToken.revoke"),
-                eq("tokenDbId=42 clientId=1 providerNo=999999"), any()));
+                eq("tokenDbId=42 clientId=1 providerNo=999999"), eq("10.0.0.7")));
     }
 
     @Test

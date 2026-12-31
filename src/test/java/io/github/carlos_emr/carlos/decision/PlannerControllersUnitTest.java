@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService.InvalidCo
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /** Who may open, save and print a plan, and who may change the lists that the whole clinic uses. */
 @Tag("unit")
@@ -236,10 +237,12 @@ class PlannerControllersUnitTest {
         grant("_admin", "w", null);
         MockHttpServletRequest request = signedIn("POST", ANTENATAL + address);
         request.setParameter("checklist", XML);
+        LoggedInInfo.getLoggedInInfoFromSession(request).setIp("10.0.0.7");
 
         assertThat(send(request).getStatus()).isEqualTo(302);
 
-        audit.verify(() -> LogAction.addLogSynchronous(eq("999998"), eq(LogConst.UPDATE), eq(content), isNull(), any()));
+        audit.verify(() -> LogAction.addLogSynchronous(eq("999998"), eq(LogConst.UPDATE), eq(content), isNull(),
+                eq("10.0.0.7")));
     }
 
     @ParameterizedTest

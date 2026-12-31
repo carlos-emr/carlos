@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,9 +87,8 @@ class DemographicMergeRecordControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = servlet.send(request);
 
         assertThat(response.getStatus()).isEqualTo(400);
-        if (response.getErrorMessage() != null) {
-            assertThat(response.getErrorMessage()).doesNotContain("synthetic", value);
-        }
+        assertThat(Objects.toString(response.getErrorMessage(), "") + response.getContentAsString())
+                .doesNotContain("synthetic", value);
         verifyNoInteractions(patients);
     }
 
