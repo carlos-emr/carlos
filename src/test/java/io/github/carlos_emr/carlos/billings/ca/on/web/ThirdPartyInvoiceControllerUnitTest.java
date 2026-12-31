@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -157,9 +158,8 @@ class ThirdPartyInvoiceControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldTakeTheCorrectedForm_whenTheFirstPaymentWasRejected() {
         paymentWithTokenFor("4242");
-        when(bills.addThirdPartyPayment(any(), any()))
-                .thenThrow(new BillingValidationException("3rd party payment rejected: amount is missing"))
-                .thenReturn("success");
+        doThrow(new BillingValidationException("3rd party payment rejected: amount is missing")).doNothing()
+                .when(bills).addThirdPartyPayment(any(), any());
         assertThatThrownBy(this::addPayment).isInstanceOf(BillingValidationException.class);
         verifyNoInteractions(correction);
 

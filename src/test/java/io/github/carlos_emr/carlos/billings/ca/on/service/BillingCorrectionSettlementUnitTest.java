@@ -79,9 +79,9 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
     private BillingONCHeader1 bill;
     private MockHttpServletRequest request;
 
-    private String submitRenderedInvoice() {
+    private void submitRenderedInvoice() {
         request.setParameter("correctionVersion", BillingOnCorrectionVersion.of(bill, null, null, null));
-        return service.updateInvoice(operator, request);
+        service.updateInvoice(operator, request);
     }
 
     @BeforeEach
@@ -130,7 +130,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         bill.setPaid(new BigDecimal("12.50"));
         Date before = new Date();
 
-        assertThat(submitRenderedInvoice()).isEqualTo("submitClose");
+        submitRenderedInvoice();
 
         ArgumentCaptor<BillingONPayment> saved = ArgumentCaptor.forClass(BillingONPayment.class);
         verify(payments).persist(saved.capture());
@@ -324,7 +324,7 @@ class BillingCorrectionSettlementUnitTest extends CarlosUnitTestBase {
         request.setParameter("billingunit0", "1");
         request.setParameter("billingamount0", "60.00");
 
-        assertThat(submitRenderedInvoice()).isEqualTo("submitClose");
+        submitRenderedInvoice();
 
         assertThat(bill.isSettled()).isTrue();
         verify(payments, never()).createPayment(any(), any(), any(), any(), any(), any());

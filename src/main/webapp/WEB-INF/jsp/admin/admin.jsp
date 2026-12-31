@@ -359,7 +359,7 @@
                     </security:oscarSec>
                     <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="w">
                     <li><a href="#"
-                           onclick='popupPage(700,640, "${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCorrection?billing_no=");return false;'><fmt:message key="admin.admin.btnBillingCorrection"/></a></li>
+                           onclick='popupPage(700,640, "${pageContext.request.contextPath}/billing/CA/ON/BillingONCorrection?billing_no=");return false;'><fmt:message key="admin.admin.btnBillingCorrection"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(700,820, "${pageContext.request.contextPath}/billing/CA/ON/BatchBill?service_code=all");return false;'><fmt:message key="admin.admin.btnBatchBilling"/></a></li>
                     </security:oscarSec>

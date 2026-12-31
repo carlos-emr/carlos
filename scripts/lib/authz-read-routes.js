@@ -375,7 +375,6 @@ const ERROR_PAGE_REFUSALS = [
     'billing/CA/ON/ViewBillingClipboard',
     'billing/CA/ON/ViewBillingCodeSearch',
     'billing/CA/ON/ViewBillingCodeSearchAjax',
-    'billing/CA/ON/ViewBillingCorrection',
     'billing/CA/ON/ViewBillingDigSearch',
     'billing/CA/ON/ViewBillingDigSearchAjax',
     'billing/CA/ON/ViewBillingOBECEA',

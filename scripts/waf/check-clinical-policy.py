@@ -1261,7 +1261,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         *[(f"/carlos/billing/CA/ON/{operation}", ("billto", "remitto", "payee"), ())
           for operation in ("BillingONSave", "BillingONSaveAddAnother", "BillingONSavePrint", "BillingONSettlePrint",
                             "billingView")],
-        ("/carlos/billing/CA/ON/UpdateBillingONCorrection", ("billTo",), ()),
+        *[(f"/carlos/billing/CA/ON/{operation}", ("billTo",), ())
+          for operation in ("UpdateBillingONCorrection", "UpdateBillingONCorrectionCorrectAnother")],
         ("/carlos/admin/ProviderTemplate", ("name",), (("dboperation", " Save "),)),
     )
     shape_text = "\n".join(text for _, text in SECOND_PASS_SHAPES)

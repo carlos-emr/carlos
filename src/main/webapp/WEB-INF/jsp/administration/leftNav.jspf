@@ -203,7 +203,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					</security:oscarSec>
 					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="w">
 					<li><a href='javascript:void(0);'
-						class="xlink" rel="${ctx}/billing/CA/ON/ViewBillingCorrection?admin&billing_no="><fmt:message key="admin.admin.btnBillingCorrection"/></a></li>
+						class="xlink" rel="${ctx}/billing/CA/ON/BillingONCorrection?admin&billing_no="><fmt:message key="admin.admin.btnBillingCorrection"/></a></li>
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/ON/BatchBill?service_code=all"><fmt:message key="admin.admin.btnBatchBilling"/></a></li>
 					</security:oscarSec>

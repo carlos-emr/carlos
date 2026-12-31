@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnPaymentViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionSubmissionService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
@@ -115,13 +114,6 @@ class UntestedBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
      */
     Stream<org.junit.jupiter.params.provider.Arguments> actionFactories() {
         return Stream.of(
-                org.junit.jupiter.params.provider.Arguments.of(
-                        "BillingCorrectionSubmitController",
-                        (Callable<String>) () -> PageRequests.answer(new BillingCorrectionSubmitController(
-                                mock(BillingCorrectionSubmissionService.class)), "execute", mockSecurity, mockRequest, mockResponse)),
-                org.junit.jupiter.params.provider.Arguments.of(
-                        "BillingCorrectionReviewController",
-                        (Callable<String>) () -> PageRequests.answer(new BillingCorrectionReviewController(), "execute", mockSecurity, mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "OnMohLReportController",
                         (Callable<String>) () -> PageRequests.answer(new OnMohLReportController(

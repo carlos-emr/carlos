@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.commn.model.RaDetail;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.util.DateUtils;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -368,8 +369,8 @@ public class BillingOnCorrectionViewModelAssembler {
                 // demographic load is data-integrity, not a transient fetch.
                 b.demoLoadError(true);
                 MiscUtils.getLogger().error(
-                        "Demographic load failed for bill {} demoNo={}; rendering correction page with empty patient context",
-                        billNo, bCh1.getDemographicNo(), e);
+                        "Demographic load failed for bill {} demoNo={}; rendering correction page with empty patient context: {}",
+                        billNo, bCh1.getDemographicNo(), LogSafe.exceptionTrace(e));
             }
         }
         b.hin(hin).demoRosterStatus(demoRosterStatus);
@@ -391,8 +392,8 @@ public class BillingOnCorrectionViewModelAssembler {
             b.visitDate("");
             b.visitDateInvalid(true);
             MiscUtils.getLogger().warn(
-                    "Bill {} has unparseable admission_date; rendering empty visitDate",
-                    billNo, e);
+                    "Bill {} has unparseable admission_date; rendering empty visitDate: {}",
+                    billNo, LogSafe.exceptionTrace(e));
         }
         b.visitType(bCh1.getVisitType() == null ? "" : bCh1.getVisitType());
         b.sliCode(bCh1.getLocation() == null ? "" : bCh1.getLocation());
@@ -425,8 +426,8 @@ public class BillingOnCorrectionViewModelAssembler {
         } catch (RuntimeException e) {
             b.raLookupError(true);
             MiscUtils.getLogger().error(
-                    "RA claim lookup failed for bill {}; correction page will show empty claimNo",
-                    billNo, e);
+                    "RA claim lookup failed for bill {}; correction page will show empty claimNo: {}",
+                    billNo, LogSafe.exceptionTrace(e));
         }
 
         return new BillRecordContext(bCh1, billNo, true,

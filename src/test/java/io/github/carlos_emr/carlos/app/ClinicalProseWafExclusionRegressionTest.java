@@ -195,7 +195,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1134", "/carlos/billing/CA/ON/(?:BillingONSave|BillingONSaveAddAnother|BillingONSavePrint"
                         + "|BillingONSettlePrint|billingView)", "POST",
                         List.of("comment", "billto", "remitto", "payee")),
-                Arguments.of("1135", "/carlos/billing/CA/ON/UpdateBillingONCorrection", "POST", List.of("comment", "billTo")),
+                Arguments.of("1135", "/carlos/billing/CA/ON/(?:UpdateBillingONCorrection|UpdateBillingONCorrectionCorrectAnother)",
+                        "POST", List.of("comment", "billTo")),
                 Arguments.of("1136", "/carlos/billing/CA/ON/ViewBillingONDisplay", "POST", List.of("comment")),
                 Arguments.of("1137", "/carlos/billing/CA/BC/reprocessBill", "POST", List.of("notes", "messageNotes")),
                 Arguments.of("1138", "/carlos/fax/faxAction", "POST", List.of("comments")),

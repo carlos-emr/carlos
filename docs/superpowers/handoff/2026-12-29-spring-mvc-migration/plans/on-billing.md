@@ -17,7 +17,7 @@ Binding: `docs/billing-ontario-module.md` (layers, POST for writes, GET and POST
 3. **Functions without a page** ("Add Batch Billing", "Add INR", flu billing) and the deletion of a payment keep their POST addresses, get no button, and are findings for the maintainers. Without "Add Batch Billing" the batch
    list stays empty for ever; the texts of the missing pages are still in the message files.
 4. **British Columbia twin** of the address editor: the shared code is in `BillingThirdPartyService` and an assembler (done).
-5. `BillingONCorrection` accepts a POST again (405 today, against the module document). `billing?billRegion=on` in lower case: accept both cases and amend rule 3 of section 4 of the module document.
+5. `BillingONCorrection` stays GET: after the alias has gone, only links and a GET form open it. `billing?billRegion=on` in lower case: accept both cases and amend rule 3 of section 4 of the module document.
    "Back to Edit" of the review page posts the bill text to `/billing/CA/ON/billingView`, so firewall rules 1099 and 1134 must name that address as well. Each with an entry in the list of differences.
 6. **Rights stay exactly as they are**, also where they look uneven. Refusal texts take the `Locale` argument of the handler.
 7. The defects of section 6 are repaired with the class they lie in, each with a test and an entry in the list of differences, except the ones marked "found, not changed".
@@ -66,7 +66,8 @@ Order: batch → save and review → hospital bill → correction → files → 
 |---|---|
 | BillingOnSave | `BillingEntryController.save` (done) |
 | BillingShortcutPg2Save | `HospitalBillController` (done) |
-| BillingCorrection, BillingCorrectionReview, -Valid, -Submit, UpdateBillingOnCorrection | `BillingCorrectionController`: show, review, validate, submit, update |
+| BillingCorrection, UpdateBillingOnCorrection | `BillingCorrectionController` (done) |
+| BillingCorrectionReview, -Valid, -Submit | `BillingCorrectionReviewController`: the older correction, which writes other tables (done) |
 | BillingCodeUpdate, BillingDiagUpdate, BillingResearchCodeUpdate | `BillingOnCodeSearchController.updateServiceCodes`, `.updateDiagnoses`, … |
 | ViewBillingOhipSimulation | `OhipClaimFileController.showSimulation` |
 | ViewGenRa | `RemittanceAdviceController.showOldReport` |

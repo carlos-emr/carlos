@@ -49,16 +49,23 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   A request to `BillingShortcutPg2Save` with one of the fields `button` or `submit` (a page that was open during the update) is refused with 400: before, `submit` decided between the confirmation and the save. The claims are the same.
   Addresses: `/billing/CA/ON/billingShortcutPg2View`, `BillingShortcutPg2Save`, `BillingShortcutPg2SaveAndBack`. Test: `HospitalBillControllerUnitTest`, `BillingShortcutPg2DatedClaimsUnitTest`,
   `BillingShortcutPg2ServiceCalculationUnitTest`, `BillingShortcutPg2JspIntegrationTest`. Recordings: the first page (address of the form, button), the confirmation (buttons, no field `addition`).
+- on-billing-10 `/billing/CA/ON/BillingONCorrection` (correction of a bill). "Save&Correct Another" sends the form to an address of its own; a request to `UpdateBillingONCorrection` with `submit=Save&Correct Another` (a page that was open
+  during the update) is refused with 400 and nothing is saved. The buttons send no name any more. After "Save" the page is no longer put together before the window closes: before, a failure of that showed the page "saved, open the bill
+  again" instead of closing the window. The amounts, the audit copies and the refusals are the same.
+  Addresses: `/billing/CA/ON/UpdateBillingONCorrection`, `UpdateBillingONCorrectionCorrectAnother`. Test: `BillingCorrectionControllerUnitTest`, `BillingCorrectionService*Test`, `ClinicalProseWafExclusionRegressionTest`.
+  Recordings: the correction page (its buttons and the two links that press "Save").
 
 ## Nothing reaches it
 
 - `/billing/CA/ON/BatchBillAdd`: no page offers it, so nobody can put a patient on the list.
 - `/billing/CA/ON/billingON3rdPaymentsDelete`: the payments window has no button for it.
 - `/billing/CA/ON/BillingDeleteWithBillNo`: deletes the bill that a new one replaces; the save of the new bill does this itself.
+- `/billing/CA/ON/BillingCorrectionReview`, `BillingCorrectionValid`, `BillingCorrectionSubmit`: the older correction, of the bills in the tables `billing` and `billingdetail`. No page leads to the first two; the third is the form of their page.
 
 ## Addresses that go
 
 | address | what it did | used by | instead | risk |
 |---|---|---|---|---|
 | `/billing/CA/ON/ViewBillingON3rdPayments` | opened `billingON3rdPayments` | nothing | `/billing/CA/ON/billingON3rdPayments?billingNo=` | none: no page, script or document names it |
+| `/billing/CA/ON/ViewBillingCorrection` | opened `BillingONCorrection` | the entry "Billing Correction" of the Administration, the older correction, the unpaid report | `/billing/CA/ON/BillingONCorrection` with the same parameters | a bookmark; the four links are changed |
 | `/billing/CA/ON/billingON3rdPayments?method=viewPayment` | one payment as JSON | nothing | `/billing/CA/ON/billingON3rdPaymentsView?billPaymentId=` | none: it served the window before `viewPayment_ext` |

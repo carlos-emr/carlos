@@ -80,7 +80,7 @@ test('every rendered fee row is validated', () => {
 });
 
 test('the correction form posts the version of the bill it was rendered from', () => {
-  // UpdateBillingOnCorrectionController refuses the save as stale when the bill changed since (#7154 A18).
+  // BillingCorrectionController refuses the save as stale when the bill changed since (#7154 A18).
   const start = correction.indexOf('/billing/CA/ON/UpdateBillingONCorrection" method="post">');
   assert.ok(start >= 0, 'Missing the correction form');
   const form = correction.slice(start, correction.indexOf('</form>', start));

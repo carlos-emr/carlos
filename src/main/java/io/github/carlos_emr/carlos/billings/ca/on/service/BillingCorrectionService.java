@@ -76,8 +76,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
  *
  * <p>Both throw {@link BillingValidationException} on input-validation
  * failures, which {@code OntarioBillingFailures} answers with {@code
- * billingValidationError.jsp}. Both return a word that tells the controller
- * how the page ends.</p>
+ * billingValidationError.jsp}.</p>
  *
  * <p>The right to correct bills at all is the controller's to check; this
  * service trusts that it has done so. Whether the user may correct THIS bill
@@ -139,10 +138,8 @@ public class BillingCorrectionService {
      * bill. Validates {@code billing_no}, {@code amtPaid}, {@code payMethod},
      * and {@code payType} request parameters; throws
      * {@link BillingValidationException} on any rejection.
-     *
-     * @return {@code "success"}
      */
-    public String addThirdPartyPayment(LoggedInInfo loggedInInfo, HttpServletRequest request) {
+    public void addThirdPartyPayment(LoggedInInfo loggedInInfo, HttpServletRequest request) {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         // Validate billing_no first — every other validation below assumes
@@ -184,8 +181,8 @@ public class BillingCorrectionService {
             paidAmt = new BigDecimal(amtPaid);
         } catch (NumberFormatException e) {
             MiscUtils.getLogger().error( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    "3rd party payment: amtPaid '{}' is not a valid number for bill {}",
-                    LogSafe.sanitize(amtPaid), invoiceId, e);
+                    "3rd party payment: amtPaid '{}' is not a valid number for bill {}: {}",
+                    LogSafe.sanitize(amtPaid), invoiceId, LogSafe.exceptionTrace(e));
             throw new BillingValidationException(
                     "3rd party payment rejected: amount ["
                     + LogSafe.sanitizeForDisplay(amtPaid) + "] is not a valid number", e);
@@ -217,43 +214,26 @@ public class BillingCorrectionService {
         }
 
         createPaymentAndMergeHeader(bCh1, request.getLocale(), payType, paidAmt, payMethod, providerNo);
-        return "success";
     }
 
     /**
-     * Mutates an invoice header and its items based on the form post.
-     * Returns:
-     * <ul>
-     *   <li>{@code "loadOnly"} — GET-load (no {@code xml_billing_no} posted),
-     *       caller renders the form view</li>
-     *   <li>{@code "submitClose"} — successful save, default close behaviour</li>
-     *   <li>{@code "closeReload"} — Save&amp;Correct Another submitted</li>
-     *   <li>{@code "adminReload"} — admin-flow reload</li>
-     *   <li>throws {@link BillingValidationException} on header-update or
-     *       item-fee-parse failure, a blank service date on a changed header, or a
-     *       service row that no longer matches the bill's lines — Spring's {@code @Transactional} proxy
-     *       rolls back any dirty-flushed mutations the method made before
-     *       the throw, leaving the persistent state untouched. Returning a
-     *       failure string would commit those partial mutations.</li>
-     *   <li>throws {@link BillingCorrectionRefusedException} (rolled back the same way) when the
-     *       posted {@code correctionVersion} is not the bill's current
-     *       {@link BillingOnCorrectionVersion} (the bill changed after the page was rendered), when a
-     *       settle finds the payments already above the corrected total, or when a line's amount
-     *       is not a number or is left blank for a code with no current fee in the schedule; the
-     *       controller shows it on {@code billingCorrectionRefused.jsp}.</li>
-     * </ul>
+     * Corrects the header and the items of a bill from the posted form.
+     *
+     * @throws BillingValidationException if there is no such bill or a value of the form cannot be used. The correction
+     *         has to throw then: a return would commit the changes that it has made before.
+     * @throws BillingCorrectionRefusedException for a reason that the biller can act on: the posted
+     *         {@code correctionVersion} is not the current {@link BillingOnCorrectionVersion} of the bill, because it has
+     *         changed after the page was shown; a settled bill would have more paid than its corrected total; the amount
+     *         of a line is not a number, or blank for a code that has no fee in the schedule
      */
-    public String updateInvoice(LoggedInInfo loggedInInfo, HttpServletRequest request) {
+    public void updateInvoice(LoggedInInfo loggedInInfo, HttpServletRequest request) {
         String rawBillingNo = request.getParameter("xml_billing_no");
-        if (rawBillingNo == null || rawBillingNo.isEmpty()) {
-            return "loadOnly";
-        }
         Integer billingNo;
         try {
             billingNo = Integer.parseInt(rawBillingNo);
         } catch (NumberFormatException e) {
-            MiscUtils.getLogger().error("updateInvoice: invalid xml_billing_no '{}'", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(rawBillingNo), e);
+            MiscUtils.getLogger().error("updateInvoice: invalid xml_billing_no '{}': {}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                    LogSafe.sanitize(rawBillingNo), LogSafe.exceptionTrace(e));
             throw new BillingValidationException(
                     "Bill change rejected: invalid bill identifier ("
                     + LogSafe.sanitizeForDisplay(rawBillingNo) + ")", e);
@@ -391,14 +371,6 @@ public class BillingCorrectionService {
             billExt.setStatus('1');
             billExtDao.persist(billExt);
         }
-
-        if ("Save&Correct Another".equals(request.getParameter("submit"))) {
-            return "closeReload";
-        } else if (request.getParameter("adminSubmit") != null) {
-            return "adminReload";
-        } else {
-            return "submitClose";
-        }
     }
 
     /**
@@ -439,7 +411,7 @@ public class BillingCorrectionService {
                 billingDate = DateUtils.parseDate(request.getParameter("xml_appointment_date"), locale);
             } catch (java.text.ParseException e) {
                 String rawAppt = request.getParameter("xml_appointment_date");
-                MiscUtils.getLogger().error("Invalid billing date: {}", LogSafe.sanitize(rawAppt), e); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                MiscUtils.getLogger().error("Invalid billing date: {}: {}", LogSafe.sanitize(rawAppt), LogSafe.exceptionTrace(e)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                 throw new BillingValidationException(
                         "Bill correction rejected: appointment date ["
                         + LogSafe.sanitizeForDisplay(rawAppt)
@@ -456,7 +428,7 @@ public class BillingCorrectionService {
                 visitDate = DateUtils.parseDate(request.getParameter("xml_vdate"), locale);
             } catch (java.text.ParseException e) {
                 String rawVisit = request.getParameter("xml_vdate");
-                MiscUtils.getLogger().error("Invalid visit date: {}", LogSafe.sanitize(rawVisit), e); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
+                MiscUtils.getLogger().error("Invalid visit date: {}: {}", LogSafe.sanitize(rawVisit), LogSafe.exceptionTrace(e)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                 throw new BillingValidationException(
                         "Bill correction rejected: visit date ["
                         + LogSafe.sanitizeForDisplay(rawVisit)
@@ -711,8 +683,8 @@ public class BillingCorrectionService {
             serviceDate = DateUtils.parseDate(serviceDateStr, request.getLocale());
         } catch (java.text.ParseException e) {
             MiscUtils.getLogger().error( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    "Bill item save: unparseable xml_appointment_date={}; aborting",
-                    LogSafe.sanitize(serviceDateStr), e);
+                    "Bill item save: unparseable xml_appointment_date={}; aborting: {}",
+                    LogSafe.sanitize(serviceDateStr), LogSafe.exceptionTrace(e));
             throw new BillingValidationException(
                     "Bill item save aborted: unparseable xml_appointment_date ["
                     + LogSafe.sanitizeForDisplay(serviceDateStr) + "]", e);
@@ -1051,8 +1023,8 @@ public class BillingCorrectionService {
             billingDateStr = DateUtils.formatDate(bCh1.getBillingDate(), locale);
         } catch (java.text.ParseException e) {
             MiscUtils.getLogger().error(
-                    "Bill {} has unparseable admission/billing date; aborting change-detection to avoid phantom audit entry",
-                    bCh1.getId(), e);
+                    "Bill {} has unparseable admission/billing date; aborting change-detection to avoid phantom audit entry: {}",
+                    bCh1.getId(), LogSafe.exceptionTrace(e));
             throw new BillingValidationException(
                     "Bill " + bCh1.getId()
                             + " has unparseable admission/billing date; refusing to compare or persist", e);

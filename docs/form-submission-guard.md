@@ -174,7 +174,8 @@ invoice: the entry page records a digest of the invoice header and its detail ro
 made to a row in place counts too), and the submit locks the invoice row and refuses the
 correction if the digest has changed. `update_date` holds only a day, so it cannot show this.
 
-The Ontario bill correction (`billing/CA/ON/UpdateBillingONCorrection`, #7154 A18) checks the
+The Ontario bill correction (`billing/CA/ON/UpdateBillingONCorrection` and
+`UpdateBillingONCorrectionCorrectAnother`, #7154 A18) checks the
 stored bill the same way, without a submission token. The correction page posts
 `correctionVersion`, a digest computed by `BillingOnCorrectionVersion` when the page renders:
 the header fields the save writes, every line of the bill (deleted lines included, in id order)

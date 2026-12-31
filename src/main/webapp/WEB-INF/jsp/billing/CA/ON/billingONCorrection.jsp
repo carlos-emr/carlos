@@ -375,7 +375,7 @@
 
                 <div class="col-md-2">
                     <br>
-                    <input class="btn btn-primary" type="submit" name="submit" value="Search">
+                    <input class="btn btn-primary" type="submit" value="Search">
                 </div>
 
             </form>
@@ -832,13 +832,14 @@
                     <c:choose>
                     <c:when test="${adminContext}">
                     <input type="hidden" name="adminSubmit" value="adminSubmit">
-                    <input class="btn btn-primary" type="submit" name="submit" onclick="return validateAllItems();"
+                    <input class="btn btn-primary" type="submit" id="saveCorrection" onclick="return validateAllItems();"
                            value="Save">
                     </c:when>
                     <c:otherwise>
-                    <input class="btn btn-primary" type="submit" name="submit" onclick="return validateAllItems();"
+                    <input class="btn btn-primary" type="submit" id="saveCorrection" onclick="return validateAllItems();"
                            value="Save">
-                    <input class="btn btn-secondary" type="submit" name="submit" onclick="return validateAllItems();"
+                    <input class="btn btn-secondary" type="submit" onclick="return validateAllItems();"
+                           formaction="${pageContext.request.contextPath}/billing/CA/ON/UpdateBillingONCorrectionCorrectAnother"
                            value="Save&Correct Another">
                     </c:otherwise>
                     </c:choose>
@@ -849,10 +850,10 @@
                     <a id="reprintLink" onclick="return sanityCheck('${carlos:forJavaScriptAttribute(correctionModel.billingNo)}', ${correctionModel.billNoErr})" href="${pageContext.request.contextPath}/billing/CA/ON/ViewBillingON3rdInv?billingNo=${carlos:forUriComponent(correctionModel.billingNo)}" class="btn btn-secondary"><i
                             class="fa-solid fa-print"></i> Reprint</a>
                     <a id="rebillLink"
-                       onclick="document.querySelector(&quot;select[name='status']&quot;).value = 'O'; document.getElementsByName(&quot;submit&quot;)[1].click();"
+                       onclick="document.querySelector(&quot;select[name='status']&quot;).value = 'O'; document.getElementById(&quot;saveCorrection&quot;).click();"
                        class="btn btn-secondary">Rebill OHIP</a>
                     <a id="settleLink"
-                       onclick="document.querySelector(&quot;select[name='status']&quot;).value = 'S';document.getElementsByName(&quot;submit&quot;)[1].click();"
+                       onclick="document.querySelector(&quot;select[name='status']&quot;).value = 'S';document.getElementById(&quot;saveCorrection&quot;).click();"
                        class="btn btn-secondary">Settle All</a>
                     </c:if>
 
