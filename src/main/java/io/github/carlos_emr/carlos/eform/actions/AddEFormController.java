@@ -84,6 +84,7 @@ import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -828,7 +829,7 @@ public class AddEFormController extends PageSupport {
             String subject = savedForm.getFormSubject();
             String message = MessageFormat.format(EFormRenderMessage.FOLLOW_UP_TICKLER.text(request),
                     subject == null || subject.isBlank() ? savedForm.getFormName() : subject.trim(),
-                    LocalDate.now().toString());
+                    LocalDate.now(ZoneId.systemDefault()).toString());
             var followUp = new EFormFollowUpTicklerService.FollowUp(patientId, fdid,
                     source == null ? null : source.fdid(), ticklerWeeks(request), message);
             if (previewOnly) {

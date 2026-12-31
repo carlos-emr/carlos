@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.privateBilling;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -235,7 +236,7 @@ public class BcPrivateBillingStatementController extends PageSupport {
                     BcPrivateBillingTotals.fromLineItems(items))));
         }
 
-        request.setAttribute("date", LocalDate.now().format(DATE_FORMATTER));
+        request.setAttribute("date", LocalDate.now(ZoneId.systemDefault()).format(DATE_FORMATTER));
         request.setAttribute("billToClinic", billToClinic);
         request.setAttribute("providerId", providerId);
         request.setAttribute("billIds", OBJECT_MAPPER.writeValueAsString(billRefs));

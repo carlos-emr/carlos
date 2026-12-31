@@ -30,6 +30,7 @@
 package io.github.carlos_emr.carlos.report.pageUtil;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -74,7 +75,7 @@ public class DbReportAgeSexController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportAgeSex.jsp")
     public String execute(HttpServletResponse response) throws Exception {
         try {
-            reportAgeSexDao.rebuild(LocalDate.now());
+            reportAgeSexDao.rebuild(LocalDate.now(ZoneId.systemDefault()));
         } catch (Exception e) {
             MiscUtils.getLogger().error("Failed to regenerate age/sex report data — data may be inconsistent", e);
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to regenerate report data");
