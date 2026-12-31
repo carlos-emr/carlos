@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -97,10 +98,11 @@ class AppointmentGroupControllerUnitTest {
             runs.incrementAndGet();
             return action.run(call.getArgument(call.getArguments().length - 1));
         };
-        when(groups.add(any(), any(), anyList(), anyInt(), any())).thenAnswer(answer);
-        when(groups.update(any(), any(), anyList(), anyInt(), any())).thenAnswer(answer);
-        when(groups.cancel(any(), any(), anyList(), any())).thenAnswer(answer);
-        when(groups.delete(any(), any(), anyList(), any())).thenAnswer(answer);
+        // A call inside when(..) would carry out the answer that is there already.
+        doAnswer(answer).when(groups).add(any(), any(), anyList(), anyInt(), any());
+        doAnswer(answer).when(groups).update(any(), any(), anyList(), anyInt(), any());
+        doAnswer(answer).when(groups).cancel(any(), any(), anyList(), any());
+        doAnswer(answer).when(groups).delete(any(), any(), anyList(), any());
     }
 
     private MockHttpServletRequest request(String method, String address, String token) {

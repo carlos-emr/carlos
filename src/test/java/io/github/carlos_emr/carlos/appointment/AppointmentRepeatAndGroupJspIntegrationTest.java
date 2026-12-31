@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import java.nio.file.Path;
 import java.sql.Date;
 import java.sql.Time;
@@ -67,6 +68,8 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
     private static final RecurringAppointmentService repeats = mock(RecurringAppointmentService.class);
     private static final AppointmentGroupService groups = mock(AppointmentGroupService.class);
     private static JspRenderServer server;
+    /** The session of the test, once it has one: a page takes only a token that it has issued in the same session. */
+    private static volatile String session;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -82,7 +85,7 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
         booking.setEndTime(Time.valueOf("09:14:00"));
         booking.setUpdateDateTime(new java.util.Date(5000));
         OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
-        when(appointments.find(77)).thenReturn(booking);
+        when(appointments.find(Integer.valueOf(77))).thenReturn(booking);
         when(appointments.search_otherappt(any(), any(), any(), any(), any())).thenReturn(List.of(booking));
         MyGroupDao members = mock(MyGroupDao.class);
         when(members.search_groupprovider("FAKE-group")).thenReturn(List.of(provider("101"), provider("102")));
@@ -108,6 +111,7 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
     @BeforeEach
     void forgetCalls() {
         reset(repeats, groups);
+        session = null;
     }
 
     private static Provider provider(String number) {
@@ -117,16 +121,24 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
         return provider;
     }
 
+    private static Document answer(JspRenderServer.Request request) throws Exception {
+        if (session != null) {
+            request.header("Cookie", "JSESSIONID=" + session);
+        }
+        return request.render(AppointmentRepeatAndGroupJspIntegrationTest::signIn).assertOk().document();
+    }
+
     private static void signIn(HttpServletRequest request) {
-        var session = request.getSession();
-        session.setAttribute("userrole", "doctor");
-        session.setAttribute("user", "101");
+        HttpSession own = request.getSession();
+        session = own.getId();
+        own.setAttribute("userrole", "doctor");
+        own.setAttribute("user", "101");
         ProviderPreference preference = new ProviderPreference();
         preference.setMyGroupNo("FAKE-group");
-        session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, preference);
+        own.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, preference);
         LoggedInInfo login = new LoggedInInfo();
         login.setLoggedInProvider(provider("101"));
-        LoggedInInfo.setLoggedInInfoIntoSession(session, login);
+        LoggedInInfo.setLoggedInInfoIntoSession(own, login);
     }
 
     private static Document open(String address, String appointment) throws Exception {
@@ -137,13 +149,12 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
         if (appointment != null) {
             request.parameter("appointment_no", appointment).parameter("appointmentVersion", "5000");
         }
-        return request.render(AppointmentRepeatAndGroupJspIntegrationTest::signIn).assertOk().document();
+        return answer(request);
     }
 
     private static Document press(Document page, String address) throws Exception {
-        return server.press(page.expectFirst("[type=submit]" + (address.endsWith("Add") ? ":not([formaction])"
-                        : "[formaction$=" + address + "]")))
-                .render(AppointmentRepeatAndGroupJspIntegrationTest::signIn).assertOk().document();
+        return answer(server.press(page.expectFirst("[type=submit]" + (address.endsWith("Add") ? ":not([formaction])"
+                : "[formaction$=" + address + "]"))));
     }
 
     @Test
@@ -256,8 +267,7 @@ class AppointmentRepeatAndGroupJspIntegrationTest {
     void shouldNotReportAFailedDeletion_forNewAppointmentsInPortuguese() throws Exception {
         everyActionOfTheGroupAnswers(true);
 
-        Document saved = server.press(open(GROUP, null).expectFirst("[type=submit]")).header("Accept-Language", "pt-BR")
-                .render(AppointmentRepeatAndGroupJspIntegrationTest::signIn).assertOk().document();
+        Document saved = answer(server.press(open(GROUP, null).expectFirst("[type=submit]")).header("Accept-Language", "pt-BR"));
 
         assertThat(saved.select("h1").text()).startsWith("Adi\u00E7\u00E3o bem-sucedida");
     }
