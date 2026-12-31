@@ -482,7 +482,7 @@ class RxPatientWriteAuthorizationUnitTest {
                 request.setParameter("randomId", "4242");
                 return () -> newController(RxUseFavoriteController.class).useFav2(request, response);
             case "chooseDrug":
-                return () -> newController(RxChooseDrugController.class).execute(request, response);
+                return () -> PageRequests.call(newController(RxStashController.class), "addChosenDrug", request, response);
             case "rePrescribe.addSelected", "rePrescribe.addSelectedInCarlosRx", "rePrescribe.addDrug",
                     "rePrescribe.addAllLongTerm", "rePrescribe.addAllLongTermInCarlosRx":
                 request.setParameter("drugId", "5");

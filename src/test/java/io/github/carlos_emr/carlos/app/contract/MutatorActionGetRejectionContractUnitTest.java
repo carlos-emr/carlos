@@ -563,11 +563,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController",
                         "_rx",
                         "u"),
-                // Choosing a drug stages a card in the patient's stash (#3908).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController",
-                        "_rx",
-                        "w"),
                 // Writing the script to the encounter note is a chart write.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController",
@@ -858,7 +853,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController",
                     "io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController",
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; the BPMH form's

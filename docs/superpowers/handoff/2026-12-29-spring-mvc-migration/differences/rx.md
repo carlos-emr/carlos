@@ -156,6 +156,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - Drugs that are ticked and renewed together now also ask "This drug was discontinued on … because of … Are you sure …", as each of them did when it was renewed alone. `RxUtil.checkDiscontinuedBefore` was asked in the other two ways only.
   - The whole-page way (`rePrescribe2` without `method`, `method=represcribe2`) had no caller and is gone with its page functions. `prescribing` (the page as it was left) is an address of `PatientSelectionController`.
   Tests: `RxRePrescribeControllerUnitTest`, `PatientSelectionControllerUnitTest`.
+- rx-18 Searching for a drug and choosing one (`RxSearchDrugController`, `addChosenDrug` of `RxStashController`), both directories. Pages, rights and the check of the patient are the same.
+  - The list below the search box and the question whether a product is still sold have addresses of their own (`searchDrugSuggestions`, `searchDrugInactiveDate`), and both take POST only, as the pages send them. The page with the results refuses `method` (400).
+  - `method=searchBrandName`, `searchGenericName` and `searchNaturalRemedy` had no caller and are gone.
+  - A chosen drug that cannot be looked up says so on the prescribing page, as every other new card does. Before, the page came back without a word.
+  Tests: `RxDrugSearchResponseUnitTest`, `RxChosenDrugUnitTest`, `RxInactiveDateUnitTest`, `RxPatientWriteAuthorizationUnitTest`.
 
 ## Nothing reaches it
 
@@ -191,3 +196,4 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 | `parameterValue=checkNoStashItem`, `setStashIndex` and `action=clearReRxDrugIdList` | counted the cards, chose a card, emptied the list of renewals | no page | nothing | none known |
 | `saveAndPrint=true` of `/rx/viewScript`, `/carlosrx/viewScript` | signed with the stamp and showed the prescription | the prescribing pages | `viewScriptWithStamp` | "Save And Print" of a page left open during the update has saved the prescription, but the window says that the request was refused (400); it can be printed from the list of the patient |
 | `/rx/rePrescribe`, `/carlosrx/rePrescribe` | reprinted a prescription (`drugList`), or staged the ticked drugs, with a form | no page | `reprintPrescription`, `rePrescribeSelected` | none known |
+| `/rx/searchDrug`, `/carlosrx/searchDrug` with `method` | suggestions, the date since when a product is not sold, and three searches that no page used | the prescribing pages | `searchDrugSuggestions`, `searchDrugInactiveDate` | a page left open during the update finds no drugs until it is loaded again, and says so |

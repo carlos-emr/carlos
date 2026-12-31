@@ -817,20 +817,20 @@ function renderRxStage() {
                     <details id="advanceSearchParameters">
                         <summary><fmt:message key="carlosrx.searchOptions"/></summary>
                         <fieldset id="drugCategorySet">
-                            <input type="radio" id="allCategories" name="method"
+                            <input type="radio" id="allCategories" name="drugCategory"
                                    value="searchAllCategories" class="trigger"
                                    checked="checked"/>
                             <label for="allCategories"><fmt:message key="SearchDrug.drugCategory.all"/></label>
 
-                            <input type="radio" id="brandName" name="method"
+                            <input type="radio" id="brandName" name="drugCategory"
                                    value="searchBrandName" class="trigger" disabled/>
                             <label for="brandName"><fmt:message key="SearchDrug.drugCategory.brand"/></label>
 
-                            <input type="radio" id="genericName" name="method"
+                            <input type="radio" id="genericName" name="drugCategory"
                                    value="searchGenericName" class="trigger" disabled/>
                             <label for="genericName"><fmt:message key="SearchDrug.drugCategory.ingredient"/></label>
 
-                            <input type="radio" id="naturalRemedy" name="method"
+                            <input type="radio" id="naturalRemedy" name="drugCategory"
                                    disabled="disabled"
                                    value="searchNaturalRemedy" class="trigger" />
                             <label for="naturalRemedy"><fmt:message key="SearchDrug.drugCategory.natural"/></label>
@@ -1656,8 +1656,8 @@ function renderRxStage() {
             target.textContent = 'Drug status could not be checked. Please verify before prescribing.';
             target.dataset.checkStatus = 'review';
         }
-        var data = 'method=inactiveDate&din=' + encodeURIComponent(dinNumber) + '&id=' + encodeURIComponent(id);
-        CarlosAjax.request(ctx + '/carlosrx/searchDrug', {method: 'post', postBody: data, failureTimeoutMs: 15000,
+        var data = 'din=' + encodeURIComponent(dinNumber);
+        CarlosAjax.request(ctx + '/carlosrx/searchDrugInactiveDate', {method: 'post', postBody: data, failureTimeoutMs: 15000,
             onSuccess: function(transport) {
                 var result;
                 try { result = JSON.parse(transport.responseText); } catch (error) { unavailable(); return; }

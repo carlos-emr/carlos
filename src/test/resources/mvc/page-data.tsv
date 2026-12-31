@@ -288,7 +288,7 @@ io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController	pharmacyAddr
 io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController	demoNo:int drugId:int drugIds:String showall:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxRenewalListController	reRxDrugId:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController	comment:String deleteRxId:String demographicNo:String drugId:String isLongTerm:String ltDrugId:String originalVersion:String prescriptId:String reason:String swapDrugId:String value:String	-
-io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugController	ahfsSearch:String genericSearch:String otcExcluded:String searchRoute:String searchString:String	-
+io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugController	din:String genericSearch:String query:String searchRoute:String searchString:String wildcard:boolean	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController	drugId:String name:String randomId:String text:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavoriteController	customInstr:boolean customName:String duration:String durationUnit:String favoriteId:String favoriteName:String frequencyCode:String nosubs:boolean prn:boolean quantity:String repeat:String special:String takeMax:String takeMin:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController	favoriteId:String	-

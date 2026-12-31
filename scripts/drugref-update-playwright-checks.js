@@ -176,7 +176,7 @@ async function searchDrugs(context, config, recorder, demographicNo, term, label
     const searchBox = rxPage.locator('#searchString');
     await searchBox.waitFor({ state: 'visible', timeout: 20000 });
     const [searchResponse] = await Promise.all([
-      rxPage.waitForResponse((r) => r.url().includes('/rx/searchDrug') && r.request().method() === 'POST', { timeout: 60000 }),
+      rxPage.waitForResponse((r) => r.url().includes('/rx/searchDrugSuggestions') && r.request().method() === 'POST', { timeout: 60000 }),
       searchBox.pressSequentially(term, { delay: 120 }),
     ]);
     assert(searchResponse.ok(), `${label}: search returned HTTP ${searchResponse.status()}`);

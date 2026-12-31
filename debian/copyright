@@ -569,7 +569,7 @@ Comment:
 Files: src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationMapper.java
        src/main/java/io/github/carlos_emr/carlos/prescript/util/PrescriptionDispensingFooter.java
        src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChooseDrugControllerUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChosenDrugUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteWriteUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPatientWriteAuthorizationUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptControllerCardCorrectionUnitTest.java
@@ -590,7 +590,6 @@ Files: src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx
        src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxAddFavoriteController.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxCardComposer.java
-       src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChooseDrugController.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxInstructionController.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRenewalListController.java
        src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRetiredEditorController.java

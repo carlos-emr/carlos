@@ -983,20 +983,20 @@ function renderRxStage() {
                                                     </div>
                                                     <div id="advanceSearchParameters">
                                                         <fieldset id="drugCategorySet">
-                                                            <input type="radio" id="allCategories" name="method"
+                                                            <input type="radio" id="allCategories" name="drugCategory"
                                                                    value="searchAllCategories" class="trigger"
                                                                    checked="checked"/>
                                                             <label for="allCategories"><fmt:message key="SearchDrug.drugCategory.all"/></label>
 
-                                                            <input type="radio" id="brandName" name="method"
+                                                            <input type="radio" id="brandName" name="drugCategory"
                                                                    value="searchBrandName" class="trigger" disabled/>
                                                             <label for="brandName"><fmt:message key="SearchDrug.drugCategory.brand"/></label>
 
-                                                            <input type="radio" id="genericName" name="method"
+                                                            <input type="radio" id="genericName" name="drugCategory"
                                                                    value="searchGenericName" class="trigger" disabled/>
                                                             <label for="genericName"><fmt:message key="SearchDrug.drugCategory.ingredient"/></label>
 
-                                                            <input type="radio" id="naturalRemedy" name="method"
+                                                            <input type="radio" id="naturalRemedy" name="drugCategory"
                                                                    disabled="disabled"
                                                                    value="searchNaturalRemedy" class="trigger" />
                                                             <label for="naturalRemedy"><fmt:message key="SearchDrug.drugCategory.natural"/></label>
@@ -1773,8 +1773,8 @@ function renderRxStage() {
         target.setAttribute('role', 'status');
         target.textContent = 'Checking drug status\u2026';
         var unavailable = function() { target.textContent = 'Drug status could not be checked. Please verify before prescribing.'; };
-        var data = 'method=inactiveDate&din=' + encodeURIComponent(dinNumber) + '&id=' + encodeURIComponent(id);
-        CarlosAjax.request(ctx + '/rx/searchDrug', {method: 'post', postBody: data,
+        var data = 'din=' + encodeURIComponent(dinNumber);
+        CarlosAjax.request(ctx + '/rx/searchDrugInactiveDate', {method: 'post', postBody: data,
             onSuccess: function(transport) {
                 var result;
                 try { result = JSON.parse(transport.responseText); } catch (error) { unavailable(); return; }

@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -58,8 +57,8 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  */
 @Tag("unit")
 @Tag("prescript")
-@DisplayName("RxChooseDrugController custom drug staging")
-class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
+@DisplayName("A drug chosen in the search results")
+class RxChosenDrugUnitTest extends CarlosUnitTestBase {
 
     private static final int DEMOGRAPHIC_NO = 1001;
     private static final String PROVIDER_NO = "999998";
@@ -111,7 +110,7 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("BN", "");
         request.setParameter("drugId", "");
 
-        assertThat(newController(RxChooseDrugController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(PageRequests.call(newController(RxStashController.class), "addChosenDrug", request, response)).isEqualTo("rx/SearchDrug3");
 
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashIndex()).isZero();
@@ -127,7 +126,7 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should stage a custom card when the chooser sends no drug id parameter at all")
     void shouldStageCustomCard_whenDrugIdIsAbsent() throws Exception {
-        assertThat(newController(RxChooseDrugController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(PageRequests.call(newController(RxStashController.class), "addChosenDrug", request, response)).isEqualTo("rx/SearchDrug3");
 
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashItem(0).getGCN_SEQNO()).isEqualTo("0");
@@ -138,7 +137,8 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectGet_beforeStaging() throws Exception {
         request.setMethod("GET");
 
-        assertThat(PageRequests.answer(newController(RxChooseDrugController.class), securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(newController(RxStashController.class), "addChosenDrug", securityInfoManager,
+                request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -165,7 +165,7 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
         try (var mocked = org.mockito.Mockito.mockConstruction(
                 io.github.carlos_emr.carlos.prescript.data.RxDrugData.class,
                 (mock, ctx) -> when(mock.getDrug("12345")).thenReturn(monograph))) {
-            assertThat(newController(RxChooseDrugController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(PageRequests.call(newController(RxStashController.class), "addChosenDrug", request, response)).isEqualTo("rx/SearchDrug3");
         }
 
         assertThat(bean.getStashSize()).isEqualTo(1);
@@ -175,5 +175,16 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
         assertThat(staged.getDrugForm()).isEqualTo("OPHTHALMIC SOLUTION");
         assertThat(staged.getRoute()).isEqualTo("OPHTHALMIC");
         assertThat(staged.getCatalogRoute()).isEqualTo("ophthalmic");
+    }
+
+    @Test
+    @DisplayName("should open the error page of the module when the patient has no open page")
+    void shouldShowTheErrorPage_withoutAnOpenPageOfThePatient() throws Exception {
+        MockHttpServletRequest expired = new MockHttpServletRequest("POST", "/carlosrx/chooseDrug");
+        expired.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
+
+        assertThat(PageRequests.call(newController(RxStashController.class), "addChosenDrugInCarlosRx", expired,
+                response)).isEqualTo("redirect:/carlosrx/error.html");
+        assertThat(bean.getStashSize()).isZero();
     }
 }

@@ -143,7 +143,7 @@ async function prescribe(s, drug) {
     await search.waitFor({ state: 'visible' });
     // One key at a time: the picker debounces, and a fill() can skip the request.
     await Promise.all([
-      rx.waitForResponse(r => r.url().includes('/rx/searchDrug') && r.request().method() === 'POST', { timeout: 60000 }),
+      rx.waitForResponse(r => r.url().includes('/rx/searchDrugSuggestions') && r.request().method() === 'POST', { timeout: 60000 }),
       search.pressSequentially(drug.term, { delay: 120 }),
     ]);
     const items = rx.locator('ul.ui-autocomplete li');
