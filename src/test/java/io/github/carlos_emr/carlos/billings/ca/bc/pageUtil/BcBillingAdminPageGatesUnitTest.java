@@ -80,12 +80,6 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
 
     static Stream<Gate> gates() {
         return Stream.of(
-                new Gate("ViewBillingCodeAdjust", ViewBillingCodeAdjustController::new, BILLING_READ, ADMIN_BILLING_WRITE, null),
-                new Gate("ViewBillingPrivateCodeAdjust", ViewBillingPrivateCodeAdjustController::new, BILLING_READ,
-                        new String[]{"r", "_admin.billing", "_admin"}, null),
-                new Gate("ViewBillingAddCode", ViewBillingAddCodeController::new, BILLING_READ, ADMIN_BILLING_WRITE, null),
-                new Gate("ViewBillingAddPrivateCode", ViewBillingAddPrivateCodeController::new, BILLING_READ, ADMIN_BILLING_WRITE, null),
-                new Gate("ViewBillingEditCode", ViewBillingEditCodeController::new, BILLING_READ, ADMIN_BILLING_WRITE, "codeId"),
                 new Gate("ViewBillingManageReferralDoc", ViewBillingManageReferralDocController::new, BILLING_READ, ADMIN_BILLING_WRITE, null),
                 new Gate("ViewBillingAddReferralDoc", ViewBillingAddReferralDocController::new, BILLING_READ, ADMIN_BILLING_WRITE, "id"),
                 new Gate("ViewReconcileReports", ViewReconcileReportsController::new, new String[]{"r", "_admin.billing"},

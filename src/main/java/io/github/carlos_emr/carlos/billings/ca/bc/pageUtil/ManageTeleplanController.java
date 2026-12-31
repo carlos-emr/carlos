@@ -66,6 +66,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanService;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeScheduleService;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
@@ -268,7 +269,7 @@ public class ManageTeleplanController {
     }
 
     private static boolean namesCodeAndFee(String line) {
-        return line.length() >= 13 && BillingCodeData.isPrice(line.substring(5, 13).trim());
+        return line.length() >= 13 && BcFeeScheduleService.isPrice(line.substring(5, 13).trim());
     }
 
     /** Adds the diagnostic codes that CARLOS does not know. The text of a known code stays as the clinic has it. */

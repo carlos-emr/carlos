@@ -926,7 +926,7 @@ class HttpMethodGuardFilterUnitTest {
     class MismatchedActionNames {
 
         @Test
-        @DisplayName("should block GET to billingAddCode (BillingAddCodeController)")
+        @DisplayName("should block GET to billingAddCode (FeeScheduleController)")
         void shouldBlock_forGetToBillingAddCode() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/billing/CA/BC/billingAddCode");

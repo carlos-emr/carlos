@@ -331,12 +331,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController",
                         "_billing",
                         "w"),
-                // BC billing code edit: saves a code's fee and dates; every form and request on its
-                // page posts.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingEditCodeController",
-                        "_billing",
-                        "w"),
                 // BC billing deletes: marks a bill deleted (and, without a number, resets its
                 // appointment);
                 // the day sheet and the reports post them, as their Ontario twins require.
@@ -374,10 +368,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDocController",
                         "_billing",
                         "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCodeController",
-                        "_billing",
-                        "w"),
                 // BC billing correction (#7114): the submit applies a staged correction to its
                 // invoice, and the validation step stages one; both refuse anything but POST first.
                 Arguments.of(
@@ -387,11 +377,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValidController",
                         "_billing",
-                        "w"),
-                // BC private code delete: refuses anything but POST before its privilege check.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCodeController",
-                        "_admin.billing",
                         "w"),
                 // Ontario INR Batch Billing (#7154 A8): both generate actions bill the selected rows,
                 // and refuse anything but POST before their submission token is claimed.
@@ -1443,7 +1428,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingUpdateBillingController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingEditCodeController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteNoApptController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteWithoutNoController",
                     "io.github.carlos_emr.carlos.eform.actions.UnRemEFormController",
@@ -1455,8 +1439,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveAssocController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeleteServiceCodeAssocController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDocController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCodeController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCodeController",
                     // Ontario INR Batch Billing generate actions (#7154 A8), unconditional mutators above.
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGenerationController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGenerationController",

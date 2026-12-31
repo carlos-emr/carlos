@@ -61,7 +61,7 @@
               href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
         <script type="text/javascript">
 
-            // The server refuses the same prices (BillingCodeData.isPrice).
+            // The server refuses the same prices (BcFeeScheduleService.isPrice).
             function isPrice(text) {
                 var price = text.trim();
                 return price.length <= 8 && /^(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(price);
@@ -109,13 +109,11 @@
                 %>
                 <table>
                     <tr>
-                        <td style="font-color: red;"><%=request.getAttribute("returnMessage")%>
+                        <td style="font-color: red;"><carlos:encode value="${returnMessage}"/>
                         </td>
                     </tr>
                 </table>
                 <%}%>
-                <input type="hidden" name="whereTo" id="whereTo" value=""/>
-
                 <table width="50%">
                     <!--<tr>
                         <td>Code ID</td>

@@ -46,7 +46,7 @@ import static org.mockito.Mockito.when;
  *
  * @since 2026-04-20
  */
-@DisplayName("BillingCodeData deleteBillingCode")
+@DisplayName("BillingCodeData")
 @Tag("unit")
 @Tag("billing")
 class BillingCodeDataUnitTest extends CarlosUnitTestBase {
@@ -61,38 +61,6 @@ class BillingCodeDataUnitTest extends CarlosUnitTestBase {
         MockitoAnnotations.openMocks(this);
         registerMock(BillingServiceDao.class, mockBillingServiceDao);
         billingCodeData = new BillingCodeData(mockBillingServiceDao);
-    }
-
-    @Test
-    void shouldReturnFalse_whenCodeIdIsBlank() {
-        assertThat(billingCodeData.deleteBillingCode("   ")).isFalse();
-        verify(mockBillingServiceDao, never()).find(anyInt());
-    }
-
-    @Test
-    void shouldReturnFalse_whenCodeIdIsNonNumeric() {
-        assertThat(billingCodeData.deleteBillingCode("abc")).isFalse();
-        verify(mockBillingServiceDao, never()).find(anyInt());
-    }
-
-    @Test
-    void shouldReturnFalse_whenBillingCodeDoesNotExist() {
-        when(mockBillingServiceDao.find(123)).thenReturn(null);
-
-        assertThat(billingCodeData.deleteBillingCode("123")).isFalse();
-        verify(mockBillingServiceDao).find(123);
-        verify(mockBillingServiceDao, never()).remove(anyInt());
-    }
-
-    @Test
-    void shouldDeleteBillingCode_whenBillingCodeExists() {
-        BillingService billingService = new BillingService();
-        billingService.setBillingserviceNo(123);
-        when(mockBillingServiceDao.find(123)).thenReturn(billingService);
-
-        assertThat(billingCodeData.deleteBillingCode("123")).isTrue();
-        verify(mockBillingServiceDao).find(123);
-        verify(mockBillingServiceDao).remove(123);
     }
 
     @Test

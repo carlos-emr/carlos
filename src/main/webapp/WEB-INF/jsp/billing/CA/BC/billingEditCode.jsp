@@ -50,15 +50,11 @@
 <fmt:setBundle basename="oscarResources"/>
 
 <%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.util.ConversionUtils" %>
 
 <html>
 
-    <%@ page
-            import="io.github.carlos_emr.carlos.commn.dao.BillingServiceDao,io.github.carlos_emr.carlos.utility.SpringUtils,io.github.carlos_emr.carlos.commn.model.*" %>
     <%@ page import="io.github.carlos_emr.carlos.commn.model.BillingService" %>
-    <%BillingServiceDao billingServiceDao = (BillingServiceDao) SpringUtils.getBean(BillingServiceDao.class); %>
 
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -88,7 +84,7 @@
 
                 <table class="TopStatusBar">
                     <tr>
-                        <td>Edit Billing Code <carlos:encode value='<%= StringUtils.noNull(request.getParameter("code")) %>' context="html"/> -- <carlos:encode value='<%= StringUtils.noNull(request.getParameter("desc")) %>' context="html"/>
+                        <td>Edit Billing Code <carlos:encode value="${serviceCode.serviceCode}"/> -- <carlos:encode value="${serviceCode.description}"/>
                         </td>
                         <td>&nbsp;</td>
                         <td style="text-align: right">
@@ -106,7 +102,7 @@
             <td class="MainTableRightColumn">
                 <table border="1" width="600px">
                     <tr>
-                        <th colspan="5"><carlos:encode value='<%= StringUtils.noNull(request.getParameter("code")) %>' context="html"/> -- <carlos:encode value='<%= StringUtils.noNull(request.getParameter("desc")) %>' context="html"/>
+                        <th colspan="5"><carlos:encode value="${serviceCode.serviceCode}"/> -- <carlos:encode value="${serviceCode.description}"/>
                         </th>
                     </tr>
                     <tr>
@@ -118,7 +114,7 @@
                         <th>&nbsp;</th>
                     </tr>
                     <%
-                        List<BillingService> bills = billingServiceDao.findBillingCodesByCode(request.getParameter("code"), "BC");
+                        List<BillingService> bills = (List<BillingService>) request.getAttribute("fees");
                         int i = 0;
                         for (BillingService bs : bills) {
                             i++;
@@ -155,10 +151,8 @@
                 </table>
 
 
-                <form action="${pageContext.request.contextPath}/billing/CA/BC/billingEditCode" method="post">
-                    <input type="hidden" name="whereTo" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("whereTo")) %>' context="htmlAttribute"/>"/>
-                    <input type="hidden" name="method" value="returnToSearch"/>
-                    <input type="submit" name="submit" value="Back"/>
+                <form action="${pageContext.request.contextPath}/billing/CA/BC/${param.whereTo eq 'private' ? 'ViewBillingPrivateCodeAdjust' : 'ViewBillingCodeAdjust'}" method="get">
+                    <input type="submit" value="Back"/>
                 </form>
 
 
@@ -194,7 +188,7 @@
                     }
 
                     function saveCode(id, billingserviceNo, Value, BillingserviceDate, TerminationDate) {
-                        var url = ('billingEditCode?method=ajaxCodeUpdate');
+                        var url = ('billingEditCodeSave');
                         document.getElementById('save' + id).style.display = 'none';
                         document.getElementById('working' + id).style.display = '';
 

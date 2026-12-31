@@ -61,7 +61,7 @@ class BcBillingCodeFormsRegressionTest {
         // checkUnits() reads document.BillingAddCodeForm; without the name it throws and the form posts unchecked.
         assertThat(jsp)
                 .contains("document.BillingAddCodeForm.value.value")
-                .contains("<form name=\"BillingAddCodeForm\" action=\"${pageContext.request.contextPath}/billing/CA/BC/billingAddCode\" method=\"post\" onsubmit=\"return checkUnits();\">");
+                .contains("<form name=\"BillingAddCodeForm\" action=\"${pageContext.request.contextPath}/billing/CA/BC/" + page.replace(".jsp", "") + "\" method=\"post\" onsubmit=\"return checkUnits();\">");
     }
 
     @ParameterizedTest

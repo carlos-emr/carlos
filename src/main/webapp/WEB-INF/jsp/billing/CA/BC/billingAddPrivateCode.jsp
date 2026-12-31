@@ -60,7 +60,7 @@
         <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
         <script type="text/javascript">
 
-            // The server refuses the same prices (BillingCodeData.isPrice).
+            // The server refuses the same prices (BcFeeScheduleService.isPrice).
             function isPrice(text) {
                 var price = text.trim();
                 return price.length <= 8 && /^(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(price);
@@ -81,13 +81,8 @@
     <h3>Add Private Billing Code</h3>
     <div class="container-fluid card card-body bg-body-tertiary">
 
-        <form name="BillingAddCodeForm" action="${pageContext.request.contextPath}/billing/CA/BC/billingAddCode" method="post" onsubmit="return checkUnits();">
-            <%
-                if (request.getAttribute("returnMessage") != null) {
-            %>
-            <%=request.getAttribute("returnMessage")%>
-            <%}%>
-            <input type="hidden" name="whereTo" id="whereTo" value="private"/>
+        <form name="BillingAddCodeForm" action="${pageContext.request.contextPath}/billing/CA/BC/billingAddPrivateCode" method="post" onsubmit="return checkUnits();">
+            <carlos:encode value="${returnMessage}"/>
 
             Service Code: <br>
             A-<input type="text" name="code" maxlength="9" style="width:100px"/>
