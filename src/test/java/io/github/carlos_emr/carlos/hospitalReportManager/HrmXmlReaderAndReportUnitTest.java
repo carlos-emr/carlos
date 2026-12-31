@@ -274,7 +274,8 @@ class HrmXmlReaderAndReportUnitTest {
     }
 
     @Test
-    void shouldUseObservationDateAndKeepClinicalText_whenImagingCodesArePadded() throws Exception {
+    void shouldUseObservationDateAndKeepClinicalText_whenStoredImagingCodesArePadded(@TempDir Path docDir)
+            throws Exception {
         String text = "  FAKE  finding\n    second line  ";
         String xml = textReport(text)
                 .replace("<Gender>M</Gender>", "<Gender> M </Gender>")
@@ -282,13 +283,18 @@ class HrmXmlReaderAndReportUnitTest {
                 .replace("<ResultStatus>", "<OBRContent><AccompanyingSubClass>FAKE</AccompanyingSubClass>"
                         + "<ObservationDateTime><cdsd:FullDate>2026-02-28</cdsd:FullDate></ObservationDateTime>"
                         + "</OBRContent><ResultStatus>");
-        HRMReport report = new HRMReport(HRMReportParser.unmarshal(
-                new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))), null);
+        Path stored = Files.writeString(docDir.resolve("padded.xml"), xml);
+        CarlosProperties props = mockDocDir(docDir);
+        try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
+            propsMock.when(CarlosProperties::getInstance).thenReturn(props);
+            HRMReport report = HRMReportParser.parseReport(new LoggedInInfo(), stored.toString());
 
-        assertThat(report.getGender()).isEqualTo("M");
-        assertThat(report.getFirstReportClass()).isEqualTo("Diagnostic Imaging Report");
-        assertThat(report.getFirstReportTextContent()).isEqualTo(text);
-        assertThat(HRMReportParser.getAppropriateDateStringFromReport(report)).isEqualTo("2026-02-28 00:00:00");
+            assertThat(report).isNotNull();
+            assertThat(report.getGender()).isEqualTo("M");
+            assertThat(report.getFirstReportClass()).isEqualTo("Diagnostic Imaging Report");
+            assertThat(report.getFirstReportTextContent()).isEqualTo(text);
+            assertThat(HRMReportParser.getAppropriateDateStringFromReport(report)).isEqualTo("2026-02-28 00:00:00");
+        }
     }
 
     /** The clinic's own time, as the report page shows it, whatever offset the sender used. */
