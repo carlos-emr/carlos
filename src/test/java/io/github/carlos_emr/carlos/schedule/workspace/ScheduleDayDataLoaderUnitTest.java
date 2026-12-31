@@ -244,6 +244,21 @@ class ScheduleDayDataLoaderUnitTest {
     }
 
     @Test
+    @DisplayName("a null entry is unavailable and extra patients cannot contribute warnings")
+    void shouldKeepOnlyRequestedWarnings_whenBatchHasUnexpectedEntries() {
+        Map<Integer, Optional<String>> results = new HashMap<>();
+        results.put(ANNA, Optional.of("[Inf=FAKE due]"));
+        results.put(BOB, null);
+        results.put(9999, Optional.of("[Inf=FAKE other patient]"));
+        when(preventionManager.getWarningsForPatients(any())).thenReturn(results);
+
+        ScheduleDayData data = loadBoth(false);
+
+        assertThat(data.preventions()).containsExactly(Map.entry(ANNA, "[Inf=FAKE due]"));
+        assertThat(data.warnings()).containsExactly("preventions");
+    }
+
+    @Test
     @DisplayName("an unavailable batch and a refused patient give separate notices")
     void shouldKeepBothNotices_whenBatchIsMissingAndOneRightRefused() {
         when(access.hasPrivilegeOrThrow("_prevention", "r", String.valueOf(BOB))).thenReturn(false);
@@ -556,6 +571,21 @@ class ScheduleDayDataLoaderUnitTest {
         assertThat(with.doctorColours()).containsExactly(Map.entry(THIRD, "#abcdef"));
         verify(userPropertyDao, times(1)).getAllProperties(UserPropertyDAO.COLOR_PROPERTY, List.of(THIRD));
         verify(userPropertyDao, never()).getProp(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("MRP colours ignore null rows and providers outside the requested range")
+    void shouldKeepOnlyRequestedColours_whenBatchHasUnexpectedRows() {
+        List<UserProperty> rows = new ArrayList<>();
+        rows.add(null);
+        rows.add(colour(THIRD, 3, "#abcdef"));
+        rows.add(colour(SELF, 7, "#112233"));
+        when(userPropertyDao.getAllProperties(eq(UserPropertyDAO.COLOR_PROPERTY), anyList())).thenReturn(rows);
+
+        ScheduleDayData data = loadBoth(true);
+
+        assertThat(data.doctorColours()).containsExactly(Map.entry(SELF, "#112233"));
+        assertThat(data.warnings()).isEmpty();
     }
 
     @Test

@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -191,7 +192,7 @@ public class ScheduleDayDataLoader {
             if (permitted.isEmpty()) {
                 return Map.of();
             }
-            results = preventionManager.getWarningsForPatients(permitted);
+            results = Objects.requireNonNullElse(preventionManager.getWarningsForPatients(permitted), Map.of());
         } catch (RuntimeException failure) {
             warn("preventions", failure, warnings);
             return Map.of();
@@ -200,8 +201,8 @@ public class ScheduleDayDataLoader {
         for (Demographic demographic : permitted) {
             Integer patient = demographic.getDemographicNo();
             // Only a successful evaluation can say that nothing is due.
-            Optional<String> warning = results == null ? null : results.get(patient);
-            if (warning == null || warning.isEmpty()) {
+            Optional<String> warning = Objects.requireNonNullElse(results.get(patient), Optional.empty());
+            if (warning.isEmpty()) {
                 warnings.add("preventions");
             } else if (!warning.get().isBlank()) {
                 preventions.put(patient, warning.get());

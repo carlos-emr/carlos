@@ -107,8 +107,8 @@
         "scripts/eform-pdf-import-browser-check.js"
       ],
       "source": "scripts/eform-pdf-import-browser-check.js",
-      "sourceSha256": "12d91b17cf905518a7ea7db4519a6a2527d1f33cb211d73242eb72965a91a198",
-      "minimumAssertions": 173
+      "sourceSha256": "d40818ee5f7aaad1d3d4c5a4ca1c367ad2aa7f842edb7c5e47050ba5690f6478",
+      "minimumAssertions": 180
     },
     {
       "id": "dashboard-tickler-picker-browser-check",
