@@ -16,6 +16,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -46,8 +49,8 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         ActionContext.clear();
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"0", "042", "2147483648"})
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "042", "2147483648"})
     void shouldRejectInvalidPatientBeforeRecordLookup(String patient) throws Exception {
         createAndRegisterMock(PartialDateDao.class);
         var dao = createAndRegisterMock(DxresearchDAO.class);
@@ -72,16 +75,36 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         assertEquals("none", action.execute());
     }
 
-    @Test
-    void shouldRejectMismatchedAndLockedRecordsBeforeSavingPartialDates() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"false, false", "false, true", "true, false"})
+    void shouldRefuseDelete_whenEitherDeleteGrantIsMissing(boolean general, boolean patient) {
+        var dates = createAndRegisterMock(PartialDateDao.class);
+        var dao = createAndRegisterMock(DxresearchDAO.class);
+        request.setParameter("status", "D");
+        when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_dxresearch", "u", "42")).thenReturn(true);
+        when(security.hasPrivilege(actor, "_dxresearch", "d", null)).thenReturn(general);
+        when(security.hasPrivilege(actor, "_dxresearch", "d", "42")).thenReturn(patient);
+        when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
+
+        assertThrows(SecurityException.class, new dxResearchUpdate2Action()::execute);
+
+        verifyNoInteractions(dao, dates);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'', u", "D, d"})
+    void shouldRejectLockedOrMismatchedRecords_beforeSaving(String status, String right) throws Exception {
+        request.setParameter("status", status);
         var dates = createAndRegisterMock(PartialDateDao.class);
         var dao = createAndRegisterMock(DxresearchDAO.class);
         var row = mock(Dxresearch.class);
         when(row.getDemographicNo()).thenReturn(43);
         when(dao.find(Integer.valueOf(11))).thenReturn(row);
-        when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_dxresearch", right, null)).thenReturn(true);
         var action = new dxResearchUpdate2Action();
-        when(security.hasPrivilege(actor, "_dxresearch", "u", "42")).thenReturn(true);
+        when(security.hasPrivilege(actor, "_dxresearch", right, "42")).thenReturn(true);
         assertThrows(SecurityException.class, action::execute);
         verifyNoInteractions(dao);
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
@@ -92,9 +115,9 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
     }
 
     /** The patient's Audit Information page selects log rows by patient number. */
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"A", "C", "D"})
-    void shouldLogThePatient_whenADiagnosisIsChanged(String status) throws Exception {
+    @ParameterizedTest
+    @CsvSource({"A, u", "C, u", "D, d"})
+    void shouldLogThePatient_whenADiagnosisIsChanged(String status, String right) throws Exception {
         createAndRegisterMock(PartialDateDao.class);
         var dao = createAndRegisterMock(DxresearchDAO.class);
         var row = new Dxresearch();
@@ -102,8 +125,8 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         row.setDemographicNo(42);
         row.setStatus('A');
         when(dao.find(Integer.valueOf(11))).thenReturn(row);
-        when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
-        when(security.hasPrivilege(actor, "_dxresearch", "u", "42")).thenReturn(true);
+        when(security.hasPrivilege(actor, "_dxresearch", right, null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_dxresearch", right, "42")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
         when(actor.getLoggedInProviderNo()).thenReturn("900");
         request.setParameter("status", status);
@@ -111,6 +134,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
 
         assertEquals("none", new dxResearchUpdate2Action().execute());
 
+        assertEquals(status.charAt(0), row.getStatus());
         verify(dao).merge(row);
         logActionMock.verify(() -> LogAction.addLog("900", LogConst.UPDATE, "DX", "11", request.getRemoteAddr(), "42"));
         logActionMock.verifyNoMoreInteractions();
