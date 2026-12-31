@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.report.pageUtil;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
@@ -230,6 +231,19 @@ class PatientLetterTemplatesControllerUnitTest {
     void shouldRefuseUpload_withoutAFileOrWithATooLongName() throws Exception {
         assertRefused(upload("FAKE", null), 400);
         assertRefused(upload("x".repeat(256), minimal()), 400);
+        verifyNoInteractions(pdfs);
+    }
+
+    @Test
+    void shouldRefuseUpload_whenItsFileCannotBeRead() throws Exception {
+        MockMultipartFile broken = new MockMultipartFile("reportFile", "letter.html", "text/html", new byte[]{1}) {
+            @Override
+            public InputStream getInputStream() throws IOException {
+                throw new IOException("FAKE disk failure");
+            }
+        };
+
+        assertRefused(upload("FAKE", broken), 500);
         verifyNoInteractions(pdfs);
     }
 

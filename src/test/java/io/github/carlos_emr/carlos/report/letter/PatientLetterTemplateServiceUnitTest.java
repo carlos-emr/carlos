@@ -117,6 +117,9 @@ class PatientLetterTemplateServiceUnitTest {
 
         assertThat(templates.find(1)).containsSame(stored);
         assertThat(templates.find(2)).isEmpty();
+        // Rows of old installations may hold neither of the two marks: only "1" takes a template away.
+        stored.setArchive("");
+        assertThat(templates.find(1)).containsSame(stored);
         stored.setArchive("1");
         assertThat(templates.find(1)).isEmpty();
     }

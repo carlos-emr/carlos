@@ -135,6 +135,7 @@ class PatientLettersControllerUnitTest {
         assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
         assertThat(response.getContentAsByteArray()).isEqualTo(PDF);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getDateHeader("Expires")).isZero();
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("inline; filename=GeneratedLetters.pdf");
         verify(letters).generate(any(), eq("7"), aryEq(new String[]{"1", "2"}), eq(true), eq("FLUF"), eq("L1"),

@@ -101,7 +101,7 @@ public class PatientLetterTemplateService {
     @Transactional(readOnly = true)
     public Optional<ReportLetters> find(int id) {
         return Optional.ofNullable(templates.find(id))
-                .filter(template -> IN_USE.equals(template.getArchive()) && template.getReportFile() != null);
+                .filter(template -> !ARCHIVED.equals(template.getArchive()) && template.getReportFile() != null);
     }
 
     /**

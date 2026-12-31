@@ -104,7 +104,7 @@ public class PatientLetterTemplatesController {
     @PostMapping("/report/ManageLetters")
     public String upload(@RequestParam(required = false) String reportName,
             @RequestParam(required = false) MultipartFile reportFile, LoggedInInfo user, Model model,
-            HttpServletResponse response) throws IOException {
+            HttpServletResponse response) {
         if (StringUtils.isBlank(reportName) || reportName.length() > MAX_NAME_LENGTH || reportFile == null) {
             return refuse(List.of(), HttpServletResponse.SC_BAD_REQUEST, model, response);
         }
@@ -115,6 +115,9 @@ public class PatientLetterTemplatesController {
         } catch (PatientLetterTemplateException refused) {
             log.warn("Letter template upload refused ({})", refused.problems().getFirst().reason().name());
             return refuse(refused.problems(), HttpServletResponse.SC_BAD_REQUEST, model, response);
+        } catch (IOException failure) {
+            log.error("The file of a letter template could not be read ({})", failure.getClass().getSimpleName());
+            return refuse(List.of(), HttpServletResponse.SC_INTERNAL_SERVER_ERROR, model, response);
         } catch (PatientLetterRenderException failure) {
             log.warn("Letter template upload refused, the trial print failed ({})", failure.reason().name());
             return failure.reason() == PatientLetterRenderException.Reason.BUSY

@@ -154,6 +154,7 @@ public class PatientLettersController {
         response.setContentType("application/pdf");
         response.setHeader("Content-Disposition", disposition);
         response.setHeader("Cache-Control", "no-store");
+        response.setDateHeader("Expires", 0);
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setContentLength(pdf.length);
         try {
