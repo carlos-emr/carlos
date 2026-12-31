@@ -15,7 +15,6 @@ import io.github.carlos_emr.carlos.commn.dao.ReportConfigDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportTableFieldCaptionDao;
 import io.github.carlos_emr.carlos.commn.model.ReportConfig;
 import io.github.carlos_emr.carlos.commn.service.ReportConfigurationService;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,7 +25,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link RptReportConfigData#updateRecordOrder} and
+ * Unit tests for the readers of {@link RptReportConfigData} and for
  * {@link ReportConfigurationService#moveBefore} / {@link ReportConfigurationService#shiftAndRemove}.
  *
  * @since 2026-12-03
@@ -34,31 +33,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("RptReportConfigData and ReportConfigurationService ordering")
 @Tag("unit")
 @Tag("report")
-class RptReportConfigDataOrderUnitTest extends CarlosUnitTestBase {
-
-    @Test
-    void shouldDelegateFiveArgumentUpdateRecordOrder_toMoveBefore() {
-        createAndRegisterMock(ReportConfigDao.class);
-        ReportConfigurationService service = createAndRegisterMock(ReportConfigurationService.class);
-
-        RptReportConfigData data = new RptReportConfigData();
-        boolean result = data.updateRecordOrder("savedA", "12", "34", "2", "56");
-
-        assertThat(result).isTrue();
-        verify(service).moveBefore(12, "savedA", 34, 56);
-    }
-
-    @Test
-    void shouldDelegateFourArgumentUpdateRecordOrder_toShiftAndRemove() {
-        createAndRegisterMock(ReportConfigDao.class);
-        ReportConfigurationService service = createAndRegisterMock(ReportConfigurationService.class);
-
-        RptReportConfigData data = new RptReportConfigData();
-        boolean result = data.updateRecordOrder("savedA", "12", "34", "2");
-
-        assertThat(result).isTrue();
-        verify(service).shiftAndRemove(12, "savedA", 34, 2);
-    }
+class RptReportConfigDataOrderUnitTest {
 
     @Test
     void shouldThrowSqlExceptionAndTrimText_whenParsingReportIdentifiersAndValues() throws Exception {

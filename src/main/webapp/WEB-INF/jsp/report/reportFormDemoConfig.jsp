@@ -19,6 +19,11 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
+<%--
+  Page role: chooses the fields of the patient that a configured report shows.
+  Attributes: report; tableName, the table of the patients; availableFields, its fields, and configuredFields, those of the
+  report.
+--%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -33,150 +38,53 @@
         return;
     }
 %>
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp"
-         import="java.util.*, io.github.carlos_emr.carlos.report.data.*" %>
-
-<%@ page import="io.github.carlos_emr.carlos.report.data.RptReportConfigData" %>
-<%@ page import="io.github.carlos_emr.carlos.report.data.RptReportItem" %>
-<%@ page import="io.github.carlos_emr.carlos.report.data.RptTableFieldNameCaption" %>
-<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
-    String reportId = request.getParameter("id") != null ? request.getParameter("id") : "0";
-    String SAVE_AS = "default";
-    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
-
-// get form name
-    String reportName = (new RptReportItem()).getReportName(reportId);
-
-// get form parameters
-    RptReportConfigData confObj = new RptReportConfigData();
-    RptTableFieldNameCaption tableObj = new RptTableFieldNameCaption();
-//Vector vecTableName = new Vector();
-//if(confObj.getReportTableNameList(reportId)!=null) vecTableName = confObj.getReportTableNameList(reportId);
-    String tableName = request.getParameter("tableName");
-    String formTableName = request.getParameter("formTableName");
-    String configTableName = request.getParameter("configTableName");
-//if(tableName==null) tableName = vecTableName.size() >= 1? (String)vecTableName.get(0) : "";
-
-    // Writes are handled exclusively in POST-only ReportFormDemoConfigController (#6628).
-
-// get display data
-    Vector vecConfigField = new Vector();
-    Vector vecTableField = new Vector();
-    Vector vecFormTable = new Vector();
-    vecConfigField = confObj.getConfigNameList(SAVE_AS, reportId);
-    vecTableField = tableObj.getTableNameCaption(tableName);
-%>
+<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-
 <fmt:setBundle basename="oscarResources"/>
 <html>
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <script src="${pageContext.request.contextPath}/js/global.js"></script>
         <title><fmt:message key="report.reportFormDemoConfig.title"/></title>
-        <LINK REL="StyleSheet" HREF="<%= request.getContextPath() %>/web.css" TYPE="text/css">
-        <script language="JavaScript">
-
-            <!--
-            function setfocus() {
-                this.focus();
-                //document.forms[0].service_code.focus();
-            }
-
-            function onDelete() {
-                ret = confirm("<%= bundle.getString("report.reportList.confirmDelete") %>");
-                return ret;
-            }
-
-            function onRestore() {
-                ret = confirm("<%= bundle.getString("report.reportList.confirmRestore") %>");
-                return ret;
-            }
-
-            function goCaption() {
-                //self.location.href = "<%= request.getContextPath() %>/report/ViewReportFormCaption?id=<carlos:encode value='<%= reportId %>' context="uriComponent"/>&tableName=<carlos:encode value='<%= tableName %>' context="uriComponent"/>";
-            }
-
-            function goPage(id) {
-                self.location.href = "<%= request.getContextPath() %>/report/ViewReportFilter?id=" + id;
-            }
-
-            //-->
-
-        </script>
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css" type="text/css">
     </head>
-    <body bgcolor="ivory" onLoad="setfocus()" topmargin="0" leftmargin="0"
-          rightmargin="0">
-    <center></center>
-    <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="100%">
-        <tr BGCOLOR="#CCCCFF">
-            <td><carlos:encode value='<%= reportName %>' context="html"/> <fmt:message key="report.reportFormDemoConfig.heading"/></td>
-            <td width="10%" align="right" nowrap><a
-                    href="<%= request.getContextPath() %>/report/ViewReportFilter?id=<carlos:encode value='<%= reportId %>' context="uriComponent"/>"><fmt:message key="report.reportFormDemoConfig.backToReport"/></a></td>
+    <body bgcolor="ivory" onload="window.focus()" topmargin="0" leftmargin="0" rightmargin="0">
+    <table border="0" cellpadding="0" cellspacing="0" width="100%">
+        <tr bgcolor="#CCCCFF">
+            <td>${carlos:forHtmlContent(report.reportName)} <fmt:message key="report.reportFormDemoConfig.heading"/></td>
+            <td width="10%" align="right" nowrap><a href="${pageContext.request.contextPath}/report/ViewReportFilter?id=${report.id}"><fmt:message key="report.reportFormDemoConfig.backToReport"/></a></td>
         </tr>
     </table>
-
-    <table width="100%" border="1" cellspacing="0" cellpadding="2">
-        <form method="post" name="baseurl0" action="<%= request.getContextPath() %>/report/ViewReportFormDemoConfig">
-            <tr bgcolor="<%="#EEEEFF"%>">
+    <form method="post" action="${pageContext.request.contextPath}/report/ReportFormDemoConfigAddField">
+        <input type="hidden" name="id" value="${report.id}">
+        <table width="100%" border="1" cellspacing="0" cellpadding="2">
+            <tr bgcolor="#EEEEFF">
                 <td align="center" width="45%"><a
-                        href="<%= request.getContextPath() %>/report/ViewReportFormConfig?id=<carlos:encode value='<%= reportId %>' context="uriComponent"/>"><fmt:message key="report.reportFormDemoConfig.label.form"/></a> | <fmt:message key="report.reportFormDemoConfig.label.patientProfile"/> <br/>
-                    <select size=28 name="selField" ondblclick="javascript:onSelField();">
-                        <%
-                            Set<String> configuredFields = new HashSet<>();
-                            for (int i = 0; i < vecConfigField.size(); i++) {
-                                configuredFields.add((String) vecConfigField.get(i));
-                            }
-                            for (int i = 0; i < vecTableField.size(); i++) {
-                                String color = i % 2 == 0 ? "#EEEEFF" : "";
-                                String captionName = (String) vecTableField.get(i);
-                                if (configuredFields.contains(captionName)) continue;
-                                String captionNameAttr = SafeEncode.forHtmlAttribute(captionName);
-                                String captionNameHtml = SafeEncode.forHtml(captionName);
-                        %>
-                        <option value="<%=captionNameAttr%>"><%=captionNameHtml%>
-                        </option>
-                        <% } %>
+                        href="${pageContext.request.contextPath}/report/ViewReportFormConfig?id=${report.id}"><fmt:message key="report.reportFormDemoConfig.label.form"/></a> | <fmt:message key="report.reportFormDemoConfig.label.patientProfile"/> <br/>
+                    <select size="28" name="selField">
+                        <c:forEach var="field" items="${availableFields}">
+                            <option value="${carlos:forHtmlAttribute(field.name)}">${carlos:forHtmlContent(field.caption)} |${carlos:forHtmlContent(field.name)}</option>
+                        </c:forEach>
                     </select> <br>
-                    <a
-                            href="<%= request.getContextPath() %>/report/ViewReportFormCaption?id=<carlos:encode value='<%= reportId %>' context="uriComponent"/>&tableName=<carlos:encode value='<%= tableName %>' context="uriComponent"/>&formTableName=<carlos:encode value='<%= formTableName %>' context="uriComponent"/>&configTableName=<carlos:encode value='<%= configTableName %>' context="uriComponent"/>"><fmt:message key="report.reportFormDemoConfig.linkAddCaption"/></a></td>
-
+                    <a href="${pageContext.request.contextPath}/report/ViewReportFormCaption?id=${report.id}&amp;tableName=${carlos:forUriComponent(tableName)}"><fmt:message key="report.reportFormDemoConfig.linkAddCaption"/></a></td>
                 <td align="center" width="20%" nowrap valign="top">
-                    <table width="100%" border="0" cellspacing="0" cellpadding="2">
-                        <tr>
-                            <td colspan="2"><fmt:message key="report.reportFormDemoConfig.label.fields"/> | <fmt:message key="report.reportFormDemoConfig.label.selected"/> <br>
-                                <br>
-                                ==<button type="submit" name="submit" value="Add"><fmt:message key="global.btnAdd"/></button>=&gt;&gt; <br>
-                                <br>
-                                &lt;&lt;=<button type="submit" name="submit" value="Delete"><fmt:message key="global.btnDelete"/></button>==
-                        </tr>
-                    </table>
+                    <fmt:message key="report.reportFormDemoConfig.label.fields"/> | <fmt:message key="report.reportFormDemoConfig.label.selected"/> <br>
+                    <br>
+                    ==<button type="submit" formaction="${pageContext.request.contextPath}/report/ReportFormDemoConfigAddField"><fmt:message key="global.btnAdd"/></button>=&gt;&gt; <br>
+                    <br>
+                    &lt;&lt;=<button type="submit" formaction="${pageContext.request.contextPath}/report/ReportFormDemoConfigDeleteField"><fmt:message key="global.btnDelete"/></button>==
                 </td>
-
-                <td width="45%" align="center"><select size=28 name="selConfig"
-                                                       ondblclick="javascript:onSelField();">
-                    <% for (int i = 0; i < vecConfigField.size(); i++) {
-                        String captionName = (String) vecConfigField.get(i);
-                        String captionNameAttr = SafeEncode.forHtmlAttribute(captionName);
-                        String captionNameHtml = SafeEncode.forHtml(captionName);
-                    %>
-                    <option value="<%=captionNameAttr%>"><%=captionNameHtml%>
-                    </option>
-                    <% } %>
-                </select> <br>
-                    <fmt:message key="report.reportFormDemoConfig.linkChangeOrder"/> <input type="hidden" name="id" value="<carlos:encode value='<%= reportId %>' context="htmlAttribute"/>">
-                    <input type="hidden" name="tableName" value="<carlos:encode value='<%= tableName %>' context="htmlAttribute"/>">
-                    <input type="hidden" name="configTableName"
-                           value="<carlos:encode value='<%= configTableName %>' context="htmlAttribute"/>"></td>
+                <td width="45%" align="center">
+                    <select size="28" name="selConfig">
+                        <c:forEach var="field" items="${configuredFields}">
+                            <option value="${field.id}">${carlos:forHtmlContent(field.caption)} |${carlos:forHtmlContent(field.name)}</option>
+                        </c:forEach>
+                    </select> <br>
+                    <fmt:message key="report.reportFormDemoConfig.linkChangeOrder"/></td>
             </tr>
-        </form>
-    </table>
-
-
+        </table>
+    </form>
     </body>
 </html>

@@ -35,19 +35,16 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -234,16 +231,5 @@ class FixedButtonValuesJspIntegrationTest {
     private static JspRenderServer.Request role(String language, String submit) {
         return page(PROVIDER_ROLE, language).parameter("providerId", "990001").parameter("roleId", "41")
                 .parameter("roleOld", "doctor").parameter("submit", submit).post();
-    }
-
-    /** These two pages read the database themselves, so their buttons are read from the source. */
-    @Test
-    void shouldPostAddOrDelete_fromTheReportFieldPages() throws Exception {
-        for (String name : new String[]{"reportFormConfig.jsp", "reportFormDemoConfig.jsp"}) {
-            Document source = Jsoup.parse(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/report", name)));
-
-            assertThat(source.select("[name=submit]").eachAttr("value")).as(name).contains("Add", "Delete");
-            assertThat(source.select("[name=submit][value*=fmt:message]")).as(name).isEmpty();
-        }
     }
 }

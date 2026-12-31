@@ -146,17 +146,4 @@ public class ReportConfigurationService {
             }
         }
     }
-
-    /**
-     * Updates all existing caption duplicates without inserting a missing caption.
-     * @param table String source table name
-     * @param name String field name
-     * @param caption String display caption
-     */
-    public void updateCaption(String table, String name, String caption) {
-        for (ReportTableFieldCaption r : captions.findByTableNameAndName(table, name)) {
-            r.setCaption(caption);
-            captions.merge(r);
-        }
-    }
 }

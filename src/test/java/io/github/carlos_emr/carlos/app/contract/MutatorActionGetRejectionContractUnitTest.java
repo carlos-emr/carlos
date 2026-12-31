@@ -1082,13 +1082,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // the OBEC file and must be
                     // a POST. Covered by ObecControllerMethodGuardUnitTest.
                     "io.github.carlos_emr.carlos.report.pageUtil.ObecController",
-                    // Configured report form builders (#6628): GET renders read-only view;
-                    // submit parameter triggers configuration writes and requires POST + write privilege.
-                    "io.github.carlos_emr.carlos.report.gate.ReportFormConfigController",
-                    "io.github.carlos_emr.carlos.report.gate.ReportFormDemoConfigController",
-                    "io.github.carlos_emr.carlos.report.gate.ReportFormCaptionController",
-                    "io.github.carlos_emr.carlos.report.gate.ReportFormOrderController",
-                    "io.github.carlos_emr.carlos.report.gate.ReportFormRecordController",
                     // Message view (#4133): viewing permits GET; linkMsgDemo=true writes a
                     // msgDemoMap row and
                     // must be a POST. Covered by MsgViewMessageControllerUnitTest.
@@ -1849,17 +1842,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutionsController",
                             new String[] {"_admin,_admin.consult", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditDepartmentsController",
-                            new String[] {"_admin,_admin.consult", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormConfigController",
-                            new String[] {"_report", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormDemoConfigController",
-                            new String[] {"_report", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormCaptionController",
-                            new String[] {"_report", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormOrderController",
-                            new String[] {"_report", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormRecordController",
-                            new String[] {"_report", "w"}));
+                            new String[] {"_admin,_admin.consult", "w"}));
 
     /**
      * One case per route and write parameter in {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE},

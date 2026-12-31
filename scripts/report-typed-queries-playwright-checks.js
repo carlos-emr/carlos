@@ -63,20 +63,19 @@ async function workflow(s) {
     await page.goto(`${base}/report/ViewReportFormRecord`);
     await h.assertNotErrorPage(page, 'report list');
     await page.locator('input[name="name"]').fill(marker);
-    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('input[type="submit"][value="Add"]').click()]);
+    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('form[action$="/report/ReportFormRecordAdd"] input[type="submit"]').click()]);
     reportId = sql.value(`SELECT id FROM reportItem WHERE report_name=${q(marker)}`);
     h.assert(/^[1-9]\d*$/.test(reportId), 'Report did not receive a generated ID');
     await page.goto(`${base}/report/ViewReportFormConfig?id=${reportId}&tableName=formAlpha`);
     await h.assertNotErrorPage(page, 'form metadata and captions');
-    const field = await page.locator('select[name="selField"] option').evaluateAll(options => options.find(o => o.value.includes('|'))?.value);
+    const field = await page.locator('select[name="selField"] option').evaluateAll(options => options.find(o => o.value)?.value);
     h.assert(field, 'Allowed empty-table metadata did not expose a configurable field');
-    const fieldName=field.split('|')[1].trim();
     await page.locator('select[name="selField"]').selectOption(field);
-    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('button[name="submit"][value="Add"]').click()]);
-    h.assert(sql.value(`SELECT COUNT(*) FROM reportConfig WHERE report_id=${reportId} AND name=${q(fieldName)} AND order_no=1`) === '1', 'Configuration write/order did not commit');
+    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('button[formaction$="/report/ReportFormConfigAddField"]').click()]);
+    h.assert(sql.value(`SELECT COUNT(*) FROM reportConfig WHERE report_id=${reportId} AND name=${q(field)} AND order_no=1`) === '1', 'Configuration write/order did not commit');
     const chosen = await page.locator('select[name="selConfig"] option').first().getAttribute('value');
     await page.locator('select[name="selConfig"]').selectOption(chosen);
-    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('button[name="submit"][value="Delete"]').click()]);
+    await Promise.all([page.waitForEvent('framenavigated', {predicate:f=>f===page.mainFrame()}), page.locator('button[formaction$="/report/ReportFormConfigDeleteField"]').click()]);
     h.assert(sql.value(`SELECT COUNT(*) FROM reportConfig WHERE report_id=${reportId}`) === '0', 'Configuration delete did not commit');
     await page.goto(`${base}/report/ViewReportFilter?id=${reportId}`);
     await h.assertNotErrorPage(page, 'typed report filter list');
@@ -117,12 +116,12 @@ async function workflow(s) {
   await s.step('Move here retains configured fields through downward, upward, unchanged and legacy NULL moves', async () => {
     await page.goto(`${base}/report/ViewReportFormConfig?id=${reportId}&tableName=formAlpha`);
     const fields = await page.locator('select[name="selField"] option').evaluateAll(options =>
-      [...new Set(options.map(option => option.value).filter(value => value.includes('|')))].slice(0, 3));
+      [...new Set(options.map(option => option.value).filter(Boolean))].slice(0, 3));
     h.assert(fields.length === 3, 'The synthetic report needs three selectable fields');
     for (const field of fields) {
       await page.locator('select[name="selField"]').selectOption(field);
       await Promise.all([page.waitForEvent('framenavigated', {predicate: frame => frame === page.mainFrame()}),
-        page.locator('button[name="submit"][value="Add"]').click()]);
+        page.locator('button[formaction$="/report/ReportFormConfigAddField"]').click()]);
     }
     const rows = () => sql.rows(`SELECT id,name,caption,order_no,table_name,save FROM reportConfig
       WHERE report_id=? ORDER BY order_no,id`, [reportId]);
@@ -140,7 +139,7 @@ async function workflow(s) {
       await page.locator(`input[name="nameSelected"][value="${selected}"]`).check();
       const targetRow = page.locator(`input[name="nameSelected"][value="${target}"]`).locator('xpath=ancestor::tr[1]');
       await Promise.all([page.waitForEvent('framenavigated', {predicate: frame => frame === page.mainFrame()}),
-        targetRow.locator('input[type="submit"][name="submit"]').click()]);
+        targetRow.locator('button[name="target"]').click()]);
       // A frame commits before the replacement HTML is parsed. Keep the blank/error
       // checks, but apply them to the completed document rather than its empty body.
       await page.waitForLoadState('domcontentloaded');

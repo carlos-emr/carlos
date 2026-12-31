@@ -47,4 +47,10 @@ public class ReportItemDaoImpl extends AbstractDaoImpl<ReportItem> implements Re
         return entityManager.createQuery("select x from ReportItem x where x.status=:status order by x.id", ReportItem.class)
                 .setParameter("status", status).getResultList();
     }
+
+    @Override
+    public void updateStatus(int id, int status) {
+        entityManager.createQuery("update ReportItem x set x.status=:status where x.id=:id")
+                .setParameter("status", status).setParameter("id", id).executeUpdate();
+    }
 }

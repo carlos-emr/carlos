@@ -21,44 +21,46 @@
  */
 package io.github.carlos_emr.carlos.report.gate;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import java.util.List;
 
-import java.util.Locale;
-import java.util.ResourceBundle;
-import java.util.stream.Stream;
-
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.MockedConstruction;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.ReportConfigDao;
+import io.github.carlos_emr.carlos.commn.dao.ReportItemDao;
+import io.github.carlos_emr.carlos.commn.model.ReportConfig;
+import io.github.carlos_emr.carlos.commn.model.ReportItem;
+import io.github.carlos_emr.carlos.commn.service.ReportConfigurationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.data.RptReportConfigData;
-import io.github.carlos_emr.carlos.report.data.RptReportItem;
-import io.github.carlos_emr.carlos.report.data.RptTableFieldNameCaption;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.report.service.ReportFieldService;
+import io.github.carlos_emr.carlos.report.service.ReportFieldService.Field;
+import io.github.carlos_emr.carlos.report.service.ReportListService;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for the five configured-report builder actions ({@link ReportFormConfigController},
- * {@link ReportFormDemoConfigController}, {@link ReportFormCaptionController},
- * {@link ReportFormOrderController}, {@link ReportFormRecordController}) verifying POST-only mutation enforcement,
- * write privilege checks, and allowlist validation (source #6628, consolidated in #6882).
+ * The pages that set up the configured reports ({@link ReportFormController}, {@link ReportFormFieldsController}): who may
+ * change them, that only a POST does, and that only a field that the table has is ever stored (#6628, #6882).
  *
  * @since 2026-12-06
  */
@@ -66,299 +68,259 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("report")
 @Tag("security")
 @DisplayName("Configured-report builder: POST-only write enforcement")
-class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
+class ReportFormMutatorActionsUnitTest {
 
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-    private SecurityInfoManager securityInfoManager;
-    private LoggedInInfo loggedInInfo;
-    private ResourceBundle bundle;
+    private static final int REPORT = 7;
+
+    private final ReportItemDao reports = mock(ReportItemDao.class);
+    private final ReportConfigDao configured = mock(ReportConfigDao.class);
+    private final ReportConfigurationService configuration = mock(ReportConfigurationService.class);
+    private final ReportFieldService fields = mock(ReportFieldService.class);
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final ReportFormController list = new ReportFormController(new ReportListService(reports));
+    private final ReportFormFieldsController fieldPages = new ReportFormFieldsController(reports, configured, configuration, fields);
+    private PageServletFixture listPages;
+    private PageServletFixture pages;
 
     @BeforeEach
     void setUp() {
-        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        request = new MockHttpServletRequest("GET", "/report/ViewReportFormConfig");
-        request.addPreferredLocale(Locale.ENGLISH);
-        response = new MockHttpServletResponse();
-        loggedInInfo = mock(LoggedInInfo.class);
-        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        bundle = ResourceBundle.getBundle("oscarResources", Locale.ENGLISH);
+        when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        ReportItem report = new ReportItem();
+        report.setId(REPORT);
+        report.setReportName("FAKE report");
+        when(reports.find(REPORT)).thenReturn(report);
+        when(fields.isReportTable("formBCAR")).thenReturn(true);
+        when(fields.fields("formBCAR")).thenReturn(List.of(new Field("pg1_ethOrig", "Ethnic Origin"), new Field("pg1_age", "")));
+        when(fields.fields("demographic")).thenReturn(List.of(new Field("city", "City")));
+        listPages = PageServletFixture.with(rights, ReportFormController.class, () -> list);
+        pages = PageServletFixture.with(rights, ReportFormFieldsController.class, () -> fieldPages);
     }
 
-    static Stream<Class<? extends PageSupport>> reportFormActions() {
-        return Stream.of(
-                ReportFormConfigController.class,
-                ReportFormDemoConfigController.class,
-                ReportFormCaptionController.class,
-                ReportFormOrderController.class,
-                ReportFormRecordController.class);
-    }
-
-    @ParameterizedTest
-    @MethodSource("reportFormActions")
-    @DisplayName("should allow plain GET with _report read privilege")
-    void shouldAllowPlainGet_whenReportReadPrivilegeHeld(Class<? extends PageSupport> actionClass) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
-
-        assertThat(PageRequests.call(newController(actionClass), "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
+    @AfterEach
+    void tearDown() {
+        listPages.close();
+        pages.close();
     }
 
     @ParameterizedTest
-    @MethodSource("reportFormActions")
-    @DisplayName("should reject GET carrying submit parameter with HTTP 405")
-    void shouldRejectGetWithSubmit_asMethodNotAllowed(Class<? extends PageSupport> actionClass) throws Exception {
-        request.setMethod("GET");
-        request.setParameter("submit", "Add");
-
-        assertThat(PageRequests.call(newController(actionClass), "execute", request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+    @CsvSource({"show,r", "add,w", "delete,w", "restore,w"})
+    void shouldNeedTheRight_forTheListOfReports(String handler, String level) {
+        DeclaredRights.assertNeeds(list, handler, level, "_report", "_admin.reporting");
     }
 
     @ParameterizedTest
-    @MethodSource("reportFormActions")
-    @DisplayName("should reject PUT with HTTP 405")
-    void shouldRejectPutMethod_asMethodNotAllowed(Class<? extends PageSupport> actionClass) throws Exception {
-        request.setMethod("PUT");
-
-        assertThat(PageRequests.answer(newController(actionClass), "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(405);
+    @CsvSource({"showFormFields,r", "selectForm,r", "addFormField,w", "removeFormField,w", "showPatientFields,r",
+            "addPatientField,w", "removePatientField,w", "showCaptions,r", "saveCaption,w", "showOrder,r", "move,w"})
+    void shouldNeedTheRight_forTheFieldsOfAReport(String handler, String level) {
+        DeclaredRights.assertNeeds(fieldPages, handler, level, "_report", "_admin.reporting");
     }
 
     @ParameterizedTest
-    @MethodSource("reportFormActions")
-    @DisplayName("should reject POST when caller only holds read privilege")
-    void shouldRejectPost_whenCallerLacksWritePrivilege(Class<? extends PageSupport> actionClass) throws Exception {
-        request.setMethod("POST");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(false);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(false);
+    @ValueSource(strings = {"/report/ReportFormRecordAdd", "/report/ReportFormRecordDelete", "/report/ReportFormRecordRestore",
+            "/report/ReportFormConfigAddField", "/report/ReportFormConfigDeleteField", "/report/ReportFormDemoConfigAddField",
+            "/report/ReportFormDemoConfigDeleteField", "/report/ReportFormCaptionSave", "/report/ReportFormOrderMove"})
+    @DisplayName("should change nothing for a GET or a PUT")
+    void shouldChangeNothing_withoutPost(String address) throws Exception {
+        for (String method : new String[]{"GET", "PUT"}) {
+            MockHttpServletResponse response = send(method, address, "id", "7", "tableName", "formBCAR", "selField", "pg1_age",
+                    "selConfig", "11", "name", "pg1_age", "caption", "Age", "nameSelected", "11", "target", "12");
 
-        PageSupport action = newController(actionClass);
-        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_report or _admin.reporting)");
-    }
-
-    @Test
-    void shouldAllowTableSelectionWithOnlyReportReadPrivilege() throws Exception {
-        request.setMethod("POST");
-        request.addPreferredLocale(java.util.Locale.forLanguageTag("pl"));
-        request.setParameter("submit", "Go");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
-
-        assertThat(newController(ReportFormConfigController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-    }
-
-    @Test
-    @DisplayName("ReportFormConfigController rejects unlisted table on POST with HTTP 400 and persists allowlisted fields")
-    void shouldValidateTableAndColumn_inReportFormConfigController() throws Exception {
-        request.setMethod("POST");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
-        request.setParameter("submit", bundle.getString("global.btnAdd"));
-        request.setParameter("id", "7");
-        request.setParameter("tableName", "mysql.user");
-        request.setParameter("selField", "Pass|password");
-
-        try (MockedConstruction<RptTableFieldNameCaption> validator = mockConstruction(
-                RptTableFieldNameCaption.class, (mock, ctx) -> {
-                    when(mock.isAllowedTable("mysql.user")).thenReturn(false);
-                    when(mock.isAllowedTable("formBCAR")).thenReturn(true);
-                    when(mock.isAllowedColumn("formBCAR", "pg1_ethOrig")).thenReturn(true);
-                });
-             MockedConstruction<RptReportConfigData> configData = mockConstruction(RptReportConfigData.class)) {
-
-            assertThat(newController(ReportFormConfigController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(configData.constructed()).isEmpty();
-
-            response = new MockHttpServletResponse();
-            request.setParameter("tableName", "formBCAR");
-            request.setParameter("selField", "Ethnic Origin|pg1_ethOrig");
-
-            assertThat(newController(ReportFormConfigController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(configData.constructed()).hasSize(1);
-            verify(configData.constructed().getFirst()).insertRecordWithOrder();
+            assertThat(response.getStatus()).as(method).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
+        verifyNoInteractions(configuration, reports);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/report/ViewReportFormConfig", "/report/ViewReportFormDemoConfig", "/report/ViewReportFormCaption",
+            "/report/ViewReportFormOrder", "/report/ViewReportFormRecord"})
+    @DisplayName("should refuse the parameter submit on the address of a page")
+    void shouldRefuseTheFormerParameter_onTheAddressOfThePage(String address) throws Exception {
+        assertThat(send("GET", address, "id", "7", "tableName", "formBCAR").getStatus()).isEqualTo(200);
+        assertThat(send("GET", address, "id", "7", "tableName", "formBCAR", "submit", "Add").getStatus()).isEqualTo(400);
+        assertThat(send("POST", address, "id", "7", "tableName", "formBCAR", "submit", "Delete").getStatus()).isEqualTo(405);
+        verifyNoInteractions(configuration);
+        verify(reports, never()).updateStatus(anyInt(), anyInt());
     }
 
     @Test
-    @DisplayName("ReportFormDemoConfigController rejects non-demographic table and persists allowlisted column")
-    void shouldEnforceDemographicTableOnly_inReportFormDemoConfigController() throws Exception {
-        request.setMethod("POST");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
-        request.setParameter("submit", bundle.getString("global.btnAdd"));
-        request.setParameter("id", "7");
-        request.setParameter("tableName", "security");
+    @DisplayName("should show the first form of the report when none is named")
+    void shouldShowTheFirstForm_whenNoneIsNamed() throws Exception {
+        when(configured.findFormTableNames(REPORT)).thenReturn(List.of("formBCAR", "formRourke"));
+        when(configured.findByReportIdAndSave(REPORT, "default")).thenReturn(List.of(stored(11, "demographic", "city", " City "),
+                stored(12, "formBCAR", "pg1_age", "Age")));
+        MockHttpServletRequest request = sent("GET", "/report/ViewReportFormConfig", "id", "7");
 
-        assertThat(newController(ReportFormDemoConfigController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/report/reportFormConfig.jsp");
 
-        response = new MockHttpServletResponse();
-        request.setParameter("tableName", "demographic");
-        request.setParameter("selField", "City|city");
+        assertThat(request.getAttribute("tableName")).isEqualTo("formBCAR");
+        // The field "pg1_age" is offered again, since the report shows it under another caption.
+        assertThat(request.getAttribute("availableFields")).isEqualTo(fields.fields("formBCAR"));
 
-        try (MockedConstruction<RptTableFieldNameCaption> validator = mockConstruction(
-                RptTableFieldNameCaption.class, (mock, ctx) -> when(mock.isAllowedColumn("demographic", "city")).thenReturn(true));
-             MockedConstruction<RptReportConfigData> configData = mockConstruction(RptReportConfigData.class)) {
-            assertThat(newController(ReportFormDemoConfigController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-            verify(configData.constructed().getFirst()).insertRecordWithOrder();
-        }
+        request = sent("GET", "/report/ViewReportFormDemoConfig", "id", "7");
+        pages.send(request);
+        assertThat(request.getAttribute("availableFields")).isEqualTo(List.of());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"formBCAR,formBCAR", "mysql.user,''", "security,''"})
+    @DisplayName("should show the chosen form only if it is one")
+    void shouldShowTheChosenTable_onlyForAForm(String chosen, String shown) throws Exception {
+        MockHttpServletRequest request = sent("POST", "/report/ReportFormConfigSelectTable", "id", "7", "tableName", "", "selTable", chosen);
+
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/report/reportFormConfig.jsp");
+
+        assertThat(request.getAttribute("tableName")).isEqualTo(shown);
     }
 
     @Test
-    @DisplayName("The report field pages delete the chosen field in every language")
-    void shouldDeleteTheChosenField_inEveryLanguage() throws Exception {
-        for (String language : new String[]{"pl", "fr", "en"}) {
-            for (PageSupport action : new PageSupport[]{newController(ReportFormConfigController.class), newController(ReportFormDemoConfigController.class)}) {
-                request = new MockHttpServletRequest("POST", "/report/ViewReportFormConfig");
-                request.addPreferredLocale(java.util.Locale.forLanguageTag(language));
-                LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-                when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
-                request.setParameter("submit", "Delete");
-                request.setParameter("id", "7");
-                request.setParameter("tableName", "demographic");
-                request.setParameter("selConfig", "City|city");
+    @DisplayName("should store a field of the table with its caption")
+    void shouldStoreTheField_withTheCaptionThatTheClinicGaveIt() throws Exception {
+        assertThat(send("POST", "/report/ReportFormConfigAddField", "id", "7", "tableName", "formBCAR", "selField", "pg1_ethOrig")
+                .getForwardedUrl()).isEqualTo("/WEB-INF/jsp/report/reportFormConfig.jsp");
+        assertThat(send("POST", "/report/ReportFormDemoConfigAddField", "id", "7", "selField", "city")
+                .getForwardedUrl()).isEqualTo("/WEB-INF/jsp/report/reportFormDemoConfig.jsp");
 
-                try (MockedConstruction<RptTableFieldNameCaption> validator = mockConstruction(
-                        RptTableFieldNameCaption.class, (mock, ctx) -> {
-                            when(mock.isAllowedTable("demographic")).thenReturn(true);
-                            when(mock.isAllowedColumn("demographic", "city")).thenReturn(true);
-                        });
-                     MockedConstruction<RptReportConfigData> configData = mockConstruction(RptReportConfigData.class)) {
-                    assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
-                    assertThat(configData.constructed()).as("%s in %s", action.getClass().getSimpleName(), language).hasSize(1);
-                    verify(configData.constructed().getFirst()).deleteRecord();
-                }
-            }
-        }
+        ArgumentCaptor<ReportConfig> added = ArgumentCaptor.forClass(ReportConfig.class);
+        verify(configuration, times(2)).insertWithOrder(added.capture());
+        assertThat(added.getAllValues()).extracting(ReportConfig::getReportId, ReportConfig::getTableName, ReportConfig::getName,
+                        ReportConfig::getCaption, ReportConfig::getSave)
+                .containsExactly(tuple(REPORT, "formBCAR", "pg1_ethOrig", "Ethnic Origin", "default"),
+                        tuple(REPORT, "demographic", "city", "City", "default"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"mysql.user,password", "security,password", "formBCAR,bad_col", "formBCAR,'pg1_age;DROP'", "formBCAR,'pg1_age,bad_col'",
+            "formBCAR,demographic_no"})
+    @DisplayName("should refuse a field that the page does not offer and write nothing")
+    void shouldRefuseTheField_whenTheTableDoesNotOfferIt(String table, String column) throws Exception {
+        assertThat(send("POST", "/report/ReportFormConfigAddField", "id", "7", "tableName", table, "selField", column).getStatus()).isEqualTo(400);
+        assertThat(send("POST", "/report/ReportFormCaptionSave", "id", "7", "tableName", table, "name", column, "caption", "x")
+                .getStatus()).isEqualTo(400);
+        assertThat(send("POST", "/report/ReportFormDemoConfigAddField", "id", "7", "selField", column).getStatus()).isEqualTo(400);
+
+        verifyNoInteractions(configuration);
     }
 
     @Test
-    @DisplayName("ReportFormCaptionController rejects invalid table/column and saves valid caption")
-    void shouldValidateAndPersistCaption_inReportFormCaptionController() throws Exception {
-        request.setMethod("POST");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(true);
-        request.setParameter("submit", bundle.getString("global.btnAdd"));
-        request.setParameter("tableName", "formBCAR");
-        request.setParameter("name", "pg1_age");
-        request.setParameter("caption", "Patient Age");
+    @DisplayName("should refuse the request when one of two fields does not exist")
+    void shouldWriteNothing_whenTwoFieldsAreSent() throws Exception {
+        MockHttpServletRequest request = sent("POST", "/report/ReportFormConfigAddField", "id", "7", "tableName", "formBCAR");
+        request.setParameter("selField", "pg1_age", "bad_col");
 
-        try (MockedConstruction<RptTableFieldNameCaption> tableObj = mockConstruction(
-                RptTableFieldNameCaption.class, (mock, ctx) -> {
-                    when(mock.isAllowedTable("formBCAR")).thenReturn(true);
-                    when(mock.isAllowedColumn("formBCAR", "pg1_age")).thenReturn(true);
-                })) {
-            assertThat(newController(ReportFormCaptionController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-            verify(tableObj.constructed().getFirst()).insertRecord();
-        }
+        assertThat(pages.send(request).getStatus()).isEqualTo(400);
+        verifyNoInteractions(configuration);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-5,404", "8,404", "abc,400", "'',400"})
+    @DisplayName("should store nothing for a report that does not exist")
+    void shouldStoreNothing_withoutTheReport(String id, int status) throws Exception {
+        assertThat(send("POST", "/report/ReportFormConfigAddField", "id", id, "tableName", "formBCAR", "selField", "pg1_age").getStatus())
+                .isEqualTo(status);
+        assertThat(send("GET", "/report/ViewReportFormConfig", "id", id).getStatus()).isEqualTo(status);
+
+        verifyNoInteractions(configuration);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/report/ReportFormConfigDeleteField", "/report/ReportFormDemoConfigDeleteField"})
+    @DisplayName("should take out the chosen field, also one of the other page")
+    void shouldTakeOutTheChosenField_ofAnyTable(String address) throws Exception {
+        when(configured.findByReportIdAndSave(REPORT, "default")).thenReturn(List.of(stored(11, "demographic", "city", "City"),
+                stored(12, "formBCAR", "pg1_age", "Age")));
+
+        assertThat(send("POST", address, "id", "7", "tableName", "formBCAR", "selConfig", "11").getStatus()).isEqualTo(200);
+        assertThat(send("POST", address, "id", "7", "tableName", "formBCAR", "selConfig", "12").getStatus()).isEqualTo(200);
+
+        verify(configuration).deleteMatching(REPORT, "city", "City", "demographic", "default");
+        verify(configuration).deleteMatching(REPORT, "pg1_age", "Age", "formBCAR", "default");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/report/ReportFormConfigAddField", "/report/ReportFormConfigDeleteField",
+            "/report/ReportFormDemoConfigAddField", "/report/ReportFormDemoConfigDeleteField"})
+    @DisplayName("should show the page again when no field is chosen, or one that is gone")
+    void shouldShowThePageAgain_withoutAField(String address) throws Exception {
+        assertThat(send("POST", address, "id", "7", "tableName", "").getStatus()).isEqualTo(200);
+        assertThat(send("POST", address, "id", "7", "tableName", "", "selConfig", "99").getStatus()).isEqualTo(200);
+
+        verifyNoInteractions(configuration);
     }
 
     @Test
-    @DisplayName("ReportFormOrderController updates configured field ordering on POST")
-    void shouldUpdateOrder_inReportFormOrderController() throws Exception {
-        request.setMethod("POST");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
-        request.setParameter("submit", bundle.getString("report.reportFormOrder.button.moveHere"));
-        request.setParameter("id", "7");
-        request.setParameter("nameSelected", "11");
-        request.setParameter("position", "2");
+    @DisplayName("should store the caption of a field")
+    void shouldStoreTheCaption_ofAField() throws Exception {
+        assertThat(send("POST", "/report/ReportFormCaptionSave", "id", "7", "tableName", "formBCAR", "name", "pg1_age", "caption", "Patient | Age")
+                .getForwardedUrl()).isEqualTo("/WEB-INF/jsp/report/reportFormCaption.jsp");
 
-        try (MockedConstruction<RptReportConfigData> configData = mockConstruction(RptReportConfigData.class)) {
-            assertThat(newController(ReportFormOrderController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-            verify(configData.constructed().getFirst()).updateRecordOrder("default", "7", "11", "2");
-        }
+        verify(configuration).saveCaption("formBCAR", "pg1_age", "Patient | Age");
     }
 
     @Test
-    @DisplayName("ReportFormRecordController handles Add, Delete, Restore, and invalid id on POST")
-    void shouldHandleRecordMutations_inReportFormRecordController() throws Exception {
-        request.setMethod("POST");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
-        request.setParameter("submit", bundle.getString("report.reportList.btnDelete"));
-        request.setParameter("id", "not-a-number");
+    @DisplayName("should move a field before another one")
+    void shouldMoveTheField_beforeTheTarget() throws Exception {
+        assertThat(send("POST", "/report/ReportFormOrderMove", "id", "7", "nameSelected", "11", "target", "12").getForwardedUrl())
+                .isEqualTo("/WEB-INF/jsp/report/reportFormOrder.jsp");
+        send("POST", "/report/ReportFormOrderMove", "id", "7", "save", "FAKE variant", "nameSelected", "11", "target", "12");
 
-        assertThat(newController(ReportFormRecordController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-
-        response = new MockHttpServletResponse();
-        request.setParameter("submit", bundle.getString("report.reportList.btnAdd"));
-        request.setParameter("name", "Quarterly Care");
-
-        try (MockedConstruction<RptReportItem> items = mockConstruction(RptReportItem.class,
-                (mock, ctx) -> when(mock.insertRecord()).thenReturn(true))) {
-            assertThat(newController(ReportFormRecordController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-            verify(items.constructed().getFirst()).insertRecord();
-        }
+        verify(configuration).moveBefore(REPORT, "default", 11, 12);
+        verify(configuration).moveBefore(REPORT, "FAKE variant", 11, 12);
+        assertThat(send("POST", "/report/ReportFormOrderMove", "id", "7", "nameSelected", "x", "target", "12").getStatus()).isEqualTo(400);
+        assertThat(send("POST", "/report/ReportFormOrderMove", "id", "7", "target", "12").getStatus()).isEqualTo(400);
     }
 
     @Test
-    @DisplayName("RptTableFieldNameCaption validates tables against EncounterFormDao allowlist and rejects dotted/unlisted names")
-    void shouldValidateTableAndColumnAllowlists_inRptTableFieldNameCaption() {
-        io.github.carlos_emr.carlos.commn.dao.EncounterFormDao encounterFormDao =
-                createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.EncounterFormDao.class);
-        io.github.carlos_emr.carlos.commn.model.EncounterForm bcar =
-                new io.github.carlos_emr.carlos.commn.model.EncounterForm();
-        bcar.setFormTable("formBCAR");
-        when(encounterFormDao.findAll()).thenReturn(java.util.List.of(bcar));
+    @DisplayName("should add, delete and restore a report")
+    void shouldChangeTheList_ofTheReports() throws Exception {
+        assertThat(sendToList("POST", "/report/ReportFormRecordAdd", "name", "Quarterly Care").getForwardedUrl())
+                .isEqualTo("/WEB-INF/jsp/report/reportFormRecord.jsp");
+        sendToList("POST", "/report/ReportFormRecordDelete", "id", "7");
+        sendToList("POST", "/report/ReportFormRecordRestore", "id", "8");
 
-        java.util.Vector<String> meta = new java.util.Vector<>(java.util.List.of("pg1_age"));
-        RptTableFieldNameCaption validator = new RptTableFieldNameCaption() {
-            @Override
-            public java.util.Vector getMetaNameList(String tableName) {
-                return meta;
-            }
-        };
-
-        assertThat(validator.isAllowedTable("demographic")).isTrue();
-        assertThat(validator.isAllowedTable("formBCAR")).isTrue();
-        assertThat(validator.isAllowedTable("security")).isFalse();
-        assertThat(validator.isAllowedTable("mysql.user")).isFalse();
-        assertThat(validator.isAllowedTable(null)).isFalse();
-        assertThat(validator.isAllowedColumn("formBCAR", "pg1_age")).isTrue();
-        assertThat(validator.isAllowedColumn("formBCAR", "evil_col")).isFalse();
-        assertThat(validator.isAllowedColumn("security", "pg1_age")).isFalse();
-        assertThat(validator.isAllowedColumn("formBCAR", "pg1_age;DROP")).isFalse();
+        ArgumentCaptor<ReportItem> added = ArgumentCaptor.forClass(ReportItem.class);
+        verify(reports).persist(added.capture());
+        assertThat(added.getValue().getReportName()).isEqualTo("Quarterly Care");
+        assertThat(added.getValue().getStatus()).isEqualTo(1);
+        verify(reports).updateStatus(7, 0);
+        verify(reports).updateStatus(8, 1);
+        assertThat(sendToList("POST", "/report/ReportFormRecordDelete", "id", "not-a-number").getStatus()).isEqualTo(400);
+        assertThat(sendToList("POST", "/report/ReportFormRecordRestore").getStatus()).isEqualTo(400);
     }
 
     @Test
-    @DisplayName("ReportFormConfigController validates all batch items before writing any and rejects negative report ids")
-    void shouldAvoidPartialWritesAndRejectNegativeId_inReportFormConfigController() throws Exception {
-        java.util.ResourceBundle bundle = java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH);
-        assertThat(bundle.getString("global.btnAdd")).isNotBlank();
-        assertThat(bundle.getString("report.reportFormCaption.button.update")).isNotBlank();
+    @DisplayName("should show the deleted reports on request")
+    void shouldShowTheDeletedReports_onRequest() throws Exception {
+        sendToList("GET", "/report/ViewReportFormRecord");
+        verify(reports).findByStatus(1);
 
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(true);
-        request.setMethod("POST");
-        request.setParameter("submit", bundle.getString("global.btnAdd"));
-        request.setParameter("id", "7");
-        request.setParameter("tableName", "formBCAR");
-        request.setParameter("selField", new String[]{"Good | pg1_age", "Evil | bad_col"});
+        sendToList("GET", "/report/ViewReportFormRecord", "undelete", "true");
+        verify(reports).findByStatus(0);
+    }
 
-        try (MockedConstruction<RptTableFieldNameCaption> validatorMock = mockConstruction(
-                RptTableFieldNameCaption.class, (mock, ctx) -> {
-                    when(mock.isAllowedTable("formBCAR")).thenReturn(true);
-                    when(mock.isAllowedColumn("formBCAR", "pg1_age")).thenReturn(true);
-                    when(mock.isAllowedColumn("formBCAR", "bad_col")).thenReturn(false);
-                });
-             MockedConstruction<RptReportConfigData> configMock = mockConstruction(RptReportConfigData.class)) {
-            assertThat(newController(ReportFormConfigController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(400);
-            // Must NOT have constructed or persisted any record for earlier valid item
-            assertThat(configMock.constructed()).isEmpty();
+    private static ReportConfig stored(int id, String table, String name, String caption) {
+        ReportConfig field = new ReportConfig();
+        field.setId(id);
+        field.setReportId(REPORT);
+        field.setTableName(table);
+        field.setName(name);
+        field.setCaption(caption);
+        return field;
+    }
+
+    private MockHttpServletResponse sendToList(String method, String address, String... parameters) throws Exception {
+        return listPages.send(sent(method, address, parameters));
+    }
+
+    private MockHttpServletResponse send(String method, String address, String... parameters) throws Exception {
+        return (address.contains("FormRecord") ? listPages : pages).send(sent(method, address, parameters));
+    }
+
+    private MockHttpServletRequest sent(String method, String address, String... parameters) {
+        MockHttpServletRequest request = pages.signedIn(method, address);
+        for (int i = 0; i < parameters.length; i += 2) {
+            request.setParameter(parameters[i], parameters[i + 1]);
         }
-
-        MockHttpServletResponse negResp = new MockHttpServletResponse();
-        MockHttpServletRequest negReq = new MockHttpServletRequest("POST", "/report/ViewReportFormConfig");
-        LoggedInInfo.setLoggedInInfoIntoSession(negReq.getSession(), loggedInInfo);
-        negReq.setParameter("submit", bundle.getString("global.btnAdd"));
-        negReq.setParameter("id", "-5");
-        negReq.setParameter("tableName", "formBCAR");
-        try (MockedConstruction<RptTableFieldNameCaption> validatorMock = mockConstruction(
-                RptTableFieldNameCaption.class, (mock, ctx) -> when(mock.isAllowedTable("formBCAR")).thenReturn(true))) {
-            assertThat(newController(ReportFormConfigController.class).execute(negReq, negResp)).isEqualTo(PageSupport.NONE);
-            assertThat(negResp.getStatus()).isEqualTo(400);
-        }
+        return request;
     }
 }

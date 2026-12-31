@@ -40,3 +40,6 @@ form/(?:importUpload|cdsExport|cdsExportSettings|exportForms|cdsUpload|cdsImport
 # demographic-10, clinical programs
 programs/(?:ProgramAdmin|ProgramReferral|ProgramReport|ProgramWaitlist)	*	*	. && ^status \d+->(?:400|405)$	demographic-10	an address for each operation
 programs/(?:ProgramAdmin|ProgramReferral|ProgramReport|ProgramWaitlist)	*	body	.	demographic-10	the pages name the new addresses, the fields have no prefix
+# demographic-11, pages that set up the configured reports
+report/ViewReportForm(?:Config|DemoConfig|Caption|Order|Record)	*	*	. && ^status \d+->(?:400|404|405)$	demographic-11	an address for each operation, a report that exists
+report/ViewReportForm(?:Config|DemoConfig|Caption|Order|Record)	*	body	.	demographic-11	the pages without Java: new addresses, columns and numbers as values

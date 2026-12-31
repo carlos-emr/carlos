@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.commn.model.ReportConfig;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
 import io.github.carlos_emr.carlos.commn.service.ReportConfigurationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.data.RptReportConfigData;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -222,7 +221,7 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
             assertThat(configurations.findByReportIdAndSave(5549, "A")).extracting(ReportConfig::getName).containsExactly("first");
             assertThat(configurations.findByReportId(5549)).extracting(ReportConfig::getOrderNo).containsExactly(9, 10);
             assertThat(configurations.findFormTableNames(5549)).containsExactly("formBCAR");
-            assertThat(new RptReportConfigData().getConfigObj("B", "5549")).hasSize(1);
+            assertThat(configurations.findByReportIdAndSave(5549, "B")).hasSize(1);
         } finally {
             cleanup();
         }
@@ -245,9 +244,9 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
         assertThat(configurations.findByReportIdAndSave(5549, "nullable-order"))
                 .extracting(ReportConfig::getId)
                 .containsExactly(zeroOrder.getId(), nullOrder.getId(), later.getId());
-        var row = (java.util.Properties) new RptReportConfigData()
-                .getConfigObj("nullable-order", "5549").get(1);
-        assertThat(row).containsEntry("name", "nullOrder").containsEntry("order_no", "0");
+        var row = configurations.findByReportIdAndSave(5549, "nullable-order").get(1);
+        assertThat(row.getName()).isEqualTo("nullOrder");
+        assertThat(row.getOrderNo()).isZero();
         assertThat(configurations.nextOrder(5549)).isEqualTo(3);
         entityManager.flush();
         assertThat(entityManager.createNativeQuery("select order_no from reportConfig where id=?1")
@@ -351,7 +350,7 @@ class ReportConfigurationDaoIntegrationTest extends CarlosTestBase {
             var targetRow = before.stream().filter(row -> row.getName().equals(target)).findFirst().orElseThrow();
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> entityManager.createNativeQuery(
                     "update reportConfig set order_no=NULL where id=?1").setParameter(1, targetRow.getId()).executeUpdate());
-            new RptReportConfigData().updateRecordOrder("A", "5549", selectedRow.getId().toString(), "0", targetRow.getId().toString());
+            service.moveBefore(5549, "A", selectedRow.getId(), targetRow.getId());
             var after = configurations.findByReportIdAndSave(5549, "A");
             assertThat(after).extracting(ReportConfig::getName).containsExactly(expected.split(":"));
             assertThat(after).extracting(ReportConfig::getId).containsExactlyInAnyOrderElementsOf(before.stream().map(ReportConfig::getId).toList());

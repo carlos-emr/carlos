@@ -34,8 +34,6 @@
 package io.github.carlos_emr.carlos.report.data;
 
 import java.sql.SQLException;
-import java.util.Properties;
-import java.util.Vector;
 
 import io.github.carlos_emr.carlos.commn.dao.ReportItemDao;
 import io.github.carlos_emr.carlos.commn.model.ReportItem;
@@ -46,70 +44,11 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * @author yilee18
  */
 public class RptReportItem {
-    String report_name;
-    int status = 1;
     private final ReportItemDao dao = SpringUtils.getBean(ReportItemDao.class);
-
-
-    public boolean insertRecord() {
-        ReportItem r = new ReportItem();
-        r.setReportName(report_name);
-        r.setStatus(status);
-        dao.persist(r);
-        return true;
-    }
-
-    public boolean deleteRecord(int recordId) {
-        ReportItem r = dao.find(recordId);
-        if (r != null) {
-            r.setStatus(0);
-            dao.merge(r);
-        }
-        return true;
-    }
-
-    public boolean unDeleteRecord(int recordId) {
-        ReportItem r = dao.find(recordId);
-        if (r != null) {
-            r.setStatus(1);
-            dao.merge(r);
-        }
-        return true;
-    }
 
     // id
     public String getReportName(String recordId) throws SQLException {
         ReportItem r = dao.find(RptReportConfigData.parseReportId(recordId));
         return r == null ? null : RptReportConfigData.text(r.getReportName());
-    }
-
-    // 1 - name list, 0 - deleted name list
-    // Retain the checked exception contract for legacy callers and subclasses compiled from source.
-    @SuppressWarnings("java:S1130")
-    public Vector getNameList(int n) throws SQLException {
-        Vector ret = new Vector();
-        for (ReportItem r : dao.findByStatus(n)) {
-            Properties prop = new Properties();
-            prop.setProperty("id", String.valueOf(r.getId()));
-            prop.setProperty(String.valueOf(r.getId()), RptReportConfigData.text(r.getReportName()));
-            ret.add(prop);
-        }
-        return ret;
-    }
-
-    public String getReport_name() {
-        return report_name;
-    }
-
-    public void setReport_name(String report_name) {
-        this.report_name = report_name;
-    }
-
-    public int getStatus() {
-        return status;
-    }
-
-    public void setStatus(int status) {
-        this.status = status;
     }
 }

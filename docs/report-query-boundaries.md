@@ -1,10 +1,10 @@
 # Report persistence boundaries
 
 Report configuration and fixed business reads belong to typed DAOs. The legacy
-`RptReportConfigData`, `RptReportFilter`, `RptReportItem`, and
-`RptTableFieldNameCaption` beans retain the arrays, vectors, and properties expected
-by existing JSPs; their persistence reads return entities or typed projections,
-never open JDBC resources. Configuration ordering includes the identifier as a
+`RptReportConfigData`, `RptReportFilter` and `RptReportItem` beans retain the arrays,
+vectors, and properties expected by existing JSPs; their persistence reads return
+entities or typed projections, never open JDBC resources. `ReportFieldService` names the
+tables that a report can use and their fields with captions. Configuration ordering includes the identifier as a
 stable tie breaker. Nullable order numbers retain SQL ordering and expose the legacy zero value;
 nullable filter report IDs and report status remain readable without rewriting stored NULLs.
 SQL NULL strings keep the legacy trimmed empty-string behavior.

@@ -241,12 +241,7 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
             Map.entry("/encounter/EditSpecialists", Set.of("delete")),
             Map.entry("/encounter/EditInstitutions", Set.of("delete")),
-            Map.entry("/encounter/EditDepartments", Set.of("delete")),
-            Map.entry("/report/ViewReportFormConfig", Set.of("submit")),
-            Map.entry("/report/ViewReportFormDemoConfig", Set.of("submit")),
-            Map.entry("/report/ViewReportFormCaption", Set.of("submit")),
-            Map.entry("/report/ViewReportFormOrder", Set.of("submit")),
-            Map.entry("/report/ViewReportFormRecord", Set.of("submit"))
+            Map.entry("/encounter/EditDepartments", Set.of("delete"))
     );
 
     /** Action routes whose write methods are identified by their exact dispatch values. */

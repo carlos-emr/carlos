@@ -56,10 +56,10 @@ function verifyShippedSources() {
 
   assert.ok(!recordJsp.includes('reportItem.deleteRecord('), 'reportFormRecord.jsp must not mutate DB in JSP scriptlets');
   assert.ok(!recordJsp.includes('reportItem.insertRecord('), 'reportFormRecord.jsp must not insert DB in JSP scriptlets');
-  assert.ok(recordJsp.includes('context="javaScriptAttribute"'), 'reportFormRecord.jsp must encode JS attribute IDs');
+  assert.ok(recordJsp.includes('${carlos:forJavaScriptAttribute(item.id)}'), 'reportFormRecord.jsp must encode JS attribute IDs');
 
   assert.ok(!configJsp.includes('captionName.matches('), 'reportFormConfig.jsp must use literal Set exclusion, not regex');
-  assert.ok(configJsp.includes('configuredFields.contains(captionName)'), 'reportFormConfig.jsp must check configuredFields.contains');
+  assert.ok(configJsp.includes('items="${availableFields}"'), 'reportFormConfig.jsp must offer the fields that the controller left over');
 
   assert.ok(scratchJsp.includes("replace(/\\r?\\n/g, '\\r\\n')"), 'scratch/index.jsp must normalize LF to CRLF to match form serialization');
   assert.ok(scratchJsp.includes('currentVersionsOffset() + 1'), 'scratch/index.jsp must increment nextVersionsOffset when inserting saved version');

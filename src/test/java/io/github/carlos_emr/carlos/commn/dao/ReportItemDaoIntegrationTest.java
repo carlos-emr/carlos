@@ -116,6 +116,23 @@ public class ReportItemDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Tag("update")
+    void shouldChangeTheStatusOfOneReport_withoutItsName() {
+        ReportItem report = new ReportItem();
+        report.setReportName("FAKE report"); report.setStatus(1); reportItemDao.persist(report);
+        ReportItem other = new ReportItem();
+        other.setReportName("FAKE other"); other.setStatus(1); reportItemDao.persist(other);
+
+        reportItemDao.updateStatus(report.getId(), 0);
+        reportItemDao.updateStatus(-5, 0);
+
+        entityManager.clear();
+        assertThat(reportItemDao.find(report.getId())).extracting(ReportItem::getReportName, ReportItem::getStatus)
+                .containsExactly("FAKE report", 0);
+        assertThat(reportItemDao.find(other.getId()).getStatus()).isEqualTo(1);
+    }
+
+    @Test
     void shouldReadReportName_forLegacyNullStatus() throws Exception {
         ReportItem item = new ReportItem();
         item.setReportName("typed-report-null-status");
