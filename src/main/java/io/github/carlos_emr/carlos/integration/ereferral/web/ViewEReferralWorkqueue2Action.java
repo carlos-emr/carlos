@@ -259,10 +259,7 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
         return rows.stream()
                 .filter(row -> access.hasPrivilegeOrThrow(SmartPrivileges.DEMOGRAPHIC,
                                 SecurityInfoManager.READ, String.valueOf(row.getDemographicNo()))
-                        && (access.hasPrivilegeOrThrow(SmartPrivileges.CON,
-                                SecurityInfoManager.READ, String.valueOf(row.getDemographicNo()))
-                            || access.hasPrivilegeOrThrow(SmartPrivileges.EREFERRAL,
-                                SecurityInfoManager.READ, String.valueOf(row.getDemographicNo())))
+                        && SmartPrivileges.hasEReferralReadAccessOrThrow(access, row.getDemographicNo())
                         && SmartPrivileges.isInProgramDomain(caseManagementManager,
                                 loggedInInfo.getLoggedInProviderNo(), row.getDemographicNo())
                         && access.isAllowedAccessToPatientRecord(row.getDemographicNo()))

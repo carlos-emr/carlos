@@ -458,6 +458,13 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         }
 
         @Override
+        public boolean hasPatientDenialOrThrow(String objectName, String privilege, int patient) {
+            load();
+            return Boolean.FALSE.equals(patientDecision(identityInfo, objectName, privilege, Integer.toString(patient),
+                    false, resolvedIdentity, this::rows));
+        }
+
+        @Override
         public boolean isAllowedAccessToPatientRecord(Integer demographicNo) {
             load();
             return allowedAccessToPatientRecord(resolvedIdentity, this::rows, demographicNo);

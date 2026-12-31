@@ -129,6 +129,11 @@ public interface SecurityInfoManager {
             return hasPrivilege(objectName, privilege, demographicNo);
         }
 
+        /** Check the patient override independently of global grants. A failed lookup must abort the listing. */
+        default boolean hasPatientDenialOrThrow(String objectName, String privilege, int patient) {
+            throw new UnsupportedOperationException("Patient overrides are unavailable in this snapshot");
+        }
+
         /** {@link SecurityInfoManager#isAllowedAccessToPatientRecord} for this snapshot's identity. */
         boolean isAllowedAccessToPatientRecord(Integer demographicNo);
     }
@@ -154,6 +159,11 @@ public interface SecurityInfoManager {
             @Override
             public boolean hasPrivilegeOrThrow(String objectName, String privilege, String demographicNo) {
                 return hasPrivilegeReadOnlyOrThrow(loggedInInfo, objectName, privilege, demographicNo);
+            }
+
+            @Override
+            public boolean hasPatientDenialOrThrow(String objectName, String privilege, int patient) {
+                return SecurityInfoManager.this.hasPatientDenial(loggedInInfo, objectName, privilege, patient, false);
             }
 
             @Override
