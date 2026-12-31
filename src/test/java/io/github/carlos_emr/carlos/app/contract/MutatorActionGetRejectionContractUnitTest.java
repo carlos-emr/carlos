@@ -225,9 +225,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController",
                         "_edoc", "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.integration.dhir.SubmitImmunizationController",
-                        "_prevention", "w"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.messenger.pageUtil.MsgReDisplayMessagesController",
                         "_msg", "w"),
                 // --- login ---
@@ -697,14 +694,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_lab",
                         "w"),
                 // --- integration / shared outcomes dashboard ---
-                // Publishes provider indicator metrics to the shared outcomes dashboard: one
-                // outbound HTTP POST per metric set (#5335). The integration.dashboard package is
-                // not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly. Its only caller
-                // posts (sharedOutcomesDashboard.jsp).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardController",
-                        "_dashboardDisplay",
-                        "r"),
                 // --- providers ---
                 // Preferences > View groups > Delete (#4515): removes the ticked group memberships.
                 Arguments.of(

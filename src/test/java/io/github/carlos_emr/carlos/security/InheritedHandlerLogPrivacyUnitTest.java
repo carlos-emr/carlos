@@ -21,20 +21,17 @@
  */
 package io.github.carlos_emr.carlos.security;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess;
-import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
-import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationClinicalDataController;
 import io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardController;
+import io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardService;
 import io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController;
 import io.github.carlos_emr.carlos.login.LoginResourceAction;
 import io.github.carlos_emr.carlos.managers.*;
@@ -220,18 +217,15 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldFinishAnUnknownIndicatorRequest_withoutEchoingDecodedQueryData() throws Exception {
-        var properties = createAndRegisterMock(UserPropertyDAO.class);
-        createAndRegisterMock(ClinicDAO.class);
-        var consent = new UserProperty();
-        consent.setValue("yes");
-        when(properties.getProp("999998", UserProperty.DASHBOARD_SHARE)).thenReturn(consent);
+        var outcomes = mock(OutcomesDashboardService.class);
+        when(outcomes.isDashboardSharingEnabled("999998")).thenReturn(true);
         when(dashboards.getIndicatorLibrary(login, true)).thenReturn(List.of());
         var json = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
         json.put("username", "999998");
         json.putArray("queryList").add(ATTACK);
-        request.setParameter("data", Base64.getEncoder().encodeToString(json.toString().getBytes(StandardCharsets.UTF_8)));
+        String[] data = {Base64.getEncoder().encodeToString(json.toString().getBytes(StandardCharsets.UTF_8))};
         try (var capture = LogCapture.forLogger(OutcomesDashboardController.class)) {
-            assertThat(newController(OutcomesDashboardController.class).refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
+            newController(OutcomesDashboardController.class, outcomes).refreshIndicators(data, login, response);
             verify(providers).getProvider(login, "999998");
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentType()).startsWith("application/json");

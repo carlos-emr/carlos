@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -73,6 +72,9 @@ import org.apache.hc.core5.http.NameValuePair;
 import org.apache.hc.core5.http.message.BasicNameValuePair;
 import org.apache.hc.core5.util.Timeout;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Service;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -84,7 +86,9 @@ import org.w3c.dom.NodeList;
  *
  * @since 2016-09-01
  */
-public class OutcomesDashboardUtils {
+@Service
+@Lazy
+public class OutcomesDashboardService {
 
     static final Timeout CONNECT_TIMEOUT = Timeout.ofSeconds(5);
     static final Timeout SOCKET_TIMEOUT = Timeout.ofSeconds(10);
@@ -95,24 +99,36 @@ public class OutcomesDashboardUtils {
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static final String AUDIT_CONTENT = "shared_outcomes_dashboard";
 
-    private static DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
-    private static ClinicDAO clinicDao = SpringUtils.getBean(ClinicDAO.class);
-    private static UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
-    private static Supplier<CloseableHttpClient> httpClientFactory = OutcomesDashboardUtils::buildDefaultHttpClient;
+    private final DashboardManager dashboardManager;
+    private final ClinicDAO clinicDao;
+    private final UserPropertyDAO userPropertyDao;
+    private final Supplier<CloseableHttpClient> httpClientFactory;
+
+    @Autowired
+    public OutcomesDashboardService(DashboardManager dashboardManager, ClinicDAO clinicDao, UserPropertyDAO userPropertyDao) {
+        this(dashboardManager, clinicDao, userPropertyDao, OutcomesDashboardService::buildDefaultHttpClient);
+    }
+
+    OutcomesDashboardService(DashboardManager dashboardManager, ClinicDAO clinicDao, UserPropertyDAO userPropertyDao,
+            Supplier<CloseableHttpClient> httpClientFactory) {
+        this.dashboardManager = dashboardManager;
+        this.clinicDao = clinicDao;
+        this.userPropertyDao = userPropertyDao;
+        this.httpClientFactory = httpClientFactory;
+    }
 
     /**
      * Checks whether the specified provider has explicitly opted into shared dashboard publishing
      * via {@link UserProperty#DASHBOARD_SHARE}.
      *
-     * @param dao        UserPropertyDAO used to look up the provider preference
      * @param providerNo String the target provider number
      * @return boolean true only when the stored preference is {@code "yes"} or {@code "true"}
      */
-    public static boolean isDashboardSharingEnabled(UserPropertyDAO dao, String providerNo) {
-        if (dao == null || providerNo == null || providerNo.isBlank()) {
+    public boolean isDashboardSharingEnabled(String providerNo) {
+        if (providerNo == null || providerNo.isBlank()) {
             return false;
         }
-        UserProperty property = dao.getProp(providerNo, UserProperty.DASHBOARD_SHARE);
+        UserProperty property = userPropertyDao.getProp(providerNo, UserProperty.DASHBOARD_SHARE);
         if (property == null || property.getValue() == null) {
             return false;
         }
@@ -202,7 +218,7 @@ public class OutcomesDashboardUtils {
      * @return boolean true only when the destination answers with HTTP 2xx
      * @throws IOException if the outbound HTTPS request or JSON serialization fails
      */
-    public static boolean sendProviderIndicatorData(
+    public boolean sendProviderIndicatorData(
             LoggedInInfo x, Provider provider, IndicatorTemplate indicatorTemplate) throws IOException {
         if (provider == null || indicatorTemplate == null) {
             logger.warn("Shared outcomes dashboard publication skipped: provider or indicator template was not found");
@@ -224,7 +240,7 @@ public class OutcomesDashboardUtils {
             auditAttempt(x, provider.getProviderNo(), indicatorTemplate.getId(), "refused_template_not_shared_active");
             return false;
         }
-        if (!isDashboardSharingEnabled(userPropertyDao, provider.getProviderNo())) {
+        if (!isDashboardSharingEnabled(provider.getProviderNo())) {
             logger.warn("Refused shared outcomes dashboard send: target provider has not enabled dashboard sharing");
             auditAttempt(x, provider.getProviderNo(), indicatorTemplate.getId(), "refused_sharing_disabled");
             return false;
@@ -300,7 +316,7 @@ public class OutcomesDashboardUtils {
         LogAction.addLog(loggedInInfo, LogConst.EXPORT, AUDIT_CONTENT, idStr, null, detail);
     }
 
-    private static ObjectNode buildPayload(
+    private ObjectNode buildPayload(
             Provider provider,
             String metricSetName,
             String metricDataId,

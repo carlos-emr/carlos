@@ -23,29 +23,24 @@
 package io.github.carlos_emr.carlos.integration.dashboard;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
-import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
@@ -54,7 +49,6 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -62,18 +56,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+import org.springframework.core.io.ClassPathResource;
 
 /**
- * Unit tests for {@link OutcomesDashboardController}, the route behind the shared outcomes dashboard
- * refresh ({@code POST /web/dashboard/OutcomesDashboard}, issues #5335, #6659, #6820).
+ * The refresh of the shared outcomes dashboard ({@code POST /web/dashboard/OutcomesDashboard}, issues #5335, #6659, #6820).
  *
- * <p>The publishing helper is replaced so no outbound HTTP is attempted; the helper itself is
- * covered by {@link OutcomesDashboardUtilsUnitTest}.</p>
+ * <p>Nothing is sent: {@link OutcomesDashboardServiceUnitTest} covers the publication itself.</p>
  *
  * @since 2026-11-26
  */
@@ -81,183 +69,150 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registe
 @DisplayName("OutcomesDashboardController")
 class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String ADDRESS = "/web/dashboard/OutcomesDashboard";
 
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-    private MockedStatic<OutcomesDashboardUtils> publisher;
-    private LoggedInInfo login;
-    private SecurityInfoManager security;
-    private DashboardManager dashboards;
-    private ProviderManager2 providers;
-    private UserPropertyDAO userPropertyDao;
-    private Provider provider;
-    private IndicatorTemplate library;
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final DashboardManager dashboards = mock(DashboardManager.class);
+    private final ProviderManager2 providers = mock(ProviderManager2.class);
+    private final OutcomesDashboardService outcomes = mock(OutcomesDashboardService.class);
+    private final LoggedInInfo login = mock(LoggedInInfo.class);
+    private final Provider provider = new Provider();
+    private IndicatorTemplate metricA;
+    private IndicatorTemplate metricB;
+    private IntegrationPages pages;
 
     @BeforeEach
-    void authorizedPostWithOneKnownIndicator() {
-        request = new MockHttpServletRequest("POST", "/web/dashboard/OutcomesDashboard");
-        response = new MockHttpServletResponse();
-        login = mock(LoggedInInfo.class);
+    void authorizedUserWithTwoSharedIndicators() throws IOException {
+        // Parsing an indicator template loads the dashboard handlers, which bind this bean statically.
+        createAndRegisterMock(DemographicExtDao.class);
         when(login.getLoggedInProviderNo()).thenReturn("999998");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(login, "_dashboardDisplay", "r", null)).thenReturn(true);
-        dashboards = createAndRegisterMock(DashboardManager.class);
-        providers = createAndRegisterMock(ProviderManager2.class);
-        userPropertyDao = createAndRegisterMock(UserPropertyDAO.class);
-        // OutcomesDashboardUtils resolves these beans when it is first loaded.
-        createAndRegisterMock(ClinicDAO.class);
-        library = new IndicatorTemplate();
-        library.setId(17);
-        library.setShared(true);
-        library.setActive(true);
-        when(dashboards.getIndicatorLibrary(login, true)).thenReturn(List.of(library));
-        provider = mock(Provider.class);
+        metricA = sharedTemplate(17, "Metric A");
+        metricB = sharedTemplate(18, "Metric B");
+        when(dashboards.getIndicatorLibrary(login, true)).thenReturn(List.of(metricA, metricB));
         when(providers.getProvider(login, "999998")).thenReturn(provider);
-
-        publisher = mockStatic(OutcomesDashboardUtils.class);
-        publisher.when(() -> OutcomesDashboardUtils.isDashboardSharingEnabled(userPropertyDao, "999998"))
-                .thenReturn(true);
+        when(outcomes.isDashboardSharingEnabled("999998")).thenReturn(true);
+        pages = IntegrationPages.of(new OutcomesDashboardController(dashboards, providers, security, outcomes), security)
+                .as(login);
     }
 
-    @AfterEach
-    void releaseStaticMocks() {
-        if (publisher != null) publisher.close();
-    }
-
-    /** The action under test, with the XML template lookup answered by name instead of by parsing. */
-    private OutcomesDashboardController action(String... knownSharedMetricSetNames) {
-        List<String> known = List.of(knownSharedMetricSetNames);
-        return new OutcomesDashboardController(registered(DashboardManager.class), registered(ProviderManager2.class), registered(SecurityInfoManager.class), registered(UserPropertyDAO.class)) {
-            @Override
-            protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(
-                    LoggedInInfo x, List<IndicatorTemplate> templates, String sharedMetricSetName) {
-                return known.contains(sharedMetricSetName) && templates.contains(library) ? library : null;
-            }
-        };
+    private static IndicatorTemplate sharedTemplate(int id, String metricSetName) throws IOException {
+        IndicatorTemplate template = new IndicatorTemplate();
+        template.setId(id);
+        template.setShared(true);
+        template.setActive(true);
+        template.setTemplate(new ClassPathResource("dashboard/synthetic-shared.xml").getContentAsString(StandardCharsets.UTF_8)
+                .replaceAll("(<sharedMetricSetName>)[^<]*", "$1" + metricSetName));
+        return template;
     }
 
     private static String encode(String json) {
         return Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
     }
 
-    private void postQueriesFor(String username, String... names) {
+    private static String queriesOf(String username, String... names) {
         String list = names.length == 0 ? "" : "\"" + String.join("\",\"", names) + "\"";
-        request.setParameter(
-                "data", encode("{\"username\":\"" + username + "\",\"queryList\":[" + list + "]}"));
+        return encode("{\"username\":\"" + username + "\",\"queryList\":[" + list + "]}");
     }
 
-    private void postQueries(String... names) {
-        postQueriesFor("999998", names);
+    private void refresh(String username, String... names) throws Exception {
+        pages.post(ADDRESS, "data", queriesOf(username, names));
+    }
+
+    private void assertPublished(int count) throws Exception {
+        assertThat(pages.response().getStatus()).isEqualTo(200);
+        assertThat(pages.response().getContentType()).startsWith("application/json");
+        assertThat(body().get("published").asInt()).isEqualTo(count);
+    }
+
+    private void assertRefused(int status, String reason) throws Exception {
+        assertThat(pages.response().getStatus()).isEqualTo(status);
+        assertThat(body().get("error").asText()).isEqualTo(reason);
     }
 
     private JsonNode body() throws IOException {
-        return JSON.readTree(response.getContentAsString());
+        return new ObjectMapper().readTree(pages.response().getContentAsString());
     }
 
-    private void verifyNothingPublished() {
-        publisher.verify(
-                () -> OutcomesDashboardUtils.sendProviderIndicatorData(any(), any(), any()), never());
+    private void verifyNothingPublished() throws IOException {
+        verify(outcomes, never()).sendProviderIndicatorData(any(), any(), any());
     }
 
     @Test
     @DisplayName("publishes each matched metric set and reports how many were delivered")
     void shouldPublishEachMatchedMetricSet_andReportTheCount() throws Exception {
-        publisher
-                .when(() -> OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, library))
-                .thenReturn(true);
-        postQueries("Metric A", "Metric B");
+        when(outcomes.sendProviderIndicatorData(any(), any(), any())).thenReturn(true);
 
-        assertThat(action("Metric A", "Metric B").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
+        refresh("999998", "Metric A", "Metric B");
 
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentType()).startsWith("application/json");
-        assertThat(body().get("published").asInt()).isEqualTo(2);
-        publisher.verify(
-                () -> OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, library),
-                times(2));
+        assertPublished(2);
+        verify(outcomes).sendProviderIndicatorData(login, provider, metricA);
+        verify(outcomes).sendProviderIndicatorData(login, provider, metricB);
     }
 
     @Test
-    @DisplayName("ignores the legacy method query parameter and still routes through execute")
+    @DisplayName("ignores a method parameter")
     void shouldIgnoreMethodParameter_whenCallerStillSendsIt() throws Exception {
-        publisher
-                .when(() -> OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, library))
-                .thenReturn(true);
-        request.setParameter("method", "refreshIndicators");
-        postQueries("Metric A");
+        when(outcomes.sendProviderIndicatorData(login, provider, metricA)).thenReturn(true);
 
-        assertThat(action("Metric A").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
+        pages.post(ADDRESS, "method", "refreshIndicators", "data", queriesOf("999998", "Metric A"));
 
-        assertThat(body().get("published").asInt()).isEqualTo(1);
+        assertPublished(1);
     }
 
     @Test
     @DisplayName("skips a requested metric no template matches without failing the refresh")
     void shouldSkipUnknownMetric_withoutReportingAnError() throws Exception {
-        postQueries("Not a shared metric");
+        refresh("999998", "Not a shared metric");
 
-        assertThat(action("Metric A").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(body().get("published").asInt()).isZero();
+        assertPublished(0);
         verifyNothingPublished();
     }
 
     @Test
     @DisplayName("answers 502 when the shared dashboard does not accept the metric set")
     void shouldReportBadGateway_whenDestinationRejectsTheMetricSet() throws Exception {
-        publisher
-                .when(() -> OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, library))
-                .thenReturn(true, false, true);
-        postQueries("Metric A", "Metric B", "Metric C");
+        when(outcomes.sendProviderIndicatorData(login, provider, metricB)).thenReturn(true);
 
-        assertThat(action("Metric A", "Metric B", "Metric C").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
+        refresh("999998", "Metric A", "Metric B");
 
-        assertThat(response.getStatus()).isEqualTo(502);
-        assertThat(body().get("error").asText()).isEqualTo("publish_failed");
-        publisher.verify(() -> OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, library), times(3));
+        assertRefused(502, "publish_failed");
+        verify(outcomes).sendProviderIndicatorData(login, provider, metricB);
     }
 
     @Test
     @DisplayName("answers 502 without leaking the transport failure when publication throws")
     void shouldReportBadGateway_whenPublicationThrows() throws Exception {
-        publisher
-                .when(() -> OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, library))
+        when(outcomes.sendProviderIndicatorData(login, provider, metricA))
                 .thenThrow(new IOException("connect refused to https://internal.example/secret"));
-        postQueries("Metric A");
 
-        assertThat(action("Metric A").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
+        try (LogCapture log = LogCapture.forLogger(OutcomesDashboardController.class)) {
+            refresh("999998", "Metric A");
 
-        assertThat(response.getStatus()).isEqualTo(502);
-        assertThat(response.getContentAsString()).doesNotContain("internal.example");
+            assertThat(log.messages()).singleElement().asString().contains("IOException").doesNotContain("internal.example");
+        }
+        assertRefused(502, "publish_failed");
+        assertThat(pages.response().getContentAsString()).doesNotContain("internal.example");
     }
 
     @Test
     @DisplayName("answers 403 when the manager withholds the indicator library")
     void shouldAnswerForbidden_whenIndicatorLibraryIsWithheld() throws Exception {
         when(dashboards.getIndicatorLibrary(login, true)).thenReturn(null);
-        postQueries("Metric A");
 
-        assertThat(action("Metric A").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
+        refresh("999998", "Metric A");
 
-        assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(body().get("error").asText()).isEqualTo("forbidden");
+        assertRefused(403, "forbidden");
         verifyNothingPublished();
     }
 
     @Test
     @DisplayName("refuses publishing another provider's metrics without _admin or _dashboardChgUser")
     void shouldRefuseSpoofedUsername_whenCallerLacksDelegatePrivilege() throws Exception {
-        postQueriesFor("100001", "Metric A");
+        refresh("100001", "Metric A");
 
-        assertThat(action("Metric A").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(body().get("error").asText()).isEqualTo("forbidden");
-        verifyNoInteractions(dashboards, providers);
-        verifyNothingPublished();
+        assertRefused(403, "forbidden");
+        verifyNoInteractions(dashboards, providers, outcomes);
     }
 
     @Test
@@ -265,17 +220,12 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseDelegatedPublish_whenTargetProviderOutOfScope() throws Exception {
         when(security.hasPrivilege(login, "_dashboardChgUser", SecurityInfoManager.READ, null)).thenReturn(true);
         when(security.hasPrivilegeReadOnly(login, "_team_access_privacy", SecurityInfoManager.READ, null)).thenReturn(true);
-        var providerDataDao = mock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
-        registerMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class, providerDataDao);
-        when(providerDataDao.findByProviderTeam("999998")).thenReturn(List.of());
-        postQueriesFor("100001", "Metric A");
+        when(createAndRegisterMock(ProviderDataDao.class).findByProviderTeam("999998")).thenReturn(List.of());
 
-        assertThat(action("Metric A").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
+        refresh("100001", "Metric A");
 
-        assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(body().get("error").asText()).isEqualTo("forbidden");
-        verifyNoInteractions(dashboards, providers);
-        verifyNothingPublished();
+        assertRefused(403, "forbidden");
+        verifyNoInteractions(dashboards, providers, outcomes);
     }
 
     @ParameterizedTest
@@ -283,31 +233,24 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("permits publishing another opted-in provider's metrics when holding _admin or _dashboardChgUser")
     void shouldPublishAnotherProvider_whenCallerHoldsDelegatePrivilegeAndTargetOptedIn(String privilege) throws Exception {
         when(security.hasPrivilege(login, privilege, SecurityInfoManager.READ, null)).thenReturn(true);
-        Provider target = mock(Provider.class);
+        Provider target = new Provider();
         when(providers.getProvider(login, "100001")).thenReturn(target);
-        publisher.when(() -> OutcomesDashboardUtils.isDashboardSharingEnabled(userPropertyDao, "100001"))
-                .thenReturn(true);
-        publisher.when(() -> OutcomesDashboardUtils.sendProviderIndicatorData(login, target, library))
-                .thenReturn(true);
-        postQueriesFor("100001", "Metric A");
+        when(outcomes.isDashboardSharingEnabled("100001")).thenReturn(true);
+        when(outcomes.sendProviderIndicatorData(login, target, metricA)).thenReturn(true);
 
-        assertThat(action("Metric A").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
+        refresh("100001", "Metric A");
 
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(body().get("published").asInt()).isEqualTo(1);
+        assertPublished(1);
     }
 
     @Test
     @DisplayName("refuses publication when the target provider has not opted into sharing")
     void shouldRefusePublication_whenTargetProviderHasNotOptedIn() throws Exception {
-        publisher.when(() -> OutcomesDashboardUtils.isDashboardSharingEnabled(userPropertyDao, "999998"))
-                .thenReturn(false);
-        postQueries("Metric A");
+        when(outcomes.isDashboardSharingEnabled("999998")).thenReturn(false);
 
-        assertThat(action("Metric A").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
+        refresh("999998", "Metric A");
 
-        assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(body().get("error").asText()).isEqualTo("sharing_not_enabled");
+        assertRefused(403, "sharing_not_enabled");
         verifyNoInteractions(dashboards, providers);
         verifyNothingPublished();
     }
@@ -315,16 +258,11 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("rejects queryList exceeding MAX_QUERY_LIST_SIZE before looking up metrics")
     void shouldRejectOversizedQueryList_whenExceedingBound() throws Exception {
-        String[] oversized = Collections.nCopies(OutcomesDashboardController.MAX_QUERY_LIST_SIZE + 1, "Metric A")
-                .toArray(String[]::new);
-        postQueries(oversized);
+        refresh("999998", Collections.nCopies(OutcomesDashboardController.MAX_QUERY_LIST_SIZE + 1, "Metric A")
+                .toArray(String[]::new));
 
-        assertThat(action("Metric A").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(body().get("error").asText()).isEqualTo("invalid_request");
-        verifyNoInteractions(dashboards, providers);
-        verifyNothingPublished();
+        assertRefused(400, "invalid_request");
+        verifyNoInteractions(dashboards, providers, outcomes);
     }
 
     @ParameterizedTest
@@ -332,16 +270,14 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("skips templates that are not both shared and active")
     void shouldSkipTemplate_whenUnsharedOrInactive(String state) throws Exception {
         if ("unshared".equals(state)) {
-            library.setShared(false);
+            metricA.setShared(false);
         } else {
-            library.setActive(false);
+            metricA.setActive(false);
         }
-        postQueries("Metric A");
 
-        assertThat(action("Metric A").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
+        refresh("999998", "Metric A");
 
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(body().get("published").asInt()).isZero();
+        assertPublished(0);
         verifyNothingPublished();
     }
 
@@ -349,42 +285,33 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE"})
     @DisplayName("refuses every method but POST before consulting grants, reading, resolving or publishing anything")
     void shouldRefuseNonPostMethods_beforeAnyWork(String httpMethod) throws Exception {
-        request.setMethod(httpMethod);
-        postQueries("Metric A");
+        pages.send(httpMethod, ADDRESS, "data", queriesOf("999998", "Metric A"));
 
-        DeclaredMethods.refuse(action("Metric A"), "refreshIndicators", request, response);
-
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        assertThat(pages.response().getStatus()).isEqualTo(405);
+        assertThat(pages.response().getHeader("Allow")).contains("POST").doesNotContain("GET");
         // The verb is refused before the privilege is even consulted, so the 405 never depends on the caller's grants.
-        verifyNoInteractions(security, dashboards, providers);
-        verifyNothingPublished();
+        verifyNoInteractions(security, dashboards, providers, outcomes);
     }
 
     @Test
-    @DisplayName("throws SecurityException naming the missing right, and publishes nothing")
-    void shouldThrowSecurityException_whenDashboardRightIsMissing() {
-        when(security.hasPrivilege(eq(login), anyString(), anyString(), any())).thenReturn(false);
-        postQueries("Metric A");
-        OutcomesDashboardController target = action("Metric A");
+    @DisplayName("names the missing right, and publishes nothing")
+    void shouldRefuse_whenDashboardRightIsMissing() throws Exception {
+        when(security.hasPrivilege(login, "_dashboardDisplay", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> DeclaredRights.check(target, "refreshIndicators", security, request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_dashboardDisplay)");
+        refresh("999998", "Metric A");
 
-        verifyNoInteractions(dashboards, providers);
-        verifyNothingPublished();
+        assertThat(pages.refusal()).isEqualTo("missing required sec object (_dashboardDisplay)");
+        verifyNoInteractions(dashboards, providers, outcomes);
     }
 
     @Test
     void shouldRejectRepeatedDataParameters_beforeLookingUpMetrics() throws Exception {
-        postQueries("Metric A");
-        request.addParameter("data", request.getParameter("data"));
+        String data = queriesOf("999998", "Metric A");
 
-        assertThat(action("Metric A").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(dashboards, providers);
-        verifyNothingPublished();
+        pages.post(ADDRESS, "data", data, "data", data);
+
+        assertRefused(400, "invalid_request");
+        verifyNoInteractions(dashboards, providers, outcomes);
     }
 
     static Stream<String> malformedData() {
@@ -414,13 +341,9 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
     @MethodSource("malformedData")
     @DisplayName("answers 400 for a data parameter that is not a username plus queryList")
     void shouldAnswerBadRequest_whenDataIsMalformed(String data) throws Exception {
-        if (data != null) request.setParameter("data", data);
+        pages.post(ADDRESS, data == null ? new String[0] : new String[] {"data", data});
 
-        assertThat(action("Metric A").refreshIndicators(request, response)).isEqualTo(PageSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(body().get("error").asText()).isEqualTo("invalid_request");
-        verifyNoInteractions(dashboards, providers);
-        verifyNothingPublished();
+        assertRefused(400, "invalid_request");
+        verifyNoInteractions(dashboards, providers, outcomes);
     }
 }

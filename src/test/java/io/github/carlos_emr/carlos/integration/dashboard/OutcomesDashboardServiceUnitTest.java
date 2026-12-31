@@ -61,7 +61,6 @@ import java.security.KeyStore;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.net.ssl.KeyManagerFactory;
@@ -83,7 +82,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * Unit tests for {@link OutcomesDashboardUtils#sendProviderIndicatorData}, the helper that makes
+ * Unit tests for {@link OutcomesDashboardService#sendProviderIndicatorData}, which makes
  * the outbound HTTPS POST behind the shared outcomes dashboard refresh (issues #5335, #6659, #6820).
  *
  * <p>The destination is a loopback {@link HttpsServer} created per test, so the real TLS HTTP client
@@ -92,8 +91,8 @@ import org.springframework.test.util.ReflectionTestUtils;
  * @since 2026-11-26
  */
 @Tag("unit")
-@DisplayName("OutcomesDashboardUtils.sendProviderIndicatorData")
-class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
+@DisplayName("Publication to the shared outcomes dashboard")
+class OutcomesDashboardServiceUnitTest extends CarlosUnitTestBase {
 
     private static final String SEND_URL = "shared_outcomes_dashboard_send_url";
     private static final String CLINIC_ID = "shared_outcomes_dashboard_clinic_id";
@@ -105,11 +104,8 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
     private volatile int answerWith = 200;
     private String originalSendUrl;
     private String originalClinicId;
-    private Object originalDashboardManager;
-    private Object originalClinicDao;
-    private Object originalUserPropertyDao;
-    private Object originalHttpClientFactory;
 
+    private OutcomesDashboardService service;
     private LoggedInInfo login;
     private Provider provider;
     private DashboardManager dashboards;
@@ -183,17 +179,8 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
         userPropertyDao = createAndRegisterMock(UserPropertyDAO.class);
         setSharingPreference("yes");
 
-        // The helper binds these beans in static fields when it is first loaded; point them at
-        // this test's mocks whichever test loaded it first, and put the originals back afterwards.
-        originalDashboardManager = ReflectionTestUtils.getField(OutcomesDashboardUtils.class, "dashboardManager");
-        originalClinicDao = ReflectionTestUtils.getField(OutcomesDashboardUtils.class, "clinicDao");
-        originalUserPropertyDao = ReflectionTestUtils.getField(OutcomesDashboardUtils.class, "userPropertyDao");
-        originalHttpClientFactory = ReflectionTestUtils.getField(OutcomesDashboardUtils.class, "httpClientFactory");
-        ReflectionTestUtils.setField(OutcomesDashboardUtils.class, "dashboardManager", dashboards);
-        ReflectionTestUtils.setField(OutcomesDashboardUtils.class, "clinicDao", clinicDao);
-        ReflectionTestUtils.setField(OutcomesDashboardUtils.class, "userPropertyDao", userPropertyDao);
-        Supplier<CloseableHttpClient> testClientFactory = () -> OutcomesDashboardUtils.buildHttpClient(loopbackSslContext);
-        ReflectionTestUtils.setField(OutcomesDashboardUtils.class, "httpClientFactory", testClientFactory);
+        service = new OutcomesDashboardService(dashboards, clinicDao, userPropertyDao,
+                () -> OutcomesDashboardService.buildHttpClient(loopbackSslContext));
 
         login = mock(LoggedInInfo.class);
         provider = new Provider();
@@ -212,10 +199,6 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void stopDestinationAndRestoreTheHelper() {
         if (destination != null) destination.stop(0);
-        ReflectionTestUtils.setField(OutcomesDashboardUtils.class, "dashboardManager", originalDashboardManager);
-        ReflectionTestUtils.setField(OutcomesDashboardUtils.class, "clinicDao", originalClinicDao);
-        ReflectionTestUtils.setField(OutcomesDashboardUtils.class, "userPropertyDao", originalUserPropertyDao);
-        ReflectionTestUtils.setField(OutcomesDashboardUtils.class, "httpClientFactory", originalHttpClientFactory);
         restore(SEND_URL, originalSendUrl);
         restore(CLINIC_ID, originalClinicId);
     }
@@ -267,7 +250,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
         when(clinicDao.getClinic()).thenReturn(null);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(
-                        () -> OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, template))
+                        () -> service.sendProviderIndicatorData(login, provider, template))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("clinic configuration is unavailable");
         assertThat(received).isEmpty();
@@ -279,8 +262,8 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
         configureDestination();
         producePanel("Local label", "7", "Prévention 血圧", "3");
 
-        try (var capture = LogCapture.forLogger(OutcomesDashboardUtils.class)) {
-            assertThat(OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, template)).isTrue();
+        try (var capture = LogCapture.forLogger(OutcomesDashboardService.class)) {
+            assertThat(service.sendProviderIndicatorData(login, provider, template)).isTrue();
             assertThat(capture.messages()).contains("Shared outcomes dashboard accepted the metric set with HTTP status 200");
             assertThat(String.join("\n", capture.messages()))
                     .doesNotContain("TEST_CLINIC_5335", "999998", "Synthetic Metric Set", "synthetic destination reply");
@@ -310,7 +293,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
                 .setProperty(SEND_URL, "http://127.0.0.1:" + destination.getAddress().getPort() + "/send");
         producePanel("Local label", "7");
 
-        assertThat(OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, template)).isFalse();
+        assertThat(service.sendProviderIndicatorData(login, provider, template)).isFalse();
         assertThat(received).isEmpty();
         verifyNoInteractions(dashboards);
         logActionMock.verify(() -> LogAction.addLog(
@@ -326,7 +309,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
         configureDestination();
         setSharingPreference(prefValue);
 
-        assertThat(OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, template)).isFalse();
+        assertThat(service.sendProviderIndicatorData(login, provider, template)).isFalse();
         assertThat(received).isEmpty();
         verifyNoInteractions(dashboards);
         logActionMock.verify(() -> LogAction.addLog(
@@ -339,7 +322,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
     @DisplayName("accepts provider opt-in values yes and true (case-insensitive)")
     void shouldAcceptOptInPreference_whenYesOrTrue(String prefValue) {
         setSharingPreference(prefValue);
-        assertThat(OutcomesDashboardUtils.isDashboardSharingEnabled(userPropertyDao, "999998")).isTrue();
+        assertThat(service.isDashboardSharingEnabled("999998")).isTrue();
     }
 
     @ParameterizedTest
@@ -353,7 +336,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
             template.setActive(false);
         }
 
-        assertThat(OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, template)).isFalse();
+        assertThat(service.sendProviderIndicatorData(login, provider, template)).isFalse();
         assertThat(received).isEmpty();
         verifyNoInteractions(dashboards);
         logActionMock.verify(() -> LogAction.addLog(
@@ -364,17 +347,17 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("builds default HttpClient with bounded connect, socket, connection-request, and response timeouts")
     void shouldConfigureBoundedTimeouts_onDefaultHttpClient() throws IOException {
-        assertThat(OutcomesDashboardUtils.CONNECT_TIMEOUT.toSeconds()).isBetween(1L, 15L);
-        assertThat(OutcomesDashboardUtils.SOCKET_TIMEOUT.toSeconds()).isBetween(1L, 30L);
-        assertThat(OutcomesDashboardUtils.CONNECTION_REQUEST_TIMEOUT.toSeconds()).isBetween(1L, 15L);
-        assertThat(OutcomesDashboardUtils.RESPONSE_TIMEOUT.toSeconds()).isBetween(1L, 30L);
-        try (CloseableHttpClient client = OutcomesDashboardUtils.buildDefaultHttpClient()) {
+        assertThat(OutcomesDashboardService.CONNECT_TIMEOUT.toSeconds()).isBetween(1L, 15L);
+        assertThat(OutcomesDashboardService.SOCKET_TIMEOUT.toSeconds()).isBetween(1L, 30L);
+        assertThat(OutcomesDashboardService.CONNECTION_REQUEST_TIMEOUT.toSeconds()).isBetween(1L, 15L);
+        assertThat(OutcomesDashboardService.RESPONSE_TIMEOUT.toSeconds()).isBetween(1L, 30L);
+        try (CloseableHttpClient client = OutcomesDashboardService.buildDefaultHttpClient()) {
             assertThat(client).isNotNull();
             Object defaultConfig = ReflectionTestUtils.getField(client, "defaultConfig");
             assertThat(defaultConfig).isInstanceOf(RequestConfig.class);
             RequestConfig rc = (RequestConfig) defaultConfig;
-            assertThat(rc.getConnectionRequestTimeout()).isEqualTo(OutcomesDashboardUtils.CONNECTION_REQUEST_TIMEOUT);
-            assertThat(rc.getResponseTimeout()).isEqualTo(OutcomesDashboardUtils.RESPONSE_TIMEOUT);
+            assertThat(rc.getConnectionRequestTimeout()).isEqualTo(OutcomesDashboardService.CONNECTION_REQUEST_TIMEOUT);
+            assertThat(rc.getResponseTimeout()).isEqualTo(OutcomesDashboardService.RESPONSE_TIMEOUT);
         }
     }
 
@@ -386,7 +369,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
         answerWith = status;
         producePanel("Local label", "7");
 
-        assertThat(OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, template)).isFalse();
+        assertThat(service.sendProviderIndicatorData(login, provider, template)).isFalse();
         assertThat(received).hasSize(1);
         logActionMock.verify(() -> LogAction.addLog(
                 eq(login), eq(LogConst.EXPORT), eq("shared_outcomes_dashboard"), eq("17"), eq(null),
@@ -406,7 +389,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
                 "https://127.0.0.1:" + destination.getAddress().getPort() + "/moved");
         producePanel("Local label", "7");
 
-        assertThat(OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, template)).isFalse();
+        assertThat(service.sendProviderIndicatorData(login, provider, template)).isFalse();
 
         assertThat(received).as("the redirect target must never be requested").isEmpty();
     }
@@ -419,7 +402,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
         producePanel("Local label", "7");
 
         org.assertj.core.api.Assertions.assertThatThrownBy(
-                        () -> OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, template))
+                        () -> service.sendProviderIndicatorData(login, provider, template))
                 .isInstanceOf(IOException.class);
     }
 
@@ -429,7 +412,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
     void shouldNotSend_whenDestinationIsNotConfigured(String configured) throws Exception {
         CarlosProperties.getInstance().setProperty(SEND_URL, configured);
 
-        assertThat(OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, template)).isFalse();
+        assertThat(service.sendProviderIndicatorData(login, provider, template)).isFalse();
 
         assertThat(received).isEmpty();
         verifyNoInteractions(dashboards);
@@ -440,7 +423,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
     void shouldNotSend_whenDestinationPropertyIsAbsent() throws Exception {
         CarlosProperties.getInstance().remove(SEND_URL);
 
-        assertThat(OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, template)).isFalse();
+        assertThat(service.sendProviderIndicatorData(login, provider, template)).isFalse();
 
         verifyNoInteractions(dashboards);
     }
@@ -450,7 +433,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
     void shouldNotSend_whenProviderIsUnknown() throws Exception {
         configureDestination();
 
-        assertThat(OutcomesDashboardUtils.sendProviderIndicatorData(login, null, template)).isFalse();
+        assertThat(service.sendProviderIndicatorData(login, null, template)).isFalse();
 
         assertThat(received).isEmpty();
         verifyNoInteractions(dashboards);
@@ -462,7 +445,7 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
         configureDestination();
         when(dashboards.getIndicatorPanelForProvider(any(), eq("999998"), anyInt())).thenReturn(null);
 
-        assertThat(OutcomesDashboardUtils.sendProviderIndicatorData(login, provider, template)).isFalse();
+        assertThat(service.sendProviderIndicatorData(login, provider, template)).isFalse();
 
         assertThat(received).isEmpty();
     }
