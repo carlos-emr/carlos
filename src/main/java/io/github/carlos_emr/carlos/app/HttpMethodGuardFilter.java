@@ -180,11 +180,8 @@ public class HttpMethodGuardFilter implements Filter {
             // report/DxresearchReport?method=editDesc rewrites a coding system's shared code
             // description; "edit" itself cannot be listed, since method=edit opens many forms (#3394).
             "editdesc",
-            // MfaController dispatches its privileged MFA-secret reset via ?method=resetMfa;
-            // classify it as a mutation so GET/HEAD are rejected before the action runs.
             "makeissue", "issueadd", "issuedelete", "issuechange",
             "submitchangediagnosis", "ajaxchangediagnosis",
-            "resetmfa",
             // Clinic Messages & Clinical Programs write dispatches whose names do not match a general mutation verb.
             "expire",
             "enroll", "hold", "resume", "decline", "withdraw",

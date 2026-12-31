@@ -226,10 +226,10 @@
 	 */
 	function handleResetMfa(securityId) {
 		if (confirm("${carlos:forJavaScript(mfaResetConfirmMessage)}")) {
-			var url = "${pageContext.request.contextPath}/securityRecord/mfa";
+			var url = "${pageContext.request.contextPath}/securityRecord/mfaReset";
 			var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
 			var csrfToken = csrfEl ? csrfEl.value : '';
-			var params = 'method=resetMfa&securityId=' + encodeURIComponent(securityId);
+			var params = 'securityId=' + encodeURIComponent(securityId);
 			fetch(url, {
 				method: 'POST',
 				credentials: 'same-origin',

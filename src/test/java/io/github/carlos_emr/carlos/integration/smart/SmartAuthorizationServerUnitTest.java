@@ -496,7 +496,8 @@ class SmartAuthorizationServerUnitTest {
             var firstGrant = authService.authenticateBearerToken(firstToken, "first-active").grantId();
             var firstLaunchHashes = List.copyOf(launchesByHash.keySet());
             String secondToken = issueSessionToken(second, "second");
-            newController(io.github.carlos_emr.carlos.login.LogoutController.class).logout(request, new MockHttpServletResponse());
+            newController(io.github.carlos_emr.carlos.login.LogoutController.class).logout(request, new MockHttpServletResponse(),
+                    new org.springframework.ui.ExtendedModelMap());
 
             assertThat(departing.isInvalid()).isTrue();
             assertThat(sessions.getRegisteredSession(42)).isSameAs(local ? second.getSession() : null);

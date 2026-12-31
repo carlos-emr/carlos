@@ -5,153 +5,126 @@
  */
 package io.github.carlos_emr.carlos.login.gate;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.login.Login2Action;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.login.LoginCredentialCache;
-import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import jakarta.servlet.http.HttpSession;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.util.Locale;
-
+import static io.github.carlos_emr.carlos.login.LoginCredentialCache.FORCE_PASSWORD_RESET_ERROR_ATTR;
+import static io.github.carlos_emr.carlos.login.LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
- * Direct unit coverage for the forced-password-reset view gate.
- *
- * <p>The POST action performs the password update; this gate only decides whether the reset form
- * may render. The security-sensitive contract is method restriction plus the short-lived
- * credential-cache token that proves the old password was already validated.</p>
+ * The page for a new password: it is shown only after the old password was checked, which a short-lived token in the session proves.
  */
 @Tag("unit")
 @Tag("security")
 @DisplayName("ViewForcePasswordResetController")
 class ViewForcePasswordResetControllerUnitTest {
 
+    private static final String PAGE = "/WEB-INF/jsp/login/forcepasswordreset.jsp";
+    private static final String SIGN_IN_AGAIN =
+            "/carlos/loginfailed?errorCode=provider.providerchangepassword.errorSessionExpired";
+
+    private PageServletFixture pages;
     private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
+    private String token;
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
-        request.setContextPath("/carlos");
-        request.setRequestURI("/carlos/forcepasswordreset");
-        request.setMethod("GET");
-        request.addPreferredLocale(Locale.ENGLISH);
+        pages = PageServletFixture.with(mock(SecurityInfoManager.class), ViewForcePasswordResetController.class,
+                ViewForcePasswordResetController::new);
+        request = pages.request("GET", "/forcepasswordreset");
+        token = LoginCredentialCache.getInstance().store(
+                new LoginCredentialCache.LoginCredentials("carlosdoc", "encoded", "2026", null));
+    }
+
+    @AfterEach
+    void tearDown() {
+        LoginCredentialCache.getInstance().invalidate(token);
+        pages.close();
     }
 
     @Test
-    @DisplayName("should reject POST with method not allowed")
-    void shouldRejectPost_withMethodNotAllowed() throws Exception {
+    void shouldRefusePost_withMethodNotAllowed() throws Exception {
         request.setMethod("POST");
-        request.getSession(true);
+        request.getSession(true).setAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR, token);
 
-        DeclaredMethods.refuse(new ViewForcePasswordResetController(), "execute", request, response);
+        MockHttpServletResponse response = pages.send(request);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).contains("GET").doesNotContain("POST");
     }
 
     @Test
-    @DisplayName("should redirect to login failure when session is missing")
-    void shouldRedirectToLoginFailure_whenSessionMissing() throws Exception {
-        String result = new ViewForcePasswordResetController().execute(request, response);
+    void shouldLeadToSignIn_withoutMakingASession() throws Exception {
+        assertThat(pages.send(request).getRedirectedUrl()).isEqualTo(SIGN_IN_AGAIN);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-        assertThat(response.getRedirectedUrl()).contains("errorCode=provider.providerchangepassword.errorSessionExpired");
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"stale-token", ""})
+    void shouldLeadToSignIn_whenNoPasswordIsRemembered(String unknown) throws Exception {
+        assertSignInAgainWith(unknown);
     }
 
     @Test
-    @DisplayName("should redirect and clear token when credential token is not a string")
-    void shouldRedirectAndClearToken_whenCredentialTokenIsNotString() throws Exception {
-        request.getSession(true).setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, 12345);
-        request.getSession(false).setAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR, "retry error");
+    void shouldLeadToSignIn_whenTheTokenIsNoText() throws Exception {
+        assertSignInAgainWith(12345);
+    }
 
-        String result = new ViewForcePasswordResetController().execute(request, response);
+    private void assertSignInAgainWith(Object unusable) throws Exception {
+        HttpSession session = request.getSession(true);
+        session.setAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR, unusable);
+        session.setAttribute(FORCE_PASSWORD_RESET_ERROR_ATTR, "retry error");
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-        assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
-        assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR)).isNull();
+        assertThat(pages.send(request).getRedirectedUrl()).isEqualTo(SIGN_IN_AGAIN);
+
+        assertThat(session.getAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
+        assertThat(session.getAttribute(FORCE_PASSWORD_RESET_ERROR_ATTR)).isNull();
     }
 
     @Test
-    @DisplayName("should redirect and clear token when credential token is stale")
-    void shouldRedirectAndClearToken_whenCredentialTokenStale() throws Exception {
-        request.getSession(true).setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, "stale-token");
-        request.getSession(false).setAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR, "retry error");
+    void shouldShowThePage_whilePasswordIsRemembered() throws Exception {
+        request.getSession(true).setAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR, token);
 
-        String result = new ViewForcePasswordResetController().execute(request, response);
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGE);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-        assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
-        assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR)).isNull();
+        assertThat(request.getAttribute("errormsg")).isNull();
+        assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
     }
 
     @Test
-    @DisplayName("should return success with valid credential token")
-    void shouldReturnSuccess_withValidCredentialToken() throws Exception {
-        String token = LoginCredentialCache.getInstance().store(
-                new LoginCredentialCache.LoginCredentials("carlosdoc", "encoded", "2026", null));
-        request.getSession(true).setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
+    void shouldShowTheLastRefusal_once() throws Exception {
+        HttpSession session = request.getSession(true);
+        session.setAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR, token);
+        session.setAttribute(FORCE_PASSWORD_RESET_ERROR_ATTR, "retry error");
 
-        try {
-            String result = new ViewForcePasswordResetController().execute(request, response);
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGE);
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            assertThat(response.getRedirectedUrl()).isNull();
-            assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
-        } finally {
-            LoginCredentialCache.getInstance().invalidate(token);
-        }
+        assertThat(request.getAttribute("errormsg")).isEqualTo("retry error");
+        assertThat(session.getAttribute(FORCE_PASSWORD_RESET_ERROR_ATTR)).isNull();
     }
 
     @Test
-    @DisplayName("should move retry error from session to request")
-    void shouldMoveRetryError_fromSessionToRequest() throws Exception {
-        String token = LoginCredentialCache.getInstance().store(
-                new LoginCredentialCache.LoginCredentials("carlosdoc", "encoded", "2026", null));
-        request.getSession(true).setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
-        request.getSession(false).setAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR, "retry error");
+    void shouldIgnoreTheLastRefusal_whenItIsNoText() throws Exception {
+        HttpSession session = request.getSession(true);
+        session.setAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR, token);
+        session.setAttribute(FORCE_PASSWORD_RESET_ERROR_ATTR, new Object());
 
-        try {
-            String result = new ViewForcePasswordResetController().execute(request, response);
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGE);
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            assertThat(request.getAttribute("errormsg")).isEqualTo("retry error");
-            assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
-                    .isNull();
-        } finally {
-            LoginCredentialCache.getInstance().invalidate(token);
-        }
-    }
-
-    @Test
-    @DisplayName("should ignore non string retry error")
-    void shouldIgnoreRetryError_whenNotString() throws Exception {
-        String token = LoginCredentialCache.getInstance().store(
-                new LoginCredentialCache.LoginCredentials("carlosdoc", "encoded", "2026", null));
-        Object nonStringError = new Object();
-        request.getSession(true).setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
-        request.getSession(false).setAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR, nonStringError);
-
-        try {
-            String result = new ViewForcePasswordResetController().execute(request, response);
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            assertThat(request.getAttribute("errormsg")).isNull();
-            assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
-                    .isSameAs(nonStringError);
-        } finally {
-            LoginCredentialCache.getInstance().invalidate(token);
-        }
+        assertThat(request.getAttribute("errormsg")).isNull();
     }
 }

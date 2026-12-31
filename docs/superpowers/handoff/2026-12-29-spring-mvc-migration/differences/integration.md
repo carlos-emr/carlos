@@ -142,6 +142,14 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   from the field `nomenclatureFile` (before: any file, or the text `nomenclatureContent`, which no page sends). `returnTo` is gone from the search page; nothing read it (DEF-241). Test: `OlisWebActionsUnitTest`.
 - integration-42 Changes of the administration. Before: the way back to the page was a 303. Now: 302, as everywhere. Tests: `OlisWebActionsUnitTest`, `OlisPollingSettingsIntegrationTest`.
 
+## Sign-in and sign-out
+
+- integration-43 Signing out (`/logout`). Before: a value `method=failure` or `method=sessionTimeout` chose another way out, which no page sent; an audit entry or a ONE ID session that failed to end was passed over in silence. Now: one way out, and
+  the log names the failure without personal data. The sign-out itself goes on as before. Test: `LogoutControllerUnitTest`.
+- integration-44 Reset of a user's second factor (Administration > Security record). Before: `/securityRecord/mfa` with `method=resetMfa`. Now: `/securityRecord/mfaReset`. A missing or unreadable `securityId` is 400. Test: `MfaControllerUnitTest`.
+- integration-45 Agreement of the sign-in page (`/admin/uploadEntryText`). Before: a link that carried values of the form was answered with 405. Now: it shows the page and changes nothing. If the validity cannot be committed, the former text comes
+  back as well. Test: `UploadLoginTextControllerUnitTest`.
+
 ## Found, not changed
 
 Read in the source, not run, unless an entry says so.
@@ -166,3 +174,5 @@ For good (rule 13). #7034 with its comments, the comments of #2250 and the list 
 | `/admin/smart/rotateKey` with `actionMode=deactivate` | ended a signing key, and left the server without one when it was in use | no page sends it | `/admin/smart/withdrawKey`, which makes a new key then |
 | `/admin/smart/saveClient` with `actionMode=toggle` or `enabled` | switched an application on or off | no page sends it | `/admin/smart/setClientEnabled` |
 | `/ereferral/downloadPdf` | a PDF of the referral with fewer parts than the packet | no page links to it | `/ereferral/printPacket` |
+| `/securityRecord/mfa` | reset the second factor of a user (`method=resetMfa`) | integration-44 | `/securityRecord/mfaReset` |
+| `/closenreload` | a page that closed its window | no page, script or document names it, and GET was refused | nowhere |

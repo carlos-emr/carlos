@@ -28,128 +28,65 @@
 package io.github.carlos_emr.carlos.security;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
+import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import jakarta.servlet.http.HttpSession;
 
-/**
- * This class handles actions related to Multi-Factor Authentication (MFA).
- * It provides functionality to reset the MFA secret for a user within the
- * acting administrator's privilege and site scope.
- */
-@PageController
-public final class MfaController extends PageSupport {
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-    public static final String METHOD_RESET_MFA = "resetMfa";
+/** Changes the second factor of a login: an administrator resets it when a user has lost the authenticator. */
+@Controller
+public class MfaController {
 
-    private final transient SecurityManager securityManager;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient AccountAccessRevocationService accountAccessRevocationService;
-    private final transient UserAdminTargetValidator targetValidator;
+    private final SecurityManager logins;
+    private final AccountAccessRevocationService revocations;
+    private final UserAdminTargetValidator targets;
 
-    /**
-     * Creates the controller with its collaborators.
-     *
-     * @param securityManager SecurityManager security account manager
-     * @param securityInfoManager SecurityInfoManager authorization manager
-     * @param accountAccessRevocationService AccountAccessRevocationService active access revocation service
-     * @param targetValidator UserAdminTargetValidator target-scope and privilege-ceiling validator
-     */
-    public MfaController(SecurityManager securityManager,
-            SecurityInfoManager securityInfoManager,
-            AccountAccessRevocationService accountAccessRevocationService,
-            UserAdminTargetValidator targetValidator) {
-        this.securityManager = securityManager;
-        this.securityInfoManager = securityInfoManager;
-        this.accountAccessRevocationService = accountAccessRevocationService;
-        this.targetValidator = targetValidator;
-    }
-
-    @GetOrPostMapping("/securityRecord/mfa")
-    @RequiresSignIn("which right it needs depends on the request: _admin, _admin.userAdmin or _site_access_privacy")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        String method = request.getParameter("method");
-        if (METHOD_RESET_MFA.equals(method)) {
-            return resetMfa(request, response);
-        }
-        // This address has no page of its own.
-        throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    public MfaController(SecurityManager logins, AccountAccessRevocationService revocations, UserAdminTargetValidator targets) {
+        this.logins = logins;
+        this.revocations = revocations;
+        this.targets = targets;
     }
 
     /**
-     * Resets the MFA secret for the security record identified by the {@code securityId} request
-     * parameter.
+     * Deletes the secret of the authenticator, so that the next sign-in asks to set one up, and ends every access that the login has.
+     * All of it is stored, or nothing; the browser sessions of the login end afterwards.
      *
-     * <p>Requires POST, {@code _admin w} or {@code _admin.userAdmin w}, and target-provider
-     * authorization through {@link UserAdminTargetValidator}.</p>
+     * <p>Answers with a status only: 200, 404 when the login is gone, 409 when it was changed in the meantime and nothing was reset.
      *
-     * <p>The secret reset and the deletion of the login's SOAP and OAuth grants commit together
-     * ({@link AccountAccessRevocationService#resetMfaAndRevoke}); the login's browser sessions end
-     * after that commit.</p>
-     *
-     * @return {@link #NONE}; a 405 status is set when the request is not a POST, and 409 when the
-     *         login changed after it was loaded
+     * @param securityId the login, which the administrator must be allowed to manage
      */
-    // IMPROPER_UNICODE: case-insensitive comparison of the literal HTTP method name, not user-identity folding.
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
-            justification = "case-insensitive comparison of the literal HTTP method name, not user-identity folding")
-    public String resetMfa(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    @PostMapping("/securityRecord/mfaReset")
+    @RequiresPrivilege(value = {"_admin", "_admin.userAdmin"}, level = SecurityInfoManager.WRITE)
+    public void reset(@RequestParam int securityId, LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) {
+        HttpSession kept = isOwnLogin(securityId, request) ? null : request.getSession(false);
+        response.setStatus(targets.changeStaffLogin(user, () -> resetLogin(securityId, user, kept)));
+    }
 
-        if (!"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
+    private int resetLogin(int securityId, LoggedInInfo user, HttpSession kept) {
+        Security login = logins.find(user, securityId);
+        if (login == null) {
+            return HttpServletResponse.SC_NOT_FOUND;
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
+        if (!targets.mayAdministerProvider(user, login.getProviderNo())) {
+            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
         }
+        return revocations.resetMfaAndRevoke(user, login, kept) ? HttpServletResponse.SC_OK : HttpServletResponse.SC_CONFLICT;
+    }
 
-        // A missing/non-numeric securityId is a bad request, not a 500 (Integer.parseInt(null) and a
-        // non-numeric value both throw NumberFormatException).
-        int securityIdValue;
-        try {
-            securityIdValue = Integer.parseInt(request.getParameter("securityId"));
-        } catch (NumberFormatException e) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        jakarta.servlet.http.HttpSession currentSession = request.getSession(false);
-        Object actingSecurityCode = currentSession != null
-                ? currentSession.getAttribute(io.github.carlos_emr.carlos.managers.UserSessionManagerImpl.KEY_USER_SECURITY_CODE)
-                : null;
-        // An administrator resetting their own MFA keeps no session: every session of that login ends.
-        jakarta.servlet.http.HttpSession keepSession = Integer.valueOf(securityIdValue).equals(actingSecurityCode)
-                ? null
-                : currentSession;
-        // The target check, the secret reset and the deletion of the login's grants share the
-        // staff-administration lock and one transaction; browser sessions end after it commits.
-        // A failure rolls the reset back and propagates.
-        return targetValidator.changeStaffLogin(loggedInInfo, () -> {
-            Security security = this.securityManager.find(loggedInInfo, securityIdValue);
-            if (security == null) {
-                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
-            }
-            if (!targetValidator.mayAdministerProvider(loggedInInfo, security.getProviderNo())) {
-                throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-            }
-            if (!this.accountAccessRevocationService.resetMfaAndRevoke(loggedInInfo, security, keepSession)) {
-                // The login changed after it was loaded; nothing was reset.
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-            }
-            return NONE;
-        });
+    /** An administrator who resets the own second factor keeps no session either. */
+    private static boolean isOwnLogin(int securityId, HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        return session != null
+                && Integer.valueOf(securityId).equals(session.getAttribute(UserSessionManagerImpl.KEY_USER_SECURITY_CODE));
     }
 }

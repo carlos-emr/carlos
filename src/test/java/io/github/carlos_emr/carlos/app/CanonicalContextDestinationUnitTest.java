@@ -47,8 +47,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.ui.ExtendedModelMap;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.login.LoginMessages;
 import io.github.carlos_emr.carlos.login.LogoutController;
 import io.github.carlos_emr.carlos.login.OAuthData;
@@ -302,8 +302,8 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         request.setCookies(new Cookie("JSESSIONID", "abc"));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        LogoutController action = newController(LogoutController.class);
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(LogoutController.class).logout(request, response, new ExtendedModelMap()))
+                .isEqualTo("redirect:/index");
 
         List<String> paths = java.util.Arrays.stream(response.getCookies())
                 .map(Cookie::getPath)

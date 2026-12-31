@@ -227,15 +227,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.messenger.pageUtil.MsgReDisplayMessagesController",
                         "_msg", "w"),
-                // --- login ---
-                // LogoutController is in io.github.carlos_emr.carlos.login, which is not yet in
-                // IN_SCOPE_PACKAGE_PREFIXES, so the discovery scan won't auto-find it.
-                // Registered explicitly here because it is an unconditional mutator:
-                // session.invalidate() and cookie deletion fire on every POST regardless of params.
-                // No hasPrivilege() is called (see LogoutController.execute() for why), so the
-                // privilege-tuple fields below are left as empty strings — the contract assertion
-                // skips the privilege check when hasPrivilege is never invoked.
-                Arguments.of("io.github.carlos_emr.carlos.login.LogoutController", "", ""),
                 // (ProEditPhoneNumController moved to CONDITIONAL_MUTATORS: EditPhoneNum is a dual
                 // view/mutate
                 // route — GET renders providerPhone.jsp, only a POST or GET-with-faxNumber mutation
@@ -942,9 +933,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // report display/run/load remain GET-compatible. Focused
                     // RptDemographicReportControllerUnitTest.
                     "io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReportController",
-                    // UploadLoginTextControllerUnitTest covers read-only GET and mutation-intent
-                    // rejection.
-                    "io.github.carlos_emr.carlos.login.UploadLoginTextController",
                     // Legacy encounter forms: every save must be POST; only
                     // submit=graph/printAll/printAllJasperReport read
                     // and permit GET. Focused GET/HEAD cases in FrmControllerMethodGuardUnitTest.
@@ -1150,11 +1138,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Email: only method=setResolved mutates; covered by
                     // ManageEmailsControllerUnitTest.
                     "io.github.carlos_emr.carlos.email.admin.ManageEmailsController",
-                    // Security/MFA: execute() renders a view on a bare GET; only the
-                    // method=resetMfa dispatch
-                    // (a privileged reset of another account's MFA) is POST-only (see
-                    // MfaControllerUnitTest).
-                    "io.github.carlos_emr.carlos.security.MfaController",
                     // Demographic: AddRelation popup renders on a bare GET; only
                     // linkingDemo+relation mutation
                     // intent is POST-only (see AddDemographicRelationshipControllerUnitTest). Issue
@@ -1461,11 +1444,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // (#4673;
                     // conditional mutator).
                     "io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounterController",
-                    // security slice: MfaController's resetMfa is a POST-only privileged
-                    // mutation; the security
-                    // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly
-                    // (conditional mutator).
-                    "io.github.carlos_emr.carlos.security.MfaController",
                     // demographic slice: AddDemographicRelationshipController is the only migrated
                     // mutator gated so
                     // far; the demographic package is not in IN_SCOPE_PACKAGE_PREFIXES, so it
