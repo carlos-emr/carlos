@@ -6,6 +6,8 @@ SPDX-License-Identifier: CC-BY-4.0
 
 The owner, 31 December 2026: "post the notes on branch this is all development I am the maintainer make it public". The other notes name these numbers. Folders such as `wt/…`, `reports/…` and `reviews/…` were on the computer of the session that wrote this and do not exist any more; the commits that count are on the branch.
 
+**Update on 31 December after 488432bfa2.** The earlier status of DEF-109 and DEF-110 below predates `07856cd37b`. See [#7914](https://github.com/carlos-emr/carlos/issues/7914) for the release. Note saves preserve replacements and the manager locks the patient for status changes, deletions and replacements. The H2 checks in `CaseManagementIssueUpdateDateIntegrationTest`, `CaseManagementCompactSaveTransactionIntegrationTest` and `ChartIssueTwoEditorsIntegrationTest` passed, including both possible resolutions of a replacement. MariaDB remains to be verified.
+
 ### Defects that were found and not repaired: one list
 
 State: 31 December 2026, from about 05:20 UTC. Read only: nothing was run. `Release` = `release/2026.08` at 4fd5efbe2b8 has it too (yes, no, ? = not compared).

@@ -8,6 +8,14 @@ State of 31 December 2026, 22:00 UTC, code at 432b1b74b98. Written for somebody 
 
 **What you need to know first:** on the owner's word finished work is pushed first and checked afterwards. So the last parts were compiled and tested with their own classes and the tests over all pages, and not every part has been read a second time. [review.md](review.md) names what the readers found and what nobody has read. The complete Java suite runs on GitHub: read its result before you build on this.
 
+## 31 December 2026, after 488432bfa2
+
+The H2 job failed seven cases. Its aggregate check also failed. All seven reproduced locally. The WorkSafeBC correction page now encodes its context path in the base URL. The tests cover the rendered base, complete encoded consultation preview links, committed APCache refusals including a role-restricted form, and a replacement diagnosis retaining its own resolution. No role rule changed.
+
+The four affected classes passed 46 cases on H2 and in the web tests. Another 160 cross-page, 196 related controller and JSP, 283 chart and 122 Node cases passed. Chromium checked the base and both form destinations at a nonstandard port on a locally rendered FAKE claim. The packaged firewall, the Struts comparison and the complete suites remain open. All main and test sources compiled with JDK 25 directly. Maven could not retrieve the Shibboleth and OpenSAML dependencies, so that integration remains unchecked.
+
+The target still points to `34d7cf4b22`. The observed `release/2026.08` head `19c603e1d1` had 12 further commits including database changes. They have not been joined here. Check the latest GitHub results before moving on.
+
 ## The parts
 
 | Part | On the branch | Its own tests | Review | What is left |

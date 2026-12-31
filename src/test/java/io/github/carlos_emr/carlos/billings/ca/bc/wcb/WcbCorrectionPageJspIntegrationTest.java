@@ -214,7 +214,9 @@ class WcbCorrectionPageJspIntegrationTest {
 
     @Test
     void shouldSendBothSavesToTheirOwnAddress_withOneNumberOfTheClaim() throws Exception {
-        Element form = page(claimWithoutAnswers()).selectFirst("form[name=TeleplanCorrectionFormWCB]");
+        Document correction = page(claimWithoutAnswers());
+        assertThat(correction.select("base").eachAttr("href")).containsExactly("/carlos/");
+        Element form = correction.selectFirst("form[name=TeleplanCorrectionFormWCB]");
 
         assertThat(form.attr("method")).isEqualToIgnoringCase("post");
         assertThat(form.attr("action")).isEqualTo("/carlos/billing/CA/BC/billingTeleplanCorrectionWCBSave");

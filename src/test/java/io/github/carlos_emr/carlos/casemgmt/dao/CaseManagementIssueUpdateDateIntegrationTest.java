@@ -112,8 +112,12 @@ class CaseManagementIssueUpdateDateIntegrationTest extends CaseManagementNoteDao
     }
 
     /** A note save does not lock the rows that it lists, so another clinician's replacement can be committed after it has read them. */
-    @Test
-    void shouldKeepTheNewDiagnosis_whenItIsCommittedBetweenReadingAndWritingTheRow() {
+    // A resolution belongs to the diagnosis the editor saw. A replacement keeps its own status.
+    @ParameterizedTest
+    @CsvSource({"true,false", "true,true", "false,false"})
+    void shouldKeepTheNewDiagnosis_whenItIsCommittedBetweenReadingAndWritingTheRow(
+            boolean replaced, boolean storedResolution) {
+        Long committedDiagnosis = replaced ? catalogueB : catalogueA;
         CaseManagementIssue copy = editorCopy(issueA, "stored");
         copy.setResolved(true);
         TransactionTemplate other = new TransactionTemplate(transactionManager);
@@ -122,14 +126,19 @@ class CaseManagementIssueUpdateDateIntegrationTest extends CaseManagementNoteDao
         tx().executeWithoutResult(status -> {
             assertThat(caseManagementIssueDAO.findById(issueA).getIssue_id()).isEqualTo(catalogueA);
             other.executeWithoutResult(replacement -> entityManager.createQuery(
-                            "update CaseManagementIssue i set i.issue_id = :new where i.id = :id")
-                    .setParameter("new", catalogueB).setParameter("id", issueA).executeUpdate());
+                            "update CaseManagementIssue i set i.issue_id = :diagnosis, i.resolved = :resolved, "
+                                    + "i.acute = true where i.id = :id")
+                    .setParameter("diagnosis", committedDiagnosis).setParameter("resolved", storedResolution)
+                    .setParameter("id", issueA).executeUpdate());
             caseManagementIssueDAO.saveAndUpdateCaseIssues(List.of(copy));
         });
 
-        assertThat(resolved(issueA)).isTrue();
-        Long diagnosis = tx().execute(status -> caseManagementIssueDAO.findById(issueA).getIssue_id());
-        assertThat(diagnosis).isEqualTo(catalogueB);
+        CaseManagementIssue saved = tx().execute(status -> caseManagementIssueDAO.findById(issueA));
+        assertThat(saved.getIssue_id()).isEqualTo(committedDiagnosis);
+        assertThat(saved.isAcute()).isTrue();
+        assertThat(saved.isResolved()).isEqualTo(!replaced || storedResolution);
+        assertThat(copy.getIssue_id()).isEqualTo(committedDiagnosis);
+        assertThat(copy.isResolved()).isEqualTo(saved.isResolved());
     }
 
     @ParameterizedTest

@@ -39,7 +39,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
-        <base href="${pageContext.request.contextPath}/">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
         <title>CARLOS Billing - Correction</title>
 
         <link rel="stylesheet" type="text/css" media="all" href="${pageContext.request.contextPath}/share/css/extractedFromPages.css"/>

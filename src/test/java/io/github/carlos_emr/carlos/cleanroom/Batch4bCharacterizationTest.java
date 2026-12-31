@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -103,8 +102,10 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
                 any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), isNull()))
                 .thenReturn(true);
 
-        String result = PageRequests.answer(PageRoutes.of("/"+APCACHE_LOOKUP_ACTION).newController(), PageRoutes.of("/"+APCACHE_LOOKUP_ACTION).handler(), securityInfoManager, request, response);
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        PageRoutes.Route route = PageRoutes.of("/" + APCACHE_LOOKUP_ACTION);
+        String result = PageRequests.answer(route.newController(), route.handler(), securityInfoManager, request, response);
+        assertThat(result).isNull();
+        assertThat(response.isCommitted()).isTrue();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
     }
@@ -120,7 +121,8 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
                 .thenReturn(true);
 
         String result = PageRoutes.of("/" + APCACHE_LOOKUP_ACTION).call(request, response);
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(result).isNull();
+        assertThat(response.isCommitted()).isTrue();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
@@ -145,8 +147,25 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
         missingSavedReq.setParameter("fdid", "500");
         MockHttpServletResponse missingSavedResp = new MockHttpServletResponse();
 
-        assertThat(PageRoutes.of("/" + APCACHE_LOOKUP_ACTION).call(missingSavedReq, missingSavedResp)).isEqualTo(PageSupport.NONE);
+        PageRoutes.Route route = PageRoutes.of("/" + APCACHE_LOOKUP_ACTION);
+        assertThat(route.call(missingSavedReq, missingSavedResp)).isNull();
+        assertThat(missingSavedResp.isCommitted()).isTrue();
         assertThat(missingSavedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+
+        EFormData restricted = new EFormData();
+        restricted.setFormId(18);
+        restricted.setRoleType("nurse");
+        when(eFormDataDao.find(Integer.valueOf(501))).thenReturn(restricted);
+        when(securityInfoManager.hasPrivilege(
+                any(LoggedInInfo.class), eq("_eform.nurse"), eq(SecurityInfoManager.READ), isNull()))
+                .thenReturn(false);
+        MockHttpServletRequest restrictedReq = authenticatedRequest("GET", route.address());
+        restrictedReq.setParameter("fdid", "501");
+        MockHttpServletResponse restrictedResp = new MockHttpServletResponse();
+        assertThat(route.call(restrictedReq, restrictedResp)).isNull();
+        assertThat(restrictedResp.isCommitted()).isTrue();
+        assertThat(restrictedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        assertThat(restrictedResp.getErrorMessage()).isEqualTo(missingSavedResp.getErrorMessage());
     }
 
     @Test

@@ -54,29 +54,37 @@ class ConsultAttachmentJspRegressionTest {
     void shouldIncludeDemographicContext_onPreviewRequests() throws Exception {
         String jsp = normalizeWhitespace(Files.readString(ATTACH_DOCUMENT_JSP, StandardCharsets.UTF_8));
 
+        String demographic = "&demographicNo=${carlos:forUriComponent(demographicNo)}";
         assertThat(jsp)
-                .contains("eFormPreviewParameters")
-                .contains("eFormId=${carlos:forUriComponent(eForm.id)}")
-                .contains("documentPreviewParameters")
-                .contains("eDocId=${carlos:forUriComponent(document.docId)}")
-                .contains("labPreviewParameters")
-                .contains("segmentId=${carlos:forUriComponent(lab.segmentID)}")
-                .contains("labVersionPreviewParameters")
-                .contains("segmentId=${carlos:forUriComponent(version.key)}")
-                .contains("hrmPreviewParameters")
-                .contains("hrmId=${carlos:forUriComponent(hrm['id'])}")
-                .contains("formPreviewParameters")
-                .contains("formName=${carlos:forUriComponent(form.formName)}")
+                .contains("var=\"eFormPreview\">previewEForm?eFormId=${carlos:forUriComponent(eForm.id)}"
+                        + demographic + "</c:set>")
+                .contains("var=\"documentPreview\">previewStoredDocument?eDocId=${carlos:forUriComponent(document.docId)}"
+                        + demographic + "</c:set>")
+                .contains("var=\"labPreview\">previewLabReport?labType=${carlos:forUriComponent(lab.labType)}"
+                        + "&segmentId=${carlos:forUriComponent(lab.segmentID)}"
+                        + demographic + "</c:set>")
+                .contains("var=\"labVersionPreview\">previewLabReport?labType=${carlos:forUriComponent(lab.labType)}"
+                        + "&segmentId=${carlos:forUriComponent(version.key)}"
+                        + demographic + "</c:set>")
+                .contains("var=\"hrmPreview\">previewHrmReport?hrmId=${carlos:forUriComponent(hrm['id'])}"
+                        + demographic + "</c:set>")
+                .contains("var=\"hrmVersionPreview\">previewHrmReport?hrmId=${carlos:forUriComponent(hrmVersionId)}"
+                        + demographic + "</c:set>")
+                .contains("var=\"formPreview\">previewEncounterForm?formId=${carlos:forUriComponent(form.formId)}"
+                        + "&formName=${carlos:forUriComponent(form.formName)}"
+                        + demographic + "</c:set>")
                 .contains("onclick=\"${carlos:forHtmlAttribute(eFormPreviewOnclick)}\"")
                 .contains("onclick=\"${carlos:forHtmlAttribute(documentPreviewOnclick)}\"")
                 .contains("onclick=\"${carlos:forHtmlAttribute(labPreviewOnclick)}\"")
                 .contains("onclick=\"${carlos:forHtmlAttribute(labVersionPreviewOnclick)}\"")
                 .contains("onclick=\"${carlos:forHtmlAttribute(hrmPreviewOnclick)}\"")
+                .contains("onclick=\"${carlos:forHtmlAttribute(hrmVersionPreviewOnclick)}\"")
                 .contains("onclick=\"${carlos:forHtmlAttribute(formPreviewOnclick)}\"")
                 .doesNotContain("onclick=\"getPdf('EFORM'")
                 .doesNotContain("onclick=\"getPdf('DOC'")
                 .doesNotContain("onclick=\"getPdf('LAB'")
-                .doesNotContain("onclick=\"getPdf('HRM'");
+                .doesNotContain("onclick=\"getPdf('HRM'")
+                .doesNotContain("onclick=\"getPdf('FORM'");
     }
 
     @Test
@@ -85,14 +93,11 @@ class ConsultAttachmentJspRegressionTest {
         String consultJsp = normalizeWhitespace(Files.readString(CONSULT_JSP, StandardCharsets.UTF_8));
         String floatingToolbarJs = normalizeWhitespace(Files.readString(EFORM_FLOATING_TOOLBAR_JS, StandardCharsets.UTF_8));
 
-        assertThat(consultJsp)
-                .contains("'&formId=' + encodeURIComponent(formValue)")
-                .contains("'&formName=' + encodeURIComponent(formName)")
-                .contains("'&demographicNo=' + encodeURIComponent(demographicNo)");
-        assertThat(floatingToolbarJs)
-                .contains("'&formId=' + encodeURIComponent(formValue)")
-                .contains("'&formName=' + encodeURIComponent(formName)")
-                .contains("'&demographicNo=' + encodeURIComponent(demographicNo)");
+        String preview = "'previewEncounterForm?formId=' + encodeURIComponent(formValue)"
+                + " + '&formName=' + encodeURIComponent(formName)"
+                + " + '&demographicNo=' + encodeURIComponent(demographicNo)";
+        assertThat(consultJsp).contains(preview);
+        assertThat(floatingToolbarJs).contains(preview);
     }
 
     @Test
