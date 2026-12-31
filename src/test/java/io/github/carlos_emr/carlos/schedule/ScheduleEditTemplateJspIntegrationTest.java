@@ -7,20 +7,27 @@ package io.github.carlos_emr.carlos.schedule;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleDayTemplateService;
+import io.github.carlos_emr.carlos.schedule.web.ScheduleEditTemplateController;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +56,8 @@ class ScheduleEditTemplateJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(true);
         ScheduleTemplateDao templates = mock(ScheduleTemplateDao.class);
         when(templates.remove(any(Object.class))).thenAnswer(call -> STORED.remove(key(call.getArgument(0))) != null);
         doAnswer(call -> {
@@ -69,8 +78,10 @@ class ScheduleEditTemplateJspIntegrationTest {
         });
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .bean(ScheduleTemplateDao.class, templates)
-                .bean(ScheduleTemplateCodeDao.class, mock(ScheduleTemplateCodeDao.class))
+                .bean(SecurityInfoManager.class, rights)
+                .controller(ScheduleEditTemplateController.class, () -> new ScheduleEditTemplateController(templates,
+                        mock(ScheduleTemplateCodeDao.class), new ScheduleDayTemplateService(templates),
+                        mock(SecurityInfoManager.class), mock(SiteDao.class)))
                 .start();
     }
 
@@ -166,8 +177,8 @@ class ScheduleEditTemplateJspIntegrationTest {
         store(PROVIDER, name);
         STORED.values().iterator().next().setSummary("FAKE </option><b>\"rest\" &lt;");
 
-        Document page = server.request(PAGE).parameter("providerid", PROVIDER).parameter("providername", "FAKE owner")
-                .render(_ -> { }).assertOk().document();
+        Document page = server.open("/schedule/EditTemplate").parameter("providerid", PROVIDER)
+                .parameter("providername", "FAKE owner").render(_ -> { }).assertOk().document();
 
         assertThat(page.select("s, b")).isEmpty();
         assertThat(page.select("form[name=addtemplatecode1] select[name=name] option").eachAttr("value"))
@@ -182,10 +193,9 @@ class ScheduleEditTemplateJspIntegrationTest {
     void shouldRenderWithoutError_whenPublicSaveOrDeleteOmitsNameParameter(String operation) throws Exception {
         store(PUBLIC, "P:FAKE Existing");
 
-        server.request(PAGE)
+        server.open("/schedule/EditTemplate" + operation)
                 .parameter("providerid", PUBLIC)
                 .parameter("providername", "Public")
-                .parameter("dboperation", operation)
                 .post().render(_ -> { }).assertOk();
 
         assertThat(names()).containsExactly("P:FAKE Existing");
@@ -194,21 +204,64 @@ class ScheduleEditTemplateJspIntegrationTest {
     /** The button Edit is there before a provider has a template, and the list beside it is empty then. */
     @Test
     void shouldShowAnEmptyForm_whenThereIsNoTemplateToEdit() throws Exception {
-        Document page = server.request(PAGE).parameter("providerid", PROVIDER).parameter("providername", "FAKE owner")
-                .parameter("dboperation", "Edit").post().render(_ -> { }).assertOk().document();
+        Document page = press(window(PROVIDER).selectFirst("form[name=addtemplatecode1] input[type=submit]"));
 
         assertThat(page.select("form[name=addtemplatecode] input[name=name]").val()).isEmpty();
         assertThat(page.select("form[name=addtemplatecode] input[name^=timecode]")).hasSize(96);
     }
 
+    @Test
+    void shouldOpenTheChosenTemplate_withOneFieldForEachLetter() throws Exception {
+        store(PROVIDER, "FAKE five");
+        STORED.values().iterator().next().setTimecode("_".repeat(287) + "Q");
+
+        Document page = press(window(PROVIDER).selectFirst("form[name=addtemplatecode1] input[type=submit]"));
+
+        assertThat(page.select("form[name=addtemplatecode] input[name=name]").val()).isEqualTo("FAKE five");
+        assertThat(page.select("form[name=addtemplatecode] input[name^=timecode]")).hasSize(288);
+        assertThat(page.select("form[name=addtemplatecode] input[name=timecode287]").val()).isEqualTo("Q");
+        assertThat(page.select("select[name=step] option[selected]").eachAttr("value")).containsExactly("5");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"5, 288", "20, 72", "30, 48"})
+    void shouldDivideTheHour_asChosen(String step, int fields) throws Exception {
+        Element choice = window(PROVIDER).selectFirst("form[name=addtemplatecode2] select[name=step]");
+        choice.select("option").removeAttr("selected");
+        choice.selectFirst("option[value=" + step + "]").attr("selected", true);
+
+        Document page = press(choice.closest("form").selectFirst("input[type=submit]"));
+
+        assertThat(page.select("form[name=addtemplatecode] input[name^=timecode]")).hasSize(fields);
+        assertThat(page.select("form[name=addtemplatecode] [name=providerid]").val()).isEqualTo(PROVIDER);
+    }
+
+    /** Enter presses the first button of the form. */
+    @Test
+    void shouldSave_whenEnterIsPressed() throws Exception {
+        Element name = window(PROVIDER).selectFirst("form[name=addtemplatecode] input[name=name]").val("FAKE Monday");
+
+        press(name.closest("form").selectFirst("input[type=submit]"));
+
+        assertThat(names()).containsExactly("FAKE Monday");
+    }
+
+    private static Document window(String owner) throws Exception {
+        return server.open("/schedule/EditTemplate").parameter("providerid", owner)
+                .parameter("providername", "FAKE owner").render(_ -> { }).assertOk().document();
+    }
+
+    private static Document press(Element button) throws Exception {
+        return server.press(button).render(_ -> { }).assertOk().document();
+    }
+
+    /** @param operation the button: Save or Delete */
     private static Document post(String owner, String name, String operation, String summary) throws Exception {
-        JspRenderServer.Request request = server.request(PAGE).parameter("providerid", owner)
-                .parameter("providername", "FAKE owner").parameter("name", name).parameter("summary", summary)
-                .parameter("dboperation", operation);
-        for (int slot = 0; slot < 96; slot++) {
-            request.parameter("timecode" + slot, slot == 36 ? "1" : "");
-        }
-        return request.post().render(_ -> { }).assertOk().document();
+        Element form = window(owner).selectFirst("form[name=addtemplatecode]");
+        form.selectFirst("[name=name]").val(name);
+        form.selectFirst("[name=summary]").val(summary);
+        form.selectFirst("[name=timecode36]").val("1");
+        return press(form.selectFirst("Save".equals(operation) ? "input[type=submit]" : "[formaction$=EditTemplateDelete]"));
     }
 
     private static void store(String owner, String name) {

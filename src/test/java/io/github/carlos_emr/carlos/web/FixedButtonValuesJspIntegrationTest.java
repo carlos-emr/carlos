@@ -31,8 +31,6 @@ import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleHoliday;
-import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
-import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Files;
@@ -66,11 +64,9 @@ class FixedButtonValuesJspIntegrationTest {
     private static final String INSTITUTIONS = CONFIG + "EditInstitutions.jsp";
     private static final String DEPARTMENTS = CONFIG + "EditDepartments.jsp";
     private static final String SCHEDULE_DATE = "/WEB-INF/jsp/schedule/scheduledatepopup.jsp";
-    private static final String TEMPLATE = "/WEB-INF/jsp/schedule/scheduleedittemplate.jsp";
     private static final String HOLIDAYS = "/WEB-INF/jsp/schedule/scheduleholidaysetting.jsp";
     private static final String PROVIDER_ROLE = "/WEB-INF/jsp/admin/providerRole.jsp";
 
-    private static final ScheduleTemplateDao TEMPLATES = mock(ScheduleTemplateDao.class);
     private static final ScheduleHolidayDao HOLIDAY_ROWS = mock(ScheduleHolidayDao.class);
     private static final UserAdminTargetValidator ROLES = mock(UserAdminTargetValidator.class);
     private static final WebApplicationContext SPRING = mock(WebApplicationContext.class);
@@ -85,22 +81,17 @@ class FixedButtonValuesJspIntegrationTest {
         when(providers.findProviderSecUserRoles(any(), any())).thenReturn(
                 List.<Object[]>of(new Object[]{41, "doctor", "990001", "FAKE-First", "FAKE-Last"}));
         when(SPRING.getBean("programProviderService")).thenReturn(mock(ProgramProviderService.class));
-        ScheduleTemplate stored = new ScheduleTemplate();
-        stored.setId(new ScheduleTemplatePrimaryKey("990001", "FAKE day"));
-        stored.setSummary("FAKE");
-        stored.setTimecode("1".repeat(96));
-        when(TEMPLATES.findByProviderNoAndName("990001", "FAKE day")).thenReturn(List.of(stored));
         when(ROLES.isSuperAdmin(any())).thenReturn(true);
         when(ROLES.assignableRoleNames(any())).thenReturn(List.of("doctor", "nurse"));
         when(ROLES.changeStaffRole(any(), any(), any(), any(), any())).thenReturn("FAKE changed");
         server = JspRenderServer.builder(directory)
-                .jsp(SPECIALISTS, INSTITUTIONS, DEPARTMENTS, SCHEDULE_DATE, TEMPLATE, HOLIDAYS, PROVIDER_ROLE)
+                .jsp(SPECIALISTS, INSTITUTIONS, DEPARTMENTS, SCHEDULE_DATE, HOLIDAYS, PROVIDER_ROLE)
                 .grantRole("admin", "x")
                 .bean(ConsultationServiceDao.class, mock(ConsultationServiceDao.class))
                 .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
                 .bean(InstitutionDao.class, mock(InstitutionDao.class))
                 .bean(DepartmentDao.class, mock(DepartmentDao.class))
-                .bean(ScheduleTemplateDao.class, TEMPLATES)
+                .bean(ScheduleTemplateDao.class, mock(ScheduleTemplateDao.class))
                 .bean(ScheduleHolidayDao.class, HOLIDAY_ROWS)
                 .bean(ScheduleTemplateCodeDao.class, mock(ScheduleTemplateCodeDao.class))
                 .bean(ScheduleDateDao.class, mock(ScheduleDateDao.class))
@@ -124,7 +115,7 @@ class FixedButtonValuesJspIntegrationTest {
 
     @BeforeEach
     void forgetEarlierPosts() {
-        clearInvocations(TEMPLATES, HOLIDAY_ROWS, ROLES);
+        clearInvocations(HOLIDAY_ROWS, ROLES);
     }
 
     /** Polish holds some labels with an HTML code, French translates every label. */
@@ -167,31 +158,6 @@ class FixedButtonValuesJspIntegrationTest {
                 .parameter("year", "2032").parameter("month", "2").parameter("day", "9"));
 
         assertThat(written(html, "Submit")).containsExactly("Save", "Delete");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"pl", "fr", "en"})
-    void shouldSaveReopenAndDeleteATemplate_withTheWordsThePageWrites(String language) throws Exception {
-        Document html = render(template(language));
-        List<String> words = written(html, "dboperation");
-        assertThat(words).as("Edit, Delete, Save").hasSize(3);
-
-        render(template(language).parameter("dboperation", words.get(0)).post());
-        verify(TEMPLATES).findByProviderNoAndName("990001", "FAKE day");
-        verify(TEMPLATES, never()).remove(any(Object.class));
-
-        render(template(language).parameter("dboperation", words.get(2)).parameter("summary", "FAKE").post());
-        verify(TEMPLATES).persist(any(ScheduleTemplate.class));
-
-        clearInvocations(TEMPLATES);
-        render(template(language).parameter("dboperation", words.get(1)).post());
-        verify(TEMPLATES).remove(eq((Object) new ScheduleTemplatePrimaryKey("990001", "FAKE day")));
-        verify(TEMPLATES, never()).persist(any(ScheduleTemplate.class));
-    }
-
-    private static JspRenderServer.Request template(String language) {
-        return page(TEMPLATE, language).parameter("providerid", "990001").parameter("providername", "FAKE")
-                .parameter("name", "FAKE day");
     }
 
     @ParameterizedTest

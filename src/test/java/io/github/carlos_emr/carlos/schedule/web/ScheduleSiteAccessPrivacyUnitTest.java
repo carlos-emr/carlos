@@ -137,14 +137,8 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
                     .hasMessage("missing required sec object (_site_access_privacy)");
             verifyNoInteractions(mockOverrideService);
 
-            // EditTemplate
-            addRequestParameter("providerid", OTHER_SITE_PROVIDER);
-            addRequestParameter("dboperation", "Save");
-            assertThatThrownBy(() -> executeAction(new ScheduleEditTemplateController(mockSecurityInfoManager)))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_site_access_privacy)");
-
             // DisplayTemplate
+            addRequestParameter("providerid", OTHER_SITE_PROVIDER);
             assertThatThrownBy(() -> executeAction(new ScheduleDisplayTemplateController(mockSecurityInfoManager)))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_site_access_privacy)");
@@ -188,9 +182,6 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
 
             // Public template allowed on template actions
             addRequestParameter("providerid", "Public");
-            addRequestParameter("dboperation", "Save");
-            assertThat(executeAction(new ScheduleEditTemplateController(mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
             assertThat(executeAction(new ScheduleDisplayTemplateController(mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }

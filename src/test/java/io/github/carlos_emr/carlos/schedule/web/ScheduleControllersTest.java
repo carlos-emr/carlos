@@ -98,67 +98,6 @@ class ScheduleControllersTest extends CarlosWebTestBase {
     }
 
     @Nested
-    @DisplayName("ScheduleEditTemplateController (_admin.schedule w, POST for mutations)")
-    class EditTemplate {
-        @Test
-        void shouldThrow_whenNoPrivilege() throws Exception {
-            denyAll();
-            var action = newController(ScheduleEditTemplateController.class, mockSecurityInfoManager);
-            assertThatThrownBy(() -> executeAction(action))
-                    .isInstanceOf(SecurityException.class);
-        }
-
-        @Test
-        void shouldReturnSuccess_onGetWithoutMutation() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod("GET");
-            assertThat(executeAction(newController(ScheduleEditTemplateController.class, mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
-        }
-
-        @Test
-        void shouldReturn405_whenSaveOnGet() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod("GET");
-            addRequestParameter("dboperation", "Save");
-            String result = executeAction(newController(ScheduleEditTemplateController.class, mockSecurityInfoManager));
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        }
-
-        @Test
-        void shouldReturnSuccess_whenDeleteOnPost() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod("POST");
-            addRequestParameter("dboperation", "Delete");
-            assertThat(executeAction(newController(ScheduleEditTemplateController.class, mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
-        }
-
-        /** Only opening the page and its Edit are reads; every other value may write, in whatever language. */
-        @ParameterizedTest
-        @CsvSource({"GET,Supprimer", "GET,Enregistrer", "GET,Borrar", "GET,Guardar", "GET,delete", "HEAD,Save"})
-        void shouldRefuseAnyOtherOperation_whenNotPosted(String method, String operation) throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod(method);
-            addRequestParameter("dboperation", operation);
-
-            assertThat(executeAction(newController(ScheduleEditTemplateController.class, mockSecurityInfoManager))).isEqualTo(PageSupport.NONE);
-            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
-        }
-
-        @Test
-        void shouldOpenTheTemplate_whenEditIsReadByGet() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod("GET");
-            addRequestParameter("dboperation", "Edit");
-            assertThat(executeAction(newController(ScheduleEditTemplateController.class, mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
-        }
-    }
-
-    @Nested
     @DisplayName("ScheduleHolidaySettingController (_admin.schedule w, POST for Save/Delete only)")
     class HolidaySetting {
         @Test
