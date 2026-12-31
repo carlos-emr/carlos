@@ -292,12 +292,23 @@ test('shouldNotReportTheTablesThatGrowOnEveryRun_butSayHowMuchTheyGrew', () => {
 });
 
 test('shouldGiveEveryAllowedTableAReason_andAllowOnlyTheAuditTrails', () => {
-  assert.deepEqual(ROW_GROWTH_ALLOWED.map((entry) => entry.table), ['log', 'hash_audit']);
+  assert.deepEqual(ROW_GROWTH_ALLOWED.map((entry) => entry.table),
+    ['log', 'hash_audit', 'cds_export_run', 'cds_export_attempt', 'cds_export_event']);
   for (const entry of ROW_GROWTH_ALLOWED) {
     assert.match(entry.table, /^[A-Za-z_][A-Za-z0-9_]*$/);
     assert.ok(typeof entry.reason === 'string' && entry.reason.length > 30, `${entry.table} has no reason`);
   }
   assert.ok(Object.isFrozen(ROW_GROWTH_ALLOWED), 'the allow-list is not edited at run time');
+});
+
+test('shouldAcceptTheLedgerOfAnExport_butReportAPatientItHeldAndALedgerRowThatIsGone', () => {
+  const before = { cds_export_run: 2, cds_export_attempt: 3, cds_export_event: 40, cds_export_held_patient: 0 };
+  const exported = rowChanges(before, { ...before, cds_export_run: 3, cds_export_attempt: 4, cds_export_event: 59 });
+  assert.deepEqual(exported.changed, []);
+  assert.deepEqual(exported.allowedGrowth, [{ table: 'cds_export_attempt', count: 1 }, { table: 'cds_export_event', count: 19 },
+    { table: 'cds_export_run', count: 1 }]);
+  assert.deepEqual(rowChanges(before, { ...before, cds_export_event: 39, cds_export_held_patient: 1 }).changed, [
+    { table: 'cds_export_event', count: 1, kind: ROWS_REMOVED }, { table: 'cds_export_held_patient', count: 1, kind: ROWS_ADDED }]);
 });
 
 test('shouldReportATableThatShrank_orVanished_andCountOneCreatedDuringTheRunFromZero', () => {

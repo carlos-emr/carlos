@@ -122,6 +122,9 @@ const PROPERTY_TABLE = Object.freeze({ table: 'property', key: 'id' });
 const ROW_GROWTH_ALLOWED = Object.freeze([
   Object.freeze({ table: 'log', reason: 'the audit trail: every page a check opens appends a row, and the application never removes one' }),
   Object.freeze({ table: 'hash_audit', reason: 'the signed-note integrity log: signing an encounter note appends a hash, and deleting the note leaves it' }),
+  Object.freeze({ table: 'cds_export_run', reason: 'the CDS export ledger: every export keeps its row, also after the retention sweep has erased the package' }),
+  Object.freeze({ table: 'cds_export_attempt', reason: 'the CDS export ledger: the attempts of each export, which the retention sweep marks as purged and keeps' }),
+  Object.freeze({ table: 'cds_export_event', reason: 'the CDS export ledger: what happened to each export and who asked for it; the application never removes an event' }),
 ]);
 
 /** Marks a residue entry that comes from the row-count diff (rows added to a table) rather than a marker or a state difference. */
