@@ -20,7 +20,7 @@ The owner, 31 December: "we need to keep clearing sonarcloud unless it is wrong"
 
 1. Read the verdict on the head after the joins (`python3 tools/sonar.py fetch`, then `list`; the script is in `patches.tar.xz`). Several modules are joined that SonarCloud has never seen.
 2. Bugs first (reliability), then vulnerabilities, then the long list of maintainability by rule. The 37 findings marked "fault" in the entry of chart notes come with its conversion ([chart.md](chart.md)).
-3. `sonar-billing-pages.patch` repairs labels and headings of nine Ontario billing pages. It applies to 0086953a549 and needs two texts in five languages, `billing.billingON3rdPayments.entryTypeOf` and `billing.billingON3rdPayments.amountOf`. Not tested.
+3. The labels and headings of ten Ontario billing pages are done (31 December 2026); `FieldNames.missingOn(page)` names the fields of a page that a screen reader cannot name. Use it in other page tests, too.
 4. `UpdateController.java:88` keeps a similar value in the session under a `NOSONAR` that is older than this work.
 5. Most findings in pages go with the rewriting of the pages ([pages.md](pages.md)); repairing them twice is a waste.
 

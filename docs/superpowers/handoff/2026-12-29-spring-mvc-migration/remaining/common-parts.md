@@ -33,8 +33,8 @@ is in `docs/web-pages.md`: "Rules for the values", "Following a request", "Write
    the form class. Rights, questions to the database and what depends on the user stay in the controller, rights before `problems.hasErrors()`. Keep
    limits, order and texts. Typed fields without a `BindingResult` answer a typing mistake with a bare 400 page and the entry is lost:
    `ScheduleTemplateCodeForm.bookinglimit`, `WeekSettingForm` (year, month, day), perhaps `RecurrenceForm.everyNum`.
-4. **500 for a malformed value**: `MsgCreateMessageController` lets the `NumberFormatException` of `ContactIdentifier` go for a recipient such as `1-x`.
-   The page never sends one. Found by reading the 99 handlers of the joined modules that take a form; nothing else found, and no 403.
+4. **500 for a malformed value** of a message recipient such as `1-x`: done (31 December 2026), see `messenger-servlets.md`.
+   Found by reading the 99 handlers of the joined modules that take a form; nothing else found, and no 403.
 5. **Joining demographics**: its `DxResearchController` is the one to keep. Both handlers take the form with `@Valid` and then a `BindingResult`, and refuse
    malformed input directly after the right for the patient. `addFromQuickCodeList` takes `DxResearchQuickCodeListForm`.
 6. **Own references**: a handler that makes up its own incident number for a user takes `RequestNumber.current()`.

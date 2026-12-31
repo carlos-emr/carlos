@@ -4,7 +4,7 @@ SPDX-License-Identifier: CC-BY-4.0
 -->
 # What is still to be done on #7678
 
-State of 31 December 2026, 19:48 UTC, branch at 9983b506e4c. Written for somebody who was not here. The scope is [SCOPE.md](../SCOPE.md), the rules are in [rules.md](../rules.md), and [web-pages.md](../../../../web-pages.md) and [mvc.md](../../../../architecture/mvc.md) say how the code must look.
+State of 31 December 2026, 20:48 UTC, branch at 061e6d0debe. Written for somebody who was not here. The scope is [SCOPE.md](../SCOPE.md), the rules are in [rules.md](../rules.md), and [web-pages.md](../../../../web-pages.md) and [mvc.md](../../../../architecture/mvc.md) say how the code must look.
 
 **What you need to know first:** the owner decided on 31 December that finished work is pushed first and checked afterwards, and then that everything has to land with notes before the usage runs out. So the last joins on this branch were compiled and tested with the start-up and list tests only. The complete Java suite runs on GitHub. Read its result before you build on this.
 
@@ -12,14 +12,14 @@ State of 31 December 2026, 19:48 UTC, branch at 9983b506e4c. Written for somebod
 
 | Part | On the branch | Its own tests | Review | What is left |
 |---|---|---|---|---|
-| Chart: notes, encounter, measurements, consultations, form pages | yes, without the note entry itself (`CaseManagementEntryController`) | 286 classes before the last repairs; the last commits on 31 December | four readers, later commits one | [chart.md](chart.md) |
-| Prescriptions, allergies, messenger, ticklers, preventions, phone review | yes, without 38 classes (24 of them eForms) | 300 classes; the last commits on 31 December | four readers, later commits one | [rx.md](rx.md) |
-| Administration, preferences, schedule | yes, without 13 classes | 29 classes; the last commits on 31 December | four readers, later commits one | [admin.md](admin.md) |
-| Demographics, reports, dashboards, diagnosis registry | yes, without waiting lists, registration and master record | 54 classes; the last commits on 31 December | reviewed, later commits by one reader | [demographic.md](demographic.md) |
+| Chart: notes, encounter, measurements, consultations, form pages | yes, without the note entry itself (`CaseManagementEntryController`, one class) | each class green once | four readers, later commits one | [chart.md](chart.md) |
+| Prescriptions, allergies, messenger, ticklers, preventions, phone review | yes, without 13 classes of the prescriptions and 28 of the eForms | each class green once | four readers, later commits one | [rx.md](rx.md) |
+| Administration, preferences, schedule | yes, without the 4 classes that add and change an appointment | each class green once | four readers, later commits one; the last commits of the schedule not yet | [admin.md](admin.md) |
+| Demographics, reports, dashboards, diagnosis registry | yes, with waiting lists, registration and master record; without 10 classes of reports and the diagnosis registry | each class green once | one reader | [demographic.md](demographic.md) |
 | Sign-in pages, ONE ID, MCEDT, HRM, OLIS, SMART, eReferral, DHDR | yes | 3,376 tests once, 4 red and repaired | first set twice, second set once | [integration.md](integration.md) |
-| BC billing, contacts, clinic, flowsheet settings | yes, without the BC bill flow (9 classes) and 10 messenger classes | each class green once | three readers, later commits one | [bc-common.md](bc-common.md) |
+| BC billing, contacts, clinic, flowsheet settings, messenger | yes, without 7 classes of the BC bill flow | each class green once | one to three readers | [bc-common.md](bc-common.md), [messenger-servlets.md](messenger-servlets.md) |
 | Ontario billing | yes, every class | 210 tests of the last commit green | three readers, last commit one | [billing-on.md](billing-on.md) |
-| Documents, fax, e-mail, laboratory | laboratory only; 51 classes in the old form | 122 tests green | the laboratory once | [documents.md](documents.md) |
+| Documents, fax, e-mail, laboratory | yes, without 18 classes of the documents | each class green once | one reader; the fax page of a document not yet | [documents.md](documents.md) |
 | Declared checks, request numbers, writes in one transaction | yes | 59 classes, 2,295 tests | approved | [common-parts.md](common-parts.md) |
 | Standard for pages without Java, tools, three pages | yes: the standard, the checking tools and the first pages | 89 classes, 1,683 tests | once, repairs not | [pages.md](pages.md) |
 | SonarCloud | the 15 findings that held the gate | 120 tests | no | [sonar.md](sonar.md) |
@@ -31,9 +31,9 @@ Unfinished work is in `patches.tar.xz` (`tar -xJf patches.tar.xz -C <directory o
 
 1. **Get GitHub green on the head.** Known and explained: only DCO (five merge commits without sign-off: bf12c8f1de5, f30562bb3b4, 6c975dd68e3, 0622cf524a3, 15e33c429fe; on the owner's instruction of 31 December the confirmation is posted after every push: a comment with the line `Confirming DCO sign off for all commits at <full head commit>`). Sign off merges as well (`git merge --signoff`). Everything else that is red comes from here. `PageControllerWiringUnitTest` asks for every service as well since 31 December: a pushed commit had compiled and passed its tests, and the server did not start because two beans fitted one argument.
 2. **SonarCloud.** The owner: "we need to keep clearing sonarcloud unless it is wrong". The gate first (reliability B or better on new code), then what is left by severity. Findings that are wrong stay as they are in the code and are listed with the reason in [sonar.md](sonar.md), so that the owner can mark them there.
-3. **Follow the release.** `9fef412d2de` of `release/2026.08` is in, with #7945, #7946 and #7949. When it moves: first move `release/xray` forward to its exact commit, never forced, then merge it here. A repair in a class that this branch has replaced has to be carried over by hand, with its test.
+3. **Follow the release.** `34d7cf4b228` of `release/2026.08` is in, with #7932, #7945, #7946 and #7949. When it moves: first move `release/xray` forward to its exact commit, never forced, then merge it here. A repair in a class that this branch has replaced has to be carried over by hand, with its test.
 4. **Finish the open points of the modules**, faults first. The notes name them, the most important first.
-5. **Convert the rest of the old form.** `git grep -l "^@PageController" -- src/main/java` lists the 186 classes; 406 have the finished form. Then the 12 old servlets that are left in `web.xml` (forms, prescriptions and eForms as PDF, `OscarDownload`, the scatter chart, the two that send pictures and contents, four that serve an eForm while it is printed, and the SMART terminal) and the helper classes that fetch their own services (SCOPE rows 10 and 11). [documents.md](documents.md) and [integration.md](integration.md) have started on them.
+5. **Convert the rest of the old form.** `git grep -l "^@PageController" -- src/main/java` lists the 90 classes; 448 have the finished form. Then the 12 old servlets that are left in `web.xml` (forms, prescriptions and eForms as PDF, `OscarDownload`, the scatter chart, the two that send pictures and contents, four that serve an eForm while it is printed, and the SMART terminal) and the helper classes that fetch their own services (SCOPE rows 10 and 11). [documents.md](documents.md) and [integration.md](integration.md) have started on them.
 6. **Declared checks, tracing, writes only in services**: [common-parts.md](common-parts.md) lists class by class what each module still has to do.
 7. **Compare with the Struts version again**, both provinces, on the converted controllers and before pages are rewritten ([VALIDATION.md](../VALIDATION.md)). 25 of the 30 Ontario groups and the checks of D164 are open.
 8. **Rewrite the pages**: 1,093 files in 123 portions, [pages.md](pages.md) and [page-portions.tsv](page-portions.tsv).

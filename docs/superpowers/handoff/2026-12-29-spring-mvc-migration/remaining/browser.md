@@ -2,7 +2,7 @@
 SPDX-FileCopyrightText: 2026 CARLOS Contributors
 SPDX-License-Identifier: CC-BY-4.0
 -->
-# Browser checks (Playwright): state of 31 December 2026, 17:20 UTC
+# Browser checks (Playwright): state of 31 December 2026, 21:00 UTC
 Commits of this work: `a163a58912f` on cf12827e3ff (#7678) and `446487a3a08` on 03db43009da (#7945).
 Only checks, their helpers and Node cases changed.
 
@@ -32,10 +32,17 @@ Passed, British Columbia: billing-bc-correction-pages, -payment-boundaries, -rec
 - Ontario: 118 checks passed there; no failure was traced to the migration. British Columbia: 15 passed.
 - Proven and corrected in the checks: chart-context-request-guards, lookup-list-isolation, inbox-file-forward, inbox-pdf-preview,
   rx-fax-pharmacy-phone (the correction came with #7945, not run again), double-submit-eform (passed on #7945 only so far).
+- A selection of 42 checks for the pages joined on the evening of 31 December runs on `6c8d4599427`. Of the first 30 for Ontario, 24 passed, among them
+  login, registration, messenger, fax administration, e-mail, prescriptions and drug search. The six others:
+  - `demographic-edit-update`: between 1150 and 1166 pixels "Close" and "Back" of the Master Record were cut off. The stylesheet is the same as on the release. Repaired.
+  - `appointment-lifecycle`, `admin-role-management` and, in British Columbia, `billing-bc-quick-billing`: the check read before the new page was there. The checks wait properly now; not run again yet.
+  - `rx-fax-reprint-represcribe`: everything up to the printing passed; the build number on the About page is empty in a build made by hand.
+  - `echart-print`: all 13 prints were right, but at the end the browser asked whether to leave the chart. Open: compare with Struts.
+  - `waiting-list`: the load of `logoutBroadcast.js` is cut off when the window closes, for the second time. Open: compare with Struts.
 Failed, cause open:
 - `billing-on-7154-claims`: steps A6 and A18, once each, never both. Save was clicked, but no POST reached the server within 60 s,
   with no message on the page. Passed on Struts. Decide first whether the click was lost or the page stopped the form.
-- `echart-two-patient-isolation`, `waiting-list`, `billing-on-reports-inr-eoy`: failed once while the machine was overloaded. Repeat.
+- `echart-two-patient-isolation`, `billing-on-reports-inr-eoy`: failed once while the machine was overloaded. Repeat.
 - `billing-bc-referral-doctors`: 30 s are not enough for a page of 6.5 MB. Compare with Struts; the page needs paging.
 Known before: `authz-write-chart-bill` (finding 200, an expected failure of the suite). British Columbia "Adjust Bill" answered 500 (#7913, a defect of the release). It is repaired. The three checks for it
 (billing-bc-correction-pages, -payment-boundaries, -receive-payment) have to run on #7678 as well.
