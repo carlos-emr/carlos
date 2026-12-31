@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.hospitalReportManager.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import java.util.List;
 import org.springframework.stereotype.Repository;
@@ -72,6 +73,15 @@ public class HRMCategoryDao extends AbstractDaoImpl<HRMCategory> {
                 "SELECT c FROM HRMCategory c ORDER BY c.id ASC",
                 HRMCategory.class);
         return query.getResultList();
+    }
+
+    /**
+     * Locks every category until the transaction ends. The mappings of report types have no unique key, so whoever
+     * changes one takes this lock first: the next one then sees what the last one has stored.
+     */
+    public void lockAll() {
+        entityManager.createQuery("SELECT c FROM HRMCategory c ORDER BY c.id ASC", HRMCategory.class)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     }
 
     /**

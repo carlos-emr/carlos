@@ -60,6 +60,8 @@ public class HrmCategoryService {
      * @return {@code false} if there is no category with that id
      */
     public boolean saveMapping(LoggedInInfo user, HrmFacilitySubClassRule mapping, Integer categoryId) {
+        // Before the first reading: a transaction of MariaDB keeps the state that it has read first.
+        categories.lockAll();
         HRMCategory category = categories.find(categoryId);
         if (category == null) {
             return false;
@@ -79,6 +81,7 @@ public class HrmCategoryService {
 
     /** @return {@code false} if there is no mapping with that id */
     public boolean deleteMapping(LoggedInInfo user, Integer id) {
+        categories.lockAll();
         boolean deleted = mappings.remove(id);
         if (deleted) {
             audit(user, LogConst.DELETE, id, "hrm.subclass.mapping.delete");
