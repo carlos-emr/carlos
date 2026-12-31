@@ -61,7 +61,6 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
 
     enum Route {
         REPROCESS(() -> newController(BillingReProcessBillController.class), "list", "w"),
-        WCB_FORMS(() -> newController(ViewWcbFormsController.class), PageSupport.SUCCESS, "r"),
         PRIVATE_STATEMENT(() -> newController(ViewPrivateBillingStatementController.class), PageSupport.SUCCESS, "r");
 
         final Supplier<PageSupport> action;

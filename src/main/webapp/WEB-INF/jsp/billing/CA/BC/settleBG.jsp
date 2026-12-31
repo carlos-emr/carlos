@@ -32,7 +32,6 @@
 <fmt:setBundle basename="oscarResources"/>
 
 
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -48,15 +47,6 @@
     }
 %>
 
-<%
-    if ("false".equals(request.getParameter("settled"))) {
-        MSPReconcile rec = new MSPReconcile();
-        request.setAttribute("skippedBgClaims", rec.settleBGBillsWithReport());
-%>
-<jsp:forward page="/billing/CA/BC/ViewSettleBG">
-    <jsp:param name="settled" value="true"/>
-</jsp:forward>
-<%}%>
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -67,15 +57,18 @@
 <h3><fmt:message key="admin.admin.settlePaidClaims"/></h3>
 
 <div class="container-fluid card card-body bg-body-tertiary">
-    <%
-        if ("true".equals(request.getParameter("settled"))) {
-    %>
     <c:choose>
-        <c:when test="${not empty requestScope.skippedBgClaims}">
+        <c:when test="${skippedClaims == null}">
+            <h4>Automatically settle claims that have been over/under paid(BG)</h4>
+            <form method="post" action="<%= request.getContextPath() %>/billing/CA/BC/SettleBG">
+                <input class="btn btn-primary" type="submit" name="Continue" value="Submit">
+            </form>
+        </c:when>
+        <c:when test="${not empty skippedClaims}">
             <div class="alert alert-warning" role="alert">
                 Some BG claims could not be adjusted. Check the billing lines and their invoices before retrying.
                 <ul>
-                    <c:forEach items="${requestScope.skippedBgClaims}" var="line">
+                    <c:forEach items="${skippedClaims}" var="line">
                         <li>Billing line <carlos:encode value="${line}" context="html"/></li>
                     </c:forEach>
                 </ul>
@@ -83,13 +76,6 @@
         </c:when>
         <c:otherwise><h4>BG claim adjustment completed</h4></c:otherwise>
     </c:choose>
-    <%} else {%>
-    <h4>Automatically settle claims that have been over/under paid(BG)</h4>
-    <form method="post" action="<%= request.getContextPath() %>/billing/CA/BC/ViewSettleBG">
-        <input type="hidden" name="settled" value="false"/> <br>
-        <input class="btn btn-primary" type="submit" name="Continue" value="Submit">
-    </form>
-    <%}%>
 </div>
 </body>
 </html>

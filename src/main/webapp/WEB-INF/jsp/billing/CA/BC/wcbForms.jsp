@@ -47,10 +47,8 @@
 
 
 
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="java.util.*, io.github.carlos_emr.carlos.entities.*" %>
 <%@ page import="io.github.carlos_emr.carlos.entities.WCB" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO" %>
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -91,8 +89,7 @@
             <th title="Verify Form Needed Errors">Verify FN</th>
         </tr>
         <%
-            BillingmasterDAO billingmasterDAO = (BillingmasterDAO) SpringUtils.getBean(BillingmasterDAO.class);
-            List<WCB> l = billingmasterDAO.getWCBForms(demographicNo);
+            @SuppressWarnings("unchecked") List<WCB> l = (List<WCB>) request.getAttribute("wcbForms");
             if (l.isEmpty()) {
         %>
         <tr>

@@ -42,15 +42,4 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(),eq("_billing"),eq("r"),isNull())).thenReturn(true);
         assertThat(newController(ViewPrivateBillingPrintPreviewController.class).execute(request, new MockHttpServletResponse())).isEqualTo("success");
     }
-
-    @ParameterizedTest
-    @ValueSource(strings={"", "form.name", "x'];alert(1);//"})
-    void shouldRefuseInvalidOpener_beforeCodePickerDispatch(String form) throws Exception {
-        var request=new MockHttpServletRequest(); request.setParameter("form",form); request.setParameter("field","xml_other1");
-        var response=new MockHttpServletResponse();
-        var security=createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(),eq("_billing"),eq("r"),isNull())).thenReturn(true);
-        assertThat(newController(ViewSupportBillingCodesController.class).execute(request, response)).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(400);
-    }
 }

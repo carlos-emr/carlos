@@ -27,8 +27,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * with {@code formAction=update} or {@code formAction=custom} which triggers
  * scriptlet mutations ({@code propDao.merge(p)} / {@code propDao.persist(x)}).
  * Requires POST when {@code formAction} is present so the mutation path
- * cannot be triggered via GET (CSRF hardening). Pattern mirrors
- * ViewSettleBGController from #1632.
+ * cannot be triggered via GET (CSRF hardening).
  *
  * @since 2026-04-13
  */

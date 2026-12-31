@@ -34,6 +34,7 @@ old address	parameter=value	new address	old address	firewall
 /billing/CA/ON/AddEditServiceCode	submitFrm=Add Service Code	/billing/CA/ON/AddEditServiceCodeAdd	-	rules 1099 and 1181
 /billing/CA/ON/AddEditServiceCode	submitFrm=Save	/billing/CA/ON/AddEditServiceCodeSave	-	rules 1099 and 1181
 /billing/CA/ON/AddEditServiceCode	submitFrm=Search	/billing/CA/ON/AddEditServiceCodeSearch	-	rules 1099 and 1181
+/billing/CA/BC/ViewSettleBG	settled=false	/billing/CA/BC/SettleBG	-	-
 /billing/CA/BC/billingAddCode	whereTo=private	/billing/CA/BC/billingAddPrivateCode	-	-
 /billing/CA/BC/billingEditCode	method=ajaxCodeUpdate	/billing/CA/BC/billingEditCodeSave	-	-
 /billing/CA/BC/supServiceCodeAssocAction	actionMode=delete	/billing/CA/BC/supServiceCodeAssocDelete	-	-

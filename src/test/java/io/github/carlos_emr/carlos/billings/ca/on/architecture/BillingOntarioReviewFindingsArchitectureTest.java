@@ -33,7 +33,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTAController;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.RemittanceController;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
@@ -87,8 +87,8 @@ class BillingOntarioReviewFindingsArchitectureTest {
     @ParameterizedTest
     @ValueSource(classes = {BillingValidationException.class, BillingFileWriteException.class, BillingDataLoadException.class})
     void shouldKeepOntarioErrorPages_outOfBcBilling(Class<? extends Exception> failure) throws Exception {
-        ViewBillingTAController controller = mock(ViewBillingTAController.class);
-        when(controller.execute()).thenThrow(failure.getConstructor(String.class).newInstance("FAKE detail"));
+        RemittanceController controller = mock(RemittanceController.class);
+        when(controller.chooseFile()).thenThrow(failure.getConstructor(String.class).newInstance("FAKE detail"));
 
         MockHttpServletResponse response = answerOf(controller);
 
@@ -98,8 +98,8 @@ class BillingOntarioReviewFindingsArchitectureTest {
 
     @Test
     void shouldShowTheSharedRefusalPage_forAMissingRightInBcBilling() throws Exception {
-        ViewBillingTAController controller = mock(ViewBillingTAController.class);
-        when(controller.execute()).thenThrow(new SecurityException("missing required sec object (_billing)"));
+        RemittanceController controller = mock(RemittanceController.class);
+        when(controller.chooseFile()).thenThrow(new SecurityException("missing required sec object (_billing)"));
 
         MockHttpServletResponse response = answerOf(controller);
 
@@ -107,12 +107,12 @@ class BillingOntarioReviewFindingsArchitectureTest {
         assertThat(response.getStatus()).isEqualTo(403);
     }
 
-    private static MockHttpServletResponse answerOf(ViewBillingTAController controller) throws Exception {
+    private static MockHttpServletResponse answerOf(RemittanceController controller) throws Exception {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("billregion", "")).thenReturn("BC");
         SecurityInfoManager everyRight = mock(SecurityInfoManager.class);
         when(everyRight.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
-        try (PageServletFixture pages = PageServletFixture.with(everyRight, ViewBillingTAController.class, () -> controller);
+        try (PageServletFixture pages = PageServletFixture.with(everyRight, RemittanceController.class, () -> controller);
              MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             return pages.send(pages.signedIn("GET", "/billing/CA/BC/ViewBillingTA"));

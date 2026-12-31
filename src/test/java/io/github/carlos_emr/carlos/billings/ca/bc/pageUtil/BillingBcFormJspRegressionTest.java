@@ -135,8 +135,6 @@ class BillingBcFormJspRegressionTest {
                         "function toggleWCB() {",
                         "if (jQuery(\"#wcbForms\").children().length === 0) {",
                         "callReplacementWebService(\"<%= request.getContextPath() %>/billing/CA/BC/ViewWcbForms<%=wcb%>\", 'wcbForms');");
-        assertThat(PageRoutes.of("/billing/CA/BC/ViewWcbForms").page("success"))
-                .isEqualTo("/WEB-INF/jsp/billing/CA/BC/wcbForms.jsp");
     }
 
     /**

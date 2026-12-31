@@ -28,6 +28,8 @@ Nothing, if the clinic uses the packages as they are. Otherwise:
   [the list of moved operations](../src/test/resources/mvc/moved-operations.tsv).
 - **Your own firewall or proxy rules.** The same table shows which addresses to look for. The rules in the packages are
   adapted already.
+- **The setting `TA_FORWARD` in `carlos.properties` (British Columbia).** It has no effect any more and can be removed. A
+  remittance of MSP is imported directly after its upload.
 - **Your own JSPs or Java classes.** What uses the tags or classes of Struts no longer works. The
   [guide for local customizations](upgrade-2026.08-java-api.md#subsequent-removals-and-dependency-changes) says what to
   change.

@@ -26,8 +26,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * is self-posting: initial GET renders the admin list; form submits to itself
  * with {@code formAction=update} which triggers scriptlet mutations. Requires
  * POST when {@code formAction} is present so the mutation path cannot be
- * triggered via GET (CSRF hardening). Pattern mirrors ViewSettleBGController
- * from #1632.
+ * triggered via GET (CSRF hardening).
  *
  * @since 2026-04-13
  */
