@@ -12,3 +12,9 @@ rx/showAllergy|carlosrx/allergies	*	*	. && ^new (?:400 GET|405 POST)$	rx-3	the l
 rx/addAllergy2|rx/addReaction2|rx/searchAllergy2|rx/deleteAllergy2?|carlosrx/addAllergy2|carlosrx/addReaction2|carlosrx/searchAllergy2|carlosrx/deleteAllergy2?	*	*	. && ^new 404 	rx-3	the second names are gone, the status has two addresses
 rx/searchAllergy|carlosrx/searchAllergy	*	*	. && ^new 400 	rx-3	a search needs a text; the JSON text is no field of the form
 *	*	body	(?:add|delete|search)Allergy2?|addReaction2?|(?:in|re)activateAllergy|checkDrugAllergies|data-(?:url|params)|value="true"	rx-3	the pages name the addresses of the operations
+# rx-4, messages
+messenger/HandleMessages|messenger/ImportDemographic	*	*	. && ^new 404 	rx-4	each button of the message page has an address of its own; the second one had nothing left to do
+messenger/ViewMessage	*	*	. && ^new (?:400 GET|405 POST)$	rx-4	a message is opened by a link; linking it to a patient has an address of its own
+messenger/DisplayMessages	*	*	. && ^new 400 POST$	rx-4	the buttons have addresses of their own
+messenger/DisplayDemographicMessages	*	*	. && ^new (?:400 GET|405 POST)$	rx-4	unlinking messages has an address of its own
+*	*	body	formaction="[^"]*/messenger/|name="(?:btnDelete|btnRead|btnUnread|btnUnarchive|reply|replyAll|forward|delete)"|LinkMessageToDemographic|UnlinkDemographicMessages|linkMsgDemo|composeUrl\.searchParams\.set|name="messageNo" id="messageNo"	rx-4	the pages name the addresses of the operations

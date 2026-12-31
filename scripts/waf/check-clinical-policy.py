@@ -1189,13 +1189,14 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(request_case(f"body-smuggling-{slug}-argument-name", 6910, target, "post /admin\nx", "1",
                                   **smuggling))
 
-    # Messenger: Reply, Reply All, Forward and Delete post the message page's form to
-    # HandleMessages, which reads the message from the database and has no exclusion. The page
+    # Messenger: Reply, Reply All, Forward and Delete post the message page's form to addresses of
+    # their own, which read the message from the database and have no exclusion. The page
     # must not post the body back (ViewMessage.jsp's box has no name): with it, an ordinary
     # message line is refused; without it, every button reaches the controller.
-    handle = "/carlos/messenger/HandleMessages"
-    for button in ("reply", "replyAll", "forward", "delete"):
-        selection = (("messageNo", "4242"), (button, "1"))
+    for button, address in (("reply", "ReplyToSender"), ("replyAll", "ReplyToAll"), ("forward", "ForwardMessage"),
+                            ("delete", "DeleteMessage")):
+        handle = f"/carlos/messenger/{address}"
+        selection = (("messageNo", "4242"),)
         cases.append(Case(f"messenger-{button}-without-body", 6910, "POST", handle, urlencode(selection)))
         cases.append(request_case(f"messenger-{button}-with-body-refused", 6910, handle, "Message",
                                   SMUGGLING_SHAPES[1][1], extra=selection,

@@ -1453,16 +1453,6 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block a message delete sent by GET")
-        void shouldBlock_forHandleMessagesDelete() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/messenger/HandleMessages",
-                    "messageNo", "1", "delete", "Delete");
-
-            assertThat(res.getStatus()).isEqualTo(405);
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @Test
         @DisplayName("should block a Select Forms reorder sent by GET")
         void shouldBlock_forFormSelectForward() throws Exception {
             MockHttpServletResponse res = doFilter("GET", "/form/select",
@@ -1531,7 +1521,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"/admin/ProviderPrivilege", "/admin/ProviderRole", "/messenger/HandleMessages",
+        @ValueSource(strings = {"/admin/ProviderPrivilege", "/admin/ProviderRole",
                 "/billing/CA/BC/GenerateTeleplanFile", "/admin/ViewKeygenCreateKey"})
         @DisplayName("should pass a bare GET that only opens the page")
         void shouldPassThrough_forBareGet(String route) throws Exception {
@@ -1546,17 +1536,6 @@ class HttpMethodGuardFilterUnitTest {
         void shouldPassThrough_forProviderRoleSearch() throws Exception {
             MockHttpServletResponse res = doFilter("GET", "/admin/ProviderRole",
                     "keyword", "FAKE", "search", "Filter");
-
-            assertThat(res.getStatus()).isEqualTo(200);
-            verify(chain).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"reply", "replyAll", "forward"})
-        @DisplayName("should pass Reply, Reply All and Forward, which only open the compose page")
-        void shouldPassThrough_forHandleMessagesComposeButtons(String button) throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/messenger/HandleMessages",
-                    "messageNo", "1", button, "x");
 
             assertThat(res.getStatus()).isEqualTo(200);
             verify(chain).doFilter(any(), any());

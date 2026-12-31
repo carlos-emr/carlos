@@ -3,9 +3,9 @@
 /*
  * Messenger <-> patient linking, from the message and from the chart.
  * User path: Schedule ▸ Msg ▸ open a patient-linked message ▸ Reply / Forward
- * (messenger/HandleMessages) ▸ Clear (messenger/ClearMessage); E-Chart ▸ Messenger
+ * (messenger/ReplyToSender, messenger/ForwardMessage) ▸ Clear (messenger/ClearMessage); E-Chart ▸ Messenger
  * (messenger/DisplayDemographicMessages) ▸ Unlink Messages; message ▸ Delete
- * (HandleMessages) ▸ Archived ▸ Unarchive (messenger/ReDisplayMessages); message ▸
+ * (messenger/DeleteMessage) ▸ Archived ▸ Unarchive (messenger/ReDisplayMessages); message ▸
  * Search Patient (demographic/DemographicLinkMsg popup) ▸ pick ▸ Link to Patient.
  * Asserts a reply and a forward carry the linked patient, Clear drops the draft and
  * writes nothing, Unlink deletes the msgDemoMap row, delete/unarchive move only the
@@ -13,8 +13,7 @@
  * Fixtures: an owned FAKE- patient (runWorkflow) and two FAKE-PW messages delivered
  * to the test provider by SQL, one pre-linked to the patient, one an unlinked
  * control; cleanup deletes only those message ids and their list/map rows.
- * Not covered (no UI entry): messenger/ImportDemographic (stub of a removed
- * feature) and messenger/ViewMessageByPosition (only classic casemgmt navigation).
+ * Not covered (no UI entry): messenger/ViewMessageByPosition (only classic casemgmt navigation).
  * Implements coverage plan §3.4 messenger-demographic-link.
  */
 const h = require('./lib/playwright-harness');
@@ -120,7 +119,7 @@ async function workflow(s) {
     await openMessage(messageId);
     await inbox.locator(`input[title="${patient}"]`).waitFor();
     const before = ownedMessages();
-    await clickAndLoad(inbox, inbox.locator('button[name="reply"]'), '/messenger/HandleMessages');
+    await clickAndLoad(inbox, inbox.locator('button[formaction$="/messenger/ReplyToSender"]'), '/messenger/ReplyToSender');
     await inbox.locator('#subject').waitFor();
     const reply = await draft();
     h.assert(reply.subject === `Re:${subject}`, 'Reply did not prefix the subject with Re:');
@@ -144,7 +143,7 @@ async function workflow(s) {
   await s.step('Forward opens a Fwd: draft that keeps the linked patient', async () => {
     await backToInbox();
     await openMessage(messageId);
-    await clickAndLoad(inbox, inbox.locator('button[name="forward"]'), '/messenger/HandleMessages');
+    await clickAndLoad(inbox, inbox.locator('button[formaction$="/messenger/ForwardMessage"]'), '/messenger/ForwardMessage');
     await inbox.locator('#subject').waitFor();
     const forward = await draft();
     h.assert(forward.subject === `Fwd:${subject}`, 'Forward did not prefix the subject with Fwd:');
@@ -172,7 +171,7 @@ async function workflow(s) {
   await s.step('Delete from the message view archives only that delivery row', async () => {
     await backToInbox();
     await openMessage(messageId);
-    await clickAndLoad(inbox, inbox.locator('button[name="delete"]'), '/messenger/HandleMessages');
+    await clickAndLoad(inbox, inbox.locator('button[formaction$="/messenger/DeleteMessage"]'), '/messenger/DeleteMessage');
     await expectValue(s.sql, `SELECT status FROM messagelisttbl WHERE message=${Number(messageId)} AND provider_no=${provider}`, 'del',
       'Delete did not archive the delivery row');
     h.assert(status(controlId) === 'new', 'Delete changed the control message');
@@ -185,7 +184,7 @@ async function workflow(s) {
     await box.waitFor();
     h.assert(await inbox.locator(`input[name="messageNo"][value="${controlId}"]`).count() === 0, 'The archived box listed the control message');
     await box.check();
-    await clickAndLoad(inbox, inbox.locator('button[name="btnUnarchive"]').first(), '/messenger/ReDisplayMessages');
+    await clickAndLoad(inbox, inbox.locator('button[formaction*="/messenger/ReDisplayMessages?"]').first(), '/messenger/ReDisplayMessages');
     await expectValue(s.sql, `SELECT status FROM messagelisttbl WHERE message=${Number(messageId)} AND provider_no=${provider}`, 'read',
       'Unarchive did not restore the delivery row');
     h.assert(status(controlId) === 'new', 'Unarchive changed the control message');
@@ -194,7 +193,7 @@ async function workflow(s) {
   // Kept last: the step asserts the correct behaviour end to end. Both defects it found
   // are fixed (issue #4133): the Search Patient popup closed itself on load
   // (msgSearchDemo.jsp), and the view shown after Link to Patient read the attached
-  // patients before writing the link (MsgViewMessageController).
+  // patients before writing the link (MessageController).
   await s.step('Search Patient (DemographicLinkMsg) picks the patient and Link to Patient writes the map row', async () => {
     await backToInbox();
     await openMessage(controlId);

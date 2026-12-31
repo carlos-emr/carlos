@@ -36,6 +36,18 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - The firewall lets the text of a reaction through in both directories (rules 1113 and 1099); before only below `/rx/`.
   Tests: `RxAllergyControllerUnitTest`, `RxAllergyFormUnitTest`, `AllergyComposerUnitTest`, `RxAllergyServiceUnitTest`, `RxAllergyWarningServiceUnitTest`, `AllergenSearchServiceUnitTest`, `AllergyDaoIntegrationTest`,
   `scripts/rx-allergy-dialog.test.js`, `scripts/carlosrx-allergy-regression.test.js`, `scripts/typed-text-request-encoding.test.js`. Recordings: the stories `rx` and `carlosrx` send the old forms, which are refused.
+- rx-4 Messages (`MessageList`, `Message`). Each button has its own address; `/messenger/ViewMessage` shows a message, `/messenger/DisplayMessages` a mailbox, `/messenger/DisplayDemographicMessages` the messages of a patient, and nothing else.
+  - Archiving, marking and taking back messages: a number that cannot be read is refused with 400 and nothing is changed; before, it was counted as "not changed" and the others were changed. The page sends only numbers of its list.
+  - `/messenger/DeleteMessage` and `/messenger/ReDisplayMessages` answer with a mailbox. With `boxType=3` that is the list of a patient: a role without the right to read patients (`_demographic`) gets 404 and nothing is changed, as on the
+    way to this list; before, the message was changed and the list shown. They ask nothing about the single patient, as before.
+  - `/messenger/ReDisplayMessages` without a messenger session: before the sign-in page, now it works. With the session of another user: before 403, now the messages of the signed-in user.
+  - `/messenger/LinkMessageToDemographic` links and shows the message again with a redirect, so a reload does not link once more. Without a patient: 400; before, the page came back without a word.
+  - `/messenger/ViewMessage` with an unreadable `messageID`: 400, before the mailbox. A number that is missing, 0 or below still opens the mailbox.
+  - A message that is the first thing opened after signing in: its attachments and "Reply" work; before, their windows showed the sign-in page.
+  - `/messenger/ViewMessageByPosition` works for each order of the list; before, 500 for the orders "linked" and for unknown ones. An unreadable position: 400, before the first message. The address of the message no longer repeats the position.
+  - A failed change of one of several messages is logged with its number and the type of the failure.
+  Tests: `MessageListControllerUnitTest`, `MessageControllerUnitTest`, `MsgSavedMessageAuthorizationUnitTest`, `MsgSessionBeanResolverUnitTest`, `PatientMessagePositionIntegrationTest`, `MessagingManagerUnitTest`,
+  `MessengerDemographicManagerImplUnitTest`, `scripts/messenger-view-message-body.test.js`, `scripts/messenger-mailbox-navigation.test.js`. Recordings: the stories that press a button of the messenger send the old forms, which are refused.
 
 ## Found, not changed
 
@@ -57,3 +69,5 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 | `/rx/deleteAllergy`, `/rx/deleteAllergy2` and the same below `/carlosrx/` | changed the status, chosen by `action` | the lists of the allergies (`deleteAllergy2`) | `inactivateAllergy`, `reactivateAllergy` | a list left open during the update reports the change as refused until it is loaded again |
 | `method=reorder` of `/rx/showAllergy`, `/carlosrx/allergies` | moved an allergy in the list | no page | nothing | none known |
 | `/rx/updateDrugrefDB`, `/carlosrx/updateDrugrefDB` | all questions about the drug database | the administration page and every prescribing page | `startDrugrefUpdate`, `drugrefUpdateStatus`, `drugrefVersion` | a page left open during the update shows no version until it is loaded again |
+| `/messenger/HandleMessages` | reply, reply to all, forward or delete, chosen by the button | the page of a message | `ReplyToSender`, `ReplyToAll`, `ForwardMessage`, `DeleteMessage` | a message left open during the update answers its buttons with "not found" until it is loaded again |
+| `/messenger/ImportDemographic` | wrote a line to the log and showed a message | no page | nothing | none known |

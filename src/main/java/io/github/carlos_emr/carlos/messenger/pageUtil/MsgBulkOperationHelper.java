@@ -40,8 +40,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
- * Package-private utility for bulk message operations shared by
- * {@link MsgDisplayMessagesController} and {@link MsgReDisplayMessagesController}.
+ * Changes the copies that a provider has of some messages. {@link MsgCreateMessageController} archives with it the
+ * message that a reply was sent to.
  *
  * <p>Validates each message ID via {@link ConversionUtils#fromLongString(String)},
  * skips invalid IDs (those that parse to 0 or negative), catches per-message failures, and

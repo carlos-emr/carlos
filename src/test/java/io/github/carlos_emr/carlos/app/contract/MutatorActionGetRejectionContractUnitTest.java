@@ -273,9 +273,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.integration.dhir.SubmitImmunizationController",
                         "_prevention", "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.messenger.pageUtil.MsgReDisplayMessagesController",
-                        "_msg", "w"),
                 // --- login ---
                 // LogoutController is in io.github.carlos_emr.carlos.login, which is not yet in
                 // IN_SCOPE_PACKAGE_PREFIXES, so the discovery scan won't auto-find it.
@@ -1049,14 +1046,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.report.gate.ReportFormCaptionController",
                     "io.github.carlos_emr.carlos.report.gate.ReportFormOrderController",
                     "io.github.carlos_emr.carlos.report.gate.ReportFormRecordController",
-                    // Message view (#4133): viewing permits GET; linkMsgDemo=true writes a
-                    // msgDemoMap row and
-                    // must be a POST. Covered by MsgViewMessageControllerUnitTest.
-                    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewMessageController",
-                    // A patient's message list permits GET; a selected messageNo array unlinks
-                    // messages
-                    // and requires POST. Covered by MsgDisplayDemographicMessagesControllerUnitTest.
-                    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayDemographicMessagesController",
                     "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController",
                     // Lab display settings (#3977): the view permits GET; dboperation=Save must be
                     // a POST.
@@ -1249,13 +1238,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // and must be a POST. Covered by DxresearchReportControllerTest
                     // (EditDescMethodGuard).
                     "io.github.carlos_emr.carlos.commn.web.DxresearchReportController",
-                    // Message actions: reply, replyAll and forward open the compose page by GET;
-                    // delete deletes the
-                    // message and must be a POST. Covered by
-                    // MsgDisplayMessagesControllerTest covers the three bulk buttons.
-                    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController",
-                    // MsgHandleMessagesControllerDeleteGuardUnitTest.
-                    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessagesController",
                     // Key Manager Create Key: a GET without `name` opens the form; a request that
                     // names a service creates a key pair and must be a POST (#6321). Covered by
                     // KeygenCreateKeyMethodUnitTest.
@@ -1808,10 +1790,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_admin", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderRoleController",
                             new String[] {"_admin", "r"}),
-                    Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController",
-                            new String[] {"_msg", "r"}),
-                    Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessagesController",
-                            new String[] {"_msg", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController",
                             new String[] {"_form", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",

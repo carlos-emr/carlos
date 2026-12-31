@@ -6,7 +6,7 @@
  *
  *   1. Schedule landing + MsgNewMessageTag render (Login2Action, MsgNewMessageTag)
  *   2. Tickler List view (ViewTicklerMainController, DbTicklerMainController, TicklerListController)
- *   3. Messenger Inbox view (MsgDisplayMessagesController)
+ *   3. Messenger Inbox view (MessageListController)
  *   4. Master Record + E-Chart left/right encounter navbars (CaseManagementViewController,
  *      EctDisplayController + subclasses) and Prevention index popup (AbstractPreventionGateController)
  *

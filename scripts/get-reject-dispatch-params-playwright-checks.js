@@ -4,13 +4,13 @@
  * GET-rejection sweep, writes named by a parameter other than `method` (issue #3394).
  *
  * WHY. HttpMethodGuardFilter refuses a GET when the route name starts with a mutator verb or
- * the `method` value names one. These four routes do neither: each picks its write from a
- * parameter of its own, so until #3394 a GET (which CSRFGuard never checks) wrote with the
- * clinician's session from a link or an <img>:
+ * the `method` value names one. The first two and the last of these routes do neither: each picks
+ * its write from a parameter of its own, so until #3394 a GET (which CSRFGuard never checks) wrote
+ * with the clinician's session from a link or an <img>:
  *   - admin/ProviderPrivilege   buttonUpdate rewrote a role's privilege bits (#2862's exploit);
  *   - admin/ProviderRole        submit (Add/Delete), buttonUpdate and
  *                               buttonSetPrimaryRole changed a provider's role;
- *   - messenger/HandleMessages  delete deleted the message;
+ *   - messenger/DeleteMessage   the Delete of a message, an address that answers POST alone;
  *   - report/DxresearchReport   method=editDesc rewrote a shared code description (the value
  *                               names no verb the filter knew).
  * Each controller refuses such a request itself and the filter lists the parameters per route.
@@ -25,9 +25,7 @@
  *      second role, then change the first with Update. Replays: Add, Update and Delete, and the
  *      Primary EMR Role form's buttonSetPrimaryRole.
  *   3. Messenger (from the schedule) ▸ owned message A ▸ Delete deletes it. Replay: the Delete for
- *      owned message B (the button posts an EMPTY `delete`, so the replay names it). The inbox
- *      must be opened first: the page Delete lands on redirects to the login page without the
- *      messenger session bean the inbox creates.
+ *      owned message B.
  *   4. The Dx registry's code-description editor (oscarReport/ViewEditCodeDesc) saves an owned
  *      ICD-9 row's description. The page has no link that fills its hidden code fields (it reads
  *      them from a session nothing sets), so the check sets them on the page before Modify.
@@ -52,7 +50,7 @@ const STEP = {
   role: 'Assign Role to Provider ▸ Add and Update change the throwaway provider\'s roles by POST',
   message: 'a message\'s Delete deletes the owned message by POST',
   dx: 'the Dx code-description editor saves the owned code\'s description by POST',
-  refused: 'every write named by a parameter other than method refused GET/HEAD and left the owned rows unchanged',
+  refused: 'every write refused GET/HEAD and left the owned rows unchanged',
 };
 
 /** The real page's POST is the CSRF-protected path, so it must have carried a token. */
@@ -250,23 +248,21 @@ async function workflow(s) {
     await h.assertNotErrorPage(page, 'messenger inbox');
     await clickAndAwaitReload(page, page.locator(`a[href*="/messenger/ViewMessage?messageID=${messages.A}&"]`).first(),
       { label: 'open message A' });
-    await page.locator('button[name="delete"]').waitFor({ timeout: TIMEOUT });
-    messageDelete = await captureRequest(page, (url) => url.pathname.endsWith('/messenger/HandleMessages'),
-      () => clickAndAwaitReload(page, page.locator('button[name="delete"]'), { label: 'message Delete' }));
-    h.assert(messageDelete.status === 200 && messageDelete.params.has('delete')
-      && messageDelete.params.get('messageNo') === messages.A, `Delete did not post message A (HTTP ${messageDelete.status})`);
+    await page.locator('button[formaction$="/messenger/DeleteMessage"]').waitFor({ timeout: TIMEOUT });
+    messageDelete = await captureRequest(page, (url) => url.pathname.endsWith('/messenger/DeleteMessage'),
+      () => clickAndAwaitReload(page, page.locator('button[formaction$="/messenger/DeleteMessage"]'), { label: 'message Delete' }));
+    h.assert(messageDelete.status === 200 && messageDelete.params.get('messageNo') === messages.A, `Delete did not post message A (HTTP ${messageDelete.status})`);
     assertTokenPosted(messageDelete, 'The message Delete');
     await h.assertNotErrorPage(page, 'message list after Delete');
-    h.assert(new URL(page.url()).pathname.endsWith('/messenger/HandleMessages'),
+    h.assert(new URL(page.url()).pathname.endsWith('/messenger/DeleteMessage'),
       `Delete did not land on the message list (left on ${new URL(page.url()).pathname})`);
     await expectValue(sql, `SELECT IFNULL(GROUP_CONCAT(status),'') FROM messagelisttbl WHERE message=${messages.A}
       AND provider_no=${q(provider)}`, 'del', 'Delete did not delete message A');
     h.assert(messageStatus('B') === 'new', 'Deleting message A changed message B');
     await page.close();
 
-    // The button posts an empty value, which replayParams drops: name it, as any link could.
-    await ledger.probe(s, { label: 'messenger/HandleMessages delete (message B)',
-      path: messageDelete.path, params: replayParams(messageDelete.params, { messageNo: messages.B, delete: 'Delete' }),
+    await ledger.probe(s, { label: 'messenger/DeleteMessage (message B)',
+      path: messageDelete.path, params: replayParams(messageDelete.params, { messageNo: messages.B }),
       snapshot: () => messageStatus('B') });
   });
 

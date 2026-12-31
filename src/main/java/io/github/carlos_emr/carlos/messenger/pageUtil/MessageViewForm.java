@@ -20,56 +20,41 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
+import io.github.carlos_emr.carlos.util.ConversionUtils;
+
 /**
- * The fields of a request to {@link MsgViewMessageByPositionController}.
+ * Which message is opened, and from where.
  *
- * @since 2026-12-29
+ * @param from           {@code encounter} if it is opened from the messages of a patient
+ * @param demographic_no the patient whose messages it is opened from, or the one chosen to be linked
+ * @param chartPatientNo the patient whose chart allows to read it
+ * @param boxType        {@code 1} if it is opened from the messages that the user has sent
  */
-public class MsgViewMessageByPositionForm {
+public record MessageViewForm(Integer messageID, String from, String demographic_no, String chartPatientNo,
+        String boxType) {
 
-    private String messageID;
-    private String from;
-    private String demographic_no;
-    private String messagePosition;
-
-    public String getMessageID() {
-        return messageID;
+    boolean isFromChart() {
+        return "encounter".equals(from);
     }
 
-    public void setMessageID(String messageID) {
-        this.messageID = messageID;
+    boolean isFromSentBox() {
+        return "1".equals(boxType);
     }
 
-    public String getFrom() {
-        return from;
+    /** The patient whose messages the user has open, 0 if there is none. */
+    int listedPatient() {
+        return isFromChart() ? ConversionUtils.fromIntString(demographic_no) : 0;
     }
 
-    public void setFrom(String from) {
-        this.from = from;
-    }
-
-    public String getDemographic_no() {
-        return demographic_no;
-    }
-
-    public void setDemographic_no(String demographic_no) {
-        this.demographic_no = demographic_no;
-    }
-
-    public String getMessagePosition() {
-        return messagePosition;
-    }
-
-    public void setMessagePosition(String messagePosition) {
-        this.messagePosition = messagePosition;
+    /** The patient whose chart may show the message to somebody who neither sent nor got it. */
+    String chartPatient() {
+        return isFromChart() ? demographic_no : chartPatientNo;
     }
 }

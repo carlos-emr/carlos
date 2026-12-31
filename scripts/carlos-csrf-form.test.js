@@ -319,7 +319,7 @@ function loadHelper(options = {}) {
 
   if (options.pageToken !== undefined) {
     const staticForm = buildForm(dom, {
-      action: '/carlos/messenger/HandleMessages',
+      action: '/carlos/messenger/ReplyToSender',
       inputs: [['CSRF-TOKEN', options.pageToken]],
     });
     dom.document.body.appendChild(staticForm);
@@ -760,7 +760,7 @@ test('forms the parser inserts are left to CSRFGuard: nothing is fetched while t
   const helper = loadHelper({ readyState: 'loading' });
   // A static form arriving during parse, before CSRFGuard's DOMContentLoaded
   // pass has tokenised it. Reacting here would cost a request per page load.
-  const staticForm = buildForm(helper.dom, { action: '/carlos/messenger/HandleMessages' });
+  const staticForm = buildForm(helper.dom, { action: '/carlos/messenger/ReplyToSender' });
   helper.dom.document.body.appendChild(staticForm);
   await settle();
   assert.equal(helper.fetches.length, 0);

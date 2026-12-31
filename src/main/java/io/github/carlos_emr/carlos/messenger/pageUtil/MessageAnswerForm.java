@@ -20,7 +20,6 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
@@ -29,36 +28,12 @@
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 /**
- * The fields of a request to {@link MsgDisplayMessagesController}.
+ * The message that is answered or passed on.
  *
- * @since 2026-12-29
+ * @param chartPatientNo the patient whose chart allows to read it
+ * @param demographic_no the patient the user has chosen on the page of the message
+ * @param attachmentKey  the key of a compose window that is loaded again
  */
-public class MsgDisplayMessagesForm {
-
-    /**
-     * Array of message IDs selected for bulk operations (delete, mark read, mark unread).
-     * Populated from form submission when user selects messages via checkboxes.
-     */
-    private String[] messageNo;
-
-    /**
-     * Gets the array of message IDs selected for processing.
-     *
-     * @return String[] array of message IDs selected for processing, never null
-     */
-    public String[] getMessageNo() {
-        if (messageNo == null) {
-            messageNo = new String[]{};
-        }
-        return messageNo;
-    }
-
-    /**
-     * Sets the array of message IDs for bulk operations.
-     *
-     * @param mess String[] array of message IDs selected for processing
-     */
-    public void setMessageNo(String[] mess) {
-        this.messageNo = mess;
-    }
+public record MessageAnswerForm(Integer messageNo, String chartPatientNo, String demographic_no,
+        String attachmentKey) {
 }

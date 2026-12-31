@@ -261,7 +261,7 @@ Write a fixed address directly. Add parameters with `LocalAddress`, which encode
 ```java
 return "redirect:" + LocalAddress.of("/messenger/ViewMessage")
         .with("messageID", message)               // an empty value if there is none
-        .withOptional("orderBy", order);          // left out if there is none
+        .withOptional("from", from);              // left out if there is none
 ```
 
 The address starts with one slash and has no context path. A redirect to another web site is refused with an error. The

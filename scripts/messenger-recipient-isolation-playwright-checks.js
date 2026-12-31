@@ -195,18 +195,18 @@ async function workflow(s) {
   async function bulk(user,button,from,status) {
     await toBox(user,from);const checkbox=user.page.locator(`input[name="messageNo"][value="${original.id}"]`);await checkbox.check();
     const selected=await user.page.locator('input[name="messageNo"]:checked').inputValue();h.assert(selected===original.id&&await user.page.locator('input[name="messageNo"]:checked').count()===1,'Bulk action selected another message');
-    await clickLoad(user.page,user.page.locator(`button[name="${button}"]`).first());
+    await clickLoad(user.page,user.page.locator(`button[formaction*="/messenger/${button}?"]`).first());
     await expectValue(sql,`SELECT status FROM messagelisttbl WHERE message=${original.id} AND provider_no=${q(user.fixture.providerNo)}`,status,'Bulk action changed the wrong delivery state');
   }
   await s.step('A read, unread, archive and restore preserve B delivery and the shared message and second-message control',async()=>{
     const beforeB=JSON.stringify(delivery(b));await open(a);unchangedOther(b,beforeB);await view(a,original,'read');await view(b,original,'new');
-    for(const [button,from,status] of [['btnUnread','0','new'],['btnDelete','0','del'],['btnUnarchive','2','read']]) {
+    for(const [button,from,status] of [['MarkMessagesUnread','0','new'],['ArchiveMessages','0','del'],['ReDisplayMessages','2','read']]) {
       await bulk(a,button,from,status);unchangedOther(b,beforeB);await view(a,original,status,status==='del'?'2':'0');await view(b,original,'new');
     }
   });
   await s.step('B read and archive remain independent while A stays logged in and sender Sent retains immutable content',async()=>{
     const beforeA=JSON.stringify(delivery(a));await open(b);unchangedOther(a,beforeA);await view(a,original,'read');
-    await bulk(b,'btnDelete','0','del');unchangedOther(a,beforeA);await view(b,original,'del','2');await view(a,original,'read');await view(c,original,'new');
+    await bulk(b,'ArchiveMessages','0','del');unchangedOther(a,beforeA);await view(b,original,'del','2');await view(a,original,'read');await view(c,original,'new');
     await toBox(sender,'0');await toBox(sender,'1');await clickLoad(sender.page,sender.page.locator(`a[href*="/messenger/ViewMessage?messageID=${original.id}&"]`).first());
     h.assert((await sender.page.locator('#msgSubject').innerText()).trim()===original.subject,'Sender Sent copy is no longer available');
     unchangedOther(a,beforeA);h.assert(unrelated()===beforeUnrelated&&clinical()===beforeClinical,'Delivery lifecycle changed unrelated or clinical state');

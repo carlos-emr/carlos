@@ -33,8 +33,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.managers.ProviderManager2;
-import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.messenger.docxfer.send.MsgSendDocument;
 import io.github.carlos_emr.carlos.messenger.docxfer.util.MsgCommxml;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -64,10 +62,10 @@ public final class MsgTransferPostItemsController extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private final ProviderManager2 providerManager2;
+    private final MsgSessionBeanResolver sessionBeans;
 
-    public MsgTransferPostItemsController(ProviderManager2 providerManager2) {
-        this.providerManager2 = providerManager2;
+    public MsgTransferPostItemsController(MsgSessionBeanResolver sessionBeans) {
+        this.sessionBeans = sessionBeans;
     }
 
     /**
@@ -134,21 +132,9 @@ public final class MsgTransferPostItemsController extends PageSupport {
             return NONE;
         }
 
-        // A transfer can be the first messaging operation after login. Initialize the
-        // compose identity from the authenticated provider, never the chooser's val1.
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        // A transfer can be the first messaging operation after login.
         HttpSession session = request.getSession();
-        MsgSessionBean bean = (MsgSessionBean) session.getAttribute("msgSessionBean");
-        if (bean == null || !providerNo.equals(bean.getProviderNo())) {
-            Provider provider = providerManager2.getProvider(loggedInInfo, providerNo);
-            if (provider == null) {
-                throw new SecurityException("Unable to initialize messaging session: provider record not found");
-            }
-            bean = new MsgSessionBean();
-            bean.setProviderNo(providerNo);
-            bean.setUserName(provider.getFirstName() + " " + provider.getLastName());
-            session.setAttribute("msgSessionBean", bean); // nosemgrep: tainted-session-from-http-request -- authenticated provider identity and DAO-loaded name
-        }
+        sessionBeans.resolve(session, loggedInInfo);
 
         // A new compose window of its own: the redirect hands it the key the items are staged under.
         String attachmentKey = MsgAttachmentStaging.newKey();

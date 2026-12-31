@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MessengerDemographicManagerImpl implements MessengerDemographicManager {
@@ -176,6 +177,17 @@ public class MessengerDemographicManagerImpl implements MessengerDemographicMana
         msgDemoMap.setMessageID(messageId);
         msgDemoMapDao.persist(msgDemoMap);
         return msgDemoMap.getId();
+    }
+
+    @Override
+    @Transactional
+    public void detachDemographicFromMessages(LoggedInInfo loggedInInfo, List<Integer> messageIds, int demographicNo) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.WRITE, null)) {
+            throw new SecurityException("missing required sec object (_msg)");
+        }
+        for (Integer messageId : messageIds) {
+            msgDemoMapDao.remove(messageId, demographicNo);
+        }
     }
 
     /**
