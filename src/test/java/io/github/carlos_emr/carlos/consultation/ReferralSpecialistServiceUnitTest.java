@@ -1,7 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
-package io.github.carlos_emr.carlos.managers;
+package io.github.carlos_emr.carlos.consultation;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
@@ -26,13 +27,13 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 @Tag("unit")
 @Tag("fast")
-class ProfessionalSpecialistsManagerUnitTest {
+class ReferralSpecialistServiceUnitTest {
     @Mock private ProfessionalSpecialistDao professionalSpecialistDao;
     @Mock private ConsultationServiceDao consultationServiceDao;
     @Mock private ServiceSpecialistsDao serviceSpecialistsDao;
     @Mock private SecurityInfoManager securityInfoManager;
     @Mock private LoggedInInfo loggedInInfo;
-    @InjectMocks private ProfessionalSpecialistsManager manager;
+    @InjectMocks private ReferralSpecialistService manager;
 
     private ProfessionalSpecialist specialist() {
         ProfessionalSpecialist specialist = new ProfessionalSpecialist();
@@ -123,5 +124,37 @@ class ProfessionalSpecialistsManagerUnitTest {
         manager.saveProfessionalSpecialist(loggedInInfo, specialist);
         verify(professionalSpecialistDao).persist(specialist);
         verifyNoInteractions(consultationServiceDao, serviceSpecialistsDao);
+    }
+
+    @Test
+    void shouldDenyBothLookups_whenConsultationReadIsMissing() {
+        assertThatThrownBy(() -> manager.find(loggedInInfo, 7))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_con)");
+        assertThatThrownBy(() -> manager.search(loggedInInfo, "FAKE"))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_con)");
+        verifyNoInteractions(professionalSpecialistDao);
+    }
+
+    @Test
+    void shouldKeepTheDirectoryOrderAndKeyword_whenReadingSpecialists() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)).thenReturn(true);
+        var first = new ProfessionalSpecialist(17);
+        var rows = java.util.List.of(first, new ProfessionalSpecialist(12));
+        when(professionalSpecialistDao.find(17)).thenReturn(first);
+        when(professionalSpecialistDao.search(" FAKE ")).thenReturn(rows);
+
+        assertThat(manager.find(loggedInInfo, 17)).isSameAs(first);
+        assertThat(manager.search(loggedInInfo, " FAKE ")).containsExactlyElementsOf(rows);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"-1", "+7", "7.1", "x", "1234567890"})
+    void shouldRejectInvalidSpecialties_beforeAnyDatabaseAccess(String specialty) {
+        authorize();
+        var row = specialist();
+        row.setSpecialtyType(specialty);
+        assertThatThrownBy(() -> manager.saveProfessionalSpecialist(loggedInInfo, row))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid consultation specialty");
+        verifyNoInteractions(professionalSpecialistDao, consultationServiceDao, serviceSpecialistsDao);
     }
 }
