@@ -627,16 +627,16 @@ class MutatorActionGetRejectionContractUnitTest {
                 // Letter generation files a document per patient and marks follow-ups (_report r, POST-only).
                 // Managing and deleting clinic-wide templates require reporting administration write.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.report.pageUtil.GeneratePatientLettersController",
+                        "io.github.carlos_emr.carlos.report.pageUtil.PatientLettersController#generate",
                         "_report",
                         "r"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLettersController",
+                        "io.github.carlos_emr.carlos.report.pageUtil.PatientLetterTemplatesController#upload",
                         "_admin.reporting",
                         "w"),
                 // Manage Letters' Delete archives a template for every user: _admin.reporting/_admin w, POST-only.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.report.pageUtil.DeletePatientLettersController",
+                        "io.github.carlos_emr.carlos.report.pageUtil.PatientLetterTemplatesController#delete",
                         "_admin.reporting",
                         "w"),
                 Arguments.of(
@@ -1304,8 +1304,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // ECHART HISTORY: the shared report gate plus the patient's record
                     // restrictions. Read-only.
                     "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistoryController",
-                    // Inline PDF preview of a stored HTML letter template; reads no patient and writes nothing.
-                    "io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetterController",
                     // DHDR consent unblock report: reads only. It accepts POST so that a patient's
                     // last name is posted, never put in an address; other methods get 405.
                     "io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrConsentReportController",

@@ -81,3 +81,7 @@ report/(?:CreateDemographicSet|DeleteDemographicReport)	*	*	. && ^status \d+->(?
 oscarReport/View(?:ReportDemographicReport|ManageDemographicQueryFavourites)	*	body	.	demographic-26	forms with an address for each button
 # demographic-29, the favourites of Query by Example: the list follows a saved or deleted favourite
 /oscarReport/RptByExamplesFavorite$	*	*|body	. && ^status \d+->(?:400|302)$	demographic-29	one address for each operation; the list follows as an answer of its own
+# demographic-30, patient letters: pages and downloads by GET, an address for the example template
+report/(?:ViewGenerateLetters|ViewManageLetters|DownloadLetter|GenerateEnvelopes)	*	*	. && ^status \d+->(?:400|405)$	demographic-30	pages and downloads are opened by links; the example template has an address of its own
+report/(?:ViewManageLetters|ManageLetters|DeleteLetter)	*	body	.	demographic-30	the list drawn from the data of the handler; the link to the example template
+report/(?:ViewGenerateLetters|GenerateLetters|GenerateEnvelopes)	*	body	.	demographic-30	the templates drawn from the data of the handler

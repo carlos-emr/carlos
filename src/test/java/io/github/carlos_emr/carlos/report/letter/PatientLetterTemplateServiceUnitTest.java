@@ -20,38 +20,40 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.report.data;
+package io.github.carlos_emr.carlos.report.letter;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Date;
-import java.util.Hashtable;
 import java.util.List;
 import java.util.Set;
 
-import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
-import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
-import io.github.carlos_emr.carlos.commn.model.ReportLetters;
-import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParser;
-import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
+import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
+import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
+import io.github.carlos_emr.carlos.commn.model.LogLetters;
+import io.github.carlos_emr.carlos.commn.model.ReportLetters;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateService.ListedTemplate;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link ManageLetters}.
+ * Unit tests for {@link PatientLetterTemplateService}.
  *
  * @since 2026-12-04
  */
-@DisplayName("ManageLetters")
+@DisplayName("PatientLetterTemplateService")
 @Tag("unit")
 @Tag("report")
-class ManageLettersUnitTest extends CarlosUnitTestBase {
+class PatientLetterTemplateServiceUnitTest {
 
     private static final Set<String> STARTER_TOKENS = Set.of(
             "clinic_name",
@@ -65,8 +67,18 @@ class ManageLettersUnitTest extends CarlosUnitTestBase {
             "doctor"
     );
 
+    private final ReportLettersDao rows = mock(ReportLettersDao.class);
+    private final LogLettersDao log = mock(LogLettersDao.class);
+    private final PatientLetterTokenLoader placeholders = mock(PatientLetterTokenLoader.class);
+    private final PatientLetterTemplateService templates = new PatientLetterTemplateService(rows, log, placeholders);
+
+    @BeforeEach
+    void setUp() {
+        when(placeholders.knownTokens()).thenReturn(STARTER_TOKENS);
+    }
+
     private static byte[] resource(String path) throws IOException {
-        try (var stream = ManageLettersUnitTest.class.getResourceAsStream("/patient-letter-templates/" + path)) {
+        try (var stream = PatientLetterTemplateServiceUnitTest.class.getResourceAsStream("/patient-letter-templates/" + path)) {
             assertThat(stream).as("resource %s", path).isNotNull();
             return stream.readAllBytes();
         }
@@ -86,31 +98,39 @@ class ManageLettersUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldMarkStoredTemplateUnusable_whenItDoesNotParse() throws Exception {
-        ReportLettersDao reportLettersDao = mock(ReportLettersDao.class);
-        PatientLetterTokenLoader tokenLoader = mock(PatientLetterTokenLoader.class);
-        when(tokenLoader.knownTokens()).thenReturn(STARTER_TOKENS);
-        registerMock(ReportLettersDao.class, reportLettersDao);
-        registerMock(LogLettersDao.class, mock(LogLettersDao.class));
-        registerMock(PatientLetterTokenLoader.class, tokenLoader);
-
-        byte[] canonicalStarter = new PatientLetterTemplateParser(STARTER_TOKENS)
-                .parse(resource("starter-letter.html"))
-                .canonicalHtml()
-                .getBytes(StandardCharsets.UTF_8);
-
-        when(reportLettersDao.findCurrent()).thenReturn(List.of(
+        byte[] canonicalStarter = templates.read(resource("starter-letter.html")).canonicalHtml().getBytes(UTF_8);
+        when(rows.findCurrent()).thenReturn(List.of(
                 row(1, "FAKE Starter", "starter.html", canonicalStarter),
                 row(2, "FAKE Legacy", "legacy.jrxml", resource("legacy/java-expression.jrxml")),
                 row(3, "FAKE Script", "script.html", resource("refused/script.html")),
                 row(4, "FAKE Empty", "null.html", null)
         ));
 
-        List<Hashtable<String, Object>> active = new ManageLetters().getActiveReportList();
+        assertThat(templates.list()).extracting(ListedTemplate::usable).containsExactly(true, false, false, false);
+        assertThat(templates.listUsable()).extracting(ListedTemplate::name).containsExactly("FAKE Starter");
+    }
 
-        assertThat(active).hasSize(4);
-        assertThat(active.get(0).get("usable")).isEqualTo(Boolean.TRUE);
-        assertThat(active.get(1).get("usable")).isEqualTo(Boolean.FALSE);
-        assertThat(active.get(2).get("usable")).isEqualTo(Boolean.FALSE);
-        assertThat(active.get(3).get("usable")).isEqualTo(Boolean.FALSE);
+    @Test
+    void shouldFindOnlyATemplateInUse_byItsNumber() throws Exception {
+        ReportLetters stored = row(1, "FAKE Starter", "starter.html", resource("starter-letter.html"));
+        when(rows.find(1)).thenReturn(stored);
+
+        assertThat(templates.find(1)).containsSame(stored);
+        assertThat(templates.find(2)).isEmpty();
+        stored.setArchive("1");
+        assertThat(templates.find(1)).isEmpty();
+    }
+
+    /** The log holds the numbers of all patients of a batch in one text. */
+    @Test
+    void shouldRecordThePatients_ofABatch() {
+        templates.recordLetters("999998", 7, List.of("1", "2", "3"));
+
+        ArgumentCaptor<LogLetters> entry = ArgumentCaptor.forClass(LogLetters.class);
+        verify(log).persist(entry.capture());
+        assertThat(entry.getValue().getProviderNo()).isEqualTo("999998");
+        assertThat(entry.getValue().getReportId()).isEqualTo(7);
+        assertThat(entry.getValue().getLog()).isEqualTo("1,2,3");
+        assertThat(entry.getValue().getDateTime()).isNotNull();
     }
 }

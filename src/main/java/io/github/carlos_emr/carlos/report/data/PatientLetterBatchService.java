@@ -14,7 +14,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
-import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -27,7 +26,7 @@ import io.github.carlos_emr.carlos.report.letter.PatientLetterPdfService;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateDto;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateException;
-import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParser;
+import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateService;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -46,7 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PatientLetterBatchService {
     private final SecurityInfoManager security;
     private final DemographicManager demographics;
-    private final ReportLettersDao reports;
+    private final PatientLetterTemplateService templates;
     private final ProgramManager2 programs;
     private final TransactionTemplate transaction;
     private final PatientLetterTokenLoader tokens;
@@ -57,7 +56,7 @@ public class PatientLetterBatchService {
      *
      * @param security caller and patient privilege checks
      * @param demographics patient visibility checks
-     * @param reports stored letter templates
+     * @param templates stored letter templates and the log of the letters
      * @param programs current provider program metadata
      * @param transactionManager manager coordinating document, log and follow-up writes
      * @param tokens loader for allowed template placeholders and per-patient values
@@ -65,13 +64,13 @@ public class PatientLetterBatchService {
      */
     @Autowired
     public PatientLetterBatchService(SecurityInfoManager security, DemographicManager demographics,
-                                     ReportLettersDao reports, ProgramManager2 programs,
+                                     PatientLetterTemplateService templates, ProgramManager2 programs,
                                      PlatformTransactionManager transactionManager,
                                      PatientLetterTokenLoader tokens,
                                      PatientLetterPdfService pdfs) {
         this.security = security;
         this.demographics = demographics;
-        this.reports = reports;
+        this.templates = templates;
         this.programs = programs;
         this.transaction = new TransactionTemplate(transactionManager);
         this.tokens = tokens;
@@ -105,14 +104,11 @@ public class PatientLetterBatchService {
         int id = positiveId(reportId);
         validateFollowUp(followUp, followUpType, followUpValue, comment);
         LinkedHashSet<String> patients = authorizedPatients(info, selected, followUp);
-        ReportLetters template = reports.find(id);
-        if (template == null || !"0".equals(template.getArchive()) || template.getReportFile() == null) {
-            throw new IllegalArgumentException("Letter template is unavailable");
-        }
+        ReportLetters template = templates.find(id)
+                .orElseThrow(() -> new IllegalArgumentException("Letter template is unavailable"));
         PatientLetterTemplateDto parsedTemplate;
         try {
-            parsedTemplate = new PatientLetterTemplateParser(tokens.knownTokens())
-                    .parse(template.getReportFile());
+            parsedTemplate = templates.read(template.getReportFile());
         } catch (PatientLetterTemplateException _) {
             throw new IllegalArgumentException("Letter template is unavailable");
         }
@@ -160,7 +156,7 @@ public class PatientLetterBatchService {
                         EDocUtil.addDocumentSQL(document);
                     }
                     String[] ids = patients.toArray(String[]::new);
-                    new ManageLetters().logLetterCreated(provider, Integer.toString(id), ids);
+                    templates.recordLetters(provider, id, List.of(ids));
                     if (followUp) {
                         new FollowupManagement().markFollowupProcedure(followUpType, followUpValue, ids,
                                 provider, new Date(), comment);

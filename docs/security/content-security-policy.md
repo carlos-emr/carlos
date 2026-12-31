@@ -42,7 +42,7 @@ Views that render untrusted attachments, clinic-authored documents, or modernize
 | Rendered clinical eForms | `EFormContentSecurityPolicy.RENDERED_FORM` (`efmformadd_data.jsp`, `efmshowform_data.jsp`) | `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'self'` |
 | Headless eForm PDF render bridge | `EFormBrowserRenderPageServlet` | Legacy: `script-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'none'`; browser-render: loopback-only `connect-src` to `EFormApCacheForPdfGenerationServlet` with `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'none'` |
 | Embedded HL7 lab PDFs | `AbstractEmbeddedLabDocumentController` | `default-src 'none'; frame-ancestors 'self'; sandbox` |
-| Patient letter downloads | `DownloadPatientLettersController` | `sandbox; default-src 'none'` |
+| Patient letter downloads | `PatientLetterTemplatesController` | `sandbox; default-src 'none'` |
 | Raw image / CDS downloads | `DisplayImageController`, `EFormImageViewForPdfGenerationServlet`, `CdsSourceFieldContentController`, `CdsImportRunController` | `sandbox` (intersected with `ResponseDefaultsFilter` baseline) |
 
 ## 3. Staged Transition to Enforcing Nonce-Based `script-src`

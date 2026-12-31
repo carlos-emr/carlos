@@ -56,7 +56,7 @@ These files create PDFs programmatically using `Document`, `PdfWriter`, `PdfPTab
 | `encounter/.../ConsultationPDFCreator.java` | Consultation request PDFs | Medium |
 | `encounter/.../EctConsultationFormRequestPrintPdf.java` | Consultation print PDFs | Medium |
 | `encounter/.../ImagePDFCreator.java` | Image-based consultation PDFs | Medium |
-| `report/pageUtil/GenerateEnvelopesController.java` | Mailing envelopes | Low |
+| `report/service/PatientEnvelopePdfService.java` | Mailing envelopes | Low |
 | `report/pageUtil/GeneratePatientSpreadSheetList2Action.java` | Spreadsheet exports | Low |
 | `hospitalReportManager/HRMPDFCreator.java` | Hospital report PDFs | Medium |
 | `jobs/OscarOnCallClinic.java` | On-call clinic PDF schedules | Low |
@@ -212,7 +212,7 @@ to `org.openpdf` as part of Group C; their PDFBox usage was unchanged:
 Three files embed **Acrobat JavaScript** (PDF-internal JS for auto-printing). This is NOT browser-side JavaScript. These are executed by the PDF viewer (Adobe Acrobat, etc.) when the PDF opens:
 
 1. **`PDFController.java`** — `addJavaScript("this.print({bUI: true, bSilent: true})")` for BPMH auto-print
-2. **`GenerateEnvelopesController.java`** — `PdfAction.javaScript()` for envelope auto-print
+2. **`PatientEnvelopePdfService.java`** — `PdfAction.javaScript()` for envelope auto-print
 3. **`PrinterListController.java`** — `PdfAction.javaScript()` for silent printing
 
 OpenPDF 3.0.2 supports `PdfAction.javaScript()` and `PdfWriter.addJavaScript()` identically to iText. No changes needed beyond import renaming.
@@ -353,7 +353,7 @@ import java.awt.Color;
 **Goal**: Migrate files that create standalone PDFs (not form-filling)
 
 **Batch 2a — Simple PDF creators (7 files):**
-1. `report/pageUtil/GenerateEnvelopesController.java` — Envelope PDFs + embedded JS
+1. `report/service/PatientEnvelopePdfService.java` — Envelope PDFs + embedded JS
 2. `report/pageUtil/GeneratePatientSpreadSheetList2Action.java` — Spreadsheet export
 3. `jobs/OscarOnCallClinic.java` — On-call schedule PDFs
 4. `printer/PrinterListController.java` — Printer list PDFs + embedded JS

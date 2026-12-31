@@ -90,6 +90,7 @@ old address	parameter=value	new address	old address	firewall
 /report/DemographicReport	query=Run Query	/report/DemographicReportRun	-	-
 /report/DemographicReport	query=Run Query And Save to Patient Set	/report/DemographicReportSavePatientSet	-	-
 /report/DemographicReport	query=Save Query	/report/DemographicReportSaveQuery	-	-
+/report/DownloadLetter	starter=true	/report/DownloadStarterLetter	-	-
 /report/RemoveClinicalReport	clear=yes	/report/RemoveAllClinicalReports	-	-
 /report/SetEligibility	delete=Delete	/report/DemographicSetRemovePatients	-	-
 /report/ViewClinicalExport	getCSV=Export to CSV	/report/ClinicalReportExportCsv	-	-

@@ -92,12 +92,6 @@ public final class ViewReportController extends PageSupport {
         return execute(response);
     }
 
-    @GetOrPostMapping("/report/ViewGenerateLetters")
-    @Outcome(view = "/WEB-INF/jsp/report/GenerateLetters.jsp")
-    public String viewGenerateLetters(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
     @GetOrPostMapping("/report/ViewReportedblist")
     @Outcome(view = "/WEB-INF/jsp/report/reportedblist.jsp")
     public String viewReportedblist(HttpServletResponse response) throws Exception {
