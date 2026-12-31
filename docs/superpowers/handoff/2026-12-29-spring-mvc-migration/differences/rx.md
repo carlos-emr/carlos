@@ -86,6 +86,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
     a change that somebody else had just made. The pages of CARLOS always send it. Two pages below `WEB-INF` that no address showed (`rx/AddRxComment.jsp`, `carlosrx/AddRxComment.jsp`) and the write without the comparison are gone.
     Tests: `ViewAddRxCommentControllerUnitTest`, `ViewUpdateFormControllerUnitTest`.
   - A drug that is discontinued without a comment gets an empty comment in the note of the chart, before "Discontinued comment: null". The page always sends the field. Test: `RxDeleteRxControllerDoctorRoleUnitTest`.
+  - A recipient of a message who is named with place and group (`999998-1-145-7`) keeps the place; before, only the group was read and the place was 0. Test: `ContactIdentifierUnitTest`.
 
 ## Nothing reaches it
 
