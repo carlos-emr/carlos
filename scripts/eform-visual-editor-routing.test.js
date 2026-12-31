@@ -92,6 +92,9 @@ test('ordinary and PDF templates drop session tokens without changing the live f
   };
   const sandbox = vm.createContext({window: {pdfEditor: {serialize: copy => copy.innerHTML}}});
   vm.runInContext(slice('        function serializeTemplate(', '        function generate_eform_source_html('), sandbox);
+  const tokenBootstrap = jsp.indexOf('<%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>');
+  assert.ok(tokenBootstrap > 0 && tokenBootstrap < jsp.indexOf('<div id="eform_container"'));
+  assert.match(jsp, /<form id="inputForm" method="get" action="get">/);
   assert.equal(sandbox.serializeTemplate(live, null), 'safe');
   assert.equal(sandbox.serializeTemplate(live, ['page']), 'safe');
   assert.equal(live.innerHTML, 'FAKE-token');

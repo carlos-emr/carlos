@@ -5626,6 +5626,8 @@ var EFORM_I18N = {
     <% } %>
 </head>
 <body onload="if (!runStandaloneVersion) { init(); }">
+    <%-- Keep the AJAX token outside the template, including PDF exports. --%>
+    <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
     <!--Float bar Main Gen-->
     <div id="mySidenavGen" class="sidenav DoNotPrint">
     </div>

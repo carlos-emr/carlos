@@ -593,6 +593,8 @@ class LoginCheckLoginLockExpiryUnitTest {
             for (int i = 0; i < LoginList.MAX_NAMES_PER_ADDRESS; i++) {
                 new LoginCheckLogin().updateLoginList(WAN_IP, "user" + i);
             }
+            new LoginCheckLogin().updateLoginList(WAN_IP, USER_NAME);
+            assertThat(list.size()).isEqualTo(LoginList.MAX_NAMES_PER_ADDRESS);
             var attempt = new LoginCheckLogin();
             assertThat(attempt.isBlockAndReserve(WAN_IP, USER_NAME)).isTrue();
             assertThat(attempt.wasRefusedAsBusy()).isTrue();
@@ -633,6 +635,15 @@ class LoginCheckLoginLockExpiryUnitTest {
             new LoginCheckLogin().updateLoginList("198.51.100.3", USER_NAME);
             assertThat(lockList.containsKey("198.51.100.1")).isTrue();
             assertThat(lockList.containsKey("198.51.100.2")).isFalse();
+
+            // If every entry is locked, make room by replacing the oldest completed lock.
+            lockList.clear();
+            lockList.put("198.51.100.1", new LoginInfoBean(sameTime, 1, 10));
+            lockList.put("198.51.100.2", new LoginInfoBean(sameTime, 1, 10));
+            new LoginCheckLogin().updateLoginList("198.51.100.3", USER_NAME);
+            assertThat(lockList.containsKey("198.51.100.1")).isFalse();
+            assertThat(lockList.containsKey("198.51.100.2")).isTrue();
+            assertThat(lockList.size()).isEqualTo(2);
 
             // Clear and verify in-flight pending entries are never evicted.
             lockList.clear();

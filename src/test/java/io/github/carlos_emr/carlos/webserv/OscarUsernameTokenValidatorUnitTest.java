@@ -113,6 +113,33 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReleaseTheAddressReservationAfterEachSuccessfulPassword() throws Exception {
+        registerActiveProvider();
+        var passwords = mock(SecurityManager.class);
+        registerMock(SecurityManager.class, passwords);
+        var accounts = mock(SecurityDao.class);
+        var account = new Security();
+        account.setId(41);
+        account.setProviderNo("41");
+        account.setUserName("FAKE-soap-user");
+        account.setForcePasswordReset(Boolean.FALSE);
+        when(accounts.find(Integer.valueOf(41))).thenReturn(account);
+        when(passwords.validatePassword("FAKE-accepted", account)).thenReturn(true);
+        var token = mock(UsernameToken.class);
+        when(token.getName()).thenReturn("41");
+        when(token.getPassword()).thenReturn("FAKE-accepted");
+        var validator = new OscarUsernameTokenValidator();
+        injectDependency(validator, "securityDao", accounts);
+        for (int i = 0; i < 31; i++) {
+            var data = new RequestData();
+            var request = new MockHttpServletRequest();
+            data.setMsgContext(new SoapRequestContext(request, new MockHttpServletResponse()));
+            validator.verifyPlaintextPassword(token, data);
+            assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request).getLoggedInSecurity()).isSameAs(account);
+        }
+    }
+
+    @Test
     void shouldAuthenticatePersistedTokens_throughTheWsSecurityValidatorBoundary() throws Exception {
         registerActiveProvider();
         var passwords = mock(SecurityManager.class);
