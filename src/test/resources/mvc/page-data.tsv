@@ -60,7 +60,7 @@ io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportDownloadControlle
 io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportRunController	after:String expectedRevision:Long limit:Integer runId:String submissionKey:String	-
 io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportSettingsController	allowUnprotected:String audit:String certificate:String clinic:String contact:String enabled:String namespace:String recipient:String	-
 io.github.carlos_emr.carlos.demographic.cdsexport.web.SubmitCdsExportController	acknowledged:String auditPlanId:String categories:String facilityId:String patientNos:String patientSet:String physicianNos:String profile:String providerNo:String recipientId:String selection:String submissionKey:String	-
-io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportRunController	afterId:Long afterKey:String courseId:Integer diagnosticId:String dryRun:boolean expectedVersion:Long facilityId:Integer kind:String limit:Integer matchProviderNames:Boolean mergeExisting:boolean patientKey:String programId:Integer providerNo:String reason:String replacementValue:String runId:String sourceNamespace:String sourceProfile:String sourceXPath:String synthetic:boolean timeshiftInDays:Integer type:String unitKey:String uploadId:String	-
+io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportRunController	afterId:Long afterKey:String courseId:Integer diagnosticId:Long dryRun:boolean expectedVersion:Long facilityId:Integer kind:String limit:Integer matchProviderNames:Boolean mergeExisting:boolean patientKey:String programId:Integer providerNo:String reason:String replacementValue:String runId:String sourceNamespace:String sourceProfile:String sourceXPath:String synthetic:boolean timeshiftInDays:Integer type:String unitKey:String uploadId:String	-
 io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsSourceFieldContentController	category:String demographicNo:Integer fieldId:String	-
 io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController	afterId:Long afterKey:String bytes:Integer expectedBytes:Long fileName:String limit:Integer offset:Long operation:String runId:String sha256:String uploadId:String	-
 io.github.carlos_emr.carlos.demographic.cdsimport.web.ViewCdsSourceFieldsController	after:String category:String demographicNo:Integer reviewAfter:String	-
@@ -182,7 +182,7 @@ io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController	favoriteI
 io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController	atcCode:String bN:String brandName:String customInstr:boolean customName:String dispenseInternal:boolean dosage:String drugID:Integer drugId:String duration:String durationUnit:String endDate:String frequencyCode:String gCN_SEQNO:String gN:String genericName:String lastRefillDate:String longTerm:Boolean method:String nosubs:boolean outsideProviderName:String outsideProviderOhip:String pastMed:Boolean patientCompliance:Boolean prn:boolean quantity:String regionalIdentifier:String repeat:Integer route:String rxDate:String shortTerm:boolean special:String takeMax:String takeMin:String unit:String unitName:String writtenDate:String	-
 io.github.carlos_emr.carlos.prescript.web.DrugRefUpdateController	fresh:boolean	-
 io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportController	asofDate:String patientSet:String prevention:String	-
-io.github.carlos_emr.carlos.programs.web.ProgramAdminController	active:boolean capacity:Integer confidential:boolean defaultLeadProviderNo:String description:String id:int name:String siteId:Integer staffIsLead:boolean staffProviderNo:String waitlistEnabled:boolean	-
+io.github.carlos_emr.carlos.programs.web.ProgramAdminController	active:boolean capacity:Integer confidential:boolean defaultLeadProviderNo:String description:String id:Integer name:String siteId:Integer staffIsLead:boolean staffProviderNo:String version:Long waitlistEnabled:boolean	-
 io.github.carlos_emr.carlos.programs.web.ProgramReferralController	assignedProviderNo:String confirmOverCapacity:boolean createTickler:boolean demographicNo:Integer notes:String priority:String programId:Integer reason:String	-
 io.github.carlos_emr.carlos.programs.web.ProgramReportController	endDate:String programId:Integer startDate:String	-
 io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController	assignedProviderNo:String confirmOverCapacity:boolean outcomeNotes:String programId:Integer referralId:Integer status:String	-
@@ -206,11 +206,11 @@ io.github.carlos_emr.carlos.report.pageUtil.DemographicReportController	age:Stri
 io.github.carlos_emr.carlos.report.pageUtil.ObecController	filename:String numDays:Integer xml_vdate:String	-
 io.github.carlos_emr.carlos.report.pageUtil.PatientLetterTemplatesController	reportFile:MultipartFile reportID:String reportName:String	-
 io.github.carlos_emr.carlos.report.pageUtil.PatientLettersController	addFollowUp:String demos:List followupType:String followupValue:String message:String reportLetter:String	-
-io.github.carlos_emr.carlos.report.pageUtil.PatientSetController	demoNo:List demographicNo:Integer patientSet:String setName:String	-
+io.github.carlos_emr.carlos.report.pageUtil.PatientSetController	demoNo:Integer demographicNo:Integer patientSet:String setName:String	-
 io.github.carlos_emr.carlos.report.pageUtil.QueryByExampleController	endDate:String sql:String startDate:String	-
 io.github.carlos_emr.carlos.report.pageUtil.QueryByExampleFavouriteController	favoriteName:String id:Integer newQuery:String query:String	-
 io.github.carlos_emr.carlos.report.pageUtil.RptFluBillingController	requestId:String	-
-io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateGroupsController	groupName:String tid:int	-
+io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateGroupsController	groupName:String tid:List	-
 io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateLibraryController	done:String opentext:String templateFile:MultipartFile templateid:String uuid:String xmltext:String	-
 io.github.carlos_emr.carlos.report.reportByTemplate.actions.ReportTemplateRunController	resultIndex:String resultToken:String templateId:String templateid:String	-
 io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController	activeText:String[] inactiveText:String[]	-

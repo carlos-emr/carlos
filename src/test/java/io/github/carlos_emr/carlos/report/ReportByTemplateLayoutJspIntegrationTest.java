@@ -344,7 +344,7 @@ class ReportByTemplateLayoutJspIntegrationTest {
 
     @Test
     void shouldShowTheTextOfARefusedFile_toBePutRight() throws Exception {
-        String xml = "<reports><report title=\"FAKE &lt;b>\"/></reports>";
+        String xml = "<report-list><report title=\"FAKE A &amp; B\"></report></report-list>";
 
         Document html = server.open("/oscarReport/reportByTemplate/uploadNewTemplate")
                 .file("templateFile", "report-template.xml", "text/xml", xml)

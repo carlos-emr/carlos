@@ -58,14 +58,14 @@ class PatientSetServiceDaoMariaDbIntegrationTest extends CarlosTestBase {
     @Autowired
     private PlatformTransactionManager transactions;
     @Autowired
-    private DataSource database;
+    private DataSource dataSource;
 
     private PatientSetService service;
     private JdbcTemplate sql;
 
     @BeforeEach
     void storeThePatients() {
-        sql = new JdbcTemplate(database);
+        sql = new JdbcTemplate(dataSource);
         sql.batchUpdate("INSERT INTO demographic (demographic_no, last_name, first_name) VALUES (?, 'FAKE-Set', 'FAKE')",
                 PATIENTS.stream().map(number -> new Object[] {number}).toList());
         service = (PatientSetService) beans.applyBeanPostProcessorsAfterInitialization(
