@@ -140,7 +140,8 @@ for REF_MIGRATION in \
     "${MIG}/common/V1.0.33__aacp_provided_revised_reviewed_validation.sql" \
     "${MIG}/on/V1.0.34__add_oma_uninsured_service_fees.sql" \
     "${MIG}/common/V1.0.43__consultation_eform_lab_sources.sql" \
-    "${MIG}/common/V1.0.59.11__cds_contact_care_capacity.sql"; do
+    "${MIG}/common/V1.0.59.11__cds_contact_care_capacity.sql" \
+    "${MIG}/on/V1.0.59.132__disable_pho_serology_on_lab_requisitions.sql"; do
   $SQL carlos < "${REF_MIGRATION}"
 done
 # development.sql also truncate-reloads the security tables (secObjectName,
