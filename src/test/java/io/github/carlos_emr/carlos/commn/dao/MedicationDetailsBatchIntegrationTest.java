@@ -30,6 +30,14 @@ class MedicationDetailsBatchIntegrationTest extends CarlosTestBase {
     private EntityManager entityManager;
 
     @Test
+    void shouldPreserveIncompleteInput_whenApplyingLoadedPrecision() {
+        PartialDateDao dates = new PartialDateDaoImpl();
+        assertThat(dates.getDatePartial((String) null, PartialDate.YEARONLY)).isNull();
+        assertThat(dates.getDatePartial("2032-02", PartialDate.YEARONLY)).isEqualTo("2032-02");
+        assertThat(dates.getDatePartial("2032-02-09", PartialDate.YEARMONTH)).isEqualTo("2032-02");
+    }
+
+    @Test
     void shouldReadEachTableOncePerBatch_whenLoadingMedicationDetails() {
         List<String> sql = new ArrayList<>();
         try (Session session = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class)
@@ -55,6 +63,7 @@ class MedicationDetailsBatchIntegrationTest extends CarlosTestBase {
                 sql.clear();
 
                 assertThat(dates.findFormatsByTableFieldAndIds(PartialDate.DRUGS, PartialDate.DRUGS_STARTDATE, List.of())).isEmpty();
+                assertThat(reasons.findActiveReasonsByDrugIds(null)).isEmpty();
                 assertThat(reasons.findActiveReasonsByDrugIds(List.of())).isEmpty();
                 assertThat(sql).isEmpty();
 
