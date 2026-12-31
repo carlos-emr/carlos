@@ -2069,12 +2069,12 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
 
     /** Text loss cannot be approved, including when rendering a staged fax preview. */
     static void requirePrintableText(RenderBrowser driver) throws PDFGenerationException {
-        Object fits = driver.executeAsyncScript(TEXT_FITS_ASYNC_JS);
-        if (Boolean.FALSE.equals(fits)) {
-            throw new EformTextOverflowException();
-        }
-        if (!Boolean.TRUE.equals(fits)) {
+        // Anything but true or false is no answer: the page did not run the check to its end.
+        if (!(driver.executeAsyncScript(TEXT_FITS_ASYNC_JS) instanceof Boolean fits)) {
             throw new PDFGenerationException("The browser could not check the eForm text layout.");
+        }
+        if (!fits) {
+            throw new EformTextOverflowException();
         }
     }
 
