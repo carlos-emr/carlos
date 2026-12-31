@@ -21,6 +21,8 @@ import io.github.carlos_emr.carlos.form.Growth0To36FormService;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
+import io.github.carlos_emr.carlos.form.web.FormPageViewModel;
+import io.github.carlos_emr.carlos.form.web.FormPageViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -36,18 +38,22 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.ui.ConcurrentModel;
+import org.springframework.ui.Model;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.util.HashSet;
+import java.util.Properties;
 import java.util.Set;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -73,6 +79,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     /** The pages that CARLOS is packaged with here. */
     private final Set<String> packaged = new HashSet<>(Set.of("formannual"));
     private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private final Model model = new ConcurrentModel();
     private MockHttpServletRequest request;
     private ViewFormController controller;
 
@@ -83,7 +90,8 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         when(rights.isAllowedAccessToPatientRecord(user, 123)).thenReturn(true);
         when(rights.hasPrivilege(user, "_form", "r", "123")).thenReturn(true);
         controller = newController(ViewFormController.class,
-                new FormViewVersionValidator(questionnaires, mock(Growth0To36FormService.class), clinicalForms));
+                new FormViewVersionValidator(questionnaires, mock(Growth0To36FormService.class), clinicalForms),
+                new FormPageViewModelAssembler(questionnaires));
         open("formannual");
     }
 
@@ -101,12 +109,32 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     }
 
     private String show() throws Exception {
-        return controller.show(request, response, user);
+        return controller.show(request, response, user, model);
     }
 
     private void assertRefused(int status) {
         assertThatThrownBy(this::show).isInstanceOfSatisfying(ResponseStatusException.class,
                 refusal -> assertThat(refusal.getStatusCode().value()).isEqualTo(status));
+    }
+
+    /** The page itself has no Java that could read the record. */
+    @Test
+    void shouldGiveThePageItsAnswers_forAPageWithoutJava() throws Exception {
+        when(questionnaires.load(any(), any(), anyInt(), anyInt())).thenReturn(new Properties());
+        packaged.add("formSF36");
+        open("formSF36");
+        request.setParameter("formId", "0");
+
+        assertThat(show()).isEqualTo("form/formSF36");
+
+        assertThat(model.getAttribute("page")).isInstanceOf(FormPageViewModel.class);
+    }
+
+    @Test
+    void shouldGiveNoModel_forAPageThatReadsItsRecordItself() throws Exception {
+        assertThat(show()).isEqualTo("form/formannual");
+
+        assertThat(model.asMap()).isEmpty();
     }
 
     @ParameterizedTest
@@ -199,6 +227,7 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseBeforeRendering_whenATypedFormPageNamesAnotherPatientsVersion() {
+        when(questionnaires.load(any(), any(), anyInt(), anyInt())).thenReturn(new Properties());
         packaged.add("formSF36");
         open("formSF36");
         request.setParameter("formId", "44");

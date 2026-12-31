@@ -24362,11 +24362,11 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderRecordService.java": {
       "reason": "Provider creation and update tests exercise the shared validation entry point. The writer inventory checks both registration paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordAddUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordUpdateUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -24376,11 +24376,11 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordPhoneForm.java": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/ProviderRecordValidator.java": {
       "reason": "Provider creation and update tests exercise the shared validation entry point. The writer inventory checks both registration paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordAddUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordUpdateUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -24390,11 +24390,11 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordController.java": {
       "reason": "Provider creation and update tests exercise the shared validation entry point. The writer inventory checks both registration paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordAddUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordUpdateUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27763,8 +27763,8 @@
     "src/main/webapp/WEB-INF/jsp/admin/provideraddarecord.jsp": {
       "reason": "Check provider editor contact markers and both registration writer paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordAddUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordUpdateUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
@@ -27780,8 +27780,8 @@
     "src/main/webapp/WEB-INF/jsp/admin/provideraddarecordhtm.jsp": {
       "reason": "Check provider editor contact markers and both registration writer paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordAddUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordUpdateUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
@@ -27797,8 +27797,8 @@
     "src/main/webapp/WEB-INF/jsp/admin/providerupdate.jsp": {
       "reason": "Check provider editor contact markers and both registration writer paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordAddUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordUpdateUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
@@ -27814,8 +27814,8 @@
     "src/main/webapp/WEB-INF/jsp/admin/providerupdateprovider.jsp": {
       "reason": "Check provider editor contact markers and both registration writer paths.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderAddARecordControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderUpdateControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordAddUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordUpdateUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],

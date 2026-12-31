@@ -17,6 +17,7 @@ import io.github.carlos_emr.carlos.form.ClinicalFormService;
 import io.github.carlos_emr.carlos.form.Growth0To36FormService;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
+import io.github.carlos_emr.carlos.form.web.FormPageViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import org.junit.jupiter.api.DisplayName;
@@ -52,13 +53,15 @@ class ViewFormControllerIntegrationTest {
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
-        FormViewVersionValidator versions = new FormViewVersionValidator(mock(RehabStudyFormService.class),
+        RehabStudyFormService questionnaires = mock(RehabStudyFormService.class);
+        FormViewVersionValidator versions = new FormViewVersionValidator(questionnaires,
                 mock(Growth0To36FormService.class), mock(ClinicalFormService.class));
         try (JspRenderServer server = JspRenderServer.builder(directory)
                 .file("WEB-INF/jsp/form/formannual.jsp", "<p>FAKE half a form</p><% if (true) throw new "
                         + failure + "(\"FAKE refusal\"); %>")
                 .controller(ViewFormController.class,
-                        () -> new ViewFormController(rights, versions, mock(RemovedForms.class)))
+                        () -> new ViewFormController(rights, versions, mock(RemovedForms.class),
+                                new FormPageViewModelAssembler(questionnaires)))
                 .grantRole("doctor", "_form", rights)
                 .start()) {
             JspRenderServer.RenderedPage page = server.open("/form/formannual").parameter("demographic_no", "123")

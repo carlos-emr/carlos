@@ -32,8 +32,9 @@ function attribute(tag, name) {
   return found ? found[1] ?? found[2] ?? found[3] : null;
 }
 
+/** A space takes the place of a comment, so that the text on both sides of it never grows together to a new tag. */
 function withoutComments(jsp) {
-  return jsp.replace(/<%--[\s\S]*?--%>/g, '').replace(/<!--[\s\S]*?-->/g, '');
+  return jsp.replace(/<%--[\s\S]*?--%>/g, ' ').replace(/<!--[\s\S]*?-->/g, ' ');
 }
 
 /** The forms of a page: what the browser would do without a script. */
