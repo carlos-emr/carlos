@@ -521,7 +521,7 @@ reportbyexamplesfavorite	ReportByExamplesFavorite	0		-
 reportconfig	ReportConfig	8		-
 reportfilter	ReportFilter	1		-
 reportitem	ReportItem	1		-
-reportprovider	ReportProvider	3		-
+reportprovider	ReportProvider	3		bulk:delete:commn/dao/ReportProviderDaoImpl#removeByAction
 reporttablefieldcaption	ReportTableFieldCaption	2		-
 reporttemp	ReportTemp	2		-
 reporttemplates	ReportTemplates	1		-

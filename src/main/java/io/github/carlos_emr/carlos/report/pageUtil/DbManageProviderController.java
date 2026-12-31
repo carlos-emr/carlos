@@ -29,109 +29,55 @@
 
 package io.github.carlos_emr.carlos.report.pageUtil;
 
-import java.util.Enumeration;
 import java.util.List;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
-import io.github.carlos_emr.carlos.commn.model.ReportProvider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.report.service.ReportProviderListService;
+import io.github.carlos_emr.carlos.report.service.ReportProviderListService.Member;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Struts2 action for managing report provider lists.
- *
- * <p>Migrated from {@code oscarReport/dbManageProvider.jsp}. Accepts POST only and
- * requires {@code _admin} write or {@code _admin.reporting} write. Deletes all {@link ReportProvider} entries
- * for the given {@code action}, then recreates them from the submitted provider
- * parameters (format {@code providerNo|group}).
+ * Saves which providers a report lists.
  *
  * @since 2026-04-05
  */
-@PageController
-public class DbManageProviderController extends PageSupport {
+@Controller
+public class DbManageProviderController {
 
-    private static final long serialVersionUID = 1L;
+    private final ReportProviderListService lists;
 
-    private final ReportProviderDao reportProviderDao;
-
-    public DbManageProviderController(ReportProviderDao reportProviderDao) {
-        this.reportProviderDao = reportProviderDao;
+    public DbManageProviderController(ReportProviderListService lists) {
+        this.lists = lists;
     }
 
     /**
-     * Replaces all report provider entries for the given action.
-     *
-     * <p>Deletes existing entries for {@code action}, then iterates over all request
-     * parameters whose name contains {@code "provider"} to rebuild the list. Each
-     * parameter value must be in {@code providerNo|group} format.
-     *
-     * @return {@link #SUCCESS} to forward to the view JSP, or {@link #NONE} if the
-     *         method is not POST
-     * @throws Exception if an unexpected error occurs during persistence
+     * Puts the ticked providers in the place of those that the report lists. That list stays when the request lacks the
+     * field with the providers or an entry cannot be read.
      */
     @PostMapping("/oscarReport/DbManageProvider")
-    // Changing which providers a report lists is reporting configuration. _admin counts too: a role-level "o" on
-    // _admin.reporting (the doctor role's default) would otherwise refuse an administrator who is also a doctor.
+    // An administrator who is also a doctor has "o" on _admin.reporting from the role doctor, so _admin counts too.
     @RequiresPrivilege(value = {"_admin", "_admin.reporting"}, level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/dbManageProvider.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String action = request.getParameter("action");
-
-        if (action == null || action.trim().isEmpty()) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing required 'action' parameter");
-            return NONE;
+    public String save(@ModelAttribute ReportProvidersForm form, Model model) {
+        if (form.action() == null || form.action().isBlank() || form.provider() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
+        lists.replace(form.action(), members(form.provider()));
+        model.addAttribute("action", form.action());
+        return "oscarReport/dbManageProvider";
+    }
 
+    private static List<Member> members(List<String> ticked) {
         try {
-            // Remove all existing providers for this action
-            List<ReportProvider> existing = reportProviderDao.findByAction(action);
-            for (ReportProvider rp : existing) {
-                reportProviderDao.remove(rp.getId());
-            }
-
-            // Recreate from submitted provider parameters (name must contain "provider")
-            Enumeration<String> paramNames = request.getParameterNames();
-            while (paramNames.hasMoreElements()) {
-                String paramName = paramNames.nextElement();
-                if (!paramName.contains("provider")) {
-                    continue;
-                }
-
-                String paramValue = request.getParameter(paramName);
-                if (paramValue == null) {
-                    continue;
-                }
-                int sepIdx = paramValue.indexOf("|");
-                if (sepIdx < 0) {
-                    continue;
-                }
-
-                String providerNo = paramValue.substring(0, sepIdx);
-                String myGroup = paramValue.substring(sepIdx + 1);
-
-                ReportProvider rp = new ReportProvider();
-                rp.setAction(action);
-                rp.setProviderNo(providerNo);
-                rp.setStatus("A");
-                rp.setTeam(myGroup);
-                reportProviderDao.persist(rp);
-            }
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Failed to replace report providers for action={} — data may be inconsistent", action, e);
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to update report providers");
-            return NONE;
+            return ticked.stream().filter(entry -> !entry.isEmpty()).map(Member::parse).toList();
+        } catch (IllegalArgumentException unreadable) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, null, unreadable);
         }
-
-        request.setAttribute("action", action);
-        return SUCCESS;
     }
 }

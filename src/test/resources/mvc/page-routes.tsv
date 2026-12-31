@@ -1049,7 +1049,7 @@
 /oscarMDS/ViewSelectProviderAltView	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSelectProviderAltViewController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/SelectProviderAltView.jsp
 /oscarMDS/ViewSplit	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSplitController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/Split.jsp
 /oscarMeasurement/AddShortMeasurement	POST	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddShortMeasurementController#execute	right:_measurement:w	-
-/oscarReport/DbManageProvider	POST	io.github.carlos_emr.carlos.report.pageUtil.DbManageProviderController#execute	right:_admin,_admin.reporting:w	success=view:/WEB-INF/jsp/oscarReport/dbManageProvider.jsp
+/oscarReport/DbManageProvider	POST	io.github.carlos_emr.carlos.report.pageUtil.DbManageProviderController#save	right:_admin,_admin.reporting:w	view:/WEB-INF/jsp/oscarReport/dbManageProvider.jsp
 /oscarReport/DbReportAgeSex	POST	io.github.carlos_emr.carlos.report.pageUtil.DbReportAgeSexController#execute	right:_report,_admin.reporting:w	success=view:/WEB-INF/jsp/oscarReport/oscarReportAgeSex.jsp
 /oscarReport/FluBilling	GET,POST	io.github.carlos_emr.carlos.report.pageUtil.RptFluBillingController#execute	right:_report:r	success=view:/WEB-INF/jsp/oscarReport/oscarReportFluBilling.jsp
 /oscarReport/RptByExample	GET,POST	io.github.carlos_emr.carlos.report.pageUtil.RptByExampleController#execute	right:_admin,_admin.reporting:r	success=view:/WEB-INF/jsp/oscarReport/RptByExample.jsp

@@ -197,6 +197,7 @@ io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.RptInitializeFrequ
 io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.RptInitializePatientsInAbnormalRangeCDMReportController	abnormalCheckbox:String[] endDateA:String endDateC:String[] lowerBound:String[] patientSeenCheckbox:String[] startDateA:String startDateC:String[] upperBound:String[]	-
 io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.RptInitializePatientsMetGuidelineCDMReportController	aboveBelow:String endDateA:String endDateB:String[] guidelineB:String[] guidelineCheckbox:String[] idB:String[] patientSeenCheckbox:String[] startDateA:String startDateB:String[]	-
 io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.RptSelectCDMReportController	forward:String	-
+io.github.carlos_emr.carlos.report.pageUtil.DbManageProviderController	action:String provider:List	-
 io.github.carlos_emr.carlos.report.pageUtil.ObecController	numDays:Integer xml_vdate:String	-
 io.github.carlos_emr.carlos.report.pageUtil.RptByExampleController	sql:String	-
 io.github.carlos_emr.carlos.report.pageUtil.RptByExamplesFavoriteController	favoriteName:String id:String newName:String newQuery:String query:String toDelete:String	-

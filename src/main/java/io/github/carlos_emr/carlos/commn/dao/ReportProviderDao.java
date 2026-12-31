@@ -41,6 +41,9 @@ public interface ReportProviderDao extends AbstractDao<ReportProvider> {
 
     List<ReportProvider> findByAction(String action);
 
+    /** Deletes the whole list of a report with one statement, which also sees what others stored since the transaction began. */
+    int removeByAction(String action);
+
     List<ReportProvider> findByProviderNoTeamAndAction(String providerNo, String team, String action);
 
     List<io.github.carlos_emr.carlos.commn.dao.projection.ReporterRow> search_reportprovider(String action);
