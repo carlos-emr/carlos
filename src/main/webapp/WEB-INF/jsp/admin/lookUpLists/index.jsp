@@ -34,6 +34,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<fmt:message key="admin.lookupLists.msgNotSaved" var="notSaved"/>
 <!DOCTYPE html>
 <html>
 <head>
@@ -94,6 +95,10 @@
                     $(target).replaceWith($(target, answer));
                     $("#lookupListSubmission").val($("#lookupListSubmission", answer).val());
                     $().bindEvents();
+                },
+                error: function () {
+                    // A used token stays refused until the page brings a new one.
+                    alert("<carlos:encode value="${notSaved}" context="javaScript"/>");
                 },
                 complete: function () {
                     sending = false;

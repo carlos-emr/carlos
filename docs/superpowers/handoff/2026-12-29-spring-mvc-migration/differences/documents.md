@@ -43,6 +43,7 @@ Everything is read in the source and not run, unless an entry says so. Line numb
 - documents-17 The same, what the user is told. Without an active account, when a document cannot be copied and when a fax is not queued, a page says so (503, 500, 400), and the page for 403 names the reason, for example that the eForm has another patient
   now; before, the reason was only in the answer of the server and never on a page. A missing or unknown kind of fax is a 400, before a 500 (DEF-094). `/documentManager/FaxDocument` with a number that cannot be read is a 400,
   before a page. Test: `FaxControllerMethodGateUnitTest`, `FaxControllerQueueUnitTest`. Recordings: the answers to these requests.
+- documents-18 `/documentManager/MultiPageDocDisplay` with a `segmentID` that is no number of a document shows the page for a bad request; before, the same 400 came without a page.
 
 ## Found, not changed
 

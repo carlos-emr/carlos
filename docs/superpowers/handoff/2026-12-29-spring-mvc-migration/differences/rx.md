@@ -153,7 +153,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Tests: `RxWriteScriptControllerCardCorrectionUnitTest`.
 
 - rx-17 Prescribing again (`RxRePrescribeController`), both directories.
-  - Drugs that are ticked and renewed together now also ask "This drug was discontinued on … because of … Are you sure …", as each of them did when it was renewed alone. `RxUtil.checkDiscontinuedBefore` was asked in the other two ways only.
+  - Drugs that are ticked and renewed together now also ask "This drug was discontinued on … because of … Are you sure …", as each of them did when it was renewed alone; so does "renew all long-term drugs". `RxUtil.checkDiscontinuedBefore` was asked in the other two ways only.
   - The whole-page way (`rePrescribe2` without `method`, `method=represcribe2`) had no caller and is gone with its page functions. `prescribing` (the page as it was left) is an address of `PatientSelectionController`.
   Tests: `RxRePrescribeControllerUnitTest`, `PatientSelectionControllerUnitTest`.
 - rx-18 Searching for a drug and choosing one (`RxSearchDrugController`, `addChosenDrug` of `RxStashController`), both directories. Pages, rights and the check of the patient are the same.

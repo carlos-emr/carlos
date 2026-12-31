@@ -34,7 +34,7 @@ function openPage() {
   $.ajax = options => { state.requests.push(options); };
   $.param = fields => fields.map(({name, value}) => `${name}=${value}`).join('&');
   const window = {addEventListener() {}, location: {href: 'http://localhost/carlos/admin/ViewConfigureFax'}};
-  const config = {url: '/carlos/admin/ManageFax', testUrl: '/carlos/admin/TestFaxConnection',
+  const config = {url: '/carlos/admin/ConfigureFax', testUrl: '/carlos/admin/TestFaxConnection',
     statusUrl: '/carlos/admin/FaxSchedulerStatus', restartUrl: '/carlos/admin/RestartFaxScheduler',
     pendingUrl: '/carlos/admin/PendingIncomingFaxes', restartFailed: 'Restart failed:', unknown: 'Unknown',
     never: 'Never', none: 'None', unableRetrieve: 'Unable'};

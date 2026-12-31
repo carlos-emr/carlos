@@ -33,8 +33,9 @@ import io.github.carlos_emr.carlos.commn.model.WaitingListName;
 /**
  * Creates, renames and removes the waiting lists of a schedule group.
  *
- * <p>Only its own group changes a list. Two current lists of a group do not have the same name, and a list that is removed
- * stays as history.</p>
+ * <p>Only its own group changes a list, and a list that is removed stays as history. A name that a current list of the group
+ * has is refused. The table has no unique key for it, so two users who create the same name at the same moment both get a
+ * list.</p>
  *
  * @since 2026-12-31
  */

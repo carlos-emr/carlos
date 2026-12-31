@@ -151,6 +151,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
     successfully" stood there although nothing was. A name is compared within the group of the user, as before.
   - The two pages `SetupDisplayWaitingList` and `WLEditWaitingListNameAction` answer GET only. Their writes have addresses of their own (see `moved-operations.tsv`); the old form of a write on the page address is refused with 400 or 405.
   - An unknown patient on `SetupDisplayPatientWaitingList` is answered with 404, a text instead of a number with 400; before, both showed the error page with 200.
+  - A changed row that comes without its note is refused with 400; before, its note was emptied. The page always sends the note. A text instead of the number of a list on `SetupDisplayWaitingList` is answered with 400; before, the page opened without a list.
   - Two changes of one list wait for each other through a lock on the row of the list, for as long as the transaction lasts. Before, most of them waited for each other within one server only.
   Test: `WaitingListControllerUnitTest`, `WaitingListNameControllerUnitTest`, `WaitingListServiceDaoIntegrationTest`.
 - demographic-40 `/demographic/View…`, `/demographic/print…LabelAction`, `/demographic/DemographicApptHistory`, `/demographic/DemographicLinkMsg` (labels, envelope, audit, enrolment and appointment history, First Nations, care team, contact rows,
