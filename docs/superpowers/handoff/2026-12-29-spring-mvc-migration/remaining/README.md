@@ -4,7 +4,7 @@ SPDX-License-Identifier: CC-BY-4.0
 -->
 # What is still to be done on #7678
 
-State of 31 December 2026, 18:16 UTC, branch at fbd86cf202e. Written for somebody who was not here. The scope is [SCOPE.md](../SCOPE.md), the rules are in [rules.md](../rules.md), and [web-pages.md](../../../../web-pages.md) and [mvc.md](../../../../architecture/mvc.md) say how the code must look.
+State of 31 December 2026, 18:20 UTC, branch at 339e6abc22f. Written for somebody who was not here. The scope is [SCOPE.md](../SCOPE.md), the rules are in [rules.md](../rules.md), and [web-pages.md](../../../../web-pages.md) and [mvc.md](../../../../architecture/mvc.md) say how the code must look.
 
 **What you need to know first:** the owner decided on 31 December that finished work is pushed first and checked afterwards, and then that everything has to land with notes before the usage runs out. So the last joins on this branch were compiled and tested with the start-up and list tests only. The complete Java suite runs on GitHub. Read its result before you build on this.
 
@@ -29,7 +29,7 @@ Unfinished work is in `patches.tar.xz` (`tar -xJf patches.tar.xz -C <directory o
 
 ## What to do, in this order
 
-1. **Get GitHub green on the head.** Known and explained: only DCO (one merge commit without sign-off, the owner settles it with one comment at the end). Everything else that is red comes from here. `PageControllerWiringUnitTest` asks for every service as well since 31 December: a pushed commit had compiled and passed its tests, and the server did not start because two beans fitted one argument.
+1. **Get GitHub green on the head.** Known and explained: only DCO (five merge commits without sign-off: bf12c8f1de5, f30562bb3b4, 6c975dd68e3, 0622cf524a3, 15e33c429fe; the owner settles all of them with one comment at the end). Everything else that is red comes from here. `PageControllerWiringUnitTest` asks for every service as well since 31 December: a pushed commit had compiled and passed its tests, and the server did not start because two beans fitted one argument.
 2. **SonarCloud.** The owner: "we need to keep clearing sonarcloud unless it is wrong". The gate first (reliability B or better on new code), then what is left by severity. Findings that are wrong stay as they are in the code and are listed with the reason in [sonar.md](sonar.md), so that the owner can mark them there.
 3. **Follow the release.** `9fef412d2de` of `release/2026.08` is in, with #7945, #7946 and #7949. When it moves: first move `release/xray` forward to its exact commit, never forced, then merge it here. A repair in a class that this branch has replaced has to be carried over by hand, with its test.
 4. **Finish the open points of the modules**, faults first. The notes name them, the most important first.
