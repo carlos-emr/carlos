@@ -923,7 +923,7 @@ async function workflow(s) {
     ['D5 GST control refuses invalid input unchanged and saves a whole number', stepD5],
     ['D6 service code Save updates the chosen fee row and retries an existing issue date', stepD6],
     ['D7 the premium chooser lists all seven owned codes once', stepD7],
-    ['D8 shipped bonus indicators honor exclusions and report the grace period and latest bill', stepD8],
+    ['D8 saved synthetic indicators show cohort counts, exclusions, date intervals and the latest bill', stepD8],
     ['F4 billing review refuses an unoffered registry diagnosis and saves nothing', stepF4],
     ['F5 a colleague can delete a shared favourite and a stale delete says it is missing', stepF5],
   ]) {
