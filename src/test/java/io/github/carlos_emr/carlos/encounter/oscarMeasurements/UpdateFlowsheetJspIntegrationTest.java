@@ -19,6 +19,7 @@ import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
 import io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeLoader;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RecommendationCondition;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -108,6 +109,7 @@ class UpdateFlowsheetJspIntegrationTest {
                 .bean(FlowsheetDao.class, settings)
                 .bean(MeasurementTypeDao.class, mock(MeasurementTypeDao.class))
                 .bean(ValidationsDao.class, mock(ValidationsDao.class))
+                .bean(MeasurementTypeLoader.class, mock(MeasurementTypeLoader.class))
                 .bean(DemographicDao.class, patients)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class))

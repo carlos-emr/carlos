@@ -28,15 +28,26 @@
  * <p>
  * Modifications by CARLOS Contributors, 2026.
  */
-
-
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import org.apache.commons.lang3.StringUtils;
+
 /**
- * The fields of a request to {@link EctAddMeasurementTypeController}.
+ * One more measuring instruction for a type of measurements.
  *
- * @since 2026-12-29
+ * @param typeDisplayName the name of the type
+ * @param validation      the number of the rule that the values are checked with
  */
-public record EctAddMeasurementTypeForm(String type, String typeDesc, String typeDisplayName, String measuringInstrc,
-        String validation) {
+public record MeasuringInstructionForm(String typeDisplayName, String measuringInstrc, String validation) {
+
+    private static final int LONGEST_INSTRUCTION = 255;
+
+    void check(PageMessages messages) {
+        if (StringUtils.isAnyEmpty(typeDisplayName, measuringInstrc)) {
+            messages.addError("errors.invalid", "Display name and measuring instruction are required");
+        } else {
+            MeasurementText.check(messages, "The measuring instruction", measuringInstrc, LONGEST_INSTRUCTION);
+        }
+    }
 }

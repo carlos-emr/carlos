@@ -369,6 +369,8 @@ Dnew-chart-35. The question whether the patient agrees to students (setting STUD
 
 Dnew-chart-36. The list of consultation requests says when a date was not readable and does not limit it. It opened without the limit and said nothing, and what had been typed went into the log. The other date still counts. `ConsultationControllerUnitTest`. An `offset` or `limit` that is not a number no longer refuses the page, which then begins at the first request.
 
+Dnew-chart-37. Types of measurements (Administration, Customize Measurements). After Delete the browser is at the address of the list, so reloading the page deletes nothing again and asks nothing. A number of a type that cannot be read is answered with 400; it was 500. The form for a new type is shown with its rules after each answer, also when its address is called directly. The confirmation above the forms stands in a list like all other messages. `MeasurementTypeControllerUnitTest`, `MeasurementTypePagesJspIntegrationTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

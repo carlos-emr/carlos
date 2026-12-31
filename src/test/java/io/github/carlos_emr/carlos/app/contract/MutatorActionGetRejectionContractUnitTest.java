@@ -467,18 +467,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_admin.measurements",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementTypeController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasuringInstructionController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDeleteMeasurementTypesController",
-                        "_admin.measurements",
-                        "w"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController",
                         "_admin.measurements",
                         "w"),

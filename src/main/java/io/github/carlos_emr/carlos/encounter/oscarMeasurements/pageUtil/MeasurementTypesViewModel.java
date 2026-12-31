@@ -25,34 +25,19 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * <p>
+ * Modifications by CARLOS Contributors, 2026.
  */
+package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-package io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 
-import java.util.Collection;
-import java.util.Vector;
+import java.util.List;
 
-import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+/** What the list of all types of measurements shows. */
+public record MeasurementTypesViewModel(List<EctMeasurementTypesBean> types) {
 
-public class EctTypeDisplayNameBeanHandler {
-
-    Vector<EctTypeDisplayNameBean> typeDisplayNameVector = new Vector<EctTypeDisplayNameBean>();
-
-    public EctTypeDisplayNameBeanHandler() {
-        init();
-    }
-
-    public boolean init() {
-        MeasurementTypeDao dao = SpringUtils.getBean(MeasurementTypeDao.class);
-        for (Object name : dao.findUniqueTypeDisplayNames()) {
-            EctTypeDisplayNameBean typeDisplayName = new EctTypeDisplayNameBean(String.valueOf(name));
-            typeDisplayNameVector.add(typeDisplayName);
-        }
-        return true;
-    }
-
-    public Collection<EctTypeDisplayNameBean> getTypeDisplayNameVector() {
-        return typeDisplayNameVector;
+    public MeasurementTypesViewModel {
+        types = List.copyOf(types);
     }
 }

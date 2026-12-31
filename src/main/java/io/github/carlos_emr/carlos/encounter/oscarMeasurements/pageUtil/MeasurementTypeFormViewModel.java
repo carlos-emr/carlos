@@ -25,31 +25,25 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * <p>
+ * Modifications by CARLOS Contributors, 2026.
  */
+package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctValidationsBean;
 
-package io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean;
+import java.util.List;
 
-import java.io.Serializable;
+/**
+ * What the forms offer that add a type of measurement or a measuring instruction.
+ *
+ * @param typeNames the types that can get one more measuring instruction; a new type needs none of them
+ * @param rules     the rules that a value can be checked with
+ */
+public record MeasurementTypeFormViewModel(List<String> typeNames, List<EctValidationsBean> rules) {
 
-
-public class EctTypeDisplayNameBean implements Serializable {
-
-    String typeDisplayName;
-
-    public EctTypeDisplayNameBean() {
+    public MeasurementTypeFormViewModel {
+        typeNames = List.copyOf(typeNames);
+        rules = List.copyOf(rules);
     }
-
-    public EctTypeDisplayNameBean(String typeDisplayName) {
-        this.typeDisplayName = typeDisplayName;
-    }
-
-    public String getTypeDisplayName() {
-        return typeDisplayName;
-    }
-
-    public void setTypeDisplayName(String typeDisplayName) {
-        this.typeDisplayName = typeDisplayName;
-    }
-
 }
