@@ -43,7 +43,7 @@ for (const status of [0, 403, 409, 500]) {
         assert.deepEqual(Array.from(f.context.selectedReRxIDs), [11, 22]);
         assert.deepEqual(f.alerts, ['stage refused']);
         f.context.stageSelectedReRxMedications();
-        const accepted = {status: 200, responseURL: 'https://example.test/carlos/rx/rePrescribe2?demographicNo=42', responseText: '<fieldset></fieldset>'};
+        const accepted = {status: 200, responseURL: 'https://example.test/carlos/rx/rePrescribeSelected?demographicNo=42', responseText: '<fieldset></fieldset>'};
         f.requests[1].options.onSuccess(accepted);
         f.requests[1].options.onComplete(accepted);
         assert.deepEqual(Array.from(f.context.selectedReRxIDs), []);
@@ -68,8 +68,8 @@ test('cancel retains refused selections and save does not proceed after a partia
 
 for (const [url, body] of [
     ['https://example.test/carlos/login', '<html>login</html>'],
-    ['https://other.test/carlos/rx/rePrescribe2', '<fieldset></fieldset>'],
-    ['https://example.test/carlos/rx/rePrescribe2', '<!doctype html><html>error</html>'],
+    ['https://other.test/carlos/rx/rePrescribeSelected', '<fieldset></fieldset>'],
+    ['https://example.test/carlos/rx/rePrescribeSelected', '<!doctype html><html>error</html>'],
 ]) {
     test(`successful error or redirected staging response retains selection: ${url}`, () => {
         const f = fixture();

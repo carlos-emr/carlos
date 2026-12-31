@@ -681,11 +681,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Waitinglist: reject GET on Save/Delete submit values.
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController",
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLSetupDisplayWaitingListController",
-                    // Prescription: staging (represcribe2, saveReRxDrugIdToStash, repcbAllLongTerm
-                    // and represcribeMultiple) is POST-only; viewPrescribing only renders the
-                    // workspace and permits GET (#3908). Covered by
-                    // RxPatientWriteAuthorizationUnitTest.shouldRejectStagingOrDrugWrite_whenMethodIsNotPost.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
                     // Favourite sharing/copying writes require POST; the selection page permits
                     // GET.
                     // Targeted guard from PR #2478, covered by CopyFavoritesControllerUnitTest.

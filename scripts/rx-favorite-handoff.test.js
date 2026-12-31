@@ -32,7 +32,7 @@ function fixture() {
   vm.runInNewContext([
     slice('function iterateStash(', 'function rxPageSizeSelect('),
     slice('function useFav2(', 'function calculateRxData('),
-    slice('function reportRefusedRequest(', '//represcribe a drug'),
+    slice('function reportRefusedRequest(', 'function updateReRxStatusForPrescribedDrug('),
     slice('function reprint2(', '/**'),
   ].join('\n'), context);
   return { requests, alerts, context, restore() { restored = true; } };

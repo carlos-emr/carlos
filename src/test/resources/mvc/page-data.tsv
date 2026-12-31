@@ -285,6 +285,7 @@ io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController	ageOfOnset:St
 io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController	favoriteId:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxInstructionController	query:String randomId:String term:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController	pharmacyAddress:String pharmacyCity:String pharmacyEmail:String pharmacyId:int pharmacyName:String pharmacyNotes:String pharmacyPostalCode:String pharmacyProvince:String pharmacyServiceLocationId:String preferredOrder:int	-
+io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController	demoNo:int drugId:int drugIds:String showall:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxRenewalListController	reRxDrugId:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController	comment:String deleteRxId:String demographicNo:String drugId:String isLongTerm:String ltDrugId:String originalVersion:String prescriptId:String reason:String swapDrugId:String value:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugController	ahfsSearch:String genericSearch:String otcExcluded:String searchRoute:String searchString:String	-

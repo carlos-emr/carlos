@@ -543,7 +543,7 @@ async function checkRePrescribeThenReprint(page, scriptId) {
   }
 
   // The operator journey: tick ReRx in the drug profile, then confirm with "Stage medication"
-  // in the #reRxConfirmBox that appears. That POSTs represcribeMultiple, which builds in-memory
+  // in the #reRxConfirmBox that appears. That POSTs rx/rePrescribeSelected, which builds in-memory
   // stash items carrying the ORIGINAL script_no with no drugs row — the exact state the defect fed on.
   const checkbox = page.locator(`#reRxCheckBox_${drugId}`);
   if (!(await checkbox.count())) {

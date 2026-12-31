@@ -73,11 +73,11 @@ class RxPatientLinkJspRegressionUnitTest {
     void shouldRouteEveryFormerEditorResult_toThePrescribingPage() throws IOException {
         assertThat(PageRoutes.all()).flatExtracting(PageRoutes.Route::pages)
                 .doesNotContain("/WEB-INF/jsp/rx/WriteScript.jsp");
-        for (String route : new String[]{"chooseDrug", "useFavorite", "addFavoriteWriteScript", "rePrescribe"}) {
+        for (String route : new String[]{"chooseDrug", "useFavorite", "addFavoriteWriteScript"}) {
             assertThat(PageRoutes.of("/rx/" + route).page("success")).as(route)
                     .isEqualTo("/WEB-INF/jsp/rx/SearchDrug3.jsp");
         }
-        for (String route : new String[]{"writeScript", "writeScriptSaveAllDrugs", "deleteStashCard"}) {
+        for (String route : new String[]{"prescribing", "writeScript", "writeScriptSaveAllDrugs", "deleteStashCard"}) {
             assertThat(PageRoutes.all()).filteredOn(row -> row.address().equals("/rx/" + route)).as(route)
                     .flatExtracting(PageRoutes.Route::pages).contains("/WEB-INF/jsp/rx/SearchDrug3.jsp");
         }
@@ -280,7 +280,7 @@ class RxPatientLinkJspRegressionUnitTest {
         assertThat(jsp).contains("RxSessionBeanResolver.requestedDemographicNo(request)")
                 .doesNotContain("RxSessionBeanResolver.resolve(request)")
                 .doesNotContain("parameterValue=updateReRxDrug")
-                .contains("/rx/rePrescribe2?method=saveReRxDrugIdToStash")
+                .contains("/rx/rePrescribeDrugToStash")
                 .contains("\"&demographicNo=\" + staticScriptDemographicNo")
                 .contains("/rx/choosePatient?demographicNo=\" + staticScriptDemographicNo")
                 // A refused stage reports the refusal instead of opening the search.

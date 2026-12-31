@@ -228,6 +228,22 @@ class PatientSelectionControllerUnitTest extends CarlosUnitTestBase {
         assertThat(shownLinks(second)).containsExactlyElementsOf(LINKS);
     }
 
+    @ParameterizedTest
+    @CsvSource({"/rx/prescribing, /WEB-INF/jsp/rx/SearchDrug3.jsp", "/carlosrx/prescribing, /WEB-INF/jsp/carlosrx/SearchDrug.jsp"})
+    void shouldShowThePageAsItWasLeft_whenThePatientIsOpenInThisSession(String address, String page) throws Exception {
+        MockHttpServletRequest first = open("/rx/choosePatient", "1001");
+        pages.send(first);
+        RxSessionBean workspace = RxSessionBeanResolver.find(first.getSession(), PATIENT);
+
+        MockHttpServletRequest again = open(address, "1001");
+        assertThat(pages.send(again).getStatus()).isEqualTo(409);
+        assertThat(RxSessionBeanResolver.find(again.getSession(), PATIENT)).isNull();
+        again = open(address, "1001");
+        again.setSession(first.getSession());
+        assertThat(pages.send(again).getForwardedUrl()).isEqualTo(page);
+        assertThat(RxSessionBeanResolver.find(first.getSession(), PATIENT)).isSameAs(workspace);
+    }
+
     private void store(String value) {
         UserProperty property = new UserProperty();
         property.setValue(value);

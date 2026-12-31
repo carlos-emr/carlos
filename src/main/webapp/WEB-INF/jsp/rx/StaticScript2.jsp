@@ -216,13 +216,13 @@
 
             //represcribe a drug
             async function reRxDrugSearch3(reRxDrugId) {
-                // One request: saveReRxDrugIdToStash stages the copy and records the source for
+                // One request stages the copy and records the source for
                 // ReRx archival together, after its ownership check. A separate, un-awaited
                 // addToReRxDrugIdList request could lose the race (or fail), leaving the old
                 // medication active after the replacement was saved (#3908).
 
                 var data = "drugId=" + encodeURIComponent(reRxDrugId) + "&demographicNo=" + staticScriptDemographicNo;
-                var url = "${carlos:forJavaScript(ctx)}" + "/rx/rePrescribe2?method=saveReRxDrugIdToStash";
+                var url = "${carlos:forJavaScript(ctx)}" + "/rx/rePrescribeDrugToStash";
                 var response = null;
                 try {
                     var csrfToken = await staticScriptCsrfToken();

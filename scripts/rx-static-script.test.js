@@ -58,7 +58,7 @@ for (const outcome of ['success', 'forbidden', 'redirect', 'network']) {
     await Promise.resolve();
     assert.equal(s.requests.length, 1);
     const request = s.requests[0];
-    assert.match(request.url, /\/rx\/rePrescribe2\?method=saveReRxDrugIdToStash$/);
+    assert.match(request.url, /\/rx\/rePrescribeDrugToStash$/);
     assert.equal(request.method, 'POST');
     assert.equal(request.headers['CSRF-TOKEN'], 'csrf-fixture');
     assert.equal(new URLSearchParams(request.body).get('drugId'), '7');

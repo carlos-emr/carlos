@@ -592,8 +592,10 @@
 /carlosrx/patientPharmacies	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#listPatientPharmacies	right:_rx:r	-
 /carlosrx/pharmacyDetails	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#getPharmacyDetails	right:_rx:r	-
 /carlosrx/prescribe	GET	io.github.carlos_emr.carlos.prescript.web.PatientSelectionController#openInCarlosRx	right:_demographic:r	view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp view:/WEB-INF/jsp/rx/PatientUnavailable.jsp
-/carlosrx/prescribing	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#prescribing	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
-/carlosrx/rePrescribe2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rePrescribe2	right:_rx:w	repcbLongTerm=view:/WEB-INF/jsp/carlosrx/prescribe.jsp represcribe=view:/WEB-INF/jsp/carlosrx/prescribe.jsp
+/carlosrx/prescribing	GET,POST	io.github.carlos_emr.carlos.prescript.web.PatientSelectionController#showInCarlosRx	right:_rx:r	view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
+/carlosrx/rePrescribeAllLongTerm	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#addAllLongTermInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/prescribe.jsp
+/carlosrx/rePrescribeDrugToStash	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#addDrug	right:_rx:w	-
+/carlosrx/rePrescribeSelected	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#addSelectedInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/prescribe.jsp
 /carlosrx/reactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#reactivateAllergyInCarlosRx	right:_allergy:u	view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp
 /carlosrx/reorderDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#swapPositions	right:_rx:u	-
 /carlosrx/reprintPrescription	POST	io.github.carlos_emr.carlos.prescript.web.SavedPrescriptionController#reprint	right:_rx:w	-
@@ -1575,8 +1577,10 @@
 /rx/managePharmacy	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#showPharmacies	right:_rx:w	view:/WEB-INF/jsp/rx/SelectPharmacy2.jsp
 /rx/patientPharmacies	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#listPatientPharmacies	right:_rx:r	-
 /rx/pharmacyDetails	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#getPharmacyDetails	right:_rx:r	-
-/rx/prescribing	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rxPrescribing	right:_rx:r	success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
-/rx/rePrescribe2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rxRePrescribe2	right:_rx:w	repcbLongTerm=view:/WEB-INF/jsp/rx/prescribe.jsp represcribe=view:/WEB-INF/jsp/rx/prescribe.jsp
+/rx/prescribing	GET,POST	io.github.carlos_emr.carlos.prescript.web.PatientSelectionController#show	right:_rx:r	view:/WEB-INF/jsp/rx/SearchDrug3.jsp
+/rx/rePrescribeAllLongTerm	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#addAllLongTerm	right:_rx:w	view:/WEB-INF/jsp/rx/prescribe.jsp
+/rx/rePrescribeDrugToStash	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#addDrug	right:_rx:w	-
+/rx/rePrescribeSelected	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#addSelected	right:_rx:w	view:/WEB-INF/jsp/rx/prescribe.jsp
 /rx/reactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#reactivateAllergy	right:_allergy:u	view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
 /rx/reorderDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#swapPositions	right:_rx:u	-
 /rx/reprintPrescription	POST	io.github.carlos_emr.carlos.prescript.web.SavedPrescriptionController#reprint	right:_rx:w	-

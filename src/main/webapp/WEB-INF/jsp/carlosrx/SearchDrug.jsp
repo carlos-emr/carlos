@@ -644,21 +644,6 @@ function renderRxStage() {
     document.getElementById('prescriptionStageSet').style.display = '';
 }
 
-     //not used , represcribe a drug
-    function represcribeOnLoad(drugId){
-        var data="method=saveReRxDrugIdToStash&drugId="+encodeURIComponent(drugId) + "&rand=" + Math.floor(Math.random()*10001);
-        var url= ctx + "/carlosrx/rePrescribe2";
-        stageCards(url, {onFailure: reportRefusedRequest, method:'POST',parameters:data,
-          requestHeaders: { 'Accept': 'application/json' },
-          evalScripts:true,insertion: 'bottom',
-            onSuccess:function(transport){
-                renderRxStage();
-                    }
-                });
-
-    }
-
-
     function moveDrug(direction, drugId, swapDrugId, demographicNo) {
         CarlosAjax.request('${carlos:forJavaScript(ctx)}/carlosrx/reorderDrug', {
             method: 'post',
@@ -1761,9 +1746,8 @@ function renderRxStage() {
 //represcribe long term meds
     function RePrescribeLongTerm(){
        var demoNo='<%=patient.getDemographicNo()%>';
-        var data="demoNo="+demoNo+"&showall=<%=showall%>&rand=" +  Math.floor(Math.random()*10001);
-        var url= ctx + "/carlosrx/rePrescribe2";
-        data += "&method=repcbAllLongTerm";
+        var data="demoNo="+demoNo+"&showall=<%=showall%>";
+        var url= ctx + "/carlosrx/rePrescribeAllLongTerm";
         stageCards(url, {
             onFailure: reportRefusedRequest, method: 'post', parameters: data, insertion: 'bottom',
             evalScripts: true, onSuccess: renderRxStage
@@ -2256,12 +2240,9 @@ function reportRefusedDelete() {
     }
 
     function rePrescribeMulti(drugIds) {
-        const url = ctx + "/carlosrx/rePrescribe2";
-        let rePrescribeMultiData = "method=represcribeMultiple&rand=" + Math.floor(Math.random() * 10001);
+        const url = ctx + "/carlosrx/rePrescribeSelected";
         // Pass drug IDs directly to avoid race condition with async session update
-        if (drugIds && drugIds.length > 0) {
-            rePrescribeMultiData += "&drugIds=" + encodeURIComponent(drugIds.join(','));
-        }
+        const rePrescribeMultiData = "drugIds=" + encodeURIComponent(drugIds.join(','));
         stageCards(url, {
             method: 'post', parameters: rePrescribeMultiData, synchronous: true, evalScripts: true,
             insertion: 'bottom', onFailure: reportRefusedRequest,

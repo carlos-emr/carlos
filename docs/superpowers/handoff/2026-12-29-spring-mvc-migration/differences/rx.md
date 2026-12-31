@@ -152,6 +152,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - A renewal without a change is asked as well: its directions are not checked again, but its end date is a new one. A favourite whose course has no end date keeps the question that it had.
   Tests: `RxWriteScriptControllerCardCorrectionUnitTest`.
 
+- rx-17 Prescribing again (`RxRePrescribeController`), both directories.
+  - Drugs that are ticked and renewed together now also ask "This drug was discontinued on … because of … Are you sure …", as each of them did when it was renewed alone. `RxUtil.checkDiscontinuedBefore` was asked in the other two ways only.
+  - The whole-page way (`rePrescribe2` without `method`, `method=represcribe2`) had no caller and is gone with its page functions. `prescribing` (the page as it was left) is an address of `PatientSelectionController`.
+  Tests: `RxRePrescribeControllerUnitTest`, `PatientSelectionControllerUnitTest`.
+
 ## Nothing reaches it
 
 - `PharmacyInfoDao.searchPharmacyByNameAddressCity`, `searchPharmacyByCity`, `getPharmacyByRecordID` and the two writes with single values: the pages filter the list in the browser. The five methods of the former

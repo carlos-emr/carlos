@@ -22,8 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -79,7 +79,13 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private RxRePrescribeController action;
+    private static final String SELECTED = "/rx/rePrescribeSelected";
+    private static final String LONG_TERM = "/rx/rePrescribeAllLongTerm";
+    private static final String DRUG = "/rx/rePrescribeDrugToStash";
+    private static final String CARDS = "/WEB-INF/jsp/rx/prescribe.jsp";
+
+    /** Lists the drugs of the patient, in the tests that ask for the long-term ones. */
+    private CaseManagementManager cases;
 
     @BeforeEach
     void setUp() {
@@ -115,7 +121,24 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
 
-        action = newController(RxRePrescribeController.class);
+        cases = mock(CaseManagementManager.class);
+    }
+
+    /** @return the page that the address answers with, {@code null} if it shows none */
+    private String send(String address) throws Exception {
+        request.setContextPath(PageServletFixture.CONTEXT_PATH);
+        request.setServletPath(address);
+        request.setRequestURI(PageServletFixture.CONTEXT_PATH + address);
+        try (var pages = PageServletFixture.with(mockSecurityInfoManager, RxRePrescribeController.class,
+                () -> new RxRePrescribeController(mockSecurityInfoManager, cases))) {
+            response = pages.send(request);
+        }
+        return response.getForwardedUrl();
+    }
+
+    private void assertFails(String address) throws Exception {
+        assertThat(send(address)).isNotEqualTo(CARDS);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
     }
 
     @AfterEach
@@ -129,17 +152,15 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"rePrescribe2", "rxRePrescribe2"})
-    void shouldStillRenderRenewalCards_onTheStagingAddress(String handler) throws Exception {
-        request.setParameter("method", "represcribeMultiple");
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"rx", "carlosrx"})
+    void shouldShowTheCardsOfItsOwnPages_onBothAddresses(String pages) throws Exception {
         request.setParameter("demographicNo", "1");
         request.setParameter("drugIds", "5");
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (source, context) -> when(source.getRenewalSelection(1, java.util.List.of(5)))
                         .thenReturn(java.util.Map.of()))) {
-            assertThat(PageRequests.answer(action, handler, mockSecurityInfoManager, request, response))
-                    .isEqualTo("represcribe");
+            assertThat(send("/" + pages + "/rePrescribeSelected")).isEqualTo("/WEB-INF/jsp/" + pages + "/prescribe.jsp");
             assertThat(response.getStatus()).isEqualTo(200);
             verify(data.constructed().getFirst()).getRenewalSelection(1, java.util.List.of(5));
             assertThat(request.getAttribute("listRxDrugs")).isEqualTo(java.util.List.of());
@@ -147,21 +168,17 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({
-            "saveReRxDrugIdToStash,", "saveReRxDrugIdToStash,''", "saveReRxDrugIdToStash,abc",
-            "saveReRxDrugIdToStash,0", "saveReRxDrugIdToStash,-1", "saveReRxDrugIdToStash,2147483648",
-            "represcribe2,", "represcribe2,''", "represcribe2,abc",
-            "represcribe2,0", "represcribe2,-1", "represcribe2,2147483648"})
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"abc", "0", "-1", "2147483648"})
     @DisplayName("invalid source IDs fail before loading or staging a prescription")
-    void shouldReturnBadRequest_whenReRxDrugIdIsInvalid(String method, String drugId) throws Exception {
+    void shouldReturnBadRequest_whenReRxDrugIdIsInvalid(String drugId) throws Exception {
         request.setParameter("demographicNo", "1");
         if (drugId != null) {
             request.setParameter("drugId", drugId);
         }
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
-            String result = "represcribe2".equals(method) ? action.represcribe2(request, response) : action.saveReRxDrugIdToStash(request, response);
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(send(DRUG)).isNull();
             assertThat(data.constructed()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(400);
@@ -171,11 +188,12 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"saveReRxDrugIdToStash", "represcribe2"})
+    @org.junit.jupiter.params.provider.ValueSource(strings = {DRUG, SELECTED})
     @DisplayName("failed replacement creation cannot report successful staging")
-    void shouldReturnServerError_whenReRxCopyCreationFails(String method) throws Exception {
+    void shouldStageNothing_whenReRxCopyCreationFails(String address) throws Exception {
         request.setParameter("demographicNo", "1");
         request.setParameter("drugId", "5");
+        request.setParameter("drugIds", "5");
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
         RxPrescriptionData.Prescription source = new RxPrescriptionData.Prescription(5, "999998", 1);
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) -> {
@@ -185,20 +203,18 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
             when(mock.newPrescription(anyString(), anyInt(), any(RxPrescriptionData.Prescription.class)))
                     .thenThrow(new IllegalStateException("simulated staging failure"));
         })) {
-            String result = "represcribe2".equals(method) ? action.represcribe2(request, response) : action.saveReRxDrugIdToStash(request, response);
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertFails(address);
             assertThat(data.constructed()).hasSize(1);
         }
-        assertThat(response.getStatus()).isEqualTo(500);
         assertThat(bean.getStashSize()).isZero();
         assertThat(bean.getReRxDrugIdList()).isEmpty();
         assertThat(request.getAttribute("listRxDrugs")).isNull();
     }
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"saveReRxDrugIdToStash", "represcribe2", "represcribeMultiple"})
+    @org.junit.jupiter.params.provider.ValueSource(strings = {DRUG, SELECTED})
     @DisplayName("concurrent saves observe a replacement and its ReRx source together")
-    void shouldPublishReplacementAndSourceTogether_whenReprescribing(String method) throws Exception {
+    void shouldPublishReplacementAndSourceTogether_whenReprescribing(String address) throws Exception {
         try (ConcurrentSaveBean concurrentBean = new ConcurrentSaveBean()) {
             concurrentBean.setDemographicNo(1);
             concurrentBean.setProviderNo("999998");
@@ -209,11 +225,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
             RxPrescriptionData.Prescription source = new RxPrescriptionData.Prescription(5, "999998", 1);
             source.setBrandName("SOURCE DRUG");
             try (var _ = stagingData(source)) {
-                switch (method) {
-                    case "saveReRxDrugIdToStash" -> action.saveReRxDrugIdToStash(request, response);
-                    case "represcribe2" -> action.represcribe2(request, response);
-                    default -> action.represcribeMultiple(request, response);
-                }
+                send(address);
             }
             concurrentBean.awaitSave();
 
@@ -262,34 +274,19 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
     void shouldRefuseReRxStaging_whenRequestNamesNoPatient() throws Exception {
         request.setParameter("drugId", "5");
 
-        String result = action.represcribe2(request, response);
-
         // Falling back to the most recently opened Rx patient would stage the drug in another
         // chart's stash (#3875).
         // AJAX callers get 409, not a redirect they would follow to a 200 page (#3908).
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(send(DRUG)).isNull();
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         assertThat(RxSessionBeanResolver.find(request.getSession(), 1).getStashSize()).isZero();
-    }
-
-    @Test
-    @DisplayName("should check _rx write and require a named patient before staging a saved drug")
-    void shouldRefuseSaveReRxToStash_whenRequestNamesNoPatient() throws Exception {
-        request.setParameter("method", "saveReRxDrugIdToStash");
-        request.setParameter("drugId", "5");
-
-        String result = PageRequests.answer(action, "rePrescribe2", mockSecurityInfoManager, request, response);
-
-        // AJAX callers get 409, not a redirect they would follow to a 200 page (#3908).
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), isNull());
     }
 
     @Test
     @DisplayName("should keep the staged source drug ids so the save archives the source medication")
     void shouldArchiveSourceDrug_whenReprescribedFromDrugIdsParameter() throws Exception {
-        // drugIds path of represcribeMultiple: the request list says what to stage. Every staged,
+        // The list of the request says what to stage. Every staged,
         // owned source id must end up on the session ReRx list, because the save archives a
         // re-prescribed source only when its id is in that list. Clearing it (older behaviour)
         // saved the replacement and left the source active. Ids already listed are kept (#3908):
@@ -322,7 +319,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
                         return staged;
                     });
                 })) {
-            assertThat(action.represcribeMultiple(request, response)).isEqualTo("represcribe");
+            assertThat(send(SELECTED)).isEqualTo(CARDS);
         }
 
         assertThat(bean.getStashSize()).isEqualTo(1);
@@ -341,13 +338,14 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0}")
     @org.junit.jupiter.params.provider.CsvSource({
-            "saveReRxDrugIdToStash,1/2,bottle", "represcribe2,1/2,bottle",
-            "saveReRxDrugIdToStash,'1,000',mL", "represcribe2,'1,000',mL"})
+            DRUG + ",1/2,bottle", SELECTED + ",1/2,bottle",
+            DRUG + ",'1,000',mL", SELECTED + ",'1,000',mL"})
     @DisplayName("should record the ReRx source in the same request that stages its copy")
-    void shouldRecordReRxSource_whenStagingSingleReprescription(String method, String quantity, String unit) throws Exception {
+    void shouldRecordReRxSource_whenStagingSingleReprescription(String address, String quantity, String unit) throws Exception {
         // StaticScript2 used to send addToReRxDrugIdList as a separate, un-awaited request; losing
         // that race left the source unarchived after the replacement was saved (#3908).
         request.setParameter("demographicNo", "1");
+        request.setParameter("drugIds", "5");
         request.setParameter("drugId", "5");
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
         RxPrescriptionData.Prescription ownSource = new RxPrescriptionData.Prescription(5, "999998", 1);
@@ -359,11 +357,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         String original = "SOURCE DRUG\n" + directions + "\nQty:" + quantity + " " + unit + " Repeats:2";
         ownSource.setSpecial(original);
         try (var _ = stagingData(ownSource)) {
-            if ("represcribe2".equals(method)) {
-                action.represcribe2(request, response);
-            } else {
-                action.saveReRxDrugIdToStash(request, response);
-            }
+            send(address);
         }
 
         assertThat(bean.getStashSize()).isEqualTo(1);
@@ -387,7 +381,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);
         RxPrescriptionData.Prescription otherPatientsDrug = new RxPrescriptionData.Prescription(6, "999998", 2);
         try (var _ = stagingData(otherPatientsDrug)) {
-            assertThat(action.saveReRxDrugIdToStash(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(send(DRUG)).isNull();
         }
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -427,9 +421,9 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
                     });
                 })) {
             request.setParameter("drugIds", "5");
-            assertThat(action.represcribeMultiple(request, response)).isEqualTo("represcribe");
+            assertThat(send(SELECTED)).isEqualTo(CARDS);
             request.setParameter("drugIds", "7");
-            assertThat(action.represcribeMultiple(request, response)).isEqualTo("represcribe");
+            assertThat(send(SELECTED)).isEqualTo(CARDS);
         }
 
         assertThat(bean.getStashSize()).isEqualTo(2);
@@ -455,8 +449,8 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         source.setBrandName("SOURCE DRUG");
         try (var _ = stagingData(source)) {
             request.setParameter("drugIds", "5");
-            action.represcribeMultiple(request, response);
-            action.represcribeMultiple(request, response);
+            send(SELECTED);
+            send(SELECTED);
         }
 
         assertThat(bean.getReRxDrugIdList()).containsExactly("5");
@@ -470,7 +464,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         var drugDao = mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, drugDao);
 
-        assertThat(action.represcribeMultiple(request, response)).isEqualTo("represcribe");
+        assertThat(send(SELECTED)).isEqualTo(CARDS);
 
         verify(drugDao).findSelectedForPatient(1, java.util.List.of(5));
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -486,9 +480,8 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, drugDao);
         when(drugDao.findSelectedForPatient(1, java.util.List.of(5))).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("Unavailable"));
 
-        assertThat(action.represcribeMultiple(request, response)).isEqualTo(PageSupport.NONE);
+        assertFails(SELECTED);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(request.getAttribute("listRxDrugs")).isNull();
         assertThat(RxSessionBeanResolver.find(request.getSession(), 1).getStashSize()).isZero();
     }
@@ -507,11 +500,10 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
             when(mock.getPrescriptionIfPresent(5)).thenReturn(firstSource);
             when(mock.getRenewalSelection(org.mockito.ArgumentMatchers.anyInt(), any())).thenThrow(new IllegalStateException("Unavailable"));
         })) {
-            assertThat(action.represcribeMultiple(request, response)).isEqualTo(PageSupport.NONE);
+            assertFails(SELECTED);
             verify(data.constructed().get(0), never()).newPrescription(anyString(), anyInt(), any(RxPrescriptionData.Prescription.class));
         }
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(bean.getStashList()).containsExactly(existingDraft);
         assertThat(bean.getReRxDrugIdList()).containsExactly("99");
         assertThat(request.getAttribute("listRxDrugs")).isNull();
@@ -526,10 +518,10 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         try (var _ = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) ->
                 when(mock.getCurrentATCCodesByPatient(org.mockito.ArgumentMatchers.anyInt())).thenReturn(new java.util.Vector<>()))) {
             // Two saved drugs of the same product with different directions: two copies, two cards.
-            RxRePrescribeController.stageReRxCopy(mockLoggedInInfo, bean, copyOf(5, 101L), 5, cards);
-            RxRePrescribeController.stageReRxCopy(mockLoggedInInfo, bean, copyOf(7, 102L), 7, cards);
+            RxRePrescribeController.stageCopy(mockLoggedInInfo, bean, copyOf(5, 101L), cards);
+            RxRePrescribeController.stageCopy(mockLoggedInInfo, bean, copyOf(7, 102L), cards);
             // The first drug renewed again: addStashItem keeps the card already staged, so no new card.
-            RxRePrescribeController.stageReRxCopy(mockLoggedInInfo, bean, copyOf(5, 103L), 5, cards);
+            RxRePrescribeController.stageCopy(mockLoggedInInfo, bean, copyOf(5, 103L), cards);
         }
 
         assertThat(bean.getStashSize()).isEqualTo(2);
@@ -560,31 +552,16 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         });
     }
 
-    @Test
-    @DisplayName("should only treat a source drug of the Rx window's own patient as re-prescribable")
-    void shouldMatchSourceDrugOwner_toBeanPatient() {
-        RxSessionBean bean = new RxSessionBean();
-        bean.setDemographicNo(1);
-
-        assertThat(RxRePrescribeController.isOwnedByBeanPatient(
-                new RxPrescriptionData.Prescription(5, "999998", 1), bean)).isTrue();
-        assertThat(RxRePrescribeController.isOwnedByBeanPatient(
-                new RxPrescriptionData.Prescription(5, "999998", 2), bean)).isFalse();
-        assertThat(RxRePrescribeController.isOwnedByBeanPatient(null, bean)).isFalse();
-        assertThat(RxRePrescribeController.isOwnedByBeanPatient(
-                new RxPrescriptionData.Prescription(5, "999998", 1), null)).isFalse();
-    }
-
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
-            "saveReRxDrugIdToStash, enteredInError",
-            "represcribe2, deleted",
-            "represcribeMultiple, prescribingError",
-            "represcribe2, cds:Nullified",
-            "represcribeMultiple, Nullified",
-            "represcribeMultiple, " + Drug.ARCHIVED_REASON_LT_ENABLED
+            DRUG + ", enteredInError",
+            DRUG + ", deleted",
+            SELECTED + ", prescribingError",
+            DRUG + ", cds:Nullified",
+            SELECTED + ", Nullified",
+            SELECTED + ", " + Drug.ARCHIVED_REASON_LT_ENABLED
     })
-    void shouldRefuseVoidedOrdersBeforeStagingAnyRenewal(String method, String correction) throws Exception {
+    void shouldRefuseVoidedOrdersBeforeStagingAnyRenewal(String address, String correction) throws Exception {
         request.setParameter("demographicNo", "1");
         request.setParameter("drugId", "6");
         request.setParameter("drugIds", "5,6");
@@ -600,12 +577,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(DrugDao.class, drugs);
         when(drugs.find(6)).thenReturn(voided);
         when(drugs.findSelectedForPatient(1, java.util.List.of(5, 6))).thenReturn(java.util.List.of(valid, voided));
-        String result = switch (method) {
-            case "saveReRxDrugIdToStash" -> action.saveReRxDrugIdToStash(request, response);
-            case "represcribe2" -> action.represcribe2(request, response);
-            default -> action.represcribeMultiple(request, response);
-        };
-        assertThat(result).isEqualTo(PageSupport.NONE);
+        assertThat(send(address)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("voided-order");
         var bean = RxSessionBeanResolver.find(request.getSession(), 1);
@@ -619,7 +591,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("demoNo", "1");
         var listed = renewalSource(6);
         listed.setLongTerm(true);
-        var manager = mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        var manager = mock(CaseManagementManager.class);
         when(manager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(listed));
         var corrected = renewalSource(6);
         corrected.setArchived(true);
@@ -627,9 +599,9 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         var drugs = mock(DrugDao.class);
         when(drugs.findSelectedForPatient(1, java.util.List.of(6))).thenReturn(java.util.List.of(corrected));
         replaceSpringUtilsBean(DrugDao.class, drugs);
-        action = newController(RxRePrescribeController.class, manager);
+        cases = manager;
 
-        assertThat(action.repcbAllLongTerm(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(send(LONG_TERM)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("voided-order");
         assertThat(RxSessionBeanResolver.find(request.getSession(), 1).getStashSize()).isZero();
@@ -649,8 +621,34 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(DrugDao.class, drugs);
         when(drugs.findSelectedForPatient(1, java.util.List.of(5, 6))).thenReturn(java.util.List.of(expired, stopped));
 
-        assertThat(action.represcribeMultiple(request, response)).isEqualTo("represcribe");
+        assertThat(send(SELECTED)).isEqualTo(CARDS);
         assertThat(RxSessionBeanResolver.find(request.getSession(), 1).getReRxDrugIdList()).containsExactly("5", "6");
+    }
+
+    /** The page asks before it goes on with a drug that was discontinued, however the prescriber chose it. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {SELECTED, DRUG})
+    void shouldTellWhyTheDrugWasDiscontinued_whenItIsPrescribedAgain(String address) throws Exception {
+        request.setParameter("demographicNo", "1");
+        request.setParameter("drugId", "6");
+        request.setParameter("drugIds", "6");
+        Drug stopped = renewalSource(6);
+        stopped.setRxDate(java.sql.Date.valueOf("2001-01-01"));
+        stopped.setArchived(true);
+        stopped.setArchivedReason(Drug.ADVERSE_REACTION);
+        stopped.setArchivedDate(java.sql.Date.valueOf("2001-02-03"));
+        var drugs = mock(DrugDao.class);
+        replaceSpringUtilsBean(DrugDao.class, drugs);
+        when(drugs.find(6)).thenReturn(stopped);
+        when(drugs.findSelectedForPatient(1, java.util.List.of(6))).thenReturn(java.util.List.of(stopped));
+        when(drugs.findByDemographicId(1)).thenReturn(java.util.List.of(stopped));
+
+        send(address);
+
+        RxPrescriptionData.Prescription card = RxSessionBeanResolver.find(request.getSession(), 1).getStashItem(0);
+        assertThat(card.isDiscontinuedLatest()).isTrue();
+        assertThat(card.getLastArchReason()).isEqualTo(Drug.ADVERSE_REACTION);
+        assertThat(card.getLastArchDate()).isEqualTo("2001/02/03");
     }
 
     private static Drug renewalSource(int id) {
@@ -680,7 +678,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
             when(mock.getPrescriptionIfPresent(6)).thenReturn(conflict);
             when(mock.getRenewalSelection(org.mockito.ArgumentMatchers.anyInt(), any())).thenReturn(java.util.Map.of(5, valid, 6, conflict));
         })) {
-            assertThat(action.represcribeMultiple(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(send(SELECTED)).isNull();
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getErrorMessage()).contains("written dispensing instructions");
             assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
@@ -701,7 +699,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
             when(mock.getPrescriptionIfPresent(6)).thenReturn(reversed);
             when(mock.getRenewalSelection(org.mockito.ArgumentMatchers.anyInt(), any())).thenReturn(java.util.Map.of(5, valid, 6, reversed));
         })) {
-            assertThat(action.represcribeMultiple(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(send(SELECTED)).isNull();
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dose-range");
             verify(data.constructed().getFirst(), never()).newPrescription(anyString(), anyInt(), any(RxPrescriptionData.Prescription.class));
@@ -714,36 +712,25 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("demographicNo", "1");
         request.setParameter("drugId", "27");
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
-            assertThat(action.saveReRxDrugIdToStash(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(send(DRUG)).isNull();
             assertThat(response.getStatus()).isEqualTo(404);
             verify(data.constructed().getFirst()).getPrescriptionIfPresent(27);
             verify(data.constructed().getFirst(), never()).newPrescription(anyString(), anyInt(), any(RxPrescriptionData.Prescription.class));
         }
     }
 
-    @Test
-    @DisplayName("should preserve the requested patient workspace when opening the prescribing view")
-    void shouldPreserveNamedDraft_whenOpeningPrescribingView() throws Exception {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
-        request.setParameter("demographicNo", "1");
-        RxSessionBean expected = RxSessionBeanResolver.find(request.getSession(), 1);
-        assertThat(action.viewPrescribing(request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(RxSessionBeanResolver.resolve(request)).isSameAs(expected);
-    }
-
     @org.junit.jupiter.params.ParameterizedTest(name = "{0}: {1} ({2}) -> {3} ({4})")
     @org.junit.jupiter.params.provider.CsvSource(nullValues = "NULL", value = {
-            "represcribe2, 1/2, bottle, 1/2, bottle",
-            "represcribe2, 1.0E7, units, 10000000, units",
-            "represcribe2, 30.0, NULL, 30, NULL",
-            "represcribe2, 2.5 mL, NULL, 2.5, mL",
-            "represcribe2, 100 mL, mL, 100, mL",
-            "saveReRxDrugIdToStash, 1/2, bottle, 1/2, bottle",
-            "represcribeMultiple, 1/2, bottle, 1/2, bottle",
-            "repcbAllLongTerm, 1/2, bottle, 1/2, bottle"
+            SELECTED + ", 1/2, bottle, 1/2, bottle",
+            SELECTED + ", 1.0E7, units, 10000000, units",
+            SELECTED + ", 30.0, NULL, 30, NULL",
+            SELECTED + ", 2.5 mL, NULL, 2.5, mL",
+            SELECTED + ", 100 mL, mL, 100, mL",
+            DRUG + ", 1/2, bottle, 1/2, bottle",
+            LONG_TERM + ", 1/2, bottle, 1/2, bottle"
     })
     @DisplayName("should normalize carried quantity without corrupting fractions or clobbering stored unitName on ReRx")
-    void shouldNormalizeCarriedQuantityWithoutCorruption_whenStagingReRx(String mode, String quantity, String unitName,
+    void shouldNormalizeCarriedQuantityWithoutCorruption_whenStagingReRx(String address, String quantity, String unitName,
                                                                          String expectedQuantity, String expectedUnit) throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), isNull())).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), eq(1))).thenReturn(true);
@@ -777,14 +764,14 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         stopped.setDemographicId(1);
         stopped.setLongTerm(true);
         stopped.setRxStatus("Suspended");
-        io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager caseManagementManager =
-                mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
+        CaseManagementManager caseManagementManager =
+                mock(CaseManagementManager.class);
         var linked = new io.github.carlos_emr.carlos.commn.model.Drug();
         linked.setId(44);
         linked.setDemographicId(2);
         linked.setLongTerm(true);
         when(caseManagementManager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(stopped, linked, longTerm));
-        action = newController(RxRePrescribeController.class, caseManagementManager);
+        cases = caseManagementManager;
 
         try (var _ = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) -> {
                  when(mock.getPrescription(42)).thenReturn(source);
@@ -797,13 +784,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
              var util = mockStatic(io.github.carlos_emr.carlos.prescript.util.RxUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS);
              var _ = mockStatic(LogAction.class)) {
             util.when(() -> io.github.carlos_emr.carlos.prescript.util.RxUtil.checkDiscontinuedBefore(any())).thenReturn(false);
-            switch (mode) {
-                case "represcribe2" -> assertThat(action.represcribe2(request, response)).isEqualTo("represcribe");
-                case "saveReRxDrugIdToStash" -> assertThat(action.saveReRxDrugIdToStash(request, response)).isNull();
-                case "represcribeMultiple" -> assertThat(action.represcribeMultiple(request, response)).isEqualTo("represcribe");
-                case "repcbAllLongTerm" -> assertThat(action.repcbAllLongTerm(request, response)).isEqualTo("repcbLongTerm");
-                default -> throw new AssertionError(mode);
-            }
+            assertThat(send(address)).isEqualTo(DRUG.equals(address) ? null : CARDS);
         }
 
         RxSessionBean bean = RxSessionBeanResolver.find(request.getSession(), 1);

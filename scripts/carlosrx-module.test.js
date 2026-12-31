@@ -41,7 +41,7 @@ test('prescribing actions resolve to their own pages, with a separate PDF endpoi
     assert.match(webXml, /<url-pattern>\/carlosrx\/createcustomedpdf<\/url-pattern>/);
     const mapped = new Set(routes.map(route => route.address));
     assert.ok(mapped.size >= 72, mapped.size + ' addresses');
-    for (const route of ['prescribe', 'allergies', 'writeScriptSaveAllDrugs', 'rePrescribe2', 'favoriteGroups',
+    for (const route of ['prescribe', 'allergies', 'writeScriptSaveAllDrugs', 'rePrescribeSelected', 'favoriteGroups',
         'ViewListDrugs', 'viewScript', 'viewScriptWithStamp', 'reprintPrescription', 'saveDigitalSignature',
         'managePharmacy']) {
         assert.ok(mapped.has('/carlosrx/' + route), route);

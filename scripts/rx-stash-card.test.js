@@ -57,7 +57,7 @@ function run(script, cards) {
         String,
     };
     const deleteHelper = slice('function deletePrescribe(', '    function useFav2(');
-    const removeHelper = slice('function removeReRxDrugId(', '//represcribe a drug');
+    const removeHelper = slice('function removeReRxDrugId(', 'function updateReRxStatusForPrescribedDrug(');
     vm.runInNewContext(`${deleteHelper}\n${removeHelper}\n${helpers}\n${script}`, context);
     return { requests, alerts, context };
 }

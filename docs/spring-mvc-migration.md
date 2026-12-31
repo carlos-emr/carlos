@@ -256,6 +256,7 @@ refer to the 1,284 of the old version.
 | Dnew-admin-30 | When a flowsheet could not be switched on or off, the list came back as after a success | The list says that something went wrong |
 | Dnew-rx-1 | After "Reprint", the footer of a prescription with several drugs showed one print too few until it was opened again. Of two reprints at the same moment, one could be missing from the list of prints | The footer counts the new print, and both are in the list |
 | Dnew-rx-2 | When a quantity, a dose or a frequency gave a course that ends after the year 9999, the prescription was stored without an end date and nobody was told | The card says so, and it is not saved until that is corrected |
+| Dnew-rx-3 | Several drugs that were ticked and renewed together came without the question whether a drug that was discontinued, for example because of an adverse reaction, shall be prescribed again | Each of them asks, as when it is renewed alone |
 
 ### Administrators and packagers
 

@@ -279,14 +279,14 @@ test('install tags CarlosAjax, jQuery and popupWindow calls once', () => {
     rx.install(win);
 
     win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', {});
-    win.CarlosAjax.updater('rxText', '/carlos/rx/rePrescribe2', {});
+    win.CarlosAjax.updater('rxText', '/carlos/rx/rePrescribeSelected', {});
     win.popupWindow(1, 1, '/carlos/rx/ViewShowPreviousPrints?scriptNo=3', 'x');
     const options = { url: '/carlos/rx/drugInfo' };
     win.jQuery.filter(options);
 
     assert.deepEqual(seen, [
         ['request', '/carlos/rx/writeScriptUpdateProperty?demographicNo=1001'],
-        ['updater', 'rxText', '/carlos/rx/rePrescribe2?demographicNo=1001'],
+        ['updater', 'rxText', '/carlos/rx/rePrescribeSelected?demographicNo=1001'],
         ['popup', '/carlos/rx/ViewShowPreviousPrints?scriptNo=3&demographicNo=1001'],
     ]);
     assert.equal(options.url, '/carlos/rx/drugInfo?demographicNo=1001');
@@ -339,7 +339,7 @@ test('wrappers installed for one patient follow the context when a later page in
     context.create('2002').install(win);
 
     win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', {});
-    win.CarlosAjax.updater('rxText', '/carlos/rx/rePrescribe2', {});
+    win.CarlosAjax.updater('rxText', '/carlos/rx/rePrescribeSelected', {});
     win.popupWindow(1, 1, '/carlos/rx/ViewShowPreviousPrints?scriptNo=3', 'x');
     win.popup2(1, 1, 0, 0, '/carlos/rx/searchDrug?rx2=true', 'n');
     const options = { url: '/carlos/rx/drugInfo' };
@@ -353,7 +353,7 @@ test('wrappers installed for one patient follow the context when a later page in
 
     assert.deepEqual(seen, [
         ['request', '/carlos/rx/writeScriptUpdateProperty?demographicNo=2002'],
-        ['updater', '/carlos/rx/rePrescribe2?demographicNo=2002'],
+        ['updater', '/carlos/rx/rePrescribeSelected?demographicNo=2002'],
         ['popupWindow', '/carlos/rx/ViewShowPreviousPrints?scriptNo=3&demographicNo=2002'],
         ['popup2', '/carlos/rx/searchDrug?rx2=true&demographicNo=2002'],
     ]);
@@ -387,7 +387,7 @@ test('a request whose body already names its patient is not tagged again on the 
     win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', { parameters: { demographicNo: '1001' } });
     win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty',
         { parameters: new URLSearchParams('demographicNo=1001') });
-    win.CarlosAjax.updater('rxText', '/carlos/rx/rePrescribe2', { parameters: 'demographicNo=1001' });
+    win.CarlosAjax.updater('rxText', '/carlos/rx/rePrescribeSelected', { parameters: 'demographicNo=1001' });
     // A body that does not name the patient still gets the URL tag; "xdemographicNo" is not one.
     win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty', { postBody: 'xdemographicNo=5&a=1' });
     win.CarlosAjax.request('/carlos/rx/writeScriptUpdateProperty');
@@ -397,7 +397,7 @@ test('a request whose body already names its patient is not tagged again on the 
         '/carlos/rx/writeScriptUpdateProperty',
         '/carlos/rx/writeScriptUpdateProperty',
         '/carlos/rx/writeScriptUpdateProperty',
-        '/carlos/rx/rePrescribe2',
+        '/carlos/rx/rePrescribeSelected',
         '/carlos/rx/writeScriptUpdateProperty?demographicNo=1001',
         '/carlos/rx/writeScriptUpdateProperty?demographicNo=1001',
     ]);
