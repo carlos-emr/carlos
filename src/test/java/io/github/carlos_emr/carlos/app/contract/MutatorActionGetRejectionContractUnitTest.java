@@ -234,7 +234,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 // is gated. Its dedicated GET-rejection coverage lives in
                 // ProEditPhoneNumControllerUnitTest.)
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsOnBehalfController",
+                        "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController#fileForColleagues",
                         "_lab",
                         "w"),
                 // --- appointment ---
@@ -1344,7 +1344,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     // measurements.web is not in IN_SCOPE_PACKAGE_PREFIXES; its data dispatcher
                     // registers here.
                     "io.github.carlos_emr.carlos.measurements.web.MeasurementDataController",
-                    "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsOnBehalfController",
+                    "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController",
                     // The provider.web package is not in IN_SCOPE_PACKAGE_PREFIXES; its methodMap
                     // dispatcher is
                     // registered explicitly (conditional mutator, see METHOD_MAP_DISPATCHERS).

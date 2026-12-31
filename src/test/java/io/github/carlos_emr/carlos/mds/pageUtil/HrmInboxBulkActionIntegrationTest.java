@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.mds.pageUtil;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -253,7 +254,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     private void file() {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
         request.setParameter("flaggedLabs", selected());
-        new FileLabsController().fileSelection(user, request, response);
+        newController(FileLabsController.class).fileSelection(user, request, response);
     }
 
     /** Whether the provider's HRM inbox (unsigned reports) lists the report: the inbox's own query. */
@@ -449,7 +450,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
         request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
 
-        new FileLabsController().fileSelection(user, request, response);
+        newController(FileLabsController.class).fileSelection(user, request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(routingRowsOf(missing)).isEmpty();
